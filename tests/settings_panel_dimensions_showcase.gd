@@ -88,8 +88,12 @@ func run() -> void:
 	var outer_ok := _outer_ok()
 	var columns_ok := _rect_ok("Categories", Vector2(30, 70), Vector2(315, 420)) and \
 		_rect_ok("OptionsPage", Vector2(375, 70), Vector2(305, 420))
-	var title := ui.find_child("SettingsTitle", true, false) as Label
-	var title_ok := title != null and title.size.is_equal_approx(Vector2(710, 30))
+	var view := ui.find_child("IngameOptionsView", true, false) as Control
+	var title_ok := view != null
+	if view != null:
+		var r0: Rect2 = view.LeftRowRectForTest(0)
+		title_ok = absf(r0.position.x + r0.size.x * 0.5 - 187.5) <= 0.1 and \
+			absf(r0.position.y + r0.size.y * 0.5 - 117.5) <= 0.1
 	await shot("01_settings_audio_dimensions")
 	var category := ui.find_child("Category_1", true, false) as BaseButton
 	if category != null:

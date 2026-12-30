@@ -525,6 +525,57 @@ internal static class BlockPalette
         ("LivingWood", 191, "8a5a3c"),
     ];
 
+    // Vanilla common sapling tile sheets (TileIDs 20/590/595/615), appended after LivingWood
+    // so every legacy model index remains fixed. Each row renders as a 16x32 (2-voxel tall)
+    // crossed cutout mesh built from two 16x16 atlas rows (lower/upper cell of the vanilla 1x2 tile).
+    private static readonly (string Id, int Tile, int Style, int SourceCol)[] SaplingRows =
+    [
+        ("ForestSapling", 20, 0, 0),
+        ("SnowSapling", 20, 1, 3),
+        ("JungleSapling", 20, 2, 6),
+        ("CorruptSapling", 20, 3, 9),
+        ("CrimsonSapling", 20, 4, 12),
+        ("HallowedSapling", 20, 5, 15),
+        ("PalmSapling", 20, 6, 18),
+        ("PalmHallowedSapling", 20, 7, 21),
+        ("PalmCrimsonSapling", 20, 8, 24),
+        ("PalmCorruptSapling", 20, 9, 27),
+        ("AshSapling", 20, 10, 30),
+        ("TopazGemSapling", 590, 0, 0),
+        ("AmethystGemSapling", 590, 1, 3),
+        ("SapphireGemSapling", 590, 2, 6),
+        ("EmeraldGemSapling", 590, 3, 9),
+        ("RubyGemSapling", 590, 4, 12),
+        ("DiamondGemSapling", 590, 5, 15),
+        ("AmberGemSapling", 590, 6, 18),
+        ("SakuraSapling", 595, 0, 0),
+        ("WillowSapling", 615, 0, 0),
+    ];
+
+    // Vanilla gem tree (TileIDs 583..589) and Sakura/Willow (596/616) 3D trunk + foliage cubes.
+    // Appended after sapling rows so all earlier model indices stay unchanged.
+    private static readonly (string Id, int Tile, string Color, bool Leaves)[] SaplingTreeRows =
+    [
+        ("TopazGemTreeTrunk", 583, "b08a3e", false),
+        ("TopazGemTreeLeaves", 583, "f0cf57", true),
+        ("AmethystGemTreeTrunk", 584, "75518f", false),
+        ("AmethystGemTreeLeaves", 584, "b779e6", true),
+        ("SapphireGemTreeTrunk", 585, "4a6195", false),
+        ("SapphireGemTreeLeaves", 585, "5f8ee6", true),
+        ("EmeraldGemTreeTrunk", 586, "4b7a56", false),
+        ("EmeraldGemTreeLeaves", 586, "50c879", true),
+        ("RubyGemTreeTrunk", 587, "87404d", false),
+        ("RubyGemTreeLeaves", 587, "db455d", true),
+        ("DiamondGemTreeTrunk", 588, "80949c", false),
+        ("DiamondGemTreeLeaves", 588, "b9e4ef", true),
+        ("AmberGemTreeTrunk", 589, "9a6d37", false),
+        ("AmberGemTreeLeaves", 589, "e69a3b", true),
+        ("SakuraTrunk", 596, "6d4a50", false),
+        ("SakuraLeaves", 596, "ee8fb0", true),
+        ("WillowTrunk", 616, "6a5836", false),
+        ("WillowLeaves", 616, "d9c75c", true),
+    ];
+
     public static string HerbBlockId(int style, int stage) =>
         style >= 0 && style < 7 && stage >= 0 && stage < 3
             ? HerbRows[style * 3 + stage].Id : string.Empty;
@@ -581,6 +632,8 @@ internal static class BlockPalette
         foreach (var row in FrontierGrassRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in ThornRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in LivingWoodRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in SaplingRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in SaplingTreeRows) TileIdsById[row.Id] = row.Tile;
         TileIdsById["RadioThingMonolith"] = 733;
     }
 
@@ -928,9 +981,12 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows + LivingWoodRows.Length);
-        int hallowedPlantFlowerRow = size.Y - LivingWoodRows.Length - HallowedPlantFlowerAtlasRows;
-        int livingWoodRowStart = size.Y - LivingWoodRows.Length;
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows + LivingWoodRows.Length + SaplingRows.Length * 2 + SaplingTreeRows.Length);
+        int trailingSaplingRows = SaplingRows.Length * 2 + SaplingTreeRows.Length;
+        int hallowedPlantFlowerRow = size.Y - trailingSaplingRows - LivingWoodRows.Length - HallowedPlantFlowerAtlasRows;
+        int livingWoodRowStart = size.Y - trailingSaplingRows - LivingWoodRows.Length;
+        int saplingRowStart = livingWoodRowStart + LivingWoodRows.Length;
+        int saplingTreeRowStart = saplingRowStart + SaplingRows.Length * 2;
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * AtlasVariants * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -1036,6 +1092,8 @@ internal static class BlockPalette
         FillThornAtlasRows(atlas, pixels);
         FillHallowedPlantFlowerAtlasRow(atlas, pixels, hallowedPlantFlowerRow);
         FillLivingWoodAtlasRows(atlas, pixels, livingWoodRowStart);
+        FillSaplingAtlasRows(atlas, pixels, saplingRowStart);
+        FillSaplingTreeAtlasRows(atlas, pixels, saplingTreeRowStart);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -1747,6 +1805,51 @@ internal static class BlockPalette
                 cube.SetTile(side, new Vector2I(col, row));
             }
             AppendShapeVariants(library, material, size, id, row);
+        }
+        // Append gem/vanity tree trunk + foliage cubes, then tall sapling cutout models.
+        for (int treeIndex = 0; treeIndex < SaplingTreeRows.Length; treeIndex++)
+        {
+            var (id, _, _, _) = SaplingTreeRows[treeIndex];
+            int row = saplingTreeRowStart + treeIndex;
+            string name = id.ToLowerInvariant();
+            int existing = library.GetModelIndexFromResourceName(name);
+            var cube = existing >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)existing)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (existing < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0,
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+        }
+        for (int saplingIndex = 0; saplingIndex < SaplingRows.Length; saplingIndex++)
+        {
+            var sapling = SaplingRows[saplingIndex];
+            string name = sapling.Id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            int lowerRow = saplingRowStart + saplingIndex * 2;
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = BuildTallPlantMesh(lowerRow, lowerRow + 1, size),
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                TransparencyIndex = 1,
+                LodSkirtsEnabled = false,
+            };
+            model.SetMeshCollisionEnabled(0, false);
+            model.SetMaterialOverride(0, cutoutMaterial);
+            library.AddModel(model);
         }
         AppendTreeCactusFrameVariantModels(library);
         RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
@@ -2731,6 +2834,78 @@ internal static class BlockPalette
         }
     }
 
+    private static void FillSaplingAtlasRows(Image atlas, int pixels, int rowStart)
+    {
+        for (int i = 0; i < SaplingRows.Length; i++)
+        {
+            var row = SaplingRows[i];
+            int lowerRow = rowStart + i * 2;
+            int upperRow = lowerRow + 1;
+            using var source = LocalAssets.Image($"Tiles_{row.Tile}")?.GetImage();
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int col = 0; col < 3; col++)
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
+                        {
+                            SetAtlasCell(atlas, variant, col, lowerRow, x, y, new Color(0, 0, 0, 0), pixels);
+                            SetAtlasCell(atlas, variant, col, upperRow, x, y, new Color(0, 0, 0, 0), pixels);
+                        }
+            if (source == null) continue;
+            for (int variant = 0; variant < AtlasVariants; variant++)
+            {
+                int srcCol = Math.Min(row.SourceCol + variant, source.GetWidth() / 18 - 1);
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = srcCol * 18 + x;
+                        if (sx >= source.GetWidth()) continue;
+                        // Vanilla 1x2 sapling sheets have frameY 0 (upper half) and 18 (lower half).
+                        int topY = y;
+                        int bottomY = 18 + y;
+                        if (topY < source.GetHeight())
+                            SetAtlasCell(atlas, variant, 0, upperRow, x, y,
+                                source.GetPixel(sx, topY), pixels);
+                        if (bottomY < source.GetHeight())
+                            SetAtlasCell(atlas, variant, 0, lowerRow, x, y,
+                                source.GetPixel(sx, bottomY), pixels);
+                    }
+            }
+        }
+    }
+
+    private static void FillSaplingTreeAtlasRows(Image atlas, int pixels, int rowStart)
+    {
+        using var barkSource = LocalAssets.Image("Tiles_191")?.GetImage();
+        using var leafSource = LocalAssets.Image("Tiles_192")?.GetImage();
+        for (int i = 0; i < SaplingTreeRows.Length; i++)
+        {
+            var row = SaplingTreeRows[i];
+            int atlasRow = rowStart + i;
+            var fallback = new Color(row.Color);
+            Image? source = row.Leaves ? leafSource : barkSource;
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        Color sample = source != null && variant * 18 + x < source.GetWidth() &&
+                            y < source.GetHeight() ? source.GetPixel(variant * 18 + x, y) : fallback;
+                        float lum = Mathf.Clamp(sample.R * 0.3f + sample.G * 0.59f + sample.B * 0.11f, 0.15f, 0.85f);
+                        float factor = 0.55f + lum * 0.9f;
+                        var pixel = new Color(
+                            Mathf.Clamp(fallback.R * factor + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G * factor + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B * factor + variation, 0f, 1f));
+                        var side = pixel;
+                        var top = pixel.Lightened(0.08f);
+                        var bottom = pixel.Darkened(0.14f);
+                        SetAtlasCell(atlas, variant, 0, atlasRow, x, y, side, pixels);
+                        SetAtlasCell(atlas, variant, 1, atlasRow, x, y, top, pixels);
+                        SetAtlasCell(atlas, variant, 2, atlasRow, x, y, bottom, pixels);
+                    }
+        }
+    }
+
     private static void FillExtraAtlasRows(Image atlas, int pixels)
     {
         for (int i = 0; i < ExtraRows.Length; i++)
@@ -2827,6 +3002,8 @@ internal static class BlockPalette
 
     public static bool SupportsShaping(string id) =>
         !id.EndsWith("Trunk", StringComparison.Ordinal) &&
+        !id.EndsWith("Leaves", StringComparison.Ordinal) &&
+        !id.EndsWith("Sapling", StringComparison.Ordinal) &&
         !TryGetHerbBlockVariant(id, out _, out _) &&
         id is not ("Leaves" or "Air" or "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or
             "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "LongMoss" or
@@ -2836,7 +3013,9 @@ internal static class BlockPalette
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
 
-    public static bool IsCutoutPlant(string id) => TryGetHerbBlockVariant(id, out _, out _) ||
+    public static bool IsCutoutPlant(string id) =>
+        id.EndsWith("Sapling", StringComparison.Ordinal) ||
+        TryGetHerbBlockVariant(id, out _, out _) ||
         id is "TallGrass" or "YellowMarigold" or "SkyBlueFlower" or "AbigailsFlower" or "JungleRose" or "Vines" or "JungleVines" or "HallowedPlants" or "MushroomPlants" or "AshPlants" or "LongMoss" or "CorruptPlants" or "CorruptThorns" or "CorruptVines" or "CrimsonPlants" or "CrimsonThorns" or "CrimsonVines" or "JungleThorns" or "PlanteraThorns" or "CobwebBlock";
 
     public static string ShapeSuffix(int shape) => shape switch
@@ -3259,6 +3438,39 @@ internal static class BlockPalette
             Face(new(inset, 0, 0.5f), new(far, 0, 0.5f), new(far, 1, 0.5f), new(inset, 1, 0.5f), normalZ);
             Vector3 normalX = new(sign, 0, 0);
             Face(new(0.5f, 0, inset), new(0.5f, 0, far), new(0.5f, 1, far), new(0.5f, 1, inset), normalX);
+        }
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildTallPlantMesh(int lowerRow, int upperRow, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const float inset = 0.12f;
+        const float far = 0.88f;
+        Vector2 U(float u, float v) => new(u, v);
+
+        void Face(int row, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
+        {
+            AddQuad(st, 0, row, atlasSize, a, b, c, d, normal,
+                U(0, 1), U(1, 1), U(1, 0), U(0, 0));
+        }
+
+        foreach (float sign in new[] { 1f, -1f })
+        {
+            Vector3 normalZ = new(0, 0, sign);
+            Vector3 normalX = new(sign, 0, 0);
+            // Lower half occupies y 0..1 and upper half y 1..2 (vanilla 1x2 sapling sprite).
+            Face(lowerRow, new(inset, 0, 0.5f), new(far, 0, 0.5f),
+                new(far, 1, 0.5f), new(inset, 1, 0.5f), normalZ);
+            Face(upperRow, new(inset, 1, 0.5f), new(far, 1, 0.5f),
+                new(far, 2, 0.5f), new(inset, 2, 0.5f), normalZ);
+            Face(lowerRow, new(0.5f, 0, inset), new(0.5f, 0, far),
+                new(0.5f, 1, far), new(0.5f, 1, inset), normalX);
+            Face(upperRow, new(0.5f, 1, inset), new(0.5f, 1, far),
+                new(0.5f, 2, far), new(0.5f, 2, inset), normalX);
         }
         st.Index();
         st.GenerateTangents();

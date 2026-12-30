@@ -238,6 +238,10 @@
 				"KeyUnbound": "Unbound",
 				"KeyReset": "Reset to Defaults"
 			},
+			"GamepadHints": {
+				"Inventory": "A Confirm   B Close   X Quick Trash   Y Sort",
+				"Gameplay": "A Jump   RT Use   LB/RB Hotbar   Y Lock On   R Mount"
+			},
 			"MP": {
 				"Title": "Multiplayer",
 				"PendingHost": "Host selected: choose a character and world",

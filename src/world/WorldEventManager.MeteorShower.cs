@@ -140,11 +140,9 @@ public partial class WorldEventManager
         // WorldGen.StartMeteorShower: genRand.Next(650, 751) * 4 = 2600..3000.
         MeteorShowerCount = GD.RandRange(650, 750) * 4;
         _meteorShowerTickAccumulator = 0;
-        string message = TranslationServer.Translate("Legacy.LegacyWorldGen.92").ToString();
-        if (message == "Legacy.LegacyWorldGen.92")
-            message = "A meteor shower is happening!";
-        MainScene?.MainGameUi?.PushStatusMessage(message, new Color("32ff82"));
-        GD.Print($"[Event] {message} ({MeteorShowerCount} meteors)");
+        // WorldGen.StartMeteorShower: ChatColors.World ("A meteor shower is happening!").
+        VanillaChat.SayWorld(MainScene, "Legacy.LegacyWorldGen.92");
+        GD.Print($"[Event] {VanillaChat.Text("Legacy.LegacyWorldGen.92")} ({MeteorShowerCount} meteors)");
         return true;
     }
 

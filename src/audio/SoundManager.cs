@@ -68,6 +68,7 @@ public partial class SoundManager : Node
     private int _cursor3D;
 
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
+    private VanillaAmbientAudio? _ambientAudio;
     private int _musicActiveIndex;
     private int _musicOutgoingIndex = -1;
     private int _activeMusicCue;
@@ -142,6 +143,9 @@ public partial class SoundManager : Node
     public string MusicDeferReason => _musicDeferReason;
     public int MusicTransitionCount { get; private set; }
     public MusicRouteContext LastMusicContext { get; private set; } = new();
+    /// <summary>SoundManager-owned vanilla Music_28/45 rain/wind ambient layers.</summary>
+    public VanillaAmbientAudio? AmbientAudio => _ambientAudio;
+    public VanillaAmbientAudio? AmbientAudioForTest => _ambientAudio;
 
     public override void _Ready()
     {
@@ -186,6 +190,11 @@ public partial class SoundManager : Node
             AddChild(p);
             _musicVoices[i] = p;
         }
+
+        // Unified ambient ownership: SoundManager hosts the independent
+        // Music_28 (Rain Ambience) and Music_45 (Wind Ambience) layers.
+        _ambientAudio = new VanillaAmbientAudio { Name = "VanillaAmbientAudio" };
+        AddChild(_ambientAudio);
     }
 
     public override void _ExitTree()
@@ -208,6 +217,8 @@ public partial class SoundManager : Node
             p.Stop();
             p.Stream = null;
         }
+        if (_ambientAudio != null && GodotObject.IsInstanceValid(_ambientAudio))
+            _ambientAudio.StopAllVoices();
         if (Instance == this) Instance = null;
         base._ExitTree();
     }
@@ -700,9 +711,19 @@ public partial class SoundManager : Node
 
         // 3. Zone atmosphere cues.
         if (BiomeIs(biome, "Aether", "Shimmer")) return 91;
-        if (c.Town && c.Depth == DepthLayer.Surface && !c.Graveyard && !c.Rain && !c.Storm &&
-            !c.BloodMoon && !(c.WindyDay && !c.IsNight))
-            return c.IsNight ? 47 : 46;
+        // Vanilla Main.UpdateAudio_DecideOnNewMusic flag23: town music applies on the
+        // surface only in clear (non-windy day / non-rain, non-blood-moon night) weather,
+        // but below the surface the weather/blood-moon alternatives are bypassed entirely
+        // (graveyard still wins and is handled later).
+        bool graveyard = c.Graveyard || biome == "Graveyard";
+        bool belowSurface = c.Depth != DepthLayer.Surface;
+        if (c.Town && !graveyard)
+        {
+            if (!c.IsNight && (belowSurface || (!c.Rain && !c.Storm && !c.WindyDay)))
+                return 46;
+            if (c.IsNight && (belowSurface || (!c.BloodMoon && !c.Rain && !c.Storm)))
+                return 47;
+        }
         if (c.Sandstorm && c.Depth == DepthLayer.Surface) return 40;
         if (c.Depth == DepthLayer.Underworld) return 36;
         if (c.Space) return c.IsNight ? 15 : 42;
@@ -730,19 +751,25 @@ public partial class SoundManager : Node
         if (biome == "Hallow")
         {
             if (c.Depth >= DepthLayer.Underground) return 11;
-            if (c.IsNight)
-                return c.BloodMoon ? 2 : c.Rain ? 19 : 3;
-            if (c.Storm) return 52;
-            if (c.Rain) return 19;
-            if (c.WindyDay) return 44;
-            return 9;
+            if (!c.IsNight)
+            {
+                if (c.Storm) return 52;
+                if (c.Rain) return 19;
+                if (c.WindyDay) return 44;
+                return 9;
+            }
+            // Night Hallow does not have its own branch in vanilla: it falls through to
+            // shared storm (52, unless blood moon 2), Ocean, then night fallbacks.
         }
 
         // 4. Underground default before shared surface fallbacks (vanilla 4/31 rotation).
         if (c.Depth >= DepthLayer.Underground)
             return c.UndergroundMusicCue == 31 ? 31 : 4;
 
-        // 5. Surface Ocean/weather/day-night.
+        // 5. Shared storm, Ocean, and day/night surface fallbacks.
+        // Vanilla Main.UpdateAudio_DecideOnNewMusic: _shouldUseStormMusic precedes the
+        // Ocean/day/night branches (blood moon still wins inside the storm branch).
+        if (c.Storm) return c.BloodMoon ? 2 : 52;
         if (biome == "Ocean")
         {
             if (c.BloodMoon) return 2;
@@ -754,7 +781,6 @@ public partial class SoundManager : Node
             if (c.Rain) return 19;
             return 3;
         }
-        if (c.Storm) return 52;
         // Main.UpdateAudio_DecideOnNewMusic: daytime surface rain before 7:30 AM
         // (time < 10800 ticks, dawn at 04:30 = minute 270) uses MorningRain (59).
         if (c.Rain) return c.Minutes < 450.0 ? 59 : 19;

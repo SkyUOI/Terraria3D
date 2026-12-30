@@ -20,6 +20,9 @@ public class ItemStack
     /// <summary>Vanilla Item.favorited: blocks display quick-try placement, quick stack/sell etc.</summary>
     public bool IsFavorite { get; set; }
 
+    /// <summary>Vanilla Item.newAndShiny: Inventory_Back15 highlight until clicked/inventory closes.</summary>
+    public bool NewAndShiny { get; set; }
+
     /// <summary>Whether this slot is empty.</summary>
     public bool IsEmpty => string.IsNullOrEmpty(ItemId) || Amount <= 0;
 
@@ -84,7 +87,7 @@ public class ItemStack
     {
         if (count <= 0 || count > Amount) return null;
         Amount -= count;
-        var split = new ItemStack(ItemId!, count, PrefixId, IsFavorite);
+        var split = new ItemStack(ItemId!, count, PrefixId, IsFavorite) { NewAndShiny = NewAndShiny };
         if (Amount <= 0)
         {
             ItemId = null;
@@ -102,5 +105,6 @@ public class ItemStack
         Amount = 0;
         PrefixId = 0;
         IsFavorite = false;
+        NewAndShiny = false;
     }
 }

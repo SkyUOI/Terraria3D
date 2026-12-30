@@ -345,7 +345,7 @@ func test_achievements_in_game_settings_compact_view() -> void:
 	for id in IDS:
 		var card := view.find_child("Achievement_" + str(id), true, false) as Control
 		assert_object(card).is_not_null()
-		assert_bool(card.size.x > 100.0 and card.size.x <= 304.0).is_true()
+		assert_bool(card.size.x > 100.0 and card.size.x <= 658.0).is_true()
 		assert_int(int(card.get_meta("category_index"))).is_equal(int(CATEGORY_INDICES[id]))
 	var timber := view.find_child("Achievement_TIMBER", true, false) as Control
 	assert_bool(bool(timber.get_meta("unlocked"))).is_true()

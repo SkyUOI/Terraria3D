@@ -215,6 +215,8 @@ public partial class WorldEventManager
             MainScene?.MarkMartianMadnessDefeated();
             CleanupMartianMadnessHostiles();
             AchievementManager.Unlock("TIN_FOIL_HATTER");
+            // Main.InvasionWarning(ChatColors.BossOrEvent): "The martians have been defeated!"
+            VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.42");
             LastInvasionLost = false;
             GD.Print("[Event] Martian Madness defeated!");
             ActiveInvasion = string.Empty;

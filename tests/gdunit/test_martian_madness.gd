@@ -270,7 +270,7 @@ func test_martian_event_pool_probe_hud_and_completion() -> void:
 		"Martian HUD should use Extra_10 invasion icon, got '%s'" % str(ui.InvasionProgressIconTexture)).is_true()
 	assert_bool(str(ui.InvasionProgressWaveText).contains("0%")).is_true()
 	assert_str(str(ui.StatusFeedText(int(ui.StatusFeedCount) - 1))).is_equal(
-		str(TranslationServer.translate("Main.Terraria3D.Status.MartianInvasionStarted")))
+		str(TranslationServer.translate("Legacy.LegacyMisc.41")))
 
 	# Actual kill -> -1; Tesla turret 387 -> -0; Scutlix Gunner kill -> -1.
 	var base: Vector3 = player.global_position + Vector3(2.0, 0.2, -2.0)
@@ -335,7 +335,7 @@ func test_martian_event_pool_probe_hud_and_completion() -> void:
 	assert_bool(bool(ui.InvasionProgressHudVisible)).override_failure_message(
 		"Martian HUD should hide after completion").is_false()
 	assert_str(str(ui.StatusFeedText(int(ui.StatusFeedCount) - 1))).is_equal(
-		str(TranslationServer.translate("Main.Terraria3D.Status.MartianInvasionDefeated")))
+		str(TranslationServer.translate("Legacy.LegacyMisc.42")))
 
 	# Martian Probe (NPC 399): scan 60 ticks, ascend 3 seconds, trigger invasion.
 	world.MarkBossDefeated("Golem")

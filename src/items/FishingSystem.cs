@@ -540,6 +540,10 @@ public partial class FishingSystem : Node3D
         else if (bait.ItemId == "GoldWorm")
             consumed = NextInt(20) == 0;
         if (!consumed) return;
+        // Vanilla ItemCheck_CheckFishingBobber_ConsumeBait: consuming LadyBug (4361) /
+        // GoldLadyBug (4362) calls NPC.LadyBugKilled -> ladyBugRainBoost += 1800 (cap 18000).
+        if (bait.ItemId is "LadyBug" or "GoldLadyBug")
+            player.MainScene?.WorldEvents?.AddLadyBugRainBoost();
         bait.Amount--;
         if (bait.Amount <= 0)
         {

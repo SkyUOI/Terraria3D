@@ -400,10 +400,10 @@ func run_checks() -> void:
 		ui.OpenChest(chest)
 		await process_frame
 		check(not ui.PlayerInventoryOpen, "Host must not open a chest locked by a client")
-		check(ui.StatusFeedCount > feed_before, "Locked-chest status message missing")
-		var locked_line = ui.find_child("StatusLine_%d" % (ui.StatusFeedCount - 1), true, false)
-		check(locked_line != null and str(locked_line.text).contains("PeerTwo") and not str(locked_line.text).begins_with("Main."),
-			"Locked-chest status message was not localized with the holder name")
+		check(ui.StatusFeedCount == feed_before, "Vanilla has no locked-chest chat line")
+		check(str(ui.LastChestLockDeniedMessage).contains("PeerTwo") and
+			not str(ui.LastChestLockDeniedMessage).begins_with("Main."),
+			"Locked-chest UI feedback was not localized with the holder name")
 		net.ReleaseHostChestLock(key, 2)
 		check(net.ChestLockCount == 0, "PeerTwo release did not clear lock")
 		ui.OpenChest(chest)

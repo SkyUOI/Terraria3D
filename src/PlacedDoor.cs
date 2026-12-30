@@ -429,6 +429,9 @@ public partial class PlacedHouseItem
     {
         if (main?.Terrain == null || !IsDoorFurniture(FurnitureId) || IsQueuedForDeletion()) return;
         if (!IsInsideTree()) return;
+        // Main IngameOptions Smart Doors preference: Disabled / Gamepad Only / Enabled.
+        if (GameSettings.SmartDoors == 0) return;
+        if (GameSettings.SmartDoors == 1 && Input.GetConnectedJoypads().Count == 0) return;
         var net = main.Network;
         if (net is { SessionActive: true } && net.IsClient) return; // host drives authoritative auto state
         if (IsOpen)

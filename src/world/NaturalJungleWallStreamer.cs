@@ -328,6 +328,11 @@ public sealed class NaturalJungleWallStreamer
                                 ? "JungleWallUnsafe"
                                 : WorldFeatures.NotTheBeesWallIdFor(wallId);
                         }
+                        if (WorldPlan.InfectedSeed)
+                        {
+                            wallId = WorldConvertRules.ApplyInfectedWallId(wallId,
+                                WorldConvertRules.InfectedConversionType(WorldPlan.Evil == "Crimson"));
+                        }
 
                         if (_paddedModels[idx - strideX] == 0 && !main.Walls.HasWall(cell, Directions[0]) &&
                             main.Walls.PlaceWallWithVariant(cell, Directions[0], wallId, 0)) placed++;

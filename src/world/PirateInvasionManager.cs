@@ -190,6 +190,8 @@ public partial class WorldEventManager
             MainScene?.MarkPirateInvasionDefeated();
             CleanupPirateInvasionHostiles();
             AchievementManager.Unlock("WALK_THE_PLANK");
+            // Main.InvasionWarning(ChatColors.BossOrEvent): "The pirates have been defeated!"
+            VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.24");
             LastInvasionLost = false;
             GD.Print("[Event] Pirate Invasion defeated!");
             ActiveInvasion = string.Empty;

@@ -349,8 +349,26 @@ public partial class MainGameUi
         Hearts.GrowVertical = Stars.GrowVertical = GrowDirection.End;
         // FancyClassicPlayerResourcesDisplaySet anchors in virtual screen pixels:
         // life panel vector = (screenWidth - 300 + 4, 15); mana vector = (screenWidth - 40, 22).
-        Hearts.Position = new Vector2(_lastViewport.X - 296f * scale, 15f * scale).Round();
-        Stars.Position = new Vector2(_lastViewport.X - 40f * scale, 22f * scale).Round();
+        if (GameSettings.ResourceSet == "Default")
+        {
+            Vector2 origin = new(_lastViewport.X - 800f * scale, 0f);
+            Hearts.Position = origin.Round();
+            Stars.Position = origin.Round();
+        }
+        else if (GameSettings.ResourceSet.StartsWith("HorizontalBars", System.StringComparison.Ordinal))
+        {
+            float virtualW = _lastViewport.X / scale;
+            float num3 = virtualW - 306f;
+            float num2 = GameSettings.ResourceSet == "HorizontalBarsWithFullText" ? 20f
+                : GameSettings.ResourceSet == "HorizontalBarsWithText" ? 22f : 18f;
+            Hearts.Position = (new Vector2(num3, num2) * scale).Round();
+            Stars.Position = (new Vector2(num3 - 10f, num2 + 24f) * scale).Round();
+        }
+        else
+        {
+            Hearts.Position = new Vector2(_lastViewport.X - 296f * scale, 15f * scale).Round();
+            Stars.Position = new Vector2(_lastViewport.X - 40f * scale, 22f * scale).Round();
+        }
         LayoutSettingsButton();
         _dialog.Position = new Vector2(Mathf.Floor((_hudRoot.Size.X - 500) * 0.5f), 100);
         _minimap.LayoutMap(PlayerInventoryOpen);
@@ -468,6 +486,8 @@ public partial class MainGameUi
         }
         return text;
     }
+
+    public bool TooltipBackgroundVisibleForTest => _tooltipBackground?.Visible ?? false;
 
     private void UpdateTooltipBackgroundVisibility()
     {
@@ -611,6 +631,9 @@ public partial class MainGameUi
         icon.Position = ((Vector2.One * side - icon.Size) * 0.5f).Round();
     }
 
+    private static bool ShouldHighlightNew(ItemStack stack) =>
+        GameSettings.HighlightNewItems && stack != null && !stack.IsEmpty && stack.NewAndShiny;
+
     private static void BindStack(SlotWidget sw, ItemStack stack)
     {
         sw.Stack = stack;
@@ -657,6 +680,7 @@ public partial class MainGameUi
             slot.Root.Position = new Vector2(x, (int)(20f + 22f * (1f - factor)));
             slot.Bg.Texture = LocalAssets.Image(
                 slot.Stack is { IsEmpty: false, IsFavorite: true } ? "Inventory_Back10"
+                : ShouldHighlightNew(slot.Stack) ? "Inventory_Back15"
                 : current ? "Inventory_Back14" : "Inventory_Back");
             slot.Bg.Modulate = current
                 ? Colors.White
@@ -690,6 +714,14 @@ public partial class MainGameUi
     /// </summary>
     private void StepInventoryPulse(float delta)
     {
+        if (!GameSettings.FlashyEffectsInterface)
+        {
+            _invPulseTicks = 0f;
+            _invAlpha = 220f;
+            _invDir = 1f;
+            _inventoryBackByte = 220;
+            return;
+        }
         if (delta <= 0f) return;
         _invPulseTicks += delta * 60f;
         int ticks = (int)(_invPulseTicks + 1e-4f);
@@ -854,7 +886,8 @@ public partial class MainGameUi
                     cell.Root.Position = GridPosition(i);
                     cell.Root.Size = SlotSize;
                     cell.Bg.Texture = LocalAssets.Image(inv.Main[i].IsFavorite
-                        ? "Inventory_Back10" : "Inventory_Back9");
+                        ? "Inventory_Back10"
+                        : ShouldHighlightNew(inv.Main[i]) ? "Inventory_Back15" : "Inventory_Back9");
                     cell.LightAlpha = 1f;
                 }
             }
@@ -865,6 +898,10 @@ public partial class MainGameUi
         {
             for (int i = 0; i < 4; i++)
             {
+                _coinSlots[i].Bg.Texture = LocalAssets.Image(
+                    ShouldHighlightNew(inv.Coins[i]) ? "Inventory_Back15" : "Inventory_Back");
+                _ammoSlots[i].Bg.Texture = LocalAssets.Image(
+                    ShouldHighlightNew(inv.Ammo[i]) ? "Inventory_Back15" : "Inventory_Back");
                 BindStack(_coinSlots[i], inv.Coins[i]);
                 BindStack(_ammoSlots[i], inv.Ammo[i]);
             }

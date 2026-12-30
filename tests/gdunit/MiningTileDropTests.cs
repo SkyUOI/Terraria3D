@@ -28,6 +28,17 @@ public partial class MiningTileDropTests
         "LongMoss", "CorruptPlants", "CorruptThorns", "CorruptVines",
         "CrimsonPlants", "CrimsonThorns", "CrimsonVines", "JungleThorns", "PlanteraThorns",
         "Leaves", "Larva", "CobwebBlock",
+        // Vanilla common saplings (TileIDs 20/590/595/615) are 1x2 objects without a
+        // KillTile_GetItemDrops case; gem/vanity tree foliage is removed with its trunk.
+        "ForestSapling", "SnowSapling", "JungleSapling", "CorruptSapling",
+        "CrimsonSapling", "HallowedSapling", "PalmSapling", "PalmHallowedSapling",
+        "PalmCrimsonSapling", "PalmCorruptSapling", "AshSapling",
+        "TopazGemSapling", "AmethystGemSapling", "SapphireGemSapling",
+        "EmeraldGemSapling", "RubyGemSapling", "DiamondGemSapling",
+        "AmberGemSapling", "SakuraSapling", "WillowSapling",
+        "PineTreeBlock", "TopazGemTreeLeaves", "AmethystGemTreeLeaves",
+        "SapphireGemTreeLeaves", "EmeraldGemTreeLeaves", "RubyGemTreeLeaves",
+        "DiamondGemTreeLeaves", "AmberGemTreeLeaves", "SakuraLeaves", "WillowLeaves",
         // Vanilla alchemy herbs TileIDs 82/83/84: stage 82 empty, 83/84 handled by CutHerb.
         "DaybloomImmature", "DaybloomMature", "DaybloomBlooming",
         "MoonglowImmature", "MoonglowMature", "MoonglowBlooming",

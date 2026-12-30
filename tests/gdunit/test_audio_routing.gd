@@ -3,8 +3,8 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for AUDIO-BIOME-EVENT-SFX-WIRE:
-# - resources/sounds/*.wav (297) and resources/music/*.ogg (100) are all discoverable and
-#   resolvable through SoundManager.
+# - resources/sounds/*.wav (863 full vanilla catalog) and resources/music/*.ogg (104) are all
+#   discoverable and resolvable through SoundManager.
 # - 3D positional SFX pool + player/boss auto-origin helpers and block/hit integrations.
 # - Dynamic vanilla music selection (biome/day-night/depth/weather/event/invasion/boss
 #   priorities, Otherworld priority crossfades, music boxes/swap deferral, silencer gain).
@@ -51,6 +51,8 @@ func _spawn_world() -> Array:
 	if bool(events.IsSolarEclipse):
 		events.StopEclipse()
 	var sm = world.SoundManagerNode
+	sm.AlternateMusicRollForTest = 0
+	sm.ResetAlternateMusicStateForTest(1, 4)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player, cycle, events, sm]
@@ -70,10 +72,10 @@ func test_catalog_and_spatial_sfx():
 
 	var sound_files := _read_names("res://resources/sounds", ".wav")
 	var music_files := _read_names("res://resources/music", ".ogg")
-	assert_int(sound_files.size()).is_equal(297)
+	assert_int(sound_files.size()).is_equal(863)
 	assert_bool(bool(sm.ContainsSound("Item_166"))).override_failure_message(
 		"Music box recording sound Item_166 should be imported").is_true()
-	assert_int(music_files.size()).is_equal(100)
+	assert_int(music_files.size()).is_equal(104)
 	assert_int(int(sm.SoundCatalogCount)).is_equal(sound_files.size())
 	assert_int(int(sm.MusicCatalogCount)).is_equal(music_files.size())
 	var sound_catalog = sm.GetSoundCatalog()
@@ -97,14 +99,17 @@ func test_catalog_and_spatial_sfx():
 			continue
 		assert_bool(bool(sm.ContainsMusicFile(file))).override_failure_message("Cue %d resolved to missing %s" % [cue, file]).is_true()
 		resolved[file] = true
-	assert_int(resolved.size()).is_equal(100)
+	assert_int(resolved.size()).is_equal(104)
 	assert_str(str(sm.ResolveMusicCueFile(1))).is_equal("03 Overworld Day.ogg")
 	assert_str(str(sm.ResolveMusicCueFile(3))).is_equal("01 Overworld Night.ogg")
 	assert_str(str(sm.ResolveMusicCueFile(24))).is_equal("Music_24.ogg")
+	assert_str(str(sm.ResolveMusicCueFile(28))).is_equal("Music_28.ogg")
+	assert_str(str(sm.ResolveMusicCueFile(45))).is_equal("Music_45.ogg")
+	assert_str(str(sm.ResolveMusicCueFile(50))).is_equal("Music_50.ogg")
 	assert_str(str(sm.ResolveMusicCueFile(62))).is_equal("Music_62.ogg")
+	assert_str(str(sm.ResolveMusicCueFile(102))).is_equal("Music_102.ogg")
 	assert_str(str(sm.ResolveMusicCueFile(104))).is_equal("Music_104.ogg")
 	assert_str(str(sm.ResolveMusicCueFile(0))).is_equal("")
-	assert_str(str(sm.ResolveMusicCueFile(28))).is_equal("")
 	assert_object(load("res://resources/sounds/Dig_0.wav")).is_not_null()
 	assert_object(load("res://resources/music/Music_2.ogg")).is_not_null()
 
@@ -144,7 +149,8 @@ func test_catalog_and_spatial_sfx():
 	assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Killed_1")
 	sm.PlaySwing()
 	var player_pos: Vector3 = world.Player.global_position
-	assert_str(str(sm.LastSpatialSound)).is_equal("Item_1")
+	assert_bool(str(sm.LastSpatialSound) in ["Item_1", "Item_18", "Item_19"]).override_failure_message(
+		"Vanilla Item style 1 swing must resolve Item_1/18/19, got " + str(sm.LastSpatialSound)).is_true()
 	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(player_pos))).is_true()
 
 	# MiningSystem block break and Entity hit/death flow into 3D SFX telemetry.
@@ -185,9 +191,12 @@ func test_catalog_and_spatial_sfx():
 		assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Hit_1")
 		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(enemy.global_position))).is_true()
 		await get_tree().create_timer(0.8).timeout
+		# The broken block's drop can be collected during the wait (Grab SFX),
+		# so measure the lethal hit's own SFX delta.
+		var spatial_before_kill := int(sm.SpatialPlayedCount)
 		enemy.TakeDamage(999, Vector3.ZERO, 0.0, 0)
 		assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Killed_1")
-		assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before_hit + 2)
+		assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before_kill + 1)
 
 	assert_bool(bool(sm.ContainsSound("__missing_audio__"))).is_false()
 	var missing_before := int(sm.SpatialMissingCount)
@@ -283,7 +292,8 @@ func test_music_routing_priority_and_crossfade():
 	assert_str(str(sm.ActiveMusicTrack)).is_equal("03 Overworld Day.ogg")
 	assert_str(str(sm.ActiveMusicStreamPath)).is_equal("res://resources/music/03 Overworld Day.ogg")
 	assert_bool(bool(sm.LegacyMusicSuppressed)).is_true()
-	sm.TickMusicForTest(2.0)
+	# LegacyAudioSystem fades at 0.005/tick = 0.3/s, so 1.0 takes ~3.33 s.
+	sm.TickMusicForTest(4.0)
 	assert_float(float(sm.ActiveMusicFade)).is_equal_approx(1.0, 0.001)
 	assert_float(float(sm.ActiveMusicVolumeLinear)).is_greater(0.0)
 	cycle._process(0.1)
@@ -299,12 +309,16 @@ func test_music_routing_priority_and_crossfade():
 	assert_str(str(sm.ActiveMusicStreamPath)).is_equal("res://resources/music/01 Overworld Night.ogg")
 	assert_int(int(sm.OutgoingMusicCue)).is_equal(1)
 	assert_str(str(sm.OutgoingMusicTrack)).is_equal("03 Overworld Day.ogg")
-	sm.TickMusicForTest(0.2)
-	assert_bool(float(sm.ActiveMusicFade) > 0.0 and float(sm.ActiveMusicFade) < 1.0).is_true()
-	assert_bool(float(sm.OutgoingMusicFade) > 0.0 and float(sm.OutgoingMusicFade) < 1.0).is_true()
+	# Incoming fades in at 0.3/s; outgoing waits until incoming is audible (>0.25).
+	sm.TickMusicForTest(0.5)
+	assert_bool(float(sm.ActiveMusicFade) > 0.0 and float(sm.ActiveMusicFade) < 0.25).is_true()
+	assert_float(float(sm.OutgoingMusicFade)).is_equal_approx(1.0, 0.001)
 	assert_float(float(sm.ActiveMusicVolumeLinear)).is_greater(0.0)
 	assert_float(float(sm.OutgoingMusicVolumeLinear)).is_greater(0.0)
-	sm.TickMusicForTest(2.0)
+	sm.TickMusicForTest(0.5)
+	assert_float(float(sm.ActiveMusicFade)).is_equal_approx(0.303, 0.001)
+	assert_bool(float(sm.OutgoingMusicFade) > 0.0 and float(sm.OutgoingMusicFade) < 1.0).is_true()
+	sm.TickMusicForTest(4.0)
 	assert_float(float(sm.ActiveMusicFade)).is_equal_approx(1.0, 0.001)
 	assert_float(float(sm.OutgoingMusicFade)).is_zero()
 	assert_str(str(sm.OutgoingMusicTrack)).is_equal("")

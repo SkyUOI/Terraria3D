@@ -174,6 +174,7 @@ public partial class MultiplayerManager
         public int X { get; set; }
         public int Y { get; set; }
         public int Z { get; set; }
+        public int Facing { get; set; }
         public bool IsOpen { get; set; }
         public List<ChestNetSlot> Slots { get; set; } = new();
     }
@@ -203,6 +204,7 @@ public partial class MultiplayerManager
         X = chest.VoxelPos.X,
         Y = chest.VoxelPos.Y,
         Z = chest.VoxelPos.Z,
+        Facing = chest.Facing,
         IsOpen = chest.IsOpen,
         Slots = CaptureChestSlots(chest),
     };
@@ -286,6 +288,7 @@ public partial class MultiplayerManager
                     !string.IsNullOrEmpty(s.ItemId) && s.Amount > 0)
                     chest.Slots[s.Slot] = new ItemStack(s.ItemId!, s.Amount, s.PrefixId);
         chest.IsNetworkProxy = proxy;
+        chest.SetFacing(state.Facing);
         chest.SetOpen(state.IsOpen);
         chest.MarkNetworkSlotsSynced();
     }
@@ -346,7 +349,7 @@ public partial class MultiplayerManager
             return;
         }
         if (!IsClient) return;
-        RpcId(1, nameof(ServerRequestChestPlace), chest.ChestKey, chest.ChestName, chest.VoxelPos);
+        RpcId(1, nameof(ServerRequestChestPlace), chest.ChestKey, chest.ChestName, chest.VoxelPos, chest.Facing);
         ChestPlaceRequestsSent++;
     }
 
@@ -407,7 +410,7 @@ public partial class MultiplayerManager
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ServerRequestChestPlace(string chestKey, string chestName, Vector3I voxelPos)
+    public void ServerRequestChestPlace(string chestKey, string chestName, Vector3I voxelPos, int facing = 0)
     {
         if (!IsHosting || MainScene == null) return;
         long sender = Multiplayer.GetRemoteSenderId();
@@ -419,7 +422,7 @@ public partial class MultiplayerManager
             ChestPlaceRejectionsSent++;
             return;
         }
-        var chest = PlacedChest.SpawnStorage(MainScene, chestKey, chestName ?? string.Empty, voxelPos, false);
+        var chest = PlacedChest.SpawnStorage(MainScene, chestKey, chestName ?? string.Empty, voxelPos, false, facing);
         if (chest == null)
         {
             RpcId(sender, nameof(ClientChestPlaceRejected), voxelPos, chestKey);
@@ -442,7 +445,7 @@ public partial class MultiplayerManager
             chest = null;
         }
         if (chest == null)
-            chest = PlacedChest.SpawnStorage(MainScene, state.ChestKey, state.Name ?? string.Empty, voxelPos, true);
+            chest = PlacedChest.SpawnStorage(MainScene, state.ChestKey, state.Name ?? string.Empty, voxelPos, true, state.Facing);
         if (chest == null) return;
         ApplyChestStateToNode(chest, state, true);
         ChestSpawnPacketsReceived++;
@@ -476,7 +479,7 @@ public partial class MultiplayerManager
         {
             if (state == null || string.IsNullOrEmpty(state.ChestKey) || !PlacedChest.IsStorageChestKey(state.ChestKey)) continue;
             var chest = PlacedChest.SpawnStorage(MainScene, state.ChestKey, state.Name ?? string.Empty,
-                new Vector3I(state.X, state.Y, state.Z), true);
+                new Vector3I(state.X, state.Y, state.Z), true, state.Facing);
             if (chest != null) ApplyChestStateToNode(chest, state, true);
         }
     }
@@ -620,6 +623,7 @@ public partial class MultiplayerManager
         public int X { get; set; }
         public int Y { get; set; }
         public int Z { get; set; }
+        public int Facing { get; set; }
         public bool IsOpen { get; set; }
         public int Direction { get; set; } = 1;
         public bool IsLocked { get; set; }

@@ -101,6 +101,24 @@ func run() -> void:
 	events.SetBlizzardForTest(false)
 	events.SetRain(false)
 
+	# 05. Overcast cloudBG background layers (Background_112/113) with cloudBGAlpha=1.
+	events.SetCloudBackgroundForTest(100.0, 1.0)
+	events.SetWindForTest(0.6, 0.6)
+	await create_timer(0.6).timeout
+	var sky_cam := Camera3D.new()
+	scene.add_child(sky_cam)
+	sky_cam.global_position = player.global_position + Vector3(0.0, 1.6, 0.0)
+	sky_cam.rotation_degrees = Vector3(28.0, 0.0, 0.0)
+	sky_cam.fov = 75.0
+	sky_cam.current = true
+	await shot("05_overcast_cloud_bg")
+	sky_cam.queue_free()
+	var follow = player.get_node_or_null("FollowPlayer")
+	if follow is Camera3D:
+		follow.current = true
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	events.SetWindForTest(0.0, 0.0)
+
 	print("Weather atmosphere showcase complete.")
 	events.SetRain(false)
 	scene.queue_free()

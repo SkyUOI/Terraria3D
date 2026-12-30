@@ -11,6 +11,13 @@ uniform sampler2D sun_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D moon_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D pano_primary : source_color, filter_nearest, repeat_enable;
 uniform sampler2D pano_secondary : source_color, filter_nearest, repeat_enable;
+// Vanilla Main.cloudBG[0..1] overcast layers: Background_112 (far) / Background_113 (near).
+uniform sampler2D overcast_far : source_color, filter_nearest, repeat_enable;
+uniform sampler2D overcast_near : source_color, filter_nearest, repeat_enable;
+uniform float overcast_opacity = 0.0;
+uniform float overcast_scroll_far = 0.0;
+uniform float overcast_scroll_near = 0.0;
+uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
 
 uniform float pano_blend = 0.0;
 uniform vec3 sky_tint = vec3(1.0, 1.0, 1.0);
@@ -137,6 +144,21 @@ void fragment() {
 		vec4 cn = texture(clouds_near, vec2(fract(az * 2.0 + cloud_scroll_near), cloud_v));
 		col = mix(col, cf.rgb * cloud_color, cf.a * zenith_fade * cloud_opacity * 0.85);
 		col = mix(col, cn.rgb * cloud_color, cn.a * zenith_fade * cloud_opacity * 0.98);
+	}
+
+	// 4b. Vanilla overcast cloud background (Main.cloudBG[0]=112, cloudBG[1]=113):
+	// far scattered cloud sheet above the horizon, near solid overcast bank over it.
+	if (!is_underworld && overcast_opacity > 0.005 && underground_dim < 0.95) {
+		float ov_fade = 1.0 - underground_dim;
+		float v_far = clamp((0.92 - dir.y) / 0.70, 0.0, 1.0);
+		float far_mask = smoothstep(-0.04, 0.05, dir.y) * smoothstep(0.96, 0.54, dir.y);
+		vec4 of = texture(overcast_far, vec2(fract(az * 2.0 + overcast_scroll_far), v_far));
+		col = mix(col, of.rgb * overcast_tint, of.a * overcast_opacity * far_mask * ov_fade);
+		float v_near = clamp((0.66 - dir.y) / 0.70, 0.0, 1.0);
+		float near_mask = smoothstep(-0.08, 0.02, dir.y) * smoothstep(0.68, 0.42, dir.y);
+		vec4 on = texture(overcast_near, vec2(fract(az * 2.0 + overcast_scroll_near), v_near));
+		col = mix(col, on.rgb * overcast_tint,
+			on.a * min(1.0, overcast_opacity * 1.5) * near_mask * ov_fade);
 	}
 
 	// 5. 360-degree layered vanilla biome horizon panorama (Background_*.png)

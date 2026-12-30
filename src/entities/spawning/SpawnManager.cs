@@ -114,6 +114,7 @@ public partial class SpawnManager : Node3D
     public string LastAmbientCritterTypeId { get; private set; } = string.Empty;
     private string _pendingBossType = string.Empty;
     private float _pendingBossDelay;
+    private bool _moonLordDoomMessagePending;
     private float _spawnAttemptCarry;
     public bool LastSpawnWasFriendlyCritter { get; private set; }
     public string LastAttemptSpawnTypeId { get; private set; } = string.Empty;
@@ -126,12 +127,17 @@ public partial class SpawnManager : Node3D
         if (string.IsNullOrEmpty(typeId)) return;
         _pendingBossType = typeId;
         _pendingBossDelay = Mathf.Max(0.01f, delay);
+        if (typeId != "MoonLord") _moonLordDoomMessagePending = false;
     }
+
+    /// <summary>LegacyMisc.52 was already emitted by Main.StartMoonLordCountdown for the scheduled spawn.</summary>
+    public void MarkMoonLordDoomMessageEmitted() => _moonLordDoomMessagePending = true;
 
     public void ClearPendingBossSpawn()
     {
         _pendingBossType = string.Empty;
         _pendingBossDelay = 0f;
+        _moonLordDoomMessagePending = false;
     }
 
     public override void _Process(double delta)
@@ -2282,14 +2288,14 @@ public partial class SpawnManager : Node3D
         }
         if (AnyMechdusaTargetAlive()) return null;
         Vector3 spawnPos = Player.GlobalPosition + new Vector3(0f, 6f, -12f);
-        var prime = SpawnBossInternal("SkeletronPrime", spawnPos);
+        var prime = SpawnBossInternal("SkeletronPrime", spawnPos, announce: false);
         if (prime == null) return null;
         prime.MarkMechdusaQueen();
-        var retinazer = SpawnBossInternal("Retinazer", spawnPos);
+        var retinazer = SpawnBossInternal("Retinazer", spawnPos, announce: false);
         if (retinazer != null) retinazer.JoinMechdusaFormation(prime);
-        var spazmatism = SpawnBossInternal("Spazmatism", spawnPos);
+        var spazmatism = SpawnBossInternal("Spazmatism", spawnPos, announce: false);
         if (spazmatism != null) spazmatism.JoinMechdusaFormation(prime);
-        var destroyer = SpawnBossInternal("TheDestroyer", spawnPos);
+        var destroyer = SpawnBossInternal("TheDestroyer", spawnPos, announce: false);
         if (destroyer != null)
         {
             destroyer.JoinMechdusaFormation(prime);
@@ -2299,6 +2305,8 @@ public partial class SpawnManager : Node3D
             var probeRight = SpawnDestroyerProbe(destroyer, spawnPos);
             if (probeRight != null) probeRight.LinkMechdusaFormation(destroyer, 1);
         }
+        // Vanilla NPC.SpawnMechQueen / SpawnBoss: one Mechdusa line instead of four boss lines.
+        VanillaChat.SayBossOrEvent(Main, "Legacy.LegacyMisc.107");
         return prime;
     }
 
@@ -2325,7 +2333,7 @@ public partial class SpawnManager : Node3D
         return SpawnBossInternal(typeId, worldPos);
     }
 
-    private entities.bosses.Boss? SpawnBossInternal(string typeId, Vector3 spawnPos)
+    private entities.bosses.Boss? SpawnBossInternal(string typeId, Vector3 spawnPos, bool announce = true)
     {
         entities.bosses.Boss boss;
         if (typeId == "EaterOfWorlds")
@@ -2373,6 +2381,17 @@ public partial class SpawnManager : Node3D
         _activeEntities.Add(boss);
         Main?.Network?.TrackHostEntity(boss);
         HookManager.Fire("OnSpawn", boss);
+        if (typeId == "MoonLord")
+        {
+            // WorldGen.StartImpendingDoom (pillars or Celestial Sigil) prints LegacyMisc.52
+            // in ChatColors.World before NPC.SpawnOnPlayer(398) prints the awoken line.
+            bool alreadyAnnounced = _moonLordDoomMessagePending;
+            _moonLordDoomMessagePending = false;
+            if (!alreadyAnnounced)
+                VanillaChat.SayWorld(Main, "Legacy.LegacyMisc.52");
+        }
+        if (announce)
+            VanillaChat.AnnounceBossAwoken(Main, typeId);
         GD.Print($"[SpawnManager] Summoned Boss {typeId} at {spawnPos}");
         return boss;
     }

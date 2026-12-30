@@ -468,6 +468,29 @@ public static class DataPackLoader
             any = true;
         }
 
+        if (el.TryGetProperty("useSound", out var useSoundEl))
+        {
+            string sound = useSoundEl.ValueKind == JsonValueKind.String
+                ? useSoundEl.GetString() ?? ""
+                : "";
+            int variants = GetInt(el, "useSoundVariants", 1);
+            if (variants <= 0)
+            {
+                ReportError(result, source, $"Item '{id}' useSoundVariants must be > 0.");
+                variants = 1;
+            }
+            float useVolume = GetFloat(el, "useSoundVolume", 1f);
+            float usePitchVariance = GetFloat(el, "useSoundPitchVariance", 0f);
+            if (useVolume < 0f || usePitchVariance < 0f)
+            {
+                ReportError(result, source, $"Item '{id}' useSound volume/pitch variance must be >= 0.");
+                useVolume = Math.Max(0f, useVolume);
+                usePitchVariance = Math.Max(0f, usePitchVariance);
+            }
+            registry.SetItemUseSound(id, new ItemUseSoundInfo(sound, variants, useVolume, usePitchVariance));
+            any = true;
+        }
+
         if (el.TryGetProperty("tool", out var toolEl))
         {
             if (toolEl.ValueKind == JsonValueKind.Null)

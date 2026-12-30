@@ -81,7 +81,7 @@ public partial class Player
                     int model = (int)tool.GetVoxel(topCell + new Vector3I(dx, dy, dz));
                     if (model <= 0) continue;
                     string id = Blocks.Id(model);
-                    if (id is "Leaves" or "PineTreeBlock" or "AshGrass")
+                    if (Blocks.IsTreeFoliage(id) || id == "AshGrass")
                     {
                         leafy = true;
                         break;
@@ -115,7 +115,153 @@ public partial class Player
             SpawnWorldDrop(drop.ItemId, drop.Count, dropPos);
         foreach (TreeShakeSpawn spawn in outcome.Spawns)
             SpawnTreeShakeSpawn(spawn.NpcId, spawn.Count, spawn.Scatter, baseCell);
+        foreach (int projectileId in outcome.Projectiles)
+            SpawnTreeShakeProjectile(projectileId, topCell);
         return true;
+    }
+
+    /// <summary>
+    /// Spawn one vanilla Tree Shake projectile outcome at the top of the shaken tree:
+    /// 1136 TrapBomb (For the Worthy), 75 HappyBomb (Tenth Anniversary non-Remix),
+    /// 655 BeeHive (Jungle). The 2D x axis maps to 3D X and z stays 0 to preserve
+    /// vanilla horizontal bounce/rolling behavior.
+    /// </summary>
+    private BossHazardProjectile? SpawnTreeShakeProjectile(int projectileId, Vector3I topCell)
+    {
+        if (_main?.Terrain == null || _main.SpawnManager == null) return null;
+        string? spriteName;
+        Color color;
+        bool hive = false;
+        switch (projectileId)
+        {
+            case TreeShakeRules.TrapBombProjectileId:
+                spriteName = "Projectile_1136";
+                color = new Color(0.78f, 0.2f, 0.18f);
+                break;
+            case TreeShakeRules.HappyBombProjectileId:
+                spriteName = "Projectile_75";
+                color = new Color(1f, 0.78f, 0.28f);
+                break;
+            case TreeShakeRules.BeeHiveProjectileId:
+                spriteName = "Projectile_655";
+                color = new Color(0.95f, 0.7f, 0.18f);
+                hive = true;
+                break;
+            default:
+                return null;
+        }
+        float pxToWorld = Constants.BlockSize / 16f;
+        float pxPerTickToWorldPerSec = pxToWorld * 60f;
+        // Bombs spawn one cell above the top trunk (14px collision box); the 31px
+        // BeeHive needs two cells of clearance so it does not overlap the trunk.
+        Vector3 origin = _main.Terrain.ToGlobal((Vector3)topCell +
+            new Vector3(0.5f, hive ? 2.5f : 1.5f, 0.5f));
+        Vector3 velocity = hive
+            ? Vector3.Zero
+            : new Vector3(
+                GD.RandRange(-100, 100) * 0.002f * pxPerTickToWorldPerSec,
+                0f, 0f);
+        float radiusPx = hive ? 15.5f : 11f;
+        return _main.SpawnManager.SpawnHostileProjectile(
+            origin, velocity, color, damage: 0, radius: radiusPx * pxToWorld,
+            lifeSeconds: 60f, target: this, spriteName: spriteName,
+            spriteFrames: 1, spritePixel: pxToWorld, spriteFps: 8f,
+            disableTerrainCollision: true);
+    }
+
+    /// <summary>Test/showcase helper: spawn one Tree Shake outcome projectile above a cell.</summary>
+    public BossHazardProjectile? SpawnTreeShakeProjectileForTest(int projectileId, Vector3I topCell) =>
+        SpawnTreeShakeProjectile(projectileId, topCell);
+
+    /// <summary>
+    /// Explosion terrain break for Tree Shake TrapBomb 1136 (vanilla Projectile.Kill_ExplodeTiles
+    /// radius 4 tiles), mapped to a 3D voxel sphere of radius 4 cells. Protected tiles,
+    /// dungeon bricks, wall 350, hardmode ores and CanKillTile support guards are preserved.
+    /// </summary>
+    public int ExplodeTreeShakeArea(Vector3 worldCenter, int radiusTiles = TreeShakeRules.TrapBombExplosionRadiusTiles)
+    {
+        if (_main?.Terrain == null || radiusTiles <= 0) return 0;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return 0;
+        Vector3 localCenter = _main.Terrain.ToLocal(worldCenter);
+        bool hardmode = _main.IsHardmode;
+        bool getGood = WorldPlan.GetGoodWorld;
+        bool downedGolem = _main.IsBossDefeated("Golem");
+        var centerCell = new Vector3I(
+            Mathf.FloorToInt(localCenter.X),
+            Mathf.FloorToInt(localCenter.Y),
+            Mathf.FloorToInt(localCenter.Z));
+        bool underworld = MiningSystem.MiningHitContext.ForVoxel(centerCell).Underworld;
+        var targets = new List<Vector3I>();
+        int radius = radiusTiles;
+        int cx = centerCell.X;
+        int cy = centerCell.Y;
+        int cz = centerCell.Z;
+        for (int x = cx - radius; x <= cx + radius; x++)
+            for (int y = cy - radius; y <= cy + radius; y++)
+                for (int z = cz - radius; z <= cz + radius; z++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    Vector3 targetCenter = (Vector3)cell + Vector3.One * 0.5f;
+                    if (targetCenter.DistanceTo(localCenter) >= radius) continue;
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model == 0) continue;
+                    string blockId = Blocks.Id(model);
+                    if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
+                    int tileId = Blocks.TileId(blockId);
+                    if (!TreeShakeRules.CanExplodeTile(tileId, hardmode, getGood,
+                            downedGolem, underworld, explodeHardmodeOres: false))
+                        continue;
+                    if (!MiningSystem.CanKillTileAt(_main, tool, cell, blockId)) continue;
+                    targets.Add(cell);
+                }
+        int removed = 0;
+        foreach (var cell in targets)
+        {
+            int model = (int)tool.GetVoxel(cell);
+            if (model == 0) continue;
+            string blockId = Blocks.Id(model);
+            RemoveTerrainCell(tool, cell);
+            HandleMinedBlockDropsAndSpecials(tool, cell, blockId);
+            removed++;
+        }
+        return removed;
+    }
+
+    public int LastTreeShakeHiveDropCount { get; private set; }
+
+    /// <summary>
+    /// Vanilla Projectile 655 death: dry collision spawns 2..5 Bee/BeeSmall enemies;
+    /// dying in water/honey drops 2..5 Hive items (item 1124).
+    /// </summary>
+    public int BreakTreeShakeHive(Vector3 worldCenter, bool wet)
+    {
+        LastTreeShakeHiveDropCount = 0;
+        if (_main?.SpawnManager == null) return 0;
+        if (wet)
+        {
+            int honeyCount = GD.RandRange(2, 5);
+            LastTreeShakeHiveDropCount = honeyCount;
+            _main.SpawnManager.SpawnDroppedItem("Hive", honeyCount, worldCenter);
+            return 0;
+        }
+        int beeCount = 2;
+        for (int i = 0; i < 3; i++)
+            if (GD.RandRange(0, 2) == 0) beeCount++;
+        float pxToWorld = Constants.BlockSize / 16f;
+        float pxPerTickToWorldPerSec = pxToWorld * 60f;
+        int spawned = 0;
+        for (int i = 0; i < beeCount; i++)
+        {
+            string typeId = GD.RandRange(0, 1) == 0 ? "Bee" : "BeeSmall";
+            Vector3 velocity = new(
+                GD.RandRange(-200, 200) * 0.002f * pxPerTickToWorldPerSec,
+                GD.RandRange(-200, 200) * 0.002f * pxPerTickToWorldPerSec,
+                0f);
+            if (_main.SpawnManager.SpawnTileBreakEnemy(typeId, worldCenter, velocity) != null)
+                spawned++;
+        }
+        return spawned;
     }
 
     private void SpawnTreeShakeSpawn(int npcId, int count, bool scatter, Vector3I baseCell)

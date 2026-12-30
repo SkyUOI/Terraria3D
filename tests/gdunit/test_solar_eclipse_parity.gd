@@ -78,14 +78,17 @@ func test_solar_eclipse_trigger_daylight_light_overlay_and_status() -> void:
 	await get_tree().process_frame
 	assert_bool(_feed_contains(ui, str(TranslationServer.translate("Legacy.LegacyMisc.20")))).override_failure_message(
 		"Status feed should announce the solar eclipse").is_true()
+	var feed_after_start := int(ui.StatusFeedCount)
+	assert_bool((ui.ChatVisibleLineColor(feed_after_start - 1) as Color).is_equal_approx(Color8(50, 255, 130))).override_failure_message(
+		"Solar eclipse line must use vanilla ChatColors.World (50, 255, 130)").is_true()
 
-	# Night ends the eclipse and the overlay light fades out.
+	# Night ends the eclipse and the overlay light fades out. Vanilla has no end chat line.
 	cycle.SetMinutes(100.0)
 	await get_tree().create_timer(0.25).timeout
 	assert_bool(bool(events.IsSolarEclipse)).override_failure_message(
 		"Solar Eclipse must end at night").is_false()
-	assert_bool(_feed_contains(ui, str(TranslationServer.translate(
-		"Main.Terraria3D.Status.SolarEclipseEnded")))).is_true()
+	assert_int(int(ui.StatusFeedCount)).override_failure_message(
+		"Vanilla solar eclipse has no end-of-eclipse chat line").is_equal(feed_after_start)
 	var light_at_night: float = float(events.EclipseLight)
 	await get_tree().create_timer(0.3).timeout
 	assert_bool(float(events.EclipseLight) < light_at_night).is_true()

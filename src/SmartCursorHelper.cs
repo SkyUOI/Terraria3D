@@ -205,6 +205,7 @@ public sealed class SmartCursorHelper
         bool isMoss = IsMossSeedItem(heldId);
         bool isAcorn = IsAcornItem(heldId);
         bool isGemCorn = IsGemCornItem(heldId);
+        bool isVanitySapling = IsVanitySaplingItem(heldId);
         bool isHerbSeed = IsHerbSeedItem(heldId);
         bool isClayPot = IsClayPotItem(heldId);
         bool isPlanterBox = IsPlanterBoxItem(heldId);
@@ -220,7 +221,8 @@ public sealed class SmartCursorHelper
         string? placeableBlockId = Blocks.BlockIdFromItem(heldId);
         bool isNormalSolidBlock = !isTool && !isWallItem && !isTorchItem && !isPlatformItem &&
             !isWireItem && !isActuationRod && !isEmptyBucket && !isMinecartTrack && !isActuator &&
-            !isStaffOfRegrowth && !isGrassSeed && !isMoss && !isAcorn && !isGemCorn && !isHerbSeed &&
+            !isStaffOfRegrowth && !isGrassSeed && !isMoss && !isAcorn && !isGemCorn &&
+            !isVanitySapling && !isHerbSeed &&
             !isClayPot && !isPlanterBox && !isPumpkinSeed && !isPaintBrush && !isPaintRoller &&
             !isPaintScraper && !isBoulder && !isPigronata && !isLawnMower &&
             placeableBlockId != null && Blocks.Model(placeableBlockId) > 0 && Blocks.Info(placeableBlockId).IsSolid;
@@ -435,7 +437,7 @@ public sealed class SmartCursorHelper
                 return SetResult(SmartCursorTargetKind.PlantSapling, acornTarget, Vector3I.Zero, "Step_Acorns");
             }
 
-            if (isGemCorn &&
+            if ((isGemCorn || isVanitySapling) &&
                 StepGemCorns(tool, main, ctx, heldId, out var gemCornTarget))
             {
                 return SetResult(SmartCursorTargetKind.PlantSapling, gemCornTarget, Vector3I.Zero, "Step_GemCorns");
@@ -768,6 +770,12 @@ public sealed class SmartCursorHelper
     public static bool IsGemCornItem(string? itemId) => itemId is
         "GemTreeTopazSeed" or "GemTreeAmethystSeed" or "GemTreeSapphireSeed" or
         "GemTreeEmeraldSeed" or "GemTreeRubySeed" or "GemTreeDiamondSeed" or "GemTreeAmberSeed";
+
+    public static bool IsVanitySaplingItem(string? itemId) => itemId is
+        "VanityTreeSakuraSeed" or "VanityTreeYellowWillowSeed";
+
+    public static bool IsSaplingItem(string? itemId) =>
+        IsAcornItem(itemId) || IsGemCornItem(itemId) || IsVanitySaplingItem(itemId);
 
     public static bool IsPumpkinSeedItem(string? itemId) => itemId == "PumpkinSeed";
 
@@ -1257,10 +1265,18 @@ public sealed class SmartCursorHelper
             }
         }
 
-        // 2. Fallback: directly aiming at a hammerable solid block or platform (excluding Demon Altars
-        // unless hammer power >= 80 like Pwnhammer).
+        // 2. Fallback: directly aiming at a hammerable wiring mechanism (tile 137/424/442
+        // hammer rotation), solid block or platform (excluding Demon Altars unless hammer
+        // power >= 80 like Pwnhammer).
         if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach))
         {
+            if (hammerPower > 0 && main.Wiring != null &&
+                HammerRotationRules.IsRotatableDevice(main.Wiring.GetDeviceTypeAt(ctx.ScreenTarget)))
+            {
+                kind = SmartCursorTargetKind.HammerBlock;
+                focusedPos = ctx.ScreenTarget;
+                return true;
+            }
             int model = (int)tool.GetVoxel(ctx.ScreenTarget);
             if (model > 0 && (Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model)))
             {
@@ -1960,10 +1976,18 @@ public sealed class SmartCursorHelper
         return found;
     }
 
-    private static bool IsSaplingGround(string blockId) => blockId is
-        "Grass" or "CorruptGrass" or "CrimsonGrass" or "HallowedGrass" or "AshGrass" or
-        "JungleGrass" or "MushroomGrass" or "Snow" or "Ice" or "Sand" or "EbonsandBlock" or
-        "CrimsandBlock" or "PearlsandBlock";
+    private static bool HasAdjacentSapling(VoxelTool tool, Vector3I pos)
+    {
+        for (int d = 1; d <= 3; d++)
+        {
+            if (Blocks.IsSaplingModel((int)tool.GetVoxel(pos + new Vector3I(d, 0, 0))) ||
+                Blocks.IsSaplingModel((int)tool.GetVoxel(pos + new Vector3I(-d, 0, 0))) ||
+                Blocks.IsSaplingModel((int)tool.GetVoxel(pos + new Vector3I(0, 0, d))) ||
+                Blocks.IsSaplingModel((int)tool.GetVoxel(pos + new Vector3I(0, 0, -d))))
+                return true;
+        }
+        return false;
+    }
 
     private static bool HasVerticalClearance(VoxelTool tool, Vector3I pos, int height)
     {
@@ -1980,12 +2004,15 @@ public sealed class SmartCursorHelper
         VoxelTool tool,
         Main main,
         in AimContext ctx,
-        bool gemCorn,
+        string heldId,
         out Vector3I focused)
     {
         focused = default;
         _targets.Clear();
-        int clearance = gemCorn ? 6 : 5;
+        bool acorn = IsAcornItem(heldId);
+        bool gem = SaplingRules.TryGetSeedProfile(heldId, out var heldProfile);
+        if (!acorn && !gem) return false;
+        int clearance = gem ? 6 : 5;
         for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
             for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
@@ -1996,9 +2023,21 @@ public sealed class SmartCursorHelper
                     if (!IsAirOrCuttable(tool, pos)) continue;
                     var groundCell = pos + Vector3I.Down;
                     int groundModel = (int)tool.GetVoxel(groundCell);
-                    if (groundModel <= 0) continue;
-                    if (!IsSaplingGround(Blocks.Id(groundModel))) continue;
+                    if (groundModel <= 0 || !Blocks.IsFullSolidModel(groundModel)) continue;
+                    int groundTile = Blocks.TileId(Blocks.Id(groundModel));
+                    SaplingProfile profile;
+                    if (acorn)
+                    {
+                        if (!SaplingRules.TryAcornProfileForGroundTile(groundTile, out profile))
+                            continue;
+                    }
+                    else
+                    {
+                        profile = heldProfile;
+                        if (!SaplingRules.GroundMatches(profile, groundTile)) continue;
+                    }
                     if (IsOccupiedByPlacedObject(main, pos)) continue;
+                    if (HasAdjacentSapling(tool, pos)) continue;
                     if (!HasVerticalClearance(tool, pos, clearance)) continue;
                     if (main.FluidSystem != null)
                     {
@@ -2019,13 +2058,15 @@ public sealed class SmartCursorHelper
     private bool StepAcorns(VoxelTool tool, Main main, in AimContext ctx, string heldId, out Vector3I focused)
     {
         focused = default;
-        return IsAcornItem(heldId) && StepAcornsOrGemCorns(tool, main, ctx, gemCorn: false, out focused);
+        return IsAcornItem(heldId) &&
+            StepAcornsOrGemCorns(tool, main, ctx, heldId, out focused);
     }
 
     private bool StepGemCorns(VoxelTool tool, Main main, in AimContext ctx, string heldId, out Vector3I focused)
     {
         focused = default;
-        return IsGemCornItem(heldId) && StepAcornsOrGemCorns(tool, main, ctx, gemCorn: true, out focused);
+        return SaplingRules.TryGetSeedProfile(heldId, out _) &&
+            StepAcornsOrGemCorns(tool, main, ctx, heldId, out focused);
     }
 
     private static bool HerbSeedAllowsBase(string? heldId, string groundBlockId, bool hasPlanterOrPot)

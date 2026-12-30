@@ -337,5 +337,33 @@ internal static class VanillaBlocks
         mod.AddBlock("CrimsonJungleGrass", new BlockInfo("CrimsonJungleGrass", Hardness: 0.6f, BiomeAffiliation: "Crimson"));
         mod.AddBlock("JungleThorns", new BlockInfo("JungleThorns", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("PlanteraThorns", new BlockInfo("PlanteraThorns", Hardness: 0f, IsSolid: false, CanPlace: false));
+
+        // Vanilla common saplings (TileIDs 20/590/595/615) rendered as 2-voxel tall cutouts.
+        foreach (string sapling in new[]
+                 {
+                     "ForestSapling", "SnowSapling", "JungleSapling", "CorruptSapling",
+                     "CrimsonSapling", "HallowedSapling", "PalmSapling", "PalmHallowedSapling",
+                     "PalmCrimsonSapling", "PalmCorruptSapling", "AshSapling",
+                     "TopazGemSapling", "AmethystGemSapling", "SapphireGemSapling",
+                     "EmeraldGemSapling", "RubyGemSapling", "DiamondGemSapling",
+                     "AmberGemSapling", "SakuraSapling", "WillowSapling",
+                 })
+            mod.AddBlock(sapling, new BlockInfo(sapling, Hardness: 0f, IsSolid: false, CanPlace: false));
+
+        // Vanilla gem tree (TileIDs 583..589) and vanity tree (596/616) trunk/foliage cubes.
+        foreach (string trunk in new[]
+                 {
+                     "TopazGemTreeTrunk", "AmethystGemTreeTrunk", "SapphireGemTreeTrunk",
+                     "EmeraldGemTreeTrunk", "RubyGemTreeTrunk", "DiamondGemTreeTrunk",
+                     "AmberGemTreeTrunk", "SakuraTrunk", "WillowTrunk",
+                 })
+            mod.AddBlock(trunk, new BlockInfo(trunk, Hardness: 1.2f, CanPlace: false));
+        foreach (string leaves in new[]
+                 {
+                     "TopazGemTreeLeaves", "AmethystGemTreeLeaves", "SapphireGemTreeLeaves",
+                     "EmeraldGemTreeLeaves", "RubyGemTreeLeaves", "DiamondGemTreeLeaves",
+                     "AmberGemTreeLeaves", "SakuraLeaves", "WillowLeaves",
+                 })
+            mod.AddBlock(leaves, new BlockInfo(leaves, Hardness: 0.1f, CanPlace: false));
     }
 }

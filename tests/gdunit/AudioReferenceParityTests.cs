@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using GdUnit4;
 using Godot;
 using Terraria3D;
+using Terraria3D.audio;
+using Terraria3D.modding;
 using static GdUnit4.Assertions;
 
 namespace Terraria3D.Tests;
@@ -48,5 +53,533 @@ public partial class AudioReferenceParityTests
         AssertObject(item14).OverrideFailureMessage("Missing bomb Item_14 sound").IsNotNull();
         if (item14 != null)
             AssertBool(item14.GetLength() > 0.1f).IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void CompleteVanillaSoundCatalogImportsAll863Effects()
+    {
+        var files = DirAccess.GetFilesAt("res://resources/sounds")
+            .Where(f => f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        AssertInt(files.Length).OverrideFailureMessage("resources/sounds WAV count").IsEqual(863);
+
+        foreach (string name in new[]
+                 {
+                     "Item_2", "Item_18", "Item_19", "Item_53", "Item_55", "Item_210",
+                     "NPC_Hit_2", "NPC_Hit_58", "NPC_Killed_2", "NPC_Killed_68",
+                     "Zombie_0", "Zombie_130", "Coin_4", "Drip_2", "Camera", "Unlock",
+                     "Female_Hit_2", "Player_Hit_2", "Player_Killed", "Roar_2", "Splash_5",
+                     "abigail_summon", "dd2_monk_staff_swing_3", "pal_summon",
+                     "player_hit_default", "lucyaxe_talk_4", "menu_accept", "fuse",
+                 })
+        {
+            string path = $"res://resources/sounds/{name}.wav";
+            AssertBool(ResourceLoader.Exists(path)).OverrideFailureMessage($"Missing {path}").IsTrue();
+            AssertObject(LocalAssets.Sound(name)).OverrideFailureMessage($"Failed loading {name}").IsNotNull();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void LegacySoundCatalogMirrorsVanillaPlayerRules()
+    {
+        // Item style 1 rolls Item_1/18/19 (Main.rand.Next(3) mapping).
+        static Func<int, int, int> Pick(int value) => (_, _) => value;
+        AssertString(VanillaLegacySoundCatalog.Resolve(2, 1, Pick(0))!.Value.Sound).IsEqual("Item_1");
+        AssertString(VanillaLegacySoundCatalog.Resolve(2, 1, Pick(1))!.Value.Sound).IsEqual("Item_18");
+        AssertString(VanillaLegacySoundCatalog.Resolve(2, 1, Pick(2))!.Value.Sound).IsEqual("Item_19");
+
+        // Item volume + pitch rules from LegacySoundPlayer.PlaySound case 2.
+        var item53 = VanillaLegacySoundCatalog.Resolve(2, 53)!.Value;
+        AssertString(item53.Sound).IsEqual("Item_53");
+        AssertFloat(item53.VolumeScale).IsEqualApprox(0.75f, 0.0001f);
+        AssertBool(item53.PitchOffset < 0f && item53.PitchJitter > 0.08f).IsTrue();
+        AssertBool(item53.SingleInstance).IsTrue();
+
+        var item55 = VanillaLegacySoundCatalog.Resolve(2, 55)!.Value;
+        AssertString(item55.Sound).IsEqual("Item_55");
+        AssertFloat(item55.VolumeScale).IsEqualApprox(0.5625f, 0.0001f);
+        AssertBool(item55.PitchOffset > 0f).IsTrue();
+
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 37)!.Value.VolumeScale).IsEqualApprox(0.5f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 52)!.Value.VolumeScale).IsEqualApprox(0.35f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 157)!.Value.VolumeScale).IsEqualApprox(0.7f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 158)!.Value.VolumeScale).IsEqualApprox(0.8f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 210)!.Value.VolumeScale).IsEqualApprox(0.35f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 176)!.Value.VolumeScale).IsEqualApprox(0.9f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 129)!.Value.VolumeScale).IsEqualApprox(0.6f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(2, 156)!.Value.VolumeScale).IsEqualApprox(0.6f, 0.0001f);
+
+        var item26 = VanillaLegacySoundCatalog.Resolve(2, 26)!.Value;
+        AssertFloat(item26.VolumeScale).IsEqualApprox(0.75f, 0.0001f);
+        AssertFloat(item26.PitchJitter).IsZero();
+        var item169 = VanillaLegacySoundCatalog.Resolve(2, 169)!.Value;
+        AssertFloat(item169.PitchOffset).IsEqualApprox(-0.8f, 0.0001f);
+        AssertBool(VanillaLegacySoundCatalog.Resolve(2, 0) == null).IsTrue();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(2, 211) == null).IsTrue();
+
+        // Dig/PlayerHit/Item variation pools and NPC hit/kill volume tiers.
+        AssertString(VanillaLegacySoundCatalog.Resolve(0, 1, Pick(2))!.Value.Sound).IsEqual("Dig_2");
+        AssertString(VanillaLegacySoundCatalog.Resolve(1, 1, Pick(2))!.Value.Sound).IsEqual("Player_Hit_2");
+        AssertString(VanillaLegacySoundCatalog.Resolve(14, 542)!.Value.Sound).IsEqual("Zombie_7");
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(14, 1)!.Value.VolumeScale).IsEqualApprox(0.4f, 0.0001f);
+        AssertString(VanillaLegacySoundCatalog.Resolve(15, 1)!.Value.Sound).IsEqual("Roar_1");
+        var forceRoar = VanillaLegacySoundCatalog.Resolve(15, 4)!.Value;
+        AssertString(forceRoar.Sound).IsEqual("Roar_1");
+        AssertFloat(forceRoar.VolumeScale).IsEqualApprox(0.25f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(3, 20)!.Value.VolumeScale).IsEqualApprox(0.5f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(4, 61)!.Value.VolumeScale).IsEqualApprox(0.6f, 0.0001f);
+        AssertString(VanillaLegacySoundCatalog.Resolve(19, 4, Pick(0))!.Value.Sound).IsEqual("Splash_4");
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(19, 4, Pick(0))!.Value.VolumeScale).IsEqualApprox(0.75f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.Resolve(29, 100)!.Value.VolumeScale).IsEqualApprox(0.25f, 0.0001f);
+        AssertString(VanillaLegacySoundCatalog.Resolve(38, 1, Pick(4))!.Value.Sound).IsEqual("Coin_4");
+        AssertString(VanillaLegacySoundCatalog.Resolve(42, 0)!.Value.Sound).IsEqual("achievement_complete");
+        AssertString(VanillaLegacySoundCatalog.Resolve(42, VanillaLegacySoundCatalog.TrackableCount - 1)!.Value.Sound).IsEqual("fuse");
+        AssertBool(VanillaLegacySoundCatalog.Resolve(42, -1) == null).IsTrue();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(999, 1) == null).IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ItemUseSoundMetadataMatchesVanillaItemCs()
+    {
+        ModLoader.Initialize();
+        var content = ModLoader.Content;
+        AssertInt(content.ItemUseSounds.Count).OverrideFailureMessage("Items with vanilla UseSound").IsEqual(993);
+        AssertInt(VanillaItemUseSounds.Count).IsEqual(993);
+
+        AssertBool(VanillaItemUseSounds.TryGet("CopperShortsword", out var sword)).IsTrue();
+        AssertString(sword.Sound).IsEqual("Item_1");
+        AssertInt(sword.Variants).IsEqual(1);
+
+        foreach (var (id, expected) in new[]
+                 {
+                     ("Meowmere", "Item_1"), ("MagicMirror", "Item_6"), ("LesserHealingPotion", "Item_3"),
+                     ("SDMG", "Item_40"), ("StardustDragonStaff", "Item_44"), ("GlacierFang", "Item_210"),
+                     ("LeafBlower", "Item_34"), ("AbigailsFlower", "abigail_summon"),
+                     ("DD2SquireBetsySword", "dd2_sonic_boom_blade_slash"),
+                     ("MonkStaffT1", "dd2_monk_staff_swing"),
+                     ("PalworldPetChillet", "pal_summon"),
+                     ("DeadCellsBarrelLauncher", "deadcells_barrel_launcher_fire"),
+                 })
+        {
+            AssertBool(VanillaItemUseSounds.TryGet(id, out var info)).OverrideFailureMessage(id).IsTrue();
+            AssertString(info.Sound).OverrideFailureMessage(id).IsEqual(expected);
+        }
+
+        // Items with UseSound = null in Item.cs must not gain a fabricated sound.
+        foreach (string id in new[] { "Zenith", "LastPrism", "Torch", "DirtBlock" })
+            AssertBool(VanillaItemUseSounds.TryGet(id, out _)).OverrideFailureMessage(id).IsFalse();
+
+        static int Two(int min, int max) => 2;
+        var sw = VanillaItemUseSounds.Resolve("DD2SquireBetsySword", Two)!.Value;
+        AssertString(sw.Sound).IsEqual("dd2_sonic_boom_blade_slash_2");
+        AssertFloat(sw.VolumeScale).IsEqualApprox(0.5f, 0.0001f);
+        AssertFloat(sw.PitchJitter).IsEqualApprox(0.06f, 0.0001f);
+        AssertString(VanillaItemUseSounds.Resolve("MonkStaffT1", Two)!.Value.Sound).IsEqual("dd2_monk_staff_swing_2");
+        AssertFloat(VanillaItemUseSounds.Resolve("PalworldPetChillet")!.Value.VolumeScale).IsEqualApprox(0.15f, 0.0001f);
+        AssertFloat(VanillaItemUseSounds.Resolve("LeafBlower")!.Value.VolumeScale).IsEqualApprox(0.13f, 0.0001f);
+
+        static int One(int min, int max) => 1;
+        AssertString(VanillaItemUseSounds.Resolve("CopperShortsword", One)!.Value.Sound).IsEqual("Item_18");
+
+        var missing = new List<string>();
+        foreach (var (id, info) in content.ItemUseSounds)
+        {
+            if (info.Sound.StartsWith("Item_", StringComparison.Ordinal))
+            {
+                if (!ResourceLoader.Exists($"res://resources/sounds/{info.Sound}.wav"))
+                    missing.Add($"{id}:{info.Sound}");
+                continue;
+            }
+            for (int i = 0; i < info.Variants; i++)
+            {
+                string sound = info.Variants > 1 ? $"{info.Sound}_{i}" : info.Sound;
+                if (!ResourceLoader.Exists($"res://resources/sounds/{sound}.wav"))
+                    missing.Add($"{id}:{sound}");
+            }
+        }
+        if (missing.Count > 0)
+            AssertInt(missing.Count).OverrideFailureMessage(string.Join(", ", missing)).IsZero();
+        else
+            AssertInt(missing.Count).IsZero();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void AmbientLayerWeightsMatchVanillaMainUpdateAudio()
+    {
+        // Main.UpdateAudio case 28: num10=0.5, num11=clamp(cloudAlpha/9*10*0.5+0.5)*shimmer*atmo^4.
+        AssertFloat(VanillaAmbientAudio.ComputeRainWeight(new AmbientLayerContext
+        {
+            CloudAlpha = 0f,
+        })).IsEqualApprox(0.5f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeRainWeight(new AmbientLayerContext
+        {
+            CloudAlpha = 0.5f,
+        })).IsEqualApprox(0.7777778f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeRainWeight(new AmbientLayerContext
+        {
+            CloudAlpha = 0.9f,
+        })).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeRainWeight(new AmbientLayerContext
+        {
+            CloudAlpha = 1f,
+        })).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeRainWeight(new AmbientLayerContext
+        {
+            CloudAlpha = 0.5f,
+            ShimmerAlpha = 0.5f,
+        })).IsEqualApprox(0.3888889f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeRainWeight(new AmbientLayerContext
+        {
+            CloudAlpha = 0.5f,
+            Atmo = 0.5f,
+        })).IsEqualApprox(0.0486111f, 0.0001f);
+
+        // Main.UpdateAudio case 45: num6=0.7, base=(|wind|*0.7+0.3) clamped<=1, *0.9 * shimmer * atmo^4.
+        AssertFloat(VanillaAmbientAudio.ComputeWindWeight(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 0.4f,
+        })).IsEqualApprox(0.522f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeWindWeight(new AmbientLayerContext
+        {
+            WindSpeedCurrent = -0.8f,
+        })).IsEqualApprox(0.774f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeWindWeight(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 1.25f,
+        })).IsEqualApprox(0.9f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeWindWeight(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 0.8f,
+            ShimmerAlpha = 0.5f,
+        })).IsEqualApprox(0.387f, 0.0001f);
+        AssertFloat(VanillaAmbientAudio.ComputeWindWeight(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 0.8f,
+            Atmo = 0.5f,
+        })).IsEqualApprox(0.048375f, 0.0001f);
+
+        // SceneMetrics.ZoneRain && !ZoneSnow; ZoneRain is cancelled by sandstorms/underground.
+        AssertBool(VanillaAmbientAudio.ShouldPlayRainAmbience(new AmbientLayerContext
+        {
+            InRain = true,
+            CloudAlpha = 0.5f,
+            SurfaceAtmospherics = true,
+        })).IsTrue();
+        AssertBool(VanillaAmbientAudio.ShouldPlayRainAmbience(new AmbientLayerContext
+        {
+            InRain = true,
+            InSnowZone = true,
+        })).IsFalse();
+        AssertBool(VanillaAmbientAudio.ShouldPlayRainAmbience(new AmbientLayerContext
+        {
+            InRain = true,
+            Sandstorm = true,
+        })).IsFalse();
+        AssertBool(VanillaAmbientAudio.ShouldPlayRainAmbience(new AmbientLayerContext
+        {
+            InRain = true,
+            SurfaceAtmospherics = false,
+        })).IsFalse();
+        AssertBool(VanillaAmbientAudio.ShouldPlayRainAmbience(new AmbientLayerContext
+        {
+            InRain = false,
+        })).IsFalse();
+
+        // |windSpeedCurrent| >= 20/50 = 0.4 && SceneMetrics.SurfaceAtmospherics.
+        AssertFloat(VanillaAmbientAudio.WindActivationThreshold).IsEqualApprox(0.4f, 0.0001f);
+        AssertBool(VanillaAmbientAudio.ShouldPlayWindAmbience(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 0.4f,
+        })).IsTrue();
+        AssertBool(VanillaAmbientAudio.ShouldPlayWindAmbience(new AmbientLayerContext
+        {
+            WindSpeedCurrent = -0.4f,
+        })).IsTrue();
+        AssertBool(VanillaAmbientAudio.ShouldPlayWindAmbience(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 0.399f,
+        })).IsFalse();
+        AssertBool(VanillaAmbientAudio.ShouldPlayWindAmbience(new AmbientLayerContext
+        {
+            WindSpeedCurrent = 1.25f,
+            SurfaceAtmospherics = false,
+        })).IsFalse();
+    }
+
+    [TestCase]
+    public void MusicRoutingTownAndStormFollowVanillaPriority()
+    {
+        static int Cue(MusicRouteContext context) => SoundManager.SelectMusicCue(context);
+
+        // Vanilla Main.UpdateAudio_DecideOnNewMusic flag23: town music (46/47)
+        // applies below the surface regardless of local weather/blood moon,
+        // except in a graveyard.
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Underground,
+            Town = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Underground town day").IsEqual(46);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Cavern,
+            Town = true,
+            Rain = true,
+            Storm = true,
+            WindyDay = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Underground town day ignores weather").IsEqual(46);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Underground,
+            Town = true,
+            IsNight = true,
+            BloodMoon = true,
+            Rain = true,
+            Storm = true,
+        })).OverrideFailureMessage("Underground town night ignores blood moon/weather").IsEqual(47);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Underworld,
+            Town = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Town check precedes underworld branch").IsEqual(46);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Underground,
+            Town = true,
+            Graveyard = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Graveyard overrides town").IsEqual(53);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Hallow",
+            Depth = DepthLayer.Underground,
+            Town = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Town precedes underground Hallow").IsEqual(46);
+
+        // Surface town weather rules: clear day is 46, windy day falls through
+        // to WindyDay (44), rainy day to Rain (19), and blood-moon night to 2.
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            Town = true,
+            Minutes = 600,
+        })).IsEqual(46);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            Town = true,
+            WindyDay = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Windy day town falls through to 44").IsEqual(44);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            Town = true,
+            Rain = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Rainy surface town falls through to 19").IsEqual(19);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            Town = true,
+            IsNight = true,
+        })).IsEqual(47);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            Town = true,
+            IsNight = true,
+            BloodMoon = true,
+        })).OverrideFailureMessage("Surface blood-moon town falls through to 2").IsEqual(2);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Ocean",
+            Depth = DepthLayer.Surface,
+            Town = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Clear daytime ocean town is 46").IsEqual(46);
+
+        // Vanilla _shouldUseStormMusic precedes Ocean and the shared day/night
+        // branches (blood moon still wins inside the storm branch).
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+        })).OverrideFailureMessage("Night forest storm").IsEqual(52);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+            Rain = true,
+        })).OverrideFailureMessage("Night forest storm+rain").IsEqual(52);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Forest",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+            BloodMoon = true,
+        })).OverrideFailureMessage("Night blood-moon storm").IsEqual(2);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Ocean",
+            Depth = DepthLayer.Surface,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Day ocean storm").IsEqual(52);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Ocean",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+        })).OverrideFailureMessage("Night ocean storm").IsEqual(52);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Ocean",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+            BloodMoon = true,
+        })).OverrideFailureMessage("Night ocean blood-moon storm").IsEqual(2);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Ocean",
+            Depth = DepthLayer.Surface,
+            Rain = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Non-storm ocean rain stays Ocean music").IsEqual(22);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Hallow",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+        })).OverrideFailureMessage("Night Hallow storm").IsEqual(52);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Hallow",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Rain = true,
+        })).OverrideFailureMessage("Night Hallow rain").IsEqual(19);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Hallow",
+            Depth = DepthLayer.Underground,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Underground Hallow precedes storm").IsEqual(11);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Jungle",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+        })).OverrideFailureMessage("Night surface Jungle storm").IsEqual(52);
+
+        // Biomes earlier than the shared storm branch keep their own cue.
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Snow",
+            Depth = DepthLayer.Surface,
+            IsNight = true,
+            Storm = true,
+        })).OverrideFailureMessage("Snow precedes storm").IsEqual(14);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Snow",
+            Depth = DepthLayer.Underground,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Underground Snow precedes storm").IsEqual(20);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Desert",
+            Depth = DepthLayer.Surface,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Desert precedes storm").IsEqual(21);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Desert",
+            Depth = DepthLayer.Underground,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Underground Desert precedes storm").IsEqual(61);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Corruption",
+            Depth = DepthLayer.Surface,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Corruption surface precedes storm").IsEqual(8);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Corruption",
+            Depth = DepthLayer.Underground,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Corruption underground precedes storm").IsEqual(10);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Crimson",
+            Depth = DepthLayer.Surface,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Crimson surface precedes storm").IsEqual(16);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            Biome = "Crimson",
+            Depth = DepthLayer.Underground,
+            Storm = true,
+            Minutes = 600,
+        })).OverrideFailureMessage("Crimson underground precedes storm").IsEqual(33);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void TitleMusicStylePersistsThroughGameSettings()
+    {
+        int original = GameSettings.TitleMusicStyle;
+        try
+        {
+            foreach (int style in new[] { 1, 2, 3, 0 })
+            {
+                GameSettings.TitleMusicStyle = style;
+                GameSettings.Save();
+                GameSettings.TitleMusicStyle = 99;
+                GameSettings.Load();
+                AssertInt(GameSettings.TitleMusicStyle)
+                    .OverrideFailureMessage($"TitleMusicStyle round-trip for {style}")
+                    .IsEqual(style);
+            }
+        }
+        finally
+        {
+            GameSettings.TitleMusicStyle = original;
+            GameSettings.Save();
+        }
     }
 }

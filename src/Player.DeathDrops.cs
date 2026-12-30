@@ -54,6 +54,13 @@ public partial class Player
     /// <summary>Vanilla WorldGen stage death drop for inventory, coins/ammo and loadouts.</summary>
     private void DropDeathItems(bool gemsOnly)
     {
+        // Vanilla Player.KillMe: ChatHelper.BroadcastChatMessage(deathText, new Color(225, 25, 25)).
+        // OnPlayerDeath calls this once before restoring life, so broadcast here without
+        // touching the locked Player.cs death flow.
+        string deadName = string.IsNullOrWhiteSpace(PlayerName)
+            ? TranslationServer.Translate("Main.Terraria3D.MP.DefaultPlayer").ToString()
+            : PlayerName;
+        VanillaChat.SayPlayerDeath(_main, deadName);
         LastDeathDroppedAllItems = !gemsOnly;
         LastDeathDropCount = 0;
         // Vanilla Player.DropItems: trashItem.TurnToAir() runs for every difficulty.

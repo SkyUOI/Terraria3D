@@ -101,6 +101,25 @@ func _initialize():
                 pose_mesh.surface_set_material(0,material)
                 mesh.set_meta("chest_" + pose, pose_mesh)
                 pose_root.free()
+        if FileAccess.file_exists("res://trapped.flag"):
+            for pose in ["ajar", "open"]:
+                var frame := GLTFState.new()
+                if doc.append_from_file("res://%s/%s.glb" % [pose,key], frame) != OK:
+                    quit(1)
+                    return
+                var pose_root := doc.generate_scene(frame)
+                var pose_mesh: ArrayMesh = pose_root.get_child(0).mesh
+                if pose_mesh.get_surface_count() != 1 or not pose_mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR:
+                    quit(1)
+                    return
+                for color in pose_mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+                    if color.a < 1.0:
+                        material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+                        break
+                pose_mesh.surface_set_material(0,material)
+                mesh.set_meta("trapped_" + pose, pose_mesh)
+                pose_root.free()
+            mesh.set_meta("trapped_chest", true)
         if music.has(key):
             var playing := GLTFState.new()
             if doc.append_from_file("res://playing/%s.glb" % key, playing) != OK:

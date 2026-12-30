@@ -104,6 +104,7 @@ internal partial class IngameKeybindsView : Control
         ["move_back"] = Key.S,
         ["move_left"] = Key.A,
         ["move_right"] = Key.D,
+        ["LockOn3D"] = Key.F,
     };
 
     public Action? OnBack { get; set; }

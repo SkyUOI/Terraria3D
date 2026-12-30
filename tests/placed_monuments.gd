@@ -72,15 +72,15 @@ func run():
 	root.add_child(world)
 	current_scene = world
 	await process_frame
-	var restored = 0
+	var restored := {}
 	for node in get_nodes_in_group("placed_furniture"):
 		if node.FurnitureId in ids:
-			restored += 1
+			restored[node.FurnitureId] = true
 	# CrimsonAltar now persists/restores through the PlacedStation tile 26 path.
 	for node in get_nodes_in_group("placed_station"):
 		if is_instance_valid(node) and str(node.StationId) in ids:
-			restored += 1
-	print("Monuments passed: restored=", restored)
+			restored[str(node.StationId)] = true
+	print("Monuments passed: restored=", restored.size())
 	world.queue_free()
 	await create_timer(0.4).timeout
-	quit(0 if restored == 8 else 1)
+	quit(0 if restored.size() == ids.size() else 1)

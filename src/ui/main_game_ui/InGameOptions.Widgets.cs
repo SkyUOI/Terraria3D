@@ -195,16 +195,8 @@ public partial class IngameOptionsView : Control
     public override void _Process(double delta)
     {
         if (!_opened || !IsVisibleInTree()) return;
-        if (DisplayServer.GetName() != "headless")
-        {
-            _mouseLocal = GetLocalMousePosition();
-            _mousePositionFromEvent = true;
-            bool pressed = Input.IsMouseButtonPressed(MouseButton.Left);
-            if (pressed && !_mouseLeft) _pressQueued = true;
-            if (!pressed && _mouseLeft) _applyUiScaleOnRelease();
-            _mouseLeft = pressed;
-            if (!_mouseLeft) _activeBarRow = -1;
-        }
+        // Mouse motion/press/release arrive through _GuiInput in view-local
+        // coordinates; Godot keeps mouse focus on this Control while dragging.
         TickFrame();
     }
 
@@ -681,6 +673,7 @@ public partial class IngameOptionsView : Control
         else
         {
             row.Click?.Invoke();
+            SettingsChanged?.Invoke();
         }
         RefreshLayout();
         QueueRedraw();
@@ -693,9 +686,46 @@ public partial class IngameOptionsView : Control
         ApplyBarValue(row, value);
     }
 
+    /// <summary>Deterministic headless pointer helper: move hover, optionally press/release.</summary>
+    public void PointerForTest(Vector2 local, bool leftDown = false, bool pressEdge = false)
+    {
+        _mouseLocal = local;
+        _mouseLeft = leftDown;
+        if (pressEdge) _pressQueued = true;
+    }
+
+    public void MoveMouseForTest(Vector2 local, int ticks = 1)
+    {
+        _mouseLocal = local;
+        _mouseLeft = false;
+        for (int i = 0; i < ticks; i++) TickFrame();
+    }
+
+    public void ClickAtForTest(Vector2 local)
+    {
+        _mouseLocal = local;
+        _mouseLeft = true;
+        _pressQueued = true;
+        TickFrame();
+        _mouseLeft = false;
+        TickFrame();
+    }
+
+    public void DragBarForTest(int rowIndex, float percent)
+    {
+        RightRow? row = FindRightRow(rowIndex);
+        if (row is not { IsBar: true }) return;
+        Vector2 point = new(row.BarHitRect.Position.X + row.BarHitRect.Size.X * Mathf.Clamp(percent, 0f, 1f),
+            row.BarHitRect.Position.Y + row.BarHitRect.Size.Y * 0.5f);
+        ClickAtForTest(point);
+    }
+
     public string RowTextForTest(int index) => FindRightRow(index)?.Text ?? string.Empty;
     public bool RowIsSkipForTest(int index) => FindRightRow(index)?.Skip ?? true;
     public bool RowIsBarForTest(int index) => FindRightRow(index)?.IsBar ?? false;
+    public float RowBarPercentForTest(int index) => FindRightRow(index)?.BarPercent ?? 0f;
+    public bool RowHighlightForTest(int index) => FindRightRow(index) != null && RowIsBarForTest(index) &&
+        (FindRightRow(index)!.BarHitRect.HasPoint(_mouseLocal));
     public Rect2 RowTextRectForTest(int index) => FindRightRow(index)?.TextRect ?? new Rect2();
     public Rect2 RowBarRectForTest(int index) => FindRightRow(index)?.BarRect ?? new Rect2();
     public Rect2 LeftRowRectForTest(int index) => index >= 0 && index < _leftRows.Count ? _leftRows[index].Rect : new Rect2();
@@ -858,7 +888,7 @@ public partial class IngameOptionsView : Control
             if (end < 0) break;
             string target = text.Substring(start + 2, end - start - 2);
             string key = target.StartsWith("LegacyMenu.", StringComparison.Ordinal)
-                ? "Legacy.Legacy" + target
+                ? "Legacy." + target
                 : target.StartsWith("GameUI.", StringComparison.Ordinal) ? "Main." + target
                 : target.StartsWith("UI.", StringComparison.Ordinal) ? "Main." + target
                 : target;

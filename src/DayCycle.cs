@@ -625,6 +625,7 @@ public partial class DayCycle : Node
             celestialDir = new Vector3(celestialDir.X, -celestialDir.Y, celestialDir.Z);
 
         float windSpeed = GetParent() is Main { WorldEvents: { } events } ? events.WindSpeedCurrent : 0f;
+        float cloudBgAlpha = GetParent() is Main { WorldEvents: { } bgEvents } ? bgEvents.CloudBackgroundAlpha : 0f;
         _backdrop?.UpdateAtmosphere(
             delta,
             _currentVisualBiome,
@@ -643,6 +644,7 @@ public partial class DayCycle : Node
             BloodMoonActive,
             eclipse,
             windSpeed,
+            cloudBgAlpha,
             snapBackdrop);
 
         // Sync seamless shader-space aerial haze & flora wind across all voxel materials.

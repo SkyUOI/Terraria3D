@@ -841,8 +841,48 @@ public partial class PlacedChest : Node3D
         return null;
     }
 
+    /// <summary>Cardinal quarter-turns around +Y for chest front direction: 0=+Z, 1=+X, 2=-Z, 3=-X.</summary>
+    public int Facing { get; set; }
+
+    public static int NormalizeFacing(int facing) => ((facing % 4) + 4) % 4;
+
+    public static int CardinalFacingToward(Vector3 worldDir)
+    {
+        float ax = MathF.Abs(worldDir.X);
+        float az = MathF.Abs(worldDir.Z);
+        if (ax < 1e-4f && az < 1e-4f) return 0;
+        if (az >= ax) return worldDir.Z >= 0f ? 0 : 2;
+        return worldDir.X >= 0f ? 1 : 3;
+    }
+
+    internal static int DefaultStructureFacing(string chestKey, Vector3I voxelPos)
+    {
+        string style = ChestStyleKey(chestKey);
+        if (style == "OceanEast") return 3; // Face West (-X) toward shore/spawn
+        if (style == "OceanWest") return 1; // Face East (+X) toward shore/spawn
+        if (style.StartsWith("Surface", StringComparison.Ordinal) && voxelPos.Z > 0) return 2;
+        return 0;
+    }
+
+    public void SetFacing(int facing)
+    {
+        Facing = IsDresser || ChestKey == "DefendersForge" ? 0 : NormalizeFacing(facing);
+        ApplyFacing();
+    }
+
+    private void ApplyFacing()
+    {
+        if (IsDresser || ChestKey == "DefendersForge") return;
+        float yaw = NormalizeFacing(Facing) * (Mathf.Pi * 0.5f);
+        if (_visual != null)
+            _visual.Rotation = new Vector3(0f, yaw, 0f);
+        else if (GetNodeOrNull<Node3D>("ChestModel") is { } legacyModel)
+            legacyModel.Rotation = new Vector3(0f, yaw, 0f);
+    }
+
     /// <summary>Spawn a storage chest node at its canonical world position (used by host placement and client mirrors).</summary>
-    internal static PlacedChest? SpawnStorage(Main main, string chestKey, string chestName, Vector3I voxelPos, bool isNetworkProxy)
+    internal static PlacedChest? SpawnStorage(Main main, string chestKey, string chestName, Vector3I voxelPos,
+        bool isNetworkProxy, int facing = 0)
     {
         if (main?.Terrain == null || !IsStorageChestKey(chestKey)) return null;
         bool dresser = IsDresserItem(chestKey);
@@ -854,6 +894,7 @@ public partial class PlacedChest : Node3D
             VoxelPos = voxelPos,
             Position = main.Terrain.ToGlobal((Vector3)voxelPos + new Vector3(offset, 0f, offset)),
             IsNetworkProxy = isNetworkProxy,
+            Facing = dresser ? 0 : NormalizeFacing(facing),
         };
         main.AddChild(chest);
         return chest;
@@ -972,6 +1013,7 @@ public partial class PlacedChest : Node3D
                 Position = Vector3.Down * (Constants.BlockSize / 8f),
             };
             AddChild(_visual);
+            ApplyFacing();
             SetProcess(false);
             return;
         }
@@ -994,6 +1036,7 @@ public partial class PlacedChest : Node3D
                 Position = Vector3.Down * (Constants.BlockSize / 8f),
             };
             AddChild(_visual);
+            ApplyFacing();
             return;
         }
 
@@ -1009,6 +1052,7 @@ public partial class PlacedChest : Node3D
             var model = scene.Instantiate<Node3D>();
             model.Name = "ChestModel";
             AddChild(model);
+            ApplyFacing();
         }
         else
         {

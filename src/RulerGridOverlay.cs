@@ -44,9 +44,17 @@ public partial class RulerGridOverlay : Node3D
 
     public void UpdateGrid(Player? player)
     {
-        // Vanilla DrawInterface_6_TileGridOption: MouseShowBuildingGrid && !SmartCursorIsUsed.
-        if (player == null || !player.RulerGridActive || player.SmartCursorWanted ||
-            !player.TryGetRulerGridTarget(out var cell, out var normal))
+        // Vanilla DrawInterface_6_TileGridOption: MouseShowBuildingGrid && !SmartCursorIsUsed,
+        // plus the Mechanical Ruler accessory path.
+        if (player == null || !player.BuildingGridActive || player.SmartCursorWanted)
+        {
+            ClearGrid();
+            return;
+        }
+        bool hasTarget = player.RulerGridActive
+            ? player.TryGetRulerGridTarget(out var cell, out var normal)
+            : player.TryGetBuildingGridTarget(out cell, out normal);
+        if (!hasTarget)
         {
             ClearGrid();
             return;

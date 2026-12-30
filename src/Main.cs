@@ -59,6 +59,7 @@ public partial class Main : Node3D
     public FluidSystem FluidSystem { get; private set; } = null!;
     public MossConversionSystem MossSystem { get; private set; } = null!;
     public HerbGrowthSystem Herbs { get; private set; } = null!;
+    public TreeGrowthSystem Trees { get; private set; } = null!;
     public ThornHazardSystem Thorns { get; private set; } = null!;
     public WallSystem Walls { get; private set; } = null!;
     public PropLodSystem PropLod { get; private set; } = null!;
@@ -136,6 +137,8 @@ public partial class Main : Node3D
         AddChild(MossSystem);
         Herbs = new HerbGrowthSystem { Name = "HerbGrowthSystem", MainScene = this };
         AddChild(Herbs);
+        Trees = new TreeGrowthSystem { Name = "TreeGrowthSystem", MainScene = this };
+        AddChild(Trees);
         Thorns = new ThornHazardSystem { Name = "ThornHazardSystem", MainScene = this };
         AddChild(Thorns);
         Walls = new WallSystem { Name = "WallSystem", MainScene = this };
@@ -259,6 +262,7 @@ public partial class Main : Node3D
         using var tool = Terrain.GetVoxelTool();
         tool?.SetVoxel(voxelPos, (ulong)model);
         MossSystem?.NotifyBlockChanged(voxelPos, model);
+        Trees?.NotifyBlockChanged(voxelPos, model);
     }
 
     public int GetBlockModel(string blockId, int shape) => Blocks.Model(blockId, shape);
@@ -1171,7 +1175,7 @@ public partial class Main : Node3D
             Network.JoinServer(string.IsNullOrEmpty(_pendingJoinAddress) ? "127.0.0.1" : _pendingJoinAddress,
                 _pendingJoinPort);
         }
-        Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem, 64, MossSystem);
+        Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem, 64, MossSystem, Trees);
         TryRunFinalSeedCleanupMigration();
         _naturalWalls?.Tick(this, delta);
         WorldPaint.PumpEchoCoatingSync(this);
@@ -1186,6 +1190,8 @@ public partial class Main : Node3D
 
         UpdateBartenderEncounter((float)delta);
         UpdateBoundTownNpcEncounters((float)delta);
+        UpdateTemporarySeasonVictoryDays();
+        UpdateNaturalNightBosses();
         UpdateSeasonalTownNpcs((float)delta);
         UpdateTownNpcArrivals(delta);
         SiteStreamer.Tick(this, delta);

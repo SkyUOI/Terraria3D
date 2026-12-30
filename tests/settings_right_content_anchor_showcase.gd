@@ -26,33 +26,28 @@ func shot(file_name: String) -> void:
 func _is_close(a: float, b: float) -> bool:
 	return absf(a - b) <= 0.05
 
-func _check_page(page: Control, require_sliders: bool) -> bool:
-	if page == null:
+func _check_page(view: Control, require_sliders: bool) -> bool:
+	if view == null:
 		return false
-	var headings := page.find_children("Heading", "Label", true, false)
-	if headings.is_empty():
-		return false
-	for heading in headings:
-		var label := heading as Label
-		if not _is_close(label.position.x + label.size.x * 0.5, 147.5):
-			return false
 	if require_sliders:
-		for slider_name in ["MusicVolume", "SoundVolume", "CameraZoom", "UiScale"]:
-			var slider := page.find_child(slider_name, true, false) as HSlider
-			var label := page.find_child(slider_name + "Value", true, false) as Label
-			if slider == null or label == null:
+		for row in [10, 11, 12, 13, 14, 15, 16]:
+			var rect: Rect2 = view.RowTextRectForTest(row)
+			if not _is_close(rect.position.x + rect.size.x * 0.5 - 375.0, 147.5):
 				return false
-			if not _is_close(slider.position.x, 152.0) or not _is_close(slider.size.x, 133.5):
+		for row in [1, 2, 3, 6, 7]:
+			var label_rect: Rect2 = view.RowTextRectForTest(row)
+			if not _is_close(label_rect.position.x + label_rect.size.x * 0.5 - 375.0, 77.5):
 				return false
-			if not _is_close(label.position.x + label.get_combined_minimum_size().x * 0.5, 77.5):
-				return false
-		for action_name in ["AutoSave", "ToggleCamBtn"]:
-			var button := page.find_child(action_name, true, false) as Button
-			if button == null or not _is_close(button.position.x + button.size.x * 0.5, 147.5):
+			var bar_rect: Rect2 = view.RowBarRectForTest(row)
+			if not _is_close(bar_rect.position.x - 375.0, 152.0) or not _is_close(bar_rect.size.x, 133.0):
 				return false
 	else:
-		var show_tips := page.find_child("ShowTips", true, false) as Button
-		if show_tips == null or not _is_close(show_tips.position.x + show_tips.size.x * 0.5, 147.5):
+		for row in [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]:
+			var rect: Rect2 = view.RowTextRectForTest(row)
+			if not _is_close(rect.position.x + rect.size.x * 0.5 - 375.0, 147.5):
+				return false
+		var map_bar: Rect2 = view.RowBarRectForTest(7)
+		if not _is_close(map_bar.position.x - 375.0, 152.0) or not _is_close(map_bar.size.x, 133.0):
 			return false
 	return true
 
@@ -94,15 +89,15 @@ func run() -> void:
 		button.emit_signal("pressed")
 	await process_frame
 	await process_frame
-	var page := ui.find_child("OptionsPage", true, false) as Control
-	var audio_ok := _check_page(page, true)
+	var view := ui.find_child("IngameOptionsView", true, false) as Control
+	var audio_ok := _check_page(view, true)
 	await shot("01_settings_right_anchor_audio")
 	var category := ui.find_child("Category_1", true, false) as BaseButton
 	if category != null:
 		category.emit_signal("pressed")
 	await process_frame
 	await process_frame
-	var interface_ok := _check_page(page, false)
+	var interface_ok := _check_page(view, false)
 	await shot("02_settings_right_anchor_interface")
 	print("Settings right content anchor showcase complete: audio=%s interface=%s" % [
 		str(audio_ok), str(interface_ok)])

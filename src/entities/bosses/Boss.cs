@@ -1905,6 +1905,8 @@ public partial class Boss : Entity
         bool isDungeonGuardian = TypeId == "DungeonGuardian";
         bool firstLanternDefeat = !isDungeonGuardian && main?.Persistence != null &&
             !main.Persistence.DefeatedBosses.Contains(TypeId);
+        bool allMechsBefore = main != null && main.IsBossDefeated("TheDestroyer") &&
+            main.IsBossDefeated("TheTwins") && main.IsBossDefeated("SkeletronPrime");
         if (!isDungeonGuardian)
         {
             if (TypeId == "Skeletron")
@@ -1915,6 +1917,11 @@ public partial class Boss : Entity
             if (firstLanternDefeat)
                 main?.WorldEvents?.NotifyFirstBossDefeat();
         }
+        if (TypeId == "Plantera" && firstLanternDefeat)
+        {
+            // NPC.DoDeathEvents case 262: first Plantera kill unlocks the Jungle Temple.
+            VanillaChat.SayWorld(main, "Legacy.LegacyMisc.33");
+        }
         achievements.VanillaAchievementTriggers.NotifyNpcDefeated(TypeId);
         string bestiaryKey = world.BestiaryTracker.ResolveKey(TypeId);
         if (!string.IsNullOrEmpty(bestiaryKey))
@@ -1923,7 +1930,16 @@ public partial class Boss : Entity
             main?.OnBartenderUnlocked();
         if (TypeId == "WallOfFlesh")
         {
+            bool wasHardmode = main?.Persistence?.IsHardmode == true;
             if (main?.Persistence != null) main.Persistence.IsHardmode = true;
+            if (!wasHardmode)
+            {
+                // WorldGen.StartHardmode: ChatColors.World announcement, plus misc[32] when
+                // the three mechanical bosses were already defeated before Hardmode began.
+                VanillaChat.SayWorld(main, "Legacy.LegacyMisc.15");
+                if (allMechsBefore)
+                    VanillaChat.SayWorld(main, "Legacy.LegacyMisc.32");
+            }
             achievements.AchievementManager.Unlock("STILL_HUNGRY");
             GD.Print("[World] The ancient spirits of light and dark have been released! (Hardmode unlocked)");
         }
@@ -1941,10 +1957,34 @@ public partial class Boss : Entity
         {
             // Vanilla progression: the four Celestial Pillars appear after the Cultist falls.
             main?.RefreshCelestialPillars();
+            // WorldGen.TriggerLunarApocalypse -> MessageLunarApocalypse (all four towers active).
+            VanillaChat.SayBossOrEvent(main, "Legacy.LegacyMisc.43");
         }
         else if (IsCelestialPillar)
         {
             main?.NotifyCelestialPillarDefeated(TypeId);
+            // NPC.checkDead pillars: WorldGen.MessageLunarApocalypse prints misc[43 + dead].
+            // The 4th pillar switches LunarApocalypseIsUp off via StartImpendingDoom, which
+            // already prints LegacyMisc.52 ("Impending doom approaches...") instead.
+            int defeatedPillars = 0;
+            if (main?.Persistence != null)
+            {
+                foreach (string pillarId in BossCatalog.CelestialPillarTypes)
+                    if (main.Persistence.DefeatedBosses.Contains(pillarId)) defeatedPillars++;
+            }
+            if (defeatedPillars is >= 1 and <= 3)
+                VanillaChat.SayBossOrEvent(main, $"Legacy.LegacyMisc.{43 + defeatedPillars}");
+        }
+        if (!suppressDrops)
+            VanillaChat.AnnounceBossDefeated(main, TypeId);
+        if (!suppressDrops && main != null && main.IsHardmode && !allMechsBefore &&
+            TypeId is "TheDestroyer" or "SkeletronPrime" or "Retinazer" or "Spazmatism" &&
+            main.IsBossDefeated("TheDestroyer") && main.IsBossDefeated("TheTwins") &&
+            main.IsBossDefeated("SkeletronPrime"))
+        {
+            // NPC.NPCLoot mech close (after CelebrateBossDeath): first time all three
+            // mechanical bosses are down in Hardmode, Plantera's bulbs begin to spawn.
+            VanillaChat.SayWorld(main, "Legacy.LegacyMisc.32");
         }
         base.OnDeath();
     }

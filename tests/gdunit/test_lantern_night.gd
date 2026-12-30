@@ -75,7 +75,9 @@ func test_lantern_night_boss_trigger_visual_luck_rain_end_persistence() -> void:
 		if parsed is Dictionary:
 			assert_bool(bool(parsed.get("LanternNightNextNight", false))).is_true()
 
-	# Nightfall activates the lantern night and clears the scheduled flag.
+	# Nightfall activates the lantern night and clears the scheduled flag. Vanilla
+	# LanternNight has no chat announcement (start or end).
+	var feed_before_lantern := int(ui.StatusFeedCount)
 	cycle.SetMinutes(1260.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -90,9 +92,8 @@ func test_lantern_night_boss_trigger_visual_luck_rain_end_persistence() -> void:
 		"Lantern sky opacity should fade in").is_true()
 	assert_int(int(events.LanternOverlayCount)).override_failure_message(
 		"Extra_134 lanterns should be drawing").is_greater(0)
-	assert_bool(_recent_feed_contains(ui,
-		str(TranslationServer.translate("Main.Terraria3D.Weather.LanternNightStarted")))).override_failure_message(
-			"Status feed should announce the lantern night").is_true()
+	assert_int(int(ui.StatusFeedCount)).override_failure_message(
+		"Lantern night must not add non-vanilla chat lines").is_equal(feed_before_lantern)
 	var luck_after: float = float(player.Luck)
 	assert_bool(luck_after > luck_before + 0.15).override_failure_message(
 		"Lantern night should add +0.3 luck (before %.3f, after %.3f)" % [luck_before, luck_after]).is_true()
@@ -105,14 +106,14 @@ func test_lantern_night_boss_trigger_visual_luck_rain_end_persistence() -> void:
 		"Lantern night should stop rain").is_false()
 
 	# Dawn ends the lantern night and fades the sky lanterns out.
+	var feed_before_dawn := int(ui.StatusFeedCount)
 	cycle.SetMinutes(360.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(bool(events.LanternNightActive)).override_failure_message(
 		"Lantern night must end at dawn").is_false()
-	assert_bool(_recent_feed_contains(ui,
-		str(TranslationServer.translate("Main.Terraria3D.Weather.LanternNightEnded")))).override_failure_message(
-			"Status feed should announce lantern night ending").is_true()
+	assert_int(int(ui.StatusFeedCount)).override_failure_message(
+		"Lantern night end has no chat line").is_equal(feed_before_dawn)
 	await get_tree().create_timer(2.0).timeout
 	assert_bool(float(events.LanternOverlayOpacity) <= 0.01).override_failure_message(
 		"Lantern overlay should fade out after dawn").is_true()

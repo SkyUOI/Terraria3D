@@ -16,6 +16,15 @@ public enum TreeKind
     PalmCorrupt,
     PalmHallowed,
     Ash,
+    GemTopaz,
+    GemAmethyst,
+    GemSapphire,
+    GemEmerald,
+    GemRuby,
+    GemDiamond,
+    GemAmber,
+    Sakura,
+    Willow,
 }
 
 /// <summary>
@@ -56,20 +65,39 @@ public static class TreeDropRules
         "ShadewoodTrunk" => TreeKind.Crimson,
         "AshTrunk" => TreeKind.Ash,
         "PearlwoodTrunk" => TreeKind.Hallowed,
+        "TopazGemTreeTrunk" => TreeKind.GemTopaz,
+        "AmethystGemTreeTrunk" => TreeKind.GemAmethyst,
+        "SapphireGemTreeTrunk" => TreeKind.GemSapphire,
+        "EmeraldGemTreeTrunk" => TreeKind.GemEmerald,
+        "RubyGemTreeTrunk" => TreeKind.GemRuby,
+        "DiamondGemTreeTrunk" => TreeKind.GemDiamond,
+        "AmberGemTreeTrunk" => TreeKind.GemAmber,
+        "SakuraTrunk" => TreeKind.Sakura,
+        "WillowTrunk" => TreeKind.Willow,
         _ => TreeKind.None,
     };
 
+    public static bool IsGemTreeKind(TreeKind kind) => kind is
+        TreeKind.GemTopaz or TreeKind.GemAmethyst or TreeKind.GemSapphire or
+        TreeKind.GemEmerald or TreeKind.GemRuby or TreeKind.GemDiamond or TreeKind.GemAmber;
+
     public static TreeKind ResolveTreeKind(string? trunkBlockId, int groundTileId)
     {
+        TreeKind trunkKind = KindForTrunkBlock(trunkBlockId);
+        if (trunkKind is TreeKind.Sakura or TreeKind.Willow || IsGemTreeKind(trunkKind))
+            return trunkKind;
         TreeKind kind = KindForGroundTile(groundTileId);
-        return kind != TreeKind.None ? kind : KindForTrunkBlock(trunkBlockId);
+        return kind != TreeKind.None ? kind : trunkKind;
     }
 
     /// <summary>Vanilla WorldGen.TreeTypeDropsAcorns.</summary>
     public static bool TreeTypeDropsAcorns(TreeKind kind) =>
-        kind is not (TreeKind.None or TreeKind.Mushroom or TreeKind.Jungle);
+        kind is not (TreeKind.None or TreeKind.Mushroom or TreeKind.Jungle or
+            TreeKind.GemTopaz or TreeKind.GemAmethyst or TreeKind.GemSapphire or
+            TreeKind.GemEmerald or TreeKind.GemRuby or TreeKind.GemDiamond or
+            TreeKind.GemAmber or TreeKind.Sakura or TreeKind.Willow);
 
-    /// <summary>Vanilla KillTile_GetTreeDrops wood item per tree type (palms use ground type).</summary>
+    /// <summary>Vanilla KillTile_GetTreeDrops wood item per tree type (gem trees drop Stone Blocks).</summary>
     public static string? WoodItemId(TreeKind kind) => kind switch
     {
         TreeKind.Forest => "Wood",
@@ -81,6 +109,22 @@ public static class TreeDropRules
         TreeKind.Palm => "PalmWood",
         TreeKind.Ash => "AshWood",
         TreeKind.Mushroom => "GlowingMushroom",
+        TreeKind.GemTopaz or TreeKind.GemAmethyst or TreeKind.GemSapphire or
+            TreeKind.GemEmerald or TreeKind.GemRuby or TreeKind.GemDiamond or
+            TreeKind.GemAmber => "StoneBlock",
+        TreeKind.Sakura or TreeKind.Willow => "Wood",
+        _ => null,
+    };
+
+    public static string? GemItemId(TreeKind kind) => kind switch
+    {
+        TreeKind.GemTopaz => "Topaz",
+        TreeKind.GemAmethyst => "Amethyst",
+        TreeKind.GemSapphire => "Sapphire",
+        TreeKind.GemEmerald => "Emerald",
+        TreeKind.GemRuby => "Ruby",
+        TreeKind.GemDiamond => "Diamond",
+        TreeKind.GemAmber => "Amber",
         _ => null,
     };
 

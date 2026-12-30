@@ -165,6 +165,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         "Poisoned" => 6f,        // vanilla DOTTally AddPoison(12): 1 damage / 10 ticks
         "OnFire" => 4f,          // AddFlamable(8): 1 damage / 15 ticks
+        "OnFire3" => 4f,         // Hellfire uses the same -8 lifeRegen rate as OnFire in Player.UpdateLifeRegen
+        "Frostburn" => 8f,       // Buffs.json Frostburn damagePerSec
+        "ShadowFlame" => 8f,     // Shadowflame DoT approximation (buff 153)
         "CursedInferno" => 24f,  // AddFlamable(48, 10): 10 damage / 25 ticks
         "Venom" => 30f,          // AddPoison(60, 15): 15 damage / 30 ticks
         "PotentAcid" => 90f,     // AddPoison(180, 60): 60 damage / 40 ticks
@@ -493,6 +496,15 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // World events (Slime Rain / Goblin Invasion) listen to real enemy deaths.
         if (!SpawnedFromStatue && !IsInGroup("boss") && mainScene != null)
             mainScene.WorldEvents?.RecordEnemyKill(TypeId);
+
+        // Blood and Gore (vanilla ChildSafety.Disabled / GoreVisualsAllowed) 3D mapping:
+        // emit a short-lived vanilla blood dust burst from defeated enemies.
+        if (GameSettings.GoreVisualsAllowed && mainScene != null &&
+            (IsInGroup("enemy") || IsInGroup("boss")) && !IsInGroup("boss_minion"))
+        {
+            VanillaDustBurst.Spawn(mainScene, GlobalPosition + Vector3.Up * 0.4f, 5,
+                IsInGroup("boss") ? 16 : 8, 2.0f, 0.8f, 0.6f, 1f, "gore_blood");
+        }
 
         // Hook: notify mods after death processing
         modding.hooks.HookManager.Fire("OnKill", this);

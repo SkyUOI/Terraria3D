@@ -88,6 +88,7 @@ public sealed class WorldGenRunner : IDisposable
     public bool IsNotTheBees => WorldData.NotTheBeesWorld;
     public bool IsNoTraps => WorldData.NoTrapsWorld;
     public bool IsTenthAnniversary => WorldData.TenthAnniversaryWorld;
+    public bool IsInfected => WorldData.InfectedWorld;
     public bool IsZenith => WorldData.GetGoodWorld && WorldData.RemixWorld;
     /// <summary>Minimum wall-clock ms per pass so fast machines still display readable vanilla passes (set 0 in fast unit tests).</summary>
     public int MinPassDisplayMs { get; set; } = 70;
@@ -255,7 +256,8 @@ public sealed class WorldGenRunner : IDisposable
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(d.WorldEvil) ? "Corruption" : d.WorldEvil;
         ctx.SetProgress(0.35);
         BiomeDetector.SeedAll((int)d.Seed, d.DrunkWorld, d.GetGoodWorld, d.RemixWorld,
-            d.NotTheBeesWorld, d.NoTrapsWorld, d.TenthAnniversaryWorld, d.WorldSize);
+            d.NotTheBeesWorld, d.NoTrapsWorld, d.TenthAnniversaryWorld, d.WorldSize,
+            d.InfectedWorld);
         ctx.SpawnGroundY = WorldFeatures.GetSpawnGroundHeight(0, 0);
         ctx.Data.BoundHalfX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : 0;
         ctx.Data.BoundHalfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : 0;

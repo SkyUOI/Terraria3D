@@ -869,12 +869,18 @@ public partial class MultiplayerManager : Node
     private void OnPeerDisconnected(long id)
     {
         ConnectedPeers.Remove(id);
+        string? departedName = _peerNames.GetValueOrDefault(id);
         _bannerGrants.Remove(id);
         _peerNames.Remove(id);
         _peerMiningToolStates.Remove(id);
         ReleaseAllChestLocksForPeer(id);
         RemoveRemoteViewer(id);
         RemoveRemote(id);
+        // Vanilla NetMessage.SyncDisconnectedPlayer: ChatColors.ServerMessage LegacyMultiplayer.20.
+        if (!string.IsNullOrEmpty(departedName))
+            BroadcastChatMessage(
+                VanillaChat.Format("Legacy.LegacyMultiplayer.20", departedName),
+                VanillaChat.ServerMessage);
         if (IsHosting)
         {
             RemoveHostSentriesForOwner(id);
@@ -935,9 +941,44 @@ public partial class MultiplayerManager : Node
         }
         // Introduce the new client to everyone (new client ignores its own id).
         Rpc("ClientPeerJoined", sender, name);
+        AnnounceVanillaPlayerJoined(sender, name);
         SendWorldStateTo(sender);
         StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, ConnectedPeers.Count);
         GD.Print($"[Multiplayer] Hello from peer {sender} ({name})");
+    }
+
+    /// <summary>
+    /// Vanilla NetMessage.greetPlayer + SyncConnectedPlayer chat lines in ChatColors.ServerMessage:
+    /// the joining client receives "Welcome to {world}!" and "Current players: ...",
+    /// while the host and other existing clients receive "{name} has joined.".
+    /// </summary>
+    private void AnnounceVanillaPlayerJoined(long peerId, string name)
+    {
+        string worldName = MainScene?.WorldName ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(worldName))
+        {
+            string welcome = $"{VanillaChat.Text("Legacy.LegacyMultiplayer.18")} {worldName}!";
+            SendChatMessageToPeer(peerId, welcome, VanillaChat.ServerMessage);
+        }
+        var names = new List<string> { GetPeerDisplayName(1) };
+        foreach (long id in ConnectedPeers)
+        {
+            if (id == 1) continue;
+            if (_peerNames.TryGetValue(id, out string? peerName))
+                names.Add(peerName);
+        }
+        names.Sort(StringComparer.Ordinal);
+        SendChatMessageToPeer(peerId,
+            VanillaChat.Format("Main.Game.JoinGreeting", string.Join(", ", names)),
+            VanillaChat.ServerMessage);
+
+        string joined = VanillaChat.Format("Legacy.LegacyMultiplayer.19", name);
+        MainScene?.MainGameUi?.AddChatMessage(joined, VanillaChat.ServerMessage);
+        foreach (long other in ConnectedPeers)
+        {
+            if (other == 1 || other == peerId) continue;
+            SendChatMessageToPeer(other, joined, VanillaChat.ServerMessage);
+        }
     }
 
     /// <summary>Reliable late-join bootstrap: clock/weather, existing enemies/bosses, drops, and appearances.</summary>
@@ -1175,7 +1216,8 @@ public partial class MultiplayerManager : Node
             events.WindSpeedCurrent, events.WindSpeedTarget,
             events.SandstormHappening, events.SandstormTimeLeft,
             events.SandstormSeverity, events.SandstormIntendedSeverity,
-            events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds);
+            events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds,
+            events.CoinRain);
         WorldWeatherSnapshotPacketsSent++;
     }
 
@@ -1186,7 +1228,8 @@ public partial class MultiplayerManager : Node
             events.WindSpeedCurrent, events.WindSpeedTarget,
             events.SandstormHappening, events.SandstormTimeLeft,
             events.SandstormSeverity, events.SandstormIntendedSeverity,
-            events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds);
+            events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds,
+            events.CoinRain);
         WorldWeatherSnapshotPacketsSent++;
     }
 
@@ -1194,12 +1237,13 @@ public partial class MultiplayerManager : Node
     public void ClientWeatherSnapshot(bool raining, float maxRaining, float cloudAlpha, float rainTime,
         float windCurrent, float windTarget, bool sandstormHappening, int sandstormTimeLeft,
         float sandstormSeverity, float sandstormIntendedSeverity, float cloudBgActiveTicks,
-        float cloudBgAlpha, int numClouds)
+        float cloudBgAlpha, int numClouds, int coinRain)
     {
         if (IsHosting) return;
         MainScene?.WorldEvents?.ApplyNetworkWeatherSnapshot(raining, maxRaining, cloudAlpha, rainTime,
             windCurrent, windTarget, sandstormHappening, sandstormTimeLeft,
-            sandstormSeverity, sandstormIntendedSeverity, cloudBgActiveTicks, cloudBgAlpha, numClouds);
+            sandstormSeverity, sandstormIntendedSeverity, cloudBgActiveTicks, cloudBgAlpha, numClouds,
+            coinRain);
         WorldWeatherSnapshotPacketsReceived++;
     }
 

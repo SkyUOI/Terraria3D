@@ -88,8 +88,14 @@ func test_inventory() -> void:
 	await press("VanillaSettingsButton")
 	check(widget("InGameSettingsModal").visible, "Settings opens")
 	await shot("02a_settings")
-	for page in [1, 2, 3, 4, 5, 0]:
+	for page in [1, 2, 3, 0]:
 		await press("Category_%d" % page)
+	await press("Category_4")
+	check(widget("InGameKeybindsView") != null, "Keybinds submenu must open")
+	await press("KeybindsBackButton")
+	await press("Category_5")
+	check(widget("InGameAchievementsView") != null, "Achievements submenu must open")
+	await press("AchievementsBackButton")
 	ui.HandleEscape()
 	check(ui.PlayerInventoryOpen and not widget("InGameSettingsModal").visible, "Escape returns to inventory")
 	var map := widget("MinimapWidget")
@@ -186,20 +192,28 @@ func test_status_hud() -> void:
 	for i in ui.VisibleBreathBubbleCount:
 		check(view.encloses(bounds("BreathBubble_%d" % i)), "Breath bubble %d out of viewport" % i)
 
-	# World status/chat feed reacts to authoritative world event transitions.
+	# World status/chat feed reacts to authoritative world event transitions with
+	# the exact vanilla LegacyMisc.8 line (weather/rain transitions do not print chat).
 	var events = current_scene.WorldEvents
+	var cycle = current_scene.DayCycleNode
+	var saved_minutes: float = cycle.Minutes
 	var feed_before: int = ui.StatusFeedCount
 	events.SetRain(true)
-	await process_frame
-	await process_frame
-	check(ui.StatusFeedCount > feed_before, "Status feed did not receive rain started message")
 	events.SetRain(false)
 	await process_frame
 	await process_frame
-	check(ui.StatusFeedCount >= 2, "Status feed did not keep event messages")
+	check(ui.StatusFeedCount == feed_before, "Rain must not print a non-vanilla chat line")
+	events.StartBloodMoon()
+	await process_frame
+	await process_frame
+	check(ui.StatusFeedCount > feed_before, "Status feed did not receive Blood Moon message")
+	check(str(ui.StatusFeedText(ui.StatusFeedCount - 1)) == str(TranslationServer.translate("Legacy.LegacyMisc.8")),
+		"Blood Moon chat line must use Legacy.LegacyMisc.8")
 	var newest = widget("StatusLine_%d" % (ui.StatusFeedCount - 1))
 	check(newest != null and newest.visible and not str(newest.text).is_empty(), "Newest status feed line is not visible")
 	check(view.encloses(bounds("StatusLine_%d" % (ui.StatusFeedCount - 1))), "Status feed line out of viewport")
+	events.EndBloodMoon()
+	cycle.SetMinutes(saved_minutes)
 
 	# Buff hover tooltip + right-click cancel (debuffs must stay).
 	var icon0: Control = widget("BuffIcon_0")
@@ -380,6 +394,10 @@ func run() -> void:
 		await shot("04_chest")
 	ui.SetPlayerInventoryOpen(false)
 	player.SelectHotbarSlot(1)
+	# Deterministically run the vanilla 20 s daytime town-arrival check so Merchant
+	# is present for the town dialogue/shop checks regardless of frame timing.
+	current_scene.AdvanceTownNpcArrivalsForTest(20.0)
+	await process_frame
 	await test_town()
 	player.GiveItem("ClothierVoodooDoll", 1)
 	player.SelectItemById("ClothierVoodooDoll")

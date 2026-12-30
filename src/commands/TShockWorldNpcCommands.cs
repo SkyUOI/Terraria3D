@@ -129,9 +129,7 @@ public static class TShockWorldNpcCommands
                 {
                     main.WorldEvents.EndBloodMoon();
                 }
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Main.Terraria3D.Status.BloodMoonRising"
-                    : "Main.Terraria3D.Status.BloodMoonEnded"), new Color("ff7b86"));
+                // StartBloodMoon now emits the vanilla LegacyMisc.8 line; vanilla has no end line.
             },
             Complete = _ => ["on", "off"],
         });
@@ -163,9 +161,7 @@ public static class TShockWorldNpcCommands
                 {
                     main.WorldEvents.StopEclipse();
                 }
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Legacy.LegacyMisc.20"
-                    : "Main.Terraria3D.Status.SolarEclipseEnded"), new Color("d8c8ff"));
+                // StartEclipse emits the vanilla solar-eclipse line; vanilla has no end line.
             },
             Complete = _ => ["on", "off"],
         });
@@ -201,9 +197,7 @@ public static class TShockWorldNpcCommands
                 bool next = ParseToggleArg(ctx.Arg(0), !events.IsSlimeRain);
                 if (next) events.StartSlimeRain();
                 else events.StopSlimeRain();
-                ctx.Sender.Broadcast(ctx.Tr(next
-                    ? "Main.Terraria3D.Status.SlimeRainStarted"
-                    : "Main.Terraria3D.Status.SlimeRainEnded"), new Color("74d9ff"));
+                // Slime Rain warning chat is emitted by WorldEventManager after the vanilla 7s delay.
             },
             Complete = _ => ["on", "off"],
         });
@@ -220,9 +214,8 @@ public static class TShockWorldNpcCommands
                 var events = ctx.Service.MainScene?.WorldEvents;
                 if (events == null) return;
                 bool ok = events.DropMeteor();
-                if (ok)
-                    ctx.Sender.Broadcast(ctx.Tr("Main.Terraria3D.Command.World.MeteorDropped"), new Color("32ff82"));
-                else
+                // DropMeteor already emits the vanilla LegacyWorldGen.59 landing line.
+                if (!ok)
                     ctx.Sender.ReplyError(ctx.Tr("Main.Terraria3D.Command.World.MeteorFailed"));
             },
         });
@@ -322,10 +315,8 @@ public static class TShockWorldNpcCommands
             {
                 var events = ctx.Service.MainScene?.WorldEvents;
                 if (events == null) return;
-                bool active = events.ToggleParty();
-                ctx.Sender.Broadcast(ctx.Tr(active
-                    ? "Main.Terraria3D.Status.PartyStarted"
-                    : "Legacy.LegacyMisc.99"), new Color("ff9be6"));
+                events.ToggleParty();
+                // Party start/end lines are emitted by WorldEventManager using vanilla keys.
             },
         });
 
@@ -490,43 +481,36 @@ public static class TShockWorldNpcCommands
             case "goblins":
             case "1":
                 events.StartInvasion("GoblinArmy");
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "GoblinArmy"), new Color("ffb36b"));
                 return;
             case "frost":
             case "frostlegion":
             case "snowman":
             case "2":
                 events.StartInvasion("FrostLegion");
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "FrostLegion"), new Color("ffb36b"));
                 return;
             case "pirate":
             case "pirates":
             case "3":
                 events.StartInvasion("PirateInvasion");
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "PirateInvasion"), new Color("ffb36b"));
                 return;
             case "martian":
             case "martians":
             case "4":
                 events.StartInvasion("MartianMadness");
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "MartianMadness"), new Color("ffb36b"));
                 return;
             case "dd2":
             case "oldonesarmy":
             case "ooa":
                 events.StartInvasion("OldOnesArmy");
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "OldOnesArmy"), new Color("ffb36b"));
                 return;
             case "pumpkin":
             case "pumpkinmoon":
                 if (!main.DayCycleNode.IsNight) main.DayCycleNode.SetMinutes(1170.0);
                 events.StartPumpkinMoon();
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "PumpkinMoon"), new Color("ff9a3c"));
                 return;
             case "frostmoon":
                 if (!main.DayCycleNode.IsNight) main.DayCycleNode.SetMinutes(1170.0);
                 events.StartFrostMoon();
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.World.InvasionStarted", "FrostMoon"), new Color("8fdcff"));
                 return;
             default:
                 ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", ctx.Command.Usage));

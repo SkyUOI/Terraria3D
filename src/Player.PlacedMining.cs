@@ -177,9 +177,10 @@ public partial class Player
         PlacedStation? nearest = null;
         foreach (Node node in tree.GetNodesInGroup("placed_station"))
         {
+            // All stations occupy the aimed tile and must block the mining ray even when
+            // the held tool cannot damage them (e.g. tile 26 altars or pick-power gates).
             if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
-                station.IsQueuedForDeletion() || station.GetParent() != _main ||
-                !PlacedStation.IsPickMineableStation(station.StationId)) continue;
+                station.IsQueuedForDeletion() || station.GetParent() != _main) continue;
             Aabb bounds = station.MiningBounds(_main);
             if (!bounds.IntersectsSegment(from, end)) continue;
             float distance = from.DistanceSquaredTo(bounds.GetCenter());

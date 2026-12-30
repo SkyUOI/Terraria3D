@@ -131,8 +131,8 @@ func test_utility_buff_potions_and_systems() -> void:
 			"Flipper":
 				assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 1.0) < 0.0001).is_true()
 				assert_bool(absf(float(player.HoneyMovementSpeedMultiplier) - 1.0) < 0.0001).is_true()
-				assert_bool(absf(float(player.WaterJumpSpeedMultiplier) - 1.0) < 0.0001).is_true()
-				assert_bool(absf(float(player.HoneyJumpSpeedMultiplier) - 1.0) < 0.0001).is_true()
+				assert_bool(bool(player.HasFlipperSwim)).override_failure_message(
+					"Flipper buff should set vanilla accFlipper swim kicks").is_true()
 		player.RemoveBuff(buff_id)
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -151,8 +151,8 @@ func test_utility_buff_potions_and_systems() -> void:
 			"Flipper":
 				assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 0.68) < 0.0001).is_true()
 				assert_bool(absf(float(player.HoneyMovementSpeedMultiplier) - 0.45) < 0.0001).is_true()
-				assert_bool(absf(float(player.WaterJumpSpeedMultiplier) - 0.72) < 0.0001).is_true()
-				assert_bool(absf(float(player.HoneyJumpSpeedMultiplier) - 0.52) < 0.0001).is_true()
+				assert_bool(bool(player.HasFlipperSwim)).override_failure_message(
+					"Flipper buff expiry should clear accFlipper swim kicks").is_false()
 
 	# Recall Potion consumes one item and teleports home without Potion Sickness.
 	player.ClearMainInventory()

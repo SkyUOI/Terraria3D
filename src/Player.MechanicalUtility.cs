@@ -98,7 +98,7 @@ public partial class Player
         Enable = true;
         CellPhoneUses++;
         LastTeleportDestination = GlobalPosition;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("CellPhone", "Item_6", -4f, 0.04f);
         _useCooldown = Mathf.Max(_useCooldown, 90f / 60f);
         return true;
     }
@@ -127,7 +127,7 @@ public partial class Player
         }
         ShellphoneUses++;
         LastTeleportDestination = GlobalPosition;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound(itemId, "Item_6", -4f, 0.04f);
         _useCooldown = Mathf.Max(_useCooldown, 90f / 60f);
         return true;
     }
@@ -139,7 +139,7 @@ public partial class Player
         TeleportToPosition(target, waitForTerrain: true);
         MagicConchUses++;
         LastTeleportDestination = GlobalPosition;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("MagicConch", "Item_6", -4f, 0.04f);
         _useCooldown = Mathf.Max(_useCooldown, 90f / 60f);
         return true;
     }
@@ -151,7 +151,7 @@ public partial class Player
         TeleportToPosition(target, waitForTerrain: true);
         DemonConchUses++;
         LastTeleportDestination = GlobalPosition;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("DemonConch", "Item_6", -4f, 0.04f);
         _useCooldown = Mathf.Max(_useCooldown, 90f / 60f);
         return true;
     }

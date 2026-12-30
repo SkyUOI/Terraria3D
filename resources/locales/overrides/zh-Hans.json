@@ -238,6 +238,10 @@
 				"KeyUnbound": "未绑定",
 				"KeyReset": "恢复默认按键"
 			},
+			"GamepadHints": {
+				"Inventory": "A 确认   B 关闭   X 快速丢弃   Y 整理",
+				"Gameplay": "A 跳跃   RT 使用   LB/RB 快捷栏   Y 锁定   R 坐骑"
+			},
 			"MP": {
 				"Title": "多人联机",
 				"PendingHost": "主机模式已选择：请选择角色与世界",

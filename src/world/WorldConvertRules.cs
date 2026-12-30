@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Godot;
 
 namespace Terraria3D.world;
 
@@ -21,6 +22,58 @@ public static class WorldConvertRules
     public const int Sand = 5;
     public const int Snow = 6;
     public const int Dirt = 7;
+
+    // Vanilla WorldGen.DoWorldIsInfected excludes these tile/wall types from the
+    // world-wide conversion pass (tiles bool / walls bool in WorldGen.cs:1681-1683).
+    private static readonly HashSet<int> InfectedExcludedTiles = [60, 109, 117, 164, 116, 403, 402];
+    private static readonly HashSet<int> InfectedExcludedWalls =
+        [64, 204, 205, 206, 207, 70, 265, 28, 219, 222];
+
+    public static int InfectedConversionType(bool crimson) => crimson ? Crimson : Corruption;
+    public static bool IsInfectedExcludedTile(int tileId) => InfectedExcludedTiles.Contains(tileId);
+    public static bool IsInfectedExcludedWall(int wallType) => InfectedExcludedWalls.Contains(wallType);
+
+    /// <summary>Convert one natural wall ID for the worldIsInfected seed pass.</summary>
+    public static string ApplyInfectedWallId(string wallId, int conversionType)
+    {
+        if (string.IsNullOrEmpty(wallId) || conversionType is not (Corruption or Crimson)) return wallId;
+        if (!WallCatalog.TryGetWallId(wallId, out int wallType) || IsInfectedExcludedWall(wallType))
+            return wallId;
+        return ConvertWallId(wallId, conversionType, aboveSurface: false, nearUnderworld: false, roll10: 0);
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.DoWorldIsInfected per-tile conversion on a generated voxel buffer.
+    /// Like the vanilla final secret-seed pass this runs after worldgen features and
+    /// converts every non-excluded block in the world to Corruption or Crimson.
+    /// </summary>
+    public static int ApplyInfectedWorld(Span<ushort> data, Vector3I origin, Vector3I size, int conversionType)
+    {
+        if (conversionType is not (Corruption or Crimson)) return 0;
+        if (size.X <= 0 || size.Y <= 0 || size.Z <= 0 || data.Length < size.X * size.Y * size.Z)
+            return 0;
+        int converted = 0;
+        for (int z = 0; z < size.Z; z++)
+        {
+            for (int x = 0; x < size.X; x++)
+            {
+                int colBase = (z * size.X + x) * size.Y;
+                for (int y = 0; y < size.Y; y++)
+                {
+                    ushort model = data[colBase + y];
+                    if (model == 0) continue;
+                    string id = Blocks.Id(model);
+                    if (string.IsNullOrEmpty(id) || id == "Air") continue;
+                    if (IsInfectedExcludedTile(Blocks.TileId(id))) continue;
+                    int next = ConvertModel(model, conversionType);
+                    if (next <= 0 || next == model) continue;
+                    data[colBase + y] = (ushort)next;
+                    converted++;
+                }
+            }
+        }
+        return converted;
+    }
 
     // TileID.Sets.Conversion.Grass = { 2, 23, 199, 109, 477, 492 }
     private static readonly HashSet<string> GrassIds = new(StringComparer.Ordinal)

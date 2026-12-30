@@ -99,10 +99,12 @@ public partial class StartGame : Control
     private WorldChoose _worldChoose = null!;
     private WorldGenLoadView _worldGenLoadView = null!;
     private WorldEnterLoadView _worldEnterLoadView = null!;
+    private TitleMusicPlayer? _titleMusic;
     private double _menuTickAccumulator;
 
     public WorldGenLoadView WorldGenLoadView => _worldGenLoadView;
     public WorldEnterLoadView WorldEnterLoadView => _worldEnterLoadView;
+    public TitleMusicPlayer? TitleMusicForTest => _titleMusic;
     /// <summary>Override minimum ms per generation pass for fast automated tests.</summary>
     public int WorldGenMinPassMsForTest { get; set; } = 70;
 
@@ -142,6 +144,10 @@ public partial class StartGame : Control
 
         // Apply saved settings on startup
         GameSettings.Apply();
+
+        // Vanilla gameMenu music: Music_50 intro -> Music_51 loop (or Old/Console title style).
+        _titleMusic = new TitleMusicPlayer { Name = "TitleMusicPlayer" };
+        AddChild(_titleMusic);
 
         // Vanilla title footer: replace the legacy low version label with the
         // localized Main.versionNumber ("v1.4.6.2") + TitleLinkButtons social link row.
@@ -639,6 +645,14 @@ public partial class StartGame : Control
 
     public float GetSoundVolume() => GameSettings.SoundVolume;
     public void SetSoundVolume(float value) { GameSettings.SoundVolume = value; ApplyAndSave(); }
+
+    /// <summary>Vanilla Main.TitleMusicStyle: 0 Current, 1 Old, 2 Console, 3 Random.</summary>
+    public int GetTitleMusicStyle() => GameSettings.TitleMusicStyle;
+    public void SetTitleMusicStyle(int value)
+    {
+        GameSettings.TitleMusicStyle = Mathf.Clamp(value, 0, 3);
+        GameSettings.Save();
+    }
 
     public string GetLanguage() => GameSettings.Language;
     public void SetLanguage(string value) { GameSettings.Language = value; ApplyAndSave(); }

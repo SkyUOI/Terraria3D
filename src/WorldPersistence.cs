@@ -459,6 +459,11 @@ public sealed class WorldPersistence
                         ChestKey = ch.ChestKey ?? string.Empty,
                         Position = new Vector3(ch.X, ch.Y, ch.Z),
                         VoxelPos = new Vector3I(ch.Vx, ch.Vy, ch.Vz),
+                        Facing = PlacedChest.IsDresserItem(ch.ChestKey ?? string.Empty) || ch.ChestKey == "DefendersForge"
+                            ? 0
+                            : ch.Facing.HasValue
+                                ? PlacedChest.NormalizeFacing(ch.Facing.Value)
+                                : PlacedChest.DefaultStructureFacing(ch.ChestKey ?? string.Empty, new Vector3I(ch.Vx, ch.Vy, ch.Vz)),
                     };
                     if (ch.Items != null)
                     {
@@ -570,7 +575,8 @@ public sealed class WorldPersistence
             if (state.WiringDevices != null && main.Wiring != null)
             {
                 foreach (var d in state.WiringDevices)
-                    main.Wiring.RestoreDevice(new Vector3I(d.X, d.Y, d.Z), d.DeviceType, d.State);
+                    main.Wiring.RestoreDevice(new Vector3I(d.X, d.Y, d.Z), d.DeviceType, d.State,
+                        d.FrameX, d.FrameY);
             }
             if (state.InactiveBlocks != null && main.Wiring != null)
             {
@@ -637,7 +643,7 @@ public sealed class WorldPersistence
     /// Incrementally re-applies saved voxel edits once the corresponding chunks are streamed in.
     /// </summary>
     public void PumpPendingVoxelEdits(VoxelTerrain? terrain, FluidSystem? fluids = null, int maxPerFrame = 64,
-        MossConversionSystem? moss = null)
+        MossConversionSystem? moss = null, TreeGrowthSystem? trees = null)
     {
         if (terrain == null) return;
         if (_pendingReapply.Count > 0)
@@ -655,6 +661,7 @@ public sealed class WorldPersistence
                     // Restored saved Chlorophyte/moss/LongMoss edits must enter the runtime
                     // tracking sets immediately instead of waiting for random nearby probes.
                     moss?.NotifyBlockChanged(entry.Pos, entry.ModelId);
+                    trees?.NotifyBlockChanged(entry.Pos, entry.ModelId);
                 }
                 else
                 {
@@ -900,6 +907,7 @@ public sealed class WorldPersistence
                         Vx = ch.VoxelPos.X,
                         Vy = ch.VoxelPos.Y,
                         Vz = ch.VoxelPos.Z,
+                        Facing = ch.Facing,
                     };
                     for (int i = 0; i < PlacedChest.SlotCount; i++)
                     {
@@ -1022,6 +1030,8 @@ public sealed class WorldPersistence
                         X = dev.VoxelPos.X,
                         Y = dev.VoxelPos.Y,
                         Z = dev.VoxelPos.Z,
+                        FrameX = dev.FrameX,
+                        FrameY = dev.FrameY,
                     });
                 }
                 foreach (var (pos, color) in main.Wiring.ColoredWirePositions)
@@ -1312,6 +1322,9 @@ public sealed class WorldPersistence
         public int X { get; set; }
         public int Y { get; set; }
         public int Z { get; set; }
+        /// <summary>Vanilla frameX/frameY for tile 137/424/442 hammer rotation; null in old saves.</summary>
+        public int? FrameX { get; set; }
+        public int? FrameY { get; set; }
     }
 
     private sealed class WiringInactiveBlockDto
@@ -1385,6 +1398,7 @@ public sealed class WorldPersistence
         public int Vx { get; set; }
         public int Vy { get; set; }
         public int Vz { get; set; }
+        public int? Facing { get; set; }
         public List<ChestItemDto> Items { get; set; } = new();
     }
 

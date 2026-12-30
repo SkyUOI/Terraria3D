@@ -25,6 +25,17 @@ public readonly record struct ItemIconInfo(
 );
 
 /// <summary>
+/// Vanilla <c>Item.UseSound</c> metadata: flat runtime asset base name, the
+/// number of vanilla variation files (<c>base_0</c> .. <c>base_{N-1}</c>), and
+/// the LegacySoundStyle volume/pitch defaults from <c>SoundID.cs</c>.
+/// </summary>
+public readonly record struct ItemUseSoundInfo(
+    string Sound,
+    int Variants = 1,
+    float Volume = 1f,
+    float PitchVariance = 0f);
+
+/// <summary>
 /// Central content registration hub that replaces all static Dictionary
 /// registries. Thread-safe during load via lock; frozen to read-only
 /// views after <c>Freeze()</c> is called at the end of mod setup.
@@ -60,6 +71,7 @@ public class ContentRegistry
     internal readonly Dictionary<string, int> ItemPricesMutable = new(StringComparer.Ordinal);
     internal readonly HashSet<string> ItemAutoReuseMutable = new(StringComparer.Ordinal);
     internal readonly HashSet<string> ItemChannelMutable = new(StringComparer.Ordinal);
+    internal readonly Dictionary<string, ItemUseSoundInfo> ItemUseSoundsMutable = new(StringComparer.Ordinal);
     internal readonly Dictionary<string, ToolStats> ItemToolStatsMutable = new(StringComparer.Ordinal);
     internal readonly Dictionary<string, int> ItemRaritiesMutable = new(StringComparer.Ordinal);
     internal readonly Dictionary<string, bool> ItemExpertFlagsMutable = new(StringComparer.Ordinal);
@@ -110,6 +122,9 @@ public class ContentRegistry
 
     public IReadOnlySet<string> ItemChannelItems { get; private set; } =
         FrozenSet<string>.Empty;
+
+    public IReadOnlyDictionary<string, ItemUseSoundInfo> ItemUseSounds { get; private set; } =
+        FrozenDictionary<string, ItemUseSoundInfo>.Empty;
 
     public IReadOnlyDictionary<string, ToolStats> ItemToolStats { get; private set; } =
         FrozenDictionary<string, ToolStats>.Empty;
@@ -409,6 +424,23 @@ public class ContentRegistry
         }
     }
 
+    public void SetItemUseSound(string id, ItemUseSoundInfo info)
+    {
+        lock (LockObj)
+        {
+            EnsureWritable();
+            if (!string.IsNullOrWhiteSpace(info.Sound))
+                ItemUseSoundsMutable[id] = info with
+                {
+                    Variants = Math.Max(1, info.Variants),
+                    Volume = Math.Clamp(info.Volume, 0f, 4f),
+                    PitchVariance = Math.Clamp(info.PitchVariance, 0f, 1f),
+                };
+            else
+                ItemUseSoundsMutable.Remove(id);
+        }
+    }
+
     public void SetItemToolStats(string id, ToolStats stats)
     {
         lock (LockObj)
@@ -523,6 +555,7 @@ public class ContentRegistry
             ItemPrices = ItemPricesMutable.ToFrozenDictionary(StringComparer.Ordinal);
             ItemAutoReuse = ItemAutoReuseMutable.ToFrozenSet(StringComparer.Ordinal);
             ItemChannelItems = ItemChannelMutable.ToFrozenSet(StringComparer.Ordinal);
+            ItemUseSounds = ItemUseSoundsMutable.ToFrozenDictionary(StringComparer.Ordinal);
             ItemToolStats = ItemToolStatsMutable.ToFrozenDictionary(StringComparer.Ordinal);
             ItemRarities = ItemRaritiesMutable.ToFrozenDictionary(StringComparer.Ordinal);
             ItemExpertFlags = ItemExpertFlagsMutable.ToFrozenDictionary(StringComparer.Ordinal);

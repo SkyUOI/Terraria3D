@@ -95,24 +95,101 @@ def family(q, k):
     return "round"
 
 
-def sculpt(q, state, kind, k):
+def _side_sample_x(row, lo, hi, y, is_right):
+    """Map side-face depth y to outer border/trim and clean flanking panel columns."""
+    n = len(row)
+    if n <= 4:
+        return row[-1 if is_right else 0]
+    d = min(y - lo, (hi - 1) - y)
+    # Keep outer outline (0), trim (1..2), corner (3), and flanking panel (4), avoiding center clasp 5..10.
+    off = min(d, 4, (n - 1) // 2)
+    sx = row[-1 - off] if is_right else row[off]
+    while off > 1 and 5 <= sx <= 10:
+        off -= 1
+        sx = row[-1 - off] if is_right else row[off]
+    return sx
+
+
+def _back_sample_x(row, x):
+    """Preserve outer border/straps on the rear face and replace center clasp 4..11 with flanking panel."""
+    if x <= 3 or x >= 12 or len(row) <= 6:
+        return x
+    left_half = x < 8
+    idx = 4 if left_half else len(row) - 5
+    idx = max(0, min(len(row) - 1, idx))
+    sx = row[idx]
+    if 5 <= sx <= 10:
+        idx = 3 if left_half else len(row) - 4
+        idx = max(0, min(len(row) - 1, idx))
+        sx = row[idx]
+    return sx
+
+
+def sculpt(q, state, kind, k, closed=None):
     # Y points into the chest, hinge on the rear edge. A rim at the top
     # of the fixed body binds the lid to the back in each of the three poses.
     vox = []
     top = q.getbbox()[1]
     rim = 8
     dark = min((c for _, c in q.getcolors() if c[3]), key=lambda c: sum(c[:3]))
+    closed_top = closed.getbbox()[1] if closed is not None else top
     for r in range(top, 17):
         row = [x for x in range(16) if q.getpixel((x, r))[3]]
+        if not row:
+            continue
         for x in row:
             c = q.getpixel((x, r))
             edge = min(x - row[0], row[-1] - x)
+            is_right = x == row[-1] and x != row[0]
             strap = x in (2, 3, 12, 13)
-            if k == 343 and (not state or r >= 5):
+            if k == 343:
+                # Barrel: circular cross-section on both body and tilted round lid.
                 depth = [3, 5, 6, 7, 8, 8, 8, 8][min(x, 15 - x)]
                 if r in (4, 5, 13, 14):
                     depth += 1
                 lo, hi = -depth, depth
+                if state and r < 4:
+                    shift = 1 if state == 1 else 2
+                    lo = -depth + shift
+                    hi = min(8, depth + shift)
+            elif k == 348:
+                # TrashCan: cylindrical ribbed body + matching circular tilted lid.
+                depth = [3, 5, 6, 6, 6, 6, 6, 6][min(edge, 7)]
+                if r in (5, 15):
+                    depth += 1
+                lo, hi = -depth, depth
+                if state and r < 4:
+                    shift = 1 if state == 1 else 2
+                    lo = -depth + shift
+                    hi = min(7, depth + shift)
+            elif k == 5886:
+                # StoneChest: right-hinged (+X) stone slab lid in vanilla 2D.
+                # Keep full front-to-back depth across all poses so the lid never splits at r=8.
+                if not state and r < 6:
+                    taper = int(r == top)
+                    lo, hi = -6 + taper, 6 - taper
+                else:
+                    lo, hi = -6, 6
+                    if r >= 6 and (r in (6, 15) or edge == 0):
+                        lo -= 1
+                        hi += 1
+            elif k == 6051:
+                # OfficeChest: compact narrow upright bin (10px wide); keep depth proportional (8px).
+                if r < rim:
+                    taper = max(0, 3 - (r - top))
+                    if state == 0:
+                        lo, hi = -4 + taper, 4 - taper
+                    elif state == 1:
+                        lo, hi = -2 + (r - top) // 2, 4
+                    else:
+                        lo, hi = 1 + (r - top) // 4, 5
+                    if edge == 0:
+                        lo -= 1
+                else:
+                    lo, hi = -4, 4
+                    if r in (8, 15) or edge == 0:
+                        lo -= 1
+                        hi += 1
             elif r < (
                 5 if kind == "other" else 10 if k == 2748 and state == 2 else rim
             ):
@@ -144,26 +221,61 @@ def sculpt(q, state, kind, k):
                 continue
             for y in range(lo, hi):
                 color = c
-                if state and (5 if kind == "other" else 8) <= r <= 13:
-                    inner = 4 if kind == "other" else 2
+                if state and (5 if kind == "other" else 7 if k == 5886 else 8) <= r <= 13:
+                    inner = 4 if (kind == "other" or k == 6051) else 2
                     # Openwork panels can have only one-pixel connections.
                     # Leave their edge posts continuous around the cutouts.
                     if k in (2617, 2748):
                         if k == 2617 and edge >= 1 and -4 <= y < 4:
                             continue
+                    elif k == 5886:
+                        # Keep StoneChest diagonal ajar lid (r<=7, x>=9) and right upright lid (x>=11) solid.
+                        if ((state == 1 and r >= 8 and 2 <= x <= 8) or (state == 2 and r >= 7 and 2 <= x <= 10)) and -4 <= y < 4:
+                            continue
+                    elif k == 6051:
+                        if 5 <= x <= 10 and -2 <= y < 2:
+                            continue
                     elif inner <= x <= 15 - inner and -4 <= y < 4:
                         continue
                 if lo < y < hi - 1:
-                    if state and r >= 8 and -5 <= y <= 4 and 1 <= x <= 14:
+                    if state and r >= (7 if k == 5886 else 8) and (
+                        (-2 <= y <= 1 and 4 <= x <= 11) if k == 6051
+                        else (-5 <= y <= 4 and (
+                            (2 <= x <= 8 if state == 1 else 1 <= x <= 11) if k == 5886
+                            else 1 <= x <= 14
+                        ))
+                    ):
                         color = dark
-                    elif edge == 0:
+                    elif edge == 0 and kind != "other":
+                        sx = _side_sample_x(row, lo, hi, y, is_right)
+                        sample = q.getpixel((sx, r))
+                        if sample[3]:
+                            color = sample
+                    elif edge == 0 and kind == "other":
                         sample = q.getpixel((max(0, min(15, y + 8)), r))
                         if sample[3]:
                             color = sample
-                    elif r < rim and not state and not strap:
+                    elif r < rim and not state and not strap and k != 5886:
                         sample = q.getpixel((x, min(7, top + abs(y) // 2 + 1)))
                         if sample[3]:
                             color = sample
+                elif y == hi - 1 and y > lo and kind != "other":
+                    # Clean back face: remove duplicated front clasp/emblem and show rear hinges.
+                    bx = _back_sample_x(row, x)
+                    if state and r < rim and closed is not None and k != 5886:
+                        cr = min(7, max(closed_top, closed_top + (r - top) // 2))
+                        crow = [cx for cx in range(16) if closed.getpixel((cx, cr))[3]]
+                        if crow:
+                            cbx = _back_sample_x(crow, min(crow[-1], max(crow[0], bx)))
+                            csample = closed.getpixel((cbx, cr))
+                            if csample[3]:
+                                color = csample
+                    else:
+                        bsample = q.getpixel((bx, r))
+                        if bsample[3]:
+                            color = bsample
+                    if k not in (5886, 6051) and r in (7, 8) and x in (2, 3, 12, 13):
+                        color = dark
                 vox.append(
                     [x, y, 16 - r, bytes(color[:3] if color[3] == 255 else color).hex()]
                 )
@@ -188,8 +300,8 @@ def mesh_for(vox, k, state):
 
 
 def profile_for(k):
-    # Reuse the openwork treatment of the corresponding flesh and glass chests.
-    return {3696: 2617, 3700: 2748}.get(k, k)
+    # Reuse the openwork, side-hinged, and narrow-bin treatments of matching storage/trapped pairs.
+    return {3696: 2617, 3700: 2748, 5897: 5886, 6064: 6051}.get(k, k)
 
 
 def build(state, trapped=False):
@@ -200,9 +312,10 @@ def build(state, trapped=False):
     images, vox, mesh, slices, rows = {}, {}, {}, {}, []
     for k, n, t, s in candidates(trapped):
         q = images[k] = frame(t, s, state)
+        closed = frame(t, s, 0)
         profile = profile_for(k)
-        kind = family(frame(t, s, 0), profile)
-        vox[k] = sculpt(q, state, kind, profile)
+        kind = family(closed, profile)
+        vox[k] = sculpt(q, state, kind, profile, closed)
         mesh[k], edges = mesh_for(vox[k], profile, state)
         if edges:
             slices[k] = edges

@@ -80,7 +80,8 @@ public class WorldFile
         main.WorldRandom = rand;
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(data.WorldEvil) ? "Corruption" : data.WorldEvil;
         BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld,
-            data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld, normalizedSize);
+            data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld, normalizedSize,
+            data.InfectedWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -128,6 +129,7 @@ public class WorldFile
             NotTheBeesWorld = special.NotTheBees,
             NoTrapsWorld = special.NoTraps,
             TenthAnniversaryWorld = special.TenthAnniversary,
+            InfectedWorld = special.Infected,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
     }
@@ -338,6 +340,7 @@ public class WldData
     public bool NotTheBeesWorld { get; set; }
     public bool NoTrapsWorld { get; set; }
     public bool TenthAnniversaryWorld { get; set; }
+    public bool InfectedWorld { get; set; }
     public bool IsFavorite { get; set; }
     public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
     // Multi-pass blueprint summary computed during world creation (WorldGenRunner).

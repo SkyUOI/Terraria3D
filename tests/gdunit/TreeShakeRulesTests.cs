@@ -57,10 +57,13 @@ public partial class TreeShakeRulesTests
         AssertString(FirstDrop(beenade)).IsEqual("Beenade");
         AssertInt(FirstDropCount(beenade)).IsEqual(15);
 
-        // For the Worthy bouncy bomb projectile; Tenth+not Remix uses denominator 34/projectile 75.
+        // For the Worthy TrapBomb 1136; Tenth+not Remix uses denominator 34/projectile 75.
         var fw = TreeShakeRules.Roll(Ctx(TreeKind.Forest, getGood: true), RollAt(0), false);
         AssertInt(fw.Projectiles.Count).IsEqual(1);
-        AssertInt(fw.Projectiles[0]).IsEqual(28);
+        AssertInt(fw.Projectiles[0]).IsEqual(1136);
+        AssertInt(TreeShakeRules.GoodBombProjectileId(tenthAnniversary: false, remix: false)).IsEqual(1136);
+        AssertInt(TreeShakeRules.GoodBombProjectileId(tenthAnniversary: true, remix: false)).IsEqual(75);
+        AssertInt(TreeShakeRules.GoodBombProjectileId(tenthAnniversary: true, remix: true)).IsEqual(1136);
         var fwTenth = TreeShakeRules.Roll(
             Ctx(TreeKind.Forest, getGood: true, tenth: true), RollAt(0), false);
         AssertInt(fwTenth.Projectiles[0]).IsEqual(75);
@@ -85,6 +88,48 @@ public partial class TreeShakeRulesTests
         var wood = Shake(Ctx(TreeKind.Jungle), 10, false, 3);
         AssertString(FirstDrop(wood)).IsEqual("RichMahogany");
         AssertInt(FirstDropCount(wood)).IsEqual(3);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void TreeShakeExplosionProtectedTileRulesMatchVanilla()
+    {
+        // Vanilla Projectile.CanExplodeTile protected switch and dungeon/ore/seed gates.
+        foreach (int protectedTile in new[]
+                 {
+                     26, 88, 121, 122, 150, 211, 226, 237, 248, 249, 250, 346, 470, 475,
+                     504, 685, 686, 41, 43, 44, 677, 678, 679,
+                 })
+            AssertBool(TreeShakeRules.CanExplodeTile(protectedTile, hardmode: true,
+                getGoodWorld: false, downedGolem: true)).OverrideFailureMessage(
+                $"Tile {protectedTile} must be protected from Tree Shake explosion").IsFalse();
+
+        foreach (int hardmodeOre in new[] { 107, 108, 111, 221, 222, 223 })
+        {
+            AssertBool(TreeShakeRules.CanExplodeTile(hardmodeOre, hardmode: true,
+                getGoodWorld: true, downedGolem: true)).OverrideFailureMessage(
+                $"{hardmodeOre} should stay protected without explodeHardmodeOres").IsFalse();
+            AssertBool(TreeShakeRules.CanExplodeTile(hardmodeOre, hardmode: true,
+                getGoodWorld: true, downedGolem: true, explodeHardmodeOres: true)).IsTrue();
+        }
+
+        AssertBool(TreeShakeRules.CanExplodeTile(37, hardmode: false, false, false)).IsFalse();
+        AssertBool(TreeShakeRules.CanExplodeTile(37, hardmode: true, false, false)).IsTrue();
+        AssertBool(TreeShakeRules.CanExplodeTile(58, hardmode: false, false, false)).IsFalse();
+        AssertBool(TreeShakeRules.CanExplodeTile(77, hardmode: false, false, false,
+            underworld: true)).IsFalse();
+        AssertBool(TreeShakeRules.CanExplodeTile(77, hardmode: true, false, false,
+            underworld: true)).IsTrue();
+        AssertBool(TreeShakeRules.CanExplodeTile(48, hardmode: true, getGoodWorld: true,
+            downedGolem: false)).IsFalse();
+        AssertBool(TreeShakeRules.CanExplodeTile(232, hardmode: true, getGoodWorld: false,
+            downedGolem: false)).IsTrue();
+        AssertBool(TreeShakeRules.CanExplodeTile(137, hardmode: true, getGoodWorld: false,
+            downedGolem: false)).IsFalse();
+        AssertBool(TreeShakeRules.CanExplodeTile(137, hardmode: true, getGoodWorld: false,
+            downedGolem: true)).IsTrue();
+        AssertBool(TreeShakeRules.CanExplodeTile(1, hardmode: false, getGoodWorld: false,
+            downedGolem: false)).IsTrue();
     }
 
     [TestCase]

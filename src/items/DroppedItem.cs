@@ -508,6 +508,10 @@ public partial class DroppedItem : RigidBody3D
             else
                 audio.SoundManager.PlayGrab(GlobalPosition);
         }
+        if (!restored && leftover < beforeAmount)
+            Target.NotifyItemPickup(ItemId, beforeAmount - leftover, PrefixId);
+        else if (restored && beforeAmount > 0)
+            Target.NotifyItemPickup(ItemId, beforeAmount, PrefixId);
         if (leftover <= 0)
         {
             NotifyNetworkRemoved();

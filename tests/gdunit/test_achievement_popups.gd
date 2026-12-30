@@ -97,6 +97,8 @@ func test_achievement_unlock_popup_animation_stack_and_sound() -> void:
 	assert_str(str(ui.StatusFeedText(feed_count - 1))).override_failure_message(
 		"Unlock should push the vanilla Achievements.Completed chat/status line").is_equal(
 			completed_template.replace("{0}", expected_title))
+	assert_bool((ui.ChatVisibleLineColor(feed_count - 1) as Color).is_equal_approx(Color.WHITE)).override_failure_message(
+		"Vanilla Main.NewText achievement line uses default white, got %s" % str(ui.ChatVisibleLineColor(feed_count - 1))).is_true()
 
 	# Wait for the vanilla 0.25s appear animation to finish.
 	await get_tree().create_timer(0.35).timeout

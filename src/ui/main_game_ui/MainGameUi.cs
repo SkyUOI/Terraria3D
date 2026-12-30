@@ -62,6 +62,7 @@ public partial class MainGameUi : Control
     public override void _Ready()
     {
         base._Ready();
+        ProcessMode = ProcessModeEnum.Always;
 
         InventoryUI.Visible = false;
         InventoryUI.ProcessMode = ProcessModeEnum.Disabled;
@@ -85,10 +86,13 @@ public partial class MainGameUi : Control
         BuildAchievementAdvisor();
         LayoutHud();
         SetPlayerInventoryOpen(false);
+        InitializeIngameExtras();
     }
 
     public override void _ExitTree()
     {
+        ReleaseGameplayPause();
+        ReleaseIngameExtras();
         TeardownAchievementPopups();
         if (_effects != null && GodotObject.IsInstanceValid(_effects))
         {
@@ -107,7 +111,6 @@ public partial class MainGameUi : Control
     public void BindWorldSystems(DayCycle cycle, world.WorldEventManager events)
     {
         _hudEvents = events;
-        _statusInitialized = false;
         if (_journeyMenu != null)
         {
             _journeyMenu.Player = Player;
@@ -237,6 +240,8 @@ public partial class MainGameUi : Control
     }
 
     public string OpenChestKey => _openChestKey;
+    /// <summary>Vanilla has no locked-chest chat line; keep the denial feedback out of the chat monitor.</summary>
+    public string LastChestLockDeniedMessage { get; private set; } = string.Empty;
 
     public void OpenChest(PlacedChest chest)
     {
@@ -251,7 +256,8 @@ public partial class MainGameUi : Control
             {
                 if (!net.TryAcquireHostChestLock(key, 1, Player?.PlayerName))
                 {
-                    PushStatusMessage(string.Format(Tr("Main.Terraria3D.Chest.LockedBy"), net.LastChestLockDeniedHolder), new Color("ff8a8a"));
+                    LastChestLockDeniedMessage = string.Format(
+                        Tr("Main.Terraria3D.Chest.LockedBy"), net.LastChestLockDeniedHolder);
                     return;
                 }
                 OpenChestNow(chest, key);
@@ -297,7 +303,8 @@ public partial class MainGameUi : Control
             }
             else
             {
-                PushStatusMessage(string.Format(Tr("Main.Terraria3D.Chest.LockedBy"), holder), new Color("ff8a8a"));
+                LastChestLockDeniedMessage = string.Format(
+                    Tr("Main.Terraria3D.Chest.LockedBy"), holder);
             }
         }
     }
@@ -309,6 +316,7 @@ public partial class MainGameUi : Control
         PlayerInventoryOpen = open;
         if (!open)
         {
+            Player?.ClearNewAndShinyHighlights();
             ResetHousingMode();
             if (_housingStatus != null && GodotObject.IsInstanceValid(_housingStatus))
                 _housingStatus.Text = Tr("Main.Terraria3D.Housing.SelectPrompt");
@@ -357,6 +365,7 @@ public partial class MainGameUi : Control
 
     private void Sound(string id)
     {
+        RecordIngameOptionSound(id);
         if (_effects == null || DisplayServer.GetName() == "headless") return;
         _effects.Stream = LocalAssets.Sound(id);
         if (_effects.Stream != null) _effects.Play();
@@ -381,6 +390,12 @@ public partial class MainGameUi : Control
             return;
         }
         if (DresserOpen) return;
+        if (key.IsActionPressed("LockOn3D") && !IsTalking)
+        {
+            CycleLockOnTarget();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if ((key.Keycode == Key.Enter || key.Keycode == Key.KpEnter) &&
             !key.AltPressed && !key.CtrlPressed && !key.MetaPressed && CanOpenChat())
         {
@@ -458,6 +473,13 @@ public partial class MainGameUi : Control
         if (!PlayerInventoryOpen || _openChest == null || !IsSlotPress(ev)) return;
         var mouse = (InputEventMouseButton)ev;
         var stack = _openChest.Slots[idx];
+        stack.NewAndShiny = false;
+        if (mouse.CtrlPressed && !GameSettings.DisableQuickTrash && GameSettings.DisableLeftShiftTrashCan &&
+            !stack.IsEmpty && !stack.IsFavorite)
+        {
+            QuickTrashArraySlot(_openChest.Slots, idx);
+            return;
+        }
         if (mouse.ShiftPressed && !stack.IsEmpty)
         {
             int left = Player.Inventory.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
@@ -473,6 +495,7 @@ public partial class MainGameUi : Control
         var mouse = (InputEventMouseButton)ev;
         var main = Player.Inventory.Main;
         var stack = main[index];
+        stack.NewAndShiny = false;
         bool right = mouse.ButtonIndex == MouseButton.Right;
         // Vanilla ItemSlot.OverrideHover/LeftClick: hold FavoriteKey (LeftAlt) + left-click toggles favorite.
         if (!right && mouse.AltPressed && !stack.IsEmpty)
@@ -480,6 +503,12 @@ public partial class MainGameUi : Control
             stack.IsFavorite = !stack.IsFavorite;
             Sound("Menu_Tick");
             FinishSlotInput(false);
+            return;
+        }
+        bool canQuickTrash = !GameSettings.DisableQuickTrash && !stack.IsEmpty && !stack.IsFavorite;
+        if (canQuickTrash && mouse.CtrlPressed && GameSettings.DisableLeftShiftTrashCan)
+        {
+            QuickTrashMainSlot(index);
             return;
         }
         if (_guideSearch && (mouse.ShiftPressed || right) && !stack.IsEmpty) LookupMaterial(stack.ItemId);
@@ -491,6 +520,12 @@ public partial class MainGameUi : Control
         {
             int left = _openChest.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
             main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
+        }
+        else if (canQuickTrash && mouse.ShiftPressed && !GameSettings.DisableLeftShiftTrashCan &&
+                 !ShopOpen && _openChest == null && !_guideSearch)
+        {
+            QuickTrashMainSlot(index);
+            return;
         }
         else if (right && _cursorItem.IsEmpty && Player.TryToggleFlaironForm(stack))
         {
@@ -509,6 +544,27 @@ public partial class MainGameUi : Control
         FinishSlotInput();
     }
 
+    private void QuickTrashMainSlot(int index)
+    {
+        var main = Player.Inventory.Main;
+        var stack = main[index];
+        if (stack.IsEmpty || stack.IsFavorite) return;
+        Player.Inventory.Trash = stack;
+        main[index] = ItemStack.Empty;
+        Sound("Menu_Tick");
+        FinishSlotInput();
+    }
+
+    private void QuickTrashArraySlot(ItemStack[] array, int index)
+    {
+        var stack = array[index];
+        if (stack.IsEmpty || stack.IsFavorite) return;
+        Player.Inventory.Trash = stack;
+        array[index] = ItemStack.Empty;
+        Sound("Menu_Tick");
+        FinishSlotInput();
+    }
+
     private void FinishSlotInput(bool playGrabSound = true)
     {
         if (_openChest != null && IsInstanceValid(_openChest))
@@ -523,8 +579,18 @@ public partial class MainGameUi : Control
         if (!PlayerInventoryOpen || !IsSlotPress(ev)) return;
         if (!_cursorItem.IsEmpty && (isCoin ? Inventory.CoinCopperValue(_cursorItem.ItemId) <= 0 :
             _cursorItem.Type?.Category != ItemCategory.Ammo)) return;
-        Exchange(isCoin ? Player.Inventory.Coins : Player.Inventory.Ammo, idx,
-            ((InputEventMouseButton)ev).ButtonIndex == MouseButton.Right);
+        var array = isCoin ? Player.Inventory.Coins : Player.Inventory.Ammo;
+        var mouse = (InputEventMouseButton)ev;
+        array[idx].NewAndShiny = false;
+        bool quickTrash = !GameSettings.DisableQuickTrash && !array[idx].IsEmpty && !array[idx].IsFavorite &&
+            ((mouse.CtrlPressed && GameSettings.DisableLeftShiftTrashCan) ||
+             (mouse.ShiftPressed && !GameSettings.DisableLeftShiftTrashCan));
+        if (quickTrash)
+        {
+            QuickTrashArraySlot(array, idx);
+            return;
+        }
+        Exchange(array, idx, mouse.ButtonIndex == MouseButton.Right);
         FinishSlotInput();
     }
 
@@ -601,6 +667,7 @@ public partial class MainGameUi : Control
     public override void _Process(double delta)
     {
         base._Process(delta);
+        TickIngameOptionsRuntime((float)delta);
         UpdateSettingsButton((float)delta);
         UpdateAchievementPopups((float)delta);
         UpdateAchievementAdvisor();

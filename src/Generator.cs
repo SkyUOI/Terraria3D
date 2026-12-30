@@ -145,6 +145,14 @@ partial class Generator : VoxelGeneratorScript
         WorldFeatures.ApplyNaturalMoss(data, origin, size);
         WorldFeatures.PlaceNaturalHerbs(data, origin, size);
         WorldFeatures.ClearReservedStructureAir(data, origin, size);
+        // Vanilla FinalizeSecretSeeds -> SecretSeed.worldIsInfected.DoWorldIsInfected:
+        // a final world-wide Corruption/Crimson conversion after all other worldgen passes.
+        if (WorldPlan.InfectedSeed)
+        {
+            Terraria3D.world.WorldConvertRules.ApplyInfectedWorld(data, origin, size,
+                Terraria3D.world.WorldConvertRules.InfectedConversionType(
+                    WorldPlan.Evil == "Crimson"));
+        }
         if (WorldPlan.IsBounded)
             ClipToWorldBounds(data, origin, size);
     }

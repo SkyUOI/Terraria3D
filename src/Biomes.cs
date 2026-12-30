@@ -124,7 +124,7 @@ public static class BiomeDetector
     /// </summary>
     public static void SeedAll(int seed, bool drunkWorld = false, bool getGoodWorld = false, bool remixWorld = false,
         bool notTheBeesWorld = false, bool noTrapsWorld = false, bool tenthAnniversaryWorld = false,
-        string worldSize = "Medium")
+        string worldSize = "Medium", bool infectedWorld = false)
     {
         TemperatureNoise.Seed = seed + 1000;
         HumidityNoise.Seed = seed + 2000;
@@ -133,7 +133,7 @@ public static class BiomeDetector
         FeatureNoise.Seed = seed + 5000;
         DetailNoise.Seed = seed + 6000;
         WorldPlan.Configure(seed, WorldEvil, drunkWorld, getGoodWorld, remixWorld, notTheBeesWorld,
-            noTrapsWorld, tenthAnniversaryWorld, worldSize);
+            noTrapsWorld, tenthAnniversaryWorld, worldSize, infectedWorld);
         Generator.SeedTerrainNoise(seed);
     }
 

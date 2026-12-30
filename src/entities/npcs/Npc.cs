@@ -695,11 +695,22 @@ public partial class Npc : Entity
     {
         // Town NPCs don't permanently die — they respawn later
         GD.Print($"[NPC] {NpcId} has been slain (will respawn)");
-        if (GetTree()?.CurrentScene is Main main && main.SpawnManager != null)
+        if (GetTree()?.CurrentScene is Main main)
         {
-            int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
-            foreach (var (itemId, amount) in TownNpcDeathDrops.Roll(TypeId, GivenName, main.IsHardmode, Next))
-                main.SpawnManager.SpawnDroppedItem(itemId, amount, GlobalPosition);
+            // Vanilla NPC.checkDead townNPC branch: type 37 (Old Man) and 453 (Skeleton
+            // Merchant) are excluded; bound NPCs are not townNPC yet and stay silent.
+            bool announcesDeath = !BoundTownNpcSystem.IsBoundType(TypeId) &&
+                TypeId is not ("OldMan" or "SkeletonMerchant" or "BartenderUnconscious" or
+                    "BoundGoblin" or "BoundWizard" or "BoundMechanic" or "WebbedStylist" or
+                    "SleepingAngler" or "GolferRescue");
+            if (announcesDeath)
+                VanillaChat.AnnounceTownNpcDeath(main, this);
+            if (main.SpawnManager != null)
+            {
+                int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);
+                foreach (var (itemId, amount) in TownNpcDeathDrops.Roll(TypeId, GivenName, main.IsHardmode, Next))
+                    main.SpawnManager.SpawnDroppedItem(itemId, amount, GlobalPosition);
+            }
         }
         // Future: schedule respawn after a delay
         QueueFree();

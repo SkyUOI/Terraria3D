@@ -67,6 +67,26 @@ public partial class WorldEventManager
 
     // Vanilla Main.ladyBugRainBoost: ticks remaining of boosted natural rain chance.
     public int LadyBugRainBoost { get; private set; }
+    private const int LadyBugRainTimeTicks = 1800; // NPC.ladyBugRainTime
+    private const int MaxLadyBugRainBoostTicks = 18000; // 10 * ladyBugRainTime
+
+    // Vanilla Main.coinRain and SceneState.UpdateShimmer (Main.shimmerAlpha).
+    public int CoinRain { get; private set; }
+    public int CoinRainDropsSpawned { get; private set; }
+    public float CoinRainRollOverrideForTest { get; set; } = -1f;
+    public int CoinRainLuckRollOverrideForTest { get; set; } = -1;
+    public float ShimmerAlpha { get; private set; }
+    public int RainSplashSpawnCount { get; private set; }
+    public int ActiveRainSplashCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (float life in _rainSplashLife)
+                if (life > 0f) count++;
+            return count;
+        }
+    }
 
     // Deterministic test hooks (negative = use vanilla RNG).
     public float RainNaturalStartRollForTest { get; set; } = -1f;
@@ -123,6 +143,10 @@ public partial class WorldEventManager
     private float _weatherSaveFlushTimer;
     public int WeatherSaveWriteCount { get; private set; }
     public int WeatherSaveLoadCount { get; private set; }
+    private readonly List<MeshInstance3D> _rainSplashes = new();
+    private readonly List<float> _rainSplashLife = new();
+    private float[] _rainGroundY = [];
+    private int _rainSplashCursor;
 
     private static int RollInt(int maxExclusive) =>
         GD.RandRange(0, Math.Max(0, maxExclusive - 1));
@@ -178,7 +202,37 @@ public partial class WorldEventManager
         };
         _weatherCanvas.AddChild(_weatherOverlay);
         BuildBlizzardAudio();
+        BuildRainSplashPool();
         LoadWeatherState();
+    }
+
+    private void BuildRainSplashPool()
+    {
+        const int splashPoolSize = 48;
+        _rainGroundY = new float[Math.Max(1, _rainDrops.Count)];
+        for (int i = 0; i < _rainGroundY.Length; i++)
+            _rainGroundY[i] = float.NaN;
+        var mesh = new BoxMesh { Size = new Vector3(0.10f, 0.015f, 0.10f) };
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.72f, 0.86f, 1f, 0.78f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        };
+        for (int i = 0; i < splashPoolSize; i++)
+        {
+            var splash = new MeshInstance3D
+            {
+                Name = $"RainSplash{i}",
+                Mesh = mesh,
+                MaterialOverride = mat,
+                Visible = false,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(splash);
+            _rainSplashes.Add(splash);
+            _rainSplashLife.Add(0f);
+        }
     }
 
     public static string WeatherStatePath(string worldName) =>
@@ -344,16 +398,33 @@ public partial class WorldEventManager
     }
 
     /// <summary>
-    /// Vanilla Main.StartRain: rainTime 8h..24h plus geometric hour bonuses and a
-    /// 1.0..1.5 multiplier, then ChangeRain() sets maxRaining (strategy depends on
-    /// cloudBGActive/numClouds). Coin rain luck roll is not implemented in 3D.
+    /// Vanilla Main.StartRain: coin rain luck roll (RollLuck(25) / guaranteeCoinRain,
+    /// LegacyWorldGen.93 broadcast and coinRain ticks scaled by horizontal world size),
+    /// rainTime 8h..24h plus geometric hour bonuses and a 1.0..1.5 multiplier, then
+    /// ChangeRain() sets maxRaining (strategy depends on cloudBGActive/numClouds).
     /// </summary>
     public void StartRain() => StartRain(false, -1f, false);
 
     public void StartRain(bool instant, float strengthOverride) => StartRain(instant, strengthOverride, false);
 
-    public void StartRain(bool instant, float strengthOverride, bool guaranteeCoinRain)
+    public void StartRain(bool instant, float strengthOverride, bool guaranteeCoinRain) =>
+        StartRainInternal(instant, strengthOverride, guaranteeCoinRain, allowCoinRain: true);
+
+    private void StartRainInternal(bool instant, float strengthOverride, bool guaranteeCoinRain, bool allowCoinRain)
     {
+        if (allowCoinRain && !WorldPlan.RemixTerrainActive && !IsRaining)
+        {
+            // Vanilla: int range = Player.GetPlayerWithHighestLuck().RollLuck(25);
+            int range = CoinRainLuckRollOverrideForTest >= 0
+                ? CoinRainLuckRollOverrideForTest
+                : (MainScene?.Player?.RollLuck(25) ?? -1);
+            if (range == 0 || guaranteeCoinRain)
+            {
+                VanillaChat.Push(MainScene, VanillaChat.Text("Legacy.LegacyWorldGen.93"),
+                    Color.Color8(255, 200, 150));
+                CoinRain = (int)(RollRange(75, 151) * 100 * 100 * WorldPlan.HorizontalScale);
+            }
+        }
         int dayTicks = 86400;
         int hourTicks = dayTicks / 24;
         int duration;
@@ -393,6 +464,7 @@ public partial class WorldEventManager
         RainTime = 0;
         IsRaining = false;
         MaxRaining = 0f;
+        CoinRain = 0;
         if (instant)
             CloudAlpha = 0f;
         SyncRainVisualState();
@@ -447,18 +519,92 @@ public partial class WorldEventManager
 
     private const int RainDropPoolSize = 160;
 
+    private float ComputeRainGroundLocalY(float localX, float localZ)
+    {
+        var terrain = MainScene?.Terrain;
+        if (terrain == null || _rainContainer == null) return -2f;
+        Vector3 world = _rainContainer.GlobalPosition + new Vector3(localX, 0f, localZ);
+        Vector3 voxel = terrain.ToLocal(world);
+        int vx = Mathf.FloorToInt(voxel.X), vz = Mathf.FloorToInt(voxel.Z);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+        Vector3 groundWorld = terrain.ToGlobal(new Vector3(vx + 0.5f, surface + 1, vz + 0.5f));
+        float localY = groundWorld.Y - _rainContainer.GlobalPosition.Y;
+        if (float.IsNaN(localY)) return -2f;
+        return Mathf.Clamp(localY, -6f, 9f);
+    }
+
+    private void ResetRainDrop(int index, MeshInstance3D drop)
+    {
+        if (_rainGroundY.Length <= index)
+        {
+            var resized = new float[index + 1];
+            for (int i = 0; i < resized.Length; i++)
+                resized[i] = i < _rainGroundY.Length ? _rainGroundY[i] : float.NaN;
+            _rainGroundY = resized;
+        }
+        float x = (float)GD.RandRange(-14, 14);
+        float z = (float)GD.RandRange(-14, 14);
+        float groundY = ComputeRainGroundLocalY(x, z);
+        _rainGroundY[index] = groundY;
+        float top = (float)GD.RandRange(12f, 18f);
+        if (top < groundY + 8f) top = Mathf.Min(30f, groundY + 8f + (float)GD.RandRange(0f, 4f));
+        drop.Position = new Vector3(x, top, z);
+    }
+
+    private void SpawnRainSplash(Vector3 worldPosition)
+    {
+        if (_rainSplashes.Count == 0) return;
+        int index = _rainSplashCursor;
+        _rainSplashCursor = (_rainSplashCursor + 1) % _rainSplashes.Count;
+        var splash = _rainSplashes[index];
+        splash.GlobalPosition = worldPosition;
+        splash.Scale = Vector3.One;
+        splash.Visible = true;
+        _rainSplashLife[index] = 0.22f;
+        RainSplashSpawnCount++;
+    }
+
+    private void UpdateRainSplashes(float dt)
+    {
+        for (int i = 0; i < _rainSplashes.Count; i++)
+        {
+            if (_rainSplashLife[i] <= 0f) continue;
+            _rainSplashLife[i] -= dt;
+            var splash = _rainSplashes[i];
+            if (_rainSplashLife[i] <= 0f)
+            {
+                splash.Visible = false;
+                continue;
+            }
+            float t = 1f - _rainSplashLife[i] / 0.22f;
+            float s = 1f + t * 1.8f;
+            splash.Scale = new Vector3(s, 1f + t * 0.6f, s);
+            splash.GlobalPosition += Vector3.Up * (dt * 0.18f);
+        }
+    }
+
     /// <summary>
     /// Vanilla Rain.cs adaptation: drop count scales with cloudAlpha, fall vector
     /// (windSpeedCurrent * 18, 14) per tick -> slanted 3D streaks around the player.
+    /// Drops collide with the terrain surface column and emit Dust water splashes
+    /// (Rain.Update Collision.SolidCollision/WetCollision + Dust.dustWater splash).
     /// </summary>
     private void UpdateRainVisuals(float dt, Node3D player)
     {
         if (_rainContainer == null) return;
-        // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain (no rain drops in sandstorm).
-        bool active = CloudAlpha > 0.001f &&
+        UpdateRainSplashes(dt);
+        // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain; underground/cavern rain
+        // is blocked by the ceiling/solid tiles above so it never reaches the camera.
+        bool surface = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
+        bool active = CloudAlpha > 0.001f && surface &&
             !(SandstormHappening && SandstormZoneVisible);
         _rainContainer.Visible = active;
-        if (!active) return;
+        if (!active)
+        {
+            foreach (var drop in _rainDrops)
+                drop.Visible = false;
+            return;
+        }
         _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
         int activeCount = Mathf.Clamp(
             Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f)),
@@ -472,14 +618,23 @@ public partial class WorldEventManager
             bool show = i < activeCount;
             drop.Visible = show;
             if (!show) continue;
+            if (_rainGroundY.Length <= i || float.IsNaN(_rainGroundY[i]))
+                ResetRainDrop(i, drop);
             var p = drop.Position;
             p.X += horizontalSpeed * dt;
             p.Y -= fallSpeed * dt;
-            if (p.Y < -2f || Mathf.Abs(p.X) > 20f)
+            float groundY = _rainGroundY[i];
+            bool leftRange = Mathf.Abs(p.X) > 20f || p.Y < -8f;
+            bool hitGround = p.Y <= groundY;
+            if (hitGround && !leftRange)
             {
-                p.X = (float)GD.RandRange(-14, 14);
-                p.Y = (float)GD.RandRange(12, 18);
-                p.Z = (float)GD.RandRange(-14, 14);
+                SpawnRainSplash(_rainContainer.GlobalPosition +
+                    new Vector3(p.X, groundY + 0.02f, p.Z));
+            }
+            if (hitGround || leftRange)
+            {
+                ResetRainDrop(i, drop);
+                p = drop.Position;
             }
             drop.Position = p;
             drop.Rotation = new Vector3(0f, 0f, tilt);
@@ -512,8 +667,10 @@ public partial class WorldEventManager
         bool raining, float maxRaining, float cloudAlpha, float rainTime,
         float windCurrent, float windTarget,
         bool sandstormHappening, int sandstormTimeLeft, float sandstormSeverity,
-        float sandstormIntendedSeverity, float cloudBgActiveTicks, float cloudBgAlpha, int numClouds)
+        float sandstormIntendedSeverity, float cloudBgActiveTicks, float cloudBgAlpha, int numClouds,
+        int coinRain)
     {
+        CoinRain = Math.Max(0, coinRain);
         IsRaining = raining;
         MaxRaining = Mathf.Clamp(maxRaining, 0f, 1f);
         CloudAlpha = Mathf.Clamp(cloudAlpha, 0f, 1f);
@@ -577,10 +734,12 @@ public partial class WorldEventManager
             StopRain();
     }
 
-    public void AddLadyBugRainBoost(int ticks = 3600)
+    public void AddLadyBugRainBoost() => AddLadyBugRainBoost(LadyBugRainTimeTicks);
+
+    public void AddLadyBugRainBoost(int ticks)
     {
-        int maximum = 36000;
-        LadyBugRainBoost = Math.Min(maximum, LadyBugRainBoost + Math.Max(0, ticks));
+        LadyBugRainBoost = Math.Min(MaxLadyBugRainBoostTicks,
+            LadyBugRainBoost + Math.Max(0, ticks));
     }
 
     public WeatherSaveData CaptureWeatherSave() => new()
@@ -595,6 +754,7 @@ public partial class WorldEventManager
         SandstormTimeLeft = SandstormTimeLeft,
         SandstormSeverity = SandstormSeverity,
         SandstormIntendedSeverity = SandstormIntendedSeverity,
+        CoinRain = CoinRain,
         SlimeRainActive = IsSlimeRain,
         SlimeRainTimeLeft = _slimeRainTimeLeft,
         SlimeRainCooldown = _slimeRainCooldown,
@@ -627,6 +787,7 @@ public partial class WorldEventManager
         _sandstormTimeLeftTicks = Mathf.Max(0f, data.SandstormTimeLeft);
         SandstormSeverity = Mathf.Clamp(data.SandstormSeverity, 0f, 1f);
         SandstormIntendedSeverity = data.SandstormIntendedSeverity;
+        CoinRain = Math.Max(0, data.CoinRain);
         IsSlimeRain = data.SlimeRainActive;
         _slimeRainTimeLeft = Math.Max(0f, data.SlimeRainTimeLeft);
         _slimeRainCooldown = Math.Max(0f, data.SlimeRainCooldown);
@@ -778,10 +939,119 @@ public partial class WorldEventManager
         if (automatic)
         {
             UpdateWeatherClouds(ticks);
+            UpdateCoinRain(ticks);
             TryScheduleLightning(ticks);
         }
         UpdateWindyDayState();
     }
+
+    /// <summary>
+    /// Vanilla WorldGen.UpdateWorld coin rain: only while raining and not storming;
+    /// Main.rand.Next(30) == 0 drops Copper/Silver/Gold coin stacks and decrements
+    /// coinRain by the dropped value (cap 390 active drops resets coinRain).
+    /// </summary>
+    private void UpdateCoinRain(float ticks)
+    {
+        if (CoinRain <= 0) return;
+        if (!IsRaining || IsThunderstorm)
+        {
+            CoinRain = 0;
+            return;
+        }
+        if (ticks <= 0f) return;
+        float chance = 1f - Mathf.Pow(1f - 1f / 30f, ticks);
+        float roll = CoinRainRollOverrideForTest >= 0f ? CoinRainRollOverrideForTest : GD.Randf();
+        if (roll < chance)
+            SpawnCoinRainDrop();
+    }
+
+    private int CountActiveWorldDrops()
+    {
+        var tree = GetTree();
+        if (tree == null) return 0;
+        int count = 0;
+        foreach (Node node in tree.GetNodesInGroup("dropped_item"))
+            if (node is Terraria3D.items.DroppedItem drop && GodotObject.IsInstanceValid(drop) &&
+                !drop.IsQueuedForDeletion())
+                count++;
+        return count;
+    }
+
+    private void SpawnCoinRainDrop()
+    {
+        var main = MainScene;
+        var player = main?.Player;
+        var spawner = main?.SpawnManager;
+        var terrain = main?.Terrain;
+        if (main == null || player == null || !GodotObject.IsInstanceValid(player) ||
+            spawner == null || terrain == null)
+        {
+            CoinRain = 0;
+            return;
+        }
+        // Vanilla WorldGen.UpdateWorld: 50% of coin drops relocate within +-2400px of a player.
+        float scale = Mathf.Max(0.25f, WorldPlan.HorizontalScale);
+        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+        float radius = GD.Randf() < 0.5f
+            ? (float)GD.RandRange(3.0, 13.0) * scale
+            : (float)GD.RandRange(13.0, 28.0) * scale;
+        Vector3 around = player.GlobalPosition +
+            new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+        Vector3 voxel = terrain.ToLocal(around);
+        int vx = Mathf.RoundToInt(voxel.X), vz = Mathf.RoundToInt(voxel.Z);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+        float groundY = terrain.ToGlobal(new Vector3(vx + 0.5f, surface + 1, vz + 0.5f)).Y;
+        Vector3 pos = new Vector3(around.X, groundY + 22f + (float)GD.RandRange(0f, 5f), around.Z);
+
+        int type = 71; // CopperCoin
+        int amount = RollRange(50, 100);
+        int cost = amount;
+        if (RollInt(3) == 0)
+        {
+            type = 72; // SilverCoin
+            amount = RollRange(25, 100);
+            cost = amount * 100;
+        }
+        if (RollInt(9) == 0)
+        {
+            type = 73; // GoldCoin
+            amount = 1;
+            cost = 10000;
+        }
+        string itemId = type switch
+        {
+            72 => "SilverCoin",
+            73 => "GoldCoin",
+            _ => "CopperCoin",
+        };
+        var drop = spawner.SpawnDroppedItem(itemId, amount, pos);
+        if (drop == null)
+        {
+            CoinRain = 0;
+            return;
+        }
+        CoinRainDropsSpawned++;
+        if (CountActiveWorldDrops() >= 390)
+        {
+            CoinRain = 0;
+            return;
+        }
+        CoinRain = Math.Max(0, CoinRain - cost);
+    }
+
+    private void UpdateShimmerAlpha(float ticks)
+    {
+        if (ticks <= 0f) return;
+        // Vanilla SceneState.UpdateShimmer flag: player shimmering, ZoneShimmer/Aether,
+        // or shimmer monolith; move 0.025/tick toward 1, 0.05/tick toward 0.
+        bool shimmering = MainScene?.FluidSystem?.PlayerShimmering == true ||
+            MainScene?.DayCycleNode?.ActiveVisualBiome is "Aether" or "Shimmer";
+        float rate = shimmering ? 0.025f : 0.05f;
+        ShimmerAlpha = Mathf.MoveToward(ShimmerAlpha, shimmering ? 1f : 0f, rate * ticks);
+    }
+
+    public void SetShimmerAlphaForTest(float alpha) =>
+        ShimmerAlpha = Mathf.Clamp(alpha, 0f, 1f);
 
     /// <summary>
     /// Vanilla Main.updateCloudLayer: cloudBGActive counts down through negative idle
@@ -1017,8 +1287,14 @@ public partial class WorldEventManager
         if (ticks <= 0f || _lightningSpeed > 0f || LightningFlash > 0f || _thunderDelayTicks > 0f)
             return;
         if (WorldPlan.RemixTerrainActive) return;
-        // Vanilla: TileCenter.Y < rockLayer && atmo == 1f -> surface atmosphere only.
-        if (Cycle != null && Cycle.CurrentDepth != DepthLayer.Surface) return;
+        // Vanilla: TileCenter.Y < rockLayer && atmo == 1f. rockLayer is the
+        // Underground/Cavern boundary; atmo == 1 only near the surface layer.
+        if (Cycle != null)
+        {
+            if (Cycle.CurrentDepth > DepthLayer.Underground) return;
+            if (Cycle.CurrentDepth != DepthLayer.Surface) return;
+        }
+        if (ShimmerAlpha > 0f) return;
         if (IsThunderstorm)
         {
             float minTicks = 600f;
@@ -1049,8 +1325,8 @@ public partial class WorldEventManager
 
     private void TriggerLightning(bool instant, bool skipSound)
     {
-        // Vanilla Main.NewLightning: FlashyEffectsWorld && shimmerAlpha <= 0.
-        if (!GameSettings.FlashyEffectsWorld) return;
+        // Vanilla Main.NewLightning: FlashyEffectsWorld && !(shimmerAlpha > 0f).
+        if (!GameSettings.FlashyEffectsWorld || ShimmerAlpha > 0f) return;
         LightningTriggerCount++;
         if (RollInt(3) == 0)
             _thunderDelayTicks = RollRange(1, 31);
@@ -1089,6 +1365,7 @@ public partial class WorldEventManager
         UpdateWindyDayState();
         UpdateBlizzardAudio(dt);
         float ticks = dt * 60f;
+        UpdateShimmerAlpha(ticks);
         if (_lightningSpeed > 0f)
         {
             LightningFlash += _lightningSpeed * ticks;
@@ -1140,6 +1417,7 @@ public sealed class WeatherSaveData
     public int SandstormTimeLeft { get; set; }
     public float SandstormSeverity { get; set; }
     public float SandstormIntendedSeverity { get; set; }
+    public int CoinRain { get; set; }
     public bool SlimeRainActive { get; set; }
     public float SlimeRainTimeLeft { get; set; }
     public float SlimeRainCooldown { get; set; }

@@ -25,10 +25,13 @@ public partial class MainGameUi
         ApplyHudScaleFromSettings();
         MinimapForSettings?.ApplySettingsFromPreferences();
         ApplyResourceSetView();
+        LayoutHud();
         ApplyDialoguePortraitPreference();
         ApplyBossBarNumberVisibility();
         ApplyVideoQualityFromSettings();
-        ApplyLightingModeFromSettings();
+        ApplyIngameFrameSkip();
+        SyncAmbientBus();
+        if (!GameSettings.ShowItemText) ClearPickupTexts();
         RefreshInventoryAfterSettingsChange();
     }
 
@@ -69,47 +72,14 @@ public partial class MainGameUi
                 _ => 1.0f,
             };
         }
-        if (tree.CurrentScene is Main main && main.Sun != null)
-            main.Sun.ShadowEnabled = GameSettings.GraphicsQuality != 3;
-        if (tree.CurrentScene is Main main2 && main2.SkyEnvironment?.Environment is { } env2)
+        if (tree.CurrentScene is Main main)
         {
-            var backdrop = main2.FindChild("TerrariaSkyBackdrop", true, false) as Godot.Node3D;
+            if (main.Sun != null)
+                main.Sun.ShadowEnabled = GameSettings.GraphicsQuality != 3;
+            var backdrop = main.FindChild("TerrariaSkyBackdrop", true, false) as Godot.Node3D;
             if (backdrop != null) backdrop.Visible = GameSettings.BackgroundEnabled;
-            env2.BackgroundMode = GameSettings.BackgroundEnabled
-                ? Godot.Environment.BGMode.Sky
-                : Godot.Environment.BGMode.Color;
-        }
-    }
-
-    private void ApplyLightingModeFromSettings()
-    {
-        var tree = GetTree();
-        if (tree?.CurrentScene is not Main main) return;
-        var env = main.SkyEnvironment?.Environment;
-        if (env == null) return;
-        env.AdjustmentEnabled = true;
-        switch (GameSettings.LightingMode)
-        {
-            case 0: // White
-                env.AdjustmentSaturation = 0.1f;
-                env.AdjustmentBrightness = 1.15f;
-                env.AdjustmentContrast = 1.1f;
-                break;
-            case 1: // Retro
-                env.AdjustmentSaturation = 0.65f;
-                env.AdjustmentBrightness = 1.0f;
-                env.AdjustmentContrast = 1.25f;
-                break;
-            case 2: // Trippy
-                env.AdjustmentSaturation = 1.5f;
-                env.AdjustmentBrightness = 1.1f;
-                env.AdjustmentContrast = 1.15f;
-                break;
-            default: // Color
-                env.AdjustmentSaturation = 1.0f;
-                env.AdjustmentBrightness = 1.0f;
-                env.AdjustmentContrast = 1.0f;
-                break;
+            main.DayCycleNode?.ApplyIngameOptionsNow();
+            main.FluidSystem?.RefreshWaveQuality();
         }
     }
 
@@ -118,5 +88,6 @@ public partial class MainGameUi
         RefreshCrosshairStyle();
         UpdateTooltipBackgroundVisibility();
         LayoutHud();
+        RefreshAllHud();
     }
 }

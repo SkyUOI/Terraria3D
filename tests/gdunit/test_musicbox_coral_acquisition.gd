@@ -64,6 +64,8 @@ func test_musicbox_recording_and_ocean_coral_harvest():
 	var sm = holder[4]
 
 	# SoundManager normal day route is cue 1 and the current audible cue reports it.
+	sm.AlternateMusicRollForTest = 0
+	sm.ResetAlternateMusicStateForTest(1, 4)
 	sm.ResetMusicRouteCache()
 	sm.TickMusicForTest(0.01)
 	assert_int(int(sm.ActiveMusicCue)).is_equal(1)

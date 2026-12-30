@@ -149,6 +149,8 @@ public partial class MainGameUi
     private ColorRect _invasionProgressRemainder = null!;
     private ColorRect _invasionProgressTip = null!;
     private float _invasionHudAlpha;
+    private float _invasionTimedDisplayLeft;
+    private int _lastInvasionTimedSignature = -1;
     private float _invasionFraction;
     private int _invasionIconIndex;
     private int _invasionProgress;
@@ -169,19 +171,6 @@ public partial class MainGameUi
     private const float InvasionWaveBarTop = 22.5f;
 
     private world.WorldEventManager? _hudEvents;
-    private bool _statusInitialized;
-    private bool _lastRaining;
-    private bool _lastBloodMoon;
-    private bool _lastSlimeRain;
-    private bool _lastSandstorm;
-    private bool _lastThunderstorm;
-    private bool _lastWindyDay;
-    private bool _lastBlizzard;
-    private bool _lastSolarEclipse;
-    private bool _lastParty;
-    private bool _lastLanternNight;
-    private string _lastInvasion = string.Empty;
-    private readonly HashSet<string> _knownBosses = new();
 
     public int StatusFeedCount => _visibleChatLines.Count;
     public int VisibleBreathBubbleCount => _visibleBreathCount;
@@ -504,7 +493,6 @@ public partial class MainGameUi
 
     private void UpdateStatusHud(float dt)
     {
-        UpdateWorldStatusTransitions();
         UpdateBuffBar(dt);
         UpdateBreathBubbles();
         UpdateStatusFeed(dt);
@@ -520,22 +508,11 @@ public partial class MainGameUi
         bool goblin = _hudEvents != null && _hudEvents.ActiveInvasion == "GoblinArmy";
         bool frost = _hudEvents != null && _hudEvents.ActiveInvasion == "FrostLegion";
         bool oldOnes = _hudEvents != null && _hudEvents.ActiveInvasion == "OldOnesArmy";
-        bool show = moon || martian || pirate || goblin || frost || oldOnes;
-        // Vanilla Main.DrawInvasionProgress: +/- 0.05 per 60 Hz tick.
-        _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f,
-            Mathf.Max(dt * 3f, 0.05f));
-        if (_invasionHudAlpha <= 0f)
+        bool active = moon || martian || pirate || goblin || frost || oldOnes;
+        int mode = Mathf.Clamp(GameSettings.InvasionProgressMode, 0, 2);
+        int icon = 0, progress = 0, max = 1, wave = 0;
+        if (active && _hudEvents != null)
         {
-            _invasionProgressLayer.Visible = false;
-            return;
-        }
-        _invasionProgressLayer.Visible = true;
-        if (show && _hudEvents != null)
-        {
-            int icon;
-            int progress;
-            int max;
-            int wave;
             if (moon)
             {
                 icon = _hudEvents.PumpkinMoonActive ? 2 : 1;
@@ -565,11 +542,36 @@ public partial class MainGameUi
                 max = _hudEvents.OldOnesArmyRequiredKills;
                 wave = Mathf.Max(1, _hudEvents.OldOnesArmyWave);
             }
-            PopulateInvasionPresentation(icon, progress, max, wave);
         }
+        bool show = active && mode != 0;
+        if (active && mode == 1)
+        {
+            int signature = icon * 1000003 + progress * 1009 + wave;
+            if (signature != _lastInvasionTimedSignature)
+            {
+                _lastInvasionTimedSignature = signature;
+                _invasionTimedDisplayLeft = 160f / 60f; // vanilla invasionProgressDisplayLeft 160 ticks
+            }
+            _invasionTimedDisplayLeft = Mathf.Max(0f, _invasionTimedDisplayLeft - dt);
+            show = _invasionTimedDisplayLeft > 0f;
+        }
+        if (!active) _lastInvasionTimedSignature = -1;
+        // Vanilla Main.DrawInvasionProgress: +/- 0.05 per 60 Hz tick.
+        _invasionHudAlpha = Mathf.MoveToward(_invasionHudAlpha, show ? 1f : 0f,
+            Mathf.Max(dt * 3f, 0.05f));
+        if (_invasionHudAlpha <= 0f)
+        {
+            _invasionProgressLayer.Visible = false;
+            return;
+        }
+        _invasionProgressLayer.Visible = true;
+        if (show && _hudEvents != null)
+            PopulateInvasionPresentation(icon, progress, max, wave);
         ApplyInvasionProgressVisual();
         ApplyInvasionLayout();
     }
+
+    public float InvasionTimedDisplayLeftForTest => _invasionTimedDisplayLeft;
 
     // ---- Regression/showcase invasion progress accessors ----
     public void SetInvasionProgressPresentationForTest(int icon, int progress, int progressMax,
@@ -593,201 +595,11 @@ public partial class MainGameUi
         ? new Rect2()
         : new Rect2(_invasionTitlePanel.Position, _invasionTitlePanel.Size * _invasionTitlePanel.Scale);
 
-    private void UpdateWorldStatusTransitions()
+    /// <summary>Test helper: advance the vanilla 7 s Slime Rain warning timer.</summary>
+    public void AdvanceWorldChatTimersForTest(float seconds)
     {
-        if (_hudEvents == null) return;
-        if (!_statusInitialized)
-        {
-            _statusInitialized = true;
-            _lastRaining = _hudEvents.IsRaining;
-            _lastBloodMoon = _hudEvents.IsBloodMoon;
-            _lastSlimeRain = _hudEvents.IsSlimeRain;
-            _lastSandstorm = _hudEvents.SandstormHappening;
-            _lastThunderstorm = _hudEvents.IsThunderstorm;
-            _lastWindyDay = _hudEvents.IsWindyDay;
-            _lastBlizzard = _hudEvents.BlizzardActive;
-            _lastSolarEclipse = _hudEvents.IsSolarEclipse;
-            _lastParty = _hudEvents.IsPartyActive;
-            _lastLanternNight = _hudEvents.LanternNightActive;
-            _lastInvasion = _hudEvents.ActiveInvasion;
-            _knownBosses.Clear();
-            foreach (var boss in GetTree().GetNodesInGroup("boss"))
-                if (boss is Entity e && GodotObject.IsInstanceValid(e) && !e.IsDead && !e.IsQueuedForDeletion())
-                    _knownBosses.Add(e.TypeId);
-            return;
-        }
-
-        if (_hudEvents.IsRaining != _lastRaining)
-        {
-            _lastRaining = _hudEvents.IsRaining;
-            PushStatusMessage(Tr(_lastRaining ? "Main.Terraria3D.Status.RainStarted" : "Main.Terraria3D.Status.RainStopped"),
-                _lastRaining ? new Color("8ecbff") : Colors.White);
-        }
-        if (_hudEvents.IsBloodMoon != _lastBloodMoon)
-        {
-            _lastBloodMoon = _hudEvents.IsBloodMoon;
-            PushStatusMessage(Tr(_lastBloodMoon ? "Main.Terraria3D.Status.BloodMoonRising" : "Main.Terraria3D.Status.BloodMoonEnded"),
-                _lastBloodMoon ? new Color("ff7b86") : Colors.White);
-        }
-        if (_hudEvents.IsSlimeRain != _lastSlimeRain)
-        {
-            _lastSlimeRain = _hudEvents.IsSlimeRain;
-            PushStatusMessage(Tr(_lastSlimeRain ? "Main.Terraria3D.Status.SlimeRainStarted" : "Main.Terraria3D.Status.SlimeRainEnded"),
-                new Color("74d9ff"));
-        }
-        if (_hudEvents.SandstormHappening != _lastSandstorm)
-        {
-            _lastSandstorm = _hudEvents.SandstormHappening;
-            PushStatusMessage(Tr(_lastSandstorm ? "Main.Terraria3D.Weather.SandstormStarted" : "Main.Terraria3D.Weather.SandstormEnded"),
-                _lastSandstorm ? new Color("e0b56c") : new Color("d8c7a4"));
-        }
-        if (_hudEvents.IsThunderstorm != _lastThunderstorm)
-        {
-            _lastThunderstorm = _hudEvents.IsThunderstorm;
-            PushStatusMessage(Tr(_lastThunderstorm ? "Main.Terraria3D.Weather.ThunderstormStarted" : "Main.Terraria3D.Weather.ThunderstormEnded"),
-                _lastThunderstorm ? new Color("a8c8ff") : new Color("b8c8e8"));
-        }
-        if (_hudEvents.IsWindyDay != _lastWindyDay)
-        {
-            _lastWindyDay = _hudEvents.IsWindyDay;
-            PushStatusMessage(Tr(_lastWindyDay ? "Main.Terraria3D.Weather.WindyDayStarted" : "Main.Terraria3D.Weather.WindyDayEnded"),
-                _lastWindyDay ? new Color("b8e8a0") : new Color("b8c8b0"));
-        }
-        if (_hudEvents.BlizzardActive != _lastBlizzard)
-        {
-            _lastBlizzard = _hudEvents.BlizzardActive;
-            PushStatusMessage(Tr(_lastBlizzard ? "Main.Terraria3D.Weather.BlizzardStarted" : "Main.Terraria3D.Weather.BlizzardEnded"),
-                _lastBlizzard ? new Color("d8ecff") : new Color("e6eef8"));
-        }
-        if (_hudEvents.IsSolarEclipse != _lastSolarEclipse)
-        {
-            _lastSolarEclipse = _hudEvents.IsSolarEclipse;
-            PushStatusMessage(Tr(_lastSolarEclipse ? "Legacy.LegacyMisc.20" : "Main.Terraria3D.Status.SolarEclipseEnded"),
-                _lastSolarEclipse ? new Color("d8c8ff") : new Color("e6eef8"));
-        }
-        if (_hudEvents.IsPartyActive != _lastParty)
-        {
-            _lastParty = _hudEvents.IsPartyActive;
-            PushStatusMessage(Tr(_lastParty ? "Main.Terraria3D.Status.PartyStarted" : "Legacy.LegacyMisc.99"),
-                _lastParty ? new Color("ff9be6") : new Color("ffe0f2"));
-        }
-        if (_hudEvents.LanternNightActive != _lastLanternNight)
-        {
-            _lastLanternNight = _hudEvents.LanternNightActive;
-            PushStatusMessage(Tr(_lastLanternNight ? "Main.Terraria3D.Weather.LanternNightStarted" : "Main.Terraria3D.Weather.LanternNightEnded"),
-                _lastLanternNight ? new Color("ffb45c") : new Color("ffd9a8"));
-        }
-        if (_hudEvents.ActiveInvasion != _lastInvasion)
-        {
-            string previous = _lastInvasion;
-            _lastInvasion = _hudEvents.ActiveInvasion;
-            if (!string.IsNullOrEmpty(_lastInvasion))
-            {
-                if (_lastInvasion == "MartianMadness")
-                    PushStatusMessage(Tr("Main.Terraria3D.Status.MartianInvasionStarted"), new Color("ffb36b"));
-                else if (_lastInvasion == "PirateInvasion")
-                    PushStatusMessage(Tr("Main.Terraria3D.Status.PirateInvasionStarted"), new Color("ffb36b"));
-                else if (_lastInvasion == "FrostLegion")
-                    PushStatusMessage(Tr("Legacy.LegacyMisc.7"), new Color("ffb36b"));
-                else
-                    PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionStarted"), InvasionDisplayName(_lastInvasion)),
-                        new Color("ffb36b"));
-            }
-            else if (!string.IsNullOrEmpty(previous))
-            {
-                if (_hudEvents.LastInvasionLost)
-                    PushStatusMessage(Tr("Main.DungeonDefenders2.InvasionLose"), new Color("ff6b6b"));
-                else if (previous == "MartianMadness")
-                    PushStatusMessage(Tr("Main.Terraria3D.Status.MartianInvasionDefeated"), new Color("ffe76b"));
-                else if (previous == "PirateInvasion")
-                    PushStatusMessage(Tr("Main.Terraria3D.Status.PirateInvasionDefeated"), new Color("ffe76b"));
-                else if (previous == "FrostLegion")
-                    PushStatusMessage(Tr("Legacy.LegacyMisc.4"), new Color("ffe76b"));
-                else
-                    PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.InvasionDefeated"), InvasionDisplayName(previous)),
-                        new Color("ffe76b"));
-            }
-        }
-
-        var currentBosses = new HashSet<string>();
-        foreach (var node in GetTree().GetNodesInGroup("boss"))
-        {
-            if (node is Entity e && GodotObject.IsInstanceValid(e) && !e.IsDead && !e.IsQueuedForDeletion())
-                currentBosses.Add(e.TypeId);
-        }
-        foreach (string boss in currentBosses)
-        {
-            if (_knownBosses.Contains(boss)) continue;
-            PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.BossAwakened"), BossDisplayName(boss)),
-                new Color("ffd37a"));
-        }
-        foreach (string boss in _knownBosses)
-        {
-            if (currentBosses.Contains(boss)) continue;
-            PushStatusMessage(string.Format(Tr("Main.Terraria3D.Status.BossDefeated"), BossDisplayName(boss)),
-                new Color("ffe76b"));
-        }
-        _knownBosses.Clear();
-        foreach (string boss in currentBosses) _knownBosses.Add(boss);
-    }
-
-    private string BossDisplayName(string typeId)
-    {
-        string key = typeId switch
-        {
-            "KingSlime" => "NPCs.NPCName.KingSlime",
-            "EyeOfCthulhu" => "NPCs.NPCName.EyeofCthulhu",
-            "EaterOfWorlds" => "NPCs.NPCName.EaterofWorldsHead",
-            "Skeletron" => "NPCs.NPCName.SkeletronHead",
-            "DungeonGuardian" => "NPCs.NPCName.DungeonGuardian",
-            "WallOfFlesh" => "NPCs.NPCName.WallofFlesh",
-            "MoonLord" => "NPCs.NPCName.MoonLordHead",
-            "BrainOfCthulhu" => "Main.Terraria3D.NPCName.BrainOfCthulhu",
-            "QueenBee" => "Main.Terraria3D.NPCName.QueenBee",
-            "Retinazer" => "Main.Terraria3D.NPCName.Retinazer",
-            "Spazmatism" => "Main.Terraria3D.NPCName.Spazmatism",
-            "TheDestroyer" => "Main.Terraria3D.NPCName.TheDestroyer",
-            "SkeletronPrime" => "Main.Terraria3D.NPCName.SkeletronPrime",
-            "Plantera" => "Main.Terraria3D.NPCName.Plantera",
-            "Golem" => "Main.Terraria3D.NPCName.Golem",
-            "LunaticCultist" => "Main.Terraria3D.NPCName.LunaticCultist",
-            "DukeFishron" => "NPCs.NPCName.DukeFishron",
-            "EmpressOfLight" => "NPCs.NPCName.HallowBoss",
-            "QueenSlime" => "NPCs.NPCName.QueenSlimeBoss",
-            "Deerclops" => "NPCs.NPCName.Deerclops",
-            "Betsy" => "NPCs.NPCName.DD2Betsy",
-            "DarkMage" => "NPCs.NPCName.DD2DarkMageT1",
-            "DarkMageT3" => "NPCs.NPCName.DD2DarkMageT3",
-            "Ogre" => "NPCs.NPCName.DD2OgreT2",
-            "OgreT3" => "NPCs.NPCName.DD2OgreT3",
-            "MourningWood" => "NPCs.NPCName.MourningWood",
-            "Pumpking" => "NPCs.NPCName.Pumpking",
-            "Everscream" => "NPCs.NPCName.Everscream",
-            "IceQueen" => "NPCs.NPCName.IceQueen",
-            "SantaNK1" => "NPCs.NPCName.SantaNK1",
-            "MartianSaucer" => "NPCs.NPCName.MartianSaucer",
-            "PirateShip" => "NPCs.NPCName.PirateShip",
-            "SolarPillar" => "NPCs.NPCName.LunarTowerSolar",
-            "VortexPillar" => "NPCs.NPCName.LunarTowerVortex",
-            "NebulaPillar" => "NPCs.NPCName.LunarTowerNebula",
-            "StardustPillar" => "NPCs.NPCName.LunarTowerStardust",
-            _ => $"Main.Terraria3D.NPCName.{typeId}",
-        };
-        string text = Tr(key);
-        return text == key ? typeId : text;
-    }
-
-    private string InvasionDisplayName(string invasionId)
-    {
-        string key = invasionId switch
-        {
-            "MartianMadness" => "Game.Bestiary_Invasions.Martian",
-            "PirateInvasion" => "Game.Bestiary_Invasions.Pirates",
-            "FrostLegion" => "Legacy.LegacyInterface.87",
-            _ => $"Main.Terraria3D.Status.Invasion.{invasionId}",
-        };
-        string text = Tr(key);
-        return text == key ? invasionId : text;
+        if (seconds > 0f)
+            _hudEvents?.AdvanceSlimeRainWarningForTest(seconds);
     }
 
     private void OnBuffSlotInput(int index, InputEvent ev)

@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.world;
 
@@ -65,6 +67,19 @@ public partial class BossHazardProjectile : Node3D
     public float DragStartSeconds { get; set; }
     public bool Armed { get; set; } = true;
     public bool DisableTerrainCollision { get; set; }
+
+    // Vanilla Tree Shake projectile hazards (TrapBomb 1136 / HappyBomb 75 / BeeHive 655).
+    // 0 = ordinary BossHazardProjectile; otherwise the vanilla Projectile type id.
+    public int TreeShakeProjectileId { get; private set; }
+    public int TreeShakeTimeLeftTicks { get; private set; }
+    public int TreeShakeTicksProcessed { get; private set; }
+    public bool TreeShakeExploded { get; private set; }
+    public bool TreeShakeHiveBroken { get; private set; }
+    public bool TreeShakeHiveGrounded { get; private set; }
+    public int TreeShakeSpawnedBees { get; private set; }
+    public int TreeShakeDroppedHiveCount { get; private set; }
+    public int TreeShakeLastExplosionBaseDamage { get; private set; }
+    public int TreeShakeLastExplosionRadiusTiles { get; private set; }
     // Optional homing used by the Martian Saucer missile (Projectile 448).
     public float HomingDelaySeconds { get; set; }
     public float HomingTurnRatePerSecond { get; set; }
@@ -240,6 +255,11 @@ public partial class BossHazardProjectile : Node3D
     public bool SandnadoColumnLayoutReady => _sandnadoColumnLayoutReady;
 
     private float _age;
+    private float _treeShakeAccumulator;
+    private Vector3 _treeShakeVelocityPx;
+    private bool _treeShakeInitialized;
+    private float _treeShakeAi0;
+    private bool _treeShakeGrounded;
     private float _vanilla538Accumulator;
     private float _vanilla538Ai0;
     private float _vanilla538Alpha = 255f;
@@ -302,6 +322,22 @@ public partial class BossHazardProjectile : Node3D
             ConfigureSandnadoMarker();
         else if (SpriteName == "Projectile_657")
             ConfigureSandnadoColumn();
+        if (TreeShakeProjectileId == 0)
+        {
+            TreeShakeProjectileId = SpriteName switch
+            {
+                "Projectile_1136" => TreeShakeRules.TrapBombProjectileId,
+                "Projectile_75" => TreeShakeRules.HappyBombProjectileId,
+                "Projectile_655" => TreeShakeRules.BeeHiveProjectileId,
+                _ => 0,
+            };
+        }
+        if (TreeShakeProjectileId != 0)
+        {
+            TreeShakeTimeLeftTicks = TreeShakeProjectileId == TreeShakeRules.BeeHiveProjectileId
+                ? 3600
+                : TreeShakeRules.TreeShakeBombFuseTicks;
+        }
     }
 
     private void ConfigureSandnadoMarker()
@@ -644,6 +680,11 @@ public partial class BossHazardProjectile : Node3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        if (TreeShakeProjectileId != 0)
+        {
+            StepTreeShakePhysics(dt);
+            return;
+        }
         if (_sandnadoMarker || _sandnadoColumn)
         {
             _sandnadoAccumulator += dt * 60f;
@@ -743,6 +784,413 @@ public partial class BossHazardProjectile : Node3D
                 QueueFree();
             }
         }
+    }
+
+    private void InitializeTreeShakePhysics()
+    {
+        if (_treeShakeInitialized) return;
+        _treeShakeInitialized = true;
+        float pxToWorld = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        // Velocity is stored in world units/s; AI_016/AI_25 work in pixels/tick,
+        // with Godot +Y up and vanilla screen +Y down (so vanilla Y is negated).
+        _treeShakeVelocityPx = Velocity / (pxToWorld * 60f);
+    }
+
+    private void StepTreeShakePhysics(float dt)
+    {
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        if (main?.Terrain == null) return;
+        _treeShakeAccumulator += dt * 60f;
+        int steps = (int)_treeShakeAccumulator;
+        if (steps <= 0) return;
+        _treeShakeAccumulator -= steps;
+        steps = Math.Min(steps, 10);
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        float pxToWorld = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        InitializeTreeShakePhysics();
+        for (int i = 0; i < steps; i++)
+        {
+            if (!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            if (!StepTreeShakeTick(main, tool, pxToWorld)) return;
+        }
+        Velocity = _treeShakeVelocityPx * (pxToWorld * 60f);
+    }
+
+    /// <summary>Deterministic test hook: advance exactly N vanilla fixed 60Hz projectile ticks.</summary>
+    public void AdvanceTreeShakeForTest(int ticks)
+    {
+        if (TreeShakeProjectileId == 0) return;
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        if (main?.Terrain == null) return;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return;
+        float pxToWorld = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        InitializeTreeShakePhysics();
+        for (int i = 0; i < Math.Max(0, ticks); i++)
+        {
+            if (!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            if (!StepTreeShakeTick(main, tool, pxToWorld)) return;
+        }
+        Velocity = _treeShakeVelocityPx * (pxToWorld * 60f);
+    }
+
+    private bool StepTreeShakeTick(Main main, VoxelTool tool, float pxToWorld)
+    {
+        TreeShakeTicksProcessed++;
+        if (TreeShakeProjectileId == TreeShakeRules.BeeHiveProjectileId)
+            return StepTreeShakeBeeHiveTick(main, tool, pxToWorld);
+        return StepTreeShakeBombTick(main, tool, pxToWorld);
+    }
+
+    private bool StepTreeShakeBombTick(Main main, VoxelTool tool, float pxToWorld)
+    {
+        if (TreeShakeTimeLeftTicks <= 3)
+        {
+            ExplodeTreeShakeBomb(main, pxToWorld);
+            return false;
+        }
+
+        // AI_016_Bombs: ai[0] increments before the 5-tick idle window. After it,
+        // gravity is +0.2 px/tick^2 (down) and grounded horizontal speed decays 0.97.
+        _treeShakeAi0 += 1f;
+        if (_treeShakeAi0 > 5f)
+        {
+            if (_treeShakeGrounded)
+            {
+                _treeShakeVelocityPx.X *= 0.97f;
+                _treeShakeVelocityPx.Z *= 0.97f;
+            }
+            _treeShakeVelocityPx.Y -= 0.2f;
+        }
+        _treeShakeAi0 = Math.Min(_treeShakeAi0, 10f);
+
+        float lastVx = _treeShakeVelocityPx.X;
+        float lastVy = _treeShakeVelocityPx.Y;
+        float lastVz = _treeShakeVelocityPx.Z;
+        Vector3 pos = GlobalPosition;
+        Vector3 delta = _treeShakeVelocityPx * pxToWorld;
+        float half = 7f * pxToWorld;
+        bool hitX = false, hitY = false, hitZ = false;
+
+        if (MathF.Abs(delta.X) > 0.00001f)
+        {
+            pos.X += delta.X;
+            if (BoxHitsSolid(main, tool, pos, half)) { pos.X -= delta.X; hitX = true; }
+        }
+        if (MathF.Abs(delta.Z) > 0.00001f)
+        {
+            pos.Z += delta.Z;
+            if (BoxHitsSolid(main, tool, pos, half)) { pos.Z -= delta.Z; hitZ = true; }
+        }
+        bool landed = false;
+        if (MathF.Abs(delta.Y) > 0.00001f)
+        {
+            pos.Y += delta.Y;
+            if (BoxHitsSolid(main, tool, pos, half))
+            {
+                if (lastVy < 0f && TrySnapAboveFloor(main, tool, pos, half, out Vector3 snapped))
+                {
+                    pos = snapped;
+                    landed = true;
+                }
+                else
+                {
+                    pos.Y -= delta.Y;
+                }
+                hitY = true;
+            }
+        }
+        if (hitX) _treeShakeVelocityPx.X = lastVx * -0.4f;
+        if (hitZ) _treeShakeVelocityPx.Z = lastVz * -0.4f;
+        if (hitY)
+        {
+            if (lastVy > 0f)
+                _treeShakeVelocityPx.Y = 0f;
+            else if (lastVy < -0.7f)
+                _treeShakeVelocityPx.Y = -lastVy * 0.4f;
+            else
+                _treeShakeVelocityPx.Y = 0f;
+        }
+        _treeShakeGrounded = landed && _treeShakeVelocityPx.Y <= 0f;
+        GlobalPosition = pos;
+
+        TreeShakeTimeLeftTicks--;
+        if (WorldPlan.GetGoodWorld && WorldPlan.NoTrapsWorld && !WorldPlan.TenthAnniversaryWorld)
+            TreeShakeTimeLeftTicks--;
+        TreeShakeTimeLeftTicks = Math.Max(0, TreeShakeTimeLeftTicks);
+        if (TreeShakeTimeLeftTicks <= 0)
+        {
+            ExplodeTreeShakeBomb(main, pxToWorld);
+            return false;
+        }
+        return true;
+    }
+
+    private bool StepTreeShakeBeeHiveTick(Main main, VoxelTool tool, float pxToWorld)
+    {
+        if (TreeShakeTimeLeftTicks <= 0)
+        {
+            BreakTreeShakeBeeHive(main, wet: false);
+            return false;
+        }
+        // Vanilla AI_25: once landed (not moving down), velocity.X == 0 picks a roll
+        // direction; then horizontal speed accelerates by 0.05 px/tick up to 7 px/tick
+        // and gravity is +0.3 px/tick^2.
+        if (_treeShakeAi0 != 0f && _treeShakeVelocityPx.Y >= 0f &&
+            _treeShakeVelocityPx.X == 0f)
+        {
+            ChooseTreeShakeHiveDirection(main, tool);
+        }
+        _treeShakeAi0 = 1f;
+        _treeShakeVelocityPx.Y = Math.Max(_treeShakeVelocityPx.Y, -16f);
+        if (_treeShakeVelocityPx.Y >= -6f)
+        {
+            if (_treeShakeVelocityPx.X > 0f && _treeShakeVelocityPx.X < 7f)
+                _treeShakeVelocityPx.X += 0.05f;
+            if (_treeShakeVelocityPx.X < 0f && _treeShakeVelocityPx.X > -7f)
+                _treeShakeVelocityPx.X -= 0.05f;
+        }
+        _treeShakeVelocityPx.Y -= 0.3f;
+
+        float lastVy = _treeShakeVelocityPx.Y;
+        Vector3 pos = GlobalPosition;
+        Vector3 delta = _treeShakeVelocityPx * pxToWorld;
+        float half = 15.5f * pxToWorld;
+        if (MathF.Abs(delta.X) > 0.00001f)
+        {
+            pos.X += delta.X;
+            if (BoxHitsSolid(main, tool, pos, half))
+            {
+                // Vanilla type 655 dies on any horizontal tile collision.
+                BreakTreeShakeBeeHive(main, wet: IsWet(main, GlobalPosition));
+                return false;
+            }
+        }
+        if (MathF.Abs(delta.Z) > 0.00001f)
+        {
+            pos.Z += delta.Z;
+            if (BoxHitsSolid(main, tool, pos, half))
+            {
+                BreakTreeShakeBeeHive(main, wet: IsWet(main, GlobalPosition));
+                return false;
+            }
+        }
+        bool landed = false;
+        if (MathF.Abs(delta.Y) > 0.00001f)
+        {
+            pos.Y += delta.Y;
+            if (BoxHitsSolid(main, tool, pos, half))
+            {
+                if (lastVy < 0f && TrySnapAboveFloor(main, tool, pos, half, out Vector3 snapped))
+                {
+                    pos = snapped;
+                    landed = true;
+                }
+                else
+                {
+                    pos.Y -= delta.Y;
+                }
+                if (lastVy < -5f)
+                    _treeShakeVelocityPx.Y = -lastVy * 0.2f;
+                else
+                    _treeShakeVelocityPx.Y = 0f;
+            }
+        }
+        _treeShakeGrounded = landed && _treeShakeVelocityPx.Y >= 0f;
+        TreeShakeHiveGrounded = _treeShakeGrounded;
+        GlobalPosition = pos;
+
+        if (IsWet(main, GlobalPosition))
+        {
+            BreakTreeShakeBeeHive(main, wet: true);
+            return false;
+        }
+        TreeShakeTimeLeftTicks--;
+        if (TreeShakeTimeLeftTicks <= 0)
+        {
+            BreakTreeShakeBeeHive(main, wet: false);
+            return false;
+        }
+        return true;
+    }
+
+    private void ChooseTreeShakeHiveDirection(Main main, VoxelTool tool)
+    {
+        if (main.Terrain == null) return;
+        Vector3 local = main.Terrain.ToLocal(GlobalPosition);
+        bool SolidColumn(float offsetX)
+        {
+            int cx = Mathf.FloorToInt(local.X + offsetX);
+            int cz = Mathf.FloorToInt(local.Z);
+            int cy0 = Mathf.FloorToInt(local.Y - 15.5f / 16f);
+            for (int dy = 0; dy <= 1; dy++)
+            {
+                int model = (int)tool.GetVoxel(new Vector3I(cx, cy0 + dy, cz));
+                if (Blocks.IsSolidModel(model)) return true;
+            }
+            return false;
+        }
+        bool left = SolidColumn(-1.47f) || SolidColumn(-2.47f) || SolidColumn(-3.47f);
+        bool right = SolidColumn(1.47f) || SolidColumn(2.47f) || SolidColumn(3.47f);
+        if (!left && !right)
+        {
+            if (Mathf.FloorToInt(local.X) % 2 == 0)
+                left = true;
+            else
+                right = true;
+        }
+        _treeShakeVelocityPx.X = left ? 0.5f : -0.5f;
+    }
+
+    private static bool IsWet(Main main, Vector3 worldPos)
+    {
+        FluidType fluid = main.FluidSystem?.GetFluidAt(worldPos) ?? FluidType.None;
+        return fluid is FluidType.Water or FluidType.Honey;
+    }
+
+    private void BreakTreeShakeBeeHive(Main main, bool wet)
+    {
+        if (TreeShakeHiveBroken) return;
+        TreeShakeHiveBroken = true;
+        TreeShakeHiveGrounded = false;
+        var player = TargetPlayer ?? main.Player;
+        if (player != null && GodotObject.IsInstanceValid(player))
+        {
+            TreeShakeSpawnedBees = player.BreakTreeShakeHive(GlobalPosition, wet);
+            TreeShakeDroppedHiveCount = player.LastTreeShakeHiveDropCount;
+        }
+        RecordImpact(GlobalPosition, false);
+        QueueFree();
+    }
+
+    private static bool TrySnapAboveFloor(Main main, VoxelTool tool, Vector3 candidateWorld,
+        float halfWorld, out Vector3 snapped)
+    {
+        snapped = candidateWorld;
+        if (main.Terrain == null) return false;
+        Vector3 local = main.Terrain.ToLocal(candidateWorld);
+        float halfLocal = halfWorld / Constants.BlockSize;
+        int floorY = Mathf.FloorToInt(local.Y - halfLocal + 0.0001f);
+        int minX = Mathf.FloorToInt(local.X - halfLocal + 0.0001f);
+        int maxX = Mathf.FloorToInt(local.X + halfLocal - 0.0001f);
+        int minZ = Mathf.FloorToInt(local.Z - halfLocal + 0.0001f);
+        int maxZ = Mathf.FloorToInt(local.Z + halfLocal - 0.0001f);
+        bool solidFloor = false;
+        for (int z = minZ; z <= maxZ && !solidFloor; z++)
+            for (int x = minX; x <= maxX && !solidFloor; x++)
+                if (Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, floorY, z))))
+                    solidFloor = true;
+        if (!solidFloor) return false;
+        local.Y = floorY + 1f + halfLocal + 0.0005f;
+        snapped = main.Terrain.ToGlobal(local);
+        return true;
+    }
+
+    private static bool BoxHitsSolid(Main main, VoxelTool tool, Vector3 worldCenter, float halfWorld)
+    {
+        if (main.Terrain == null) return false;
+        Vector3 local = main.Terrain.ToLocal(worldCenter);
+        float halfLocal = halfWorld / Constants.BlockSize;
+        const float epsilon = 0.0001f;
+        int minX = Mathf.FloorToInt(local.X - halfLocal + epsilon);
+        int maxX = Mathf.FloorToInt(local.X + halfLocal - epsilon);
+        int minY = Mathf.FloorToInt(local.Y - halfLocal + epsilon);
+        int maxY = Mathf.FloorToInt(local.Y + halfLocal - epsilon);
+        int minZ = Mathf.FloorToInt(local.Z - halfLocal + epsilon);
+        int maxZ = Mathf.FloorToInt(local.Z + halfLocal - epsilon);
+        for (int z = minZ; z <= maxZ; z++)
+            for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int model = (int)tool.GetVoxel(new Vector3I(x, y, z));
+                    if (Blocks.IsSolidModel(model)) return true;
+                }
+        return false;
+    }
+
+    private void ExplodeTreeShakeBomb(Main main, float pxToWorld)
+    {
+        if (TreeShakeExploded) return;
+        TreeShakeExploded = true;
+        TreeShakeHiveGrounded = false;
+        Vector3 center = GlobalPosition;
+        bool trapBomb = TreeShakeProjectileId == TreeShakeRules.TrapBombProjectileId;
+        int baseDamage = trapBomb ? TreeShakeRules.TrapBombDamage : TreeShakeRules.HappyBombDamage;
+        TreeShakeLastExplosionBaseDamage = baseDamage;
+        TreeShakeLastExplosionRadiusTiles = trapBomb ? TreeShakeRules.TrapBombExplosionRadiusTiles : 0;
+        SoundManager.Play("Item_14", -3f, 0.08f);
+        SpawnTreeShakeBombFlash(main, center, BoltColor, trapBomb ? 1f : 0.82f);
+
+        float explosionRadius = TreeShakeRules.BombExplosionBoxPx * 0.5f * pxToWorld;
+        var player = TargetPlayer ?? main.Player;
+        if (player != null && GodotObject.IsInstanceValid(player) && !player.IsDead)
+        {
+            Vector3 playerCenter = player.GlobalPosition + Vector3.Up * 0.75f;
+            if (playerCenter.DistanceTo(center) <= explosionRadius + 0.55f)
+            {
+                int rolled = RollTreeShakeDamage(baseDamage);
+                Vector3 dir = playerCenter - center;
+                dir.Y = 0f;
+                if (dir.LengthSquared() < 0.0001f) dir = Vector3.Right;
+                player.TakeDamage(rolled, dir.Normalized(), 8f, DamageType.Contact);
+            }
+        }
+        // TrapBomb is friendly+hostile in vanilla and damages hostile NPCs too;
+        // HappyBomb (friendly=false) does not hit hostile enemies.
+        if (trapBomb && GetTree() != null)
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("enemy"))
+            {
+                if (node is not IDamageable target || node is not Node3D targetNode ||
+                    target.IsDead || !GodotObject.IsInstanceValid(targetNode))
+                    continue;
+                Vector3 targetCenter = targetNode.GlobalPosition + Vector3.Up * 0.6f;
+                float distance = targetCenter.DistanceTo(center);
+                if (distance > explosionRadius + 0.55f) continue;
+                Vector3 dir = targetCenter - center;
+                dir.Y = 0f;
+                if (dir.LengthSquared() < 0.0001f) dir = Vector3.Right;
+                target.TakeDamage(RollTreeShakeDamage(baseDamage), dir.Normalized(), 8f, DamageType.Contact);
+            }
+        }
+        if (trapBomb && player != null && GodotObject.IsInstanceValid(player))
+            player.ExplodeTreeShakeArea(center, TreeShakeRules.TrapBombExplosionRadiusTiles);
+        RecordImpact(center, false);
+        QueueFree();
+    }
+
+    private static int RollTreeShakeDamage(int baseDamage)
+    {
+        float variance = 1f + GD.RandRange(-15, 15) * 0.01f;
+        return Math.Max(1, (int)Math.Round(baseDamage * variance));
+    }
+
+    private static void SpawnTreeShakeBombFlash(Main main, Vector3 center, Color color, float scale)
+    {
+        var parent = (Node?)main ?? main.GetParent();
+        if (parent == null || !GodotObject.IsInstanceValid(parent)) return;
+        Color flashColor = color.Lerp(new Color(1f, 0.92f, 0.68f), 0.55f);
+        var flash = new MeshInstance3D
+        {
+            Name = "TreeShakeBombFlash",
+            Mesh = new SphereMesh { Radius = 0.55f * scale, Height = 1.1f * scale },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(flashColor.R, flashColor.G, flashColor.B, 0.55f),
+                EmissionEnabled = true,
+                Emission = flashColor,
+                EmissionEnergyMultiplier = 3f,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        parent.AddChild(flash);
+        flash.GlobalPosition = center;
+        var timer = new Timer { WaitTime = 0.24f, OneShot = true, Autostart = true };
+        flash.AddChild(timer);
+        timer.Timeout += flash.QueueFree;
     }
 
     /// <summary>Vanilla Projectile 538 AI_014 branch: tick-based grow/fade and gravity.</summary>

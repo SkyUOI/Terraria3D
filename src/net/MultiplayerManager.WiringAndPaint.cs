@@ -767,6 +767,8 @@ public partial class MultiplayerManager
         public double CooldownUntilTick { get; set; }
         public int LogicLastOn { get; set; }
         public int LogicLastTotal { get; set; }
+        public int FrameX { get; set; }
+        public int FrameY { get; set; }
     }
 
     private sealed class WiringInactiveNetState
@@ -886,6 +888,8 @@ public partial class MultiplayerManager
                 CooldownUntilTick = dev.CooldownUntilTick,
                 LogicLastOn = dev.LogicLastOn,
                 LogicLastTotal = dev.LogicLastTotal,
+                FrameX = dev.FrameX,
+                FrameY = dev.FrameY,
             });
         }
         foreach (var (pos, model) in wiring.InactiveBlocks)
@@ -1008,7 +1012,8 @@ public partial class MultiplayerManager
                 wiring.RestoreNetworkDevice(new Vector3I(device.X, device.Y, device.Z),
                     device.DeviceType, device.State, device.Disabled, device.PulseCount,
                     device.FireCount, device.BulbMask, device.TimerRemainingTicks,
-                    device.CooldownUntilTick, device.LogicLastOn, device.LogicLastTotal);
+                    device.CooldownUntilTick, device.LogicLastOn, device.LogicLastTotal,
+                    device.FrameX, device.FrameY);
             }
         }
         if (snapshot.InactiveBlocks != null)
@@ -1052,6 +1057,7 @@ public partial class MultiplayerManager
             "device" => WiringSystem.IsWiringDeviceItem(text) && wiring.PlaceDeviceItem(pos, text),
             "cut" => wiring.CutWiresAt(pos) > 0,
             "rod" => arg > 0 && arg <= 8 && wiring.ActuateNearLocal(pos, arg) > 0,
+            "rotate" => wiring.RotateDeviceWithHammer(pos),
             _ => false,
         };
     }
@@ -1111,6 +1117,14 @@ public partial class MultiplayerManager
             // Client did not optimistically apply the rod; broadcast authoritative device/inactive state.
             // (VoxelSync may have already replicated the air cell before this RPC arrives.)
             BroadcastWiringStateSnapshot();
+            return;
+        }
+        if (op == "rotate")
+        {
+            // Vanilla hammer rotation is host-authoritative; RotateDeviceWithHammer
+            // broadcasts the updated frame state to every connected client.
+            if (!wiring.RotateDeviceWithHammer(pos))
+                RejectWiringOperation(sender, op, pos, arg, text);
             return;
         }
 

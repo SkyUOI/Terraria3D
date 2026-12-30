@@ -2,16 +2,18 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for UI-SETTINGS-RIGHT-CONTENT-ANCHOR-PARITY:
-# Vanilla IngameOptions.Draw right anchor vector6.X = vector3.X + 670*3/4
-# => outer-local 522.5 (page-local 147.5) for headings and toggle rows;
-# slider rows shift anchor by num=70 => label center page-local 77.5,
-# value bar starts page-local 152 with width ~133.5.
+# Regression for vanilla IngameOptions right-column anchors:
+# anchor x = vector3.X + 670*3/4 => outer-local 522.5 (page-local 147.5);
+# slider rows shift anchor by num=70 => outer 452.5 (page-local 77.5);
+# DrawValueBar right edge = vector3.X + 670 - 10 - 20 => outer 660 (page-local 285),
+# width = (int)(178 * 0.75) = 133, height = (int)(16 * 0.75) = 12, left page-local 152.
 
+const PAGE_X := 375.0
 const RIGHT_CENTER := 147.5
 const SLIDER_LABEL_CENTER := 77.5
-const SLIDER_X := 152.0
-const SLIDER_W := 133.5
+const BAR_LEFT := 152.0
+const BAR_WIDTH := 133.0
+const BAR_HEIGHT := 12.0
 
 func _spawn_world() -> Array:
 	get_tree().root.size = Vector2i(1536, 900)
@@ -45,9 +47,13 @@ func _spawn_world() -> Array:
 	await get_tree().process_frame
 	return [world, player]
 
-func _close(x: float, expected: float, label: String) -> void:
-	assert_bool(absf(x - expected) <= 0.05).override_failure_message(
+func _close(x: float, expected: float, label: String, eps: float = 0.05) -> void:
+	assert_bool(absf(x - expected) <= eps).override_failure_message(
 		"%s: expected %.2f got %.2f" % [label, expected, x]).is_true()
+
+func _center_x(rect: Rect2, page_local: bool = true) -> float:
+	var x: float = rect.position.x + rect.size.x * 0.5
+	return x - PAGE_X if page_local else x
 
 func test_settings_right_content_uses_vanilla_anchor_positions() -> void:
 	var holder: Array = await _spawn_world()
@@ -64,63 +70,52 @@ func test_settings_right_content_uses_vanilla_anchor_positions() -> void:
 	settings_button.emit_signal("pressed")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var page := ui.find_child("OptionsPage", true, false) as Control
-	assert_object(page).override_failure_message("Missing OptionsPage").is_not_null()
-	if page == null:
+	var view = ui.find_child("IngameOptionsView", true, false)
+	assert_object(view).override_failure_message("Missing IngameOptionsView").is_not_null()
+	if view == null:
 		await Helper.dispose_world(self, world)
 		return
 
-	var headings := page.find_children("Heading", "Label", true, false)
-	assert_int(headings.size()).override_failure_message("Audio page should have headings").is_greater(0)
-	for heading in headings:
-		var label := heading as Label
-		_close(label.position.x + label.size.x * 0.5, RIGHT_CENTER,
-			"Heading center " + str(label.text))
+	# General page: action rows centered at page-local 147.5, slider bars at 152.
+	for row in [10, 11, 12, 13, 14, 15, 16]:
+		var rect: Rect2 = view.RowTextRectForTest(row)
+		_close(_center_x(rect), RIGHT_CENTER, "General row %d text center" % row)
+	for row in [1, 2, 3, 6, 7]:
+		assert_bool(bool(view.RowIsBarForTest(row))).is_true()
+		var label_rect: Rect2 = view.RowTextRectForTest(row)
+		_close(_center_x(label_rect), SLIDER_LABEL_CENTER, "General bar row %d label center" % row)
+		var bar_rect: Rect2 = view.RowBarRectForTest(row)
+		_close(bar_rect.position.x - PAGE_X, BAR_LEFT, "General bar row %d left" % row)
+		_close(bar_rect.size.x, BAR_WIDTH, "General bar row %d width" % row)
+		_close(bar_rect.size.y, BAR_HEIGHT, "General bar row %d height" % row)
 
-	for slider_name in ["MusicVolume", "SoundVolume", "CameraZoom", "UiScale"]:
-		var slider := page.find_child(slider_name, true, false) as HSlider
-		var label := page.find_child(slider_name + "Value", true, false) as Label
-		assert_object(slider).override_failure_message("Missing " + str(slider_name)).is_not_null()
-		assert_object(label).override_failure_message("Missing %sValue" % str(slider_name)).is_not_null()
-		if slider != null:
-			_close(slider.position.x, SLIDER_X, slider_name + " x")
-			_close(slider.size.x, SLIDER_W, slider_name + " width")
-		if label != null:
-			_close(label.position.x + label.get_combined_minimum_size().x * 0.5,
-				SLIDER_LABEL_CENTER, slider_name + " label center")
+	# Moving Music slider updates the live label and persists the value.
+	view.SetBarValueForTest(1, 0.42)
+	await get_tree().process_frame
+	assert_str(str(view.RowTextForTest(1))).contains("42%")
+	_close(float(ui.MusicVolumeForTest), 0.42, "Music volume live value", 0.001)
+	_close(_center_x(view.RowTextRectForTest(1)), SLIDER_LABEL_CENTER, "Music label center after change")
 
-	for action_name in ["AutoSave", "ToggleCamBtn"]:
-		var button := page.find_child(action_name, true, false) as Button
-		assert_object(button).override_failure_message("Missing " + action_name).is_not_null()
-		if button != null:
-			_close(button.position.x + button.size.x * 0.5, RIGHT_CENTER, action_name + " center")
-			_close(button.size.x, 300.0, action_name + " width")
+	# Interface page keeps the same Map Scale slider geometry.
+	view.TriggerLeft(1)
+	await get_tree().process_frame
+	for row in [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]:
+		if row == 7:
+			continue
+		_close(_center_x(view.RowTextRectForTest(row)), RIGHT_CENTER, "Interface row %d center" % row)
+	assert_bool(bool(view.RowIsBarForTest(7))).is_true()
+	_close(_center_x(view.RowTextRectForTest(7)), SLIDER_LABEL_CENTER, "Map scale label center")
+	var map_bar: Rect2 = view.RowBarRectForTest(7)
+	_close(map_bar.position.x - PAGE_X, BAR_LEFT, "Map scale bar left")
+	_close(map_bar.size.x, BAR_WIDTH, "Map scale bar width")
+	assert_str(str(view.RowTextForTest(6))).contains(
+		str(TranslationServer.translate("Main.UI.MinimapFrame_Default")))
 
-	# Changing a slider value re-centers the updated label around the vanilla anchor.
-	var music := page.find_child("MusicVolume", true, false) as HSlider
-	if music != null:
-		music.value = 0.42
-		await get_tree().process_frame
-		var label := page.find_child("MusicVolumeValue", true, false) as Label
-		assert_object(label).is_not_null()
-		if label != null:
-			_close(label.position.x + label.get_combined_minimum_size().x * 0.5,
-				SLIDER_LABEL_CENTER, "MusicVolumeValue after value change")
-
-	# Category switch keeps the same right-column anchors.
-	var category1 := ui.find_child("Category_1", true, false) as BaseButton
-	assert_object(category1).is_not_null()
-	if category1 != null:
-		category1.emit_signal("pressed")
-		await get_tree().process_frame
-		var show_tips := page.find_child("ShowTips", true, false) as Button
-		assert_object(show_tips).is_not_null()
-		if show_tips != null:
-			_close(show_tips.position.x + show_tips.size.x * 0.5, RIGHT_CENTER, "ShowTips center")
-		var switched_headings := page.find_children("Heading", "Label", true, false)
-		assert_int(switched_headings.size()).is_greater(0)
-		for heading in switched_headings:
-			var label := heading as Label
-			_close(label.position.x + label.size.x * 0.5, RIGHT_CENTER,
-				"Interface Heading center " + str(label.text))
+	# Cursor page bars are shifted left by num2=60: right edge outer 600 => page 225.
+	view.TriggerLeft(3)
+	await get_tree().process_frame
+	for row in [1, 2, 3, 6, 7, 8, 9]:
+		var bar_rect: Rect2 = view.RowBarRectForTest(row)
+		_close(bar_rect.position.x - PAGE_X + bar_rect.size.x, 225.0, "Cursor bar %d right edge" % row)
+		_close(bar_rect.size.x, BAR_WIDTH, "Cursor bar %d width" % row)
 	await Helper.dispose_world(self, world)

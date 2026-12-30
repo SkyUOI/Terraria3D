@@ -67,12 +67,9 @@ public partial class MainGameUi
             return;
         string title = Terraria3D.ui.start_game.AchievementsPanelView.AchievementNameText(id, data);
 
-        // Vanilla AchievementInitializer.OnAchievementCompleted: NewText + tracked sound.
-        string template = TranslationServer.Translate("Main.Achievements.Completed").ToString();
-        if (string.IsNullOrEmpty(template) || template == "Main.Achievements.Completed")
-            template = "Achievement complete! {0}";
-        string message = template.Contains("{0}") ? template.Replace("{0}", title) : $"{template} {title}";
-        PushStatusMessage(message, new Color(1f, 0.86f, 0.35f));
+        // Vanilla AchievementInitializer.OnAchievementCompleted: Main.NewText default white.
+        string message = VanillaChat.Format("Main.Achievements.Completed", title);
+        PushStatusMessage(message, Colors.White);
 
         Terraria3D.audio.SoundManager.Play("achievement_complete", 0f, 0f);
         AchievementPopupSoundCount++;

@@ -82,33 +82,71 @@ func test_smart_interact_settings_ruler_and_crosshair_style() -> void:
 	await get_tree().process_frame
 	var cursor_tab := ui.find_child("Category_3", true, false) as BaseButton
 	assert_object(cursor_tab).override_failure_message("Cursor settings category missing").is_not_null()
-	cursor_tab.emit_signal("pressed")
+	if cursor_tab != null:
+		cursor_tab.emit_signal("pressed")
 	await get_tree().process_frame
-	var block_crosshair_row := ui.find_child("BlockCrosshair", true, false) as BaseButton
-	var hold_release_row := ui.find_child("SmartCursorHoldRelease", true, false) as BaseButton
-	assert_object(block_crosshair_row).override_failure_message("BlockCrosshair settings row missing").is_not_null()
-	assert_object(hold_release_row).override_failure_message("SmartCursorHoldRelease settings row missing").is_not_null()
-	assert_str(block_crosshair_row.text).contains(str(TranslationServer.translate("Main.Terraria3D.Settings.BlockCrosshair")))
-	assert_str(hold_release_row.text).contains(str(TranslationServer.translate("Main.Terraria3D.Settings.SmartCursorHoldRelease")))
-	assert_bool(block_crosshair_row.text.contains("Main.Terraria3D.")).is_false()
-	assert_bool(hold_release_row.text.contains("Main.Terraria3D.")).is_false()
+	var options_view = ui.find_child("IngameOptionsView", true, false)
+	assert_object(options_view).override_failure_message("Custom IngameOptions view missing").is_not_null()
+	if options_view != null:
+		# Vanilla 1.4.6.2 Cursor page rows: Lock On, Smart Blocks, Smart Cursor Mode, Smart Axe Priority.
+		assert_str(str(options_view.RowTextForTest(11))).is_equal(
+			str(TranslationServer.translate("Legacy.LegacyMenu.234")))
+		assert_str(str(options_view.RowTextForTest(12))).is_equal(
+			str(TranslationServer.translate("Legacy.LegacyMenu.216")))
+		assert_str(str(options_view.RowTextForTest(13))).is_equal(
+			str(TranslationServer.translate("Legacy.LegacyMenu.121")))
+		assert_str(str(options_view.RowTextForTest(14))).is_equal(
+			str(TranslationServer.translate("Legacy.LegacyMenu.213")))
+		# Project-only legacy toggles are no longer fake rows in the vanilla panel;
+		# their behavior stays tested through the Player bridges below.
+		var block_row := ui.find_child("BlockCrosshair", true, false)
+		var release_row := ui.find_child("SmartCursorHoldRelease", true, false)
+		assert_object(block_row).is_null()
+		assert_object(release_row).is_null()
 
 	var before_style: bool = player.BlockCrosshairForTest
-	block_crosshair_row.emit_signal("pressed")
-	assert_bool(player.BlockCrosshairForTest).is_equal(not before_style)
+	player.BlockCrosshairForTest = not before_style
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(ui.BlockCrosshairStyleApplied).override_failure_message(
 		"Block crosshair frame should enable with the setting").is_equal(player.BlockCrosshairForTest)
 	assert_object(ui.Crosshair.find_child("BlockCrosshairFrame", false, false)).is_not_null()
-	block_crosshair_row.emit_signal("pressed")
+	player.BlockCrosshairForTest = before_style
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(ui.BlockCrosshairStyleApplied).is_false()
 
 	var before_release: bool = player.SmartCursorHoldCanReleaseMidUseForTest
-	hold_release_row.emit_signal("pressed")
+	player.SmartCursorHoldCanReleaseMidUseForTest = not before_release
 	assert_bool(player.SmartCursorHoldCanReleaseMidUseForTest).is_equal(not before_release)
-	hold_release_row.emit_signal("pressed")
+	player.SmartCursorHoldCanReleaseMidUseForTest = before_release
 	assert_bool(player.SmartCursorHoldCanReleaseMidUseForTest).is_equal(before_release)
+
+	# Vanilla Interface page Tile Grid row toggles the 3D grid overlay.
+	# (Runs with the settings modal still open; RulerGridOverlay updates on refresh.)
+	ui.SetPlayerInventoryOpen(false)
+	await get_tree().process_frame
+	ui.SetPlayerInventoryOpen(true)
+	await get_tree().process_frame
+	ui.find_child("VanillaSettingsButton", true, false).emit_signal("pressed")
+	await get_tree().process_frame
+	options_view = ui.find_child("IngameOptionsView", true, false)
+	var grid_overlay = ui.RulerGridOverlayNode
+	var player_voxel0: Vector3 = world.Terrain.to_local(player.global_position)
+	player.SetRulerGridTargetForTest(Vector3i(player_voxel0.floor() + Vector3(0.0, 2.0, 0.0)), Vector3i.UP)
+	player.ClearMainInventory()
+	ui.RefreshMechanicalHudForTest()
+	assert_bool(grid_overlay.visible).override_failure_message("Tile grid should start off").is_false()
+	options_view.TriggerLeft(1)
+	options_view.ClickRightRowForTest(4)
+	await get_tree().process_frame
+	assert_bool(bool(ui.MouseShowBuildingGridForTest)).is_true()
+	ui.RefreshMechanicalHudForTest()
+	assert_bool(grid_overlay.visible).override_failure_message(
+		"Tile Grid option must show the 3D ruler grid without a Ruler item").is_true()
+	options_view.ClickRightRowForTest(4)
+	await get_tree().process_frame
+	ui.RefreshMechanicalHudForTest()
+	assert_bool(grid_overlay.visible).override_failure_message("Tile Grid off must hide grid").is_false()
+	player.ClearRulerGridTargetForTest()
 
 	var resume_btn := ui.find_child("ResumeBtn", true, false) as BaseButton
 	if resume_btn != null:

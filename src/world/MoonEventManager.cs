@@ -25,6 +25,58 @@ public partial class WorldEventManager
         375, 450, 525, 675, 850, 1025, 1325, 1550, 2000, 0,
     ];
 
+    // Vanilla NPC.CheckProgressPumpkinMoon / CheckProgressFrostMoon wave roster tables
+    // passed to Lang.GetInvasionWaveText (indexed by wave 1..20).
+    private static readonly int[][] PumpkinMoonWaveRosters =
+    [
+        [],
+        [305],
+        [326, 305],
+        [329, 326],
+        [330, 326, 305],
+        [315, 329],
+        [325, 326, 305],
+        [325, 330, 329],
+        [315, 330, 329],
+        [325, 330, 329, 326, 305],
+        [327, 329, 326],
+        [325, 330, 326],
+        [327, 330],
+        [325, 315, 330, 329, 326],
+        [327, 325, 315, 330, 329, 326, 305],
+        [327, 325, 330, 326, 305],
+        [327, 315, 330, 329, 326],
+        [327, 325, 315, 330, 329],
+        [327, 325, 315, 330],
+        [327, 325, 315],
+        [327, 325, 315],
+    ];
+
+    private static readonly int[][] FrostMoonWaveRosters =
+    [
+        [],
+        [338, 342],
+        [338, 350],
+        [338, 350, 342, 348],
+        [344, 338, 350, 342],
+        [344, 338, 350, 348],
+        [344, 350, 348, 347],
+        [346, 342, 350, 338],
+        [346, 347, 350, 348, 351],
+        [346, 344, 348, 347, 342],
+        [346, 344, 351, 338, 347],
+        [345, 352, 338, 342],
+        [345, 344, 342, 343, 338],
+        [345, 346, 342, 352, 343, 347],
+        [345, 346, 344, 343, 351],
+        [345, 346, 344, 343, 347],
+        [345, 346, 344, 343, 352],
+        [345, 346, 344, 343, 351, 347],
+        [345, 346, 344, 343, 348, 351],
+        [345, 346, 344, 343],
+        [345, 346, 344],
+    ];
+
     // Vanilla CheckProgressFrostMoon / CheckProgressPumpkinMoon point tables.
     private static readonly Dictionary<int, float> MoonEventPointValues = new()
     {
@@ -96,6 +148,22 @@ public partial class WorldEventManager
     private int _moonEventWaveAnnounced;
     private int _moonScarecrowVariantIndex;
     private int _moonZombieElfVariantIndex;
+    // Main.CheckForMoonEventsStartingTemporarySeasons: reaching wave 15 grants the
+    // matching seasonal victory day at the following dawn.
+    private bool _pumpkinMoonWave15Reached;
+    private bool _frostMoonWave15Reached;
+
+    /// <summary>Consume the wave-15 victory flags recorded during a moon event (dawn only).</summary>
+    public void ConsumeMoonEventVictoryWaveFlags(out bool pumpkinReachedWave15, out bool frostReachedWave15)
+    {
+        pumpkinReachedWave15 = _pumpkinMoonWave15Reached;
+        frostReachedWave15 = _frostMoonWave15Reached;
+        _pumpkinMoonWave15Reached = false;
+        _frostMoonWave15Reached = false;
+    }
+
+    public bool PumpkinMoonWave15ReachedForTest => _pumpkinMoonWave15Reached;
+    public bool FrostMoonWave15ReachedForTest => _frostMoonWave15Reached;
 
     public bool IsPumpkinMoonBossType(string typeId) =>
         typeId is "MourningWood" or "Pumpking";
@@ -143,6 +211,8 @@ public partial class WorldEventManager
         }
         PumpkinMoonActive = moonEvent == "PumpkinMoon";
         FrostMoonActive = moonEvent == "FrostMoon";
+        _pumpkinMoonWave15Reached = false;
+        _frostMoonWave15Reached = false;
         IsBloodMoon = false;
         if (Cycle != null) Cycle.BloodMoonActive = false;
         MoonEventWave = 1;
@@ -173,6 +243,12 @@ public partial class WorldEventManager
         CleanupMoonEventHostiles();
         if (dawn)
             AnnounceMoonEventScore(wasPumpkin, score);
+        else
+        {
+            // Forced stop before dawn does not grant the wave-15 seasonal victory day.
+            _pumpkinMoonWave15Reached = false;
+            _frostMoonWave15Reached = false;
+        }
         GD.Print($"[Event] {(wasPumpkin ? "PumpkinMoon" : "FrostMoon")} ended (score {score})");
     }
 
@@ -209,6 +285,8 @@ public partial class WorldEventManager
         IsBloodMoon = false;
         if (Cycle != null) Cycle.BloodMoonActive = false;
         MoonEventWave = Mathf.Clamp(data.Wave, 1, MoonEventMaxWave);
+        _pumpkinMoonWave15Reached = PumpkinMoonActive && MoonEventWave >= 15;
+        _frostMoonWave15Reached = FrostMoonActive && MoonEventWave >= 15;
         MoonEventTotalPoints = Mathf.Max(0, data.TotalPoints);
         MoonEventWaveKills = Mathf.Max(0, data.WaveKills);
         if (MoonEventWave < MoonEventMaxWave)
@@ -271,38 +349,28 @@ public partial class WorldEventManager
 
     private void AnnounceMoonEventStart()
     {
-        string key = PumpkinMoonActive
-            ? "Main.Terraria3D.Status.PumpkinMoonStarted"
-            : "Main.Terraria3D.Status.FrostMoonStarted";
-        string fallback = PumpkinMoonActive ? "The Pumpkin Moon is rising..." : "The Frost Moon is rising...";
-        string text = TranslationServer.Translate(key).ToString();
-        if (text == key) text = fallback;
-        MainScene?.MainGameUi?.PushStatusMessage(text, new Color("ff9a3c"));
+        // Player.ItemCheck_UseEventItems: Main.NewText(misc[31/34], ChatColors.World)
+        // followed by Main.startPumpkinMoon/startSnowMoon's wave 1 ChatColors.BossOrEvent line.
+        int[] waveOne = PumpkinMoonActive ? PumpkinMoonWaveRosters[1] : FrostMoonWaveRosters[1];
+        VanillaChat.SayWorld(MainScene, PumpkinMoonActive ? "Legacy.LegacyMisc.31" : "Legacy.LegacyMisc.34");
+        VanillaChat.Push(MainScene, VanillaChat.InvasionWaveText(1, waveOne), VanillaChat.BossOrEvent);
     }
 
     private void AnnounceMoonEventWave()
     {
-        string key = "Main.Terraria3D.Status.MoonEventWave";
-        string text = TranslationServer.Translate(key).ToString();
-        string eventName = TranslationServer.Translate(PumpkinMoonActive
-            ? "Game.Bestiary_Invasions.PumpkinMoon"
-            : "Game.Bestiary_Invasions.FrostMoon").ToString();
-        if (text == key)
-            text = $"{eventName} — Wave {MoonEventWave}";
-        else
-            text = string.Format(text, eventName, MoonEventWave);
-        MainScene?.MainGameUi?.PushStatusMessage(text, new Color(PumpkinMoonActive ? "ff9a3c" : "8fdcff"));
+        if (!MoonEventActive) return;
+        int wave = Math.Clamp(MoonEventWave, 2, MoonEventMaxWave);
+        var rosters = PumpkinMoonActive ? PumpkinMoonWaveRosters : FrostMoonWaveRosters;
+        int[] ids = rosters[wave];
+        // NPC.CheckProgressPumpkinMoon/FrostMoon passes -1 on wave 19 -> "Final Wave" for wave 20.
+        string text = VanillaChat.InvasionWaveText(wave == MoonEventMaxWave ? -1 : wave, ids);
+        VanillaChat.Push(MainScene, text, VanillaChat.BossOrEvent);
     }
 
     private void AnnounceMoonEventScore(bool pumpkin, int score)
     {
-        string key = pumpkin ? "Main.Misc.PumpkinMoonScore" : "Main.Misc.FrostMoonScore";
-        string text = TranslationServer.Translate(key).ToString();
-        if (text == key)
-            text = $"{(pumpkin ? "Pumpkin Moon" : "Frost Moon")} has passed! (Score: {score})";
-        else
-            text = string.Format(text, score);
-        MainScene?.MainGameUi?.PushStatusMessage(text, new Color("ffe76b"));
+        // Main.CheckForMoonEventsScoreDisplay: ChatColors.BossOrEvent (not gold).
+        VanillaChat.SayBossOrEvent(MainScene, pumpkin ? "Main.Misc.PumpkinMoonScore" : "Main.Misc.FrostMoonScore", score);
     }
 
     private void CleanupMoonEventHostiles()
@@ -734,6 +802,11 @@ public partial class WorldEventManager
             MoonEventWave++;
             MoonEventWaveKills = 0;
             _moonEventPointCarry = 0f;
+            if (MoonEventWave >= 15)
+            {
+                if (PumpkinMoonActive) _pumpkinMoonWave15Reached = true;
+                if (FrostMoonActive) _frostMoonWave15Reached = true;
+            }
             AnnounceMoonEventWave();
             if (MoonEventWave > _moonEventWaveAnnounced)
                 _moonEventWaveAnnounced = MoonEventWave;

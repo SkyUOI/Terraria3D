@@ -117,6 +117,9 @@ public partial class MainGameUi
     public string ChatVisibleLineText(int index) =>
         index >= 0 && index < _visibleChatLines.Count ? _visibleChatLines[index].Text : string.Empty;
 
+    public Color ChatVisibleLineColor(int index) =>
+        index >= 0 && index < _visibleChatLines.Count ? _visibleChatLines[index].Color : Colors.Transparent;
+
     public Rect2 ChatInputBarRectForTest => _chatInputBar == null
         ? new Rect2()
         : new Rect2(_chatInputBar.Position, _chatInputBar.Size);
@@ -394,6 +397,7 @@ public partial class MainGameUi
     public void AdvanceChatTimersForTest(float seconds)
     {
         UpdateChatMonitor(Mathf.Max(0f, seconds));
+        AdvanceWorldChatTimersForTest(Mathf.Max(0f, seconds));
     }
 
     private void UpdateChatMonitor(float dt)

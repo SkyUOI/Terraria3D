@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Godot;
 using Terraria3D.achievements;
 using Terraria3D.audio;
@@ -82,25 +83,26 @@ public partial class WorldEventManager : Node3D
     private static readonly double[] Tier1SpawnRates = [0, 90, 60, 55, 50, 40];
     private static readonly double[] Tier2SpawnRates = [0, 90, 70, 60, 55, 50, 45, 42];
     private static readonly double[] Tier3SpawnRates = [0, 85, 75, 60, 60, 55, 60, 90];
+    // Vanilla DD2Event.GetEnemiesForWave tables (identical to VanillaChat.Dd2WaveText).
     private static readonly int[][] Tier1Rosters =
     [
-        [], [552], [552, 555], [552, 555, 561], [552, 555, 561, 558], [552, 555, 561, 558],
+        [], [552], [552, 555], [552, 555, 561], [552, 555, 561, 558], [552, 555, 561, 558, 564],
     ];
     private static readonly int[][] Tier2Rosters =
     [
         [], [553, 562], [553, 562, 572], [553, 556, 562, 559, 572],
         [553, 559, 570, 572, 562], [553, 556, 559, 572, 574, 570],
         [553, 556, 562, 559, 568, 570, 572, 574],
-        [553, 556, 572, 559, 568, 574, 570],
+        [553, 556, 572, 559, 568, 574, 570, 576],
     ];
     private static readonly int[][] Tier3Rosters =
     [
         [], [554, 557, 563], [554, 557, 563, 573, 578],
         [554, 563, 560, 573, 571],
-        [554, 560, 571, 573, 563, 575],
-        [554, 557, 573, 575, 571, 569],
-        [554, 557, 563, 578, 569, 571],
-        [554, 557, 563, 569, 571],
+        [554, 560, 571, 573, 563, 575, 565],
+        [554, 557, 573, 575, 571, 569, 577],
+        [554, 557, 563, 578, 569, 571, 577, 565],
+        [554, 557, 563, 569, 571, 551],
     ];
 
     private const int Dd2EnemyCap = 18;
@@ -153,6 +155,9 @@ public partial class WorldEventManager : Node3D
     private float _slimeDropTimer;
     private float _slimeRainTimeLeft;
     private float _slimeRainCooldown;
+    // Vanilla Main.slimeWarningTime / slimeWarningDelay = 420 ticks (7 s).
+    private const float SlimeWarningDelaySeconds = 7f;
+    private float _slimeWarningTimeLeft;
     private double _lastCycleMinutes = -1;
     private const float SlimeRainMinSeconds = 540f;
     private const float SlimeRainMaxSeconds = 900f;
@@ -204,7 +209,8 @@ public partial class WorldEventManager : Node3D
     public void SetRain(bool active)
     {
         if (active)
-            StartRain(instant: true, strengthOverride: 0.5f);
+            StartRainInternal(instant: true, strengthOverride: 0.5f,
+                guaranteeCoinRain: false, allowCoinRain: false);
         else
             StopRain(instant: true);
     }
@@ -566,12 +572,15 @@ public partial class WorldEventManager : Node3D
         // Vanilla Main.UpdateTime clears bloodMoon while pumpkinMoon/snowMoon is active;
         // the Blood Moon is mutually exclusive with both moon events.
         if (MoonEventActive) return;
+        bool wasBloodMoon = IsBloodMoon;
         IsBloodMoon = true;
         if (Cycle != null)
         {
             Cycle.SetMinutes(1220); // night
             Cycle.BloodMoonActive = true;
         }
+        if (!wasBloodMoon)
+            VanillaChat.SayWorld(MainScene, "Legacy.LegacyMisc.8");
         GD.Print("[Event] The Blood Moon is rising...");
     }
 
@@ -596,6 +605,10 @@ public partial class WorldEventManager : Node3D
         if (Cycle == null || Cycle.IsNight || IsSolarEclipse || IsBloodMoon) return false;
         if (!IsHardmodeForEvents) return false;
         IsSolarEclipse = true;
+        // Main.UpdateTime_StartDay / Solar Tablet: ChatColors.World, Remix uses misc[106].
+        VanillaChat.SayWorld(MainScene, WorldPlan.RemixTerrainActive
+            ? "Legacy.LegacyMisc.106"
+            : "Legacy.LegacyMisc.20");
         GD.Print("[Event] A solar eclipse is happening!");
         return true;
     }
@@ -632,24 +645,47 @@ public partial class WorldEventManager : Node3D
     /// <summary>Deterministic eclipse light ramp helper for regression tests.</summary>
     public void AdvanceEclipseForTest(float seconds) => TickEclipse(seconds);
 
-    public int PartyTownNpcCount
+    public int PartyTownNpcCount => GetPartyCandidateNames().Count;
+
+    private bool HasPartyGirl()
     {
-        get
+        if (!IsInsideTree()) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
+            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
+                !npc.IsQueuedForDeletion() && npc.TypeId == "PartyGirl")
+                return true;
+        return false;
+    }
+
+    private List<string> GetPartyCandidateNames()
+    {
+        var names = new List<string>();
+        if (!IsInsideTree()) return names;
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
         {
-            int count = 0;
-            foreach (Node node in GetTree().GetNodesInGroup("npc"))
-                if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
-                    !npc.IsQueuedForDeletion() && npc.HasMovedIn && !npc.IsBoundTownNpc)
-                    count++;
-            return count;
+            if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead ||
+                npc.IsQueuedForDeletion() || !npc.HasMovedIn || npc.IsBoundTownNpc ||
+                entities.npcs.TownNpcSystem.IsTownPet(npc.TypeId))
+                continue;
+            // BirthdayParty.CanNPCParty excludes aiStyle == 0 town NPCs and Tax Collector.
+            if (npc.TypeId is "OldMan" or "TravellingMerchant" or "SkeletonMerchant" or
+                "BartenderUnconscious" or "TaxCollector")
+                continue;
+            string name = string.IsNullOrWhiteSpace(npc.GivenName)
+                ? VanillaChat.NpcTypeName(npc.TypeId)
+                : npc.GivenName;
+            if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
         }
+        return names;
     }
 
     public bool ToggleParty()
     {
         if (IsPartyActive)
         {
-            StopParty();
+            // BirthdayParty.ToggleManualParty flips ManualParty without chat;
+            // LegacyMisc.99 is only broadcast by CheckNight or when all hosts are gone.
+            EndParty(announce: false);
             return false;
         }
         return StartParty();
@@ -663,15 +699,25 @@ public partial class WorldEventManager : Node3D
         return true;
     }
 
-    public void StopParty()
+    public void StopParty() => EndParty(announce: true);
+
+    private void EndParty(bool announce)
     {
         if (!IsPartyActive) return;
         IsPartyActive = false;
+        if (announce)
+        {
+            // BirthdayParty.CheckNight: Colour (255, 0, 160) LegacyMisc.99 line.
+            VanillaChat.SayParty(MainScene, "Legacy.LegacyMisc.99");
+        }
         GD.Print("[Event] Party time's over!");
     }
 
     private void TryStartNaturalParty()
     {
+        // BirthdayParty.NaturalAttempt: Party Girl (NPC 208) must be present, then the
+        // cooldown ticks down on every morning before the 1/10 natural party roll.
+        if (!HasPartyGirl()) return;
         if (PartyDaysOnCooldown > 0)
         {
             PartyDaysOnCooldown--;
@@ -680,16 +726,41 @@ public partial class WorldEventManager : Node3D
         if (IsPartyActive || IsSolarEclipse || IsBloodMoon || MoonEventActive || IsSlimeRain ||
             !string.IsNullOrEmpty(ActiveInvasion))
             return;
-        // BirthdayParty.NaturalAttempt requires the Party Girl (NPC 208); the project
-        // does not have her yet, so any 5 moved-in town NPCs enable the same 1/10 roll.
-        if (PartyTownNpcCount < 5) return;
+        var names = GetPartyCandidateNames();
+        if (names.Count < 5) return;
         float roll = PartyNaturalRollOverrideForTest >= 0f
             ? PartyNaturalRollOverrideForTest
             : GD.Randf();
         if (roll >= 0.1f) return;
         IsPartyActive = true;
         PartyDaysOnCooldown = GD.RandRange(5, 10);
+        AnnounceNaturalParty(names);
         GD.Print("[Event] A party is being thrown!");
+    }
+
+    private void AnnounceNaturalParty(List<string> names)
+    {
+        if (names.Count == 0) return;
+        // NaturalAttempt: 1 speaker, 3 when Next(5)==0 and >12 candidates, otherwise
+        // 2 when Next(3)==0; order shuffled with OrderBy(rand).
+        int count = 1;
+        if (names.Count > 12 && GD.RandRange(0, 4) == 0)
+            count = 3;
+        else if (GD.RandRange(0, 2) == 0)
+            count = 2;
+        count = Math.Min(count, names.Count);
+        for (int i = names.Count - 1; i > 0; i--)
+        {
+            int j = GD.RandRange(0, i);
+            (names[i], names[j]) = (names[j], names[i]);
+        }
+        string key = count switch
+        {
+            3 => "Main.Game.BirthdayParty_3",
+            2 => "Main.Game.BirthdayParty_2",
+            _ => "Main.Game.BirthdayParty_1",
+        };
+        VanillaChat.SayParty(MainScene, key, names.Take(count).Cast<object>().ToArray());
     }
 
     private void TickParty()
@@ -838,11 +909,9 @@ public partial class WorldEventManager : Node3D
         LastMeteorCenter = new Vector3I(cx, centerSurface, cz);
         LastMeteorSampleCell = sampleCell;
         LastMeteorBlockCount = placed;
-        string message = TranslationServer.Translate("Legacy.LegacyWorldGen.59").ToString();
-        if (message == "Legacy.LegacyWorldGen.59")
-            message = "A meteorite has landed!";
-        main.MainGameUi?.PushStatusMessage(message, new Color("ffb066"));
-        GD.Print($"[Event] {message} at {LastMeteorCenter} ({placed} Meteorite blocks)");
+        // WorldGen.dropMeteor: ChatColors.World "A meteorite has landed!".
+        VanillaChat.SayWorld(main, "Legacy.LegacyWorldGen.59");
+        GD.Print($"[Event] {VanillaChat.Text("Legacy.LegacyWorldGen.59")} at {LastMeteorCenter} ({placed} Meteorite blocks)");
         return true;
     }
 
@@ -904,6 +973,8 @@ public partial class WorldEventManager : Node3D
         IsSlimeRain = true;
         SlimeRainKills = 0;
         _slimeDropTimer = 0f;
+        // Main.StartSlimeRain sets slimeWarningTime = slimeWarningDelay (420 ticks).
+        _slimeWarningTimeLeft = SlimeWarningDelaySeconds;
         GD.Print("[Event] Slime is falling from the sky!");
     }
 
@@ -913,6 +984,8 @@ public partial class WorldEventManager : Node3D
         IsSlimeRain = false;
         _slimeRainTimeLeft = 0f;
         _slimeRainCooldown = (float)GD.RandRange(SlimeRainCooldownMinSeconds, SlimeRainCooldownMaxSeconds);
+        // Main.StopSlimeRain also schedules the 420-tick warning timer.
+        _slimeWarningTimeLeft = SlimeWarningDelaySeconds;
         GD.Print("[Event] The Slime Rain has ended.");
     }
 
@@ -927,7 +1000,23 @@ public partial class WorldEventManager : Node3D
             if (_slimeRainTimeLeft <= 0f)
                 StopSlimeRain();
         }
+        AdvanceSlimeWarning(seconds);
     }
+
+    private void AdvanceSlimeWarning(float seconds)
+    {
+        if (_slimeWarningTimeLeft <= 0f || seconds <= 0f) return;
+        _slimeWarningTimeLeft -= seconds;
+        if (_slimeWarningTimeLeft > 0f) return;
+        _slimeWarningTimeLeft = 0f;
+        // Main.UpdateSlimeRainWarning: ChatColors.World LegacyWorldGen.74/75.
+        VanillaChat.SayWorld(MainScene, IsSlimeRain
+            ? "Legacy.LegacyWorldGen.74"
+            : "Legacy.LegacyWorldGen.75");
+    }
+
+    /// <summary>Test helper: advance the vanilla 7 s Slime Rain warning timer.</summary>
+    public void AdvanceSlimeRainWarningForTest(float seconds) => AdvanceSlimeWarning(seconds);
 
     private bool HasActiveKingSlime()
     {
@@ -1033,19 +1122,30 @@ public partial class WorldEventManager : Node3D
         if (invasionId == "OldOnesArmy")
         {
             OldOnesArmyTier = ComputeOldOnesArmyTier();
+            // DD2Event.StartInvasion: ChatColors.World "The old one's army is approaching!".
+            VanillaChat.SayWorld(MainScene, "Main.DungeonDefenders2.InvasionStart");
             InitializeOldOnesArmy();
         }
         else if (invasionId == "MartianMadness")
         {
+            // NPC 399 probe trigger: ChatColors.BossOrEvent LegacyMisc.41.
+            VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.41");
             InitializeMartianMadness();
         }
         else if (invasionId == "PirateInvasion")
         {
+            VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.27");
             InitializePirateInvasion();
         }
         else if (invasionId == "FrostLegion")
         {
+            // Simplified immediate-arrival mapping: Main.InvasionWarning arrival line.
+            VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.7");
             InitializeFrostLegion();
+        }
+        else if (invasionId == "GoblinArmy")
+        {
+            VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.3");
         }
         GD.Print($"[Event] Invasion started: {invasionId}");
     }
@@ -1141,6 +1241,25 @@ public partial class WorldEventManager : Node3D
                 MainScene?.MarkFrostLegionDefeated();
                 CleanupFrostLegionHostiles();
             }
+            // Main.InvasionWarning / DD2Event.StopInvasion(win) victory lines.
+            switch (finished)
+            {
+                case "GoblinArmy":
+                    VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.0");
+                    break;
+                case "FrostLegion":
+                    VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.4");
+                    break;
+                case "PirateInvasion":
+                    VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.24");
+                    break;
+                case "MartianMadness":
+                    VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.42");
+                    break;
+                case "OldOnesArmy":
+                    VanillaChat.SayWorld(MainScene, "Main.DungeonDefenders2.InvasionWin");
+                    break;
+            }
             LastInvasionLost = false;
             GD.Print($"[Event] Invasion defeated: {finished}");
             ActiveInvasion = string.Empty;
@@ -1169,6 +1288,13 @@ public partial class WorldEventManager : Node3D
             FrostLegionInvasionSize = 0;
             InvasionSize = 0;
             CleanupFrostLegionHostiles();
+        }
+        if (cancelled == "OldOnesArmy")
+        {
+            // DD2Event.LoseInvasionMessage: INFO_FAILURE_INVASION_COLOR (255, 0, 0).
+            VanillaChat.Push(MainScene,
+                VanillaChat.Format("Main.DungeonDefenders2.InvasionLose"),
+                VanillaChat.InvasionFailure);
         }
         LastInvasionLost = true;
         ActiveInvasion = string.Empty;
@@ -1308,19 +1434,18 @@ public partial class WorldEventManager : Node3D
 
     private void AnnounceOldOnesArmyWave()
     {
-        string key = "Main.Terraria3D.Status.OldOnesArmyWave";
-        string text = TranslationServer.Translate(key).ToString();
-        if (text == key)
-            text = $"Old One's Army — Wave {OldOnesArmyWave} ({OldOnesArmyWaveKills}/{OldOnesArmyRequiredKills})";
-        else
-            text = string.Format(text, OldOnesArmyWave, OldOnesArmyWaveKills, OldOnesArmyRequiredKills);
-        MainScene?.MainGameUi?.PushStatusMessage(text, new Color("b26bff"));
+        if (OldOnesArmyWave <= 0) return;
+        // DD2Event.UpdateTime: Lang.GetInvasionWaveText(wave, GetEnemiesForWave(wave))
+        // in INFO_NEW_WAVE_COLOR (175, 55, 255).
+        string text = VanillaChat.Dd2WaveText(OldOnesArmyTier, OldOnesArmyWave);
+        if (string.IsNullOrEmpty(text)) return;
+        VanillaChat.Push(MainScene, text, VanillaChat.Dd2NewWave);
     }
 
-    private void AnnounceKey(string key, Color? color = null)
+    private void AnnounceKey(string key)
     {
-        string text = TranslationServer.Translate(key).ToString();
-        MainScene?.MainGameUi?.PushStatusMessage(text == key ? key : text, color ?? new Color("b26bff"));
+        // DD2Event.CheckProgress WaveComplete / WaveCompleteFirst in INFO_NEW_WAVE_COLOR.
+        VanillaChat.SayDd2NewWave(MainScene, key);
     }
 
     private int CountAliveDd2Enemies()
@@ -1773,8 +1898,7 @@ public partial class WorldEventManager : Node3D
         OldOnesArmyBetweenWaves = true;
         OldOnesArmyWaveDelayLeft = OldOnesArmyWaveDelaySeconds;
         bool firstWait = OldOnesArmyWave + 1 == 2;
-        AnnounceKey(firstWait ? "Main.DungeonDefenders2.WaveCompleteFirst" : "Main.DungeonDefenders2.WaveComplete",
-            new Color("af37ff"));
+        AnnounceKey(firstWait ? "Main.DungeonDefenders2.WaveCompleteFirst" : "Main.DungeonDefenders2.WaveComplete");
     }
 
     private void DropOldOnesArmyWaveMedals()

@@ -5,7 +5,7 @@ using Godot;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>One vanilla ResourceDrawSettings sprite draw in virtual HUD pixels.</summary>
-internal readonly record struct ResourceBarCommand(Texture2D? Texture, string SpriteName, Rect2 Rect, float Scale);
+internal readonly record struct ResourceBarCommand(Texture2D? Texture, string SpriteName, Rect2 Rect, float Scale, Color? Tint = null);
 
 internal delegate void ResourceBarTextureGetter(
     int elementIndex, int firstElementIndex, int lastElementIndex,

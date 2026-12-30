@@ -319,6 +319,13 @@ public partial class Player
                 _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
                 return true;
 
+            case SmartCursorTargetKind.PlantSapling:
+                if (!SmartCursorHelper.IsSaplingItem(itemId)) return false;
+                if (!TryPlantSaplingAt(smart.VoxelPos, itemId)) return false;
+                SoundManager.Play("Dig_0", -5f);
+                _useCooldown = Mathf.Max(_useCooldown, 0.20f);
+                return true;
+
             case SmartCursorTargetKind.MowGrass:
                 if (itemId != "LawnMower" || !MowGrassAt(smart.VoxelPos)) return false;
                 _useCooldown = Mathf.Max(_useCooldown, 0.15f);

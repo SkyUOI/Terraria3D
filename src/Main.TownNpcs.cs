@@ -229,6 +229,9 @@ public partial class Main
         BartenderRescued = true;
         _bartenderEncounterUnlocked = false;
         SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -18, -6);
+        var tavernkeep = FindTownNpcByType("Tavernkeep");
+        if (tavernkeep != null)
+            VanillaChat.AnnounceTownNpcArrival(this, tavernkeep);
         SaveBartenderProgress();
     }
 
@@ -257,10 +260,19 @@ public partial class Main
     /// <summary>Test override: -1 uses system date, 0/1 forces the Halloween season off/on.</summary>
     public int HalloweenSeasonOverrideForTest { get; set; } = -1;
 
+    private bool _forceHalloweenForToday;
+    private bool _forceXmasForToday;
+    private bool _temporarySeasonDawnInitialized;
+    private bool _wasNightForTemporarySeasons;
+
+    /// <summary>Vanilla Main.forceHalloweenForToday / forceXMasForToday for the current day.</summary>
+    public bool TemporaryHalloweenDayActive => _forceHalloweenForToday;
+    public bool TemporaryXmasDayActive => _forceXmasForToday;
+
     /// <summary>Vanilla Main.isHalloweenDateNow / checkHalloween: October 10 through November 1.</summary>
     public bool IsHalloweenSeason => HalloweenSeasonOverrideForTest >= 0
         ? HalloweenSeasonOverrideForTest != 0
-        : IsHalloweenDateNow();
+        : (_forceHalloweenForToday || IsHalloweenDateNow());
 
     private static bool IsHalloweenDateNow()
     {
@@ -283,7 +295,69 @@ public partial class Main
     /// <summary>Vanilla Main.xMas: December 15-31 (Main.checkXMas).</summary>
     public bool IsXMasSeason => XMasSeasonOverrideForTest >= 0
         ? XMasSeasonOverrideForTest != 0
-        : DateTime.Now.Month == 12 && DateTime.Now.Day >= 15;
+        : (_forceXmasForToday || (DateTime.Now.Month == 12 && DateTime.Now.Day >= 15));
+
+    /// <summary>
+    /// Main.UpdateTime_StartDay -> CheckForMoonEventsStartingTemporarySeasons:
+    /// reaching wave 15 of Pumpkin Moon / Frost Moon grants that seasonal theme for the
+    /// next day, then it ends at the following dawn with the vanilla World-coloured lines.
+    /// </summary>
+    private void UpdateTemporarySeasonVictoryDays()
+    {
+        if (Network?.IsClient == true) return;
+        bool night = DayCycleNode.IsNight;
+        if (!_temporarySeasonDawnInitialized)
+        {
+            _temporarySeasonDawnInitialized = true;
+            _wasNightForTemporarySeasons = night;
+            return;
+        }
+        if (_wasNightForTemporarySeasons && !night)
+            CheckMoonEventsStartingTemporarySeasons();
+        _wasNightForTemporarySeasons = night;
+    }
+
+    private void CheckMoonEventsStartingTemporarySeasons()
+    {
+        bool previousHalloween = _forceHalloweenForToday;
+        bool previousXmas = _forceXmasForToday;
+        _forceHalloweenForToday = false;
+        _forceXmasForToday = false;
+
+        if (WorldEvents != null)
+        {
+            WorldEvents.ConsumeMoonEventVictoryWaveFlags(out bool pumpkinReachedWave15, out bool frostReachedWave15);
+            if (pumpkinReachedWave15 ||
+                (WorldEvents.MoonEventActive && WorldEvents.PumpkinMoonActive && WorldEvents.MoonEventWave >= 15))
+                _forceHalloweenForToday = true;
+            if (frostReachedWave15 ||
+                (WorldEvents.MoonEventActive && WorldEvents.FrostMoonActive && WorldEvents.MoonEventWave >= 15))
+                _forceXmasForToday = true;
+            // Clear any still-recorded flag from an event that is being stopped by the
+            // day transition after this check (vanilla stops moon events later at dawn).
+            if (WorldEvents.MoonEventActive &&
+                ((_forceHalloweenForToday && WorldEvents.PumpkinMoonActive) ||
+                 (_forceXmasForToday && WorldEvents.FrostMoonActive)))
+                WorldEvents.ConsumeMoonEventVictoryWaveFlags(out _, out _);
+        }
+
+        if (previousHalloween != _forceHalloweenForToday)
+        {
+            VanillaChat.SayWorld(this, _forceHalloweenForToday
+                ? "Main.Misc.StartedVictoryHalloween"
+                : "Main.Misc.EndedVictoryHalloween");
+        }
+        if (previousXmas != _forceXmasForToday)
+        {
+            VanillaChat.SayWorld(this, _forceXmasForToday
+                ? "Main.Misc.StartedVictoryXmas"
+                : "Main.Misc.EndedVictoryXmas");
+        }
+    }
+
+    // Read-only test/debug accessors for temporary victory-day flags.
+    public bool HalloweenVictoryDayForTest => _forceHalloweenForToday;
+    public bool XmasVictoryDayForTest => _forceXmasForToday;
 
     /// <summary>Vanilla NPC.downedFrost world flag (Frost Legion defeated).</summary>
     public bool DownedFrost => Persistence.DownedFrost;
@@ -319,6 +393,7 @@ public partial class Main
         if (npc == null) return null;
         if (Player != null && GodotObject.IsInstanceValid(Player))
             npc.HasMovedIn = CheckHousingNear(Player.GlobalPosition);
+        VanillaChat.AnnounceTownNpcArrival(this, npc);
         GD.Print("[NPC] Santa Claus has arrived for the holidays!");
         return npc;
     }
@@ -663,6 +738,19 @@ public partial class Main
             ? player.GlobalPosition : altar.GlobalPosition;
         int generated = GenerateHardmodeOreVeins(oreBlock, anchor, veins, smashIndex);
         audio.SoundManager.PlayDig("Stone");
+        // WorldGen.SmashAltar: ChatColors.World ore-tier blessing (LegacyMisc 12/13/14 or 21/22/23).
+        string blessingKey = tierName switch
+        {
+            "Cobalt" => "Legacy.LegacyMisc.12",
+            "Mythril" => "Legacy.LegacyMisc.13",
+            "Adamantite" => "Legacy.LegacyMisc.14",
+            "Palladium" => "Legacy.LegacyMisc.21",
+            "Orichalcum" => "Legacy.LegacyMisc.22",
+            "Titanium" => "Legacy.LegacyMisc.23",
+            _ => string.Empty,
+        };
+        if (!string.IsNullOrEmpty(blessingKey))
+            VanillaChat.SayWorld(this, blessingKey);
         GD.Print($"[Altar] Demon Altar smashed; generated {generated} {tierName} veins ({LastAltarOreBlocks} ore blocks).");
 
         // Vanilla SmashAltar spawns 1-2 Wraiths on the nearest player after a smash.
@@ -820,6 +908,10 @@ public partial class Main
                 return;
         if (SpawnManager.HasPendingBossSpawn && SpawnManager.PendingBossType == "MoonLord") return;
         SpawnManager.ScheduleBossSpawn("MoonLord", 60f);
+        SpawnManager.MarkMoonLordDoomMessageEmitted();
+        // WorldGen.StartImpendingDoom: ChatColors.World message, then SpawnOnPlayer(398)
+        // announces "The Moon Lord has awoken!" when the countdown finishes.
+        VanillaChat.SayWorld(this, "Legacy.LegacyMisc.52");
         GD.Print("[World] The celestial pillars have fallen. Impending doom approaches...");
     }
 
@@ -833,6 +925,7 @@ public partial class Main
             ChestKey = chestKey,
             VoxelPos = voxelPos,
             Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+            Facing = PlacedChest.IsDresserItem(chestKey) ? 0 : PlacedChest.DefaultStructureFacing(chestKey, voxelPos),
         };
         foreach (var (itemId, amount) in items)
             chest.AddItem(itemId, amount);
@@ -1043,25 +1136,39 @@ public partial class Main
     private double _townArrivalTimer;
     private const double TownArrivalCheckSeconds = 20.0;
 
+    /// <summary>Deterministic test hook: advance the 20 s town arrival check.</summary>
+    public void AdvanceTownNpcArrivalsForTest(double seconds)
+    {
+        _townArrivalTimer += Math.Max(0.0, seconds);
+        UpdateTownNpcArrivals(0.0, forceCheck: true);
+    }
+
     /// <summary>
     /// Vanilla daytime Town NPC arrival check (<c>Main.UpdateTime_SpawnTownNPCs</c>):
     /// respawns the starter Guide if absent and welcomes unlocked town NPCs when progression
-    /// conditions are satisfied during daytime.
+    /// conditions are satisfied during daytime, broadcasting the vanilla arrival line.
     /// </summary>
-    private void UpdateTownNpcArrivals(double delta)
+    private void UpdateTownNpcArrivals(double delta, bool forceCheck = false)
     {
         if (IsNight || Network is { IsClient: true } || SpawnManager?.SpawnTimer == null ||
-            SpawnManager.SpawnTimer.IsStopped())
+            (!forceCheck && SpawnManager.SpawnTimer.IsStopped()))
             return;
         _townArrivalTimer += delta;
         if (_townArrivalTimer < TownArrivalCheckSeconds) return;
         _townArrivalTimer = 0.0;
 
         bool HasNpc(string typeId) => FindTownNpcByType(typeId) != null;
+        void SpawnArriving(string typeId, int ox, int oz)
+        {
+            SpawnManager.SpawnNpcNearSpawn(typeId, ox, oz);
+            var spawned = FindTownNpcByType(typeId);
+            if (spawned != null)
+                VanillaChat.AnnounceTownNpcArrival(this, spawned);
+        }
 
         if (!WorldPlan.RemixTerrainActive && !HasNpc("Guide"))
         {
-            SpawnManager.SpawnNpcNearSpawn("Guide", 6, -6);
+            SpawnArriving("Guide", 6, -6);
             return;
         }
 
@@ -1069,19 +1176,19 @@ public partial class Main
         bool hasMerchant = HasNpc("Merchant");
         if (!hasMerchant && hasPlayer && Player!.Inventory.GetTotalCopperValue() >= 5000)
         {
-            SpawnManager.SpawnNpcNearSpawn("Merchant", -7, -6);
+            SpawnArriving("Merchant", -7, -6);
             return;
         }
         if (!HasNpc("Nurse") && hasMerchant && hasPlayer && Player!.EffectiveMaxHealth > 100)
         {
-            SpawnManager.SpawnNpcNearSpawn("Nurse", 7, 6);
+            SpawnArriving("Nurse", 7, 6);
             return;
         }
         if (!HasNpc("Demolitionist") && hasMerchant && hasPlayer &&
             (Player!.Inventory.CountItem("Bomb") > 0 || Player.Inventory.CountItem("Grenade") > 0 ||
              Player.Inventory.CountItem("Dynamite") > 0))
         {
-            SpawnManager.SpawnNpcNearSpawn("Demolitionist", 11, 7);
+            SpawnArriving("Demolitionist", 11, 7);
             return;
         }
         if (!HasNpc("ArmsDealer") && hasPlayer &&
@@ -1089,75 +1196,75 @@ public partial class Main
              Player.Inventory.CountItem("Musket") > 0 || Player.Inventory.CountItem("TheUndertaker") > 0 ||
              Player.Inventory.CountItem("FlintlockPistol") > 0 || Player.Inventory.CountItem("Minishark") > 0))
         {
-            SpawnManager.SpawnNpcNearSpawn("ArmsDealer", 10, -8);
+            SpawnArriving("ArmsDealer", 10, -8);
             return;
         }
         if (!HasNpc("Dryad") &&
             (IsBossDefeated("EyeOfCthulhu") || IsBossDefeated("EaterOfWorlds") ||
              IsBossDefeated("BrainOfCthulhu") || IsBossDefeated("Skeletron")))
         {
-            SpawnManager.SpawnNpcNearSpawn("Dryad", -11, -7);
+            SpawnArriving("Dryad", -11, -7);
             return;
         }
         if (!HasNpc("Clothier") && IsBossDefeated("Skeletron"))
         {
-            SpawnManager.SpawnNpcNearSpawn("Clothier", -13, -4);
+            SpawnArriving("Clothier", -13, -4);
             return;
         }
         if (!HasNpc("WitchDoctor") && IsBossDefeated("QueenBee"))
         {
-            SpawnManager.SpawnNpcNearSpawn("WitchDoctor", -12, 8);
+            SpawnArriving("WitchDoctor", -12, 8);
             return;
         }
         if (!HasNpc("Steampunker") &&
             (IsBossDefeated("TheDestroyer") || IsBossDefeated("TheTwins") || IsBossDefeated("SkeletronPrime")))
         {
-            SpawnManager.SpawnNpcNearSpawn("Steampunker", 12, 2);
+            SpawnArriving("Steampunker", 12, 2);
             return;
         }
         if (!HasNpc("Pirate") && Persistence.DownedPirates)
         {
-            SpawnManager.SpawnNpcNearSpawn("Pirate", 14, -4);
+            SpawnArriving("Pirate", 14, -4);
             return;
         }
         if (!HasNpc("Cyborg") && IsBossDefeated("Plantera"))
         {
-            SpawnManager.SpawnNpcNearSpawn("Cyborg", -14, 2);
+            SpawnArriving("Cyborg", -14, 2);
             return;
         }
         if (!HasNpc("GoblinTinkerer") && Persistence.SavedGoblin)
         {
-            SpawnManager.SpawnNpcNearSpawn("GoblinTinkerer", 9, -9);
+            SpawnArriving("GoblinTinkerer", 9, -9);
             return;
         }
         if (!HasNpc("Mechanic") && Persistence.SavedMech)
         {
-            SpawnManager.SpawnNpcNearSpawn("Mechanic", -9, 9);
+            SpawnArriving("Mechanic", -9, 9);
             return;
         }
         if (!HasNpc("Wizard") && Persistence.SavedWizard)
         {
-            SpawnManager.SpawnNpcNearSpawn("Wizard", 11, -11);
+            SpawnArriving("Wizard", 11, -11);
             return;
         }
         if (!HasNpc("Stylist") && Persistence.SavedStylist)
         {
-            SpawnManager.SpawnNpcNearSpawn("Stylist", 12, 10);
+            SpawnArriving("Stylist", 12, 10);
             return;
         }
         if (!HasNpc("Angler") && Persistence.SavedAngler)
         {
-            SpawnManager.SpawnNpcNearSpawn("Angler", 13, -11);
+            SpawnArriving("Angler", 13, -11);
             return;
         }
         if (!HasNpc("Golfer") && Persistence.SavedGolfer)
         {
-            SpawnManager.SpawnNpcNearSpawn("Golfer", 15, -6);
+            SpawnArriving("Golfer", 15, -6);
             return;
         }
         if (!HasNpc("Tavernkeep") && BartenderRescued)
         {
-            SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -10, -10);
+            SpawnArriving("Tavernkeep", -10, -10);
             return;
         }
 
@@ -1181,6 +1288,7 @@ public partial class Main
                 if (spawned != null)
                 {
                     HousingSystem.TryMoveIn(this, spawned, Player.GlobalPosition, 10f);
+                    VanillaChat.AnnounceTownNpcArrival(this, spawned);
                     return;
                 }
             }

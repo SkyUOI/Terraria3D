@@ -133,12 +133,14 @@ func test_remaining_smart_cursor_steps() -> void:
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
 	_expect_step(player, "Step_Acorns", spot, "Acorns")
 
-	# 5. Step_GemCorns: same valid sapling cell, longer canopy clearance.
+	# 5. Step_GemCorns: GemCorn requires stone/moss ground (vanilla GemTreeGroundTest).
+	tool.set_voxel(spot + Vector3i.DOWN, stone)
 	_select(player, "GemTreeTopazSeed")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
 	_expect_step(player, "Step_GemCorns", spot, "GemCorns")
 
 	# 6. Step_AlchemySeeds: herb seed above matching soil (Daybloom on Grass).
+	tool.set_voxel(spot + Vector3i.DOWN, grass)
 	_select(player, "DaybloomSeeds")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
 	_expect_step(player, "Step_AlchemySeeds", spot, "Alchemy Seeds")

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Terraria3D.world;
 
 namespace Terraria3D.items;
 
@@ -51,6 +52,45 @@ public static class TreeShakeRules
     public const string LivingMahoganyLeafWandItemId = "LivingMahoganyLeafWand";
     public const string JungleTrunkBlockId = "MahoganyTrunk";
 
+    // Vanilla Projectile.SetDefaults IDs emitted by WorldGen.ShakeTree.
+    public const int TrapBombProjectileId = 1136;
+    public const int HappyBombProjectileId = 75;
+    public const int BeeHiveProjectileId = 655;
+
+    // Vanilla Projectile 1136/75 fuse and explosion values.
+    public const int TreeShakeBombFuseTicks = 180;
+    public const int TrapBombDamage = 100;
+    public const int HappyBombDamage = 60;
+    public const int TrapBombExplosionRadiusTiles = 4;
+    public const float BombExplosionBoxPx = 128f;
+
+    public static int GoodBombProjectileId(bool tenthAnniversary, bool remix) =>
+        tenthAnniversary && !remix ? HappyBombProjectileId : TrapBombProjectileId;
+
+    // Vanilla Projectile.CanExplodeTile: tiles protected from explosion tile-breaking.
+    private static readonly HashSet<int> ExplosionProtectedTiles =
+        [26, 88, 121, 122, 150, 211, 226, 237, 248, 249, 250, 346, 470, 475, 504, 685, 686];
+    private static readonly HashSet<int> ExplosionHardmodeOres =
+        [107, 108, 111, 221, 222, 223];
+
+    /// <summary>
+    /// Vanilla Projectile.CanExplodeTile for the part representable by a 3D tile ID.
+    /// Dungeon bricks, chests/altars/station tiles and hardmode ores stay protected;
+    /// For the Worthy protects tiles 48/232 and Underworld pre-hardmode protects tile 77.
+    /// </summary>
+    public static bool CanExplodeTile(int tileId, bool hardmode, bool getGoodWorld,
+        bool downedGolem, bool underworld = false, bool explodeHardmodeOres = false)
+    {
+        if (MiningSystem.IsDungeonTile(tileId)) return false;
+        if (ExplosionProtectedTiles.Contains(tileId)) return false;
+        if (ExplosionHardmodeOres.Contains(tileId)) return explodeHardmodeOres;
+        if (tileId is 37 or 58 && !hardmode) return false;
+        if (tileId == 77 && !hardmode && underworld) return false;
+        if (tileId is 48 or 232 && getGoodWorld) return false;
+        if (tileId == 137 && !downedGolem) return false; // frame-specific trap guard
+        return true;
+    }
+
     public static string? PickJungleTreeShakeDrop(int firstRoll, int secondRoll)
     {
         if (firstRoll == 0) return LivingMahoganyWandItemId;
@@ -74,7 +114,7 @@ public static class TreeShakeRules
         bool acornKind = forest || snow || hallowed || ash;
 
         int goodBombDenom = ctx.TenthAnniversary && !ctx.Remix ? 34 : 17;
-        int goodBombProjectile = ctx.TenthAnniversary && !ctx.Remix ? 75 : 28;
+        int goodBombProjectile = GoodBombProjectileId(ctx.TenthAnniversary, ctx.Remix);
         if (ctx.TenthAnniversary && ctx.NotTheBees && !ctx.Drunk && next(0, 50) == 0)
         {
             outcome.AddDrop("Beenade", next(12, 21));

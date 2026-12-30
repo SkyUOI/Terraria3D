@@ -31,7 +31,8 @@ public partial class MiningSystem : Node3D
         bool InfectedSeed = false,
         bool NotTheBeesWorld = false,
         bool NoTrapsWorld = false,
-        bool TenthAnniversaryWorld = false)
+        bool TenthAnniversaryWorld = false,
+        bool DungeonOuterColumns = true)
     {
         /// <summary>3D world mapping for the per-voxel depth/seed inputs.</summary>
         public static MiningHitContext ForVoxel(Vector3I voxelPos)
@@ -41,17 +42,23 @@ public partial class MiningSystem : Node3D
             bool underworld = depth >= (WorldPlan.RemixTerrainActive
                 ? WorldPlan.RemixMushroomHighDepth
                 : WorldPlan.UnderworldBaseDepth);
-            // Infected (vampire) is not tracked in WorldPlan yet and maps to false;
-            // Not the Bees, No Traps and Tenth Anniversary are persisted world flags and
-            // feed the Tile 137 trap pick-power exception.
+            // Vanilla GetPickaxeDamage dungeon gate is scoped to outer world columns:
+            // x < 35% or x > 65% of maxTilesX. Centered 3D bounded worlds map that to
+            // |X| > 0.30 * BoundHalfX (central 30% has no 100-power gate).
+            bool dungeonOuter = true;
+            if (WorldPlan.IsBounded && WorldPlan.BoundHalfX > 0)
+                dungeonOuter = Math.Abs(voxelPos.X) > WorldPlan.BoundHalfX * 0.30f;
+            // Not the Bees, No Traps, Tenth Anniversary and worldIsInfected ("purify this")
+            // are persisted world flags feeding the vanilla GetPickaxeDamage gates.
             return new MiningHitContext(
                 BelowSurface: voxelPos.Y < surface,
                 Underworld: underworld,
                 GetGoodWorld: WorldPlan.GetGoodWorld,
-                InfectedSeed: false,
+                InfectedSeed: WorldPlan.InfectedSeed,
                 NotTheBeesWorld: WorldPlan.NotTheBeesWorld,
                 NoTrapsWorld: WorldPlan.NoTrapsWorld,
-                TenthAnniversaryWorld: WorldPlan.TenthAnniversaryWorld);
+                TenthAnniversaryWorld: WorldPlan.TenthAnniversaryWorld,
+                DungeonOuterColumns: dungeonOuter);
         }
     }
 
@@ -152,6 +159,26 @@ public partial class MiningSystem : Node3D
     public static bool IsRopeTile(int tileId) => RopeTiles.Contains(tileId);
     public static bool IsAxeTile(int tileId) => AxeTiles.Contains(tileId);
     public static bool IsHammerTile(int tileId) => HammerTiles.Contains(tileId);
+
+    // Vanilla ItemID.GravediggerShovel (4711) special tool + TileID.Sets.CanBeDugByShovel.
+    public const string GravediggerShovelId = "GravediggerShovel";
+    public const int GravediggerShovelPickPower = 30;
+    public const int GravediggerShovelUseTicks = 14;
+    public const int GravediggerShovelAnimationTicks = 22;
+
+    private static readonly HashSet<int> ShovelDiggableTiles =
+    [
+        0, 668, 59, 57, 123, 224, 147, 2, 109, 23, 661, 199, 662, 60, 70, 477, 492,
+        53, 116, 112, 234, 40, 495, 633, 189, 196, 460, 717, 718, 719,
+    ];
+
+    // UseShovel calls PickTile(x, y, 100) first on grass-family tiles.
+    private static readonly HashSet<int> ShovelGrassTiles =
+        [2, 23, 199, 109, 477, 492, 60, 661, 662, 70, 633];
+
+    public static bool IsShovelTool(string? itemId) => itemId == GravediggerShovelId;
+    public static bool CanBeDugByShovel(int tileId) => ShovelDiggableTiles.Contains(tileId);
+    public static bool IsShovelGrassTile(int tileId) => ShovelGrassTiles.Contains(tileId);
 
     /// <summary>
     /// Vanilla Wiring.HitWireSingle tile 137 frameY/18 style for wiring mechanisms:
@@ -292,10 +319,11 @@ public partial class MiningSystem : Node3D
             // No Traps are active (and not Tenth Anniversary, which forces the gate).
             if (trapStyle is >= 1 and <= 4) num = 0;
         }
-        else if (DungeonTiles.Contains(tileId) && pickPower < 100 && context.BelowSurface)
-            // Vanilla additionally scopes this gate to the outer dungeon columns
-            // (x < 35% or > 65% of a finite 2D world); the infinite 3D world maps all
-            // below-surface dungeon bricks to the 100-power requirement.
+        else if (DungeonTiles.Contains(tileId) && pickPower < 100 && context.BelowSurface &&
+                 context.DungeonOuterColumns)
+            // Vanilla gate: below-surface dungeon tiles in outer world columns
+            // (x < 35% or > 65% of maxTilesX) require 100 pick power; central columns
+            // keep the pickPower / 2 damage.
             num = 0;
         else if ((tileId == 107 || tileId == 221) && pickPower < 100)
             num = 0;
@@ -383,8 +411,66 @@ public partial class MiningSystem : Node3D
     {
         "DemonAltar" or "CrimsonAltar" => 26,
         "Hellforge" => 77,
+        "LihzahrdAltar" => 237,
+        "FallenLog" => 488,
+        _ when DisplayDollRules.IsDisplayDoll(furnitureId) => 470,
+        _ when DisplayDollRules.IsHatRack(furnitureId) => 475,
         _ => 0,
     };
+
+    // Vanilla WorldGen.CanPoundTile + ForbidsSloping (1.4.6.2).
+    private static readonly HashSet<int> PoundForbiddenTiles =
+        [10, 48, 137, 232, 380, 387, 388, 476, 484, 138, 664, 665, 711, 712, 713, 714, 715, 716];
+    private static readonly HashSet<int> ForbidsSlopingTiles =
+        [21, 26, 77, 88, 235, 237, 441, 467, 468, 470, 475, 488, 597];
+
+    private static bool HasForbidsSlopingAbove(Main? main, Vector3I cell)
+    {
+        if (main == null || main.GetTree() == null) return false;
+        // Containers (chests, dressers, fake/trapped chests, DefendersForge) cover tile
+        // 21/88/441/467/468 and forbid sloping the block beneath any footprint cell.
+        if (PlacedChest.At(main, cell) != null) return true;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_station"))
+        {
+            if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                station.IsQueuedForDeletion() || station.GetParent() != main) continue;
+            int tile = GetPlacedStationTileType(station.StationId);
+            if (!ForbidsSlopingTiles.Contains(tile)) continue;
+            Vector2I size = PlacedStation.FloorSize(station.StationId);
+            if (CellInFloorFootprint(cell - station.VoxelPos, size)) return true;
+        }
+        if (PlacedHouseItem.FloorAt(main, cell) is { } item &&
+            item.GetParent() == main && !item.IsQueuedForDeletion() &&
+            ForbidsSlopingTiles.Contains(PlacedFurnitureTileType(item.FurnitureId)))
+            return true;
+        if (main.Wiring?.GetDeviceTypeAt(cell) == "Teleporter") return true;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_pylon"))
+        {
+            if (node is PlacedPylon pylon && GodotObject.IsInstanceValid(pylon) &&
+                !pylon.IsQueuedForDeletion() && pylon.VoxelPos == cell)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CanPoundTile for a terrain voxel: rejects forbidden pound tiles /
+    /// boulders, enforces WorldGen.CanKillTile above rules, and checks ForbidsSloping placed
+    /// objects (containers, altars, Hellforge, LihzahrdAltar, teleporter, DisplayDoll,
+    /// HatRack, FallenLog, teleportation pylon) in the cell above.
+    /// </summary>
+    public static bool CanPoundTileAt(Main? main, VoxelTool? tool, Vector3I cell, string? blockId = null)
+    {
+        if (tool == null) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (model <= 0) return false;
+        if (string.IsNullOrEmpty(blockId)) blockId = Blocks.Id(model);
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        int tileId = Blocks.TileId(blockId);
+        if (PoundForbiddenTiles.Contains(tileId)) return false;
+        if (!CanKillTileAt(main, tool, cell, blockId)) return false;
+        return !HasForbidsSlopingAbove(main, cell + Vector3I.Up);
+    }
 
     private static bool HasPlacedCanKillTileBlockingAbove(Main? main, Vector3I cell)
     {
@@ -919,12 +1005,26 @@ public partial class MiningSystem : Node3D
         string blockId,
         string toolId,
         out bool insufficientPower,
+        out string? transformedBlockId) =>
+        StrikeBlockWithPickPower(terrain, voxelPos, blockId, toolId, GetPickaxePower(toolId),
+            out insufficientPower, out transformedBlockId);
+
+    /// <summary>
+    /// Apply one pick-style strike using an explicit pick power (vanilla PickTile(x,y,pickPower)).
+    /// Used by the Gravedigger's Shovel 3x3 dig action (pickPower 30 / grass strip 100).
+    /// </summary>
+    public bool StrikeBlockWithPickPower(
+        VoxelTerrain terrain,
+        Vector3I voxelPos,
+        string blockId,
+        string toolId,
+        int pickPower,
+        out bool insufficientPower,
         out string? transformedBlockId)
     {
         insufficientPower = false;
         transformedBlockId = null;
         int tileId = Blocks.TileId(blockId);
-        int pickPower = GetPickaxePower(toolId);
         var context = MiningHitContext.ForVoxel(voxelPos);
         int damage = GetPickaxeDamageForBlock(blockId, pickPower, context);
         bool blockedBySupport = damage > 0 &&

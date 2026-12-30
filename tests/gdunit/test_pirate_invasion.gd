@@ -291,7 +291,7 @@ func test_pirate_map_invasion_pool_hud_and_completion() -> void:
 		"Pirate HUD should use Extra_11 invasion icon, got '%s'" % str(ui.InvasionProgressIconTexture)).is_true()
 	assert_bool(str(ui.InvasionProgressWaveText).contains("0%")).is_true()
 	assert_str(str(ui.StatusFeedText(int(ui.StatusFeedCount) - 1))).is_equal(
-		str(TranslationServer.translate("Main.Terraria3D.Status.PirateInvasionStarted")))
+		str(TranslationServer.translate("Legacy.LegacyMisc.27")))
 
 	# Vanilla NPC.cs invasionType==3 spawn pool.
 	var pool_seen := {}
@@ -394,7 +394,7 @@ func test_pirate_map_invasion_pool_hud_and_completion() -> void:
 	assert_bool(bool(ui.InvasionProgressHudVisible)).override_failure_message(
 		"Pirate HUD should hide after completion").is_false()
 	assert_str(str(ui.StatusFeedText(int(ui.StatusFeedCount) - 1))).is_equal(
-		str(TranslationServer.translate("Main.Terraria3D.Status.PirateInvasionDefeated")))
+		str(TranslationServer.translate("Legacy.LegacyMisc.24")))
 	await Helper.dispose_world(self, world)
 
 func test_pirate_enemies_stats_scaling_and_projectiles() -> void:

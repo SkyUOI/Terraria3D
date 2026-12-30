@@ -12,7 +12,8 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # 3. Player liquid rules: 7-tick breath drain + 2-HP drowning, air/Gills recovery, 80-damage
 #    lava contact with 7s (420-tick) cooldown + On Fire!, Obsidian Skin immunity, honey regen,
 #    bucket fill/pour/Bottomless/Shimmer interactions.
-# 4. Continuous hold-jump swimming upward against liquid gravity.
+# 4. Vanilla liquid jump control (Player.Update/controlJump): fresh press only, grounded or
+#    Flipper (accFlipper) mid-water kick, finite single impulse, vanilla jumpSpeed ratios.
 
 func _spawn_world(disable_player_physics: bool = true) -> Array:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
@@ -357,43 +358,170 @@ func test_player_breath_drowning_lava_and_bucket_logic() -> void:
 
 	await Helper.dispose_world(self, world)
 
-func test_player_holds_jump_to_swim_in_water() -> void:
-	var holder: Array = await _spawn_world(false)
-	var world: Node = holder[0]
-	var player: CharacterBody3D = holder[1]
-	var fluids = holder[2]
+func _wait_ready_player(player: CharacterBody3D) -> void:
 	for _i in range(120):
 		if bool(player.Enable):
 			break
 		await get_tree().physics_frame
 	assert_bool(bool(player.Enable)).is_true()
 	Input.action_release("jump")
-	var pool_center := Vector3(200.0, 100.0, 200.0)
-	fluids.AddFluidBox("SwimPool", 1, pool_center, Vector3(8.0, 8.0, 8.0))
+
+
+func test_player_water_jump_vanilla_grounded_and_no_hold_float() -> void:
+	var holder: Array = await _spawn_world(false)
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var fluids = holder[2]
+	await _wait_ready_player(player)
+	player.RemoveBuff("Flipper")
 	player.Health = 100000
 	player.HealthMax = 100000
 	player.Breath = 200.0
+	player.SpecialEquip.ClearAccessoriesForTest()
+	for _i in range(30):
+		await get_tree().physics_frame
+		if player.is_on_floor():
+			break
+	assert_bool(player.is_on_floor()).override_failure_message(
+		"Player should settle on solid ground before submerged jump test").is_true()
+	var rest_y := float(player.global_position.y)
+	# Static water column from below the feet upward (keeps the body center wet through the jump).
+	fluids.AddFluidBox("FloorSwimWater", 1, Vector3(player.global_position.x, rest_y + 2.5, player.global_position.z), Vector3(8.0, 8.0, 8.0))
+	await get_tree().physics_frame
+	assert_int(int(fluids.GetFluidTypeAt(player.global_position))).is_equal(1)
+
+	# Vanilla wet jump arc (jumpSpeed 6.01, jumpHeight 30, gravity 0.2) scales the
+	# single-impulse 3D jump to ~1.148x base launch (~9.19 m/s).
+	Input.action_press("jump")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var takeoff_vy := float(player.velocity.y)
+	Input.action_release("jump")
+	assert_bool(takeoff_vy > 8.5 and takeoff_vy < 10.5).override_failure_message(
+		"Grounded water jump should use the vanilla wet jump arc (vy=%.2f)" % takeoff_vy).is_true()
+
+	for _i in range(240):
+		await get_tree().physics_frame
+		if player.is_on_floor() and absf(float(player.velocity.y)) < 0.2:
+			break
+	assert_bool(player.is_on_floor()).override_failure_message(
+		"Player should fall back to the pool floor after a water jump").is_true()
+
+	# Holding jump gives one bounded jump; once landed, holding without releasing must not
+	# auto-rebound or keep floating upward in water.
+	rest_y = float(player.global_position.y)
+	var peak_y := rest_y
+	Input.action_press("jump")
+	for _i in range(240):
+		await get_tree().physics_frame
+		peak_y = maxf(peak_y, float(player.global_position.y))
+	var end_y := float(player.global_position.y)
+	Input.action_release("jump")
+	assert_bool(peak_y - rest_y > 0.8).override_failure_message(
+		"A fresh jump from the pool floor should rise (rise=%.2f)" % (peak_y - rest_y)).is_true()
+	assert_bool(end_y - rest_y < 0.9).override_failure_message(
+		"Holding jump in water must not keep floating upward (end rise=%.2f peak=%.2f)" % [end_y - rest_y, peak_y - rest_y]).is_true()
+
+	await Helper.dispose_world(self, world)
+
+
+func test_player_water_midwater_requires_flipper_and_no_hold_float() -> void:
+	var holder: Array = await _spawn_world(false)
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var fluids = holder[2]
+	await _wait_ready_player(player)
+	player.RemoveBuff("Flipper")
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.Breath = 200.0
+	player.SpecialEquip.ClearAccessoriesForTest()
+	# Clear a guaranteed open air column near spawn so the mid-water pool has no catch floor/trees.
+	var base_cell := _find_open_column(world, player, Vector3i(10, 0, 0), 20)
+	var voxel_tool = world.Terrain.get_voxel_tool()
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			for dy in range(0, 16):
+				voxel_tool.set_voxel(base_cell + Vector3i(dx, dy, dz), 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var pool_center: Vector3 = _cell_to_world(world, base_cell + Vector3i(0, 6, 0))
+	fluids.AddFluidBox("SwimPool", 1, pool_center, Vector3(8.0, 10.0, 8.0))
 	await get_tree().physics_frame
 	player.global_position = pool_center
 	player.velocity = Vector3.ZERO
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	assert_int(int(fluids.GetFluidTypeAt(player.global_position))).override_failure_message(
+		"Player should be inside SwimPool at %s" % str(player.global_position)).is_equal(1)
 	var sink_start := float(player.global_position.y)
 	for _i in range(12):
 		await get_tree().physics_frame
 	assert_bool(float(player.global_position.y) < sink_start).override_failure_message(
 		"Player should slowly sink in water without jump input").is_true()
 
+	# No Flipper: mid-water jump press/hold must not start an upward stroke.
 	player.global_position = pool_center
 	player.velocity = Vector3.ZERO
 	await get_tree().physics_frame
-	var rise_start := float(player.global_position.y)
+	await get_tree().physics_frame
+	var no_flipper_start := float(player.global_position.y)
 	Input.action_press("jump")
-	for _i in range(20):
+	for _i in range(40):
 		await get_tree().physics_frame
-	var rise := float(player.global_position.y) - rise_start
 	Input.action_release("jump")
-	assert_bool(rise > 0.15).override_failure_message(
-		"Holding jump should swim upward continuously in water (rise=%f)" % rise).is_true()
+	var no_flipper_rise := float(player.global_position.y) - no_flipper_start
+	assert_bool(no_flipper_rise < 0.05).override_failure_message(
+		"Mid-water jump without Flipper must not rise (rise=%.2f)" % no_flipper_rise).is_true()
+
+	# Flipper (buff 109) enables a fresh mid-water kick, but holding jump does not sustain it.
+	await get_tree().physics_frame
+	player.ApplyBuff("Flipper", 480.0)
+	player.global_position = pool_center
+	player.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_press("jump")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var kick_vy := float(player.velocity.y)
+	assert_bool(kick_vy > 8.5).override_failure_message(
+		"Flipper mid-water kick should use the vanilla wet jump arc (vy=%.2f)" % kick_vy).is_true()
+	for _i in range(60):
+		await get_tree().physics_frame
+	var held_vy := float(player.velocity.y)
+	assert_bool(held_vy < 0.5).override_failure_message(
+		"Holding jump with Flipper must not keep swimming upward (vy=%.2f after 1s)" % held_vy).is_true()
+	Input.action_release("jump")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_press("jump")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var rekick_vy := float(player.velocity.y)
+	Input.action_release("jump")
+	assert_bool(rekick_vy > 8.5).override_failure_message(
+		"Releasing and pressing jump again with Flipper should start a fresh kick (vy=%.2f)" % rekick_vy).is_true()
+	player.RemoveBuff("Flipper")
+
+	# Flipper accessory also sets accFlipper (without ignoreWater speed) in vanilla.
+	await get_tree().physics_frame
+	assert_bool(bool(player.HasFlipperSwim)).is_false()
+	player.GiveItem("Flipper", 1)
+	assert_bool(player.EquipAccessory("Flipper")).override_failure_message("Flipper accessory equip").is_true()
+	assert_bool(bool(player.HasFlipperSwim)).is_true()
+	assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 0.68) < 0.0001).override_failure_message(
+		"Flipper accessory only sets accFlipper, not ignoreWater speed").is_true()
+	player.global_position = pool_center
+	player.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_press("jump")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var accessory_kick_vy := float(player.velocity.y)
+	Input.action_release("jump")
+	assert_bool(accessory_kick_vy > 8.5).override_failure_message(
+		"Flipper accessory mid-water kick should use the vanilla wet jump arc (vy=%.2f)" % accessory_kick_vy).is_true()
 
 	await Helper.dispose_world(self, world)

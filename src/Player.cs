@@ -305,6 +305,17 @@ public partial class Player : CharacterBody3D, IDamageable
 
     /// <summary>Vanilla Player.canFloatInWater: Inner Tube (ItemID 4404) equipped in an accessory slot.</summary>
     public bool CanFloatInWater => Equipment.HasAccessory("FloatingTube");
+
+    /// <summary>Vanilla Player.accFlipper (buff 109, Flipper/Frog Flipper/Diving Gear accessories):
+    /// allows starting a liquid jump mid-water on a fresh jump press.</summary>
+    public bool HasFlipperSwim =>
+        Buffs.HasBuff("Flipper") ||
+        Equipment.HasAccessory("Flipper") ||
+        Equipment.HasAccessory("FrogFlipper") ||
+        Equipment.HasAccessory("FrogGear") ||
+        Equipment.HasAccessory("DivingGear") ||
+        Equipment.HasAccessory("JellyfishDivingGear") ||
+        Equipment.HasAccessory("ArcticDivingGear");
     public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
     public float PlacementCooldownSeconds => 0.12f / TilePlacementSpeedMultiplier;
     public bool HasWeaponImbueBuff =>
@@ -523,12 +534,56 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Use the selected hotbar item — weapon swing, tool, or consumable.</summary>
+    // ── Vanilla Item.UseSound playback helpers ────────────────────────
+
+    /// <summary>
+    /// Play the item's vanilla <c>Item.UseSound</c> (with its source volume,
+    /// pitch variance and random Item_1/18/19 or trackable variant roll).
+    /// Returns false when the item has no UseSound or playback is unavailable.
+    /// </summary>
+    private bool TryPlayItemUseSound(string? itemId, float volumeDb = -4f, float pitchOffset = 0f) =>
+        !string.IsNullOrEmpty(itemId) &&
+        SoundManager.PlayItemUse(itemId!, GlobalPosition, 1f, pitchOffset, volumeDb);
+
+    private void PlayItemUseOrSound(
+        string? itemId,
+        string fallbackSound,
+        float fallbackVolumeDb = -4f,
+        float fallbackPitchJitter = 0.08f,
+        float useVolumeDb = -4f)
+    {
+        if (TryPlayItemUseSound(itemId, useVolumeDb)) return;
+        SoundManager.Play(fallbackSound, fallbackVolumeDb, fallbackPitchJitter);
+    }
+
+    private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = -6f, float pitchOffset = 0f)
+    {
+        if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        SoundManager.PlaySwing();
+        return false;
+    }
+
+    private bool PlayItemUseOrBow(items.ItemStack selected, float useVolumeDb = -5f, float pitchOffset = 0f)
+    {
+        if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        SoundManager.PlayBow();
+        return false;
+    }
+
+    private bool PlayItemUseOrMagic(items.ItemStack selected, float useVolumeDb = -5f, float pitchOffset = 0f)
+    {
+        if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        SoundManager.PlayMagic();
+        return false;
+    }
+
     private void PerformAttack()
     {
         var selected = Inventory.SelectedItem;
         if (selected == null || selected.IsEmpty) return;
         var type = selected.Type;
         if (type == null) return;
+        string? selectedId = selected.ItemId;
 
         // Smart Cursor item steps that use the resolved highlight instead of the camera ray
         // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).
@@ -599,6 +654,7 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             _swingDuration = SwingDuration;
             _swingTimer = _swingDuration;
+            PlayItemUseOrSwing(selected);
             bool caught = TryCatchAmbientCritter(selected.ItemId);
             _useCooldown = Mathf.Max(_useCooldown, caught ? 0.35f : 0.30f);
             return;
@@ -634,7 +690,7 @@ public partial class Player : CharacterBody3D, IDamageable
             HairDyeId = selected.ItemId == "TeamHairDye" ? "TeamHairDye" : string.Empty;
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             RefreshAppearance();
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            PlayItemUseOrSound(selectedId, "Menu_Tick", -4f, 0.04f);
             return;
         }
         if (selected.ItemId == "GoodieBag")
@@ -709,9 +765,7 @@ public partial class Player : CharacterBody3D, IDamageable
             float summonUseTime = selected.ItemId is "SlimeStaff" or "PygmyStaff" or "RavenStaff"
                 ? 28f / 60f : 36f / 60f;
             _useCooldown = Mathf.Max(_useCooldown, summonUseTime);
-            SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), selected.ItemId != "XenoStaff");
-            if (selected.ItemId == "XenoStaff")
-                SoundManager.Play("Item_44", -4f, 0.06f);
+            SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), playSound: true);
             return;
         }
         if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")
@@ -719,7 +773,7 @@ public partial class Player : CharacterBody3D, IDamageable
             // Vanilla sentry staff useTime 30 ticks.
             _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
             SpawnPlayerSentry(selected.ItemId, ComputeSummonDamage(baseDamage));
-            SoundManager.PlayMagic();
+            PlayItemUseOrMagic(selected);
             return;
         }
         if (selected.ItemId != null && Dd2SentryTower.ItemSpecs.ContainsKey(selected.ItemId))
@@ -773,14 +827,18 @@ public partial class Player : CharacterBody3D, IDamageable
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
             float scytheWhipSpeed = selected.ItemId == "ScytheWhip" && Buffs.HasBuff("ScytheWhip") ? 1.35f : 1f;
-            bool isMiningTool = type.Category == ItemCategory.Tool &&
+            bool isShovel = MiningSystem.IsShovelTool(selected.ItemId);
+            bool isMiningTool = isShovel || (type.Category == ItemCategory.Tool &&
                 VanillaToolStats.TryGet(selected.ItemId, out ToolStats swingMiningStats) &&
-                swingMiningStats.IsMiningTool;
+                swingMiningStats.IsMiningTool);
             float meleeSpeed = UsesMeleeSpeedBonus(selected.ItemId, type) ? MeleeSpeedMultiplier : 1f;
             if (isMiningTool)
             {
                 // Tool animation uses vanilla useAnimation; pickSpeed applies to pickaxes.
-                _swingDuration = ToolAnimationTicks(selected.ItemId) / 60f;
+                // Gravedigger's Shovel (ItemID 4711) uses useTime 14 / useAnimation 22.
+                _swingDuration = (isShovel
+                    ? Mathf.Max(1, (int)(MiningSystem.GravediggerShovelAnimationTicks * PickSpeedMultiplier))
+                    : ToolAnimationTicks(selected.ItemId)) / 60f;
             }
             else
             {
@@ -858,8 +916,12 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
                 // itemTime = (int)(useTime * pickSpeed); axe/hammer branches ApplyItemTime(useTime).
+                // Gravedigger's Shovel UseShovel sets itemTime = (int)(useTime * pickSpeed).
                 // Do not apply the generic 0.12s weapon floor to mining tools.
-                _useCooldown = Math.Max(1f / 60f, ToolUseTicks(selected.ItemId) / 60f);
+                int miningUseTicks = isShovel
+                    ? Mathf.Max(1, (int)(MiningSystem.GravediggerShovelUseTicks * PickSpeedMultiplier))
+                    : ToolUseTicks(selected.ItemId);
+                _useCooldown = Math.Max(1f / 60f, miningUseTicks / 60f);
             }
             else
             {
@@ -879,45 +941,48 @@ public partial class Player : CharacterBody3D, IDamageable
             // ChainGun, SnowmanCannon, ElfMelter) consume their vanilla ammo.
             if (selected.ItemId != null && IsMoonEventGun(selected.ItemId))
             {
-                if (TryFireMoonEventGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
+                if (TryFireMoonEventGun(selected.ItemId, baseDamage)) PlayItemUseOrBow(selected);
                 return;
             }
             // Pirate drops: Coin Gun fires 158/159/160/161 from coins; Dead Cells Barrel
             // Launcher fires Projectile 1023 bouncing explosive barrels.
             if (selected.ItemId == "CoinGun")
             {
-                if (TryFireCoinGun(baseDamage)) SoundManager.PlayBow();
+                if (TryFireCoinGun(baseDamage)) PlayItemUseOrBow(selected);
                 return;
             }
             if (selected.ItemId == "DeadCellsBarrelLauncher")
             {
-                if (TryFireBarrelLauncher(baseDamage)) SoundManager.Play("Item_14", -3f, 0.08f);
+                if (TryFireBarrelLauncher(baseDamage))
+                    PlayItemUseOrSound(selected.ItemId, "Item_14", -3f, 0.08f);
                 return;
             }
             // Martian drops: ElectrosphereLauncher consumes Rockets (Projectile 442 -> 443),
             // Xenopopper consumes Bullets (4-5 Projectile 444 bubbles that burst into shots).
             if (selected.ItemId == "ElectrosphereLauncher")
             {
-                if (TryFireElectrosphereLauncher(baseDamage)) SoundManager.Play("Item_92", -4f, 0.06f);
+                if (TryFireElectrosphereLauncher(baseDamage))
+                    PlayItemUseOrSound(selected.ItemId, "Item_92", -4f, 0.06f);
                 return;
             }
             if (selected.ItemId == "Xenopopper")
             {
-                if (TryFireXenopopper(baseDamage, type.CritBonus)) SoundManager.Play("Item_95", -4f, 0.06f);
+                if (TryFireXenopopper(baseDamage, type.CritBonus))
+                    PlayItemUseOrSound(selected.ItemId, "Item_95", -4f, 0.06f);
                 return;
             }
             // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
             // Pew-matic Horn converts bullets into Projectile 968 shots.
             if (selected.ItemId is "SDMG" or "Celeb2" or "PewMaticHorn")
             {
-                if (TryFireGun(selected.ItemId, baseDamage)) SoundManager.PlayBow();
+                if (TryFireGun(selected.ItemId, baseDamage)) PlayItemUseOrBow(selected);
                 return;
             }
             // Thrown Melee yoyo/flail: flies out with authentic projectile sprite, hits and returns.
             if (selected.ItemId is "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" or "RedsYoyo" or "ValkyrieYoyo")
             {
                 FireTerrarianYoyo(baseDamage, selected.ItemId);
-                SoundManager.PlaySwing();
+                PlayItemUseOrSwing(selected);
                 return;
             }
 
@@ -925,51 +990,51 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "DD2SquireBetsySword")
             {
                 FireFlyingDragon(baseDamage);
-                SoundManager.PlaySwing();
+                PlayItemUseOrSwing(selected);
                 return;
             }
             // Aerial Bane (3859): one arrow -> six Projectile 710 arrows; splits on hit.
             if (selected.ItemId == "DD2BetsyBow")
             {
-                if (TryFireAerialBane(baseDamage, type.CritBonus)) SoundManager.PlayBow();
+                if (TryFireAerialBane(baseDamage, type.CritBonus)) PlayItemUseOrBow(selected);
                 return;
             }
             // Sky Dragon's Fury (3858): channeled melee sweep projectile 707.
             if (selected.ItemId == "MonkStaffT3")
             {
                 FireSkyDragonsFury(baseDamage);
-                SoundManager.PlaySwing();
+                PlayItemUseOrSwing(selected);
                 return;
             }
             // Sleepy Octopod (3835): spin attack + delayed ground smash Projectile 698 (3x damage, +25 crit).
             if (selected.ItemId == "MonkStaffT1")
             {
                 FireSleepyOctopod(baseDamage, type.CritBonus);
-                SoundManager.PlaySwing();
+                PlayItemUseOrSwing(selected);
                 return;
             }
             // Phantom Phoenix (3854): alternating arrows; every 3rd shot is a 2x damage phoenix projectile.
             if (selected.ItemId == "DD2PhoenixBow")
             {
-                if (TryFirePhantomPhoenix(baseDamage, type.CritBonus)) SoundManager.PlayBow();
+                if (TryFirePhantomPhoenix(baseDamage, type.CritBonus)) PlayItemUseOrBow(selected);
                 return;
             }
             // Tsunami: vanilla bow that fires five arrows at once for one arrow consumed.
             if (selected.ItemId == "Tsunami")
             {
-                if (TryFireBow(baseDamage, 5)) SoundManager.PlayBow();
+                if (TryFireBow(baseDamage, 5)) PlayItemUseOrBow(selected);
                 return;
             }
             // Eventide (FairyQueenRangedItem 4953): five-arrow fan with a double-damage piercing middle shot (932).
             if (selected.ItemId == "FairyQueenRangedItem")
             {
-                if (TryFireEventide(baseDamage)) SoundManager.PlayBow();
+                if (TryFireEventide(baseDamage)) PlayItemUseOrBow(selected);
                 return;
             }
             // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
             if (selected.ItemId != null && selected.ItemId.EndsWith("Bow", StringComparison.OrdinalIgnoreCase))
             {
-                if (TryFireBow(baseDamage)) SoundManager.PlayBow();
+                if (TryFireBow(baseDamage)) PlayItemUseOrBow(selected);
                 return;
             }
 
@@ -978,12 +1043,14 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId == "LunarFlareBook")
             {
                 int flareCost = Math.Max(1, (int)(9 * ManaCostMultiplier));
+                bool fired = false;
                 if (_main != null && Mana >= flareCost)
                 {
                     Mana -= flareCost;
                     FireLunarFlares(baseDamage);
+                    fired = true;
                 }
-                SoundManager.PlayMagic();
+                if (fired) PlayItemUseOrMagic(selected);
                 return;
             }
 
@@ -1005,7 +1072,7 @@ public partial class Player : CharacterBody3D, IDamageable
                         "ChargedBlasterCannon" => "Item_75",
                         _ => "Item_15",
                     };
-                    SoundManager.Play(sound, -4f, 0.06f);
+                    PlayItemUseOrSound(selected.ItemId, sound, -4f, 0.06f);
                 }
                 return;
             }
@@ -1013,7 +1080,7 @@ public partial class Player : CharacterBody3D, IDamageable
             // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
             if (selected.ItemId != null && TryCastMagicWeapon(selected.ItemId, baseDamage))
             {
-                SoundManager.PlayMagic();
+                PlayItemUseOrMagic(selected);
                 return;
             }
 
@@ -1022,11 +1089,11 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId is "TheHorsemansBlade" or "ChristmasTreeSword" or "NorthPole")
             {
                 if (TryFireMoonEventMelee(selected.ItemId, baseDamage, type.CritBonus))
-                    SoundManager.PlaySwing();
+                    PlayItemUseOrSwing(selected);
                 return;
             }
 
-            SoundManager.PlaySwing();
+            PlayItemUseOrSwing(selected);
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
             // Legendary Beam Swords (Starfury / TerraBlade / Meowmere / StarWrath) also launch a bonus 3D energy projectile!
@@ -1152,6 +1219,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 ghast.GlobalPosition = ghastOrigin;
             }
 
+            if (!hitEntity && isShovel)
+                TryUseGravediggerShovel();
             if (!hitEntity && type.Category == ItemCategory.Tool)
             {
                 // Any tool with hammer power strikes walls (and altars) inside TryMineOrChop;
@@ -1236,6 +1305,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     HealthMax = Math.Min(400, HealthMax + 20);
                     Health = Math.Min(EffectiveMaxHealth, Health + 20);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    PlayItemUseOrSound(selectedId, "Item_4", -4f, 0.06f);
                 }
                 return;
             }
@@ -1246,6 +1316,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     ManaMax = Math.Min(200, ManaMax + 20);
                     Mana = Math.Min(EffectiveMaxMana, Mana + 20);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    PlayItemUseOrSound(selectedId, "Item_29", -4f, 0.06f);
                 }
                 return;
             }
@@ -1255,7 +1326,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 {
                     _main?.SpawnManager?.SpawnBossNearPlayer("QueenSlime");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    SoundManager.PlayMagic();
+                    PlayItemUseOrMagic(selected);
                 }
                 return;
             }
@@ -1265,7 +1336,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 {
                     _main?.SpawnManager?.SpawnBossNearPlayer("Deerclops");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    SoundManager.PlayMagic();
+                    PlayItemUseOrMagic(selected);
                 }
                 return;
             }
@@ -1309,7 +1380,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 PrepareSpawn();
                 Enable = true;
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                SoundManager.Play("Item_6", -4f, 0.04f);
+                PlayItemUseOrSound(selectedId, "Item_6", -4f, 0.04f);
                 return;
             }
             if (selected.ItemId == "TeleportationPotion")
@@ -1361,6 +1432,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 if (!Buffs.HasBuff("PotionSickness"))
                 {
                     ApplyStrangeBrewEffect();
+                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1375,6 +1447,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     Health = Math.Min(EffectiveMaxHealth, Health + type.HealAmount);
                     if (!string.IsNullOrEmpty(type.BuffOnUse))
                         Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1386,6 +1459,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
                     if (!string.IsNullOrEmpty(type.BuffOnUse))
                         Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1393,13 +1467,19 @@ public partial class Player : CharacterBody3D, IDamageable
             if (selected.ItemId is "Bomb" or "Dynamite")
             {
                 if (DetonateExplosive(selected.ItemId == "Dynamite" ? 3 : 2))
+                {
+                    PlayItemUseOrSound(selectedId, "Item_1", -6f, 0.08f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
                 return;
             }
             if (selected.ItemId == "PurificationPowder")
             {
                 if (UsePurificationPowder())
+                {
+                    PlayItemUseOrSound(selectedId, "Item_1", -6f, 0.08f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
                 return;
             }
             if (selected.ItemId != null && PlayerAppearance.IsDyeItem(selected.ItemId))
@@ -1407,11 +1487,12 @@ public partial class Player : CharacterBody3D, IDamageable
                 AppliedDyeId = selected.ItemId;
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 RefreshAppearance();
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                PlayItemUseOrSound(selectedId, "Menu_Tick", -4f, 0.04f);
                 return;
             }
             if (type.BuffOnUse != null)
                 Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+            PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         }
     }
@@ -1486,7 +1567,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (progress == null) return false;
         progress.ConvertArea(hit.Position, terraformer ? 4 : 2, mode);
         Inventory.ConsumeItem(solutionId, 1);
-        SoundManager.Play("Item_16", -5f, 0.06f);
+        PlayItemUseOrSound(terraformer ? "Clentaminator2" : "Clentaminator", "Item_16", -5f, 0.06f);
         return true;
     }
 
@@ -1928,8 +2009,11 @@ public partial class Player : CharacterBody3D, IDamageable
             TryBreakWiringDeviceAt(device.VoxelPos, Inventory.SelectedItem?.ItemId);
             return true;
         }
-        if (TargetOceanCoral(from, end) is { } oceanCoral && oceanCoral.Harvest(_main!))
+        if (TargetOceanCoral(from, end) is { } oceanCoral)
+        {
+            oceanCoral.Harvest(_main!);
             return true;
+        }
         var targetedTorch = TargetPlacedTorch(from, end);
         float torchDistSq = targetedTorch != null
             ? from.DistanceSquaredTo(targetedTorch.GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.5f))
@@ -1950,9 +2034,11 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         var box = TargetCrate(distance);
         var storage = TargetStorage(from, end);
-        if (TargetRelic(from, end) is { } relic &&
-            TryMinePlacedRelic(relic, Inventory.SelectedItem?.ItemId))
+        if (TargetRelic(from, end) is { } relic)
+        {
+            TryMinePlacedRelic(relic, Inventory.SelectedItem?.ItemId);
             return true;
+        }
         PlacedStation? station = TargetPlacedStation(from, end, ref best);
         var floor = PlacedHouseItem.TargetFloorModel(_main, from, end, best);
         if (floor != null) best = from.DistanceSquaredTo(floor.ModelBounds.GetCenter());
@@ -1966,7 +2052,8 @@ public partial class Player : CharacterBody3D, IDamageable
             (storage == null || torchDistSq < from.DistanceSquaredTo(storage.Bounds.GetCenter())) &&
             (door == null || torchDistSq < from.DistanceSquaredTo(door.DoorBounds.GetCenter())))
         {
-            return targetedTorch.BreakAndDrop(_main);
+            targetedTorch.BreakAndDrop(_main);
+            return true;
         }
         if (door != null)
         {
@@ -1986,44 +2073,47 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         if (box != null && from.DistanceSquaredTo(box.CrateBounds.GetCenter()) < best)
         {
-            if (MinePlaceable(box, Inventory.SelectedItem?.ItemId, crate: true) ==
-                PlaceableMiningOutcome.NotHandled) return false;
+            // A placed object occupies the aimed tile; never fall through to terrain behind
+            // when the current tool cannot damage or remove it.
+            MinePlaceable(box, Inventory.SelectedItem?.ItemId, crate: true);
             return true;
         }
         else if (statue != null && (floor == null ||
             from.DistanceSquaredTo(statue.GlobalPosition) <= from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
         {
-            return MineFurniture(statue, Inventory.SelectedItem?.ItemId, smallDecor: true) !=
-                FloorFurnitureMiningOutcome.NotHandled;
+            MineFurniture(statue, Inventory.SelectedItem?.ItemId, smallDecor: true);
+            return true;
         }
         else if (station != null && (floor == null ||
             from.DistanceSquaredTo(station.MiningBounds(_main!).GetCenter()) <=
             from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
         {
-            if (!TryMinePlacedStation(station, Inventory.SelectedItem?.ItemId)) return false;
+            if (!TryMinePlacedStation(station, Inventory.SelectedItem?.ItemId)) return true;
         }
         else if (pylon != null && (floor == null ||
             from.DistanceSquaredTo(pylon.GlobalPosition + Vector3.Up * 0.75f) <=
             from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
         {
-            return TryMinePlacedPylon(pylon, Inventory.SelectedItem?.ItemId);
+            TryMinePlacedPylon(pylon, Inventory.SelectedItem?.ItemId);
+            return true;
         }
         else if (eterniaStand != null && (floor == null ||
             from.DistanceSquaredTo(eterniaStand.GlobalPosition + Vector3.Up * 1.1f) <=
             from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
         {
-            return TryMinePlacedEterniaStand(eterniaStand, Inventory.SelectedItem?.ItemId);
+            TryMinePlacedEterniaStand(eterniaStand, Inventory.SelectedItem?.ItemId);
+            return true;
         }
         else if (floor != null)
         {
-            return MineFurniture(floor, Inventory.SelectedItem?.ItemId, smallDecor: false) !=
-                FloorFurnitureMiningOutcome.NotHandled;
+            MineFurniture(floor, Inventory.SelectedItem?.ItemId, smallDecor: false);
+            return true;
         }
         else
         {
-            if (closest == null || MinePlaceable(closest,
-                Inventory.SelectedItem?.ItemId, crate: false) == PlaceableMiningOutcome.NotHandled)
+            if (closest == null)
                 return false;
+            MinePlaceable(closest, Inventory.SelectedItem?.ItemId, crate: false);
             return true;
         }
         SoundManager.Play("Dig_1", -5f);
@@ -2078,7 +2168,10 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main == null) return false;
         var altar = FindTargetedDemonAltar();
         if (altar == null) return false;
-        return HammerAltarNetworkAware(altar, toolId);
+        // Swinging at an altar targets that altar even when the Hardmode/hammer gate
+        // rejects the hit; never fall through and hammer a wall or block behind it.
+        HammerAltarNetworkAware(altar, toolId);
+        return true;
     }
 
     private bool HammerAltarStation(PlacedStation altar, string? toolIdOverride = null)
@@ -2137,6 +2230,9 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main?.Terrain == null || _main.MiningSystem == null) return false;
         ToolStats stats = VanillaToolStats.Get(toolId);
+        if (_main.Wiring != null && stats.Hammer > 0 && stats.Pick <= 0 &&
+            HammerRotationRules.IsRotatableDevice(_main.Wiring.GetDeviceTypeAt(voxelPos)))
+            return TryHammerWiringDevice(voxelPos, toolId);
         if (_main.Wiring != null && stats.Pick > 0 &&
             !string.IsNullOrEmpty(_main.Wiring.GetDeviceTypeAt(voxelPos)))
             return TryBreakWiringDeviceAt(voxelPos, toolId);
@@ -2211,6 +2307,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         }
 
+        if (Blocks.IsSaplingModel(modelId))
+            return CutSaplingAt(tool, voxelPos);
         if (Blocks.IsCuttableModel(modelId))
             return CutPlant(tool, voxelPos);
 
@@ -2451,6 +2549,12 @@ public partial class Player : CharacterBody3D, IDamageable
                 int model = (int)tool.GetVoxel(cell);
                 if (model <= 0) break;
                 string blockId = Blocks.Id(model);
+                if (Blocks.IsSaplingModel(model))
+                {
+                    if (!IsSaplingSupportValid(tool, cell, model))
+                        CutSaplingAt(tool, cell);
+                    break;
+                }
                 if (Blocks.RequiresPlantSupport(blockId))
                 {
                     int supportModel = (int)tool.GetVoxel(cell + Vector3I.Down);
@@ -2504,6 +2608,104 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>
+    /// Vanilla ItemID 4711 Gravedigger's Shovel special tool action (Player.UseShovel):
+    /// loops a 3x3 area around the aimed tile and runs DamageTileWithShovel on each cell.
+    /// 3D mapping: the 3x3 plane is perpendicular to the aimed voxel face normal (vanilla
+    /// 2D x/y becomes the world-facing face plane).
+    /// </summary>
+    private bool TryUseGravediggerShovel()
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        using var hit = RaycastTerrain(MiningRayReachBlocks(MiningSystem.GravediggerShovelId));
+        if (hit == null) return false;
+        Vector3I normal = hit.PreviousPosition - hit.Position;
+        Vector3I axisA;
+        Vector3I axisB;
+        if (normal.X != 0)
+        {
+            axisA = Vector3I.Up;
+            axisB = new Vector3I(0, 0, 1);
+        }
+        else if (normal.Y != 0)
+        {
+            axisA = Vector3I.Right;
+            axisB = new Vector3I(0, 0, 1);
+        }
+        else
+        {
+            axisA = Vector3I.Right;
+            axisB = Vector3I.Up;
+        }
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        bool any = false;
+        for (int a = -1; a <= 1; a++)
+        {
+            for (int b = -1; b <= 1; b++)
+            {
+                Vector3I cell = hit.Position + axisA * a + axisB * b;
+                if (DigShovelCell(tool, cell)) any = true;
+            }
+        }
+        return any;
+    }
+
+    /// <summary>Vanilla Player.DamageTileWithShovel for one voxel cell.</summary>
+    private bool DigShovelCell(VoxelTool tool, Vector3I cell)
+    {
+        if (_main?.Terrain == null || _main.MiningSystem == null) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (model <= 0) return false;
+        string blockId = Blocks.Id(model);
+        if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        int tileId = Blocks.TileId(blockId);
+        if (!MiningSystem.CanBeDugByShovel(tileId)) return false;
+
+        // UseShovel: Grass/JungleGrass/MushroomGrass/AshGrass first get PickTile(x,y,100)
+        // to strip the grass layer to its base block, then the normal PickTile(x,y,30).
+        if (MiningSystem.IsShovelGrassTile(tileId))
+        {
+            bool stripped = _main.MiningSystem.StrikeBlockWithPickPower(
+                _main.Terrain, cell, blockId, MiningSystem.GravediggerShovelId, 100,
+                out _, out string? strippedBlockId);
+            if (!stripped && !string.IsNullOrEmpty(strippedBlockId))
+            {
+                ApplyPickKillTransform(tool, cell, model, strippedBlockId);
+                model = (int)tool.GetVoxel(cell);
+                if (model <= 0) return true;
+                blockId = Blocks.Id(model);
+                tileId = Blocks.TileId(blockId);
+                if (!MiningSystem.CanBeDugByShovel(tileId)) return true;
+            }
+            else if (stripped)
+            {
+                RemoveTerrainCell(tool, cell);
+                HandleMinedBlockDropsAndSpecials(tool, cell, blockId);
+                return true;
+            }
+            else
+            {
+                return true;
+            }
+        }
+
+        bool picked = _main.MiningSystem.StrikeBlockWithPickPower(
+            _main.Terrain, cell, blockId, MiningSystem.GravediggerShovelId,
+            MiningSystem.GravediggerShovelPickPower, out _, out string? transformedBlockId);
+        if (!picked)
+        {
+            if (!string.IsNullOrEmpty(transformedBlockId))
+                ApplyPickKillTransform(tool, cell, model, transformedBlockId);
+            return true;
+        }
+        RemoveTerrainCell(tool, cell);
+        HandleMinedBlockDropsAndSpecials(tool, cell, blockId);
+        if (Blocks.IsCrackedDungeonBrick(blockId))
+            TriggerCrackedBrickCascade(tool, cell, tileId);
+        return true;
+    }
+
+    /// <summary>
     /// Vanilla hammer pound: full block -> half block -> four slopes -> full block, choosing
     /// slope orientation from left/right and ceiling support like Player.ItemCheck_UseMiningTools.
     /// </summary>
@@ -2514,6 +2716,7 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main?.Terrain == null || PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
         if (MiningSystem.GetHammerPower(toolId) <= 0) return false;
+        if (TryHammerWiringDevice(voxelPos, toolId)) return true;
         if (FindDemonAltarAt(voxelPos) is { } altar)
             return HammerAltarStation(altar, toolId);
         using var tool = _main.Terrain.GetVoxelTool();
@@ -2540,8 +2743,16 @@ public partial class Player : CharacterBody3D, IDamageable
         if (modelId <= 0) return false;
         string blockId = Blocks.Id(modelId);
         if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        if (Blocks.IsSaplingModel(modelId))
+            return CutSaplingAt(tool, voxelPos);
         if (Blocks.IsCuttableModel(modelId))
             return CutPlant(tool, voxelPos);
+        // Vanilla TryPoundingTile: locked doors directly above/below set damageAmount=0.
+        if (PlacedHouseItem.DoorAt(_main, voxelPos + Vector3I.Up) is { IsDoorLocked: true } ||
+            PlacedHouseItem.DoorAt(_main, voxelPos + Vector3I.Down) is { IsDoorLocked: true })
+            return false;
+        if (!MiningSystem.CanPoundTileAt(_main, tool, voxelPos, blockId))
+            return false;
         int currentShape = Blocks.ShapeOf(modelId);
         int nextShape = Blocks.IsPlatformModel(modelId)
             ? NextPlatformShape(tool, voxelPos, currentShape)
@@ -2563,6 +2774,31 @@ public partial class Player : CharacterBody3D, IDamageable
         _main.MossSystem?.NotifyBlockChanged(voxelPos, nextModel);
         CascadeUnsupportedAbove(tool, voxelPos);
         SoundManager.PlayDig(blockId, _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f));
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck_UseMiningTools_TryPoundingTile hammer rotation for wiring
+    /// mechanisms (tile 137 traps, tile 424 wire pipe/junction box, tile 442 projectile
+    /// pressure pad). Clients submit a host-authoritative rotate request; host/single-player
+    /// applies the frame transition, clears mining damage and syncs connected peers.
+    /// </summary>
+    private bool TryHammerWiringDevice(Vector3I voxelPos, string? toolId)
+    {
+        if (_main?.Wiring == null || MiningSystem.GetHammerPower(toolId) <= 0) return false;
+        string deviceType = _main.Wiring.GetDeviceTypeAt(voxelPos);
+        if (!HammerRotationRules.IsRotatableDevice(deviceType)) return false;
+        var net = _main.Network;
+        if (net is { SessionActive: true, IsClient: true })
+        {
+            net.RequestWiringOperation("rotate", voxelPos, 0, string.Empty);
+            return true;
+        }
+        if (!_main.Wiring.RotateDeviceWithHammer(voxelPos)) return false;
+        // Vanilla clears the HitTile mining cache after the 100-point pound succeeds.
+        _main.MiningSystem?.ClearDeviceDamage(voxelPos);
+        _main.MiningSystem?.ClearBlockDamage(voxelPos);
+        SoundManager.Play("Dig_1", -5f, 0.04f);
         return true;
     }
 
@@ -2895,6 +3131,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (replicate)
             _main.Network?.NotifyLocalVoxelEdit(cell, 0);
         _main.MossSystem?.NotifyBlockChanged(cell, 0);
+        _main.Trees?.NotifyBlockChanged(cell, 0);
         CascadeUnsupportedAbove(tool, cell);
         RefreshTrackConnectivity(cell);
     }
@@ -3157,6 +3394,8 @@ public partial class Player : CharacterBody3D, IDamageable
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
 
+        if (Blocks.IsSaplingModel(modelId))
+            return CutSaplingAt(tool, voxelPos);
         if (Blocks.IsCuttableModel(modelId))
             return CutPlant(tool, voxelPos);
 
@@ -3297,8 +3536,8 @@ public partial class Player : CharacterBody3D, IDamageable
         string startBlock = Blocks.Id(startModel);
         if (!Blocks.IsTreeTrunk(startBlock)) return false;
         int trunkModel = startModel;
-        int leavesModel = Blocks.Model("Leaves");
-        int pineModel = Blocks.Model("PineTreeBlock");
+        string foliageId = Blocks.TreeFoliageForTrunk(startBlock) ?? "Leaves";
+        int leavesModel = Blocks.Model(foliageId);
         var visited = new HashSet<Vector3I>();
         var queue = new Queue<Vector3I>();
         var trunkCells = new List<Vector3I>();
@@ -3309,18 +3548,19 @@ public partial class Player : CharacterBody3D, IDamageable
         const int maxTreeBlocks = 512;
 
         bool IsTreePart(int id) =>
-            id == trunkModel || id == leavesModel || (pineModel > 0 && id == pineModel);
+            id == trunkModel || (leavesModel > 0 && id == leavesModel);
 
         while (queue.Count > 0 && visited.Count < maxTreeBlocks)
         {
             var pos = queue.Dequeue();
             int id = (int)tool.GetVoxel(pos);
-            if (id != trunkModel && id != leavesModel && (pineModel <= 0 || id != pineModel)) continue;
+            if (!IsTreePart(id)) continue;
 
             RemoveTerrainCell(tool, pos);
             if (id == trunkModel)
                 trunkCells.Add(pos);
-            else if (id == leavesModel) leavesRemoved++;
+            else
+                leavesRemoved++;
 
             // Propagate upward and sideways (never below the cut point, matching Terraria)
             Vector3I[] neighbors =
@@ -3839,6 +4079,8 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (selected.ItemId != null && SmartCursorHelper.IsHerbSeedItem(selected.ItemId))
             return TryPlantHerbAt(voxelPos, selected.ItemId);
+        if (selected.ItemId != null && SmartCursorHelper.IsSaplingItem(selected.ItemId))
+            return TryPlantSaplingAt(voxelPos, selected.ItemId);
 
         if (selected.ItemId != "Wire" && PlacedHouseItem.DoorAt(_main, voxelPos) != null) return false;
         if (selected.ItemId != "Wire" && PlacedHouseItem.FloorAt(_main, voxelPos) != null) return false;
@@ -4015,6 +4257,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 ChestKey = selected.ItemId,
                 Position = trapPos,
                 VoxelPos = voxelPos,
+                Facing = ChestPlacementFacing(),
             };
             _main.AddChild(trappedChest);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -4045,6 +4288,7 @@ public partial class Player : CharacterBody3D, IDamageable
                     },
                 Position = worldPos,
                 VoxelPos = voxelPos,
+                Facing = dresser || selected.ItemId == "DefendersForge" ? 0 : ChestPlacementFacing(),
             };
             _main.AddChild(chest);
             _main.Network?.NotifyChestPlaced(chest);
@@ -4358,6 +4602,15 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
+    private int ChestPlacementFacing()
+    {
+        Vector3 lookForward = _camera3D != null ? -_camera3D.GlobalBasis.Z : -GlobalBasis.Z;
+        Vector3 towardPlayer = new Vector3(-lookForward.X, 0f, -lookForward.Z);
+        if (towardPlayer.LengthSquared() < 1e-4f)
+            towardPlayer = new Vector3(GlobalBasis.Z.X, 0f, GlobalBasis.Z.Z);
+        return PlacedChest.CardinalFacingToward(towardPlayer);
+    }
+
     private PlacedChest? TargetStorage(Vector3 from, Vector3 end)
     {
         PlacedChest? closest = null;
@@ -4604,7 +4857,7 @@ public partial class Player : CharacterBody3D, IDamageable
         achievements.AchievementManager.Unlock("GAIN_TORCH_GODS_FAVOR");
         ResetHeldTorchStyleCache();
         _mainGameUi?.RefreshAllHud();
-        SoundManager.Play("Menu_Tick", -3f, 0.04f);
+        PlayItemUseOrSound("TorchGodsFavor", "Menu_Tick", -3f, 0.04f);
         return true;
     }
 
@@ -4777,7 +5030,7 @@ public partial class Player : CharacterBody3D, IDamageable
             SpriteFps = 8f,
         };
         _main.AddChild(balloon);
-        SoundManager.PlaySwing();
+        PlayItemUseOrSound("GelBalloon", "Item_1", -6f, 0.08f);
     }
 
     private void ThrowAffectionPotion(string itemId)
@@ -4788,7 +5041,7 @@ public partial class Player : CharacterBody3D, IDamageable
             _camera3D.GlobalPosition + forward * 0.8f,
             forward * (9f * 0.03125f * 60f));
         _main.AddChild(projectile);
-        SoundManager.PlaySwing();
+        PlayItemUseOrSound(itemId, "Item_1", -6f, 0.08f);
     }
 
     private MagicProjectile CreateAffectionPotionProjectile(string itemId, Vector3 origin, Vector3 velocity)
@@ -4827,7 +5080,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         ThrowChumBucketAt(_camera3D.GlobalPosition + forward * 0.8f,
             forward * ChumBucketProjectile.ShootSpeed);
-        SoundManager.PlaySwing();
+        PlayItemUseOrSound("ChumBucket", "Item_1", -6f, 0.08f);
     }
 
     private ChumBucketProjectile? ThrowChumBucketAt(Vector3 origin, Vector3 velocity)
@@ -4900,7 +5153,7 @@ public partial class Player : CharacterBody3D, IDamageable
         };
         _main.AddChild(minion);
         _activeMinions.Add(minion);
-        if (playSound)
+        if (playSound && !TryPlayItemUseSound(staffId, -5f))
             SoundManager.PlayMagic();
         return minion;
     }
@@ -5762,11 +6015,13 @@ public partial class Player : CharacterBody3D, IDamageable
         if (bestItemId == "StrangeBrew")
         {
             ApplyStrangeBrewEffect();
+            PlayItemUseOrSound(bestItemId, "Item_3", -4f, 0.04f);
             return true;
         }
         Health = Math.Min(EffectiveMaxHealth, Health + bestType.HealAmount);
         if (!string.IsNullOrEmpty(bestType.BuffOnUse))
             Buffs.ApplyBuff(bestType.BuffOnUse, bestType.BuffDuration);
+        PlayItemUseOrSound(bestItemId, "Item_3", -4f, 0.04f);
         return true;
     }
 
@@ -5849,10 +6104,12 @@ public partial class Player : CharacterBody3D, IDamageable
         {
             var stack = Inventory.Main[i];
             if (stack.IsEmpty || stack.Type is not { ManaAmount: > 0 } type) continue;
+            string? itemId = stack.ItemId;
             Inventory.RemoveItem(i, 1);
             Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
             if (!string.IsNullOrEmpty(type.BuffOnUse))
                 Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+            PlayItemUseOrSound(itemId, "Item_3", -4f, 0.04f);
             return true;
         }
         return false;
@@ -5865,11 +6122,13 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool QuickBuff()
     {
         bool consumed = false;
+        string? lastUsedItemId = null;
         for (int i = 0; i < Inventory.Main.Length; i++)
         {
             var stack = Inventory.Main[i];
             if (stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
-            var type = ItemRegistry.Get(stack.ItemId);
+            string itemId = stack.ItemId!;
+            var type = ItemRegistry.Get(itemId);
             string? buffId = type.BuffOnUse;
             if (string.IsNullOrEmpty(buffId) || !BuffRegistry.Exists(buffId)) continue;
             var data = BuffRegistry.Get(buffId);
@@ -5890,8 +6149,11 @@ public partial class Player : CharacterBody3D, IDamageable
             if (sameGroupActive) continue;
             Buffs.ApplyBuff(buffId, type.BuffDuration);
             Inventory.RemoveItem(i, 1);
+            lastUsedItemId = itemId;
             consumed = true;
         }
+        if (consumed)
+            PlayItemUseOrSound(lastUsedItemId, "Item_3", -4f, 0.04f);
         return consumed;
     }
 
@@ -5940,6 +6202,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Buffs.ApplyBuff(buffId, customDuration);
     }
     public void RemoveBuff(string buffId) => Buffs.RemoveBuff(buffId);
+    public void ClearAllBuffsForTest() => Buffs.ClearAll();
     public float GetBuffRemainingTime(string buffId) => Buffs.GetRemainingTime(buffId);
 
     /// <summary>Vanilla Obsidian Skin (buff 1): lavaImmune + buffImmune[OnFire].</summary>
@@ -5962,11 +6225,9 @@ public partial class Player : CharacterBody3D, IDamageable
     public float ArrowDamageMultiplier => 1f + Buffs.GetCombinedEffects().ArrowDamageBonus;
     public float ArrowSpeedMultiplier => Buffs.HasBuff("Archery") ? 1.2f : 1f;
 
-    /// <summary>Vanilla Flipper (buff 109): ignoreWater = normal liquid movement speed and full swim kicks.</summary>
+    /// <summary>Vanilla Flipper (buff 109): ignoreWater = normal liquid movement speed.</summary>
     public float WaterMovementSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.68f;
     public float HoneyMovementSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.45f;
-    public float WaterJumpSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.72f;
-    public float HoneyJumpSpeedMultiplier => Buffs.HasBuff("Flipper") ? 1f : 0.52f;
 
     /// <summary>Effective max HP (base + equipment + buffs, including Lifeforce +20%).</summary>
     public int EffectiveMaxHealth
@@ -6360,7 +6621,8 @@ public partial class Player : CharacterBody3D, IDamageable
         if (tower == null) return;
         if (defendingCrystal)
             Inventory.ConsumeItem("DD2EnergyCrystal", 10);
-        SoundManager.PlayMagic();
+        if (!TryPlayItemUseSound(itemId, -5f))
+            SoundManager.PlayMagic();
     }
 
     /// <summary>
@@ -6378,7 +6640,7 @@ public partial class Player : CharacterBody3D, IDamageable
         string kind = selected.ItemId == "PumpkinMoonMedallion" ? "PumpkinMoon" : "FrostMoon";
         events.StartMoonEvent(kind);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.PlayMagic();
+        PlayItemUseOrMagic(selected);
     }
 
     /// <summary>
@@ -6394,7 +6656,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!string.IsNullOrEmpty(events.ActiveInvasion) || events.MoonEventActive) return;
         events.StartPirateInvasion();
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.PlayMagic();
+        PlayItemUseOrMagic(selected);
     }
 
     /// <summary>
@@ -6414,7 +6676,7 @@ public partial class Player : CharacterBody3D, IDamageable
         events.StartFrostLegion();
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         _useCooldown = Mathf.Max(_useCooldown, 45f / 60f);
-        SoundManager.Play("Roar_0", -4f, 0.04f);
+        PlayItemUseOrSound(selected.ItemId, "Roar_0", -4f, 0.04f);
     }
 
     /// <summary>Place an Old One's Army sentry tower in front of the player on the ground.</summary>
@@ -7423,7 +7685,7 @@ public partial class Player : CharacterBody3D, IDamageable
         TeleportToPosition(target, waitForTerrain: true);
         WormholePotionUses++;
         LastWormholeDestination = GlobalPosition;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("WormholePotion", "Item_6", -4f, 0.04f);
         return true;
     }
 
@@ -7436,7 +7698,7 @@ public partial class Player : CharacterBody3D, IDamageable
         })
             Buffs.ApplyBuff(buffId, 3600f);
         RedPotionUses++;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("RedPotion", "Item_3", -4f, 0.04f);
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main != null)
             entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.1f, 14,
@@ -7449,7 +7711,7 @@ public partial class Player : CharacterBody3D, IDamageable
             Profile.Male = !Profile.Male;
         GenderChangeUses++;
         RefreshAppearance();
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("GenderChangePotion", "Item_6", -4f, 0.04f);
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main != null)
             entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.1f, 14,
@@ -7486,7 +7748,7 @@ public partial class Player : CharacterBody3D, IDamageable
         TeleportToPosition(destination, waitForTerrain: true);
         TeleportationPotionUses++;
         LastTeleportDestination = GlobalPosition;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("TeleportationPotion", "Item_6", -4f, 0.04f);
     }
 
     private bool TryChooseRandomTeleportDestination(out Vector3 target)
@@ -7521,7 +7783,7 @@ public partial class Player : CharacterBody3D, IDamageable
         _potionOfReturnOriginalPosition = original;
         _potionOfReturnHomePosition = GlobalPosition;
         SpawnPotionOfReturnPortals(original, GlobalPosition);
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("PotionOfReturn", "Item_6", -4f, 0.04f);
         PotionOfReturnUses++;
     }
 
@@ -7565,7 +7827,7 @@ public partial class Player : CharacterBody3D, IDamageable
         ClearPotionOfReturnPortals();
         TeleportToPosition(original, waitForTerrain: true);
         PotionOfReturnReturns++;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("PotionOfReturn", "Item_6", -4f, 0.04f);
         return true;
     }
 
@@ -8121,15 +8383,8 @@ public partial class Player : CharacterBody3D, IDamageable
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed)
         {
             if (_mainGameUi.BlocksWorldInput) return;
-            if (!keyEvent.Echo && (keyEvent.Keycode == Key.S || keyEvent.PhysicalKeycode == Key.S || keyEvent.Keycode == Key.Down))
-            {
-                if (_downTapWindow > 0f && Equipment.HasVortexSet)
-                {
-                    ToggleVortexStealth();
-                    _downTapWindow = 0f;
-                }
-                else _downTapWindow = 0.3f;
-            }
+            if (!keyEvent.Echo)
+                HandleArmorSetBonusTap(keyEvent);
             switch (keyEvent.Keycode)
             {
                 case Key.Key1: Inventory.SelectedIndex = 0; break;
@@ -8265,7 +8520,8 @@ public partial class Player : CharacterBody3D, IDamageable
             _wasAirborne = false;
             _canDoubleJump = false;
             _fallStartY = GlobalPosition.Y;
-            SpecialEquip!.UpdateMountHover(dt, onFloor, jumpHeld, holdingDown, ref velocity);
+            ApplyHoverControlForMount(onFloor, jumpHeld, holdingDown, velocity, out bool hoverUp, out bool hoverDown);
+            SpecialEquip!.UpdateMountHover(dt, onFloor, hoverUp, hoverDown, ref velocity);
         }
         else if (flightMount)
         {
@@ -8306,7 +8562,10 @@ public partial class Player : CharacterBody3D, IDamageable
                 }
             }
             _wasAirborne = false;
-            _canDoubleJump = Equipment.HasAccessory("CloudInABottle") && !(SpecialEquip?.MountBlocksExtraJumps == true);
+            // Vanilla RefreshDoubleJumps only fires when resting/grounded (velocity.Y == 0),
+            // not every tick while swimming mid-water.
+            if (onFloor)
+                _canDoubleJump = Equipment.HasAccessory("CloudInABottle") && !(SpecialEquip?.MountBlocksExtraJumps == true);
             if (inFluid)
             {
                 // Vanilla Player.Update liquid gravity ratios (water/lava 0.2/0.4, honey 0.1/0.4,
@@ -8339,18 +8598,25 @@ public partial class Player : CharacterBody3D, IDamageable
             velocity += GetGravity() * gravitySign * dt;
         }
 
-        // Handle Jump, Swimming & Cloud in a Bottle Double-Jump. Holding JUMP underwater
-        // swims upward continuously at vanilla jumpSpeed (6.01 water/5.51 honey, scaled by
-        // Flipper), while dry jumps still require a fresh press (mounts with constantJump
-        // like Slime/Pillion bounce repeatedly while JUMP is held).
+        // Handle Jump, Swimming & Cloud in a Bottle Double-Jump. Vanilla Player.Update /
+        // controlJump: a liquid jump starts only on a fresh press from rest/grounded
+        // (velocity.Y == 0) or anywhere in liquid with Flipper (accFlipper), and holding JUMP
+        // never swims upward continuously. Dry jumps keep their fresh-press rule (mounts with
+        // constantJump like Slime/Pillion bounce repeatedly while JUMP is held).
         if (!trackHandled && !specialFlight)
         {
-            if (inFluid && jumpHeld)
+            bool accFlipper = HasFlipperSwim || (CanFloatInWater && inFluid && !holdingDown);
+            bool flipperKick = inFluid && accFlipper && SpecialEquip?.IsMinecartMount != true;
+            bool constantMountHeld = onFloor && SpecialEquip?.MountConstantJump == true && jumpHeld;
+            bool liquidJumpStart = inFluid && ((jumpPressed && (onFloor || flipperKick)) || constantMountHeld);
+            if (liquidJumpStart)
             {
-                float swimMult = fluid == FluidType.Honey ? HoneyJumpSpeedMultiplier : WaterJumpSpeedMultiplier;
-                velocity.Y = JumpVelocity * swimMult * gravitySign;
+                float liquidScale = SpecialEquip?.IsMounted == true
+                    ? (SpecialEquip?.MountJumpScale ?? 1f)
+                    : FluidJumpVelocityScale(fluid);
+                velocity.Y = JumpVelocity * liquidScale * gravitySign;
             }
-            else if (onFloor && (jumpPressed || (SpecialEquip?.MountConstantJump == true && jumpHeld)))
+            else if (onFloor && (jumpPressed || constantMountHeld))
             {
                 velocity.Y = JumpVelocity * (SpecialEquip?.MountJumpScale ?? 1f) * gravitySign;
             }
@@ -8358,7 +8624,12 @@ public partial class Player : CharacterBody3D, IDamageable
                 Equipment.HasAccessory("CloudInABottle"))
             {
                 _canDoubleJump = false;
-                velocity.Y = JumpVelocity * 0.92f * gravitySign;
+                float doubleJumpScale = inFluid
+                    ? (SpecialEquip?.IsMounted == true
+                        ? (SpecialEquip?.MountJumpScale ?? 1f)
+                        : FluidJumpVelocityScale(fluid)) * 0.92f
+                    : 0.92f;
+                velocity.Y = JumpVelocity * doubleJumpScale * gravitySign;
                 _fallStartY = GlobalPosition.Y; // Cloud jump resets fall distance!
                 SoundManager.PlayDoubleJump();
             }
@@ -8434,6 +8705,35 @@ public partial class Player : CharacterBody3D, IDamageable
         Velocity = velocity;
         MoveAndSlide();
         ClampToWorldBounds();
+    }
+
+    /// <summary>Vanilla jump peak estimate in pixels: hold speed (jumpSpeed - gravity) for
+    /// jumpHeight + 1 ticks (trigger + held frames), then ballistic deceleration.</summary>
+    private static float VanillaJumpPeakPixels(float jumpSpeedPx, int jumpHeightTicks, float gravityPx)
+    {
+        float holdSpeed = jumpSpeedPx - gravityPx;
+        return holdSpeed * (jumpHeightTicks + 1) + holdSpeed * holdSpeed / (2f * gravityPx);
+    }
+
+    /// <summary>
+    /// Vanilla Player.Update liquid jump parameters (water/lava jumpSpeed 6.01, jumpHeight 30,
+    /// gravity 0.2; shimmer 5.51/23/0.15; honey 5.01/15/0.1) give peak-height ratios vs dry
+    /// (5.01/15/0.4) of ~2.64 / ~2.24 / ~1.98. The 3D dry jump is a single impulse, so scale
+    /// the liquid launch velocity by sqrt(heightRatio * projectGravityFactor) to preserve those
+    /// relative arcs under the project's reduced liquid gravity factors (0.5 / 0.375 / 0.25).
+    /// </summary>
+    private static float FluidJumpVelocityScale(FluidType fluid)
+    {
+        if (fluid == FluidType.None) return 1f;
+        float dryPeak = VanillaJumpPeakPixels(5.01f, 15, 0.4f);
+        (float peak, float gravityFactor) = fluid switch
+        {
+            FluidType.Water or FluidType.Lava => (VanillaJumpPeakPixels(6.01f, 30, 0.2f), 0.5f),
+            FluidType.Shimmer => (VanillaJumpPeakPixels(5.51f, 23, 0.15f), 0.375f),
+            FluidType.Honey => (VanillaJumpPeakPixels(5.01f, 15, 0.1f), 0.25f),
+            _ => (dryPeak, 1f),
+        };
+        return Mathf.Sqrt(peak / dryPeak * gravityFactor);
     }
 
     /// <summary>

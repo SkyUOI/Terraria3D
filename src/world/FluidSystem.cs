@@ -423,7 +423,7 @@ public partial class FluidSystem : Node3D
                 FluidType.Shimmer => 0.82f,
                 _ => simulation ? 0.82f : 0.78f,
             });
-            mat.SetShaderParameter("wave_amplitude", waveAmplitude);
+            mat.SetShaderParameter("wave_amplitude", waveAmplitude * GameSettings.WaveQualityScale);
             mat.SetShaderParameter("is_ocean_surface", isOcean ? 1f : 0f);
             mat.SetShaderParameter("ocean_shore_x", oceanShoreX);
             mat.SetShaderParameter("ocean_outer_x", oceanOuterX);
@@ -619,7 +619,7 @@ public partial class FluidSystem : Node3D
             _ => 0,
         });
         _underwaterMaterial.SetShaderParameter("surface_y", surfaceY);
-        _underwaterMaterial.SetShaderParameter("wave_amplitude", waveAmp);
+        _underwaterMaterial.SetShaderParameter("wave_amplitude", waveAmp * GameSettings.WaveQualityScale);
         _underwaterMaterial.SetShaderParameter("cam_near", Math.Max(0.02f, cam.Near));
         _underwaterMaterial.SetShaderParameter("deep_color", new Vector3(deep.R, deep.G, deep.B));
         _underwaterMaterial.SetShaderParameter("shallow_color", new Vector3(shallow.R, shallow.G, shallow.B));

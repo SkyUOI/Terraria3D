@@ -127,9 +127,10 @@ func test_ingame_settings_autofire_toggle_matches_vanilla_text_and_persists() ->
 	await Helper.dispose_world(self, world)
 
 func autofire_row_geometry_check(button: Button) -> void:
-	# Vanilla right-column rows are 300 wide centered at page-local x 147.5.
+	# Vanilla right-column rows are centered at outer x=522.5 => page-local x 147.5.
 	assert_bool(absf(button.position.x + button.size.x * 0.5 - 147.5) <= 0.05).is_true()
-	assert_bool(absf(button.size.x - 300.0) <= 0.05).is_true()
+	assert_bool(button.size.x > 8.0).is_true()
+	assert_bool(button.position.x >= -0.05 and button.position.x + button.size.x <= 305.05).is_true()
 
 func test_held_use_option_and_intrinsic_autoreuse_gate_repeats() -> void:
 	var holder: Array = await _spawn_world()

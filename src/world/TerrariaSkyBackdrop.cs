@@ -29,11 +29,17 @@ public partial class TerrariaSkyBackdrop : Node3D
     private float _biomeBlend;
     private float _cloudScrollFar;
     private float _cloudScrollNear;
+    private float _overcastScrollFar;
+    private float _overcastScrollNear;
     private int _activeMoonStyle;
 
     public string ActiveBiome => _biomeBlend > 0.5f ? _secondaryBiome : _primaryBiome;
     public bool IsInitialized => _material != null;
     public int LoadedPanoramaCount => _panoramas.Count;
+    public float OvercastOpacity { get; private set; }
+    public float OvercastScrollFar => _overcastScrollFar;
+    public float OvercastScrollNear => _overcastScrollNear;
+    public bool HasOvercastTextures { get; private set; }
 
     public override void _Ready()
     {
@@ -64,6 +70,11 @@ public partial class TerrariaSkyBackdrop : Node3D
             mat.SetShaderParameter("clouds_far", cFar);
         if (LoadStyleTex("clouds_near") is { } cNear)
             mat.SetShaderParameter("clouds_near", cNear);
+        var overcastFar = LoadStyleTex("overcast_far");
+        var overcastNear = LoadStyleTex("overcast_near");
+        if (overcastFar != null) mat.SetShaderParameter("overcast_far", overcastFar);
+        if (overcastNear != null) mat.SetShaderParameter("overcast_near", overcastNear);
+        HasOvercastTextures = overcastFar != null && overcastNear != null;
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);
 
@@ -134,6 +145,7 @@ public partial class TerrariaSkyBackdrop : Node3D
         bool bloodMoonActive,
         float eclipseLight,
         float windSpeed,
+        float cloudBackgroundAlpha,
         bool snapTransition = false)
     {
         if (depth == DepthLayer.Underworld)
@@ -173,6 +185,14 @@ public partial class TerrariaSkyBackdrop : Node3D
         _cloudScrollNear = (_cloudScrollNear + delta * driftBase * 1.0f) % 1f;
         if (_cloudScrollFar < 0f) _cloudScrollFar += 1f;
         if (_cloudScrollNear < 0f) _cloudScrollNear += 1f;
+        // Vanilla Main.SetBackColor/DrawSurfaceBG cloudBGX scrolling:
+        // cloudBGX += windSpeedCurrent * bgParallax(.09/.12) * 9 * dayRate (60 ticks/s).
+        // Converted to UV fraction of scaled texture width (2048*1.65 / 1024*1.85).
+        float ovFarRate = windSpeed * 0.09f * 9f * 60f / (2048f * 1.65f);
+        float ovNearRate = windSpeed * 0.12f * 9f * 60f / (1024f * 1.85f);
+        _overcastScrollFar = Mathf.PosMod(_overcastScrollFar + delta * ovFarRate, 1f);
+        _overcastScrollNear = Mathf.PosMod(_overcastScrollNear + delta * ovNearRate, 1f);
+        OvercastOpacity = Mathf.Clamp(cloudBackgroundAlpha, 0f, 1f);
 
         // Follow whichever Camera3D is currently rendering (player camera or showcase free_cam).
         if (_dome != null && IsInsideTree())
@@ -208,6 +228,11 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("cloud_opacity", cloudOpacity);
         _material.SetShaderParameter("cloud_scroll_far", _cloudScrollFar);
         _material.SetShaderParameter("cloud_scroll_near", _cloudScrollNear);
+        _material.SetShaderParameter("overcast_opacity", OvercastOpacity);
+        _material.SetShaderParameter("overcast_scroll_far", _overcastScrollFar);
+        _material.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
+        _material.SetShaderParameter("overcast_tint",
+            new Vector3(panoramaTint.R, panoramaTint.G, panoramaTint.B));
         Color nadirA = BiomeNadirColor(_primaryBiome);
         Color nadirB = BiomeNadirColor(_secondaryBiome);
         Color nadir = nadirA.Lerp(nadirB, _biomeBlend);

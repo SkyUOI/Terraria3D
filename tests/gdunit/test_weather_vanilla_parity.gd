@@ -414,6 +414,17 @@ func test_blizzard_audio_lightning_and_cloud_alpha_sky_darkening() -> void:
 	assert_float(float(events.LightningFlash)).is_greater(0.02)
 	assert_int(int(events.ThunderSoundCueCount)).is_equal(before_thunder + 1)
 	events.SetLightningFlashForTest(0.0, false)
+	# ShimmerAlpha > 0 gates Main.NewLightning (FlashyEffectsWorld && !shimmerAlpha>0).
+	events.SetShimmerAlphaForTest(1.0)
+	var shimmer_triggers := int(events.LightningTriggerCount)
+	events.TriggerLightningForTest(true)
+	assert_int(int(events.LightningTriggerCount)).override_failure_message(
+		"ShimmerAlpha > 0 must suppress NewLightning").is_equal(shimmer_triggers)
+	assert_float(float(events.LightningFlash)).is_equal(0.0)
+	events.SetShimmerAlphaForTest(0.0)
+	events.TriggerLightningForTest(true)
+	assert_int(int(events.LightningTriggerCount)).is_equal(shimmer_triggers + 1)
+	events.SetLightningFlashForTest(0.0, false)
 
 	# SceneState blizzard loops: weighted = cloudAlpha*2 * outsideWeatherEffectIntensity;
 	# strong = weighted * volume * 0.5 (SoundID.WithVolume), inside = (1 - weighted) * volume.
@@ -502,16 +513,20 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	var events = world.WorldEvents
 	events.AutoWeatherEnabled = false
 	events.SetWindForTest(0.6, 0.7)
+	events.CoinRainLuckRollOverrideForTest = 0
 	events.StartRain(true, 0.7)
+	events.CoinRainLuckRollOverrideForTest = -1
 	events.SetNumCloudsForTest(140, 140)
 	events.SetSandstormZoneForTest(true)
 	events.StartSandstorm()
 	events.AdvanceWeatherAtmosphere(1.0)
 	events.SetCloudBackgroundForTest(100.0, 0.6)
 	var saved_rain_time := float(events.RainTime)
+	var saved_coin_rain := int(events.CoinRain)
 	var saved_sand_time := int(events.SandstormTimeLeft)
 	var saved_sand_sev := float(events.SandstormSeverity)
 	var saved_sand_intended := float(events.SandstormIntendedSeverity)
+	assert_int(saved_coin_rain).is_greater(0)
 	events.SaveWeatherState()
 	world.SaveAllState()
 	assert_bool(FileAccess.file_exists(weather_abs)).override_failure_message(
@@ -524,6 +539,7 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 		assert_float(float(parsed.get("MaxRaining", 0.0))).is_equal_approx(0.7, 0.0001)
 		assert_int(int(parsed.get("RainTime", 0))).is_equal(int(round(saved_rain_time)))
 		assert_int(int(parsed.get("NumClouds", 0))).is_equal(140)
+		assert_int(int(parsed.get("CoinRain", 0))).is_equal(saved_coin_rain)
 	await Helper.dispose_world(self, world)
 
 	# Boot 2 without cleaning state: vanilla WorldFile weather fields restore.
@@ -543,6 +559,8 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	assert_float(float(events.RainTime)).override_failure_message(
 		"rainTime should restore (minus a few simulated frames): %.0f vs %.0f" % [
 			float(events.RainTime), saved_rain_time]).is_greater(saved_rain_time - 600.0)
+	assert_int(int(events.CoinRain)).override_failure_message(
+		"coinRain should not exceed the persisted value after reload").is_less_equal(saved_coin_rain)
 	assert_float(float(events.WindSpeedTarget)).is_equal_approx(0.7, 0.001)
 	assert_float(float(events.WindSpeedCurrent)).is_greater(0.5)
 	assert_int(int(events.NumClouds)).is_between(130, 150)
@@ -587,7 +605,8 @@ func test_network_weather_snapshot_applies_full_state() -> void:
 	cycle.SetMinutes(600.0)
 	events.ApplyNetworkWeatherSnapshot(
 		true, 0.7, 0.6, 12345.0, 0.65, 0.7,
-		true, 4321, 0.75, 1.1, 120.0, 0.8, 140)
+		true, 4321, 0.75, 1.1, 120.0, 0.8, 140, 5000)
+	assert_int(int(events.CoinRain)).is_equal(5000)
 	assert_bool(bool(events.IsRaining)).is_true()
 	assert_float(float(events.MaxRaining)).is_equal_approx(0.7, 0.0001)
 	assert_float(float(events.CloudAlpha)).is_equal_approx(0.6, 0.0001)
@@ -608,8 +627,9 @@ func test_network_weather_snapshot_applies_full_state() -> void:
 	# ClientWeatherSnapshot RPC entry point carries the full weather payload directly.
 	var net = world.Network
 	var before_packets := int(net.WorldWeatherSnapshotPacketsReceived)
-	net.ClientWeatherSnapshot(true, 0.4, 0.45, 777.0, 0.5, 0.55, true, 321, 0.5, 0.9, 50.0, 0.4, 77)
+	net.ClientWeatherSnapshot(true, 0.4, 0.45, 777.0, 0.5, 0.55, true, 321, 0.5, 0.9, 50.0, 0.4, 77, 4321)
 	assert_int(int(net.WorldWeatherSnapshotPacketsReceived)).is_equal(before_packets + 1)
+	assert_int(int(events.CoinRain)).is_equal(4321)
 	assert_bool(bool(events.IsRaining)).is_true()
 	assert_float(float(events.MaxRaining)).is_equal_approx(0.4, 0.0001)
 	assert_float(float(events.CloudAlpha)).is_equal_approx(0.45, 0.0001)
@@ -618,8 +638,181 @@ func test_network_weather_snapshot_applies_full_state() -> void:
 
 	events.ApplyNetworkWeatherSnapshot(
 		false, 0.0, 0.0, 0.0, 0.0, 0.0,
-		false, 0, 0.0, 0.0, 0.0, 0.0, 10)
+		false, 0, 0.0, 0.0, 0.0, 0.0, 10, 0)
 	assert_bool(bool(events.IsRaining)).is_false()
 	assert_bool(bool(events.IsItRaining)).is_false()
 	assert_bool(bool(cycle.RainActive)).is_false()
+	await Helper.dispose_world(self, world)
+
+
+func test_coin_rain_luck_roll_announcement_and_drops() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var ui: Control = world.get_node("MainGameUI")
+	events.StopRain(true)
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	events.SetWindForTest(0.0, 0.0)
+
+	# Luck roll != 0 without guarantee: no coin rain, no broadcast.
+	events.CoinRainLuckRollOverrideForTest = 3
+	var feed_before := int(ui.StatusFeedCount)
+	events.StartRain(true, 0.5)
+	assert_int(int(events.CoinRain)).is_equal(0)
+	assert_int(int(ui.StatusFeedCount)).is_equal(feed_before)
+	assert_bool(events.CoinRainDropsSpawned == 0).is_true()
+
+	# guaranteeCoinRain ignores the roll and broadcasts Legacy.LegacyWorldGen.93 in (255,200,150).
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = 3
+	events.StartRain(true, 0.5, true)
+	var first_coin := int(events.CoinRain)
+	assert_int(first_coin).override_failure_message(
+		"guaranteeCoinRain must set coinRain 75..150 * 10000 * scale").is_greater(5000)
+	assert_int(int(ui.StatusFeedCount)).is_greater(feed_before)
+	var last_feed := str(ui.StatusFeedText(int(ui.StatusFeedCount) - 1))
+	assert_bool(last_feed.contains(_tr("Legacy.LegacyWorldGen.93"))).override_failure_message(
+		"Coin rain must broadcast Legacy.LegacyWorldGen.93, got '%s'" % last_feed).is_true()
+
+	# Vanilla WorldGen.UpdateWorld rand.Next(30)==0 spawns coin drops and drains coinRain.
+	events.CoinRainRollOverrideForTest = 0.0
+	events.SetWindForTest(0.0, 0.0)
+	var drops_before := 0
+	var coins_before := 0
+	for node in get_tree().get_nodes_in_group("dropped_item"):
+		drops_before += 1
+		if str(node.ItemId) in ["CopperCoin", "SilverCoin", "GoldCoin"]:
+			coins_before += 1
+	events.AdvanceAutomaticWeatherForTest(1.0 / 60.0)
+	assert_int(int(events.CoinRainDropsSpawned)).is_equal(1)
+	assert_int(int(events.CoinRain)).is_less(first_coin)
+	var coins_after := 0
+	for node in get_tree().get_nodes_in_group("dropped_item"):
+		if str(node.ItemId) in ["CopperCoin", "SilverCoin", "GoldCoin"]:
+			coins_after += 1
+	assert_int(coins_after).override_failure_message(
+		"Coin rain must spawn a Copper/Silver/Gold coin drop").is_greater(coins_before)
+	events.CoinRainRollOverrideForTest = -1.0
+
+	# RollLuck(25)==0 without guarantee still triggers coin rain.
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = 0
+	events.StartRain(true, 0.5)
+	assert_int(int(events.CoinRain)).is_greater(0)
+	events.CoinRainLuckRollOverrideForTest = -1
+
+	# Thunderstorm clears coinRain (WorldGen.UpdateWorld: !raining || IsItStorming).
+	events.SetWindForTest(0.6, 0.6)
+	events.StartRain(true, 0.5)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	assert_int(int(events.CoinRain)).is_greater(0)
+	events.AdvanceAutomaticWeatherForTest(1.0 / 60.0)
+	assert_int(int(events.CoinRain)).is_equal(0)
+
+	# StopRain clears coinRain.
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	events.StartRain(true, 0.5, true)
+	assert_int(int(events.CoinRain)).is_greater(0)
+	events.StopRain(true)
+	assert_int(int(events.CoinRain)).is_equal(0)
+	await Helper.dispose_world(self, world)
+
+
+func test_ladybug_bait_consumption_grants_1800_tick_rain_boost() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var fishing = world.Fishing
+	player.LuckOverrideForTest = 0.0
+	fishing.WaterTilesCountOverrideForTest = 300
+	fishing.BiomeOverrideForTest = "Forest"
+	fishing.HeightLevelOverrideForTest = 1
+	fishing.Water1000OverrideForTest = 0
+	fishing.DownedBoss3ForTest = 0
+	fishing.DidNotUseCombatBookForTest = 1
+	var base: Vector3 = player.global_position + Vector3(0.0, 0.2, -3.0)
+
+	# Reel consumption of LadyBug bait calls NPC.LadyBugKilled -> +1800 ticks boost.
+	player.ClearMainInventory()
+	player.GiveItem("GoldenFishingRod", 1)
+	player.GiveItem("LadyBug", 1)
+	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
+	fishing.SetFloatRollQueueForTest([0.0, 0.0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.ArmCastForTest(base)
+	fishing.ForceBiteForTest(player)
+	assert_str(str(fishing.PendingRewardForTest)).is_equal("Bass")
+	fishing.SetRollQueueForTest([1])
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(player.CountInventoryItem("LadyBug"))).is_equal(0)
+	assert_int(int(events.LadyBugRainBoost)).override_failure_message(
+		"LadyBug bait consumption must add 1800 ticks").is_equal(1800)
+
+	# GoldLadyBug bait also grants 1800 ticks.
+	player.ClearMainInventory()
+	player.GiveItem("GoldenFishingRod", 1)
+	player.GiveItem("GoldLadyBug", 1)
+	assert_bool(player.SelectItemById("GoldenFishingRod")).is_true()
+	fishing.SetFloatRollQueueForTest([0.0, 0.0])
+	fishing.SetRollQueueForTest([0, 1, 2, 3, 4, 5, 99, 0])
+	fishing.ArmCastForTest(base)
+	fishing.ForceBiteForTest(player)
+	fishing.SetRollQueueForTest([1])
+	assert_bool(bool(fishing.ReelIn(player))).is_true()
+	assert_int(int(events.LadyBugRainBoost)).is_equal(3600)
+
+	# Cap is 10 * 1800 = 18000 ticks and decays by 1/tick in UpdateTime.
+	for _i in range(12):
+		events.AddLadyBugRainBoost()
+	assert_int(int(events.LadyBugRainBoost)).is_equal(18000)
+	events.AdvanceWeatherClock(10.0)
+	assert_int(int(events.LadyBugRainBoost)).is_equal(17400)
+	events.AdvanceWeatherClock(400.0)
+	assert_int(int(events.LadyBugRainBoost)).is_equal(0)
+	await Helper.dispose_world(self, world)
+
+
+func test_rain_ground_splashes_and_overcast_background_layers() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+
+	# Vanilla Rain.Update collision splash: drops hit ground and emit water dust splashes.
+	assert_int(int(events.RainSplashSpawnCount)).is_equal(0)
+	events.SetRain(true)
+	await get_tree().create_timer(1.6).timeout
+	assert_int(int(events.RainSplashSpawnCount)).override_failure_message(
+		"Rain drops must collide with the surface and spawn splashes").is_greater(0)
+	events.SetRain(false)
+	await get_tree().create_timer(0.4).timeout
+	assert_int(int(events.ActiveRainSplashCount)).is_equal(0)
+
+	# cloudBG overcast layers Background_112/113 exist and drive sky backdrop parallax.
+	assert_bool(ResourceLoader.exists("res://resources/images/world_style/overcast_far.png")).is_true()
+	assert_bool(ResourceLoader.exists("res://resources/images/world_style/overcast_near.png")).is_true()
+	cycle.SetMinutes(600.0)
+	events.SetWindForTest(0.0, 0.0)
+	events.SetCloudBackgroundForTest(100.0, 0.8)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var backdrop = cycle.SkyBackdrop
+	assert_object(backdrop).is_not_null()
+	if backdrop != null:
+		assert_float(float(backdrop.OvercastOpacity)).override_failure_message(
+			"DayCycle must forward CloudBackgroundAlpha to the sky dome").is_equal_approx(0.8, 0.05)
+		var far_before := float(backdrop.OvercastScrollFar)
+		var near_before := float(backdrop.OvercastScrollNear)
+		events.SetWindForTest(0.8, 0.8)
+		await get_tree().create_timer(0.15).timeout
+		assert_bool(absf(float(backdrop.OvercastScrollFar) - far_before) > 0.00001).override_failure_message(
+			"Overcast far layer must scroll with windSpeedCurrent").is_true()
+		assert_bool(absf(float(backdrop.OvercastScrollNear) - near_before) > 0.00001).override_failure_message(
+			"Overcast near layer must scroll with windSpeedCurrent").is_true()
+		events.SetWindForTest(0.0, 0.0)
+		events.SetCloudBackgroundForTest(0.0, 0.0)
+		await get_tree().create_timer(0.1).timeout
+		assert_float(float(backdrop.OvercastOpacity)).is_less(0.05)
 	await Helper.dispose_world(self, world)

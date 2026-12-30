@@ -26,6 +26,9 @@ public partial class MagicProjectile : Node3D
     public bool NetworkVisualOnly { get; set; }
     public string SpriteName { get; set; } = "";
     public int SpriteFrames { get; set; } = 1;
+    /// <summary>Horizontal sprite-sheet columns (1 = vertical strip, 14 = Sky Fracture strip).</summary>
+    public int SpriteColumns { get; set; } = 1;
+    public int SpriteRows { get; set; } = 1;
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 8f;
     public float LifeSeconds { get; set; } = 3.5f;
@@ -84,9 +87,68 @@ public partial class MagicProjectile : Node3D
     private readonly SphereShape3D _sphereShape = new();
     private float _trailTimer;
     public bool BounceOnTerrain { get; set; }
+    /// <summary>Kill (or explode) on solid voxel terrain when no bounce remains.</summary>
+    public bool DieOnTerrain { get; set; }
+    /// <summary>Maximum successful terrain bounces; -1 is unlimited (legacy Weather Pain behavior).</summary>
+    public int MaxTerrainBounces { get; set; } = -1;
+    public float TerrainBounceDamping { get; set; } = 0.75f;
+    public bool TerrainBounceConsumesPierce { get; set; }
     /// <summary>Horizontal velocity drag applied per 60 Hz tick after <see cref="GravityDelaySeconds"/> (thrown potions use 0.98 after 15 ticks).</summary>
     public float AirDragPerTick { get; set; } = 1f;
     public float MaxFallSpeed { get; set; }
+
+    // ── Vanilla magic weapon kinematic/status extensions ────────────────
+    public float InitialScale { get; set; } = 1f;
+    public float CurrentScale { get; private set; } = 1f;
+    public int AgeTicks { get; private set; }
+    public float AccelerationStartTicks { get; set; }
+    public float AccelerationEndTicks { get; set; }
+    public float AccelerationPerTick { get; set; } = 1f;
+    public float DecelerationStartTicks { get; set; }
+    public float DecelerationPerTick { get; set; } = 1f;
+    /// <summary>Kill once speed falls below this world-units/sec threshold (0 disables).</summary>
+    public float KillSpeed { get; set; }
+    public float SpinRadiansPerTick { get; set; }
+    public float SpinRadians { get; private set; }
+    public float ShrinkAfterTicks { get; set; }
+    public float ShrinkPerTick { get; set; }
+
+    public float SwirlAmplitude { get; set; }
+    public float SwirlPeriodTicks { get; set; } = 20f;
+    public float SwirlPhase { get; set; }
+    public float SwirlOffset { get; private set; }
+
+    public float CurveAccelerationMin { get; set; }
+    public float CurveAccelerationMax { get; set; }
+    public float CurveGrowthPerTick { get; set; } = 1.05f;
+    public float CurveSpeedCap { get; set; }
+    public float CurveAccelerationMagnitude { get; private set; }
+    private Vector3 _curveAcceleration;
+
+    public string HitBuffId { get; set; } = "";
+    public float HitBuffSeconds { get; set; }
+    public float HitBuffSecondsMax { get; set; }
+    public float HitBuffChance { get; set; } = 1f;
+    public string LastAppliedBuffId { get; private set; } = "";
+
+    public bool ExplodeOnDeath { get; set; }
+    public float ExplosionRadius { get; set; }
+    public int ExplosionDamage { get; set; }
+    public Color ExplosionColor { get; set; } = new(1f, 0.55f, 0.2f);
+    public string ExplosionBuffId { get; set; } = "";
+    public float ExplosionBuffSeconds { get; set; }
+    public float ExplosionBuffSecondsMax { get; set; }
+    public bool HasExploded { get; private set; }
+    public int ExplosionHits { get; private set; }
+    public int ExplosionsTriggered { get; private set; }
+
+    private Vector3 _swirlBaseVelocity;
+    private Vector3 _swirlPerp;
+    private float _swirlClock;
+    private bool _swirlInitialized;
+    private bool _finished;
+    private float _ageTicksExact;
+    private RandomNumberGenerator? _rng;
     /// <summary>When non-empty, the projectile bursts as a thrown Love/Stink potion and applies this status to players/entities in radius.</summary>
     public string ShatterStatusBuffId { get; set; } = "";
     public bool ShatterOnTerrain { get; set; }
@@ -143,6 +205,33 @@ public partial class MagicProjectile : Node3D
         base._Ready();
         AddToGroup("magic_projectile");
         _periodicSpawnTimer = PeriodicChildInterval;
+        CurrentScale = InitialScale > 0f ? InitialScale : 1f;
+        if (!Mathf.IsEqualApprox(CurrentScale, 1f))
+            Scale = Vector3.One * CurrentScale;
+        _ageTicksExact = 0f;
+        if (SwirlAmplitude > 0f && SwirlPeriodTicks > 0f && Velocity.LengthSquared() > 0.0001f)
+        {
+            _swirlBaseVelocity = Velocity;
+            Vector3 dir = Velocity.Normalized();
+            Vector3 up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.95f ? Vector3.Right : Vector3.Up;
+            _swirlPerp = dir.Cross(up).Normalized();
+            if (_swirlPerp.LengthSquared() < 0.0001f) _swirlPerp = Vector3.Right;
+            _swirlClock = SwirlPhase;
+            _swirlInitialized = true;
+        }
+        if (CurveAccelerationMax > 0f && Velocity.LengthSquared() > 0.0001f)
+        {
+            _rng = new RandomNumberGenerator { Seed = (ulong)(GetInstanceId() ^ 0x9E3779B97F4A7C15UL) };
+            Vector3 dir = Velocity.Normalized();
+            Vector3 side = dir.Cross(Vector3.Up);
+            if (side.LengthSquared() < 0.001f) side = Vector3.Right;
+            side = side.Normalized();
+            float angle = _rng.RandfRange(0f, Mathf.Tau);
+            Vector3 perp = side.Rotated(dir, angle);
+            float magnitudePx = _rng.RandfRange(CurveAccelerationMin, Mathf.Max(CurveAccelerationMin, CurveAccelerationMax));
+            _curveAcceleration = perp * magnitudePx * 112.5f; // px/tick^2 -> world/s^2
+            CurveAccelerationMagnitude = _curveAcceleration.Length();
+        }
 
         // COM-22 authentic Flying Dragon / Aerial Bane presentation and tuning.
         if (SpriteName == "Projectile_684")
@@ -173,19 +262,26 @@ public partial class MagicProjectile : Node3D
             }
         }
 
+        ApplyLegacySpecWeaponDefaults();
+
         if (!string.IsNullOrEmpty(SpriteName))
         {
-            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
+            int totalFrames = Mathf.Max(1, SpriteFrames);
+            int columns = Mathf.Max(1, SpriteColumns);
+            int rows = SpriteRows > 0 ? SpriteRows : totalFrames;
+            if (columns == 1 && rows == 1 && totalFrames > 1)
+                rows = totalFrames;
+            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, totalFrames, columns, rows);
             if (frames.Length > 0)
             {
-                int count = Mathf.Min(frames.Length, Mathf.Max(1, SpriteFrames));
+                int count = Mathf.Min(frames.Length, totalFrames);
                 AddChild(new Hd2dSprite
                 {
                     Name = "ProjectileSprite",
                     SpriteName = SpriteName,
                     TotalFrames = count,
-                    SheetColumns = 1,
-                    SheetRows = Mathf.Max(1, SpriteFrames),
+                    SheetColumns = columns,
+                    SheetRows = rows,
                     IdleFrame = 0,
                     WalkStartFrame = 0,
                     WalkFrameCount = count > 1 ? count : 0,
@@ -242,16 +338,109 @@ public partial class MagicProjectile : Node3D
         }
     }
 
+    /// <summary>
+    /// Vanilla 1.4.6.2 tuning for magic weapons that Player.cs already dispatches through
+    /// MagicWeaponSpec but whose projectile data (sprite/bounces/homing/pierce) was missing.
+    /// </summary>
+    private void ApplyLegacySpecWeaponDefaults()
+    {
+        switch (SourceItemId)
+        {
+            case "WaterBolt":
+                // Item 165 shoots Projectile 27 (aiStyle 8): speed 4.5 px/tick, timeLeft 1800,
+                // penetrate 10, 5 tile bounces, gravity 0.2 px/tick^2 after 20 ticks.
+                SpriteName = "Projectile_27";
+                SpriteFrames = 1;
+                SpriteColumns = 1;
+                SpriteRows = 1;
+                SpritePixelWorldSize = 0.04f;
+                SpriteFps = 10f;
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (4.5f * (0.5f / 16f) * 60f);
+                PierceRemaining = 10;
+                LifeSeconds = 30f;
+                CollisionRadius = 0.45f;
+                GravityScale = 0.2f * (0.5f / 16f) * 3600f / 9.8f;
+                GravityDelaySeconds = 20f / 60f;
+                BounceOnTerrain = true;
+                MaxTerrainBounces = 5;
+                TerrainBounceDamping = 1f;
+                DieOnTerrain = true;
+                break;
+            case "BeeGun":
+                // Item 1121 shoots Projectile 181 (aiStyle 36): penetrate 3, timeLeft 600,
+                // homing at 6 px/tick within 800 px, shared static immunity 10 ticks.
+                SpriteName = "Projectile_181";
+                SpriteFrames = 3;
+                SpriteColumns = 1;
+                SpriteRows = 3;
+                SpritePixelWorldSize = 0.04f;
+                SpriteFps = 14f;
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (6f * (0.5f / 16f) * 60f);
+                PierceRemaining = 3;
+                LifeSeconds = 10f;
+                CollisionRadius = 0.4f;
+                HomingRange = 800f * (0.5f / 16f);
+                HomingSpeed = 6f * (0.5f / 16f) * 60f;
+                HomingTurn = 0.10f;
+                UsesStaticNPCImmunity = true;
+                ImmunityKey = "Projectile_181";
+                StaticHitCooldownSeconds = 10f / 60f;
+                DieOnTerrain = true;
+                break;
+            case "LeafBlower":
+                // Item 1178 shoots Projectile 206 (aiStyle 40): speed 15 px/tick, penetrate 1,
+                // timeLeft 360 (6s), 5-frame leaf sprite.
+                SpriteName = "Projectile_206";
+                SpriteFrames = 5;
+                SpriteColumns = 1;
+                SpriteRows = 5;
+                SpritePixelWorldSize = 0.032f;
+                SpriteFps = 16f;
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (15f * (0.5f / 16f) * 60f);
+                PierceRemaining = 1;
+                LifeSeconds = 6f;
+                CollisionRadius = 0.4f;
+                DieOnTerrain = true;
+                break;
+            case "WaspGun":
+                // Item 1155 shoots Projectile 189 (aiStyle 36): penetrate 3, timeLeft 600,
+                // homing at 9 px/tick, armor penetration 10, static immunity 10 ticks.
+                SpriteName = "Projectile_189";
+                SpriteFrames = 4;
+                SpriteColumns = 1;
+                SpriteRows = 4;
+                SpritePixelWorldSize = 0.04f;
+                SpriteFps = 14f;
+                if (Velocity.LengthSquared() > 0.0001f)
+                    Velocity = Velocity.Normalized() * (9f * (0.5f / 16f) * 60f);
+                PierceRemaining = 3;
+                LifeSeconds = 10f;
+                CollisionRadius = 0.4f;
+                ArmorPenetration = 10;
+                HomingRange = 800f * (0.5f / 16f);
+                HomingSpeed = 9f * (0.5f / 16f) * 60f;
+                HomingTurn = 0.14f;
+                UsesStaticNPCImmunity = true;
+                ImmunityKey = "Projectile_189";
+                StaticHitCooldownSeconds = 10f / 60f;
+                DieOnTerrain = true;
+                break;
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
+        if (_finished) return;
         float dt = (float)delta;
         _age += dt;
+        _ageTicksExact += dt * 60f;
+        AgeTicks = (int)_ageTicksExact;
         if (_age >= LifeSeconds)
         {
-            if (!string.IsNullOrEmpty(ShatterStatusBuffId))
-                ShatterStatusPotion();
-            else
-                QueueFree();
+            FinishProjectile();
             return;
         }
         if (NetworkVisualOnly)
@@ -260,6 +449,54 @@ public partial class MagicProjectile : Node3D
                 Velocity += Vector3.Down * (9.8f * GravityScale * dt);
             GlobalPosition += Velocity * dt;
             return;
+        }
+
+        // Crystal Storm (Projectile 94): scale shrinks 0.05/tick after 130 ticks and dies at 0.2.
+        if (ShrinkAfterTicks > 0f && ShrinkPerTick > 0f && _ageTicksExact >= ShrinkAfterTicks)
+        {
+            CurrentScale = Mathf.Max(0.05f, CurrentScale - ShrinkPerTick * dt * 60f);
+            Scale = Vector3.One * CurrentScale;
+            if (CurrentScale <= 0.2001f)
+            {
+                FinishProjectile();
+                return;
+            }
+        }
+
+        // Demon Scythe (Projectile 45 aiStyle 18): x1.06/tick after 30 ticks up to tick 100.
+        if (AccelerationPerTick != 1f && _ageTicksExact >= AccelerationStartTicks &&
+            (AccelerationEndTicks <= 0f || _ageTicksExact < AccelerationEndTicks))
+        {
+            Velocity *= Mathf.Pow(AccelerationPerTick, dt * 60f);
+        }
+        // Unholy Trident (114) / Emerald Bolt (124) exponential drag once delay elapses.
+        if (DecelerationPerTick != 1f && _ageTicksExact >= DecelerationStartTicks)
+            Velocity *= Mathf.Pow(DecelerationPerTick, dt * 60f);
+        if (KillSpeed > 0f && Velocity.Length() < KillSpeed)
+        {
+            FinishProjectile();
+            return;
+        }
+        if (SpinRadiansPerTick != 0f)
+            SpinRadians += SpinRadiansPerTick * dt * 60f;
+
+        // Shadowflame Hex Doll (496 aiStyle 91): lateral acceleration grows x1.05/tick, speed cap 16 px/tick.
+        if (CurveAccelerationMax > 0f && _curveAcceleration.LengthSquared() > 0.0001f)
+        {
+            Velocity += _curveAcceleration * dt;
+            if (CurveSpeedCap > 0f && Velocity.Length() > CurveSpeedCap)
+                Velocity = Velocity.Normalized() * CurveSpeedCap;
+            _curveAcceleration *= Mathf.Pow(CurveGrowthPerTick, dt * 60f);
+            CurveAccelerationMagnitude = _curveAcceleration.Length();
+        }
+
+        // Sapphire Staff (123 aiStyle 29 SwirlTwins): perpendicular sinusoidal weave.
+        if (_swirlInitialized)
+        {
+            _swirlClock += Mathf.Tau * dt * 60f / SwirlPeriodTicks;
+            float omega = Mathf.Tau * 60f / SwirlPeriodTicks;
+            SwirlOffset = SwirlAmplitude * Mathf.Sin(_swirlClock);
+            Velocity = _swirlBaseVelocity + _swirlPerp * (SwirlAmplitude * Mathf.Cos(_swirlClock) * omega);
         }
 
         if (_age >= GravityDelaySeconds)
@@ -343,7 +580,7 @@ public partial class MagicProjectile : Node3D
         }
 
         Vector3 moveDelta = Velocity * dt;
-        if (BounceOnTerrain && moveDelta.LengthSquared() > 0.000001f &&
+        if ((BounceOnTerrain || DieOnTerrain) && moveDelta.LengthSquared() > 0.000001f &&
             GetTree()?.CurrentScene is Main bounceMain && bounceMain.Terrain != null)
         {
             using var tool = bounceMain.Terrain.GetVoxelTool();
@@ -359,28 +596,40 @@ public partial class MagicProjectile : Node3D
                     Vector3 normal = hit.Normal.LengthSquared() > 0.01f
                         ? hit.Normal.Normalized()
                         : -Velocity.Normalized();
+                    bool canBounce = BounceOnTerrain &&
+                        (MaxTerrainBounces < 0 || TerrainBounceCount < MaxTerrainBounces) &&
+                        (!TerrainBounceConsumesPierce || PierceRemaining > 0);
+                    float advance = Mathf.Max(0f, hit.Distance - 0.04f);
+                    Vector3 hitWorld = GlobalPosition + rayDir * hit.Distance;
+                    GlobalPosition += rayDir * advance;
+                    if (!canBounce)
+                    {
+                        FinishProjectile();
+                        return;
+                    }
                     Vector3 bounced = Velocity;
                     const float minPxTick = 1f * 0.03125f * 60f;
+                    float damping = Mathf.Max(0f, TerrainBounceDamping);
                     if (Mathf.Abs(normal.X) >= Mathf.Abs(normal.Y) && Mathf.Abs(normal.X) >= Mathf.Abs(normal.Z))
                     {
-                        bounced.X = Mathf.Abs(Velocity.X) > minPxTick ? -Velocity.X * 0.75f : 0f;
+                        bounced.X = Mathf.Abs(Velocity.X) > minPxTick ? -Velocity.X * damping : 0f;
                     }
                     else if (Mathf.Abs(normal.Y) >= Mathf.Abs(normal.Z))
                     {
-                        bounced.Y = Mathf.Abs(Velocity.Y) > minPxTick ? -Velocity.Y * 0.75f : 0f;
+                        bounced.Y = Mathf.Abs(Velocity.Y) > minPxTick ? -Velocity.Y * damping : 0f;
                     }
                     else
                     {
-                        bounced.Z = Mathf.Abs(Velocity.Z) > minPxTick ? -Velocity.Z * 0.75f : 0f;
+                        bounced.Z = Mathf.Abs(Velocity.Z) > minPxTick ? -Velocity.Z * damping : 0f;
                     }
                     TerrainBounceCount++;
                     LastTerrainBounceNormal = normal;
                     Velocity = bounced;
-                    float advance = Mathf.Max(0f, hit.Distance - 0.04f);
-                    Vector3 hitWorld = GlobalPosition + rayDir * hit.Distance;
-                    GlobalPosition += rayDir * advance;
+                    if (TerrainBounceConsumesPierce)
+                        PierceRemaining--;
                     entities.bosses.DeerclopsDustBurst.Spawn(bounceMain, hitWorld, 5,
-                        new Color(0.86f, 0.92f, 1f), 1.4f, 0.45f, 0.32f, 0.075f);
+                        TrailColor.A > 0f ? TrailColor : new Color(0.86f, 0.92f, 1f),
+                        1.4f, 0.45f, 0.32f, 0.075f);
                     return;
                 }
             }
@@ -492,6 +741,8 @@ public partial class MagicProjectile : Node3D
                         target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
                     }
                 }
+                if (appliedDamage > 0 && target is Entity statusVictim)
+                    ApplyHitStatus(statusVictim);
                 if (SpawnOnHitCount > 0 && !string.IsNullOrEmpty(SpawnOnHitSprite) && SpawnOnHitDamage > 0)
                 {
                     Vector3 childOrigin = collider is Node3D hitNode
@@ -522,13 +773,8 @@ public partial class MagicProjectile : Node3D
                 PierceRemaining--;
                 if (PierceRemaining <= 0)
                 {
-                    if (!string.IsNullOrEmpty(ShatterStatusBuffId))
-                    {
-                        GlobalPosition = nextPos;
-                        ShatterStatusPotion();
-                    }
-                    else
-                        QueueFree();
+                    GlobalPosition = nextPos;
+                    FinishProjectile();
                     return;
                 }
             }
@@ -537,11 +783,106 @@ public partial class MagicProjectile : Node3D
         GlobalPosition = nextPos;
     }
 
+    private float RollStatusDuration(float minSeconds, float maxSeconds)
+    {
+        if (maxSeconds <= minSeconds) return minSeconds;
+        _rng ??= new RandomNumberGenerator { Seed = (ulong)(GetInstanceId() ^ 0xA5A5A5A5UL) };
+        return _rng.RandfRange(minSeconds, maxSeconds);
+    }
+
+    private void ApplyHitStatus(Entity victim)
+    {
+        if (string.IsNullOrEmpty(HitBuffId) || HitBuffSeconds <= 0f) return;
+        if (HitBuffChance < 1f && GD.Randf() > HitBuffChance) return;
+        float seconds = RollStatusDuration(HitBuffSeconds, HitBuffSecondsMax);
+        victim.ApplyEntityDebuff(HitBuffId, seconds);
+        LastAppliedBuffId = HitBuffId;
+    }
+
+    /// <summary>Finish a projectile, firing its configured on-death explosion once and freeing it.</summary>
+    public void FinishProjectile()
+    {
+        if (_finished) return;
+        _finished = true;
+        if (!string.IsNullOrEmpty(ShatterStatusBuffId))
+        {
+            ShatterStatusPotion();
+            return;
+        }
+        if (ExplodeOnDeath)
+            TriggerExplosion();
+        QueueFree();
+    }
+
+    private void TriggerExplosion()
+    {
+        if (HasExploded) return;
+        HasExploded = true;
+        ExplosionsTriggered++;
+        Vector3 center = GlobalPosition;
+        Color dustColor = ExplosionColor;
+        if (GetTree()?.CurrentScene is Main main)
+        {
+            entities.bosses.DeerclopsDustBurst.Spawn(main, center, 22, dustColor,
+                3.2f, 0.8f, 0.55f, 0.09f, "magic_weapon_explosion");
+        }
+        if (ExplosionRadius <= 0f || ExplosionDamage <= 0) return;
+        var space = GetWorld3D()?.DirectSpaceState;
+        if (space == null) return;
+        var sphere = new SphereShape3D { Radius = ExplosionRadius };
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = sphere,
+            Transform = new Transform3D(Basis.Identity, center),
+            CollisionMask = 1,
+        };
+        var hitOnce = new HashSet<ulong>();
+        foreach (var hit in space.IntersectShape(query))
+        {
+            var collider = hit["collider"].As<Node>();
+            if (collider == null || collider == OwnerPlayer || collider is entities.npcs.Npc ||
+                collider is not IDamageable target || target.IsDead)
+                continue;
+            if (!hitOnce.Add(collider.GetInstanceId()))
+                continue;
+            if (collider is entities.bosses.Boss reflectingBoss &&
+                reflectingBoss.TryReflectPlayerProjectile(this, center))
+                continue;
+            Vector3 kb = (collider is Node3D node3 && node3.GlobalPosition != center
+                ? (node3.GlobalPosition + Vector3.Up * 0.7f - center).Normalized()
+                : Vector3.Up);
+            int dmg = Mathf.Max(1, ExplosionDamage);
+            bool hitSomething = false;
+            if (target is Entity victim)
+            {
+                int before = victim.Health?.CurrentHealth ?? 0;
+                if (OwnerPlayer == null)
+                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: false, respectInvincibility: true);
+                else
+                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: true, respectInvincibility: true);
+                hitSomething = (victim.Health?.CurrentHealth ?? 0) != before;
+                if (hitSomething && !string.IsNullOrEmpty(ExplosionBuffId) && ExplosionBuffSeconds > 0f)
+                {
+                    float seconds = RollStatusDuration(ExplosionBuffSeconds, ExplosionBuffSecondsMax);
+                    victim.ApplyEntityDebuff(ExplosionBuffId, seconds);
+                    LastAppliedBuffId = ExplosionBuffId;
+                }
+            }
+            else
+            {
+                target.TakeDamage(dmg, kb, 4.5f, Kind);
+                hitSomething = true;
+            }
+            if (hitSomething) ExplosionHits++;
+        }
+    }
+
     /// <summary>Burst a thrown Love/Stink potion (vanilla Projectile 370/371 Kill): 1800-tick status to the owner and entities within 80px.</summary>
     public void ShatterStatusPotion()
     {
         if (_statusPotionShattered) return;
         _statusPotionShattered = true;
+        _finished = true;
         string buffId = ShatterStatusBuffId;
         if (string.IsNullOrEmpty(buffId))
         {

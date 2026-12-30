@@ -113,15 +113,15 @@ public partial class MainGameUi
         if (PylonNetwork.TryTeleport(main, Player, destination, out string error))
         {
             LastPylonErrorKey = string.Empty;
-            PushStatusMessage(string.Format(Tr("Main.Terraria3D.Pylon.Teleported"), destination.DisplayName),
-                new Color("9fe8a8"));
+            // Vanilla TeleportPylonsSystem teleports silently on success.
             ClosePylonPanel();
             return true;
         }
         LastPylonErrorKey = error;
         string message = Tr(error);
         if (_pylonStatus != null) _pylonStatus.Text = message;
-        PushStatusMessage(message, new Color("ff8a8a"));
+        // Vanilla HandleTeleportRequest sends the localized failure in ChatColors.ServerMessage.
+        PushStatusMessage(message, VanillaChat.ServerMessage);
         return false;
     }
 

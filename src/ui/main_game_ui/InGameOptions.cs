@@ -170,7 +170,8 @@ public partial class MainGameUi
 
     private void PositionSettings()
     {
-        _options.Scale = Vector2.One * Math.Min(_lastViewport.Y / 982f, _lastViewport.X / 780f);
+        float uiScale = Math.Clamp(GameSettings.UiScale, 0.5f, 2f);
+        _options.Scale = Vector2.One * (Math.Min(_lastViewport.Y / 982f, _lastViewport.X / 780f) * uiScale);
         _options.Position = ((_lastViewport - _options.Size * _options.Scale) * 0.5f).Round();
     }
 

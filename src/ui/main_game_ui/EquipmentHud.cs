@@ -334,9 +334,10 @@ public partial class MainGameUi
         if (Player?.MainScene is not { } main) return false;
         var result = HousingSystem.Check(main, worldPoint, 8f, null);
         LastHousingResult = result;
+        // Vanilla Main.cs housing query: Lang.inter[39/40..55] in ChatColors.ServerMessage.
         string message = HousingSystem.Describe(result);
         SetHousingStatus(message);
-        PushStatusMessage(message, result.IsValid ? new Color("9fe8a8") : new Color("ff8a8a"));
+        PushStatusMessage(message, VanillaChat.ServerMessage);
         return result.IsValid;
     }
 
@@ -347,11 +348,14 @@ public partial class MainGameUi
         if (npc == null) return false;
         var result = HousingSystem.TryMoveIn(main, npc, worldPoint, 8f);
         LastHousingResult = result;
-        string message = result.IsValid
+        string statusMessage = result.IsValid
             ? string.Format(Tr("Main.Terraria3D.Housing.MovedIn"), npc.GivenName)
             : HousingSystem.Describe(result);
-        SetHousingStatus(message);
-        PushStatusMessage(message, result.IsValid ? new Color("9fe8a8") : new Color("ff8a8a"));
+        SetHousingStatus(statusMessage);
+        // Vanilla Main.TryMovingNPC (WorldGen.MoveTownNPC) prints failure reasons in
+        // ChatColors.ServerMessage and is completely silent when the NPC moves in.
+        if (!result.IsValid)
+            PushStatusMessage(statusMessage, VanillaChat.ServerMessage);
         return result.IsValid;
     }
 
@@ -361,9 +365,9 @@ public partial class MainGameUi
         var npc = FindHousingNpc(npcTypeId);
         if (npc == null) return false;
         HousingSystem.Evict(main, npc);
+        // Vanilla has no chat broadcast when a town NPC is evicted; keep the page feedback only.
         string message = string.Format(Tr("Main.Terraria3D.Housing.Evicted"), npc.GivenName);
         SetHousingStatus(message);
-        PushStatusMessage(message, new Color("ffe77f"));
         return true;
     }
 

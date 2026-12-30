@@ -63,6 +63,7 @@ public partial class Hearts : Control
     {
         if (Label == null) return;
         TerrariaUiKit.StyleLabel(Label, 18, outline: 2);
+        Label.AddThemeFontSizeOverride("font_size", 18);
         Label.Scale = Vector2.One;
         Label.HorizontalAlignment = HorizontalAlignment.Left;
         Label.VerticalAlignment = VerticalAlignment.Top;
@@ -129,6 +130,17 @@ public partial class Hearts : Control
         _fillCommands.Clear();
         _hoverRects.Clear();
 
+        if (_resourceSetKey == "Default")
+        {
+            RebuildClassicLife();
+            return;
+        }
+        if (_resourceSetKey.StartsWith("HorizontalBars", StringComparison.Ordinal))
+        {
+            RebuildHorizontalLife();
+            return;
+        }
+
         // FancyClassicPlayerResourcesDisplaySet.DrawLifeBar, relative to local (0,0).
         ResourceBarRenderer.Run(
             Vector2.Zero, _row1, 0, HeartPanelDrawer,
@@ -155,6 +167,130 @@ public partial class Hearts : Control
             height = Mathf.Max(height, cmd.Rect.End.Y);
         }
         Size = new Vector2(width, height);
+    }
+
+    private void RebuildClassicLife()
+    {
+        var heart = LocalAssets.Image("Heart");
+        var heart2 = LocalAssets.Image("Heart2");
+        if (heart == null) { Size = new Vector2(300, 90); return; }
+        int count = (int)(_effectiveHealthMax / Math.Max(1f, _lifePerHeart));
+        int fruitLeft = _lifeFruitCount;
+        int lastIndex = (int)(_effectiveHealthMax / _lifePerHeart);
+        for (int i = 1; i <= lastIndex; i++)
+        {
+            int n5 = 255;
+            float n6 = 1f;
+            bool partiallyFilled = false;
+            float threshold = i * _lifePerHeart;
+            if (_health >= threshold)
+            {
+                n5 = 255;
+                partiallyFilled = Mathf.IsEqualApprox(_health, threshold);
+            }
+            else
+            {
+                float p = (_health - (i - 1) * _lifePerHeart) / _lifePerHeart;
+                p = Mathf.Clamp(p, -1f, 1f);
+                n5 = (int)(30f + 225f * p);
+                if (n5 < 30) n5 = 30;
+                if (n5 > 255) n5 = 255;
+                n6 = p / 4f + 0.75f;
+                if (n6 < 0.75f) n6 = 0.75f;
+                if (p > 0f) partiallyFilled = true;
+            }
+            if (partiallyFilled) n6 += CursorScale - 1f;
+            int num8 = 0, num9 = 0;
+            if (i > 10) { num8 = -260; num9 = 26; }
+            float cx = 500f + 26f * (i - 1) + num8 + 11f;
+            float cy = 32f + (22f - 22f * n6) / 2f + num9 + 11f;
+            Texture2D tex = fruitLeft > 0 && heart2 != null ? heart2 : heart;
+            if (fruitLeft > 0) fruitLeft--;
+            var tint = new Color(n5 / 255f, n5 / 255f, n5 / 255f, (int)(n5 * 0.9f) / 255f);
+            var rect = new Rect2(cx - 11f * n6, cy - 11f * n6, 22f * n6, 22f * n6);
+            _panelCommands.Add(new ResourceBarCommand(tex, tex == heart2 ? "Heart2" : "Heart", rect, 1f, tint));
+            _hoverRects.Add(rect);
+        }
+        int width = Math.Max(260, 26 * Math.Min(10, count));
+        Size = new Vector2(Math.Max(800f, width + 500f), 220f);
+    }
+
+    private void RebuildHorizontalLife()
+    {
+        var left = LocalAssets.Image("UI/PlayerResourceSets/HorizontalBars/Panel_Left");
+        var middle = LocalAssets.Image("UI/PlayerResourceSets/HorizontalBars/HP_Panel_Middle");
+        var right = LocalAssets.Image("UI/PlayerResourceSets/HorizontalBars/HP_Panel_Right");
+        var fill = LocalAssets.Image("UI/PlayerResourceSets/HorizontalBars/HP_Fill");
+        var honey = LocalAssets.Image("UI/PlayerResourceSets/HorizontalBars/HP_Fill_Honey");
+        if (left == null || middle == null || right == null || fill == null)
+        {
+            Size = new Vector2(208, 24);
+            return;
+        }
+        int segments = Math.Max(1, (int)(_effectiveHealthMax / Math.Max(1f, _lifePerHeart)));
+        float percent = Mathf.Clamp((float)_health / Math.Max(1, _effectiveHealthMax), 0f, 1f);
+        int maxSegments = 20;
+        float startX = (maxSegments - segments) * middle.GetWidth();
+        float x = startX;
+        int count = segments + 2;
+        for (int i = 0; i < count; i++)
+        {
+            Texture2D texture;
+            string sprite;
+            Vector2 offset = Vector2.Zero;
+            if (i == 0)
+            {
+                texture = left;
+                sprite = "Panel_Left";
+            }
+            else if (i == count - 1)
+            {
+                texture = right;
+                sprite = "HP_Panel_Right";
+                offset = new Vector2(-16f, -10f);
+            }
+            else
+            {
+                texture = middle;
+                sprite = "HP_Panel_Middle";
+            }
+            var rect = new Rect2(x + offset.X, offset.Y, texture.GetWidth(), texture.GetHeight());
+            _panelCommands.Add(new ResourceBarCommand(texture, sprite, rect, 1f));
+            _hoverRects.Add(rect);
+            x += texture.GetWidth();
+        }
+        float fillX = startX + 6f;
+        float fillY = 6f;
+        float segWidth = 1f / segments;
+        float t = 1f - percent;
+        for (int i = 0; i < segments; i++)
+        {
+            Texture2D baseTexture = i >= segments - _lifeFruitCount && honey != null ? honey : fill;
+            string sprite = baseTexture == honey ? "HP_Fill_Honey" : "HP_Fill";
+            float lerp = Mathf.Clamp((t - segWidth * i) / segWidth, 0f, 1f);
+            int crop = (int)(baseTexture.GetWidth() * lerp);
+            int visible = baseTexture.GetWidth() - crop;
+            if (visible <= 0) continue;
+            Texture2D texture = crop == 0
+                ? baseTexture
+                : new AtlasTexture
+                {
+                    Atlas = baseTexture,
+                    Region = new Rect2(crop, 0, visible, baseTexture.GetHeight()),
+                    FilterClip = true,
+                };
+            var rect = new Rect2(fillX + i * baseTexture.GetWidth() + crop, fillY,
+                visible, baseTexture.GetHeight());
+            _fillCommands.Add(new ResourceBarCommand(texture, sprite, rect, 1f));
+            _hoverRects.Add(rect);
+        }
+        float width = 0f, height = 0f;
+        foreach (var cmd in _panelCommands)
+        {
+            width = Mathf.Max(width, cmd.Rect.End.X);
+            height = Mathf.Max(height, cmd.Rect.End.Y);
+        }
+        Size = new Vector2(Mathf.Max(1f, width), Mathf.Max(1f, height));
     }
 
     private void HeartPanelDrawer(int elementIndex, int firstElementIndex, int lastElementIndex,
@@ -233,7 +369,7 @@ public partial class Hearts : Control
         }
         Vector2 localMouse = GetLocalMousePosition();
         bool nearBounds = new Rect2(Vector2.Zero, Size).HasPoint(localMouse);
-        if (!nearBounds && (Label == null || !Label.Visible))
+        if (!nearBounds && !_alwaysShowNumbers && (Label == null || !Label.Visible))
             return;
         Vector2 scale = Scale;
         Vector2 virtualSize = scale.X > 0f && scale.Y > 0f
@@ -263,6 +399,8 @@ public partial class Hearts : Control
             return;
         }
         string text = $"{_health}/{_effectiveHealthMax}";
+        if (_resourceSetKey == "Default")
+            text = TranslationServer.Translate("Legacy.LegacyInterface.0").ToString() + " " + text;
         if (Label.Text != text)
         {
             Label.Text = text;
@@ -272,6 +410,21 @@ public partial class Hearts : Control
         Vector2 desired;
         if (!hovered && _alwaysShowNumbers)
         {
+            if (_resourceSetKey.StartsWith("HorizontalBars", StringComparison.Ordinal))
+            {
+                float w = Label.GetCombinedMinimumSize().X;
+                Label.Position = new Vector2(130f - w * 0.5f, -20f).Round();
+                Label.Visible = true;
+                return;
+            }
+            if (_resourceSetKey == "Default")
+            {
+                int num4 = Math.Min(10, (int)(_effectiveHealthMax / Math.Max(1f, _lifePerHeart)));
+                float w = Label.GetCombinedMinimumSize().X;
+                Label.Position = new Vector2(500f + 13f * num4 - w * 0.5f, 6f).Round();
+                Label.Visible = true;
+                return;
+            }
             desired = new Vector2(0f, 58f) * Scale;
         }
         else
@@ -291,9 +444,10 @@ public partial class Hearts : Control
     public void ApplyResourceSetStyle(string key)
     {
         _resourceSetKey = string.IsNullOrEmpty(key) ? "New" : key;
-        _alwaysShowNumbers = _resourceSetKey is "NewWithText" or "HorizontalBarsWithText" or "HorizontalBarsWithFullText";
+        _alwaysShowNumbers = _resourceSetKey is "Default" or "NewWithText" or "HorizontalBarsWithText" or "HorizontalBarsWithFullText";
         if (!_alwaysShowNumbers && Label != null)
             Label.Visible = false;
+        RebuildLayout();
         QueueRedraw();
     }
 
@@ -304,10 +458,10 @@ public partial class Hearts : Control
     {
         foreach (var cmd in _panelCommands)
             if (cmd.Texture != null)
-                DrawTextureRect(cmd.Texture, cmd.Rect, false, Colors.White);
+                DrawTextureRect(cmd.Texture, cmd.Rect, false, cmd.Tint ?? Colors.White);
         foreach (var cmd in _fillCommands)
             if (cmd.Texture != null)
-                DrawTextureRect(cmd.Texture, cmd.Rect, false, Colors.White);
+                DrawTextureRect(cmd.Texture, cmd.Rect, false, cmd.Tint ?? Colors.White);
     }
 
     // ---- Regression/showcase accessors ----

@@ -2,11 +2,11 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for UI-SETTINGS-PANEL-DIMENSIONS-PARITY:
+# Regression for UI-INGAME-SETTINGS-FULL-PARITY panel geometry:
 # Vanilla IngameOptions.Draw draws DrawInvBG over vector2 (670x480) + num3 (20)
 # => outer panel 710x520 at (0,0); left column 315 wide at (30,70), right column
-# 305 wide at (375,70), both 420 high. Category labels are centered at x=187.5
-# in outer coordinates (157.5 in the left column).
+# 305 wide at (375,70), both 420 high. Left labels center at outer x=187.5
+# (157.5 Categories-local), rows at y=70+47.5*(1+i).
 
 func _spawn_world() -> Array:
 	get_tree().root.size = Vector2i(1536, 900)
@@ -49,6 +49,10 @@ func _assert_rect(panel: Control, name: String, pos: Vector2, size: Vector2) -> 
 	assert_bool(panel.size.is_equal_approx(size)).override_failure_message(
 		"%s size %s != %s" % [name, str(panel.size), str(size)]).is_true()
 
+func _close(actual: float, expected: float, message: String, eps: float = 0.05) -> void:
+	assert_bool(absf(actual - expected) <= eps).override_failure_message(
+		"%s: expected %.3f got %.3f" % [message, expected, actual]).is_true()
+
 func test_settings_panels_use_vanilla_710x520_315_305_dimensions() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -68,7 +72,9 @@ func test_settings_panels_use_vanilla_710x520_315_305_dimensions() -> void:
 	var outer := ui.find_child("Options", true, false) as NinePatchRect
 	var categories := ui.find_child("Categories", true, false) as NinePatchRect
 	var page := ui.find_child("OptionsPage", true, false) as NinePatchRect
+	var view := ui.find_child("IngameOptionsView", true, false) as Control
 	assert_object(outer).override_failure_message("Missing Options").is_not_null()
+	assert_object(view).override_failure_message("Missing IngameOptionsView").is_not_null()
 	if outer != null:
 		var vp := Vector2(get_tree().root.size)
 		var expected_scale: float = minf(vp.y / 982.0, vp.x / 780.0)
@@ -82,15 +88,18 @@ func test_settings_panels_use_vanilla_710x520_315_305_dimensions() -> void:
 	_assert_rect(categories, "Categories", Vector2(30, 70), Vector2(315, 420))
 	_assert_rect(page, "OptionsPage", Vector2(375, 70), Vector2(305, 420))
 
-	var title: Label = null
-	if outer != null:
-		title = outer.find_child("SettingsTitle", true, false) as Label
-	assert_object(title).override_failure_message("Missing SettingsTitle").is_not_null()
-	if title != null:
-		assert_bool(title.size.is_equal_approx(Vector2(710, 30))).override_failure_message(
-			"SettingsTitle width/height %s != (710, 30)" % str(title.size)).is_true()
-		assert_bool(title.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER).is_true()
+	# Left column matches DrawLeftSide anchor/offset math for all 8 entries.
+	var left_keys := [114, 210, 63, 218, 66, 131, 118, -1]
+	for i in 8:
+		var rect: Rect2 = view.LeftRowRectForTest(i)
+		_close(rect.position.x + rect.size.x * 0.5, 187.5, "Left row %d center x" % i)
+		_close(rect.position.y + rect.size.y * 0.5, 70.0 + 47.5 * (i + 1),
+			"Left row %d center y" % i)
+		var expected_text: String = str(TranslationServer.translate(
+			"Legacy.LegacyInterface.35" if i == 7 else "Legacy.LegacyMenu.%d" % left_keys[i]))
+		assert_str(str(view.LeftRowTextForTest(i))).is_equal(expected_text)
 
+	# Compatibility/hit proxy buttons mirror the outer geometry.
 	for i in 6:
 		var category: Button = null
 		if categories != null:
@@ -100,16 +109,17 @@ func test_settings_panels_use_vanilla_710x520_315_305_dimensions() -> void:
 			var center_x: float = category.position.x + category.size.x * 0.5
 			assert_bool(absf(center_x - 157.5) <= 0.01).override_failure_message(
 				"Category_%d center x %.2f != 157.5" % [i, center_x]).is_true()
+	for proxy_name in ["ResumeBtn", "SaveExitBtn"]:
+		var proxy := categories.find_child(proxy_name, true, false) as Button if categories != null else null
+		assert_object(proxy).override_failure_message("Missing " + proxy_name).is_not_null()
+		if proxy != null:
+			_close(proxy.position.x + proxy.size.x * 0.5, 157.5, proxy_name + " center x")
 
-	var heading: Label = null
-	if page != null:
-		heading = page.find_child("Heading", true, false) as Label
-	assert_object(heading).override_failure_message("Missing OptionsPage Heading").is_not_null()
-	if heading != null:
-		assert_bool(is_equal_approx(heading.size.x, 305.0)).override_failure_message(
-			"Heading width %.2f != 305" % heading.size.x).is_true()
+	# Right column row count and labels follow IngameOptions.Draw per category.
+	assert_int(int(view.CategorySlotCountForTest)).is_equal(17)
+	_close(float(view.RowCenterYForTest(0)), 70.0 + 420.0 / 18.0, "General row 0 center y")
+	_close(float(view.RowCenterYForTest(17)), 70.0 + 420.0 / 18.0 * 18.0, "General row 17 center y")
 
-	# Switching categories rebuilds page content at the same vanilla column width.
 	var category1: Button = null
 	if categories != null:
 		category1 = categories.find_child("Category_1", true, false) as Button
@@ -118,10 +128,9 @@ func test_settings_panels_use_vanilla_710x520_315_305_dimensions() -> void:
 		await get_tree().process_frame
 		_assert_rect(ui.find_child("OptionsPage", true, false) as NinePatchRect,
 			"OptionsPage", Vector2(375, 70), Vector2(305, 420))
-		var switched_heading: Label = null
-		if page != null:
-			switched_heading = page.find_child("Heading", true, false) as Label
-		assert_object(switched_heading).is_not_null()
-		if switched_heading != null:
-			assert_bool(is_equal_approx(switched_heading.size.x, 305.0)).is_true()
+		assert_int(int(view.ActiveCategory)).is_equal(1)
+		assert_int(int(view.CategorySlotCountForTest)).is_equal(14)
+		assert_str(str(view.RowTextForTest(0))).is_equal(str(TranslationServer.translate("Legacy.LegacyMenu.71")))
+		assert_str(str(view.RowTextForTest(13))).is_equal(str(TranslationServer.translate("Main.UI.FlashyEffectsInterfaceOn")))
+		_close(float(view.RowCenterYForTest(0)), 70.0 + 420.0 / 15.0, "Interface row 0 center y")
 	await Helper.dispose_world(self, world)

@@ -37,6 +37,11 @@ public partial class WiringSystem : Node3D
         public MeshInstance3D? Visual;
         internal MeshInstance3D? GlowMesh;
         internal StandardMaterial3D? GlowMaterial;
+        internal MeshInstance3D? MarkerMesh;
+        internal StandardMaterial3D? MarkerMaterial;
+        /// <summary>Vanilla tile frameX/frameY state (tile 137 traps, 424 wire pipe, 442 pad).</summary>
+        public int FrameX { get; internal set; }
+        public int FrameY { get; internal set; }
 
         private bool _state;
         public bool State
@@ -575,6 +580,41 @@ public partial class WiringSystem : Node3D
     public string GetDeviceTypeAt(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) ? dev.DeviceType : string.Empty;
 
+    public int GetDeviceFrameXAt(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.FrameX : -1;
+
+    public int GetDeviceFrameYAt(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.FrameY : -1;
+
+    public Vector3 GetDeviceLastTrapDirection(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) ? dev.LastTrapDirection : Vector3.Zero;
+
+    public bool HasDeviceMarkerForTest(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) &&
+        dev.MarkerMesh != null && GodotObject.IsInstanceValid(dev.MarkerMesh);
+
+    public Vector3 GetDeviceMarkerPositionForTest(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) &&
+        dev.MarkerMesh != null && GodotObject.IsInstanceValid(dev.MarkerMesh)
+            ? dev.MarkerMesh.Position
+            : Vector3.Zero;
+
+    public void SetDeviceFrameForTest(Vector3I pos, int frameX)
+    {
+        if (!_devices.TryGetValue(pos, out var dev)) return;
+        dev.FrameY = HammerRotationRules.DefaultFrameY(dev.DeviceType);
+        dev.FrameX = Math.Max(0, frameX);
+        RefreshDeviceVisual(dev);
+    }
+
+    public void SetDeviceFrameXYForTest(Vector3I pos, int frameX, int frameY)
+    {
+        if (!_devices.TryGetValue(pos, out var dev)) return;
+        dev.FrameY = Math.Max(0, frameY);
+        dev.FrameX = Math.Max(0, frameX);
+        RefreshDeviceVisual(dev);
+    }
+
     public bool GetDeviceStateAt(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) && dev.State;
 
@@ -638,13 +678,16 @@ public partial class WiringSystem : Node3D
     public void RestoreWireColor(Vector3I pos, int colorIndex) =>
         PlaceWireColor(pos, colorIndex);
 
-    public WiredDevice RestoreDevice(Vector3I pos, string deviceType, bool state)
+    public WiredDevice RestoreDevice(Vector3I pos, string deviceType, bool state,
+        int? frameX = null, int? frameY = null)
     {
         string type = NormalizeDeviceType(deviceType);
         // New saves store the complete colored wire grid. Old saves omitted device cells,
         // so only legacy auto-wire devices with no restored wire keep their implicit Red wire.
         int? autoColor = !HasAnyWire(pos) && LegacyAutoWireTypes.Contains(type) ? WireRed : null;
         var dev = PlaceDeviceInternal(pos, type, autoColor);
+        dev.FrameX = Math.Max(0, frameX ?? HammerRotationRules.DefaultFrameX(type));
+        dev.FrameY = Math.Max(0, frameY ?? HammerRotationRules.DefaultFrameY(type));
         dev.State = state;
         RefreshDeviceVisual(dev);
         return dev;
@@ -673,11 +716,74 @@ public partial class WiringSystem : Node3D
         if (!_devices.TryGetValue(pos, out var dev)) return string.Empty;
         _devices.Remove(pos);
         _lampsQueued.Remove(pos);
-        if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
-            dev.Visual.QueueFree();
-        dev.Visual = null;
+        DestroyDeviceVisual(dev);
         RemoveWire(pos);
         return dev.DeviceType;
+    }
+
+    private static void DestroyDeviceVisual(WiredDevice dev)
+    {
+        if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
+            dev.Visual.QueueFree();
+        if (dev.MarkerMesh != null && GodotObject.IsInstanceValid(dev.MarkerMesh))
+            dev.MarkerMesh.QueueFree();
+        dev.Visual = null;
+        dev.MarkerMesh = null;
+        dev.MarkerMaterial = null;
+    }
+
+    /// <summary>
+    /// Apply one vanilla hammer pound rotation to a tile 137/424/442 wiring device.
+    /// Returns true when the device is rotatable and the hammer action was accepted;
+    /// tile 442 keeps its frame when no supported orientation exists (vanilla num10==-1).
+    /// </summary>
+    public bool RotateDeviceWithHammer(Vector3I pos)
+    {
+        if (!_devices.TryGetValue(pos, out var dev) ||
+            !HammerRotationRules.IsRotatableDevice(dev.DeviceType))
+            return false;
+        int trapStyle = MiningSystem.TrapStyleForDeviceType(dev.DeviceType);
+        int nextFrameX;
+        if (trapStyle >= 0)
+        {
+            nextFrameX = HammerRotationRules.NextTrapFrameX(trapStyle, dev.FrameX);
+        }
+        else if (dev.DeviceType is "JunctionBox" or "WirePipe")
+        {
+            nextFrameX = HammerRotationRules.NextJunctionFrameX(dev.FrameX);
+        }
+        else if (dev.DeviceType == "ProjectilePressurePad")
+        {
+            if (MainScene?.Terrain == null) return false;
+            using var tool = MainScene.Terrain.GetVoxelTool();
+            if (tool == null) return false;
+            var cell = dev.VoxelPos;
+            HammerRotationRules.PressurePadNeighbor N(Vector3I offset) =>
+                HammerRotationRules.PressurePadNeighbor.FromModel((int)tool.GetVoxel(cell + offset));
+            var neighborhood = new HammerRotationRules.PressurePadNeighborhood(
+                Up: N(Vector3I.Up),
+                Down: N(Vector3I.Down),
+                Left: N(Vector3I.Left),
+                Right: N(Vector3I.Right),
+                LeftDown: N(Vector3I.Left + Vector3I.Down),
+                RightDown: N(Vector3I.Right + Vector3I.Down),
+                LeftUp: N(Vector3I.Left + Vector3I.Up),
+                RightUp: N(Vector3I.Right + Vector3I.Up));
+            nextFrameX = HammerRotationRules.NextProjectilePressurePadFrameX(dev.FrameX, neighborhood);
+        }
+        else
+        {
+            return false;
+        }
+        bool changed = nextFrameX != dev.FrameX;
+        dev.FrameX = nextFrameX;
+        if (changed)
+        {
+            RefreshDeviceVisual(dev);
+            if (MainScene?.Network is { SessionActive: true, IsHosting: true } host)
+                host.NotifyHostWiringStateChanged();
+        }
+        return true;
     }
 
     public bool RemoveWire(Vector3I pos)
@@ -821,11 +927,17 @@ public partial class WiringSystem : Node3D
     {
         if (_devices.TryGetValue(pos, out var previous))
         {
-            if (previous.Visual != null && GodotObject.IsInstanceValid(previous.Visual))
-                previous.Visual.QueueFree();
+            DestroyDeviceVisual(previous);
             _devices.Remove(pos);
         }
-        var dev = new WiredDevice { VoxelPos = pos, DeviceType = deviceType, Owner = this };
+        var dev = new WiredDevice
+        {
+            VoxelPos = pos,
+            DeviceType = deviceType,
+            Owner = this,
+            FrameX = HammerRotationRules.DefaultFrameX(deviceType),
+            FrameY = HammerRotationRules.DefaultFrameY(deviceType),
+        };
         if (wireColorIndex.HasValue)
             PlaceWireColor(pos, wireColorIndex.Value);
         _devices[pos] = dev;
@@ -965,6 +1077,45 @@ public partial class WiringSystem : Node3D
         visual.AddChild(glow);
         dev.GlowMesh = glow;
         dev.GlowMaterial = glowMaterial;
+        if (HammerRotationRules.IsRotatableDevice(dev.DeviceType))
+        {
+            var markerMaterial = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color(0.22f, 0.92f, 1f),
+                EmissionEnabled = true,
+                Emission = new Color(0.18f, 0.84f, 1f),
+                EmissionEnergyMultiplier = 2.0f,
+            };
+            var marker = new MeshInstance3D
+            {
+                Name = $"OrientationMarker_{dev.DeviceType}_{dev.VoxelPos.X}_{dev.VoxelPos.Y}_{dev.VoxelPos.Z}",
+                Mesh = new SphereMesh { Radius = 0.075f, Height = 0.15f },
+                MaterialOverride = markerMaterial,
+            };
+            AddChild(marker);
+            dev.MarkerMesh = marker;
+            dev.MarkerMaterial = markerMaterial;
+            UpdateDeviceOrientationVisual(dev);
+        }
+    }
+
+    private void UpdateDeviceOrientationVisual(WiredDevice dev)
+    {
+        if (dev.MarkerMesh == null || !GodotObject.IsInstanceValid(dev.MarkerMesh)) return;
+        Vector3 dir = HammerRotationRules.MarkerDirectionForDevice(dev.DeviceType, dev.FrameX);
+        if (dir == Vector3.Zero) dir = Vector3.Forward;
+        Vector3 center = CellWorld(dev.VoxelPos);
+        // Pressure pads sit against a solid support cell; keep their marker inside the
+        // pad cell so the supported facing remains visible instead of buried in the support.
+        bool pad = dev.DeviceType == "ProjectilePressurePad";
+        float horizontalOffset = pad ? 0.20f : 0.38f;
+        float verticalOffset = pad ? 0.20f : 0.46f;
+        float height = dir.Y < -0.5f ? -verticalOffset : dir.Y > 0.5f ? verticalOffset : 0f;
+        Vector3 horizontal = new(dir.X, 0f, dir.Z);
+        dev.MarkerMesh.Scale = Vector3.One * (pad ? 0.85f : 1f);
+        dev.MarkerMesh.Position = center + horizontal * horizontalOffset + Vector3.Up * height;
+        dev.MarkerMesh.Visible = !dev.Disabled;
     }
 
     private void RefreshDeviceVisual(WiredDevice dev)
@@ -981,7 +1132,11 @@ public partial class WiringSystem : Node3D
             if (dev.Visual.Mesh is BoxMesh && !stateful)
                 iconMaterial.AlbedoColor = baseColor;
         }
-        if (dev.GlowMaterial == null) return;
+        if (dev.GlowMaterial == null)
+        {
+            UpdateDeviceOrientationVisual(dev);
+            return;
+        }
         Color glow = new Color(0.22f, 0.22f, 0.25f);
         if (dev.Disabled)
         {
@@ -1026,6 +1181,7 @@ public partial class WiringSystem : Node3D
         }
         dev.GlowMaterial.AlbedoColor = glow;
         dev.GlowMaterial.Emission = glow;
+        UpdateDeviceOrientationVisual(dev);
     }
 
     private static bool IsStatefulVisualType(string deviceType) =>
@@ -1738,14 +1894,24 @@ public partial class WiringSystem : Node3D
         {
             dir = Vector3.Up;
         }
-        else if (spec.Damage > 0)
+        else
         {
-            var player = MainScene?.Player;
-            if (player != null && GodotObject.IsInstanceValid(player))
+            int trapStyle = MiningSystem.TrapStyleForDeviceType(dev.DeviceType);
+            if (trapStyle >= 0)
             {
-                Vector3 to = player.GlobalPosition - origin;
-                to.Y = 0f;
-                if (to.LengthSquared() > 0.09f) dir = to.Normalized();
+                // Vanilla tile 137 frameX selects the fixed firing direction.
+                Vector3 framed = HammerRotationRules.TrapDirectionForFrame(trapStyle, dev.FrameX);
+                if (framed != Vector3.Zero) dir = framed;
+            }
+            else if (spec.Damage > 0)
+            {
+                var player = MainScene?.Player;
+                if (player != null && GodotObject.IsInstanceValid(player))
+                {
+                    Vector3 to = player.GlobalPosition - origin;
+                    to.Y = 0f;
+                    if (to.LengthSquared() > 0.09f) dir = to.Normalized();
+                }
             }
         }
         dev.LastProjectileDamage = spec.Damage;
@@ -1913,8 +2079,7 @@ public partial class WiringSystem : Node3D
     public void ClearDevicesAndInactiveForNetworkSnapshot()
     {
         foreach (var dev in _devices.Values)
-            if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
-                dev.Visual.QueueFree();
+            DestroyDeviceVisual(dev);
         _devices.Clear();
         _lampsToCheck.Clear();
         _lampsQueued.Clear();
@@ -1931,10 +2096,12 @@ public partial class WiringSystem : Node3D
 
     public WiredDevice RestoreNetworkDevice(Vector3I pos, string deviceType, bool state, bool disabled,
         int pulseCount, int fireCount, int bulbMask, float timerRemainingTicks, double cooldownUntilTick,
-        int logicLastOn, int logicLastTotal)
+        int logicLastOn, int logicLastTotal, int? frameX = null, int? frameY = null)
     {
         string type = NormalizeDeviceType(deviceType);
         var dev = PlaceDeviceInternal(pos, type, null);
+        dev.FrameX = Math.Max(0, frameX ?? HammerRotationRules.DefaultFrameX(type));
+        dev.FrameY = Math.Max(0, frameY ?? HammerRotationRules.DefaultFrameY(type));
         dev.Disabled = disabled;
         dev.PulseCount = pulseCount;
         dev.FireCount = fireCount;
@@ -1976,8 +2143,7 @@ public partial class WiringSystem : Node3D
         _wireVisualMap.Clear();
         foreach (var set in _wiresByColor) set.Clear();
         foreach (var dev in _devices.Values)
-            if (dev.Visual != null && GodotObject.IsInstanceValid(dev.Visual))
-                dev.Visual.QueueFree();
+            DestroyDeviceVisual(dev);
         _devices.Clear();
         if (MainScene?.Terrain != null && _inactiveBlocks.Count > 0)
         {

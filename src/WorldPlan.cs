@@ -412,6 +412,8 @@ public static class WorldPlan
     public static bool NoTrapsWorld { get; private set; }
     /// <summary>Vanilla Main.tenthAnniversaryWorld (WorldSeedOption_Anniversary).</summary>
     public static bool TenthAnniversaryWorld { get; private set; }
+    /// <summary>Vanilla GenVars/Main.infectedSeed: worldIsInfected secret seed ("purify this").</summary>
+    public static bool InfectedSeed { get; private set; }
     public static bool Mechdusa => RemixWorld && GetGoodWorld;
 
     public static string NormalizeSecretSeedText(string? seedText)
@@ -432,7 +434,8 @@ public static class WorldPlan
         bool Remix,
         bool NotTheBees,
         bool NoTraps,
-        bool TenthAnniversary);
+        bool TenthAnniversary,
+        bool Infected);
 
     /// <summary>
     /// Canonical vanilla special-seed text detection. Returns Drunk, For the Worthy
@@ -450,6 +453,7 @@ public static class WorldPlan
         bool noTraps = norm is "notraps";
         bool tenthAnniversary = norm is "celebrationmk10" ||
             numericSeed is 5162021u or 5162011u;
+        bool infected = norm == "purifythis";
         if (norm is "getfixedboi" or "everything" or "zenith")
         {
             getGood = true;
@@ -458,7 +462,7 @@ public static class WorldPlan
             noTraps = true;
             tenthAnniversary = true;
         }
-        return new SpecialSeedFlags(drunk, getGood, remix, notTheBees, noTraps, tenthAnniversary);
+        return new SpecialSeedFlags(drunk, getGood, remix, notTheBees, noTraps, tenthAnniversary, infected);
     }
 
     /// <summary>Legacy 4-tuple view used by existing UI/test callers.</summary>
@@ -470,7 +474,7 @@ public static class WorldPlan
     }
 
     public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix, bool notTheBees = false,
-        bool noTraps = false, bool tenthAnniversary = false)
+        bool noTraps = false, bool tenthAnniversary = false, bool infectedSeed = false)
     {
         DrunkWorld = drunk;
         GetGoodWorld = getGood;
@@ -478,6 +482,7 @@ public static class WorldPlan
         NotTheBeesWorld = notTheBees;
         NoTrapsWorld = noTraps;
         TenthAnniversaryWorld = tenthAnniversary;
+        InfectedSeed = infectedSeed;
     }
 
     public static int AetherX { get; private set; }
@@ -658,7 +663,8 @@ public static class WorldPlan
 
     public static void Configure(int seed, string evil, bool drunkWorld = false,
         bool getGoodWorld = false, bool remixWorld = false, bool notTheBeesWorld = false,
-        bool noTrapsWorld = false, bool tenthAnniversaryWorld = false, string worldSize = "Medium")
+        bool noTrapsWorld = false, bool tenthAnniversaryWorld = false, string worldSize = "Medium",
+        bool infectedWorld = false)
     {
         ApplyWorldSizeProfile(worldSize);
         Seed = seed;
@@ -668,7 +674,7 @@ public static class WorldPlan
         // Mechdusa tests do not reshape an already-loaded world.
         RemixTerrainActive = remixWorld;
         SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld, notTheBeesWorld,
-            noTrapsWorld, tenthAnniversaryWorld);
+            noTrapsWorld, tenthAnniversaryWorld, infectedWorld);
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 
         // Vanilla 50/50 alt-ore rolls per tier (WorldGen.cs:9431-9455).

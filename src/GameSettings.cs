@@ -24,6 +24,7 @@ public static class GameSettings
     public static bool HeatDistortion { get; set; } = true;
     public static bool StormEffects { get; set; } = true;
     public static int WaveQuality { get; set; } = 3;
+    public static float WaveQualityScale => WaveQuality switch { 0 => 0f, 1 => 0.35f, 2 => 0.65f, _ => 1f };
     public static bool TilesSwayInWind { get; set; } = true;
     public static bool ScreenShake { get; set; } = true;
     public static bool FlashyEffectsWorld { get; set; } = true;
@@ -32,6 +33,8 @@ public static class GameSettings
     public static float MusicVolume { get; set; } = 1.0f;
     public static float SoundVolume { get; set; } = 1.0f;
     public static float AmbientVolume { get; set; } = 1.0f;
+    /// <summary>Vanilla Main.TitleMusicStyle: 0 Current, 1 Old, 2 Console, 3 Random.</summary>
+    public static int TitleMusicStyle { get; set; } = 0;
 
     // ── Interface / Gameplay ───────────────────────────────
     public static float UiScale { get; set; } = 1.0f; // vanilla UIScale range 0.5..2
@@ -160,6 +163,7 @@ public static class GameSettings
         MusicVolume = Mathf.Clamp((float)config.GetValue("audio", "music_volume", 1.0f), 0f, 1f);
         SoundVolume = Mathf.Clamp((float)config.GetValue("audio", "sound_volume", 1.0f), 0f, 1f);
         AmbientVolume = Mathf.Clamp((float)config.GetValue("audio", "ambient_volume", 1.0f), 0f, 1f);
+        TitleMusicStyle = Mathf.Clamp((int)config.GetValue("audio", "title_music_style", 0), 0, 3);
 
         UiScale = Mathf.Clamp((float)config.GetValue("interface", "scale", 1f), 0.5f, 2.0f);
         CameraZoom = Mathf.Clamp((float)config.GetValue("video", "zoom", 1f), 1.0f, 2.0f);
@@ -232,6 +236,7 @@ public static class GameSettings
         config.SetValue("audio", "music_volume", MusicVolume);
         config.SetValue("audio", "sound_volume", SoundVolume);
         config.SetValue("audio", "ambient_volume", AmbientVolume);
+        config.SetValue("audio", "title_music_style", TitleMusicStyle);
 
         config.SetValue("interface", "scale", UiScale);
         config.SetValue("interface", "cursor_color", CursorColor);

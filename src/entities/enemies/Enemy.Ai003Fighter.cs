@@ -65,6 +65,8 @@ public partial class Enemy
         public bool HasBloodZombieSpeed;
         public bool HasFritzLeap;
         public bool HasBoneLeeLeap;
+        public bool HasMushiJump;
+        public bool HasPsychoStealth;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -89,6 +91,7 @@ public partial class Enemy
         public bool DoorInteractRequested;
         public bool LungeThisTick;
         public bool SwipeActive;
+        public float Alpha; // Psycho 466 visual alpha 0 opaque .. 200 hidden .. 255 invisible
     }
 
     public struct Ai003FighterContext
@@ -122,6 +125,7 @@ public partial class Enemy
         public bool DoorGraveyardSkipReset;
         public bool InsideUnbreakableWalls;
         public bool ExpertMode;
+        public bool MushiJumpAvailable;
         public float LifeFraction;
     }
 
@@ -168,6 +172,17 @@ public partial class Enemy
     public const float Ai003FighterBoneLeeLeapUpPx = 4f;
     public const float Ai003FighterBoneLeeAirSpeedBoost = 1.2f;
     public const float Ai003FighterBoneLeeAirUpBoost = 1.1f;
+    public const float Ai003FighterPsychoAlphaHidden = 200f;
+    public const float Ai003FighterPsychoAlphaStep = 12f; // int 200 / 16
+    public const float Ai003FighterPsychoTriggerDistancePx = 170f;
+    public const float Ai003FighterPsychoEmergeTicks = 16f;
+    public const float Ai003FighterPsychoReversalThresholdPx = 2f;
+    public const float Ai003FighterPsychoReversalDrag = 0.9f;
+    public const float Ai003FighterMushiJumpPx = 7f;
+    public const float Ai003FighterMushiJumpTargetAbovePx = 50f;
+    public const float Ai003FighterMushiAirAwayDrag = 0.95f;
+    public const float Ai003FighterMushiAirSteerPx = 0.1f;
+    public const float Ai003FighterMushiAirMaxTowardPx = 5f;
 
     private bool _ai003FighterActive;
     private Ai003FighterProfile _ai003FighterProfile;
@@ -193,6 +208,11 @@ public partial class Enemy
     public bool Ai003DoorPushAllowed => _ai003FighterProfile.DoorPushAllowed;
     public bool Ai003DoorNeedsBloodMoon => _ai003FighterProfile.DoorNeedsBloodMoon;
     public bool Ai003SwipeActive => _ai003FighterState.SwipeActive;
+    public float Ai003Alpha => _ai003FighterState.Alpha;
+    public float Ai003VisualOpacity =>
+        1f - Mathf.Clamp(_ai003FighterState.Alpha, 0f, 255f) / 255f;
+    public bool Ai003HasMushiJump => _ai003FighterProfile.HasMushiJump;
+    public bool Ai003HasPsychoStealth => _ai003FighterProfile.HasPsychoStealth;
     public int Ai003BaseContactDamage => _ai003FighterBaseContactDamage;
     public Vector3 Ai003VelocityPx => _ai003FighterState.VelocityPx;
     public Vector3 Ai003Heading => _ai003FighterState.Heading;
@@ -214,6 +234,7 @@ public partial class Enemy
             bool doorPushAllowed = true, bool bloodZombieSpeed = false,
             float accel = Ai003FighterNonMummyAccelPx, float drag = 0.8f,
             bool fritzLeap = false, bool boneLeeLeap = false,
+            bool mushiJump = false, bool psychoStealth = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -227,6 +248,8 @@ public partial class Enemy
                 HasBloodZombieSpeed = bloodZombieSpeed,
                 HasFritzLeap = fritzLeap,
                 HasBoneLeeLeap = boneLeeLeap,
+                HasMushiJump = mushiJump,
+                HasPsychoStealth = psychoStealth,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -300,6 +323,21 @@ public partial class Enemy
             "CorruptBunny" or "CorruptPenguin" or "CrimsonBunny" or
                 "CrimsonPenguin" => P(1.5f, canLunge: true, dayImmune: true,
                     doorPushAllowed: false),
+
+            // Giant insect/plant-mimic ground fighters: skeleton branch 1.5
+            // beetles, slow SeaSnail 0.5/.03/.7, AnomuraFungus 2, MushiLadybug 3
+            // (with jump + air steering); all NotDiscouraged and flag8=false.
+            "CochinealBeetle" or "CyanBeetle" or "LacBeetle" =>
+                P(1.5f, dayImmune: true, doorPushAllowed: false),
+            "SeaSnail" => P(0.5f, accel: 0.03f, drag: 0.7f, dayImmune: true,
+                doorPushAllowed: false),
+            "AnomuraFungus" => P(2f, dayImmune: true, doorPushAllowed: false),
+            "MushiLadybug" => P(3f, dayImmune: true, doorPushAllowed: false,
+                mushiJump: true),
+
+            // Psycho 466: speed 3.75, flag8=false, stealth alpha/idle branch with
+            // 16-tick fade-in ambush before normal AI runs.
+            "Psycho" => P(3.75f, doorPushAllowed: false, psychoStealth: true),
 
             // Generic undead speed 1.
             "UndeadMiner" or "DoctorBones" or "SkeletonTopHat" or
@@ -394,6 +432,45 @@ public partial class Enemy
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
+
+        if (profile.HasPsychoStealth)
+        {
+            // Psycho 466 early block (NPC.cs 47326-47355) runs before stuck/motion.
+            if (state.Ai2 == 0f)
+            {
+                state.Alpha = Ai003FighterPsychoAlphaHidden;
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, targetHeading);
+                Vector3 hiddenHorizontal = Horizontal3(state.VelocityPx);
+                bool movedOrFell = hiddenHorizontal.LengthSquared() > 0.000001f ||
+                    state.VelocityPx.Y > 0f || state.VelocityPx.Y < -2f || ctx.JustHit;
+                if ((ctx.TargetValid &&
+                        ctx.TargetCenterDistancePx < Ai003FighterPsychoTriggerDistancePx) ||
+                    movedOrFell)
+                    state.Ai2 = -Ai003FighterPsychoEmergeTicks;
+                if (state.Heading.LengthSquared() < 0.000001f)
+                    state.Heading = Vector3.Right;
+                return state;
+            }
+            if (state.Ai2 < 0f)
+            {
+                state.Alpha = Mathf.Max(0f,
+                    state.Alpha - Ai003FighterPsychoAlphaStep);
+                state.Ai2 += 1f;
+                if (state.Ai2 == 0f)
+                {
+                    state.Ai2 = 1f;
+                    Vector3 emergeHeading = Normalize3Heading(state.Heading);
+                    if (emergeHeading.LengthSquared() < 0.000001f)
+                        emergeHeading = Vector3.Right;
+                    Vector3 emergeVelocity = emergeHeading * 2f;
+                    state.VelocityPx.X = emergeVelocity.X;
+                    state.VelocityPx.Z = emergeVelocity.Z;
+                }
+                return state;
+            }
+            state.Alpha = 0f;
+        }
         Vector3 heading = Normalize3Heading(state.Heading);
         if (heading.LengthSquared() < 0.000001f)
             heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
@@ -543,6 +620,12 @@ public partial class Enemy
             }
             else if (along < maxSpeed)
             {
+                // MushiLadybug 258 and Psycho 466 reverse-direction helpers.
+                if (profile.HasMushiJump && grounded && state.VelocityPx.Y == 0f && along < 0f)
+                    along *= 0.99f;
+                if (profile.HasPsychoStealth && grounded && state.VelocityPx.Y == 0f &&
+                    along < -Ai003FighterPsychoReversalThresholdPx)
+                    along *= Ai003FighterPsychoReversalDrag;
                 along = Mathf.Min(maxSpeed, along + accel);
             }
             // 3D-only lateral knockback/steering component: ground friction drags it
@@ -567,6 +650,41 @@ public partial class Enemy
                 state.VelocityPx.Z = horizontal.Z;
                 along = horizontal.Dot(heading);
                 state.Ai2 = 1f;
+            }
+        }
+
+        if (profile.HasMushiJump)
+        {
+            if (!grounded)
+            {
+                // NPC.cs 49322-49338: airborne steering toward the player.
+                Vector3 mushiHorizontal = Horizontal3(state.VelocityPx);
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                {
+                    float toward = mushiHorizontal.Dot(targetHeading);
+                    if (toward < 0f)
+                    {
+                        mushiHorizontal *= Ai003FighterMushiAirAwayDrag;
+                        toward = mushiHorizontal.Dot(targetHeading);
+                    }
+                    if (toward < Ai003FighterMushiAirMaxTowardPx)
+                    {
+                        mushiHorizontal += targetHeading * Ai003FighterMushiAirSteerPx;
+                        float newToward = mushiHorizontal.Dot(targetHeading);
+                        if (newToward > Ai003FighterMushiAirMaxTowardPx)
+                            mushiHorizontal -= targetHeading *
+                                (newToward - Ai003FighterMushiAirMaxTowardPx);
+                    }
+                    state.VelocityPx.X = mushiHorizontal.X;
+                    state.VelocityPx.Z = mushiHorizontal.Z;
+                    along = mushiHorizontal.Dot(heading);
+                }
+            }
+            else if (state.VelocityPx.Y == 0f && ctx.MushiJumpAvailable)
+            {
+                // Grounded jump when player center is >50px above enemy top.
+                state.VelocityPx.Y = Ai003FighterMushiJumpPx;
+                state.JumpedThisTick = true;
             }
         }
 
@@ -761,6 +879,8 @@ public partial class Enemy
         {
             Heading = new Vector3(1f, 0f, 0f),
             FacingSign = 1,
+            Alpha = _ai003FighterProfile.HasPsychoStealth
+                ? Ai003FighterPsychoAlphaHidden : 0f,
         };
         _ai003FighterTickAccumulator = 0f;
         _ai003FighterJustHit = false;
@@ -1022,6 +1142,17 @@ public partial class Enemy
                 expertJump = true;
         }
 
+        bool mushiJumpAvailable = false;
+        if (_ai003FighterProfile.HasMushiJump && onFloor && targetValid && target != null)
+        {
+            float targetCenterAboveTopPx =
+                (target.GlobalPosition.Y - (GlobalPosition.Y + halfHeight)) /
+                Ai003FighterPixel;
+            if (targetCenterAboveTopPx > Ai003FighterMushiJumpTargetAbovePx &&
+                Ai003WorldCanHit(target, 0f))
+                mushiJumpAvailable = true;
+        }
+
         bool swipeLineOfSight = false;
         if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
             onFloor && targetValid && target != null &&
@@ -1069,9 +1200,11 @@ public partial class Enemy
             DoorGraveyardSkipReset = doorGraveyardSkipReset,
             InsideUnbreakableWalls = false,
             ExpertMode = expert,
+            MushiJumpAvailable = mushiJumpAvailable,
             LifeFraction = lifeFraction,
         };
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        ApplyAi003VisualAlpha();
         if (_ai003FighterState.JumpedThisTick)
             _ai003FighterJumps++;
         if (_ai003FighterState.LungeThisTick)
@@ -1142,6 +1275,17 @@ public partial class Enemy
 
     }
 
+    private void ApplyAi003VisualAlpha()
+    {
+        if (!_ai003FighterProfile.HasPsychoStealth) return;
+        float opacity = 1f - Mathf.Clamp(_ai003FighterState.Alpha, 0f, 255f) / 255f;
+        _model3d?.SetOpacity(opacity);
+        var quad = GetNodeOrNull<Hd2dSprite>("Hd2dSprite")
+            ?.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (quad != null)
+            quad.Transparency = 1f - opacity;
+    }
+
     public void ResetAi003FighterForTest(Vector3 heading)
     {
         if (!_ai003FighterActive) return;
@@ -1149,6 +1293,7 @@ public partial class Enemy
         SetAi003Heading(ref _ai003FighterState, heading);
         if (Mathf.Abs(_ai003FighterState.Heading.X) > 0.0001f)
             _ai003FighterState.FacingSign = _ai003FighterState.Heading.X < 0f ? -1 : 1;
+        ApplyAi003VisualAlpha();
     }
 
     public void SetAi003FighterStateForTest(float ai0, float ai1, float ai2, float ai3,

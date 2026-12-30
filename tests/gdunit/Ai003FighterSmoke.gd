@@ -158,6 +158,13 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Nymph", 2.0],
 		["BoneLee", 5.0],
 		["Fritz", 4.0],
+		["CochinealBeetle", 1.5],
+		["CyanBeetle", 1.5],
+		["LacBeetle", 1.5],
+		["SeaSnail", 0.5],
+		["AnomuraFungus", 2.0],
+		["MushiLadybug", 3.0],
+		["Psycho", 3.75],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -171,6 +178,12 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003HasSwipeAttack)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_float(float(enemy.Ai003SwipeRangePx)).is_equal_approx(42.0, 0.001)
+			if str(row[0]) == "Psycho":
+				assert_bool(bool(enemy.Ai003HasPsychoStealth)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+			if str(row[0]) == "MushiLadybug":
+				assert_bool(bool(enemy.Ai003HasMushiJump)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 			var ai_node = enemy.get_node_or_null("Ai")
 			if ai_node != null:
 				assert_bool(ai_node.is_physics_processing()).is_false()
@@ -406,6 +419,49 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(bone_lee.Ai003VelocityPx.x)).is_equal_approx(9.6, 0.1)
 		assert_float(float(bone_lee.Ai003VelocityPx.y)).is_equal_approx(4.1, 0.05)
 		await _free_enemy(bone_lee)
+
+	# MushiLadybug 258: grounded jump when target center is >50px above enemy top.
+	var mushi = _spawn_fighter(world, "MushiLadybug", Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(mushi).is_not_null()
+	if mushi != null:
+		_place_fighter(mushi, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		mushi.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = mushi.global_position + Vector3(1.0, 2.6, 0.0)
+		mushi.AdvanceAi003FighterForTest(1)
+		assert_int(int(mushi.Ai003Jumps)).is_equal(1)
+		assert_float(float(mushi.Ai003VelocityPx.y)).is_equal_approx(6.7, 0.05)
+		await _free_enemy(mushi)
+
+	# Psycho 466: hidden stationary -> 16-tick alpha fade -> active speed 3.75.
+	var psycho = _spawn_fighter(world, "Psycho", Vector3(base_x - 2.0, floor_y + 1.2, base_z))
+	assert_object(psycho).is_not_null()
+	if psycho != null:
+		_place_fighter(psycho, base_x - 2.0, base_z, floor_y, Vector3.RIGHT)
+		assert_bool(bool(psycho.Ai003HasPsychoStealth)).is_true()
+		assert_bool(bool(psycho.Ai003DoorPushAllowed)).is_false()
+		player.global_position = psycho.global_position + Vector3(10.0, 0.0, 0.0)
+		var psycho_hidden_x: float = psycho.global_position.x
+		psycho.AdvanceAi003FighterForTest(1)
+		assert_float(float(psycho.Ai003Ai2)).is_equal_approx(0.0, 0.001)
+		assert_float(float(psycho.Ai003Alpha)).is_equal_approx(200.0, 0.001)
+		assert_float(float(psycho.Ai003VisualOpacity)).is_equal_approx(1.0 - 200.0 / 255.0, 0.001)
+		assert_float(psycho.global_position.x).is_equal_approx(psycho_hidden_x, 0.001)
+		player.global_position = psycho.global_position + Vector3(2.0, 0.0, 0.0)
+		psycho.AdvanceAi003FighterForTest(1)
+		assert_float(float(psycho.Ai003Ai2)).is_equal_approx(-16.0, 0.001)
+		assert_float(float(psycho.Ai003Alpha)).is_equal_approx(200.0, 0.001)
+		psycho.AdvanceAi003FighterForTest(15)
+		assert_float(float(psycho.Ai003Ai2)).is_equal_approx(-1.0, 0.001)
+		assert_float(float(psycho.Ai003Alpha)).is_equal_approx(20.0, 0.001)
+		psycho.AdvanceAi003FighterForTest(1)
+		assert_float(float(psycho.Ai003Ai2)).is_equal_approx(1.0, 0.001)
+		assert_float(float(psycho.Ai003Alpha)).is_equal_approx(8.0, 0.001)
+		assert_float(float(psycho.Ai003VelocityPx.x)).is_equal_approx(2.0, 0.05)
+		psycho.AdvanceAi003FighterForTest(1)
+		assert_float(float(psycho.Ai003Alpha)).is_equal_approx(0.0, 0.001)
+		assert_float(float(psycho.Ai003VisualOpacity)).is_equal_approx(1.0, 0.001)
+		assert_float(float(psycho.Ai003VelocityPx.x)).is_equal_approx(2.07, 0.02)
+		await _free_enemy(psycho)
 
 	# Door: flag25 Zombie resets progress on normal night; Blood Moon opens it.
 	var door_cell := Vector3i(cx + 3, fy + 1, cz)

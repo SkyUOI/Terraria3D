@@ -42,7 +42,7 @@ public partial class Ai003FighterTests
         bool swipeAllowed = false, bool swipeLos = false,
         bool bloodMoon = false, bool goodWorld = false,
         bool graveyardSkip = false, bool unbreakable = false,
-        bool expertMode = false)
+        bool expertMode = false, bool mushiJump = false)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -75,6 +75,7 @@ public partial class Ai003FighterTests
             DoorGraveyardSkipReset = graveyardSkip,
             InsideUnbreakableWalls = unbreakable,
             ExpertMode = expertMode,
+            MushiJumpAvailable = mushiJump,
             LifeFraction = life,
         };
     }
@@ -325,6 +326,51 @@ public partial class Ai003FighterTests
         AssertBool(fritz.DoorPushAllowed).IsTrue();
         AssertBool(fritz.DoorNeedsBloodMoon).IsFalse();
         AssertBool(fritz.DayDiscouragedImmune).IsFalse();
+
+        // Insect/plant-mimic critters (217-220, 257, 258): flag8=false, day exempt.
+        foreach (string id in new[] { "CochinealBeetle", "CyanBeetle", "LacBeetle" })
+        {
+            var p = Enemy.ResolveAi003FighterProfile(id);
+            AssertBool(p.Valid).OverrideFailureMessage(id + " valid").IsTrue();
+            AssertFloat(p.BaseMaxSpeedPx).IsEqual(1.5f);
+            AssertFloat(p.AccelPx).IsEqual(0.07f);
+            AssertBool(p.DayDiscouragedImmune).IsTrue();
+            AssertBool(p.DoorPushAllowed).IsFalse();
+            AssertBool(p.CanLunge).IsFalse();
+            AssertBool(p.HasMushiJump).IsFalse();
+        }
+        var snail = Enemy.ResolveAi003FighterProfile("SeaSnail");
+        AssertBool(snail.Valid).IsTrue();
+        AssertFloat(snail.BaseMaxSpeedPx).IsEqual(0.5f);
+        AssertFloat(snail.AccelPx).IsEqual(0.03f);
+        AssertFloat(snail.Drag).IsEqual(0.7f);
+        AssertBool(snail.DayDiscouragedImmune).IsTrue();
+        AssertBool(snail.DoorPushAllowed).IsFalse();
+        var anomura = Enemy.ResolveAi003FighterProfile("AnomuraFungus");
+        AssertBool(anomura.Valid).IsTrue();
+        AssertFloat(anomura.BaseMaxSpeedPx).IsEqual(2f);
+        AssertBool(anomura.DayDiscouragedImmune).IsTrue();
+        AssertBool(anomura.DoorPushAllowed).IsFalse();
+        var mushi = Enemy.ResolveAi003FighterProfile("MushiLadybug");
+        AssertBool(mushi.Valid).IsTrue();
+        AssertFloat(mushi.BaseMaxSpeedPx).IsEqual(3f);
+        AssertBool(mushi.DayDiscouragedImmune).IsTrue();
+        AssertBool(mushi.DoorPushAllowed).IsFalse();
+        AssertBool(mushi.HasMushiJump).IsTrue();
+        AssertBool(mushi.HasPsychoStealth).IsFalse();
+
+        // Psycho 466: speed 3.75, flag8=false, hidden/emerge alpha ambush branch.
+        var psycho = Enemy.ResolveAi003FighterProfile("Psycho");
+        AssertBool(psycho.Valid).IsTrue();
+        AssertFloat(psycho.BaseMaxSpeedPx).IsEqual(3.75f);
+        AssertFloat(psycho.AccelPx).IsEqual(0.07f);
+        AssertFloat(psycho.Drag).IsEqual(0.8f);
+        AssertBool(psycho.HasPsychoStealth).IsTrue();
+        AssertBool(psycho.DoorPushAllowed).IsFalse();
+        AssertBool(psycho.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(psycho.DayDiscouragedImmune).IsFalse();
+        AssertBool(psycho.CanLunge).IsFalse();
+        AssertBool(psycho.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -677,6 +723,146 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void InsectCrittersAndMushiLadybugJumpAirSteering()
+    {
+        var beetle = Enemy.ResolveAi003FighterProfile("CochinealBeetle");
+        var run = State();
+        for (int i = 0; i < 80; i++)
+            run = Enemy.StepAi003FighterState(run, beetle, Ctx());
+        AssertFloat(run.VelocityPx.X).IsEqualApprox(1.5f, 0.001f);
+        // flag8=false: door branch skipped; no door counter/request.
+        var door = State(ai1: 0f, ai2: 0f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, beetle, Ctx(doorAhead: true));
+        AssertFloat(door.Ai1).IsEqual(0f);
+        AssertFloat(door.Ai2).IsEqual(0f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+
+        var snail = Enemy.ResolveAi003FighterProfile("SeaSnail");
+        var snailRun = State();
+        for (int i = 0; i < 80; i++)
+            snailRun = Enemy.StepAi003FighterState(snailRun, snail, Ctx());
+        AssertFloat(snailRun.VelocityPx.X).IsEqualApprox(0.5f, 0.001f);
+        var snailOver = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(2f, 0f, 0f)), snail, Ctx());
+        AssertFloat(snailOver.VelocityPx.X).IsEqualApprox(1.4f, 0.001f); // *0.7
+
+        var anomura = Enemy.ResolveAi003FighterProfile("AnomuraFungus");
+        var anomuraRun = State();
+        for (int i = 0; i < 80; i++)
+            anomuraRun = Enemy.StepAi003FighterState(anomuraRun, anomura, Ctx());
+        AssertFloat(anomuraRun.VelocityPx.X).IsEqualApprox(2f, 0.001f);
+
+        var mushi = Enemy.ResolveAi003FighterProfile("MushiLadybug");
+        var mushiRun = State();
+        for (int i = 0; i < 80; i++)
+            mushiRun = Enemy.StepAi003FighterState(mushiRun, mushi, Ctx());
+        AssertFloat(mushiRun.VelocityPx.X).IsEqualApprox(3f, 0.001f);
+        // Grounded reversal decel *0.99 then +0.07: -1 -> -0.92.
+        var mushiReverse = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(-1f, 0f, 0f)), mushi, Ctx());
+        AssertFloat(mushiReverse.VelocityPx.X).IsEqualApprox(-0.92f, 0.001f);
+        // Grounded jump when target center is >50px above enemy top (ctx flag).
+        var jump = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0.5f, 0f, 0f)), mushi,
+            Ctx(mushiJump: true));
+        AssertBool(jump.JumpedThisTick).IsTrue();
+        AssertFloat(jump.VelocityPx.Y).IsEqualApprox(6.7f, 0.001f); // 7 - gravity 0.3
+        var noJump = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0.5f, 0f, 0f)), mushi,
+            Ctx(mushiJump: false));
+        AssertBool(noJump.JumpedThisTick).IsFalse();
+        AssertFloat(noJump.VelocityPx.Y).IsEqual(0f);
+        // Airborne steering: moving away -2 accelerates +0.07 to -1.93, then
+        // *0.95 away drag = -1.8335, then +0.1 toward target = -1.7335.
+        var away = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(-2f, 4f, 0f)), mushi,
+            Ctx(onFloor: false));
+        AssertFloat(away.VelocityPx.X).IsEqualApprox(-1.7335f, 0.001f);
+        // Moving toward 1: speed +0.07 = 1.07, then +0.1 air steer = 1.17.
+        var toward = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(1f, 4f, 0f)), mushi,
+            Ctx(onFloor: false));
+        AssertFloat(toward.VelocityPx.X).IsEqualApprox(1.17f, 0.001f);
+        // Cap at 5 toward target: 4.95 (over max3 no speed accel/drag in air)
+        // +0.1 = 5.05 then capped back to 5.
+        var capped = Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(4.95f, 4f, 0f)), mushi,
+            Ctx(onFloor: false));
+        AssertFloat(capped.VelocityPx.X).IsEqualApprox(5f, 0.001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void PsychoStealthHiddenEmergeAndActiveBranch()
+    {
+        var psycho = Enemy.ResolveAi003FighterProfile("Psycho");
+
+        // Hidden (ai2=0) far target: stays stationary at alpha 200, heading target.
+        var hidden = State(heading: Vector3.Right);
+        hidden = Enemy.StepAi003FighterState(hidden, psycho,
+            Ctx(targetHeading: Vector3.Left, targetCenterDist: 200f));
+        AssertFloat(hidden.Ai2).IsEqual(0f);
+        AssertFloat(hidden.Alpha).IsEqual(200f);
+        AssertFloat(hidden.Heading.X).IsEqual(-1f);
+        AssertFloat(hidden.VelocityPx.X).IsEqual(0f); // early return: no accel
+
+        // Trigger within 170px, or by nonzero velocity / fast fall / rising / justHit.
+        var near = Enemy.StepAi003FighterState(State(), psycho,
+            Ctx(targetCenterDist: 169.9f, targetHeading: Vector3.Right));
+        AssertFloat(near.Ai2).IsEqual(-16f);
+        AssertFloat(near.Alpha).IsEqual(200f);
+        var edge = Enemy.StepAi003FighterState(State(), psycho,
+            Ctx(targetCenterDist: 170f));
+        AssertFloat(edge.Ai2).IsEqual(0f);
+        AssertFloat(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0.2f, 0f, 0f)), psycho,
+            Ctx(targetCenterDist: 500f)).Ai2).IsEqual(-16f);
+        AssertFloat(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0f, -2.1f, 0f)), psycho,
+            Ctx(targetCenterDist: 500f, onFloor: false)).Ai2).IsEqual(-16f);
+        AssertFloat(Enemy.StepAi003FighterState(
+            State(velocity: new Vector3(0f, 0.2f, 0f)), psycho,
+            Ctx(targetCenterDist: 500f, onFloor: false)).Ai2).IsEqual(-16f);
+        AssertFloat(Enemy.StepAi003FighterState(State(), psycho,
+            Ctx(targetCenterDist: 500f, justHit: true)).Ai2).IsEqual(-16f);
+
+        // Emerge: 16 ticks, alpha -12 each tick; at 0 sets ai2=1, velocity 2.
+        var emerge = State(heading: Vector3.Right);
+        emerge = Enemy.StepAi003FighterState(emerge, psycho,
+            Ctx(targetCenterDist: 100f, targetHeading: Vector3.Right));
+        AssertFloat(emerge.Ai2).IsEqual(-16f);
+        for (int i = 0; i < 15; i++)
+            emerge = Enemy.StepAi003FighterState(emerge, psycho,
+                Ctx(targetCenterDist: 100f, targetHeading: Vector3.Right));
+        AssertFloat(emerge.Ai2).IsEqual(-1f);
+        AssertFloat(emerge.Alpha).IsEqual(20f); // 200 - 15*12
+        emerge = Enemy.StepAi003FighterState(emerge, psycho,
+            Ctx(targetCenterDist: 100f, targetHeading: Vector3.Right));
+        AssertFloat(emerge.Ai2).IsEqual(1f);
+        AssertFloat(emerge.Alpha).IsEqual(8f); // 20 - 12
+        AssertFloat(emerge.VelocityPx.X).IsEqual(2f);
+        AssertFloat(emerge.VelocityPx.Y).IsEqual(0f);
+
+        // First active tick: alpha 0, normal speed accel +0.07 from 2 => 2.07.
+        emerge = Enemy.StepAi003FighterState(emerge, psycho,
+            Ctx(targetCenterDist: 100f, targetHeading: Vector3.Right));
+        AssertFloat(emerge.Alpha).IsEqual(0f);
+        AssertFloat(emerge.VelocityPx.X).IsEqualApprox(2.07f, 0.001f);
+
+        // Active reversal above 2 opposite direction: -3*0.9 + 0.07 = -2.63.
+        var reverse = State(ai2: 1f, heading: Vector3.Right,
+            velocity: new Vector3(-3f, 0f, 0f));
+        reverse = Enemy.StepAi003FighterState(reverse, psycho, Ctx());
+        AssertFloat(reverse.VelocityPx.X).IsEqualApprox(-2.63f, 0.001f);
+        // Over-speed (>3.75) uses ground drag 0.8 instead: -4*0.8 = -3.2.
+        var over = State(ai2: 1f, heading: Vector3.Right,
+            velocity: new Vector3(-4f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, psycho, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(-3.2f, 0.001f);
     }
 
     [TestCase]

@@ -1628,7 +1628,19 @@ public partial class WiringSystem : Node3D
         _lampsQueued.Clear();
     }
 
-    private void EvaluateGateForLamp(Vector3I lampPos)
+    /// <summary>
+    /// Vanilla Wiring.PokeLogicGate called by WorldGen.KillTile tile 419: re-evaluate the
+    /// logic gate below a removed lamp immediately. The last lamp may be gone (0-lamp gate
+    /// states such as AND/NOR/NXOR still evaluate in vanilla CheckLogicGate).
+    /// </summary>
+    public void PokeLogicGateAfterLampRemoved(Vector3I lampPos)
+    {
+        if (MainScene?.Network?.IsClient == true) return;
+        EvaluateGateForLamp(lampPos, allowEmptyLamps: true);
+        FlushLogicGates();
+    }
+
+    private void EvaluateGateForLamp(Vector3I lampPos, bool allowEmptyLamps = false)
     {
         // In 3D, a logic gate occupies a cell and its lamps stack upward in the same X/Z column.
         // Find the gate below the contiguous lamp stack containing lampPos.
@@ -1647,7 +1659,7 @@ public partial class WiringSystem : Node3D
             lamps.Add(lampDev);
             scan += Vector3I.Up;
         }
-        if (lamps.Count == 0) return;
+        if (lamps.Count == 0 && !allowEmptyLamps) return;
 
         // Vanilla CheckLogicGate scans outward from the gate and stops counting at a faulty lamp.
         int regularSeen = 0;

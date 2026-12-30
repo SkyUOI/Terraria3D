@@ -260,134 +260,134 @@ public sealed class SmartInteractSystem
 
         try
         {
-        void Consider(
-            SmartInteractKind kind,
-            Node node,
-            Vector3 center,
-            Vector3 size,
-            Func<Vector3I[]> cellsFactory,
-            string targetId,
-            Func<string> nameFactory,
-            Vector3I voxelPos,
-            Npc? npc = null,
-            PlacedChest? chest = null,
-            PlacedHouseItem? house = null,
-            WiringSystem.WiredDevice? device = null,
-            PlacedPylon? pylon = null)
-        {
-            if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, bestDistance, ref sharedTool, out float distance)) return;
-            if (distance >= bestDistance) return;
-            bestDistance = distance;
-            Vector3I[] cells = cellsFactory();
-            best = new SmartInteractTarget
+            void Consider(
+                SmartInteractKind kind,
+                Node node,
+                Vector3 center,
+                Vector3 size,
+                Func<Vector3I[]> cellsFactory,
+                string targetId,
+                Func<string> nameFactory,
+                Vector3I voxelPos,
+                Npc? npc = null,
+                PlacedChest? chest = null,
+                PlacedHouseItem? house = null,
+                WiringSystem.WiredDevice? device = null,
+                PlacedPylon? pylon = null)
             {
-                Showing = true,
-                Genuine = true,
-                Kind = kind,
-                VoxelPos = voxelPos,
-                Cells = cells,
-                SelectedCells = cells,
-                WorldCenter = center,
-                WorldSize = size,
-                TargetNode = node,
-                Npc = npc,
-                Chest = chest,
-                HouseItem = house,
-                Device = device,
-                Pylon = pylon,
-                TargetId = targetId,
-                TargetName = nameFactory(),
-                DistanceFromCursor = distance,
-            };
-        }
-
-        // Storage chests / dressers (vanilla tile 21/441/468/88 etc.).
-        if (tree.HasGroup("storage_chests"))
-        foreach (Node node in tree.GetNodesInGroup("storage_chests"))
-        {
-            if (node is not PlacedChest chest || !GodotObject.IsInstanceValid(chest)) continue;
-            if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
-            Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
-                () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName, chest.VoxelPos, chest: chest);
-        }
-
-        // Fake trapped chests (vanilla tile 441/468): same chest target, but activation fires wires.
-        if (tree.HasGroup("trapped_chests"))
-        foreach (Node node in tree.GetNodesInGroup("trapped_chests"))
-        {
-            if (node is not PlacedChest chest || !chest.IsTrappedChest || !GodotObject.IsInstanceValid(chest)) continue;
-            if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
-            Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
-                () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName, chest.VoxelPos, chest: chest);
-        }
-
-        // Doors / tall gates (vanilla tile 10/388/389).
-        if (tree.HasGroup("placed_doors"))
-        foreach (Node node in tree.GetNodesInGroup("placed_doors"))
-        {
-            if (node is not PlacedHouseItem door || !GodotObject.IsInstanceValid(door)) continue;
-            if (door.IsQueuedForDeletion() || door.GetParent() != main) continue;
-            Consider(SmartInteractKind.Door, door, door.DoorBounds.GetCenter(), door.DoorBounds.Size,
-                () => DoorInteractionCells(door), door.FurnitureId, () => ItemArt.Name(door.FurnitureId), door.VoxelPos, house: door);
-        }
-
-        // Wiring switches and levers (vanilla tile 132/136/425 + fixtures).
-        if (main.Wiring != null)
-        {
-            foreach (WiringSystem.WiredDevice device in main.Wiring.Devices)
-            {
-                if (device.DeviceType is not ("Switch" or "Lever")) continue;
-                Vector3 center = main.Terrain.ToGlobal((Vector3)device.VoxelPos + Vector3.One * 0.5f);
-                Vector3 size = new Vector3(0.6f, 0.7f, 0.6f);
-                Consider(SmartInteractKind.Switch, device.Visual ?? (Node)main.Wiring, center, size,
-                    () => [device.VoxelPos], device.DeviceType, () =>
-                    {
-                        string name = ItemArt.Name(device.DeviceType);
-                        return string.IsNullOrEmpty(name) || name == device.DeviceType
-                            ? Tr("Main.Terraria3D.SmartInteract.Switch")
-                            : name;
-                    }, device.VoxelPos, device: device);
+                if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, bestDistance, ref sharedTool, out float distance)) return;
+                if (distance >= bestDistance) return;
+                bestDistance = distance;
+                Vector3I[] cells = cellsFactory();
+                best = new SmartInteractTarget
+                {
+                    Showing = true,
+                    Genuine = true,
+                    Kind = kind,
+                    VoxelPos = voxelPos,
+                    Cells = cells,
+                    SelectedCells = cells,
+                    WorldCenter = center,
+                    WorldSize = size,
+                    TargetNode = node,
+                    Npc = npc,
+                    Chest = chest,
+                    HouseItem = house,
+                    Device = device,
+                    Pylon = pylon,
+                    TargetId = targetId,
+                    TargetName = nameFactory(),
+                    DistanceFromCursor = distance,
+                };
             }
-        }
 
-        // Interactive furniture fixtures (campfires, music boxes, lamps, ...).
-        if (tree.HasGroup("switchable_furniture"))
-        foreach (Node node in tree.GetNodesInGroup("switchable_furniture"))
-        {
-            if (node is not PlacedHouseItem fixture || !GodotObject.IsInstanceValid(fixture)) continue;
-            if (fixture.IsQueuedForDeletion() || fixture.GetParent() != main || fixture.Fixture == null) continue;
-            Vector3 center = fixture.GlobalPosition + Vector3.Up * 0.35f;
-            Vector3 size = new Vector3(0.85f, 0.9f, 0.85f);
-            Consider(SmartInteractKind.Fixture, fixture, center, size,
-                () => [fixture.VoxelPos], fixture.FurnitureId, () => ItemArt.Name(fixture.FurnitureId), fixture.VoxelPos, house: fixture);
-        }
+            // Storage chests / dressers (vanilla tile 21/441/468/88 etc.).
+            if (tree.HasGroup("storage_chests"))
+                foreach (Node node in tree.GetNodesInGroup("storage_chests"))
+                {
+                    if (node is not PlacedChest chest || !GodotObject.IsInstanceValid(chest)) continue;
+                    if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+                    Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
+                        () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName, chest.VoxelPos, chest: chest);
+                }
 
-        // Teleportation pylons (vanilla tile 597, 3x4 frame).
-        if (tree.HasGroup("placed_pylon"))
-        foreach (Node node in tree.GetNodesInGroup("placed_pylon"))
-        {
-            if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon)) continue;
-            if (pylon.IsQueuedForDeletion() || pylon.GetParent() != main) continue;
-            Vector3 baseCenter = main.Terrain.ToGlobal((Vector3)pylon.VoxelPos + Vector3.One * 0.5f);
-            Vector3 size = new Vector3(1.1f, 1.8f, 1.1f);
-            Vector3 center = baseCenter + Vector3.Up * 0.85f;
-            Consider(SmartInteractKind.Pylon, pylon, center, size,
-                () => [pylon.VoxelPos, pylon.VoxelPos + Vector3I.Up, pylon.VoxelPos + Vector3I.Up * 2],
-                pylon.PylonType, () => pylon.DisplayName, pylon.VoxelPos, pylon: pylon);
-        }
+            // Fake trapped chests (vanilla tile 441/468): same chest target, but activation fires wires.
+            if (tree.HasGroup("trapped_chests"))
+                foreach (Node node in tree.GetNodesInGroup("trapped_chests"))
+                {
+                    if (node is not PlacedChest chest || !chest.IsTrappedChest || !GodotObject.IsInstanceValid(chest)) continue;
+                    if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+                    Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
+                        () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName, chest.VoxelPos, chest: chest);
+                }
 
-        // Chairs / benches / beds (vanilla TileID.Sets.CanBeSatOnForPlayers 15/497/89/102/487).
-        if (tree.HasGroup("placed_furniture"))
-        foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
-        {
-            if (node is not PlacedHouseItem seat || !GodotObject.IsInstanceValid(seat)) continue;
-            if (seat.IsQueuedForDeletion() || seat.GetParent() != main ||
-                !PlacedHouseItem.IsSeatFurniture(seat)) continue;
-            if (!player.IsSittingOnChair(seat) && !player.IsWithinChairSittingRange(seat)) continue;
-            Aabb bounds = PlacedHouseItem.SeatBounds(seat);
-            Consider(SmartInteractKind.Seat, seat, bounds.GetCenter(), bounds.Size,
-                () => PlacedHouseItem.SeatCells(seat), seat.FurnitureId, () => ItemArt.Name(seat.FurnitureId), seat.VoxelPos, house: seat);
-        }
+            // Doors / tall gates (vanilla tile 10/388/389).
+            if (tree.HasGroup("placed_doors"))
+                foreach (Node node in tree.GetNodesInGroup("placed_doors"))
+                {
+                    if (node is not PlacedHouseItem door || !GodotObject.IsInstanceValid(door)) continue;
+                    if (door.IsQueuedForDeletion() || door.GetParent() != main) continue;
+                    Consider(SmartInteractKind.Door, door, door.DoorBounds.GetCenter(), door.DoorBounds.Size,
+                        () => DoorInteractionCells(door), door.FurnitureId, () => ItemArt.Name(door.FurnitureId), door.VoxelPos, house: door);
+                }
+
+            // Wiring switches and levers (vanilla tile 132/136/425 + fixtures).
+            if (main.Wiring != null)
+            {
+                foreach (WiringSystem.WiredDevice device in main.Wiring.Devices)
+                {
+                    if (device.DeviceType is not ("Switch" or "Lever")) continue;
+                    Vector3 center = main.Terrain.ToGlobal((Vector3)device.VoxelPos + Vector3.One * 0.5f);
+                    Vector3 size = new Vector3(0.6f, 0.7f, 0.6f);
+                    Consider(SmartInteractKind.Switch, device.Visual ?? (Node)main.Wiring, center, size,
+                        () => [device.VoxelPos], device.DeviceType, () =>
+                        {
+                            string name = ItemArt.Name(device.DeviceType);
+                            return string.IsNullOrEmpty(name) || name == device.DeviceType
+                                ? Tr("Main.Terraria3D.SmartInteract.Switch")
+                                : name;
+                        }, device.VoxelPos, device: device);
+                }
+            }
+
+            // Interactive furniture fixtures (campfires, music boxes, lamps, ...).
+            if (tree.HasGroup("switchable_furniture"))
+                foreach (Node node in tree.GetNodesInGroup("switchable_furniture"))
+                {
+                    if (node is not PlacedHouseItem fixture || !GodotObject.IsInstanceValid(fixture)) continue;
+                    if (fixture.IsQueuedForDeletion() || fixture.GetParent() != main || fixture.Fixture == null) continue;
+                    Vector3 center = fixture.GlobalPosition + Vector3.Up * 0.35f;
+                    Vector3 size = new Vector3(0.85f, 0.9f, 0.85f);
+                    Consider(SmartInteractKind.Fixture, fixture, center, size,
+                        () => [fixture.VoxelPos], fixture.FurnitureId, () => ItemArt.Name(fixture.FurnitureId), fixture.VoxelPos, house: fixture);
+                }
+
+            // Teleportation pylons (vanilla tile 597, 3x4 frame).
+            if (tree.HasGroup("placed_pylon"))
+                foreach (Node node in tree.GetNodesInGroup("placed_pylon"))
+                {
+                    if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon)) continue;
+                    if (pylon.IsQueuedForDeletion() || pylon.GetParent() != main) continue;
+                    Vector3 baseCenter = main.Terrain.ToGlobal((Vector3)pylon.VoxelPos + Vector3.One * 0.5f);
+                    Vector3 size = new Vector3(1.1f, 1.8f, 1.1f);
+                    Vector3 center = baseCenter + Vector3.Up * 0.85f;
+                    Consider(SmartInteractKind.Pylon, pylon, center, size,
+                        () => [pylon.VoxelPos, pylon.VoxelPos + Vector3I.Up, pylon.VoxelPos + Vector3I.Up * 2],
+                        pylon.PylonType, () => pylon.DisplayName, pylon.VoxelPos, pylon: pylon);
+                }
+
+            // Chairs / benches / beds (vanilla TileID.Sets.CanBeSatOnForPlayers 15/497/89/102/487).
+            if (tree.HasGroup("placed_furniture"))
+                foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+                {
+                    if (node is not PlacedHouseItem seat || !GodotObject.IsInstanceValid(seat)) continue;
+                    if (seat.IsQueuedForDeletion() || seat.GetParent() != main ||
+                        !PlacedHouseItem.IsSeatFurniture(seat)) continue;
+                    if (!player.IsSittingOnChair(seat) && !player.IsWithinChairSittingRange(seat)) continue;
+                    Aabb bounds = PlacedHouseItem.SeatBounds(seat);
+                    Consider(SmartInteractKind.Seat, seat, bounds.GetCenter(), bounds.Size,
+                        () => PlacedHouseItem.SeatCells(seat), seat.FurnitureId, () => ItemArt.Name(seat.FurnitureId), seat.VoxelPos, house: seat);
+                }
         }
         finally
         {

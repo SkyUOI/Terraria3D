@@ -1,5 +1,8 @@
 shader_type spatial;
-render_mode unshaded, cull_front, depth_draw_never;
+// Render in the opaque pass at the far perimeter (500m) so the sky dome never sorts
+// over transparent water/fluids and is captured in hint_screen_texture for water
+// refraction and underwater Snell's window. fog_disabled preserves explicit sky/event tints.
+render_mode unshaded, cull_front, fog_disabled;
 
 uniform sampler2D sky_gradient : source_color, filter_linear, repeat_disable;
 uniform sampler2D clouds_far : source_color, filter_nearest, repeat_enable;

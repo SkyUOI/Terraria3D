@@ -111,38 +111,38 @@ public partial class SightHighlighter : Node3D
 
         // VoxelBuffer channel layout is Z-X-Y contiguous.
         for (int lz = 0; lz < span; lz++)
-        for (int lx = 0; lx < span; lx++)
-        {
-            int colBase = (lz * span + lx) * span;
-            for (int ly = 0; ly < span; ly++)
+            for (int lx = 0; lx < span; lx++)
             {
-                int model = !models16.IsEmpty
-                    ? models16[colBase + ly]
-                    : (raw.Length > colBase + ly ? raw[colBase + ly] : 0);
-                if (model == 0) continue;
-                string id = Blocks.Id(model);
-                if (id == "Air") continue;
-
-                bool ore = player.SpelunkerActive && IsSpelunkerBlock(id);
-                bool infected = player.BiomeSightActive && TryGetInfectedColor(id, out _);
-                bool hazard = player.DangersenseActive && IsHazardBlock(id);
-                if (!ore && !infected && !hazard) continue;
-
-                var cell = boxOrigin + new Vector3I(lx, ly, lz);
-                Vector3 worldPos = main.Terrain.ToGlobal((Vector3)cell + new Vector3(0.5f, 0.5f, 0.5f));
-                float distSq = worldPos.DistanceSquaredTo(player.GlobalPosition);
-                if (distSq > scanRangeSq + 0.25f) continue;
-                if (ore)
-                    candidates.Add((distSq, worldPos, "ore", OreColor));
-                if (infected)
+                int colBase = (lz * span + lx) * span;
+                for (int ly = 0; ly < span; ly++)
                 {
-                    TryGetInfectedColor(id, out Color infectedColor);
-                    candidates.Add((distSq, worldPos, "infected", infectedColor));
+                    int model = !models16.IsEmpty
+                        ? models16[colBase + ly]
+                        : (raw.Length > colBase + ly ? raw[colBase + ly] : 0);
+                    if (model == 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id == "Air") continue;
+
+                    bool ore = player.SpelunkerActive && IsSpelunkerBlock(id);
+                    bool infected = player.BiomeSightActive && TryGetInfectedColor(id, out _);
+                    bool hazard = player.DangersenseActive && IsHazardBlock(id);
+                    if (!ore && !infected && !hazard) continue;
+
+                    var cell = boxOrigin + new Vector3I(lx, ly, lz);
+                    Vector3 worldPos = main.Terrain.ToGlobal((Vector3)cell + new Vector3(0.5f, 0.5f, 0.5f));
+                    float distSq = worldPos.DistanceSquaredTo(player.GlobalPosition);
+                    if (distSq > scanRangeSq + 0.25f) continue;
+                    if (ore)
+                        candidates.Add((distSq, worldPos, "ore", OreColor));
+                    if (infected)
+                    {
+                        TryGetInfectedColor(id, out Color infectedColor);
+                        candidates.Add((distSq, worldPos, "infected", infectedColor));
+                    }
+                    if (hazard)
+                        candidates.Add((distSq, worldPos, "hazard", HazardColor));
                 }
-                if (hazard)
-                    candidates.Add((distSq, worldPos, "hazard", HazardColor));
             }
-        }
 
         if (player.DangersenseActive && main.Wiring != null)
         {

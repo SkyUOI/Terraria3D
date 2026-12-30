@@ -89,10 +89,8 @@ func _count_ids(world: Node, progress: Node, origin: Vector3i, size: Vector3i) -
 	return counts
 
 func _scan_dungeon(world: Node, progress: Node) -> Dictionary:
-	var ds: Vector2i = progress.DungeonSite
-	var dtop := int(world.DungeonTopY)
-	var origin := Vector3i(ds.x - 16, dtop - 72, ds.y - 16)
-	var size := Vector3i(33, 83, 33)
+	var origin: Vector3i = world.DungeonPaintRegionOriginForTest
+	var size: Vector3i = world.DungeonPaintRegionSizeForTest
 	var buf := _gen(world, origin, size)
 	var cells: Array[Vector3i] = []
 	var sample_by_style := {}

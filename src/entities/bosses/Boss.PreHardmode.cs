@@ -238,41 +238,41 @@ public partial class Boss
                 EyeServantsSpawned = 0;
                 break;
             case "KingSlime":
-            {
-                _slimeAi0 = -100f;
-                _slimeAi1 = 0f;
-                _slimeAi2 = 0f;
-                _slimeAi3 = Health?.MaxHealth ?? 2000;
-                _slimeLocalAi0 = 0f;
-                _slimeHide = false;
-                _slimeScale = 1f;
-                _slimeFlatDir = FlatDirToPlayer();
-                var model = GetNodeOrNull<Node3D>("Model");
-                if (model != null)
                 {
-                    _slimeBaseModelScale = model.Scale;
-                    // Keep King Slime's translucent outer gel from casting an opaque shadow
-                    // over the 3D Ninja floating inside it.
-                    foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
+                    _slimeAi0 = -100f;
+                    _slimeAi1 = 0f;
+                    _slimeAi2 = 0f;
+                    _slimeAi3 = Health?.MaxHealth ?? 2000;
+                    _slimeLocalAi0 = 0f;
+                    _slimeHide = false;
+                    _slimeScale = 1f;
+                    _slimeFlatDir = FlatDirToPlayer();
+                    var model = GetNodeOrNull<Node3D>("Model");
+                    if (model != null)
                     {
-                        if (child is MeshInstance3D mi && mi.Mesh != null)
+                        _slimeBaseModelScale = model.Scale;
+                        // Keep King Slime's translucent outer gel from casting an opaque shadow
+                        // over the 3D Ninja floating inside it.
+                        foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
                         {
-                            for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                            if (child is MeshInstance3D mi && mi.Mesh != null)
                             {
-                                if (mi.Mesh.SurfaceGetMaterial(s) is BaseMaterial3D mat &&
-                                    mat.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
+                                for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
                                 {
-                                    mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled;
-                                    mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                                    break;
+                                    if (mi.Mesh.SurfaceGetMaterial(s) is BaseMaterial3D mat &&
+                                        mat.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
+                                    {
+                                        mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled;
+                                        mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                                        break;
+                                    }
                                 }
                             }
                         }
                     }
+                    if (HitCollider?.Shape is SphereShape3D sphere) _slimeBaseColliderRadius = sphere.Radius;
+                    break;
                 }
-                if (HitCollider?.Shape is SphereShape3D sphere) _slimeBaseColliderRadius = sphere.Radius;
-                break;
-            }
             case "BrainOfCthulhu":
                 InitializeBrainOfCthulhu();
                 break;
@@ -1418,96 +1418,96 @@ public partial class Boss
         switch (_skelState)
         {
             case 0: // Hover above player; curse spin begins after 800 ticks.
-            {
-                if (!isGuardian)
                 {
-                    _skelStateTimer += td;
-                    if (_skelStateTimer >= 800f)
+                    if (!isGuardian)
                     {
-                        _skelState = 1;
-                        _skelStateTimer = 0f;
-                        SkeletronSpins++;
-                        SoundManager.PlayBossRoar();
-                    }
-                }
-                Vector3 target = Player.GlobalPosition + Vector3.Up * (250f * PreHardPixelMeters);
-                float accelV = expert ? 0.03f : 0.02f;
-                float maxV = expert ? 4f : 2f;
-                float accelH = expert ? 0.07f : 0.05f;
-                float maxH = expert ? 9.5f : 8f;
-                float dy = target.Y - GlobalPosition.Y;
-                float desiredY = Mathf.Abs(dy) < 0.15f ? 0f : Mathf.Sign(dy) * maxV;
-                _skelVelPx.Y = MoveTowardScalar(_skelVelPx.Y, desiredY, accelV * td);
-                Vector3 flatDir = FlatDirToPlayer();
-                Vector3 horiz = new(_skelVelPx.X, 0f, _skelVelPx.Z);
-                Vector3 desiredH = flatDir * maxH;
-                float maxStepH = accelH * td;
-                Vector3 diffH = desiredH - horiz;
-                if (diffH.LengthSquared() <= maxStepH * maxStepH) horiz = desiredH;
-                else horiz += diffH.Normalized() * maxStepH;
-                _skelVelPx = new Vector3(horiz.X, _skelVelPx.Y, horiz.Z);
-
-                if (expert)
-                {
-                    bool allowSkull = handsAlive < 2 || hpFrac < 0.75f;
-                    if (allowSkull)
-                    {
-                        _skelSkullAccum += td;
-                        float interval = handsAlive == 0 ? 40f : 80f;
-                        if (_skelSkullAccum >= interval)
+                        _skelStateTimer += td;
+                        if (_skelStateTimer >= 800f)
                         {
-                            _skelSkullAccum = 0f;
-                            FireSkeletronHomingSkull(handsAlive);
+                            _skelState = 1;
+                            _skelStateTimer = 0f;
+                            SkeletronSpins++;
+                            SoundManager.PlayBossRoar();
                         }
                     }
+                    Vector3 target = Player.GlobalPosition + Vector3.Up * (250f * PreHardPixelMeters);
+                    float accelV = expert ? 0.03f : 0.02f;
+                    float maxV = expert ? 4f : 2f;
+                    float accelH = expert ? 0.07f : 0.05f;
+                    float maxH = expert ? 9.5f : 8f;
+                    float dy = target.Y - GlobalPosition.Y;
+                    float desiredY = Mathf.Abs(dy) < 0.15f ? 0f : Mathf.Sign(dy) * maxV;
+                    _skelVelPx.Y = MoveTowardScalar(_skelVelPx.Y, desiredY, accelV * td);
+                    Vector3 flatDir = FlatDirToPlayer();
+                    Vector3 horiz = new(_skelVelPx.X, 0f, _skelVelPx.Z);
+                    Vector3 desiredH = flatDir * maxH;
+                    float maxStepH = accelH * td;
+                    Vector3 diffH = desiredH - horiz;
+                    if (diffH.LengthSquared() <= maxStepH * maxStepH) horiz = desiredH;
+                    else horiz += diffH.Normalized() * maxStepH;
+                    _skelVelPx = new Vector3(horiz.X, _skelVelPx.Y, horiz.Z);
+
+                    if (expert)
+                    {
+                        bool allowSkull = handsAlive < 2 || hpFrac < 0.75f;
+                        if (allowSkull)
+                        {
+                            _skelSkullAccum += td;
+                            float interval = handsAlive == 0 ? 40f : 80f;
+                            if (_skelSkullAccum >= interval)
+                            {
+                                _skelSkullAccum = 0f;
+                                FireSkeletronHomingSkull(handsAlive);
+                            }
+                        }
+                    }
+                    if (!isGuardian && hpFrac <= 0.5f && CurrentPhaseIndex == 0 && Phases.Length > 1)
+                        EnterPhase(1);
+                    break;
                 }
-                if (!isGuardian && hpFrac <= 0.5f && CurrentPhaseIndex == 0 && Phases.Length > 1)
-                    EnterPhase(1);
-                break;
-            }
             case 1: // 400-tick spinning charge; defense -10 and contact damage x1.3.
-            {
-                _skelStateTimer += td;
-                if (_skelStateTimer >= 400f)
                 {
-                    _skelState = 0;
-                    _skelStateTimer = 0f;
-                    _skelSkullAccum = 0f;
+                    _skelStateTimer += td;
+                    if (_skelStateTimer >= 400f)
+                    {
+                        _skelState = 0;
+                        _skelStateTimer = 0f;
+                        _skelSkullAccum = 0f;
+                    }
+                    Health!.Defense = _preHardBaseDefense - 10 + (expert ? handsAlive * 25 : 0);
+                    ContactDamage = Mathf.Max(1, Mathf.RoundToInt(_preHardBaseContact * 1.3f));
+                    Vector3 dir = playerCenter - GlobalPosition;
+                    if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
+                    dir = dir.Normalized();
+                    float speedPx = 1.5f;
+                    if (expert)
+                    {
+                        speedPx = 3.5f;
+                        float distPx = dir != Vector3.Zero ? GlobalPosition.DistanceTo(playerCenter) / PreHardPixelMeters : 0f;
+                        foreach (float threshold in new[] { 150f, 200f, 250f, 300f, 350f, 400f, 450f, 500f, 550f, 600f })
+                            if (distPx > threshold) speedPx *= 1.05f;
+                        if (handsAlive == 0) speedPx *= 1.1f;
+                        else if (handsAlive == 1) speedPx *= 1.05f;
+                    }
+                    _skelVelPx = dir * speedPx;
+                    break;
                 }
-                Health!.Defense = _preHardBaseDefense - 10 + (expert ? handsAlive * 25 : 0);
-                ContactDamage = Mathf.Max(1, Mathf.RoundToInt(_preHardBaseContact * 1.3f));
-                Vector3 dir = playerCenter - GlobalPosition;
-                if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
-                dir = dir.Normalized();
-                float speedPx = 1.5f;
-                if (expert)
-                {
-                    speedPx = 3.5f;
-                    float distPx = dir != Vector3.Zero ? GlobalPosition.DistanceTo(playerCenter) / PreHardPixelMeters : 0f;
-                    foreach (float threshold in new[] { 150f, 200f, 250f, 300f, 350f, 400f, 450f, 500f, 550f, 600f })
-                        if (distPx > threshold) speedPx *= 1.05f;
-                    if (handsAlive == 0) speedPx *= 1.1f;
-                    else if (handsAlive == 1) speedPx *= 1.05f;
-                }
-                _skelVelPx = dir * speedPx;
-                break;
-            }
             case 2: // Dungeon Guardian / daytime Skeletron lethal rush.
             case 8:
-            {
-                ContactDamage = 9999;
-                Health!.Defense = 9999;
-                Vector3 dir = playerCenter - GlobalPosition;
-                if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
-                _skelVelPx = dir.Normalized() * 8f;
-                break;
-            }
+                {
+                    ContactDamage = 9999;
+                    Health!.Defense = 9999;
+                    Vector3 dir = playerCenter - GlobalPosition;
+                    if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
+                    _skelVelPx = dir.Normalized() * 8f;
+                    break;
+                }
             case 3: // Despawn drift (gravity-like fall and slow down).
-            {
-                _skelVelPx.Y -= 0.1f * td;
-                _skelVelPx *= Mathf.Pow(0.95f, td);
-                break;
-            }
+                {
+                    _skelVelPx.Y -= 0.1f * td;
+                    _skelVelPx *= Mathf.Pow(0.95f, td);
+                    break;
+                }
         }
 
         GlobalPosition += _skelVelPx * PreHardPxPerTickToMetersPerSecond * dt;
@@ -2021,233 +2021,233 @@ public partial class Boss
         switch ((int)_beeAi0)
         {
             case 5: // Despawn
-            {
-                Vector3 playerDir = HorizontalFlat(GlobalPosition - Player.GlobalPosition);
-                if (playerDir.LengthSquared() < 0.001f) playerDir = Vector3.Forward;
-                _beeVelPx += playerDir.Normalized() * (0.08f * td);
-                _beeVelPx *= Mathf.Pow(0.98f, td);
-                break;
-            }
+                {
+                    Vector3 playerDir = HorizontalFlat(GlobalPosition - Player.GlobalPosition);
+                    if (playerDir.LengthSquared() < 0.001f) playerDir = Vector3.Forward;
+                    _beeVelPx += playerDir.Normalized() * (0.08f * td);
+                    _beeVelPx *= Mathf.Pow(0.98f, td);
+                    break;
+                }
             case -1: // Select next attack: 0 (charge/hover), 2 (fly above), 3 (stinger barrage).
-            {
-                int pick;
-                int guard = 0;
-                do
                 {
-                    int roll = GD.RandRange(0, 2);
-                    pick = roll switch { 1 => 2, 2 => 3, _ => 0 };
-                    guard++;
-                } while (pick == (int)_beePrevAttack && guard < 16);
-                EnterQueenBeeAttack(pick, _beePrevAttack);
-                break;
-            }
+                    int pick;
+                    int guard = 0;
+                    do
+                    {
+                        int roll = GD.RandRange(0, 2);
+                        pick = roll switch { 1 => 2, 2 => 3, _ => 0 };
+                        guard++;
+                    } while (pick == (int)_beePrevAttack && guard < 16);
+                    EnterQueenBeeAttack(pick, _beePrevAttack);
+                    break;
+                }
             case 0:
-            {
-                // Vanilla num662: Expert scales cycle count with missing life; enrage adds 1.
-                int cycles = 2;
-                if (expert)
                 {
-                    if (hpFrac < 0.5f) cycles++;
-                    if (hpFrac < 1f / 3f) cycles++;
-                    if (hpFrac < 0.2f) cycles++;
-                }
-                cycles += (int)num658;
-
-                float maxV = 12f;
-                float accelV = 0.15f;
-                if (expert)
-                {
-                    if (hpFrac < 0.75f) { maxV += 1f; accelV += 0.05f; }
-                    if (hpFrac < 0.5f) { maxV += 1f; accelV += 0.05f; }
-                    if (hpFrac < 0.25f) { maxV += 2f; accelV += 0.05f; }
-                    if (hpFrac < 0.1f) { maxV += 2f; accelV += 0.1f; }
-                }
-                maxV += 3f * num658;
-                accelV += 0.5f * num658;
-                float closeRange = (20f + 20f * num658) * PreHardPixelMeters;
-
-                if (!_beeChargingDecel && _beeChargeCooldown <= 0f &&
-                    Mathf.Abs(GlobalPosition.Y - playerCenter.Y) < closeRange)
-                {
-                    // Charge straight at the player (vanilla state 0 even-tick charge).
-                    float chargeSpeed = expert ? 16f : 12f;
+                    // Vanilla num662: Expert scales cycle count with missing life; enrage adds 1.
+                    int cycles = 2;
                     if (expert)
                     {
-                        if (hpFrac < 0.75f) chargeSpeed += 2f;
-                        if (hpFrac < 0.5f) chargeSpeed += 2f;
-                        if (hpFrac < 0.25f) chargeSpeed += 2f;
-                        if (hpFrac < 0.1f) chargeSpeed += 2f;
+                        if (hpFrac < 0.5f) cycles++;
+                        if (hpFrac < 1f / 3f) cycles++;
+                        if (hpFrac < 0.2f) cycles++;
                     }
-                    chargeSpeed += 7f * num658;
-                    Vector3 dir = playerCenter - GlobalPosition;
-                    if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
-                    _beeVelPx = dir.Normalized() * chargeSpeed;
-                    _beeChargingDecel = true;
-                    _beeChargeCooldown = 45f;
-                    _beeChargesDone++;
-                    SoundManager.PlaySwing();
-                    if (_beeChargesDone >= cycles * 2)
-                        EnterQueenBeeAttack(-1, 0f);
-                }
-                else if (_beeChargingDecel)
-                {
-                    _beeChargingDecel = true;
-                    _beeVelPx *= Mathf.Pow(0.9f, td);
-                    if (hpFrac < 0.5f) _beeVelPx *= Mathf.Pow(0.9f, td);
-                    if (hpFrac < 1f / 3f) _beeVelPx *= Mathf.Pow(0.9f, td);
-                    if (hpFrac < 0.2f) _beeVelPx *= Mathf.Pow(0.9f, td);
-                    if (num658 > 0f) _beeVelPx *= Mathf.Pow(0.7f, td);
-                    float threshold = 0.1f;
+                    cycles += (int)num658;
+
+                    float maxV = 12f;
+                    float accelV = 0.15f;
                     if (expert)
                     {
-                        if (hpFrac < 0.5f) threshold += 0.05f;
-                        if (hpFrac < 1f / 3f) threshold += 0.05f;
-                        if (hpFrac < 0.2f) threshold += 0.05f;
+                        if (hpFrac < 0.75f) { maxV += 1f; accelV += 0.05f; }
+                        if (hpFrac < 0.5f) { maxV += 1f; accelV += 0.05f; }
+                        if (hpFrac < 0.25f) { maxV += 2f; accelV += 0.05f; }
+                        if (hpFrac < 0.1f) { maxV += 2f; accelV += 0.1f; }
                     }
-                    if (_beeVelPx.Length() < threshold)
+                    maxV += 3f * num658;
+                    accelV += 0.5f * num658;
+                    float closeRange = (20f + 20f * num658) * PreHardPixelMeters;
+
+                    if (!_beeChargingDecel && _beeChargeCooldown <= 0f &&
+                        Mathf.Abs(GlobalPosition.Y - playerCenter.Y) < closeRange)
                     {
-                        _beeChargingDecel = false;
-                        _beeChargeCooldown = 18f;
+                        // Charge straight at the player (vanilla state 0 even-tick charge).
+                        float chargeSpeed = expert ? 16f : 12f;
+                        if (expert)
+                        {
+                            if (hpFrac < 0.75f) chargeSpeed += 2f;
+                            if (hpFrac < 0.5f) chargeSpeed += 2f;
+                            if (hpFrac < 0.25f) chargeSpeed += 2f;
+                            if (hpFrac < 0.1f) chargeSpeed += 2f;
+                        }
+                        chargeSpeed += 7f * num658;
+                        Vector3 dir = playerCenter - GlobalPosition;
+                        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+                        _beeVelPx = dir.Normalized() * chargeSpeed;
+                        _beeChargingDecel = true;
+                        _beeChargeCooldown = 45f;
+                        _beeChargesDone++;
+                        SoundManager.PlaySwing();
                         if (_beeChargesDone >= cycles * 2)
                             EnterQueenBeeAttack(-1, 0f);
                     }
-                }
-                else
-                {
-                    _beeChargeCooldown = Mathf.Max(0f, _beeChargeCooldown - td);
-                    // Hover around the player's vertical band.
-                    float dy = playerCenter.Y - GlobalPosition.Y;
-                    if (Mathf.Abs(dy) > 0.05f)
-                        _beeVelPx.Y += Mathf.Sign(dy) * accelV * td;
-                    _beeVelPx.Y = Mathf.Clamp(_beeVelPx.Y, -maxV, maxV);
-                    float hd = HorizontalFlat(playerCenter - GlobalPosition).Length();
-                    Vector3 flat = FlatDirToPlayer();
-                    if (hd > 600f * PreHardPixelMeters)
+                    else if (_beeChargingDecel)
                     {
-                        _beeVelPx += flat * (0.15f * td);
-                    }
-                    else if (hd < 300f * PreHardPixelMeters)
-                    {
-                        _beeVelPx -= flat * (0.15f * td);
+                        _beeChargingDecel = true;
+                        _beeVelPx *= Mathf.Pow(0.9f, td);
+                        if (hpFrac < 0.5f) _beeVelPx *= Mathf.Pow(0.9f, td);
+                        if (hpFrac < 1f / 3f) _beeVelPx *= Mathf.Pow(0.9f, td);
+                        if (hpFrac < 0.2f) _beeVelPx *= Mathf.Pow(0.9f, td);
+                        if (num658 > 0f) _beeVelPx *= Mathf.Pow(0.7f, td);
+                        float threshold = 0.1f;
+                        if (expert)
+                        {
+                            if (hpFrac < 0.5f) threshold += 0.05f;
+                            if (hpFrac < 1f / 3f) threshold += 0.05f;
+                            if (hpFrac < 0.2f) threshold += 0.05f;
+                        }
+                        if (_beeVelPx.Length() < threshold)
+                        {
+                            _beeChargingDecel = false;
+                            _beeChargeCooldown = 18f;
+                            if (_beeChargesDone >= cycles * 2)
+                                EnterQueenBeeAttack(-1, 0f);
+                        }
                     }
                     else
                     {
-                        _beeVelPx.X *= Mathf.Pow(0.8f, td);
-                        _beeVelPx.Z *= Mathf.Pow(0.8f, td);
+                        _beeChargeCooldown = Mathf.Max(0f, _beeChargeCooldown - td);
+                        // Hover around the player's vertical band.
+                        float dy = playerCenter.Y - GlobalPosition.Y;
+                        if (Mathf.Abs(dy) > 0.05f)
+                            _beeVelPx.Y += Mathf.Sign(dy) * accelV * td;
+                        _beeVelPx.Y = Mathf.Clamp(_beeVelPx.Y, -maxV, maxV);
+                        float hd = HorizontalFlat(playerCenter - GlobalPosition).Length();
+                        Vector3 flat = FlatDirToPlayer();
+                        if (hd > 600f * PreHardPixelMeters)
+                        {
+                            _beeVelPx += flat * (0.15f * td);
+                        }
+                        else if (hd < 300f * PreHardPixelMeters)
+                        {
+                            _beeVelPx -= flat * (0.15f * td);
+                        }
+                        else
+                        {
+                            _beeVelPx.X *= Mathf.Pow(0.8f, td);
+                            _beeVelPx.Z *= Mathf.Pow(0.8f, td);
+                        }
+                        _beeVelPx.X = Mathf.Clamp(_beeVelPx.X, -16f, 16f);
+                        _beeVelPx.Z = Mathf.Clamp(_beeVelPx.Z, -16f, 16f);
                     }
-                    _beeVelPx.X = Mathf.Clamp(_beeVelPx.X, -16f, 16f);
-                    _beeVelPx.Z = Mathf.Clamp(_beeVelPx.Z, -16f, 16f);
-                }
-                break;
-            }
-            case 2: // Fly to 200 px above the player, then transition into chase/spit state 1.
-            {
-                Vector3 target = Player.GlobalPosition + Vector3.Up * (200f * PreHardPixelMeters);
-                Vector3 delta = target - GlobalPosition;
-                if (delta.Length() < 200f * PreHardPixelMeters)
-                {
-                    _beeAi0 = 1f;
-                    _beeAi1 = 0f;
-                    _beeAi2 = 0f;
-                    _beeSpawnAccum = 0f;
                     break;
                 }
-                float accel = expert ? 0.1f : 0.07f;
-                _beeVelPx = SteerPreHardPx(_beeVelPx, delta, accel, 12f, td);
-                break;
-            }
-            case 1: // Chase/dive state entered from state 2; spits 6 groups of Bees/Hornets.
-            {
-                _beeAi1 += td;
-                if (expert)
+            case 2: // Fly to 200 px above the player, then transition into chase/spit state 1.
                 {
-                    _beeAi1 += 0.5f * td;
-                    if (hpFrac < 0.75f) _beeAi1 += 0.25f * td;
-                    if (hpFrac < 0.5f) _beeAi1 += 0.25f * td;
-                    if (hpFrac < 0.25f) _beeAi1 += 0.25f * td;
-                    if (hpFrac < 0.1f) _beeAi1 += 0.25f * td;
-                }
-                float interval = Mathf.Max(4f, 40f - 18f * num658);
-                _beeSpawnAccum += td;
-                bool canHit = GlobalPosition.Y > Player.GlobalPosition.Y + 0.5f ||
-                    HorizontalFlat(GlobalPosition - Player.GlobalPosition).Length() < 12f;
-                if (_beeSpawnAccum >= interval)
-                {
-                    _beeSpawnAccum = 0f;
-                    if (canHit) SpawnQueenBeeEnemy();
-                    _beeAi2++;
-                }
-                float distToPlayer = GlobalPosition.DistanceTo(playerCenter);
-                bool blocked = distToPlayer > 400f * PreHardPixelMeters || !canHit;
-                if (blocked)
-                {
-                    Vector3 flat = FlatDirToPlayer();
-                    // Steer toward a point ahead of the player's center so it descends on target.
-                    Vector3 target = playerCenter + flat * 2.0f - Vector3.Up * 0.5f;
-                    _beeVelPx = SteerPreHardPx(_beeVelPx, target - GlobalPosition, 0.1f, 14f, td);
-                }
-                else
-                {
-                    _beeVelPx *= Mathf.Pow(0.9f, td);
-                }
-                if (_beeAi2 > 5f)
-                {
-                    EnterQueenBeeAttack(-1, 1f);
-                }
-                break;
-            }
-            case 3: // Hover 300 px above player and fire QueenBeeStinger volleys.
-            {
-                float maxV = expert ? 6f : 4f;
-                float accel = expert ? 0.075f : 0.05f;
-                accel += 0.2f * num658;
-                maxV += 6f * num658;
-                Vector3 target = Player.GlobalPosition + Vector3.Up * (300f * PreHardPixelMeters);
-                Vector3 delta = target - GlobalPosition;
-                if (delta.Length() > 100f * PreHardPixelMeters)
-                    _beeVelPx = SteerPreHardPx(_beeVelPx, delta, accel, maxV, td);
-                else
-                    _beeVelPx *= Mathf.Pow(0.95f, td);
-                _beeAi1 += td;
-                float interval;
-                if (expert)
-                {
-                    interval = hpFrac < 0.1f ? 15f : hpFrac < 1f / 3f ? 25f : hpFrac >= 0.5f ? 35f : 30f;
-                }
-                else
-                {
-                    interval = 40f;
-                }
-                interval = Mathf.Max(4f, interval - 5f * num658);
-                int tickSlot = (int)(_beeAi1 / interval);
-                if (_beeAi1 >= interval - 1f && Mathf.Abs(_beeAi1 - Mathf.Round(_beeAi1)) < 0.75f &&
-                    QueenBeePlayerAbove())
-                {
-                    // Fire once per interval window.
-                    float window = Mathf.Floor(_beeAi1 / interval);
-                    if (Mathf.Abs(_beeSpawnAccum - window) > 0.1f)
+                    Vector3 target = Player.GlobalPosition + Vector3.Up * (200f * PreHardPixelMeters);
+                    Vector3 delta = target - GlobalPosition;
+                    if (delta.Length() < 200f * PreHardPixelMeters)
                     {
-                        _beeSpawnAccum = window;
-                        FireQueenBeeStinger(GlobalPosition + Vector3.Down * 0.75f);
+                        _beeAi0 = 1f;
+                        _beeAi1 = 0f;
+                        _beeAi2 = 0f;
+                        _beeSpawnAccum = 0f;
+                        break;
                     }
+                    float accel = expert ? 0.1f : 0.07f;
+                    _beeVelPx = SteerPreHardPx(_beeVelPx, delta, accel, 12f, td);
+                    break;
                 }
-                float total = interval * (20f - 5f * num658);
-                if (_beeAi1 > total)
+            case 1: // Chase/dive state entered from state 2; spits 6 groups of Bees/Hornets.
                 {
-                    EnterQueenBeeAttack(-1, 3f);
+                    _beeAi1 += td;
+                    if (expert)
+                    {
+                        _beeAi1 += 0.5f * td;
+                        if (hpFrac < 0.75f) _beeAi1 += 0.25f * td;
+                        if (hpFrac < 0.5f) _beeAi1 += 0.25f * td;
+                        if (hpFrac < 0.25f) _beeAi1 += 0.25f * td;
+                        if (hpFrac < 0.1f) _beeAi1 += 0.25f * td;
+                    }
+                    float interval = Mathf.Max(4f, 40f - 18f * num658);
+                    _beeSpawnAccum += td;
+                    bool canHit = GlobalPosition.Y > Player.GlobalPosition.Y + 0.5f ||
+                        HorizontalFlat(GlobalPosition - Player.GlobalPosition).Length() < 12f;
+                    if (_beeSpawnAccum >= interval)
+                    {
+                        _beeSpawnAccum = 0f;
+                        if (canHit) SpawnQueenBeeEnemy();
+                        _beeAi2++;
+                    }
+                    float distToPlayer = GlobalPosition.DistanceTo(playerCenter);
+                    bool blocked = distToPlayer > 400f * PreHardPixelMeters || !canHit;
+                    if (blocked)
+                    {
+                        Vector3 flat = FlatDirToPlayer();
+                        // Steer toward a point ahead of the player's center so it descends on target.
+                        Vector3 target = playerCenter + flat * 2.0f - Vector3.Up * 0.5f;
+                        _beeVelPx = SteerPreHardPx(_beeVelPx, target - GlobalPosition, 0.1f, 14f, td);
+                    }
+                    else
+                    {
+                        _beeVelPx *= Mathf.Pow(0.9f, td);
+                    }
+                    if (_beeAi2 > 5f)
+                    {
+                        EnterQueenBeeAttack(-1, 1f);
+                    }
+                    break;
                 }
-                break;
-            }
+            case 3: // Hover 300 px above player and fire QueenBeeStinger volleys.
+                {
+                    float maxV = expert ? 6f : 4f;
+                    float accel = expert ? 0.075f : 0.05f;
+                    accel += 0.2f * num658;
+                    maxV += 6f * num658;
+                    Vector3 target = Player.GlobalPosition + Vector3.Up * (300f * PreHardPixelMeters);
+                    Vector3 delta = target - GlobalPosition;
+                    if (delta.Length() > 100f * PreHardPixelMeters)
+                        _beeVelPx = SteerPreHardPx(_beeVelPx, delta, accel, maxV, td);
+                    else
+                        _beeVelPx *= Mathf.Pow(0.95f, td);
+                    _beeAi1 += td;
+                    float interval;
+                    if (expert)
+                    {
+                        interval = hpFrac < 0.1f ? 15f : hpFrac < 1f / 3f ? 25f : hpFrac >= 0.5f ? 35f : 30f;
+                    }
+                    else
+                    {
+                        interval = 40f;
+                    }
+                    interval = Mathf.Max(4f, interval - 5f * num658);
+                    int tickSlot = (int)(_beeAi1 / interval);
+                    if (_beeAi1 >= interval - 1f && Mathf.Abs(_beeAi1 - Mathf.Round(_beeAi1)) < 0.75f &&
+                        QueenBeePlayerAbove())
+                    {
+                        // Fire once per interval window.
+                        float window = Mathf.Floor(_beeAi1 / interval);
+                        if (Mathf.Abs(_beeSpawnAccum - window) > 0.1f)
+                        {
+                            _beeSpawnAccum = window;
+                            FireQueenBeeStinger(GlobalPosition + Vector3.Down * 0.75f);
+                        }
+                    }
+                    float total = interval * (20f - 5f * num658);
+                    if (_beeAi1 > total)
+                    {
+                        EnterQueenBeeAttack(-1, 3f);
+                    }
+                    break;
+                }
             case 4: // Return toward the player after being far away.
-            {
-                Vector3 dir = (playerCenter - GlobalPosition);
-                if (dir.LengthSquared() > 0.001f) dir = dir.Normalized();
-                Vector3 desired = dir * (14f * 1f);
-                _beeVelPx = (_beeVelPx * 14f + desired) / 15f;
-                if (dist <= 2000f * PreHardPixelMeters)
-                    EnterQueenBeeAttack(-1, 4f);
-                break;
-            }
+                {
+                    Vector3 dir = (playerCenter - GlobalPosition);
+                    if (dir.LengthSquared() > 0.001f) dir = dir.Normalized();
+                    Vector3 desired = dir * (14f * 1f);
+                    _beeVelPx = (_beeVelPx * 14f + desired) / 15f;
+                    if (dist <= 2000f * PreHardPixelMeters)
+                        EnterQueenBeeAttack(-1, 4f);
+                    break;
+                }
         }
 
         GlobalPosition += _beeVelPx * PreHardPxPerTickToMetersPerSecond * dt;

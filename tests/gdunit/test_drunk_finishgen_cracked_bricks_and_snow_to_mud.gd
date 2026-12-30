@@ -253,12 +253,8 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 		"Known border sample must become Mud").is_equal("Mud")
 
 	# Dungeon vault cracked-brick pit-trap strips exist in all three styles.
-	var dungeon_site: Vector2i = progress.DungeonSite
-	var cx: int = dungeon_site.x
-	var cz: int = dungeon_site.y
-	var dtop := int(world.DungeonTopY)
-	var d_origin := Vector3i(cx - 16, dtop - 72, cz - 16)
-	var d_size := Vector3i(33, 83, 33)
+	var d_origin: Vector3i = world.DungeonPaintRegionOriginForTest
+	var d_size: Vector3i = world.DungeonPaintRegionSizeForTest
 	var d_buf := _gen(world, d_origin, d_size)
 	var cracked_cells := {}
 	var brick_cells := 0

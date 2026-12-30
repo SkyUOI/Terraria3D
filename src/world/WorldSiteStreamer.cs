@@ -143,8 +143,8 @@ public sealed class WorldSiteStreamer
                             ("HealingPotion", 5), ("GoldCoin", 10));
                         existingChests.Add(k3);
                     }
-                    main.AddStructureTorchInternal(new Vector3I(cx - 3, anchor + 3, cz - 3));
-                    main.AddStructureTorchInternal(new Vector3I(cx + 3, anchor + 3, cz + 3));
+                    // Seed stained glass windows, wrought-iron fences, doors, braziers, lanterns & torches.
+                    main.ApplyDungeonEntranceDetailsInternal(site);
                     // Each outer Dungeon has its own independent Old Man until THIS Dungeon's curse is lifted.
                     main.EnsureDungeonOldMan(site);
                     break;

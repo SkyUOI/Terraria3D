@@ -242,9 +242,16 @@ public static class WorldSiteRegistry
             {
                 foreach (var site in GetRegionSites(rx, rz))
                 {
+                    if (site.Kind == WorldSiteKind.Dungeon)
+                    {
+                        int padX = WorldPlan.DrunkWorld ? 12 : DungeonEntranceBuilder.SurfaceExclusionPadX;
+                        int padZ = WorldPlan.DrunkWorld ? 12 : DungeonEntranceBuilder.SurfaceExclusionPadZ;
+                        if (Math.Abs(x - site.X) <= padX && Math.Abs(z - site.Z) <= padZ)
+                            return true;
+                        continue;
+                    }
                     int pad = site.Kind switch
                     {
-                        WorldSiteKind.Dungeon => 12,
                         WorldSiteKind.LivingTree => 10,
                         WorldSiteKind.DesertPyramid => 15,
                         WorldSiteKind.SwordShrine => 6,
@@ -278,7 +285,8 @@ public static class WorldSiteRegistry
         {
             new(PrimaryDungeonSiteKey, WorldSiteKind.Dungeon, 0, 0,
                 WorldFeatures.DungeonCenterX, WorldFeatures.DungeonCenterZ,
-                WorldFeatures.DungeonSurfaceY, WorldFeatures.DungeonTopY, 16, 16, seed),
+                WorldFeatures.DungeonSurfaceY, WorldFeatures.DungeonTopY,
+                DungeonEntranceBuilder.SiteHalfX, DungeonEntranceBuilder.SiteHalfZ, seed),
             new("JungleTemple:0,0", WorldSiteKind.JungleTemple, 0, 0,
                 WorldFeatures.TempleCenterX, WorldFeatures.TempleCenterZ,
                 WorldFeatures.TempleSurfaceY, WorldFeatures.TempleTopY, 15, 15, seed),
@@ -423,7 +431,8 @@ public static class WorldSiteRegistry
             int surf = WorldFeatures.GetPlayableSurfaceY(dx, dz);
             int top = surf - (WorldPlan.DrunkWorld ? WorldPlan.DrunkDungeonTopDepth : 0);
             list.Add(new($"Dungeon:{rx},{rz}", WorldSiteKind.Dungeon, rx, rz,
-                dx, dz, surf, top, 16, 16, SiteSeed(0xD001u)));
+                dx, dz, surf, top,
+                DungeonEntranceBuilder.SiteHalfX, DungeonEntranceBuilder.SiteHalfZ, SiteSeed(0xD001u)));
         }
 
         // 2. Subterranean Jungle Temple.

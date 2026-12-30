@@ -244,14 +244,14 @@ public static class HousingSystem
 
     private static HousingCheckResult Fail(HousingFailure failure, string key, int cells = 0,
         Vector3I min = default, Vector3I max = default, Vector3I seedCell = default) => new()
-    {
-        Failure = failure,
-        FailureKey = key,
-        InteriorCells = cells,
-        InteriorMin = min,
-        InteriorMax = max,
-        SeedCell = seedCell,
-    };
+        {
+            Failure = failure,
+            FailureKey = key,
+            InteriorCells = cells,
+            InteriorMin = min,
+            InteriorMax = max,
+            SeedCell = seedCell,
+        };
 
     private static void ComputeBounds(HashSet<Vector3I> cells, out Vector3I min, out Vector3I max)
     {

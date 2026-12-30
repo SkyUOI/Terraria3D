@@ -13,7 +13,7 @@ namespace Terraria3D.world;
 /// </summary>
 public partial class TerrariaSkyBackdrop : Node3D
 {
-    private const float DefaultDomeRadius = 320f;
+    private const float DefaultDomeRadius = 500f;
     private static readonly string[] SupportedBiomes =
     [
         "Forest", "Corruption", "Crimson", "Desert", "Snow", "Ocean", "Jungle", "Hallow", "Underworld"
@@ -181,7 +181,7 @@ public partial class TerrariaSkyBackdrop : Node3D
             if (cam != null && GodotObject.IsInstanceValid(cam))
             {
                 _dome.GlobalPosition = cam.GlobalPosition;
-                float safeScale = cam.Far < 380f ? Mathf.Max(0.15f, (cam.Far * 0.82f) / DefaultDomeRadius) : 1f;
+                float safeScale = cam.Far < 580f ? Mathf.Max(0.15f, (cam.Far * 0.88f) / DefaultDomeRadius) : 1f;
                 _dome.Scale = Vector3.One * safeScale;
             }
         }

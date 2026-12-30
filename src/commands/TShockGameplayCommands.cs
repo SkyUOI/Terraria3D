@@ -1171,131 +1171,131 @@ public static class TShockGameplayCommands
         switch (sub)
         {
             case "list":
-            {
-                bool showHidden = ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp);
-                var names = store.World.Warps
-                    .Where(w => showHidden || !w.Hidden)
-                    .Select(w => w.Hidden ? $"{w.Name}*" : w.Name)
-                    .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                if (names.Count == 0)
-                    ctx.Sender.ReplyInfo(ctx.Tr("Main.Terraria3D.Command.Warp.Empty"));
-                else
-                    ctx.Sender.ReplyInfo(ctx.TrFmt("Main.Terraria3D.Command.Warp.List", string.Join(", ", names)));
-                return;
-            }
+                {
+                    bool showHidden = ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp);
+                    var names = store.World.Warps
+                        .Where(w => showHidden || !w.Hidden)
+                        .Select(w => w.Hidden ? $"{w.Name}*" : w.Name)
+                        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (names.Count == 0)
+                        ctx.Sender.ReplyInfo(ctx.Tr("Main.Terraria3D.Command.Warp.Empty"));
+                    else
+                        ctx.Sender.ReplyInfo(ctx.TrFmt("Main.Terraria3D.Command.Warp.List", string.Join(", ", names)));
+                    return;
+                }
             case "add":
-            {
-                if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp))
                 {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp add", TShockPermissions.AdminWarp));
+                    if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp))
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp add", TShockPermissions.AdminWarp));
+                        return;
+                    }
+                    if (ctx.Args.Count < 2)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp add <name>"));
+                        return;
+                    }
+                    string name = ctx.Args[1];
+                    Vector3 pos = GetPeerPosition(ctx, ctx.Sender.PeerId);
+                    var existing = store.FindWarp(name);
+                    if (existing != null)
+                    {
+                        existing.X = pos.X; existing.Y = pos.Y; existing.Z = pos.Z;
+                    }
+                    else
+                    {
+                        store.World.Warps.Add(new TShockWarp { Name = name, X = pos.X, Y = pos.Y, Z = pos.Z });
+                    }
+                    store.SaveAll();
+                    ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Added", name));
                     return;
                 }
-                if (ctx.Args.Count < 2)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp add <name>"));
-                    return;
-                }
-                string name = ctx.Args[1];
-                Vector3 pos = GetPeerPosition(ctx, ctx.Sender.PeerId);
-                var existing = store.FindWarp(name);
-                if (existing != null)
-                {
-                    existing.X = pos.X; existing.Y = pos.Y; existing.Z = pos.Z;
-                }
-                else
-                {
-                    store.World.Warps.Add(new TShockWarp { Name = name, X = pos.X, Y = pos.Y, Z = pos.Z });
-                }
-                store.SaveAll();
-                ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Added", name));
-                return;
-            }
             case "del":
             case "delete":
-            {
-                if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp))
                 {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp del", TShockPermissions.AdminWarp));
+                    if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp))
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp del", TShockPermissions.AdminWarp));
+                        return;
+                    }
+                    if (ctx.Args.Count < 2)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp del <name>"));
+                        return;
+                    }
+                    var existing = store.FindWarp(ctx.Args[1]);
+                    if (existing == null)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Args[1]));
+                        return;
+                    }
+                    store.World.Warps.Remove(existing);
+                    store.SaveAll();
+                    ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Deleted", existing.Name));
                     return;
                 }
-                if (ctx.Args.Count < 2)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp del <name>"));
-                    return;
-                }
-                var existing = store.FindWarp(ctx.Args[1]);
-                if (existing == null)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Args[1]));
-                    return;
-                }
-                store.World.Warps.Remove(existing);
-                store.SaveAll();
-                ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Deleted", existing.Name));
-                return;
-            }
             case "hide":
-            {
-                if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp))
                 {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp hide", TShockPermissions.AdminWarp));
+                    if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.AdminWarp))
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp hide", TShockPermissions.AdminWarp));
+                        return;
+                    }
+                    if (ctx.Args.Count < 2)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp hide <name> [true|false]"));
+                        return;
+                    }
+                    var warp = store.FindWarp(ctx.Args[1]);
+                    if (warp == null)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Args[1]));
+                        return;
+                    }
+                    warp.Hidden = ctx.Args.Count >= 3 && bool.TryParse(ctx.Args[2], out bool flag) ? flag : !warp.Hidden;
+                    store.SaveAll();
+                    ctx.Sender.ReplySuccess(ctx.TrFmt(
+                        warp.Hidden ? "Main.Terraria3D.Command.Warp.Hidden" : "Main.Terraria3D.Command.Warp.Unhidden",
+                        warp.Name));
                     return;
                 }
-                if (ctx.Args.Count < 2)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp hide <name> [true|false]"));
-                    return;
-                }
-                var warp = store.FindWarp(ctx.Args[1]);
-                if (warp == null)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Args[1]));
-                    return;
-                }
-                warp.Hidden = ctx.Args.Count >= 3 && bool.TryParse(ctx.Args[2], out bool flag) ? flag : !warp.Hidden;
-                store.SaveAll();
-                ctx.Sender.ReplySuccess(ctx.TrFmt(
-                    warp.Hidden ? "Main.Terraria3D.Command.Warp.Hidden" : "Main.Terraria3D.Command.Warp.Unhidden",
-                    warp.Name));
-                return;
-            }
             case "send":
-            {
-                if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.TpOthers))
                 {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp send", TShockPermissions.TpOthers));
+                    if (!ctx.Service.HasPermission(ctx.Sender, TShockPermissions.TpOthers))
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.NoPermission", "warp send", TShockPermissions.TpOthers));
+                        return;
+                    }
+                    if (ctx.Args.Count < 3)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp send <player> <warp>"));
+                        return;
+                    }
+                    var target = ResolveSingleTargetOrSelf(ctx, ctx.Args[1]);
+                    var warp = store.FindWarp(ctx.Args[2]);
+                    if (target == null) return;
+                    if (warp == null)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Args[2]));
+                        return;
+                    }
+                    TeleportPeer(ctx, target.Value.PeerId, new Vector3(warp.X, warp.Y, warp.Z));
+                    ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Sent", target.Value.Name, warp.Name));
                     return;
                 }
-                if (ctx.Args.Count < 3)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", "/warp send <player> <warp>"));
-                    return;
-                }
-                var target = ResolveSingleTargetOrSelf(ctx, ctx.Args[1]);
-                var warp = store.FindWarp(ctx.Args[2]);
-                if (target == null) return;
-                if (warp == null)
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Args[2]));
-                    return;
-                }
-                TeleportPeer(ctx, target.Value.PeerId, new Vector3(warp.X, warp.Y, warp.Z));
-                ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Sent", target.Value.Name, warp.Name));
-                return;
-            }
             default:
-            {
-                var warp = store.FindWarp(ctx.Remainder(0));
-                if (warp == null)
                 {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Remainder(0)));
+                    var warp = store.FindWarp(ctx.Remainder(0));
+                    if (warp == null)
+                    {
+                        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Warp.NotFound", ctx.Remainder(0)));
+                        return;
+                    }
+                    TeleportPeer(ctx, ctx.Sender.PeerId, new Vector3(warp.X, warp.Y, warp.Z));
+                    ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Teleported", warp.Name));
                     return;
                 }
-                TeleportPeer(ctx, ctx.Sender.PeerId, new Vector3(warp.X, warp.Y, warp.Z));
-                ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.Warp.Teleported", warp.Name));
-                return;
-            }
         }
     }
 }

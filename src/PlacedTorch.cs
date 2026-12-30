@@ -660,25 +660,25 @@ public partial class PlacedTorch : Node3D
         switch (MountMode)
         {
             case TorchMountMode.SideWall when IsHorizontalCardinal(MountNormal):
-            {
-                _pivot.Position = new Vector3(
-                    -MountNormal.X * (Constants.BlockSize * 0.45f),
-                    Constants.BlockSize * 0.22f,
-                    -MountNormal.Z * (Constants.BlockSize * 0.45f));
-                float yaw = Mathf.Atan2(MountNormal.X, MountNormal.Z);
-                _pivot.Basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, WallTiltRadians);
-                break;
-            }
+                {
+                    _pivot.Position = new Vector3(
+                        -MountNormal.X * (Constants.BlockSize * 0.45f),
+                        Constants.BlockSize * 0.22f,
+                        -MountNormal.Z * (Constants.BlockSize * 0.45f));
+                    float yaw = Mathf.Atan2(MountNormal.X, MountNormal.Z);
+                    _pivot.Basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, WallTiltRadians);
+                    break;
+                }
             case TorchMountMode.BackWall when IsHorizontalCardinal(MountNormal):
-            {
-                _pivot.Position = new Vector3(
-                    -MountNormal.X * (Constants.BlockSize * 0.38f),
-                    Constants.BlockSize * 0.14f,
-                    -MountNormal.Z * (Constants.BlockSize * 0.38f));
-                float yaw = Mathf.Atan2(MountNormal.X, MountNormal.Z);
-                _pivot.Basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, BackWallTiltRadians);
-                break;
-            }
+                {
+                    _pivot.Position = new Vector3(
+                        -MountNormal.X * (Constants.BlockSize * 0.38f),
+                        Constants.BlockSize * 0.14f,
+                        -MountNormal.Z * (Constants.BlockSize * 0.38f));
+                    float yaw = Mathf.Atan2(MountNormal.X, MountNormal.Z);
+                    _pivot.Basis = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, BackWallTiltRadians);
+                    break;
+                }
             default:
                 _pivot.Position = Vector3.Zero;
                 _pivot.Basis = Basis.Identity;

@@ -326,30 +326,30 @@ public static class WorldConvertRules
         switch (conversionType)
         {
             case Purify:
-            {
-                if (wallType is 69 or 70 or 81)
                 {
-                    if (aboveSurface) return ((roll10 % 10 + 10) % 10) != 0 ? 63 : 65;
-                    return 64;
+                    if (wallType is 69 or 70 or 81)
+                    {
+                        if (aboveSurface) return ((roll10 % 10 + 10) % 10) != 0 ? 63 : 65;
+                        return 64;
+                    }
+                    if (wallType == 262) return 61;
+                    if (wallType == 274) return 185;
+                    if (wallType == 292) return 204;
+                    if (wallType == 293) return 205;
+                    if (wallType == 294) return 206;
+                    if (wallType == 295) return 207;
+                    if (wallType is 61 or 185 or 204 or 205 or 206 or 207) return wallType;
+                    if (WallStone.Contains(wallType) && wallType != 349) return 349;
+                    if (WallNew1.Contains(wallType) && wallType != 212) return 212;
+                    if (WallNew2.Contains(wallType) && wallType != 213) return 213;
+                    if (WallNew3.Contains(wallType) && wallType != 214) return 214;
+                    if (WallNew4.Contains(wallType) && wallType != 215) return 215;
+                    if (wallType == 80)
+                        return aboveSurface || nearUnderworld ? 15 : 64;
+                    if (WallHardenedSand.Contains(wallType) && wallType != 216) return 216;
+                    if (WallSandstone.Contains(wallType) && wallType != 187) return 187;
+                    return wallType;
                 }
-                if (wallType == 262) return 61;
-                if (wallType == 274) return 185;
-                if (wallType == 292) return 204;
-                if (wallType == 293) return 205;
-                if (wallType == 294) return 206;
-                if (wallType == 295) return 207;
-                if (wallType is 61 or 185 or 204 or 205 or 206 or 207) return wallType;
-                if (WallStone.Contains(wallType) && wallType != 349) return 349;
-                if (WallNew1.Contains(wallType) && wallType != 212) return 212;
-                if (WallNew2.Contains(wallType) && wallType != 213) return 213;
-                if (WallNew3.Contains(wallType) && wallType != 214) return 214;
-                if (WallNew4.Contains(wallType) && wallType != 215) return 215;
-                if (wallType == 80)
-                    return aboveSurface || nearUnderworld ? 15 : 64;
-                if (WallHardenedSand.Contains(wallType) && wallType != 216) return 216;
-                if (WallSandstone.Contains(wallType) && wallType != 187) return 187;
-                return wallType;
-            }
             case Corruption:
                 if (WallGrass.Contains(wallType) && wallType != 69) return 69;
                 if (WallStone.Contains(wallType) && wallType != 3) return 3;
@@ -403,22 +403,22 @@ public static class WorldConvertRules
                     return 40;
                 return wallType;
             case Dirt:
-            {
-                bool cave7Or8 = wallType is 61 or 185 or 262 or 274;
-                if ((WallStone.Contains(wallType) || WallIce.Contains(wallType) ||
-                     WallSandstone.Contains(wallType)) && wallType != 349 && !cave7Or8)
-                    return 349;
-                if (wallType == 262) return 61;
-                if (wallType == 274) return 185;
-                if ((WallHardenedSand.Contains(wallType) || WallSnow.Contains(wallType) ||
-                     WallDirt.Contains(wallType)) && wallType != 2)
-                    return 2;
-                if (WallNew1.Contains(wallType) && wallType != 212) return 212;
-                if (WallNew2.Contains(wallType) && wallType != 213) return 213;
-                if (WallNew3.Contains(wallType) && wallType != 214) return 214;
-                if (WallNew4.Contains(wallType) && wallType != 215) return 215;
-                return wallType;
-            }
+                {
+                    bool cave7Or8 = wallType is 61 or 185 or 262 or 274;
+                    if ((WallStone.Contains(wallType) || WallIce.Contains(wallType) ||
+                         WallSandstone.Contains(wallType)) && wallType != 349 && !cave7Or8)
+                        return 349;
+                    if (wallType == 262) return 61;
+                    if (wallType == 274) return 185;
+                    if ((WallHardenedSand.Contains(wallType) || WallSnow.Contains(wallType) ||
+                         WallDirt.Contains(wallType)) && wallType != 2)
+                        return 2;
+                    if (WallNew1.Contains(wallType) && wallType != 212) return 212;
+                    if (WallNew2.Contains(wallType) && wallType != 213) return 213;
+                    if (WallNew3.Contains(wallType) && wallType != 214) return 214;
+                    if (WallNew4.Contains(wallType) && wallType != 215) return 215;
+                    return wallType;
+                }
             default:
                 return wallType;
         }

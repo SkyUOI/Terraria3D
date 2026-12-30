@@ -188,6 +188,13 @@ public partial class PlacedHouseItem
     internal bool TakeFloorModel(Main main)
     {
         if (IsQueuedForDeletion()) return false;
+        // Vanilla WorldGen.KillTile tiles 395/471/520/698: an occupied display drops its
+        // stored item and returns before removing the furniture tile itself.
+        if (HasDisplayContent)
+        {
+            DropDisplayContent(main);
+            return false;
+        }
         if (FurnitureId == "EchoMonolith")
         {
             var net = main.Network;
@@ -225,7 +232,12 @@ public partial class PlacedHouseItem
     internal static void FloorSupportChanged(Main main, Vector3I cell)
     {
         if (FloorAt(main, cell + Vector3I.Up) is { } item && item.VoxelPos.Y == cell.Y + 1 &&
-            !SupportsFloorAnchor(main, cell)) item.TakeFloorModel(main);
+            !SupportsFloorAnchor(main, cell))
+        {
+            if (item.HasDisplayContent)
+                item.DropDisplayContent(main);
+            item.TakeFloorModel(main);
+        }
         PlacedChest.SupportChanged(main, cell);
     }
 

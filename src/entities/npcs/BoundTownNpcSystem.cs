@@ -246,37 +246,37 @@ public static class BoundTownNpcSystem
         {
             case "BoundGoblin":
             case "BoundWizard":
-            {
-                int rockLayer = WorldFeatures.GetRockLayerDepth(lx, lz);
-                return depth > rockLayer && depth <= 400;
-            }
+                {
+                    int rockLayer = WorldFeatures.GetRockLayerDepth(lx, lz);
+                    return depth > rockLayer && depth <= 400;
+                }
             case "BoundMechanic":
-            {
-                int rockLayer = WorldFeatures.GetRockLayerDepth(lx, lz);
-                int minDepth = Math.Max(5, rockLayer / 5);
-                return depth > minDepth && depth <= 400;
-            }
+                {
+                    int rockLayer = WorldFeatures.GetRockLayerDepth(lx, lz);
+                    int minDepth = Math.Max(5, rockLayer / 5);
+                    return depth > minDepth && depth <= 400;
+                }
             case "WebbedStylist":
-            {
-                int dx = lx - WorldFeatures.SpiderCenterX;
-                int dz = lz - WorldFeatures.SpiderCenterZ;
-                return dx * dx + dz * dz <= 12 * 12 &&
-                    Math.Abs(ly - WorldFeatures.SpiderCenterY) <= 8;
-            }
+                {
+                    int dx = lx - WorldFeatures.SpiderCenterX;
+                    int dz = lz - WorldFeatures.SpiderCenterZ;
+                    return dx * dx + dz * dz <= 12 * 12 &&
+                        Math.Abs(ly - WorldFeatures.SpiderCenterY) <= 8;
+                }
             case "SleepingAngler":
-            {
-                if (!WorldPlan.IsInOceanBandVoxelX(lx)) return false;
-                if (Math.Abs(lz) > WorldPlan.MacroHalfZ + 24) return false;
-                // Remix ocean/beach water sits at the relocated surface band.
-                return playableDepth >= -15 && playableDepth <= 25;
-            }
+                {
+                    if (!WorldPlan.IsInOceanBandVoxelX(lx)) return false;
+                    if (Math.Abs(lz) > WorldPlan.MacroHalfZ + 24) return false;
+                    // Remix ocean/beach water sits at the relocated surface band.
+                    return playableDepth >= -15 && playableDepth <= 25;
+                }
             case "GolferRescue":
-            {
-                int dx = lx - WorldFeatures.PyramidCenterX;
-                int dz = lz - WorldFeatures.PyramidCenterZ;
-                int gDepth = main.PyramidSurfaceY - ly;
-                return dx * dx + dz * dz <= 18 * 18 && gDepth >= 62 && gDepth <= 118;
-            }
+                {
+                    int dx = lx - WorldFeatures.PyramidCenterX;
+                    int dz = lz - WorldFeatures.PyramidCenterZ;
+                    int gDepth = main.PyramidSurfaceY - ly;
+                    return dx * dx + dz * dz <= 18 * 18 && gDepth >= 62 && gDepth <= 118;
+                }
         }
         return false;
     }
@@ -315,18 +315,18 @@ public static class BoundTownNpcSystem
                     WorldFeatures.SpiderCenterX + 0.5f, WorldFeatures.SpiderCenterY - 2.2f,
                     WorldFeatures.SpiderCenterZ + 0.5f));
             case "SleepingAngler":
-            {
-                int ax = WorldPlan.OceanStartX + 6;
-                int surface = BiomeDetector.GetPlayableSurfaceHeight(ax, 0);
-                return main.Terrain.ToGlobal(new Vector3(ax + 0.5f, surface + 2.1f, 0.5f));
-            }
+                {
+                    int ax = WorldPlan.OceanStartX + 6;
+                    int surface = BiomeDetector.GetPlayableSurfaceHeight(ax, 0);
+                    return main.Terrain.ToGlobal(new Vector3(ax + 0.5f, surface + 2.1f, 0.5f));
+                }
             case "GolferRescue":
-            {
-                int antCy = main.PyramidSurfaceY - 86;
-                return main.Terrain.ToGlobal(new Vector3(
-                    WorldFeatures.PyramidCenterX + 0.5f, antCy + 0.2f,
-                    WorldFeatures.PyramidCenterZ + 0.5f));
-            }
+                {
+                    int antCy = main.PyramidSurfaceY - 86;
+                    return main.Terrain.ToGlobal(new Vector3(
+                        WorldFeatures.PyramidCenterX + 0.5f, antCy + 0.2f,
+                        WorldFeatures.PyramidCenterZ + 0.5f));
+                }
         }
         return main.Terrain.ToGlobal(new Vector3(
             0.5f, BiomeDetector.GetPlayableSurfaceHeight(0, 0) + 2.1f, 0.5f));

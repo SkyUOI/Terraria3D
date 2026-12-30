@@ -169,23 +169,23 @@ public static class TorchGodCatalog
         switch (style)
         {
             case StyleDemon:
-            {
-                float d = TriangleWave((float)(timeSeconds * 0.6));
-                return new Color(0.5f * d + (1f - d), 0.3f, d + 0.5f * (1f - d));
-            }
+                {
+                    float d = TriangleWave((float)(timeSeconds * 0.6));
+                    return new Color(0.5f * d + (1f - d), 0.3f, d + 0.5f * (1f - d));
+                }
             case StyleRainbow:
-            {
-                float hue = (float)((timeSeconds / 3.64) % 1.0);
-                if (hue < 0f) hue += 1f;
-                return Color.FromHsv(hue, 0.92f, 1f);
-            }
+                {
+                    float hue = (float)((timeSeconds / 3.64) % 1.0);
+                    if (hue < 0f) hue += 1f;
+                    return Color.FromHsv(hue, 0.92f, 1f);
+                }
             case StyleShimmer:
-            {
-                float mouseTextColor = 190f + 65f * TriangleWave((float)(timeSeconds * 1.85));
-                float n1 = Math.Clamp(0.9f + (270f - mouseTextColor) / 900f, 0f, 1f);
-                float n2 = Math.Clamp(0.9f + (270f - mouseTextColor) / 125f, 0f, 1f);
-                return new Color(n1 * 0.9f, n2 * 0.55f, n1 * 1.2f);
-            }
+                {
+                    float mouseTextColor = 190f + 65f * TriangleWave((float)(timeSeconds * 1.85));
+                    float n1 = Math.Clamp(0.9f + (270f - mouseTextColor) / 900f, 0f, 1f);
+                    float n2 = Math.Clamp(0.9f + (270f - mouseTextColor) / 125f, 0f, 1f);
+                    return new Color(n1 * 0.9f, n2 * 0.55f, n1 * 1.2f);
+                }
             default:
                 return StyleLightColor(style);
         }

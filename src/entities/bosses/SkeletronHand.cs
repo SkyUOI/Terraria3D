@@ -58,72 +58,72 @@ public partial class SkeletronHand : BossPart
         switch (HandState)
         {
             case 2: // Dive state: straight line at the player until passing them or leaving bounds.
-            {
-                Vector3 playerCenter = HandOwner.Player.GlobalPosition + Vector3.Up * 0.75f;
-                Vector3 toPlayer = playerCenter - GlobalPosition;
-                bool passedPlayer = GlobalPosition.Y < HandOwner.Player.GlobalPosition.Y - 0.4f;
-                bool movingAway = _diveVelocityPx.LengthSquared() > 0.01f &&
-                    _diveVelocityPx.Dot(playerCenter - GlobalPosition) <= 0f;
-                if (passedPlayer || movingAway || GlobalPosition.DistanceTo(HandOwner.Player.GlobalPosition) > 62f)
                 {
-                    HandState = 3;
-                    _stateTicks = 0f;
-                }
-                break;
-            }
-            case 1: // Rise above the skull before diving.
-            {
-                Vector3 riseTarget = HandOwner.GlobalPosition + Vector3.Up * (200f * 0.03125f) +
-                    Vector3.Right * (200f * 0.03125f * Side);
-                Vector3 toRise = riseTarget - GlobalPosition;
-                float maxSpeed = 18f;
-                _velocityPx = SteerPx(_velocityPx, toRise, 0.1f, tickDelta, maxSpeed);
-                if (GlobalPosition.Y >= HandOwner.GlobalPosition.Y + 200f * 0.03125f - 0.25f)
-                {
-                    Vector3 target = HandOwner.Player.GlobalPosition + Vector3.Up * 0.75f;
-                    Vector3 dir = target - GlobalPosition;
-                    if (dir.LengthSquared() < 0.001f) dir = Vector3.Down;
-                    dir = dir.Normalized();
-                    float diveSpeed = expert ? 21f : 18f;
-                    _diveVelocityPx = dir * diveSpeed;
-                    _velocityPx = _diveVelocityPx;
-                    HandState = 2;
-                    _stateTicks = 0f;
-                    DiveCount++;
-                }
-                break;
-            }
-            case 3: // Return to guard post.
-            {
-                Vector3 hover = HoverTarget();
-                _velocityPx = SteerPx(_velocityPx, hover - GlobalPosition, 0.08f, tickDelta, 8f);
-                if (GlobalPosition.DistanceTo(hover) < 0.9f || _stateTicks > 150f)
-                {
-                    HandState = 0;
-                    _stateTicks = 0f;
-                }
-                break;
-            }
-            default: // 0: Guard hover beside the skull, charging the next dive.
-            {
-                Vector3 hover = HoverTarget();
-                _velocityPx = SteerPx(_velocityPx, hover - GlobalPosition, 0.08f, tickDelta, 8f);
-                if (!BossIsSpinningOrRushing)
-                {
-                    ChargeTicks += tickDelta;
-                    if (ChargeTicks >= 300f)
+                    Vector3 playerCenter = HandOwner.Player.GlobalPosition + Vector3.Up * 0.75f;
+                    Vector3 toPlayer = playerCenter - GlobalPosition;
+                    bool passedPlayer = GlobalPosition.Y < HandOwner.Player.GlobalPosition.Y - 0.4f;
+                    bool movingAway = _diveVelocityPx.LengthSquared() > 0.01f &&
+                        _diveVelocityPx.Dot(playerCenter - GlobalPosition) <= 0f;
+                    if (passedPlayer || movingAway || GlobalPosition.DistanceTo(HandOwner.Player.GlobalPosition) > 62f)
                     {
-                        ChargeTicks = 0f;
-                        HandState = 1;
+                        HandState = 3;
                         _stateTicks = 0f;
                     }
+                    break;
                 }
-                else
+            case 1: // Rise above the skull before diving.
                 {
-                    ChargeTicks = 0f;
+                    Vector3 riseTarget = HandOwner.GlobalPosition + Vector3.Up * (200f * 0.03125f) +
+                        Vector3.Right * (200f * 0.03125f * Side);
+                    Vector3 toRise = riseTarget - GlobalPosition;
+                    float maxSpeed = 18f;
+                    _velocityPx = SteerPx(_velocityPx, toRise, 0.1f, tickDelta, maxSpeed);
+                    if (GlobalPosition.Y >= HandOwner.GlobalPosition.Y + 200f * 0.03125f - 0.25f)
+                    {
+                        Vector3 target = HandOwner.Player.GlobalPosition + Vector3.Up * 0.75f;
+                        Vector3 dir = target - GlobalPosition;
+                        if (dir.LengthSquared() < 0.001f) dir = Vector3.Down;
+                        dir = dir.Normalized();
+                        float diveSpeed = expert ? 21f : 18f;
+                        _diveVelocityPx = dir * diveSpeed;
+                        _velocityPx = _diveVelocityPx;
+                        HandState = 2;
+                        _stateTicks = 0f;
+                        DiveCount++;
+                    }
+                    break;
                 }
-                break;
-            }
+            case 3: // Return to guard post.
+                {
+                    Vector3 hover = HoverTarget();
+                    _velocityPx = SteerPx(_velocityPx, hover - GlobalPosition, 0.08f, tickDelta, 8f);
+                    if (GlobalPosition.DistanceTo(hover) < 0.9f || _stateTicks > 150f)
+                    {
+                        HandState = 0;
+                        _stateTicks = 0f;
+                    }
+                    break;
+                }
+            default: // 0: Guard hover beside the skull, charging the next dive.
+                {
+                    Vector3 hover = HoverTarget();
+                    _velocityPx = SteerPx(_velocityPx, hover - GlobalPosition, 0.08f, tickDelta, 8f);
+                    if (!BossIsSpinningOrRushing)
+                    {
+                        ChargeTicks += tickDelta;
+                        if (ChargeTicks >= 300f)
+                        {
+                            ChargeTicks = 0f;
+                            HandState = 1;
+                            _stateTicks = 0f;
+                        }
+                    }
+                    else
+                    {
+                        ChargeTicks = 0f;
+                    }
+                    break;
+                }
         }
 
         // Move kinematically in 3D like the vanilla no-gravity/no-tile-collide hand.

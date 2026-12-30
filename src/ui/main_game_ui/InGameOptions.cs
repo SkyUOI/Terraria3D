@@ -215,23 +215,23 @@ public partial class MainGameUi
                 Heading("Ctrl   " + Menu(161));
                 break;
             case 5:
-            {
-                string achievementsTitle = TranslationServer.Translate("Main.UI.Achievements").ToString();
-                if (string.IsNullOrEmpty(achievementsTitle) || achievementsTitle == "Main.UI.Achievements")
-                    achievementsTitle = Menu(131);
-                Heading($"{achievementsTitle}   {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}");
-                var view = new Terraria3D.ui.start_game.AchievementsPanelView
                 {
-                    Name = "InGameAchievementsView",
-                    CompactMode = true,
-                    ShowTitleTab = false,
-                    ShowBackButton = false,
-                    Position = new Vector2(0, 38),
-                    Size = new Vector2(305, 382),
-                };
-                _settingsPage.AddChild(view);
-                break;
-            }
+                    string achievementsTitle = TranslationServer.Translate("Main.UI.Achievements").ToString();
+                    if (string.IsNullOrEmpty(achievementsTitle) || achievementsTitle == "Main.UI.Achievements")
+                        achievementsTitle = Menu(131);
+                    Heading($"{achievementsTitle}   {AchievementManager.UnlockedCount} / {AchievementManager.TotalCount}");
+                    var view = new Terraria3D.ui.start_game.AchievementsPanelView
+                    {
+                        Name = "InGameAchievementsView",
+                        CompactMode = true,
+                        ShowTitleTab = false,
+                        ShowBackButton = false,
+                        Position = new Vector2(0, 38),
+                        Size = new Vector2(305, 382),
+                    };
+                    _settingsPage.AddChild(view);
+                    break;
+                }
         }
     }
 

@@ -379,63 +379,63 @@ public partial class MothronEnemy : Entity
         switch (_state)
         {
             case 0:
-            {
-                if (dist > 25f)
                 {
-                    EnterState(1);
+                    if (dist > 25f)
+                    {
+                        EnterState(1);
+                        break;
+                    }
+                    if (dist > 6.25f)
+                    {
+                        float speedPx = 5.5f + distPx / 100f + _stateAux / 15f;
+                        Velocity = Velocity.Lerp(to.Normalized() * speedPx * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 40f, ticks));
+                    }
+                    else if (Velocity.Length() > 2f * PxTickToSpeed)
+                    {
+                        Velocity *= Mathf.Pow(0.95f, ticks);
+                    }
+                    else if (Velocity.Length() < PxTickToSpeed)
+                    {
+                        Velocity *= Mathf.Pow(1.05f, ticks);
+                    }
+                    _stateAux += ticks;
+                    _stateTicks += ticks;
+                    if (_stateTicks >= 90f)
+                        EnterState(2);
                     break;
                 }
-                if (dist > 6.25f)
-                {
-                    float speedPx = 5.5f + distPx / 100f + _stateAux / 15f;
-                    Velocity = Velocity.Lerp(to.Normalized() * speedPx * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 40f, ticks));
-                }
-                else if (Velocity.Length() > 2f * PxTickToSpeed)
-                {
-                    Velocity *= Mathf.Pow(0.95f, ticks);
-                }
-                else if (Velocity.Length() < PxTickToSpeed)
-                {
-                    Velocity *= Mathf.Pow(1.05f, ticks);
-                }
-                _stateAux += ticks;
-                _stateTicks += ticks;
-                if (_stateTicks >= 90f)
-                    EnterState(2);
-                break;
-            }
             case 1:
-            {
-                _stateAux += ticks / 60f;
-                float speedPx = 5.5f + _stateAux + distPx / 150f;
-                Velocity = Velocity.Lerp(to.Normalized() * speedPx * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 35f, ticks));
-                if (dist < 300f * PxWorld)
-                    EnterState(0);
-                break;
-            }
-            case 2:
-            {
-                Vector3 aim = to;
-                aim.Y -= 8f * PxWorld;
-                _stateAux += ticks;
-                Velocity = Velocity.Lerp(aim.Normalized() * 9f * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 8f, ticks));
-                if (_stateAux > 10f)
                 {
-                    Velocity = aim.Normalized() * 9f * PxTickToSpeed;
-                    SwoopDashCount++;
-                    LastAttackName = "ChargeDash";
-                    EnterState(21);
+                    _stateAux += ticks / 60f;
+                    float speedPx = 5.5f + _stateAux + distPx / 150f;
+                    Velocity = Velocity.Lerp(to.Normalized() * speedPx * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 35f, ticks));
+                    if (dist < 300f * PxWorld)
+                        EnterState(0);
+                    break;
                 }
-                break;
-            }
+            case 2:
+                {
+                    Vector3 aim = to;
+                    aim.Y -= 8f * PxWorld;
+                    _stateAux += ticks;
+                    Velocity = Velocity.Lerp(aim.Normalized() * 9f * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 8f, ticks));
+                    if (_stateAux > 10f)
+                    {
+                        Velocity = aim.Normalized() * 9f * PxTickToSpeed;
+                        SwoopDashCount++;
+                        LastAttackName = "ChargeDash";
+                        EnterState(21);
+                    }
+                    break;
+                }
             case 21:
-            {
-                Velocity *= Mathf.Pow(1.01f, ticks);
-                _stateAux += ticks;
-                if (_stateAux > 45f)
-                    EnterState(0);
-                break;
-            }
+                {
+                    Velocity *= Mathf.Pow(1.01f, ticks);
+                    _stateAux += ticks;
+                    if (_stateAux > 45f)
+                        EnterState(0);
+                    break;
+                }
             default:
                 EnterState(0);
                 break;
@@ -535,210 +535,210 @@ public partial class MothronEnemy : Entity
         switch (_state)
         {
             case -1:
-            {
-                // Vanilla state -1: noTileCollide/dontTakeDamage, drift upward and disappear.
-                Vector3 upward = new(0f, -8f * PxTickToSpeed, 0f);
-                Velocity = (Velocity * 9f + upward) / 10f;
-                _stateTicks += ticks;
-                GlobalPosition += Velocity * dt;
-                if (_stateTicks >= 150f ||
-                    (!IgnoreEclipseDespawnForTest && _target != null &&
-                     GlobalPosition.DistanceTo(_target.GlobalPosition) > 40f))
-                    QueueFree();
-                break;
-            }
+                {
+                    // Vanilla state -1: noTileCollide/dontTakeDamage, drift upward and disappear.
+                    Vector3 upward = new(0f, -8f * PxTickToSpeed, 0f);
+                    Velocity = (Velocity * 9f + upward) / 10f;
+                    _stateTicks += ticks;
+                    GlobalPosition += Velocity * dt;
+                    if (_stateTicks >= 150f ||
+                        (!IgnoreEclipseDespawnForTest && _target != null &&
+                         GlobalPosition.DistanceTo(_target.GlobalPosition) > 40f))
+                        QueueFree();
+                    break;
+                }
             case 0:
-            {
-                Vector3 destination = targetCenter + Vector3.Up * (200f * PxWorld);
-                Vector3 delta = destination - GlobalPosition;
-                if (delta.Length() > 800f * PxWorld)
                 {
-                    EnterState(1);
-                    break;
-                }
-                if (delta.Length() > 80f * PxWorld)
-                {
-                    Vector3 desired = delta.Normalized() * 6f * PxTickToSpeed;
-                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 30f, ticks));
-                }
-                else if (Velocity.Length() > 2f * PxTickToSpeed)
-                {
-                    Velocity *= Mathf.Pow(0.95f, ticks);
-                }
-                else if (Velocity.Length() < PxTickToSpeed)
-                {
-                    Velocity *= Mathf.Pow(1.05f, ticks);
-                }
-                _attackTimerTicks += ticks;
-                if (_attackTimerTicks >= 180f)
-                {
-                    _attackTimerTicks = 0f;
-                    ChooseNextAttack(dist);
-                }
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 1:
-            {
-                if (dist < 300f * PxWorld)
-                {
-                    EnterState(0);
-                    break;
-                }
-                float speedPx = 7f + (dist / PxWorld) / 100f;
-                Vector3 desired = to.Normalized() * speedPx * PxTickToSpeed;
-                Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 25f, ticks));
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 2:
-            {
-                Vector3 aim = to;
-                aim.Y -= 20f * PxWorld;
-                float distPx = aim.Length() / PxWorld;
-                _chargeAux += ticks * (IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 1f / 45f + 1f / 60f : 1f / 45f);
-                float speedPx = 4f + _chargeAux + distPx / 120f;
-                Vector3 desired = aim.LengthSquared() > 0.0001f ? aim.Normalized() * speedPx * PxTickToSpeed : Velocity;
-                Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 20f, ticks));
-                _stateTicks += ticks;
-                if (_stateTicks > 240f)
-                    EnterState(0);
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 3:
-            {
-                Vector3 flatToPlayer = targetCenter - GlobalPosition;
-                flatToPlayer.Y = 0f;
-                Vector3 side = flatToPlayer.LengthSquared() > 0.0001f
-                    ? -flatToPlayer.Normalized()
-                    : Vector3.Right;
-                Vector3 destination = targetCenter + side * (400f * PxWorld) + Vector3.Up * (-12f * PxWorld);
-                Vector3 delta = destination - GlobalPosition;
-                if (Mathf.Abs(GlobalPosition.X - targetCenter.X) > 350f * PxWorld &&
-                    Mathf.Abs(GlobalPosition.Y - targetCenter.Y) < 20f * PxWorld)
-                {
-                    EnterState(31);
-                    break;
-                }
-                _swoopAux += ticks / 30f;
-                float speedPx = 8f + _swoopAux;
-                Vector3 desired = delta.LengthSquared() > 0.0001f
-                    ? delta.Normalized() * speedPx * PxTickToSpeed
-                    : Velocity;
-                Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 4f, ticks));
-                _stateTicks += ticks;
-                if (_stateTicks > 210f)
-                    EnterState(31);
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 31:
-            {
-                Vector3 flatToPlayer = targetCenter - GlobalPosition;
-                flatToPlayer.Y = 0f;
-                Vector3 side = flatToPlayer.LengthSquared() > 0.0001f
-                    ? -flatToPlayer.Normalized()
-                    : Vector3.Right;
-                Vector3 destination = targetCenter + side * (400f * PxWorld) + Vector3.Up * (-12f * PxWorld);
-                Vector3 delta = destination - GlobalPosition;
-                Vector3 desired = delta.LengthSquared() > 0.0001f
-                    ? delta.Normalized() * 16f * PxTickToSpeed
-                    : Velocity;
-                Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 8f, ticks));
-                _stateTicks += ticks;
-                if (_stateTicks > 10f)
-                {
-                    _diveDirection = delta.LengthSquared() > 0.0001f
-                        ? delta.Normalized()
-                        : (to.LengthSquared() > 0.0001f ? to.Normalized() : Vector3.Forward);
-                    Velocity = _diveDirection * 16f * PxTickToSpeed;
-                    EnterState(32);
-                    SwoopDashCount++;
-                    LastAttackName = "SwoopDash";
-                }
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 32:
-            {
-                _diveAux += ticks / 30f;
-                Velocity = _diveDirection * (16f + _diveAux) * PxTickToSpeed;
-                _stateTicks += ticks;
-                Vector3 flatFromPlayer = GlobalPosition - targetCenter;
-                flatFromPlayer.Y = 0f;
-                float passed = flatFromPlayer.Dot(_diveDirection);
-                if (passed > 260f * PxWorld || _stateTicks > 240f)
-                    EnterState(GlobalPosition.DistanceTo(targetCenter) > 800f * PxWorld ? 1 : 0);
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 4:
-            {
-                Velocity *= Mathf.Pow(0.9f, ticks);
-                if (!TryFindEggSpot(targetCenter, out _eggGroundWorld, out _eggHoverWorld))
-                {
-                    if (dist > 800f * PxWorld) EnterState(1);
-                    else EnterState(0);
-                    break;
-                }
-                _hasEggSpot = true;
-                EnterState(41);
-                LastAttackName = "LayEgg";
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 41:
-            {
-                Vector3 delta = _eggHoverWorld - GlobalPosition;
-                float hoverDist = delta.Length();
-                float speedPx = 6f + (hoverDist / PxWorld) / 150f;
-                Vector3 desired = delta.LengthSquared() > 0.0001f
-                    ? delta.Normalized() * Mathf.Min(speedPx, 10f) * PxTickToSpeed
-                    : Vector3.Zero;
-                Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 10f, ticks));
-                _stateTicks += ticks;
-                if (hoverDist < 0.5f || _stateTicks > 360f)
-                {
-                    if (hoverDist < 1.5f)
-                        EnterState(42);
-                    else
-                        EnterState(0);
-                }
-                GlobalPosition += Velocity * dt;
-                break;
-            }
-            case 42:
-            {
-                Velocity *= Mathf.Pow(0.8f, ticks);
-                _stateTicks += ticks;
-                int layThreshold = IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 52 : 70;
-                if (!_eggSpawnedAtSpot && _stateTicks >= layThreshold)
-                {
-                    _eggSpawnedAtSpot = true;
-                    var main = GetTree()?.CurrentScene as Main;
-                    if (main != null)
+                    Vector3 destination = targetCenter + Vector3.Up * (200f * PxWorld);
+                    Vector3 delta = destination - GlobalPosition;
+                    if (delta.Length() > 800f * PxWorld)
                     {
-                        var egg = Spawn(main, 478, _eggGroundWorld);
-                        if (egg != null)
+                        EnterState(1);
+                        break;
+                    }
+                    if (delta.Length() > 80f * PxWorld)
+                    {
+                        Vector3 desired = delta.Normalized() * 6f * PxTickToSpeed;
+                        Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 30f, ticks));
+                    }
+                    else if (Velocity.Length() > 2f * PxTickToSpeed)
+                    {
+                        Velocity *= Mathf.Pow(0.95f, ticks);
+                    }
+                    else if (Velocity.Length() < PxTickToSpeed)
+                    {
+                        Velocity *= Mathf.Pow(1.05f, ticks);
+                    }
+                    _attackTimerTicks += ticks;
+                    if (_attackTimerTicks >= 180f)
+                    {
+                        _attackTimerTicks = 0f;
+                        ChooseNextAttack(dist);
+                    }
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 1:
+                {
+                    if (dist < 300f * PxWorld)
+                    {
+                        EnterState(0);
+                        break;
+                    }
+                    float speedPx = 7f + (dist / PxWorld) / 100f;
+                    Vector3 desired = to.Normalized() * speedPx * PxTickToSpeed;
+                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 25f, ticks));
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 2:
+                {
+                    Vector3 aim = to;
+                    aim.Y -= 20f * PxWorld;
+                    float distPx = aim.Length() / PxWorld;
+                    _chargeAux += ticks * (IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 1f / 45f + 1f / 60f : 1f / 45f);
+                    float speedPx = 4f + _chargeAux + distPx / 120f;
+                    Vector3 desired = aim.LengthSquared() > 0.0001f ? aim.Normalized() * speedPx * PxTickToSpeed : Velocity;
+                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 20f, ticks));
+                    _stateTicks += ticks;
+                    if (_stateTicks > 240f)
+                        EnterState(0);
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 3:
+                {
+                    Vector3 flatToPlayer = targetCenter - GlobalPosition;
+                    flatToPlayer.Y = 0f;
+                    Vector3 side = flatToPlayer.LengthSquared() > 0.0001f
+                        ? -flatToPlayer.Normalized()
+                        : Vector3.Right;
+                    Vector3 destination = targetCenter + side * (400f * PxWorld) + Vector3.Up * (-12f * PxWorld);
+                    Vector3 delta = destination - GlobalPosition;
+                    if (Mathf.Abs(GlobalPosition.X - targetCenter.X) > 350f * PxWorld &&
+                        Mathf.Abs(GlobalPosition.Y - targetCenter.Y) < 20f * PxWorld)
+                    {
+                        EnterState(31);
+                        break;
+                    }
+                    _swoopAux += ticks / 30f;
+                    float speedPx = 8f + _swoopAux;
+                    Vector3 desired = delta.LengthSquared() > 0.0001f
+                        ? delta.Normalized() * speedPx * PxTickToSpeed
+                        : Velocity;
+                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 4f, ticks));
+                    _stateTicks += ticks;
+                    if (_stateTicks > 210f)
+                        EnterState(31);
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 31:
+                {
+                    Vector3 flatToPlayer = targetCenter - GlobalPosition;
+                    flatToPlayer.Y = 0f;
+                    Vector3 side = flatToPlayer.LengthSquared() > 0.0001f
+                        ? -flatToPlayer.Normalized()
+                        : Vector3.Right;
+                    Vector3 destination = targetCenter + side * (400f * PxWorld) + Vector3.Up * (-12f * PxWorld);
+                    Vector3 delta = destination - GlobalPosition;
+                    Vector3 desired = delta.LengthSquared() > 0.0001f
+                        ? delta.Normalized() * 16f * PxTickToSpeed
+                        : Velocity;
+                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 8f, ticks));
+                    _stateTicks += ticks;
+                    if (_stateTicks > 10f)
+                    {
+                        _diveDirection = delta.LengthSquared() > 0.0001f
+                            ? delta.Normalized()
+                            : (to.LengthSquared() > 0.0001f ? to.Normalized() : Vector3.Forward);
+                        Velocity = _diveDirection * 16f * PxTickToSpeed;
+                        EnterState(32);
+                        SwoopDashCount++;
+                        LastAttackName = "SwoopDash";
+                    }
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 32:
+                {
+                    _diveAux += ticks / 30f;
+                    Velocity = _diveDirection * (16f + _diveAux) * PxTickToSpeed;
+                    _stateTicks += ticks;
+                    Vector3 flatFromPlayer = GlobalPosition - targetCenter;
+                    flatFromPlayer.Y = 0f;
+                    float passed = flatFromPlayer.Dot(_diveDirection);
+                    if (passed > 260f * PxWorld || _stateTicks > 240f)
+                        EnterState(GlobalPosition.DistanceTo(targetCenter) > 800f * PxWorld ? 1 : 0);
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 4:
+                {
+                    Velocity *= Mathf.Pow(0.9f, ticks);
+                    if (!TryFindEggSpot(targetCenter, out _eggGroundWorld, out _eggHoverWorld))
+                    {
+                        if (dist > 800f * PxWorld) EnterState(1);
+                        else EnterState(0);
+                        break;
+                    }
+                    _hasEggSpot = true;
+                    EnterState(41);
+                    LastAttackName = "LayEgg";
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 41:
+                {
+                    Vector3 delta = _eggHoverWorld - GlobalPosition;
+                    float hoverDist = delta.Length();
+                    float speedPx = 6f + (hoverDist / PxWorld) / 150f;
+                    Vector3 desired = delta.LengthSquared() > 0.0001f
+                        ? delta.Normalized() * Mathf.Min(speedPx, 10f) * PxTickToSpeed
+                        : Vector3.Zero;
+                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 10f, ticks));
+                    _stateTicks += ticks;
+                    if (hoverDist < 0.5f || _stateTicks > 360f)
+                    {
+                        if (hoverDist < 1.5f)
+                            EnterState(42);
+                        else
+                            EnterState(0);
+                    }
+                    GlobalPosition += Velocity * dt;
+                    break;
+                }
+            case 42:
+                {
+                    Velocity *= Mathf.Pow(0.8f, ticks);
+                    _stateTicks += ticks;
+                    int layThreshold = IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 52 : 70;
+                    if (!_eggSpawnedAtSpot && _stateTicks >= layThreshold)
+                    {
+                        _eggSpawnedAtSpot = true;
+                        var main = GetTree()?.CurrentScene as Main;
+                        if (main != null)
                         {
-                            EggsLaidCount++;
-                            SpawnDust(4, null, 1.5f, 0.09f);
+                            var egg = Spawn(main, 478, _eggGroundWorld);
+                            if (egg != null)
+                            {
+                                EggsLaidCount++;
+                                SpawnDust(4, null, 1.5f, 0.09f);
+                            }
                         }
                     }
+                    if (_stateTicks >= layThreshold * 2)
+                    {
+                        if (CountMothronYoung() < MaxMothronYoung && GD.RandRange(0, 2) != 0)
+                            EnterState(4);
+                        else if (dist > 800f * PxWorld)
+                            EnterState(1);
+                        else
+                            EnterState(0);
+                    }
+                    GlobalPosition += Velocity * dt;
+                    break;
                 }
-                if (_stateTicks >= layThreshold * 2)
-                {
-                    if (CountMothronYoung() < MaxMothronYoung && GD.RandRange(0, 2) != 0)
-                        EnterState(4);
-                    else if (dist > 800f * PxWorld)
-                        EnterState(1);
-                    else
-                        EnterState(0);
-                }
-                GlobalPosition += Velocity * dt;
-                break;
-            }
             default:
                 EnterState(0);
                 break;

@@ -108,15 +108,45 @@ public partial class FluidSystem : Node3D
     public FluidVolume AddVolume(string name, FluidType type, Vector3 center, Vector3 size)
     {
         var bounds = new Aabb(center - size * 0.5f, size);
-        string biome = ResolveFluidBiomeAt(center);
-        var material = CreateFluidMaterial(type, simulation: false, biome: biome);
+        bool isOcean = name is "WestOcean" or "EastOcean";
+        string biome = isOcean ? "Ocean" : ResolveFluidBiomeAt(center);
+        float waveAmp = ComputeVolumeWaveAmplitude(type, isOcean);
+        float shoreX = isOcean ? (center.X >= 0f ? bounds.Position.X : bounds.End.X) : 0f;
+        float outerX = isOcean ? (center.X >= 0f ? bounds.End.X : Math.Abs(bounds.Position.X)) : 0f;
+        float halfZ = isOcean ? size.Z * 0.5f : 0f;
+        var material = CreateFluidMaterial(
+            type,
+            simulation: false,
+            biome: biome,
+            isOcean: isOcean,
+            waveAmplitude: waveAmp,
+            oceanShoreX: shoreX,
+            oceanOuterX: outerX,
+            oceanHalfZ: halfZ,
+            edgeDampCenter: isOcean ? Vector2.Zero : new Vector2(center.X, center.Z),
+            edgeDampHalf: isOcean ? Vector2.Zero : new Vector2(size.X * 0.5f, size.Z * 0.5f),
+            horizonFadeStart: isOcean ? 115f : 0f,
+            horizonFadeEnd: isOcean ? 185f : 0f);
+        int subW = isOcean
+            ? Math.Clamp((int)(size.X / 1.4f), 8, 40)
+            : Math.Clamp((int)(size.X / 1.0f), 2, 16);
+        int subD = isOcean
+            ? Math.Clamp((int)(size.Z / 2.8f), 16, 64)
+            : Math.Clamp((int)(size.Z / 1.0f), 2, 16);
+        var boxMesh = new BoxMesh
+        {
+            Size = size,
+            SubdivideWidth = subW,
+            SubdivideDepth = subD,
+        };
         var mesh = new MeshInstance3D
         {
             Name = name,
             Position = center,
-            Mesh = new BoxMesh { Size = size },
+            Mesh = boxMesh,
             MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            ExtraCullMargin = isOcean ? 8f : 2f,
         };
         AddChild(mesh);
 
@@ -147,9 +177,183 @@ public partial class FluidSystem : Node3D
         return vol;
     }
 
+    private sealed record TrackedFluidMaterial(ShaderMaterial Material, FluidType Type, string Biome, bool IsOcean);
+
+    private sealed record TrackedSeabedShelf(
+        MeshInstance3D Mesh,
+        StandardMaterial3D Material,
+        int SideSign,
+        float InnerWorldX,
+        float WaterTopWorldY);
+
     private static Shader? _waterShader;
-    private readonly List<ShaderMaterial> _waterMaterials = new();
+    private static Shader? _underwaterShader;
+    private readonly List<TrackedFluidMaterial> _waterMaterials = new();
+    private readonly List<TrackedSeabedShelf> _seabedShelves = new();
+    private MeshInstance3D? _underwaterQuad;
+    private ShaderMaterial? _underwaterMaterial;
     private double _waterAtmosphereTimer;
+    private bool _lastWaterBloodMoon;
+
+    public bool IsCameraSubmerged { get; private set; }
+    public FluidType ActiveSubmergedFluid { get; private set; } = FluidType.None;
+    public int ActiveSubmergedFluidType => (int)ActiveSubmergedFluid;
+    public bool UnderwaterOverlayActive =>
+        _underwaterQuad != null && GodotObject.IsInstanceValid(_underwaterQuad) && _underwaterQuad.Visible;
+    public int OceanHorizonMeshCount { get; private set; }
+
+    private static float ComputeVolumeWaveAmplitude(FluidType type, bool isOcean) =>
+        type == FluidType.Honey ? 0f : (isOcean ? 0.045f : 0.014f);
+
+    /// <summary>
+    /// Adds purely visual horizon ocean surface skirts and a gentle descending outer seabed
+    /// shelf beyond bounded world edges so the Ocean stretches seamlessly into pano_ocean
+    /// instead of ending abruptly at BoundHalfX. Does not alter gameplay FluidVolume bounds.
+    /// </summary>
+    private static ImageTexture? _seabedSandTexture;
+
+    private static ImageTexture GetOrCreateSeabedSandTexture()
+    {
+        if (_seabedSandTexture != null) return _seabedSandTexture;
+        const int sz = 16;
+        var img = Image.CreateEmpty(sz, sz, false, Image.Format.Rgb8);
+        Color[] sandPalette =
+        [
+            new Color("c9b263"),
+            new Color("bfa455"),
+            new Color("b3984a"),
+            new Color("a48940"),
+            new Color("d3bd6e"),
+        ];
+        for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++)
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263) ^ 0x5A4D1u;
+                h = (h ^ (h >> 13)) * 1274126177u;
+                img.SetPixel(x, y, sandPalette[(h >> 16) % (uint)sandPalette.Length]);
+            }
+        _seabedSandTexture = ImageTexture.CreateFromImage(img);
+        return _seabedSandTexture;
+    }
+
+    public void AddOceanHorizonExtension(
+        string name,
+        FluidType type,
+        int sideSign,
+        float innerWorldX,
+        float outerWorldX,
+        float waterTopWorldY,
+        float seabedTopWorldY,
+        float halfWorldZ)
+    {
+        if (sideSign == 0) return;
+        const float seawardSpan = 220f;
+        const float flankSpanZ = 200f;
+        float shoreSignedX = sideSign > 0 ? innerWorldX : -innerWorldX;
+        // Horizon skirt stays on exact Y=waterTopWorldY (waveAmplitude=0) while the playable
+        // ocean damps its vertex waves cleanly to 0 at the shared seam -> zero T-junction crack!
+        var skirtMat = CreateFluidMaterial(
+            type,
+            simulation: false,
+            biome: "Ocean",
+            isOcean: true,
+            waveAmplitude: 0f,
+            oceanShoreX: shoreSignedX,
+            horizonFadeStart: 105f,
+            horizonFadeEnd: 215f);
+
+        void AddSurfacePlane(string suffix, float minX, float maxX, float minZ, float maxZ, int subW, int subD)
+        {
+            float sx = maxX - minX;
+            float sz = maxZ - minZ;
+            if (sx <= 0.01f || sz <= 0.01f) return;
+            var plane = new PlaneMesh
+            {
+                Size = new Vector2(sx, sz),
+                SubdivideWidth = subW,
+                SubdivideDepth = subD,
+            };
+            var mi = new MeshInstance3D
+            {
+                Name = $"{name}_{suffix}",
+                Position = new Vector3((minX + maxX) * 0.5f, waterTopWorldY, (minZ + maxZ) * 0.5f),
+                Mesh = plane,
+                MaterialOverride = skirtMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+                ExtraCullMargin = 64f,
+            };
+            AddChild(mi);
+            OceanHorizonMeshCount++;
+        }
+
+        float totalHalfZ = halfWorldZ + flankSpanZ;
+        if (sideSign > 0)
+        {
+            AddSurfacePlane("HorizonSeaward", outerWorldX, outerWorldX + seawardSpan, -totalHalfZ, totalHalfZ, 12, 16);
+            AddSurfacePlane("HorizonNorth", innerWorldX, outerWorldX, -totalHalfZ, -halfWorldZ, 4, 12);
+            AddSurfacePlane("HorizonSouth", innerWorldX, outerWorldX, halfWorldZ, totalHalfZ, 4, 12);
+        }
+        else
+        {
+            AddSurfacePlane("HorizonSeaward", -outerWorldX - seawardSpan, -outerWorldX, -totalHalfZ, totalHalfZ, 12, 16);
+            AddSurfacePlane("HorizonNorth", -outerWorldX, -innerWorldX, -totalHalfZ, -halfWorldZ, 4, 12);
+            AddSurfacePlane("HorizonSouth", -outerWorldX, -innerWorldX, halfWorldZ, totalHalfZ, 4, 12);
+        }
+
+        // Visual-only outer sandy seabed continuation (pixel-tiled to match voxel Sand) so swimming near BoundHalfX never exposes a void cliff.
+        const float shelfSpanX = 64f;
+        const float shelfDropY = 4.5f;
+        float shelfHalfZ = halfWorldZ + 48f;
+        float x0 = sideSign > 0 ? outerWorldX : -outerWorldX;
+        float x1 = x0 + sideSign * shelfSpanX;
+        float y0 = seabedTopWorldY;
+        float y1 = seabedTopWorldY - shelfDropY;
+        float uSpan = shelfSpanX / Constants.BlockSize;
+        float vSpan = (shelfHalfZ * 2f) / Constants.BlockSize;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        Vector3 v00 = new(x0, y0, -shelfHalfZ);
+        Vector3 v01 = new(x0, y0, shelfHalfZ);
+        Vector3 v10 = new(x1, y1, -shelfHalfZ);
+        Vector3 v11 = new(x1, y1, shelfHalfZ);
+        Vector2 uv00 = new(0f, 0f);
+        Vector2 uv01 = new(0f, vSpan);
+        Vector2 uv10 = new(uSpan, 0f);
+        Vector2 uv11 = new(uSpan, vSpan);
+        st.SetNormal(Vector3.Up);
+        if (sideSign > 0)
+        {
+            st.SetUV(uv00); st.AddVertex(v00); st.SetUV(uv10); st.AddVertex(v10); st.SetUV(uv11); st.AddVertex(v11);
+            st.SetUV(uv00); st.AddVertex(v00); st.SetUV(uv11); st.AddVertex(v11); st.SetUV(uv01); st.AddVertex(v01);
+        }
+        else
+        {
+            st.SetUV(uv00); st.AddVertex(v00); st.SetUV(uv11); st.AddVertex(v11); st.SetUV(uv10); st.AddVertex(v10);
+            st.SetUV(uv00); st.AddVertex(v00); st.SetUV(uv01); st.AddVertex(v01); st.SetUV(uv11); st.AddVertex(v11);
+        }
+        var shelfMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoTexture = GetOrCreateSeabedSandTexture(),
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            AlbedoColor = new Color(0.95f, 0.93f, 0.88f),
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        var shelf = new MeshInstance3D
+        {
+            Name = $"{name}_SeabedShelf",
+            Mesh = st.Commit(),
+            MaterialOverride = shelfMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            ExtraCullMargin = 32f,
+            Visible = false,
+        };
+        AddChild(shelf);
+        _seabedShelves.Add(new TrackedSeabedShelf(shelf, shelfMat, sideSign, innerWorldX, waterTopWorldY));
+        OceanHorizonMeshCount++;
+    }
 
     private string ResolveFluidBiomeAt(Vector3 worldPos)
     {
@@ -179,11 +383,23 @@ public partial class FluidSystem : Node3D
             // Hallow: magenta water (Liquid_4)
             "Hallow" => (new Color("6b127c"), new Color("bf23d5"), new Color("f4a6ff")),
             // Sea.png & Forest: deep cobalt ocean blue (Liquid_0/13) with crisp cyan crest
-            _ => (new Color("0d3194"), new Color("1f5fce"), new Color("8fd6ff")),
+            _ => (new Color("0a2a88"), new Color("1752c2"), new Color("8cd8ff")),
         };
     }
 
-    private Material CreateFluidMaterial(FluidType type, bool simulation = false, string biome = "Forest")
+    private Material CreateFluidMaterial(
+        FluidType type,
+        bool simulation = false,
+        string biome = "Forest",
+        bool isOcean = false,
+        float waveAmplitude = 0f,
+        float oceanShoreX = 0f,
+        float oceanOuterX = 0f,
+        float oceanHalfZ = 0f,
+        Vector2? edgeDampCenter = null,
+        Vector2? edgeDampHalf = null,
+        float horizonFadeStart = 0f,
+        float horizonFadeEnd = 0f)
     {
         _waterShader ??= GD.Load<Shader>("res://src/world/terraria_water.gdshader");
         if (_waterShader != null)
@@ -207,7 +423,16 @@ public partial class FluidSystem : Node3D
                 FluidType.Shimmer => 0.82f,
                 _ => simulation ? 0.82f : 0.78f,
             });
-            _waterMaterials.Add(mat);
+            mat.SetShaderParameter("wave_amplitude", waveAmplitude);
+            mat.SetShaderParameter("is_ocean_surface", isOcean ? 1f : 0f);
+            mat.SetShaderParameter("ocean_shore_x", oceanShoreX);
+            mat.SetShaderParameter("ocean_outer_x", oceanOuterX);
+            mat.SetShaderParameter("ocean_half_z", oceanHalfZ);
+            mat.SetShaderParameter("edge_damp_center", edgeDampCenter ?? Vector2.Zero);
+            mat.SetShaderParameter("edge_damp_half", edgeDampHalf ?? Vector2.Zero);
+            mat.SetShaderParameter("horizon_fade_start", horizonFadeStart);
+            mat.SetShaderParameter("horizon_fade_end", horizonFadeEnd);
+            _waterMaterials.Add(new TrackedFluidMaterial(mat, type, biome, isOcean));
             return mat;
         }
 
@@ -227,34 +452,262 @@ public partial class FluidSystem : Node3D
         };
     }
 
+    private void EnsureUnderwaterOverlay()
+    {
+        if (_underwaterQuad != null && GodotObject.IsInstanceValid(_underwaterQuad)) return;
+        _underwaterShader ??= GD.Load<Shader>("res://src/world/underwater_volume.gdshader");
+        if (_underwaterShader == null) return;
+        _underwaterMaterial = new ShaderMaterial
+        {
+            Shader = _underwaterShader,
+            RenderPriority = 20,
+        };
+        _underwaterQuad = new MeshInstance3D
+        {
+            Name = "UnderwaterVolumeQuad",
+            Mesh = new QuadMesh { Size = new Vector2(2f, 2f) },
+            MaterialOverride = _underwaterMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            ExtraCullMargin = 16384f,
+            Visible = false,
+        };
+        AddChild(_underwaterQuad);
+    }
+
+    private bool TryFindCameraFluid(
+        Vector3 camPos,
+        out FluidType type,
+        out float surfaceY,
+        out string biome,
+        out float waveAmplitude)
+    {
+        type = FluidType.None;
+        surfaceY = 0f;
+        biome = "Forest";
+        waveAmplitude = 0f;
+
+        const float waterlineMargin = 0.30f;
+        var camCell = WorldToCell(camPos);
+        bool remixCentralDry = WorldFeatures.IsInRemixCentralClearedCell(camCell.X, camCell.Y, camCell.Z);
+
+        // 1. Static fluid volumes (oceans, ponds, sky lakes, beehive honey, shimmer, underworld lava).
+        if (!remixCentralDry)
+        {
+            float bestTop = float.NegativeInfinity;
+            foreach (var v in _volumes)
+            {
+                if (v.Type == FluidType.None) continue;
+                var b = v.Bounds;
+                if (camPos.X < b.Position.X || camPos.X > b.End.X ||
+                    camPos.Z < b.Position.Z || camPos.Z > b.End.Z)
+                    continue;
+                if (camPos.Y < b.Position.Y || camPos.Y > b.End.Y + waterlineMargin)
+                    continue;
+                if (b.End.Y > bestTop)
+                {
+                    bestTop = b.End.Y;
+                    type = v.Type;
+                    surfaceY = b.End.Y;
+                    bool isOcean = v.Name is "WestOcean" or "EastOcean";
+                    biome = isOcean ? "Ocean" : ResolveFluidBiomeAt(camPos);
+                    waveAmplitude = ComputeVolumeWaveAmplitude(v.Type, isOcean);
+                }
+            }
+            if (type != FluidType.None)
+                return true;
+        }
+
+        // 2. Cellular simulated liquid cells around the camera.
+        for (int dy = 0; dy >= -1; dy--)
+        {
+            var probeCell = camCell + new Vector3I(0, dy, 0);
+            if (!_cells.TryGetValue(probeCell, out var sim) || sim.Level <= 0) continue;
+            float cellBottom = CellBottomCenter(probeCell).Y;
+            float cellTop = cellBottom + SimulatedCellSurfaceHeight(sim.Level);
+            if (camPos.Y >= cellBottom && camPos.Y <= cellTop + 0.18f)
+            {
+                type = sim.Type;
+                surfaceY = cellTop;
+                biome = ResolveFluidBiomeAt(camPos);
+                waveAmplitude = 0f;
+                return true;
+            }
+        }
+
+        // 3. Underworld global lava sea fallback (matches GetFluidAt).
+        float lavaTop = WorldPlan.RemixTerrainActive ? -206.5f : -85f;
+        if (!remixCentralDry && camPos.Y <= lavaTop + 0.25f)
+        {
+            type = FluidType.Lava;
+            surfaceY = lavaTop;
+            biome = "Underworld";
+            waveAmplitude = 0f;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Immediately refresh the volumetric underwater overlay for the active Camera3D.</summary>
+    public void UpdateUnderwaterOverlayNow()
+    {
+        EnsureUnderwaterOverlay();
+        var cam = GetViewport()?.GetCamera3D();
+        if (cam == null || !GodotObject.IsInstanceValid(cam))
+        {
+            IsCameraSubmerged = false;
+            ActiveSubmergedFluid = FluidType.None;
+            if (_underwaterQuad != null && GodotObject.IsInstanceValid(_underwaterQuad))
+                _underwaterQuad.Visible = false;
+            return;
+        }
+
+        Vector3 camPos = cam.GlobalPosition;
+        // Show the visual outer seabed continuation only when the camera is swimming near or
+        // inside that Ocean basin so distant Sky Islands never see an unwatered seabed shelf.
+        for (int i = _seabedShelves.Count - 1; i >= 0; i--)
+        {
+            var shelf = _seabedShelves[i];
+            if (shelf.Mesh == null || !GodotObject.IsInstanceValid(shelf.Mesh))
+            {
+                _seabedShelves.RemoveAt(i);
+                continue;
+            }
+            bool onSide = shelf.SideSign > 0
+                ? camPos.X >= shelf.InnerWorldX - 6f
+                : camPos.X <= -shelf.InnerWorldX + 6f;
+            shelf.Mesh.Visible = onSide && camPos.Y <= shelf.WaterTopWorldY + 1.5f;
+        }
+
+        if (!TryFindCameraFluid(camPos, out FluidType type, out float surfaceY, out string biome, out float waveAmp))
+        {
+            IsCameraSubmerged = false;
+            ActiveSubmergedFluid = FluidType.None;
+            if (_underwaterQuad != null && GodotObject.IsInstanceValid(_underwaterQuad))
+                _underwaterQuad.Visible = false;
+            return;
+        }
+
+        ActiveSubmergedFluid = type;
+        IsCameraSubmerged = camPos.Y <= surfaceY + 0.05f;
+        if (_underwaterQuad == null || _underwaterMaterial == null) return;
+
+        var cycle = MainScene?.DayCycleNode;
+        bool bloodMoon = cycle != null && cycle.BloodMoonActive && cycle.IsNight;
+        float daylight = 1f;
+        Color tint = new(1f, 0.98f, 0.95f);
+        if (cycle != null)
+        {
+            bool isSurface = cycle.CurrentDepth == DepthLayer.Surface;
+            float dayFactor = cycle.IsNight ? 0.30f : 1.0f;
+            float eclipseFactor = 1f - 0.55f * Mathf.Clamp(cycle.EclipseDarknessBlend, 0f, 1f);
+            daylight = isSurface && !cycle.IsNight ? Mathf.Clamp(eclipseFactor, 0f, 1f) : 0f;
+            tint = bloodMoon
+                ? new Color(0.75f, 0.26f, 0.28f)
+                : new Color(dayFactor * eclipseFactor, dayFactor * 0.98f * eclipseFactor, dayFactor * 0.95f * eclipseFactor);
+            if (!isSurface)
+                tint *= 0.45f;
+        }
+
+        var (deep, shallow, crest) = GetBiomeWaterPalette(biome, bloodMoon);
+        _underwaterMaterial.SetShaderParameter("fluid_kind", type switch
+        {
+            FluidType.Lava => 1,
+            FluidType.Honey => 2,
+            FluidType.Shimmer => 3,
+            _ => 0,
+        });
+        _underwaterMaterial.SetShaderParameter("surface_y", surfaceY);
+        _underwaterMaterial.SetShaderParameter("wave_amplitude", waveAmp);
+        _underwaterMaterial.SetShaderParameter("cam_near", Math.Max(0.02f, cam.Near));
+        _underwaterMaterial.SetShaderParameter("deep_color", new Vector3(deep.R, deep.G, deep.B));
+        _underwaterMaterial.SetShaderParameter("shallow_color", new Vector3(shallow.R, shallow.G, shallow.B));
+        _underwaterMaterial.SetShaderParameter("crest_color", new Vector3(crest.R, crest.G, crest.B));
+        _underwaterMaterial.SetShaderParameter("light_tint", new Vector3(tint.R, tint.G, tint.B));
+        _underwaterMaterial.SetShaderParameter("daylight", daylight);
+        _underwaterMaterial.SetShaderParameter("fog_density", type switch
+        {
+            FluidType.Lava => 0.46f,
+            FluidType.Honey => 0.30f,
+            FluidType.Shimmer => 0.12f,
+            _ => 0.115f,
+        });
+        _underwaterMaterial.SetShaderParameter("base_tint", type switch
+        {
+            FluidType.Lava => 0.62f,
+            FluidType.Honey => 0.50f,
+            FluidType.Shimmer => 0.28f,
+            _ => 0.22f,
+        });
+        _underwaterMaterial.SetShaderParameter("max_fog_alpha", type switch
+        {
+            FluidType.Lava => 0.992f,
+            FluidType.Honey => 0.992f,
+            FluidType.Shimmer => 0.985f,
+            _ => 0.992f,
+        });
+        _underwaterQuad.Visible = true;
+    }
+
     private void SyncFluidAtmosphere(double delta)
     {
         _waterAtmosphereTimer += delta;
         if (_waterAtmosphereTimer < 0.25) return;
         _waterAtmosphereTimer = 0;
         var cycle = MainScene?.DayCycleNode;
-        if (cycle == null || _waterMaterials.Count == 0) return;
+        if (cycle == null || (_waterMaterials.Count == 0 && _seabedShelves.Count == 0)) return;
 
+        bool bloodMoon = cycle.BloodMoonActive && cycle.IsNight;
         float dayFactor = cycle.IsNight ? 0.32f : 1.0f;
-        Color tint = cycle.BloodMoonActive && cycle.IsNight
+        float eclipseFactor = 1f - 0.55f * Mathf.Clamp(cycle.EclipseDarknessBlend, 0f, 1f);
+        Color tint = bloodMoon
             ? new Color(0.75f, 0.26f, 0.28f)
-            : new Color(dayFactor, dayFactor * 0.98f, dayFactor * 0.95f);
-        Color fog = cycle.SkyHorizonColorForTest;
+            : new Color(dayFactor * eclipseFactor, dayFactor * 0.98f * eclipseFactor, dayFactor * 0.95f * eclipseFactor);
+        Color skyHor = cycle.SkyHorizonColorForTest;
         bool isSurface = cycle.CurrentDepth == DepthLayer.Surface;
-        float fogStrength = isSurface ? 0.45f : 0.55f;
-        if (!isSurface) fog = new Color(0.03f, 0.03f, 0.04f);
+        float fogStrength = isSurface ? 0.50f : 0.55f;
+        Color inlandFog = isSurface ? skyHor : new Color(0.03f, 0.03f, 0.04f);
+        // Matches pano_ocean.png cobalt sea color beneath the horizon so 3D Ocean melts invisibly into the backdrop.
+        Color oceanHorizonFog = isSurface
+            ? (bloodMoon ? new Color("5a1016") : new Color("163f9e") * tint)
+            : new Color(0.02f, 0.03f, 0.05f);
+        bool paletteChanged = bloodMoon != _lastWaterBloodMoon;
+        _lastWaterBloodMoon = bloodMoon;
 
         for (int i = _waterMaterials.Count - 1; i >= 0; i--)
         {
-            var mat = _waterMaterials[i];
-            if (mat == null || !GodotObject.IsInstanceValid(mat))
+            var entry = _waterMaterials[i];
+            if (entry.Material == null || !GodotObject.IsInstanceValid(entry.Material))
             {
                 _waterMaterials.RemoveAt(i);
                 continue;
             }
-            mat.SetShaderParameter("light_tint", new Vector3(tint.R, tint.G, tint.B));
-            mat.SetShaderParameter("horizon_fog_color", new Vector3(fog.R, fog.G, fog.B));
-            mat.SetShaderParameter("horizon_fog_strength", fogStrength);
+            if (paletteChanged && entry.Type == FluidType.Water)
+            {
+                var (deep, shallow, crest) = GetBiomeWaterPalette(entry.Biome, bloodMoon);
+                entry.Material.SetShaderParameter("deep_color", new Vector3(deep.R, deep.G, deep.B));
+                entry.Material.SetShaderParameter("shallow_color", new Vector3(shallow.R, shallow.G, shallow.B));
+                entry.Material.SetShaderParameter("crest_color", new Vector3(crest.R, crest.G, crest.B));
+            }
+            Color fog = entry.IsOcean ? oceanHorizonFog : inlandFog;
+            float strength = entry.IsOcean ? (isSurface ? 0.85f : 0.65f) : fogStrength;
+            entry.Material.SetShaderParameter("light_tint", new Vector3(tint.R, tint.G, tint.B));
+            entry.Material.SetShaderParameter("horizon_fog_color", new Vector3(fog.R, fog.G, fog.B));
+            entry.Material.SetShaderParameter("sky_reflect_color", new Vector3(skyHor.R, skyHor.G, skyHor.B));
+            entry.Material.SetShaderParameter("horizon_fog_strength", strength);
+        }
+
+        Color shelfCol = new Color(0.95f, 0.93f, 0.88f) * tint;
+        for (int i = _seabedShelves.Count - 1; i >= 0; i--)
+        {
+            var shelfMat = _seabedShelves[i].Material;
+            if (shelfMat == null || !GodotObject.IsInstanceValid(shelfMat))
+            {
+                _seabedShelves.RemoveAt(i);
+                continue;
+            }
+            shelfMat.AlbedoColor = shelfCol;
         }
     }
 
@@ -262,6 +715,7 @@ public partial class FluidSystem : Node3D
     {
         base._Ready();
         EnsureSimVisuals();
+        EnsureUnderwaterOverlay();
         EnsureAetherShimmerVolume();
     }
 
@@ -506,6 +960,9 @@ public partial class FluidSystem : Node3D
     public override void _ExitTree()
     {
         _waterMaterials.Clear();
+        _seabedShelves.Clear();
+        _underwaterMaterial = null;
+        _underwaterQuad = null;
         base._ExitTree();
     }
 
@@ -514,6 +971,7 @@ public partial class FluidSystem : Node3D
         base._Process(delta);
         EnsureAetherShimmerVolume();
         SyncFluidAtmosphere(delta);
+        UpdateUnderwaterOverlayNow();
         PumpPendingSolidEdits();
         PlacedHouseItem.CheckLavaDamage(MainScene!);
         if (_cells.Count == 0) return;

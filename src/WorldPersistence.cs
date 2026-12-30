@@ -48,6 +48,8 @@ public sealed class WorldPersistence
     public bool RemixTemplePaintSeeded { get; set; }
     /// <summary>True after natural sky-island house background walls (DiscWall) were seeded once.</summary>
     public bool NaturalSkyWallsSeeded { get; set; }
+    /// <summary>True after vanilla Dungeon entrance stained glass, fences, doors, and lighting were seeded once.</summary>
+    public bool NaturalDungeonEntranceSeeded { get; set; }
     /// <summary>True after Not the Bees natural HiveWall backgrounds were seeded once.</summary>
     public bool NotTheBeesHiveWallsSeeded { get; set; }
     /// <summary>True after Not the Bees natural Glowing Mushroom wall layers were seeded once.</summary>
@@ -214,6 +216,7 @@ public sealed class WorldPersistence
         RemixDungeonPaintSeeded = false;
         RemixTemplePaintSeeded = false;
         NaturalSkyWallsSeeded = false;
+        NaturalDungeonEntranceSeeded = false;
         NotTheBeesHiveWallsSeeded = false;
         NotTheBeesMushroomWallsSeeded = false;
         NotTheBeesDungeonPaintSeeded = false;
@@ -342,6 +345,7 @@ public sealed class WorldPersistence
             RemixDungeonPaintSeeded = state.RemixDungeonPaintSeeded;
             RemixTemplePaintSeeded = state.RemixTemplePaintSeeded;
             NaturalSkyWallsSeeded = state.NaturalSkyWallsSeeded;
+            NaturalDungeonEntranceSeeded = state.NaturalDungeonEntranceSeeded;
             NotTheBeesHiveWallsSeeded = state.NotTheBeesHiveWallsSeeded;
             NotTheBeesMushroomWallsSeeded = state.NotTheBeesMushroomWallsSeeded;
             NotTheBeesDungeonPaintSeeded = state.NotTheBeesDungeonPaintSeeded;
@@ -502,6 +506,8 @@ public sealed class WorldPersistence
                         EchoMonolithActive = f.EchoMonolithActive,
                     };
                     main.AddChild(furn);
+                    if (furn.IsDisplayFurniture)
+                        furn.RestoreDisplayContent(f.DisplayItemId, f.DisplayItemPrefix);
                     if (PlacedHouseItem.IsDoorFurniture(furn.FurnitureId))
                     {
                         furn.ApplyDoorState(f.IsOpen, f.DoorDir == 0 ? 1 : f.DoorDir, false);
@@ -746,6 +752,7 @@ public sealed class WorldPersistence
             RemixDungeonPaintSeeded = RemixDungeonPaintSeeded,
             RemixTemplePaintSeeded = RemixTemplePaintSeeded,
             NaturalSkyWallsSeeded = NaturalSkyWallsSeeded,
+            NaturalDungeonEntranceSeeded = NaturalDungeonEntranceSeeded,
             NotTheBeesHiveWallsSeeded = NotTheBeesHiveWallsSeeded,
             NotTheBeesMushroomWallsSeeded = NotTheBeesMushroomWallsSeeded,
             NotTheBeesDungeonPaintSeeded = NotTheBeesDungeonPaintSeeded,
@@ -914,6 +921,8 @@ public sealed class WorldPersistence
                     LightOff = f.LightOff,
                     MusicPlaying = f.MusicPlaying,
                     EchoMonolithActive = f.EchoMonolithActive,
+                    DisplayItemId = f.DisplayContentItemId,
+                    DisplayItemPrefix = f.DisplayContentPrefixId,
                 });
             }
 
@@ -1071,6 +1080,7 @@ public sealed class WorldPersistence
         public bool RemixDungeonPaintSeeded { get; set; }
         public bool RemixTemplePaintSeeded { get; set; }
         public bool NaturalSkyWallsSeeded { get; set; }
+        public bool NaturalDungeonEntranceSeeded { get; set; }
         public bool NotTheBeesHiveWallsSeeded { get; set; }
         public bool NotTheBeesMushroomWallsSeeded { get; set; }
         public bool NotTheBeesDungeonPaintSeeded { get; set; }
@@ -1192,6 +1202,9 @@ public sealed class WorldPersistence
         public bool LightOff { get; set; }
         public bool MusicPlaying { get; set; }
         public bool EchoMonolithActive { get; set; }
+        // Vanilla single-slot display furniture stored item and modifier prefix.
+        public string? DisplayItemId { get; set; }
+        public int DisplayItemPrefix { get; set; }
     }
 
     private sealed class WallDto

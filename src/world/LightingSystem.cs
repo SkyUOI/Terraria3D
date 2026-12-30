@@ -637,7 +637,15 @@ public partial class LightingSystem : Node
             _texture.Update(_images);
         }
         int surfaceY = GetCachedSurfaceHeight(_centerCell.X, _centerCell.Z);
-        float farSunMinY = Math.Min(surfaceY, WorldPlan.OceanWaterLevelY) - 6f;
+        int oceanWaterY = WorldPlan.RemixTerrainActive
+            ? WorldPlan.RemixOceanWaterLevelY : WorldPlan.OceanWaterLevelY;
+        int oceanFloorY = WorldPlan.RemixTerrainActive
+            ? WorldPlan.RemixOceanSeabedFloorY : WorldPlan.OceanSeabedFloorY;
+        float farSunMinY = Math.Min(surfaceY, oceanWaterY) - 6f;
+        // Keep distant ocean seabed outside the 64x48x64 light volume smoothly lit instead
+        // of cutting to pitch black at Z=±32 when standing on the beach or swimming underwater.
+        if (Math.Abs(_centerCell.X) >= WorldPlan.OceanStartX - 48)
+            farSunMinY = Math.Min(farSunMinY, oceanFloorY - 4f);
         BlockPalette.SetLightVolume(_texture, new Vector3(_origin.X, _origin.Y, _origin.Z), new Vector3(GridX, GridY, GridZ), farSunMinY);
         UploadBiomeTintMap();
     }

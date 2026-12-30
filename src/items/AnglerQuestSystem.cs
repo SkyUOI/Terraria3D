@@ -357,56 +357,56 @@ public static class AnglerQuestRewards
             case 25: SetMain("BottomlessBucket"); break;
             case 30: SetMain("GoldenFishingRod"); break;
             default:
-            {
-                if (activeQuestFish == "BumblebeeTuna" && hardMode)
                 {
-                    SetMain(RollInt(2) == 0 ? "HoneyAbsorbantSponge" : "BottomlessHoneyBucket");
+                    if (activeQuestFish == "BumblebeeTuna" && hardMode)
+                    {
+                        SetMain(RollInt(2) == 0 ? "HoneyAbsorbantSponge" : "BottomlessHoneyBucket");
+                        break;
+                    }
+                    if (activeQuestFish == "BumblebeeTuna" && !hardMode && RollInt(2) == 0)
+                    {
+                        SetMain(RollInt(2) == 0 ? "HoneyAbsorbantSponge" : "BottomlessHoneyBucket");
+                        break;
+                    }
+
+                    float num = 1f;
+                    for (int i = 0; i < 3; i++)
+                        num *= 1f - 1f / (int)(40f * rarityReduction);
+                    for (int j = 0; j < 3; j++)
+                        num *= 1f - 1f / (int)(30f * rarityReduction);
+                    num *= 1f - 1f / (int)(25f * rarityReduction);
+                    float num2 = (1f - num) * 0.8f;
+
+                    if (questsDone > 75 && RollInt((int)(250f * rarityReduction)) == 0) { SetMain("GoldenFishingRod"); break; }
+                    if (hardMode && questsDone > 25 && RollInt((int)(100f * rarityReduction)) == 0) { SetMain("HotlineFishingHook"); break; }
+                    if (hardMode && questsDone > 10 && RollInt((int)(70f * rarityReduction)) == 0) { SetMain("FinWings"); break; }
+                    if (questsDone > 10 && RollInt((int)(70f * rarityReduction)) == 0) { SetMain("BottomlessBucket"); break; }
+                    if (questsDone > 10 && RollInt((int)(70f * rarityReduction)) == 0) { SetMain("SuperAbsorbantSponge"); break; }
+                    if (RollInt((int)(80f * rarityReduction)) == 0) { SetMain("GoldenBugNet"); break; }
+                    if (RollInt((int)(60f * rarityReduction)) == 0) { SetMain("FishHook"); break; }
+                    if (RollInt((int)(60f * rarityReduction)) == 0) { SetMain("FishMinecart"); break; }
+                    if (RollInt((int)(80f * rarityReduction)) == 0) { SetMain("SeashellHairpin"); break; }
+                    if (RollInt((int)(80f * rarityReduction)) == 0) { SetMain("FishCostumeMask"); break; }
+
+                    if (DropAnglerAccessoryByMissing(num2, ownsItem, RollInt, nextDouble, out bool botheredRolling, out string? itemIdToDrop))
+                    {
+                        SetMain(itemIdToDrop!);
+                        break;
+                    }
+                    if (!botheredRolling && nextDouble() < num2)
+                    {
+                        SetMain(AccessoryPool[RollInt(AccessoryPool.Length)]);
+                        break;
+                    }
+
+                    switch (RollInt(3))
+                    {
+                        case 0: SetMain("FishingPotion", RollInt(4) + 2); break;
+                        case 1: SetMain("SonarPotion", RollInt(4) + 2); break;
+                        default: SetMain("CratePotion", RollInt(4) + 2); break;
+                    }
                     break;
                 }
-                if (activeQuestFish == "BumblebeeTuna" && !hardMode && RollInt(2) == 0)
-                {
-                    SetMain(RollInt(2) == 0 ? "HoneyAbsorbantSponge" : "BottomlessHoneyBucket");
-                    break;
-                }
-
-                float num = 1f;
-                for (int i = 0; i < 3; i++)
-                    num *= 1f - 1f / (int)(40f * rarityReduction);
-                for (int j = 0; j < 3; j++)
-                    num *= 1f - 1f / (int)(30f * rarityReduction);
-                num *= 1f - 1f / (int)(25f * rarityReduction);
-                float num2 = (1f - num) * 0.8f;
-
-                if (questsDone > 75 && RollInt((int)(250f * rarityReduction)) == 0) { SetMain("GoldenFishingRod"); break; }
-                if (hardMode && questsDone > 25 && RollInt((int)(100f * rarityReduction)) == 0) { SetMain("HotlineFishingHook"); break; }
-                if (hardMode && questsDone > 10 && RollInt((int)(70f * rarityReduction)) == 0) { SetMain("FinWings"); break; }
-                if (questsDone > 10 && RollInt((int)(70f * rarityReduction)) == 0) { SetMain("BottomlessBucket"); break; }
-                if (questsDone > 10 && RollInt((int)(70f * rarityReduction)) == 0) { SetMain("SuperAbsorbantSponge"); break; }
-                if (RollInt((int)(80f * rarityReduction)) == 0) { SetMain("GoldenBugNet"); break; }
-                if (RollInt((int)(60f * rarityReduction)) == 0) { SetMain("FishHook"); break; }
-                if (RollInt((int)(60f * rarityReduction)) == 0) { SetMain("FishMinecart"); break; }
-                if (RollInt((int)(80f * rarityReduction)) == 0) { SetMain("SeashellHairpin"); break; }
-                if (RollInt((int)(80f * rarityReduction)) == 0) { SetMain("FishCostumeMask"); break; }
-
-                if (DropAnglerAccessoryByMissing(num2, ownsItem, RollInt, nextDouble, out bool botheredRolling, out string? itemIdToDrop))
-                {
-                    SetMain(itemIdToDrop!);
-                    break;
-                }
-                if (!botheredRolling && nextDouble() < num2)
-                {
-                    SetMain(AccessoryPool[RollInt(AccessoryPool.Length)]);
-                    break;
-                }
-
-                switch (RollInt(3))
-                {
-                    case 0: SetMain("FishingPotion", RollInt(4) + 2); break;
-                    case 1: SetMain("SonarPotion", RollInt(4) + 2); break;
-                    default: SetMain("CratePotion", RollInt(4) + 2); break;
-                }
-                break;
-            }
         }
         Add(mainItem, mainAmount);
         if (mainItem == "SeashellHairpin")

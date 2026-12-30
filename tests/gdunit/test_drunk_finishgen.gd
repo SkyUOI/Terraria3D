@@ -102,12 +102,8 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 
 	# Generate the full dungeon bounds and verify every brick style is painted.
 	var progress = world.get_node("WorldProgress")
-	var dungeon_site: Vector2i = progress.DungeonSite
-	var cx: int = dungeon_site.x
-	var cz: int = dungeon_site.y
-	var dtop := int(world.DungeonTopY)
-	var origin := Vector3i(cx - 16, dtop - 72, cz - 16)
-	var size := Vector3i(33, 83, 33)
+	var origin: Vector3i = world.DungeonPaintRegionOriginForTest
+	var size: Vector3i = world.DungeonPaintRegionSizeForTest
 	var buf := _gen(world, origin, size)
 	var brick_cells := 0
 	var main_brick_cells := 0

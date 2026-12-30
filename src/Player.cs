@@ -447,7 +447,16 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
         SitUp();
-        DropDeathTombstone();
+        // Vanilla KillMe captures coinsOwned before DropItems/DropCoins; the gravestone
+        // rich-grave roll uses that pre-death total, not the post-drop purse.
+        long coinsOwned = TotalCopperCoins;
+        LastDeathCoinsOwned = coinsOwned;
+        bool gemsOnly = PlayerDeathDropRules.UsesGemsOnlyDrop(Profile?.Difficulty);
+        DropDeathItems(gemsOnly);
+        LastDeathLostCoins = gemsOnly ? DropDeathCoins() : 0;
+        if (!Inventory.Held.IsEmpty)
+            Inventory.StowHeld();
+        DropDeathTombstone(coinsOwned);
         SpecialEquip?.ReleaseHook();
         if (SpecialEquip?.IsMounted == true)
             SpecialEquip.ToggleMount();
@@ -466,10 +475,9 @@ public partial class Player : CharacterBody3D, IDamageable
     /// coinsOwned &lt;= 100000 picks Tombstone/GraveMarker/CrossGraveMarker/Headstone/Gravestone/Obelisk;
     /// richer purses pick RichGravestone1..5 (WorldGen tile 85 break drops those item IDs).
     /// </summary>
-    private void DropDeathTombstone()
+    private void DropDeathTombstone(long coinsOwned)
     {
         if (_main?.Terrain == null) return;
-        long coinsOwned = TotalCopperCoins;
         int roll6 = DeathTombstoneRoll6ForTest >= 0 ? DeathTombstoneRoll6ForTest : GD.RandRange(0, 5);
         int richRoll5 = 0;
         if (coinsOwned > TombstoneDropRules.RichGravestoneCoinThreshold)
@@ -1989,6 +1997,12 @@ public partial class Player : CharacterBody3D, IDamageable
                     return false;
             }
             if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
+            if (floor.HasDisplayContent)
+            {
+                if (!floor.DropDisplayContent(_main)) return false;
+                SoundManager.Play("Dig_1", -5f);
+                return true;
+            }
             if (!floor.TakeFloorModel(_main)) return false;
         }
         else if (closest == null || !closest.TakeBanner(_main)) return false;
@@ -2090,6 +2104,9 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 dropPos = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
         SpawnWorldDrop(dropId, 1, dropPos);
         SoundManager.PlayDig(dropId, dropPos);
+        // Vanilla WorldGen.KillTile tile 419: breaking a logic gate lamp pokes the gate below.
+        if (MiningKillTileRules.IsLogicGateLampType(removed))
+            _main.Wiring.PokeLogicGateAfterLampRemoved(voxelPos);
         // Host mirrors the authoritative topology snapshot to connected clients.
         _main.Network?.NotifyHostWiringStateChanged();
         return true;
@@ -2203,9 +2220,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         RemoveTerrainCell(tool, voxelPos);
-        string? dropId = Blocks.DropItemId(blockId);
-        if (!string.IsNullOrEmpty(dropId))
-            SpawnTileDrop(dropId, 1, voxelPos);
+        HandleMinedBlockDropsAndSpecials(tool, voxelPos, blockId);
         if (Blocks.IsCrackedDungeonBrick(blockId))
             TriggerCrackedBrickCascade(tool, voxelPos, Blocks.TileId(blockId));
         return true;
@@ -2870,6 +2885,8 @@ public partial class Player : CharacterBody3D, IDamageable
         string blockId = Blocks.Id(model);
         if (Blocks.TryGetHerbVariant(model, out int herbStyle, out int herbStage))
             return CutHerb(tool, voxelPos, blockId, herbStyle, herbStage);
+        if (blockId == MiningKillTileRules.CobwebBlockId)
+            return CutCobweb(tool, voxelPos);
         // Vanilla WorldGen.KillTile_GetItemDrops case 624: Abigail's Flower always drops 5114.
         if (blockId == world.AbigailFlowerRules.PlantBlockId)
         {
@@ -3080,9 +3097,7 @@ public partial class Player : CharacterBody3D, IDamageable
             return false;
 
         RemoveTerrainCell(tool, voxelPos);
-        string? dropId = Blocks.DropItemId(blockId);
-        if (!string.IsNullOrEmpty(dropId))
-            SpawnTileDrop(dropId, 1, voxelPos);
+        HandleMinedBlockDropsAndSpecials(tool, voxelPos, blockId);
         if (Blocks.IsCrackedDungeonBrick(blockId))
             TriggerCrackedBrickCascade(tool, voxelPos, Blocks.TileId(blockId));
         return true;
@@ -7661,6 +7676,8 @@ public partial class Player : CharacterBody3D, IDamageable
         using var hit = tool.Raycast(from, direction, range);
         float chestReach = Mathf.Min(range, hit?.Distance / Constants.BlockSize ?? range);
         var end = from + direction * chestReach;
+        if (TryInteractDisplayFurnitureAt(from, direction, chestReach))
+            return true;
         var targetChest = TargetStorage(from, end);
         if (TargetDoor(from, end) is { } door && GlobalPosition.DistanceTo(door.GlobalPosition) <= TalkRange &&
             (targetChest == null || from.DistanceSquaredTo(door.DoorBounds.GetCenter()) < from.DistanceSquaredTo(targetChest.Bounds.GetCenter())))

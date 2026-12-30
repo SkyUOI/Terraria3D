@@ -84,7 +84,7 @@ internal static class VanillaSpecialDesertSlimeEnemies
         // Angry Dandelion: 50 HP, 0 DEF, 15 DMG, 1.00 resistance.
         mod.AddEntity("Dandelion", Enemy("Angry Dandelion", 50, 0, 15, 1.00f, false, 1.5f, 20f, 2, ["Forest"], 0, 200));
         // Blood Mummy: 180 HP, 18 DEF, 60 DMG, 0.50 resistance.
-        mod.AddEntity("BloodMummy", Enemy("Blood Mummy", 180, 18, 60, 0.50f, false, 2.0f, 24f, 2, ["Desert","Crimson"], 0, 400));
+        mod.AddEntity("BloodMummy", Enemy("Blood Mummy", 180, 18, 60, 0.50f, false, 2.0f, 24f, 2, ["Desert", "Crimson"], 0, 400));
         // Rock Golem: 1000 HP, 35 DEF, 85 DMG, 0.90 resistance.
         mod.AddEntity("RockGolem", Enemy("Rock Golem", 1000, 35, 85, 0.90f, false, 2.4f, 28f, 1, CavernBiomes, 6, 400));
         // Maggot Zombie: 45 HP, 6 DEF, 14 DMG, 0.50 resistance.

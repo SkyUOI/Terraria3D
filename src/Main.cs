@@ -242,6 +242,7 @@ public partial class Main : Node3D
         EnsureStructureDecorations();
         EnsureNaturalSunflowers();
         EnsureNaturalSkyIslandWalls();
+        EnsureNaturalDungeonEntranceDetails();
         EnsureNotTheBeesHiveWalls();
         EnsureNotTheBeesMushroomWalls();
         EnsureNotTheBeesStructureWalls();
@@ -470,12 +471,26 @@ public partial class Main : Node3D
         float oceanHeight = (oceanWaterLevel - oceanSeabed + 1) * Constants.BlockSize;
         float oceanCenterY = (oceanWaterLevel + oceanSeabed) * 0.5f;
         float oceanDepthZ = oceanHalfZ * 2f * Constants.BlockSize;
-        FluidSystem.AddVolume("WestOcean", NotTheBeesWaterType(-(int)oceanCenterX),
+        FluidType westOceanType = NotTheBeesWaterType(-(int)oceanCenterX);
+        FluidType eastOceanType = NotTheBeesWaterType((int)oceanCenterX);
+        FluidSystem.AddVolume("WestOcean", westOceanType,
             Terrain.ToGlobal(new Vector3(-oceanCenterX, oceanCenterY, 0f)),
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
-        FluidSystem.AddVolume("EastOcean", NotTheBeesWaterType((int)oceanCenterX),
+        FluidSystem.AddVolume("EastOcean", eastOceanType,
             Terrain.ToGlobal(new Vector3(oceanCenterX, oceanCenterY, 0f)),
             new Vector3(oceanWidth, oceanHeight, oceanDepthZ));
+        if (WorldPlan.IsBounded && !WorldPlan.RemixTerrainActive)
+        {
+            float innerWorldX = oceanInnerX * Constants.BlockSize;
+            float outerWorldX = oceanOuterX * Constants.BlockSize;
+            float waterTopWorldY = Terrain.ToGlobal(new Vector3(0f, oceanCenterY, 0f)).Y + oceanHeight * 0.5f;
+            float seabedTopWorldY = Terrain.ToGlobal(new Vector3(0f, oceanSeabed + 1f, 0f)).Y;
+            float halfWorldZ = oceanHalfZ * Constants.BlockSize;
+            FluidSystem.AddOceanHorizonExtension(
+                "WestOcean", westOceanType, -1, innerWorldX, outerWorldX, waterTopWorldY, seabedTopWorldY, halfWorldZ);
+            FluidSystem.AddOceanHorizonExtension(
+                "EastOcean", eastOceanType, 1, innerWorldX, outerWorldX, waterTopWorldY, seabedTopWorldY, halfWorldZ);
+        }
 
         // Underworld Lava Sea beneath the primary Ruined Obsidian Fortress.
         // Vanilla FinishRemixWorld drains liquids in the central Underworld band
@@ -1272,6 +1287,83 @@ public partial class Main : Node3D
     }
 
     /// <summary>
+    /// Vanilla 1.4.5.8 Dungeon entrance architectural details (stained glass windows, Skeletron /
+    /// Moon Lord mosaics, Wrought Iron Fence balcony/brazier railings, interactive Dungeon Doors,
+    /// Campfire braziers, hanging Dungeon lanterns, Water Candles, and entrance torches). Seeded
+    /// once per world so player removals/edits survive save/reload.
+    /// </summary>
+    private void EnsureNaturalDungeonEntranceDetails()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (Persistence.NaturalDungeonEntranceSeeded) return;
+        var primary = WorldSiteRegistry.FindByKey(WorldSiteRegistry.PrimaryDungeonSiteKey);
+        if (primary != null)
+            ApplyDungeonEntranceDetailsInternal(primary);
+        Persistence.NaturalDungeonEntranceSeeded = true;
+    }
+
+    internal void ApplyDungeonEntranceDetailsInternal(WorldSite site)
+    {
+        if (Terrain == null || Walls == null || site.Kind != WorldSiteKind.Dungeon) return;
+        var spec = DungeonEntranceBuilder.Resolve(site.X, site.Z, site.AnchorY, site.SurfaceY, site.Seed);
+        var walls = new List<DungeonEntranceWall>(96);
+        var props = new List<DungeonEntranceProp>(24);
+        var torches = new List<Vector3I>(12);
+        DungeonEntranceBuilder.CollectEntranceDetails(spec, walls, props, torches);
+
+        for (int i = 0; i < walls.Count; i++)
+        {
+            var w = walls[i];
+            if (!Walls.HasWall(w.SolidCell, w.Normal))
+                Walls.PlaceWallWithVariant(w.SolidCell, w.Normal, w.WallId, 0);
+        }
+
+        for (int i = 0; i < props.Count; i++)
+        {
+            var p = props[i];
+            if (p.IsDoor)
+            {
+                bool doorExists = false;
+                foreach (Node node in GetTree().GetNodesInGroup("placed_doors"))
+                    if (node is PlacedHouseItem d && GodotObject.IsInstanceValid(d) &&
+                        !d.IsQueuedForDeletion() && d.VoxelPos == p.VoxelPos)
+                    {
+                        doorExists = true;
+                        break;
+                    }
+                if (!doorExists)
+                    PlacedHouseItem.SpawnDoor(this, p.ItemId, p.VoxelPos, false);
+            }
+            else
+            {
+                AddDungeonEntrancePropAt(p.ItemId, p.VoxelPos);
+            }
+        }
+
+        for (int i = 0; i < torches.Count; i++)
+            AddStructureTorch(torches[i]);
+    }
+
+    private void AddDungeonEntrancePropAt(string itemId, Vector3I voxelPos)
+    {
+        if (Terrain == null || !PlacedHouseItem.HasModel(itemId)) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem existing && GodotObject.IsInstanceValid(existing) &&
+                !existing.IsQueuedForDeletion() && existing.VoxelPos == voxelPos)
+                return;
+        Vector3 worldPos = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+        var cells = PlacedHouseItem.FloorSize(itemId);
+        if (cells.X > 0 && cells.X % 2 == 0)
+            worldPos.X += Constants.BlockSize / 2f;
+        AddChild(new PlacedHouseItem
+        {
+            FurnitureId = itemId,
+            VoxelPos = voxelPos,
+            Position = worldPos,
+        });
+    }
+
+    /// <summary>
     /// Vanilla WorldGen.NotTheBees turns eligible natural underground walls into
     /// HiveUnsafe (86); in this project the Underground Beehive chamber had no natural
     /// background walls yet. Seed HiveWall panels on the air-facing shell of the
@@ -1696,14 +1788,30 @@ public partial class Main : Node3D
         return candidates;
     }
 
-    private static (Vector3I Origin, Vector3I Size) GetDungeonPaintRegion()
+    private static DungeonEntranceSpec PrimaryDungeonSpec() =>
+        DungeonEntranceBuilder.Resolve(
+            WorldFeatures.DungeonCenterX, WorldFeatures.DungeonCenterZ,
+            WorldFeatures.DungeonTopY, WorldFeatures.DungeonSurfaceY, WorldPlan.Seed);
+
+    private static (Vector3I Origin, Vector3I Size) GetDungeonPaintRegion() =>
+        DungeonEntranceBuilder.GetPaintRegion(PrimaryDungeonSpec());
+
+    public Vector3I DungeonPaintRegionOriginForTest => GetDungeonPaintRegion().Origin;
+    public Vector3I DungeonPaintRegionSizeForTest => GetDungeonPaintRegion().Size;
+    public string PrimaryDungeonEntranceStyleForTest => PrimaryDungeonSpec().Style.ToString();
+    public string PrimaryDungeonColorForTest => PrimaryDungeonSpec().Color.ToString();
+    public string PrimaryDungeonWindowStyleForTest => PrimaryDungeonSpec().WindowStyle.ToString();
+
+    public void SetDungeonEntranceOverridesForTest(int style, int color, int windowStyle, int domeTrees = -1)
     {
-        const int margin = 16;
-        const int height = 83; // DungeonTopY - 72 .. DungeonTopY + 10
-        int cx = WorldFeatures.DungeonCenterX, cz = WorldFeatures.DungeonCenterZ;
-        return (new Vector3I(cx - margin, WorldFeatures.DungeonTopY - 72, cz - margin),
-            new Vector3I(margin * 2 + 1, height, margin * 2 + 1));
+        DungeonEntranceBuilder.EntranceStyleOverrideForTest = style;
+        DungeonEntranceBuilder.ColorOverrideForTest = color;
+        DungeonEntranceBuilder.WindowStyleOverrideForTest = windowStyle;
+        DungeonEntranceBuilder.DomePillarTreesOverrideForTest = domeTrees;
     }
+
+    public void ResetDungeonEntranceOverridesForTest() =>
+        DungeonEntranceBuilder.ResetTestOverrides();
 
     private (int Color, string FinalStyle, int ScannedBricks) PaintGeneratedDungeonBricks(
         bool getGood, bool apply)
@@ -3186,16 +3294,9 @@ public partial class Main : Node3D
         if (SpawnManager == null || site.Kind != WorldSiteKind.Dungeon) return null;
         if (IsDungeonCleared(site.SiteKey)) return null;
         if (entities.npcs.TownRosterPolicy.HasSiteNpc(GetTree(), "OldMan", site.SiteKey)) return null;
-        if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
-        {
-            return SpawnManager.SpawnSiteNpcAtVoxel("OldMan",
-                site.X - WorldPlan.DungeonSide * 3,
-                site.AnchorY + 1,
-                site.Z - 3,
-                site.SiteKey);
-        }
-        // Stand on the West Dungeon archway brick porch (cx - 7, top + 1, cz).
-        return SpawnManager.SpawnSiteNpcAtVoxel("OldMan", site.X - 7, site.AnchorY + 1, site.Z, site.SiteKey);
+        var spec = DungeonEntranceBuilder.Resolve(site.X, site.Z, site.AnchorY, site.SurfaceY, site.Seed);
+        Vector3I spawn = DungeonEntranceBuilder.GetOldManSpawnVoxel(spec);
+        return SpawnManager.SpawnSiteNpcAtVoxel("OldMan", spawn.X, spawn.Y, spawn.Z, site.SiteKey);
     }
 
     private double _townArrivalTimer;

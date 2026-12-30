@@ -62,9 +62,8 @@ func _spawn_world(not_the_bees: bool) -> Array:
 
 func _scan_dungeon(world: Node) -> Dictionary:
 	var progress = world.get_node("WorldProgress")
-	var ds: Vector2i = progress.DungeonSite
-	var origin := Vector3i(ds.x - 16, int(world.DungeonTopY) - 72, ds.y - 16)
-	var size := Vector3i(33, 83, 33)
+	var origin: Vector3i = world.DungeonPaintRegionOriginForTest
+	var size: Vector3i = world.DungeonPaintRegionSizeForTest
 	var buf := VoxelBuffer.new()
 	buf.create(size.x, size.y, size.z)
 	world.Terrain.generator.generate_block(buf, origin, 0)

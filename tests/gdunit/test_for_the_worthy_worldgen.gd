@@ -103,7 +103,7 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		"FinishGetGoodWorld dungeon color must be vanilla 13..24").is_between(13, 24)
 	assert_int(paint_color).override_failure_message(
 		"actual For the Worthy color %d style %s scanned %d" % [paint_color, final_style, scanned_bricks]
-		).is_equal(24) # seed 2026 deterministic first-column scan: Pink final -> 23..24
+		).is_equal(18) # seed 2026 deterministic first-column scan: Green entrance -> 15..18
 	assert_int(temple_color).is_equal(17)
 	assert_bool(final_style in ["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick"]) \
 		.override_failure_message("GetGood paint must end on a dungeon brick style").is_true()
@@ -115,19 +115,16 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		assert_bool(paint_color in [13, 14, 23, 24]).is_true()
 
 	# 1. All generated Dungeon bricks are painted one FinishGetGoodWorld color.
-	var dungeon_site: Vector2i = progress.DungeonSite
-	var cx: int = dungeon_site.x
-	var cz: int = dungeon_site.y
-	var dtop := int(world.DungeonTopY)
-	var d_origin := Vector3i(cx - 16, dtop - 72, cz - 16)
-	var d_buf := _gen(world, d_origin, Vector3i(33, 83, 33))
+	var d_origin: Vector3i = world.DungeonPaintRegionOriginForTest
+	var d_size: Vector3i = world.DungeonPaintRegionSizeForTest
+	var d_buf := _gen(world, d_origin, d_size)
 	var dungeon_bricks := 0
 	var main_bricks := 0
 	var main_bricks_by_x := {}
 	var d_sample := {}
-	for z in 33:
-		for x in 33:
-			for y in 83:
+	for z in d_size.z:
+		for x in d_size.x:
+			for y in d_size.y:
 				var m := int(d_buf.get_voxel(x, y, z, 0))
 				if m == 0:
 					continue

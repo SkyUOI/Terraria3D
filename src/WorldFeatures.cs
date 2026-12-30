@@ -641,7 +641,7 @@ internal static class WorldFeatures
             switch (site.Kind)
             {
                 case WorldSiteKind.Dungeon:
-                    GenerateDungeonAt(data, origin, size, site.X, site.Z, site.AnchorY, site.SurfaceY);
+                    GenerateDungeonAt(data, origin, size, site.X, site.Z, site.AnchorY, site.SurfaceY, site.Seed);
                     break;
                 case WorldSiteKind.JungleTemple:
                     GenerateJungleTempleAt(data, origin, size, site.X, site.Z, site.AnchorY);
@@ -1282,18 +1282,26 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla Dungeon on the Snow/Dungeon outer edge near East Ocean:
-    /// Colonnade entrance tower, deep multi-band brick shaft, and 3 interconnected
-    /// subterranean catacomb wings with Blue/Pink/Green Brick platforms and Gold Chest vaults.
-    /// Drunk worlds bury the entrance (WorldGen.cs:12328 worldSurface+70) and grow a
+    /// Vanilla 1.4.5.8 Dungeon on the Snow/Dungeon outer edge:
+    /// Delegates the surface entrance (Legacy fortified keep + colonnade porch, 3-tier Gothic
+    /// Tower with corbelled brazier turrets, or overgrown Pantheon Dome with pillar trees) to
+    /// <see cref="DungeonEntranceBuilder"/>, then stamps the deep descending brick shaft and 3
+    /// interconnected subterranean catacomb wings (Blue/Pink/Green Brick platforms, cracked brick
+    /// pit-trap strips, and Gold/Biome Chest vaults). Drunk worlds bury the entrance and grow a
     /// giant dungeon tree whose hollow trunk passage leads down into the entrance hall.
     /// </summary>
-    private static void GenerateDungeonAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top, int dungeonSurfaceY)
+    private static void GenerateDungeonAt(Span<ushort> data, Vector3I origin, Vector3I size,
+        int cx, int cz, int top, int dungeonSurfaceY, int siteSeed)
     {
-        int maxY = WorldPlan.DrunkWorld ? dungeonSurfaceY + 32 : top + 12;
-        if (origin.X + size.X <= cx - 16 || origin.X > cx + 16 ||
-            origin.Z + size.Z <= cz - 16 || origin.Z > cz + 16 ||
-            origin.Y + size.Y <= top - 72 || origin.Y > maxY) return;
+        int maxY = WorldPlan.DrunkWorld
+            ? dungeonSurfaceY + 32
+            : top + DungeonEntranceBuilder.MaxEntranceHeightAboveTop;
+        if (origin.X + size.X <= cx - DungeonEntranceBuilder.SiteHalfX ||
+            origin.X > cx + DungeonEntranceBuilder.SiteHalfX ||
+            origin.Z + size.Z <= cz - DungeonEntranceBuilder.SiteHalfZ ||
+            origin.Z > cz + DungeonEntranceBuilder.SiteHalfZ ||
+            origin.Y + size.Y <= top - DungeonEntranceBuilder.MinDepthBelowTop ||
+            origin.Y > maxY) return;
 
         ushort blue = (ushort)Blocks.Model("BlueDungeonBrick");
         ushort pink = (ushort)Blocks.Model("PinkDungeonBrick");
@@ -1305,40 +1313,25 @@ internal static class WorldFeatures
         ushort pinkPlat = (ushort)Blocks.Model("PinkBrickPlatform");
         ushort greenPlat = (ushort)Blocks.Model("GreenBrickPlatform");
 
-        // Surface colonnade entrance hall (11x9x11) facing west where Old Man awaits.
-        // On Drunk worlds it is buried and only the tree passage opens through the roof.
-        FillBox(data, origin, size, cx - 5, cx + 5, top - 3, top, cz - 5, cz + 5, blue);
-        BoxRing(data, origin, size, cx - 5, cx + 5, top + 1, top + 8, cz - 5, cz + 5, blue, roof: true, floor: false);
-        FillBox(data, origin, size, cx - 4, cx + 4, top + 1, top + 7, cz - 4, cz + 4, 0);
-        if (!WorldPlan.DrunkWorld)
-        {
-            // Battlement parapet
-            for (int k = -5; k <= 5; k += 2)
-            {
-                SetIfInBounds(data, origin, size, cx + k, top + 9, cz - 5, blue);
-                SetIfInBounds(data, origin, size, cx + k, top + 9, cz + 5, blue);
-                SetIfInBounds(data, origin, size, cx - 5, top + 9, cz + k, blue);
-                SetIfInBounds(data, origin, size, cx + 5, top + 9, cz + k, blue);
-            }
-            // West archway entrance + brick landing porch so Old Man stands on flat masonry even on steep hills.
-            FillBox(data, origin, size, cx - 9, cx - 6, top - 3, top, cz - 2, cz + 2, blue);
-            FillBox(data, origin, size, cx - 9, cx - 6, top + 1, top + 6, cz - 2, cz + 2, 0);
-            FillBox(data, origin, size, cx - 6, cx - 5, top + 1, top + 4, cz - 1, cz + 1, 0);
-        }
-        // Open descending floor pit
-        FillBox(data, origin, size, cx - 1, cx + 1, top - 3, top, cz - 1, cz + 1, 0);
+        // 1. Vanilla 1.4.5.8 surface entrance (Legacy / Tower / Dome, or buried Drunk chamber).
+        var spec = DungeonEntranceBuilder.Resolve(cx, cz, top, dungeonSurfaceY, siteSeed);
+        DungeonEntranceBuilder.StampEntrance(data, origin, size, spec);
 
-        // Deep descending brick shaft (68 blocks deep)
-        for (int y = top - 68; y <= top - 1; y++)
+        // 2. Deep descending brick shaft (68 blocks deep) joining the entrance / under-lobby
+        //    to the subterranean catacomb wings below.
+        bool hasUnderLobby = !spec.IsDrunkBuried && spec.Style != DungeonEntranceStyle.Legacy;
+        int shaftTopY = hasUnderLobby ? top - 6 : top - 1;
+        for (int y = top - 68; y <= shaftTopY; y++)
         {
             int band = ((top - y) / 14) % 3;
             ushort wall = band == 1 ? pink : (band == 2 ? green : blue);
             BoxRing(data, origin, size, cx - 2, cx + 2, y, y, cz - 2, cz + 2, wall, floor: y == top - 68, roof: false);
         }
-        FillBox(data, origin, size, cx - 1, cx + 1, top - 67, top - 1, cz - 1, cz + 1, 0);
+        FillBox(data, origin, size, cx - 1, cx + 1, top - 67, shaftTopY, cz - 1, cz + 1, 0);
         if (bluePlat != 0)
         {
-            for (int y = top - 4; y >= top - 64; y -= 4)
+            int firstPlatY = hasUnderLobby ? top - 8 : top - 4;
+            for (int y = firstPlatY; y >= top - 64; y -= 4)
             {
                 int side = ((top - y) / 4) & 1;
                 ushort p = ((top - y) / 14) % 3 == 1 && pinkPlat != 0 ? pinkPlat

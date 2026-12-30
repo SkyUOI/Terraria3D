@@ -1416,6 +1416,8 @@ public partial class PlacedHouseItem : Node3D
                     if (cells.X % 2 == 0) aligned.X += Constants.BlockSize / 2f;
                     Position = aligned;
                 }
+                if (IsDisplayFurniture)
+                    RefreshDisplayVisual();
                 if (FurnitureId == "TargetDummy")
                 {
                     SpawnTrainingDummy();

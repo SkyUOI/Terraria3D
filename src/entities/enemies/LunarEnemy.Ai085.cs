@@ -5,8 +5,9 @@ using Terraria3D.world;
 namespace Terraria3D.entities.enemies;
 
 /// <summary>
-/// Runtime AI_085 for the two Celestial Pillar enemies: NPC 405 StardustCellBig
-/// (Star Cell) and NPC 421 NebulaHeadcrab (Brain Suckler). Shared state
+/// Runtime AI_085 (Terraria 1.4.6.2 NPC.cs 31195-31430) for the two Celestial
+/// Pillar enemies: NPC 405 StardustCellBig (Star Cell) and NPC 421
+/// NebulaHeadcrab (Brain Suckler). Shared state
 /// machine is Enemy.StepAi085State (see Enemy.Ai085.cs). This partial provides
 /// 3D voxel line-of-sight probes, 3D waypoint candidates, solid-box checks,
 /// same-type separation within 44 px, same-type headcrab attach guard,

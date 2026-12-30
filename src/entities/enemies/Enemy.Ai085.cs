@@ -5,7 +5,7 @@ namespace Terraria3D.entities.enemies;
 
 /// <summary>
 /// Vanilla NPC 405 StardustCellBig (Star Cell), 421 NebulaHeadcrab (Brain
-/// Suckler) and 467 DeadlySphere use AI_085 (NPC.cs 31190-31425).
+/// Suckler) and 467 DeadlySphere use AI_085 (Terraria 1.4.6.2 NPC.cs 31195-31430).
 /// noGravity, normally tile-colliding six-state machine:
 /// 0: if line of sight to player center -> state 1; else if adjusted target
 ///    distance (player center raised height/4) > 800 px -> state 2; else try

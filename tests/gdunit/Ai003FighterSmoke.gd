@@ -171,6 +171,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Nailhead", 0.75],
 		["ZombieMerman", 1.5],
 		["CreatureFromTheDeep", 2.0],
+		["ThePossessed", 3.25],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -198,6 +199,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003HasCreatureFromTheDeep)).is_true()
 				assert_bool(bool(enemy.Ai003HasZombieMerman)).is_false()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "ThePossessed":
+				assert_bool(bool(enemy.Ai003HasThePossessed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
 				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
@@ -650,6 +655,71 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(float(deep.Ai003VelocityPx.y)).is_equal_approx(
 			deep_vy / deep_speed * deep_exit_speed - 0.3, 0.05)
 		await _free_enemy(deep)
+
+	# ThePossessed 469: flag8=false, wall bounce, wall dash and knockback.
+	var possessed = _spawn_fighter(world, "ThePossessed",
+		Vector3(base_x - 2.5, floor_y + 1.2, base_z))
+	assert_object(possessed).is_not_null()
+	if possessed != null:
+		assert_bool(bool(possessed.Ai003HasThePossessed)).is_true()
+		assert_bool(bool(possessed.Ai003DoorPushAllowed)).is_false()
+		var wall_solid := Vector3i(cx - 5, fy, cz)
+		var wall_normal := Vector3i(0, 1, 0)
+		assert_bool(world.Walls.PlaceWall(wall_solid, wall_normal, "WoodWall")).is_true()
+		world.SetWorldDifficulty("Classic")
+		_place_fighter(possessed, base_x - 2.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = possessed.global_position + Vector3(3.0, 0.0, 0.0)
+		possessed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_int(int(possessed.Ai003Jumps)).override_failure_message(
+			"Near wall at Y==0 should wall-bounce +4.6 up").is_equal(1)
+		assert_float(float(possessed.Ai003VelocityPx.y)).is_equal_approx(4.3, 0.1)
+		assert_float(float(possessed.Health.KnockbackResistance)).is_equal_approx(0.55, 0.001)
+		# Dry difficulty scaling: 0.45*0.9 Expert=.405 => repo .595; Master .36 => .64.
+		world.SetWorldDifficulty("Expert")
+		_place_fighter(possessed, base_x - 2.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = possessed.global_position + Vector3(3.0, 0.0, 0.0)
+		possessed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_float(float(possessed.Health.KnockbackResistance)).is_equal_approx(0.595, 0.001)
+		world.SetWorldDifficulty("Master")
+		_place_fighter(possessed, base_x - 2.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = possessed.global_position + Vector3(3.0, 0.0, 0.0)
+		possessed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_float(float(possessed.Health.KnockbackResistance)).is_equal_approx(0.64, 0.001)
+		world.SetWorldDifficulty("Classic")
+		# Falling near wall arms + starts dash; next tick gets dash knockback immunity.
+		_place_fighter(possessed, base_x - 2.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = possessed.global_position + Vector3(3.0, 0.0, 0.0)
+		possessed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(0.0, -0.5, 0.0), Vector3.RIGHT)
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(possessed.Ai003DashActive)).override_failure_message(
+			"Falling near wall with target LOS should start ThePossessed dash").is_true()
+		var dash_vx1 := float(possessed.Ai003VelocityPx.x)
+		assert_float(dash_vx1).is_greater(0.0)
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(possessed.Ai003DashActive)).is_true()
+		assert_float(float(possessed.Ai003VelocityPx.x)).is_greater(dash_vx1)
+		assert_float(float(possessed.Health.KnockbackResistance)).is_equal_approx(1.0, 0.001)
+		# Removing the wall ends the dash and restores grounded knockback.
+		assert_bool(world.Walls.RemoveWall(wall_solid, wall_normal)).is_true()
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(possessed.Ai003DashActive)).is_false()
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_float(float(possessed.Health.KnockbackResistance)).is_equal_approx(0.55, 0.001)
+		# No wall nearby: moving without a wall does not bounce (use non-zero
+		# horizontal velocity to avoid the generic first-tick rest hop).
+		_place_fighter(possessed, base_x - 2.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = possessed.global_position + Vector3(3.0, 0.0, 0.0)
+		possessed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(0.2, 0.0, 0.0), Vector3.RIGHT)
+		var jumps_without_wall := int(possessed.Ai003Jumps)
+		possessed.AdvanceAi003FighterForTest(1)
+		assert_int(int(possessed.Ai003Jumps)).is_equal(jumps_without_wall)
+		assert_float(float(possessed.Ai003VelocityPx.y)).is_equal_approx(0.0, 0.001)
+		await _free_enemy(possessed)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

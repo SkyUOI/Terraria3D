@@ -70,6 +70,7 @@ public partial class Enemy
         public bool HasNailheadVolley;
         public bool HasZombieMerman;
         public bool HasCreatureFromTheDeep;
+        public bool HasThePossessed;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -137,6 +138,8 @@ public partial class Enemy
         public bool NailheadHitRollSuccess;
         public bool Wet;
         public bool WetTargetCanHit;
+        public bool NearWall;
+        public bool DashLineOfSight;
         public float ZombieMermanJumpUpPx;
         public float LifeFraction;
     }
@@ -224,6 +227,22 @@ public partial class Enemy
     public const float Ai003FighterCreatureDeepLosWeight = 19f;
     public const float Ai003FighterCreatureDeepLosDivisor = 20f;
     public const float Ai003FighterCreatureDeepKnockbackResist = 0.4f;
+    public const float Ai003FighterThePossessedMaxSpeedPx = 3.25f;
+    public const float Ai003FighterThePossessedWallJumpUpPx = 4.6f;
+    public const float Ai003FighterThePossessedWallJumpBoost = 1.3f;
+    public const float Ai003FighterThePossessedDashBaseSpeedPx = 4.5f;
+    public const float Ai003FighterThePossessedDashDistanceDivisorPx = 300f;
+    public const float Ai003FighterThePossessedKnockbackResist = 0.45f;
+
+    private static readonly Vector3I[] Ai003WallNormals =
+    [
+        new(1, 0, 0),
+        new(-1, 0, 0),
+        new(0, 1, 0),
+        new(0, -1, 0),
+        new(0, 0, 1),
+        new(0, 0, -1),
+    ];
     public const float Ai003FighterButcherBaseSpeedPx = 3f;
     public const float Ai003FighterButcherMissingLifeSpeedPx = 3f;
     public const float Ai003FighterButcherBaseAccelPx = 0.1f;
@@ -273,6 +292,8 @@ public partial class Enemy
     public bool Ai003HasNailheadVolley => _ai003FighterProfile.HasNailheadVolley;
     public bool Ai003HasZombieMerman => _ai003FighterProfile.HasZombieMerman;
     public bool Ai003HasCreatureFromTheDeep => _ai003FighterProfile.HasCreatureFromTheDeep;
+    public bool Ai003HasThePossessed => _ai003FighterProfile.HasThePossessed;
+    public bool Ai003DashActive => _ai003FighterProfile.HasThePossessed && _ai003FighterState.Ai2 == 1f;
     public bool Ai003HasButcher => _ai003FighterProfile.HasButcher;
     public bool Ai003WasWet => _ai003FighterState.WasWet;
     public bool Ai003DoorBreakRequested => _ai003FighterState.DoorBreakRequested;
@@ -303,7 +324,8 @@ public partial class Enemy
             bool fritzLeap = false, bool boneLeeLeap = false,
             bool mushiJump = false, bool psychoStealth = false,
             bool nailheadVolley = false, bool zombieMerman = false,
-            bool creatureFromTheDeep = false, bool butcher = false,
+            bool creatureFromTheDeep = false, bool thePossessed = false,
+            bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -322,6 +344,7 @@ public partial class Enemy
                 HasNailheadVolley = nailheadVolley,
                 HasZombieMerman = zombieMerman,
                 HasCreatureFromTheDeep = creatureFromTheDeep,
+                HasThePossessed = thePossessed,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -404,6 +427,11 @@ public partial class Enemy
             // Creature from the Deep 461: speed 2/.07/.8 with dry/wet two-form
             // swim steering (19/20 blend), cap-10 exit burst, flag8 door.
             "CreatureFromTheDeep" => P(2f, creatureFromTheDeep: true),
+
+            // The Possessed 469: speed 3.25/.07/.8, flag8=false, wall-jump
+            // bounce and no-gravity 3D center-seeking dash while near walls.
+            "ThePossessed" => P(Ai003FighterThePossessedMaxSpeedPx,
+                doorPushAllowed: false, thePossessed: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -679,6 +707,51 @@ public partial class Enemy
                 state.JumpedThisTick = state.VelocityPx.Y > 0f;
                 preserveVerticalThisTick = true;
             }
+        }
+
+        if (profile.HasThePossessed)
+        {
+            // The Possessed 469 (NPC.cs 48473-48509): near a background wall,
+            // ai[2]==0 bounces up +4.6 (screen -4.6) with horizontal x1.3 when
+            // vertical velocity is zero, or arms a dash when falling; armed
+            // dash with wall + target LOS steers 3D velocity 29/30 toward the
+            // player at 4.5 + distPx/300 px/tick, disables gravity and returns.
+            if (state.Ai2 == 0f && ctx.NearWall)
+            {
+                if (state.VelocityPx.Y == 0f)
+                {
+                    Vector3 wallJumpHorizontal = Horizontal3(state.VelocityPx) *
+                        Ai003FighterThePossessedWallJumpBoost;
+                    state.VelocityPx.X = wallJumpHorizontal.X;
+                    state.VelocityPx.Z = wallJumpHorizontal.Z;
+                    state.VelocityPx.Y = Ai003FighterThePossessedWallJumpUpPx;
+                    state.JumpedThisTick = true;
+                    preserveVerticalThisTick = true;
+                }
+                else if (state.VelocityPx.Y < 0f && ctx.TargetValid)
+                {
+                    state.Ai2 = 1f;
+                }
+            }
+            if (ctx.NearWall && state.Ai2 == 1f && ctx.TargetValid &&
+                ctx.DashLineOfSight)
+            {
+                Vector3 deltaPx = targetHeading * ctx.HorizontalDistanceToTargetPx +
+                    Vector3.Up * ctx.VerticalCenterDeltaPx;
+                float distancePx = deltaPx.Length();
+                Vector3 desiredDash = Vector3.Zero;
+                if (distancePx > 0.0001f)
+                {
+                    float dashSpeedPx = Ai003FighterThePossessedDashBaseSpeedPx +
+                        distancePx / Ai003FighterThePossessedDashDistanceDivisorPx;
+                    desiredDash = deltaPx / distancePx * dashSpeedPx;
+                }
+                state.VelocityPx = (state.VelocityPx * 29f + desiredDash) / 30f;
+                state.Ai2 = 1f;
+                state.DespawnEncouraged = false;
+                return state;
+            }
+            state.Ai2 = 0f;
         }
         Vector3 heading = Normalize3Heading(state.Heading);
         if (heading.LengthSquared() < 0.000001f)
@@ -1502,6 +1575,25 @@ public partial class Enemy
             }
         }
 
+        bool nearWall = false;
+        bool dashLineOfSight = false;
+        if (_ai003FighterProfile.HasThePossessed)
+        {
+            nearWall = Ai003HasNearbyBackgroundWall(main);
+            if (nearWall && targetValid && target != null)
+                dashLineOfSight = Ai003WorldCanHit(target, 0f);
+            if (Health != null)
+            {
+                // NPC.cs 48474-48476: 0.45 scaled by difficulty; 0 while
+                // ai[2]==1 dash. Repo uses inverted 1 - knockBackResist.
+                float knockbackResist = _ai003FighterState.Ai2 == 1f
+                    ? 0f
+                    : Ai003FighterThePossessedKnockbackResist *
+                        Ai003DifficultyKnockbackMultiplier(main?.WorldDifficulty);
+                Health.KnockbackResistance = 1f - knockbackResist;
+            }
+        }
+
         bool swipeLineOfSight = false;
         if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
             onFloor && targetValid && target != null &&
@@ -1567,6 +1659,8 @@ public partial class Enemy
             NailheadHitRollSuccess = nailheadRollSuccess,
             Wet = wet,
             WetTargetCanHit = wetTargetCanHit,
+            NearWall = nearWall,
+            DashLineOfSight = dashLineOfSight,
             ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
         };
@@ -1616,7 +1710,9 @@ public partial class Enemy
         if (onFloor && stepPossible && _ai003FighterState.VelocityPx.Y <= 0.001f &&
             stateAlong > 0.05f &&
             !((_ai003FighterProfile.HasZombieMerman ||
-                _ai003FighterProfile.HasCreatureFromTheDeep) && wet))
+                _ai003FighterProfile.HasCreatureFromTheDeep) && wet) &&
+            !(_ai003FighterProfile.HasThePossessed &&
+                _ai003FighterState.Ai2 == 1f))
         {
             GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
                 stateHeading * (radius + 0.08f);
@@ -1660,6 +1756,31 @@ public partial class Enemy
             }
         }
 
+    }
+
+    private bool Ai003HasNearbyBackgroundWall(Main? main)
+    {
+        // Vanilla NPC.cs 48478-48490 scans the 3x3 tile grid around Center for
+        // tile.wall > 0. In 3D, walls live on air-facing faces of solid voxels;
+        // map each 3x3 XY cell at the enemy Z level to "any wall face opens
+        // into this cell".
+        var walls = main?.Walls;
+        if (walls == null) return false;
+        Vector3I center = FluidSystem.WorldToCell(GlobalPosition);
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                Vector3I cell = center + new Vector3I(dx, dy, 0);
+                for (int i = 0; i < Ai003WallNormals.Length; i++)
+                {
+                    Vector3I normal = Ai003WallNormals[i];
+                    if (walls.HasWall(cell - normal, normal))
+                        return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static float Ai003DifficultyKnockbackMultiplier(string? difficulty)

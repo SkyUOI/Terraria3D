@@ -44,7 +44,8 @@ public partial class Ai003FighterTests
         bool graveyardSkip = false, bool unbreakable = false,
         bool expertMode = false, bool mushiJump = false,
         bool nailheadRoll = false, bool wet = false,
-        bool wetTargetCanHit = false, float zombieMermanJumpUp = 0f)
+        bool wetTargetCanHit = false, float zombieMermanJumpUp = 0f,
+        bool nearWall = false, bool dashLos = false)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -81,6 +82,8 @@ public partial class Ai003FighterTests
             NailheadHitRollSuccess = nailheadRoll,
             Wet = wet,
             WetTargetCanHit = wetTargetCanHit,
+            NearWall = nearWall,
+            DashLineOfSight = dashLos,
             ZombieMermanJumpUpPx = zombieMermanJumpUp,
             LifeFraction = life,
         };
@@ -430,6 +433,19 @@ public partial class Ai003FighterTests
         AssertBool(creature.DayDiscouragedImmune).IsFalse();
         AssertBool(creature.CanLunge).IsFalse();
         AssertBool(creature.HasSwipeAttack).IsFalse();
+
+        // The Possessed 469: speed 3.25/.07/.8, flag8=false, wall dash.
+        var possessed = Enemy.ResolveAi003FighterProfile("ThePossessed");
+        AssertBool(possessed.Valid).IsTrue();
+        AssertFloat(possessed.BaseMaxSpeedPx).IsEqual(3.25f);
+        AssertFloat(possessed.AccelPx).IsEqual(0.07f);
+        AssertFloat(possessed.Drag).IsEqual(0.8f);
+        AssertBool(possessed.HasThePossessed).IsTrue();
+        AssertBool(possessed.DoorPushAllowed).IsFalse();
+        AssertBool(possessed.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(possessed.DayDiscouragedImmune).IsFalse();
+        AssertBool(possessed.CanLunge).IsFalse();
+        AssertBool(possessed.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -1112,6 +1128,129 @@ public partial class Ai003FighterTests
         door = Enemy.StepAi003FighterState(door, deep, Ctx(doorAhead: true));
         AssertFloat(door.Ai1).IsEqual(10f);
         AssertBool(door.DoorInteractRequested).IsTrue();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ThePossessedWallBounceDashSteeringAndNoDoor()
+    {
+        var possessed = Enemy.ResolveAi003FighterProfile("ThePossessed");
+
+        // Dry speed 3.25 with generic .07 accel.
+        var first = State();
+        first = Enemy.StepAi003FighterState(first, possessed, Ctx());
+        AssertFloat(first.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+        var cruise = State();
+        for (int i = 0; i < 120; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, possessed, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(3.25f, 0.001f);
+        var over = State(velocity: new Vector3(4f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, possessed, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(3.2f, 0.001f); // 4*.8
+
+        // Wall bounce at Y==0: horizontal x1.3 (.5->.65), jump +4.6 then
+        // accel .07 => .72, gravity .3 => 4.3, jump flag set.
+        var bounce = State(velocity: new Vector3(0.5f, 0f, 0f));
+        bounce = Enemy.StepAi003FighterState(bounce, possessed,
+            Ctx(nearWall: true));
+        AssertBool(bounce.JumpedThisTick).IsTrue();
+        AssertFloat(bounce.Ai2).IsEqual(0f);
+        AssertFloat(bounce.VelocityPx.X).IsEqualApprox(0.72f, 0.001f);
+        AssertFloat(bounce.VelocityPx.Y).IsEqualApprox(4.3f, 0.001f);
+
+        // Wall bounce ignores dead target (no target condition in vanilla).
+        var bounceDead = State();
+        bounceDead = Enemy.StepAi003FighterState(bounceDead, possessed,
+            Ctx(targetValid: false, nearWall: true));
+        AssertBool(bounceDead.JumpedThisTick).IsTrue();
+        AssertFloat(bounceDead.VelocityPx.Y).IsEqualApprox(4.3f, 0.001f);
+
+        // Falling near wall arms ai[2]=1 and immediately dashes same tick:
+        // dist=300px => speed 4.5+1=5.5; (0,-.5)*29/30 plus 5.5/30 => (.18333,-.48333).
+        var dash = State(velocity: new Vector3(0f, -0.5f, 0f));
+        dash = Enemy.StepAi003FighterState(dash, possessed,
+            Ctx(nearWall: true, dashLos: true, horizDist: 300f, vertDelta: 0f));
+        AssertFloat(dash.Ai2).IsEqual(1f);
+        AssertFloat(dash.VelocityPx.X).IsEqualApprox(5.5f / 30f, 0.001f);
+        AssertFloat(dash.VelocityPx.Y).IsEqualApprox(-0.5f * 29f / 30f, 0.001f);
+
+        // 3D diagonal dash: 600 horiz + 800 vertical = 1000px distance;
+        // speed=4.5+1000/300=7.83333; unit=(.6,.8); from zero /30.
+        var diagonal = State();
+        diagonal.Ai2 = 1f;
+        diagonal = Enemy.StepAi003FighterState(diagonal, possessed,
+            Ctx(nearWall: true, dashLos: true, horizDist: 600f, vertDelta: 800f,
+                onFloor: false));
+        AssertFloat(diagonal.Ai2).IsEqual(1f);
+        float diagSpeed = 4.5f + 1000f / 300f;
+        AssertFloat(diagonal.VelocityPx.X).IsEqualApprox(0.6f * diagSpeed / 30f, 0.001f);
+        AssertFloat(diagonal.VelocityPx.Y).IsEqualApprox(0.8f * diagSpeed / 30f, 0.001f);
+        // Dash early-returns before gravity (would have subtracted .3 from Y).
+        AssertFloat(diagonal.VelocityPx.Y).IsGreater(0.2f);
+
+        // Existing velocity blended 29/30 toward desired dash velocity.
+        var smooth = State(velocity: new Vector3(3f, 0f, 0f));
+        smooth.Ai2 = 1f;
+        smooth = Enemy.StepAi003FighterState(smooth, possessed,
+            Ctx(nearWall: true, dashLos: true, horizDist: 300f, vertDelta: 0f,
+                onFloor: false));
+        AssertFloat(smooth.VelocityPx.X).IsEqualApprox((87f + 5.5f) / 30f, 0.001f);
+
+        // Zero target delta still damps velocity 29/30 with no NaN.
+        var zeroDelta = State(velocity: new Vector3(2f, 0f, 0f));
+        zeroDelta.Ai2 = 1f;
+        zeroDelta = Enemy.StepAi003FighterState(zeroDelta, possessed,
+            Ctx(nearWall: true, dashLos: true, horizDist: 0f, vertDelta: 0f,
+                onFloor: false));
+        AssertFloat(zeroDelta.VelocityPx.X).IsEqualApprox(2f * 29f / 30f, 0.001f);
+        AssertFloat(zeroDelta.VelocityPx.Y).IsEqual(0f);
+
+        // Dash resets when wall is lost; normal AI acceleration resumes.
+        var lostWall = State(velocity: new Vector3(0.2f, 0f, 0f));
+        lostWall.Ai2 = 1f;
+        lostWall = Enemy.StepAi003FighterState(lostWall, possessed,
+            Ctx(nearWall: false, dashLos: true, horizDist: 300f, vertDelta: 0f));
+        AssertFloat(lostWall.Ai2).IsEqual(0f);
+        AssertFloat(lostWall.VelocityPx.X).IsEqualApprox(0.27f, 0.001f);
+
+        // Dash resets when LOS is lost; ai2 was 1 so no wall bounce on this tick.
+        var lostLos = State(velocity: new Vector3(0.2f, 0f, 0f));
+        lostLos.Ai2 = 1f;
+        lostLos = Enemy.StepAi003FighterState(lostLos, possessed,
+            Ctx(nearWall: true, dashLos: false, horizDist: 300f, vertDelta: 0f));
+        AssertFloat(lostLos.Ai2).IsEqual(0f);
+        AssertBool(lostLos.JumpedThisTick).IsFalse();
+        AssertFloat(lostLos.VelocityPx.X).IsEqualApprox(0.27f, 0.001f);
+        AssertFloat(lostLos.VelocityPx.Y).IsEqual(0f);
+        // Next tick (ai2 now 0) at Y==0 near wall bounces.
+        lostLos = Enemy.StepAi003FighterState(lostLos, possessed,
+            Ctx(nearWall: true, dashLos: false, horizDist: 300f, vertDelta: 0f));
+        AssertBool(lostLos.JumpedThisTick).IsTrue();
+        AssertFloat(lostLos.VelocityPx.Y).IsEqualApprox(4.3f, 0.001f);
+
+        // Falling near wall with dead target never arms dash.
+        var deadFall = State(velocity: new Vector3(0f, -0.5f, 0f));
+        deadFall = Enemy.StepAi003FighterState(deadFall, possessed,
+            Ctx(targetValid: false, nearWall: true, dashLos: false, onFloor: false));
+        AssertFloat(deadFall.Ai2).IsEqual(0f);
+        AssertFloat(deadFall.VelocityPx.Y).IsEqualApprox(-0.8f, 0.001f); // -.5-.3
+
+        // Rising near wall (Y>0) neither bounces nor arms dash.
+        var rising = State(velocity: new Vector3(0.5f, 1f, 0f));
+        rising = Enemy.StepAi003FighterState(rising, possessed,
+            Ctx(nearWall: true, dashLos: true, onFloor: false));
+        AssertFloat(rising.Ai2).IsEqual(0f);
+        AssertBool(rising.JumpedThisTick).IsFalse();
+        AssertFloat(rising.VelocityPx.Y).IsEqualApprox(0.7f, 0.001f);
+
+        // flag8=false: door ahead never accumulates progress or opens.
+        var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, possessed,
+            Ctx(doorAhead: true));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertFloat(door.Ai2).IsEqual(0f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
         AssertBool(door.DoorBreakRequested).IsFalse();
     }
 

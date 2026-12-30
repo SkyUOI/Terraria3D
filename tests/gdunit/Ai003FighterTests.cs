@@ -49,7 +49,8 @@ public partial class Ai003FighterTests
         int attackRoll = 0, bool attackLos = false,
         int justHitReduction = 0, bool targetFrozen = false,
         bool hasChattering = false, int clownRoll = 1,
-        int clownVx = 3, int clownVy = 6)
+        int clownVx = 3, int clownVy = 6,
+        int swampAmbushRoll = 1, float swampAmbushDuration = -100f)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -96,6 +97,8 @@ public partial class Ai003FighterTests
             ClownAttackRoll = clownRoll,
             ClownVelocityRollX = clownVx,
             ClownVelocityRollY = clownVy,
+            SwampAmbushStartRoll = swampAmbushRoll,
+            SwampAmbushDuration = swampAmbushDuration,
             ZombieMermanJumpUpPx = zombieMermanJumpUp,
             LifeFraction = life,
         };
@@ -523,6 +526,19 @@ public partial class Ai003FighterTests
         AssertBool(crab.DoorNeedsBloodMoon).IsFalse();
         AssertBool(crab.CanLunge).IsFalse();
         AssertBool(crab.HasSwipeAttack).IsFalse();
+
+        // SwampThing 166: speed 3/.07/.8, reversal x.99, flag8=false, ambush.
+        var swampThing = Enemy.ResolveAi003FighterProfile("SwampThing");
+        AssertBool(swampThing.Valid).IsTrue();
+        AssertFloat(swampThing.BaseMaxSpeedPx).IsEqual(3f);
+        AssertFloat(swampThing.AccelPx).IsEqual(0.07f);
+        AssertFloat(swampThing.Drag).IsEqual(0.8f);
+        AssertBool(swampThing.HasSwampThing).IsTrue();
+        AssertBool(swampThing.DoorPushAllowed).IsFalse();
+        AssertBool(swampThing.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(swampThing.DayDiscouragedImmune).IsFalse();
+        AssertBool(swampThing.CanLunge).IsFalse();
+        AssertBool(swampThing.HasSwipeAttack).IsFalse();
 
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
@@ -1822,6 +1838,96 @@ public partial class Ai003FighterTests
         // flag8=false: never pushes/opens doors.
         var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
         door = Enemy.StepAi003FighterState(door, crab,
+            Ctx(doorAhead: true, targetValid: false));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void SwampThingAmbushWaitSpeedReversalAndCancel()
+    {
+        var swamp = Enemy.ResolveAi003FighterProfile("SwampThing");
+
+        // 3/.07/.8 movement; reversal x.99 before accel on zero vertical velocity.
+        var cruise = State();
+        for (int i = 0; i < 80; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, swamp, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(3f, 0.001f);
+        var over = State(velocity: new Vector3(4f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, swamp, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(3.2f, 0.001f); // 4*.8
+        var reverse = State(velocity: new Vector3(-0.5f, 0f, 0f));
+        reverse = Enemy.StepAi003FighterState(reverse, swamp, Ctx());
+        AssertFloat(reverse.VelocityPx.X).IsEqualApprox(-0.425f, 0.001f); // -.5*.99+.07
+
+        // Ambush trigger: roll0 sets duration -300; faces target right, decays
+        // horizontal x0.9, ai2 -300->-299, early-return (no speed accel).
+        var ambush = State(heading: new Vector3(-1f, 0f, 0f),
+            velocity: new Vector3(2f, 0f, 0f));
+        ambush = Enemy.StepAi003FighterState(ambush, swamp,
+            Ctx(targetHeading: new Vector3(1f, 0f, 0f), attackLos: false,
+                swampAmbushRoll: 0, swampAmbushDuration: -300f));
+        AssertFloat(ambush.Ai2).IsEqual(-299f);
+        AssertFloat(ambush.VelocityPx.X).IsEqualApprox(1.8f, 0.001f);
+        AssertFloat(ambush.VelocityPx.Y).IsEqual(0f);
+        AssertFloat(ambush.Heading.X).IsEqualApprox(1f, 0.001f);
+        AssertBool(ambush.JumpedThisTick).IsFalse();
+
+        // Next tick no new roll: -299 -> -298, velocity 1.8*.9=1.62.
+        ambush = Enemy.StepAi003FighterState(ambush, swamp,
+            Ctx(targetHeading: new Vector3(1f, 0f, 0f), attackLos: false));
+        AssertFloat(ambush.Ai2).IsEqual(-298f);
+        AssertFloat(ambush.VelocityPx.X).IsEqualApprox(1.62f, 0.001f);
+
+        // Threshold clamp: |v|<0.1 -> zero.
+        var clamp = State(velocity: new Vector3(0.05f, 0f, 0f));
+        clamp.Ai2 = -5f;
+        clamp = Enemy.StepAi003FighterState(clamp, swamp,
+            Ctx(attackLos: false));
+        AssertFloat(clamp.Ai2).IsEqual(-4f);
+        AssertFloat(clamp.VelocityPx.X).IsEqual(0f);
+
+        // Reaching ai2==0 sets velocity = 0.1*direction (faces right), early-returns.
+        var exit = State(heading: new Vector3(-1f, 0f, 0f),
+            velocity: new Vector3(-0.2f, 0f, 0f));
+        exit.Ai2 = -1f;
+        exit = Enemy.StepAi003FighterState(exit, swamp,
+            Ctx(targetHeading: new Vector3(1f, 0f, 0f), attackLos: false));
+        AssertFloat(exit.Ai2).IsEqual(0f);
+        AssertFloat(exit.VelocityPx.X).IsEqualApprox(0.1f, 0.001f);
+        AssertFloat(exit.VelocityPx.Y).IsEqual(0f);
+        AssertFloat(exit.Heading.X).IsEqualApprox(1f, 0.001f);
+
+        // Airborne ambush still applies gravity: Y 2 -> 1.7.
+        var airAmbush = State(velocity: new Vector3(0f, 2f, 0f));
+        airAmbush.Ai2 = -10f;
+        airAmbush = Enemy.StepAi003FighterState(airAmbush, swamp,
+            Ctx(attackLos: false, onFloor: false));
+        AssertFloat(airAmbush.Ai2).IsEqual(-9f);
+        AssertFloat(airAmbush.VelocityPx.Y).IsEqualApprox(1.7f, 0.001f);
+
+        // justHit cancels ambush and runs normal AI that tick: .5+.07=.57.
+        var hitCancel = State(velocity: new Vector3(0.5f, 0f, 0f));
+        hitCancel.Ai2 = -100f;
+        hitCancel = Enemy.StepAi003FighterState(hitCancel, swamp,
+            Ctx(justHit: true, attackLos: false));
+        AssertFloat(hitCancel.Ai2).IsEqual(0f);
+        AssertFloat(hitCancel.VelocityPx.X).IsEqualApprox(0.57f, 0.001f);
+        AssertBool(hitCancel.JumpedThisTick).IsFalse();
+
+        // line-of-sight cancels ambush and runs normal AI that tick.
+        var losCancel = State(velocity: new Vector3(0.5f, 0f, 0f));
+        losCancel.Ai2 = -100f;
+        losCancel = Enemy.StepAi003FighterState(losCancel, swamp,
+            Ctx(attackLos: true));
+        AssertFloat(losCancel.Ai2).IsEqual(0f);
+        AssertFloat(losCancel.VelocityPx.X).IsEqualApprox(0.57f, 0.001f);
+
+        // flag8=false: no door handling.
+        var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, swamp,
             Ctx(doorAhead: true, targetValid: false));
         AssertFloat(door.Ai1).IsEqual(5f);
         AssertBool(door.DoorInteractRequested).IsFalse();

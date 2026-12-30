@@ -189,6 +189,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["GraniteGolem", 1.5],
 		["Clown", 2.0],
 		["Crab", 0.5],
+		["SwampThing", 3.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -241,6 +242,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003HasCrab)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
+			if str(row[0]) == "SwampThing":
+				assert_bool(bool(enemy.Ai003HasSwampThing)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
 				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
@@ -1111,6 +1116,51 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			"Crab is NotDiscouraged during daytime").is_false()
 		world.DayCycleNode.SetMinutes(0.0)
 		await _free_enemy(crab)
+
+	# SwampThing 166: ambush wait state, 0.9 decay, 0.1 exit kick, cancel rules.
+	var swamp = _spawn_fighter(world, "SwampThing",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(swamp).is_not_null()
+	if swamp != null:
+		assert_bool(bool(swamp.Ai003HasSwampThing)).is_true()
+		assert_bool(bool(swamp.Ai003DoorPushAllowed)).is_false()
+		world.SetWorldDifficulty("Classic")
+		_place_fighter(swamp, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		# Put target below the arena floor so center ray LOS is blocked.
+		player.global_position = swamp.global_position + Vector3(3.0, -3.0, 0.0)
+		swamp.Ai003SwampAmbushRollOverride = 0
+		swamp.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.5, 0.0, 0.0), Vector3.LEFT)
+		swamp.AdvanceAi003FighterForTest(1)
+		assert_float(float(swamp.Ai003Ai2)).is_less(-58.0)
+		assert_float(float(swamp.Ai003Ai2)).is_greater(-481.0)
+		assert_float(float(swamp.Ai003VelocityPx.x)).is_equal_approx(-0.45, 0.01)
+		assert_float(float(swamp.Ai003Heading.x)).is_greater(0.9)
+		assert_float(float(swamp.Ai003VelocityPx.y)).is_equal_approx(0.0, 0.001)
+		# Next tick without new roll keeps decaying and advances timer by 1.
+		swamp.Ai003SwampAmbushRollOverride = 1
+		var ambush_before := float(swamp.Ai003Ai2)
+		swamp.AdvanceAi003FighterForTest(1)
+		assert_float(float(swamp.Ai003Ai2)).is_equal_approx(ambush_before + 1.0, 0.01)
+		assert_float(float(swamp.Ai003VelocityPx.x)).is_equal_approx(-0.405, 0.01)
+		# Reaching 0 on exit tick sets velocity 0.1 toward facing (right).
+		swamp.SetAi003FighterStateForTest(0.0, 0.0, -1.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		swamp.AdvanceAi003FighterForTest(1)
+		assert_float(float(swamp.Ai003Ai2)).is_equal_approx(0.0, 0.01)
+		assert_float(float(swamp.Ai003VelocityPx.x)).is_equal_approx(0.1, 0.01)
+		assert_float(float(swamp.Ai003Heading.x)).is_greater(0.9)
+		# justHit cancels ambush and normal AI + reversal x.99 run same tick:
+		# (-.5 * .99) + .07 = -.425 toward facing right.
+		swamp.SetAi003FighterStateForTest(0.0, 0.0, -100.0, 0.0,
+			Vector3(-0.5, 0.0, 0.0), Vector3.LEFT)
+		swamp.OnDamage(1, Vector3.ZERO, 0.0)
+		swamp.AdvanceAi003FighterForTest(1)
+		assert_float(float(swamp.Ai003Ai2)).is_equal_approx(0.0, 0.01)
+		assert_float(float(swamp.Ai003VelocityPx.x)).is_equal_approx(-0.425, 0.02)
+		assert_float(float(swamp.Ai003Heading.x)).is_greater(0.9)
+		swamp.Ai003SwampAmbushRollOverride = -1
+		await _free_enemy(swamp)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

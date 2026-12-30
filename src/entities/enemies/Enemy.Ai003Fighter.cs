@@ -76,6 +76,7 @@ public partial class Enemy
         public bool HasGraniteGolem;
         public bool HasClown;
         public bool HasCrab;
+        public bool HasSwampThing;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -108,6 +109,7 @@ public partial class Enemy
         public bool ClownBombTriggered;
         public bool ClownTeethTriggered;
         public Vector3 ClownBombVelocityPx;
+        public bool SwampAmbushHolding;
         public bool WasWet; // ZombieMerman 586 was swimming last tick
     }
 
@@ -156,6 +158,8 @@ public partial class Enemy
         public int ClownAttackRoll;
         public int ClownVelocityRollX;
         public int ClownVelocityRollY;
+        public int SwampAmbushStartRoll;
+        public float SwampAmbushDuration;
         public float ZombieMermanJumpUpPx;
         public float LifeFraction;
     }
@@ -304,6 +308,12 @@ public partial class Enemy
     public const float Ai003FighterCrabMaxSpeedPx = 0.5f;
     public const float Ai003FighterCrabAccelPx = 0.03f;
     public const float Ai003FighterCrabDrag = 0.7f;
+    public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
+    public const float Ai003FighterSwampThingReversalDrag = 0.99f;
+    public const int Ai003FighterSwampThingAmbushRollMax = 239;
+    public const float Ai003FighterSwampThingAmbushDecay = 0.9f;
+    public const float Ai003FighterSwampThingAmbushStopThresholdPx = 0.1f;
+    public const float Ai003FighterSwampThingAmbushExitSpeedPx = 0.1f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -382,6 +392,8 @@ public partial class Enemy
     public bool Ai003HasGraniteGolem => _ai003FighterProfile.HasGraniteGolem;
     public bool Ai003HasClown => _ai003FighterProfile.HasClown;
     public bool Ai003HasCrab => _ai003FighterProfile.HasCrab;
+    public bool Ai003HasSwampThing => _ai003FighterProfile.HasSwampThing;
+    public int Ai003SwampAmbushRollOverride { get; set; } = -1;
     public int Ai003ClownBombsThrown => _ai003FighterClownBombsThrown;
     public int Ai003ClownTeethSpawned => _ai003FighterClownTeethSpawned;
     public int Ai003ClownAttackRollOverride { get; set; } = -1;
@@ -420,7 +432,8 @@ public partial class Enemy
             bool nailheadVolley = false, bool zombieMerman = false,
             bool creatureFromTheDeep = false, bool thePossessed = false,
             bool eyezor = false, bool iceGolem = false, bool graniteGolem = false,
-            bool clown = false, bool crab = false, bool butcher = false,
+            bool clown = false, bool crab = false, bool swampThing = false,
+            bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -445,6 +458,7 @@ public partial class Enemy
                 HasGraniteGolem = graniteGolem,
                 HasClown = clown,
                 HasCrab = crab,
+                HasSwampThing = swampThing,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -564,6 +578,11 @@ public partial class Enemy
             "Crab" => P(Ai003FighterCrabMaxSpeedPx, dayImmune: true,
                 doorPushAllowed: false, accel: Ai003FighterCrabAccelPx,
                 drag: Ai003FighterCrabDrag, crab: true),
+
+            // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
+            // flag8=false; random ambush wait state via ai[2] negative.
+            "SwampThing" => P(Ai003FighterSwampThingMaxSpeedPx,
+                doorPushAllowed: false, swampThing: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -688,6 +707,7 @@ public partial class Enemy
         state.ClownBombTriggered = false;
         state.ClownTeethTriggered = false;
         state.ClownBombVelocityPx = Vector3.Zero;
+        state.SwampAmbushHolding = false;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
@@ -730,6 +750,60 @@ public partial class Enemy
                 return state;
             }
             state.Alpha = 0f;
+        }
+
+        if (profile.HasSwampThing)
+        {
+            // Swamp Thing 166 (NPC.cs 47359-47386): 1/240 chance to enter an
+            // ambush wait (ai[2]=Rand(-480,-60)); while negative it faces the
+            // target, cancels on justHit or center line-of-sight, decays
+            // horizontal velocity x0.9 (clamp 0 below 0.1), increments ai[2],
+            // kicks to 0.1 along facing at 0, and early-returns (gravity stays).
+            if (ctx.SwampAmbushStartRoll == 0)
+                state.Ai2 = ctx.SwampAmbushDuration;
+            if (state.Ai2 < 0f)
+            {
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, targetHeading);
+                if (ctx.JustHit)
+                    state.Ai2 = 0f;
+                if (ctx.AttackLineOfSight)
+                    state.Ai2 = 0f;
+                if (state.Ai2 < 0f)
+                {
+                    Vector3 ambushHorizontal = Horizontal3(state.VelocityPx) *
+                        Ai003FighterSwampThingAmbushDecay;
+                    if (ambushHorizontal.Length() <
+                        Ai003FighterSwampThingAmbushStopThresholdPx)
+                        ambushHorizontal = Vector3.Zero;
+                    state.VelocityPx.X = ambushHorizontal.X;
+                    state.VelocityPx.Z = ambushHorizontal.Z;
+                    state.Ai2 += 1f;
+                    if (state.Ai2 == 0f)
+                    {
+                        Vector3 ambushExit = Normalize3Heading(state.Heading);
+                        if (ambushExit.LengthSquared() < 0.000001f)
+                            ambushExit = Vector3.Right;
+                        state.VelocityPx.X = ambushExit.X *
+                            Ai003FighterSwampThingAmbushExitSpeedPx;
+                        state.VelocityPx.Z = ambushExit.Z *
+                            Ai003FighterSwampThingAmbushExitSpeedPx;
+                    }
+                    if (!ctx.OnFloor)
+                    {
+                        state.VelocityPx.Y -= Ai003FighterGravityPx;
+                        if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                            state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                    }
+                    else
+                    {
+                        state.VelocityPx.Y = 0f;
+                    }
+                    state.DespawnEncouraged = false;
+                    state.SwampAmbushHolding = true;
+                    return state;
+                }
+            }
         }
 
         if (profile.HasZombieMerman || profile.HasCreatureFromTheDeep)
@@ -1147,7 +1221,7 @@ public partial class Enemy
             }
             bool zeroVerticalDrag =
                 profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
-                profile.HasClown || profile.HasCrab
+                profile.HasClown || profile.HasCrab || profile.HasSwampThing
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1174,6 +1248,9 @@ public partial class Enemy
                     along *= Ai003FighterZombieMermanReversalDrag;
                 if (profile.HasButcher && along < 0f)
                     along *= Ai003FighterButcherReversalDrag;
+                if (profile.HasSwampThing && state.VelocityPx.Y == 0f &&
+                    along < 0f)
+                    along *= Ai003FighterSwampThingReversalDrag;
                 along = Mathf.Min(maxSpeed, along + accel);
             }
             // 3D-only lateral knockback/steering component: ground friction drags it
@@ -1906,7 +1983,9 @@ public partial class Enemy
         bool targetFrozen = false;
         int attackRoll = 0;
         int attackJustHitReduction = 0;
-        if (_ai003FighterProfile.HasEyezor || _ai003FighterProfile.HasIceGolem)
+        if (_ai003FighterProfile.HasEyezor ||
+            _ai003FighterProfile.HasIceGolem ||
+            _ai003FighterProfile.HasSwampThing)
         {
             if (targetValid && target != null)
             {
@@ -1921,7 +2000,7 @@ public partial class Enemy
                 if (justHit)
                     attackJustHitReduction = GD.RandRange(0, 29);
             }
-            else
+            else if (_ai003FighterProfile.HasIceGolem)
             {
                 attackRoll = Ai003AttackRollOverride >= 0
                     ? Ai003AttackRollOverride
@@ -1929,6 +2008,16 @@ public partial class Enemy
                 if (justHit && GD.RandRange(0, 2) == 0)
                     attackJustHitReduction = GD.RandRange(0, 29);
             }
+        }
+
+        int swampAmbushStartRoll = 1;
+        float swampAmbushDuration = 0f;
+        if (_ai003FighterProfile.HasSwampThing)
+        {
+            swampAmbushStartRoll = Ai003SwampAmbushRollOverride >= 0
+                ? Ai003SwampAmbushRollOverride
+                : GD.RandRange(0, Ai003FighterSwampThingAmbushRollMax);
+            swampAmbushDuration = GD.RandRange(-480, -60);
         }
 
         bool hasChatteringTeethBomb = false;
@@ -2020,6 +2109,8 @@ public partial class Enemy
             ClownAttackRoll = clownAttackRoll,
             ClownVelocityRollX = clownVelocityRollX,
             ClownVelocityRollY = clownVelocityRollY,
+            SwampAmbushStartRoll = swampAmbushStartRoll,
+            SwampAmbushDuration = swampAmbushDuration,
             ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
         };
@@ -2091,7 +2182,7 @@ public partial class Enemy
                 _ai003FighterProfile.HasCreatureFromTheDeep) && wet) &&
             !(_ai003FighterProfile.HasThePossessed &&
                 _ai003FighterState.Ai2 == 1f) &&
-            !graniteGolemStoneTick)
+            !graniteGolemStoneTick && !_ai003FighterState.SwampAmbushHolding)
         {
             GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
                 stateHeading * (radius + 0.08f);

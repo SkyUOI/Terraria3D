@@ -404,6 +404,19 @@ public partial class Ai003FighterTests
         AssertBool(merman.CanLunge).IsFalse();
         AssertBool(merman.HasSwipeAttack).IsFalse();
 
+        // Butcher 460: base 3 speed, .1 accel, .7 drag, forced door break.
+        var butcher = Enemy.ResolveAi003FighterProfile("Butcher");
+        AssertBool(butcher.Valid).IsTrue();
+        AssertFloat(butcher.BaseMaxSpeedPx).IsEqual(3f);
+        AssertFloat(butcher.AccelPx).IsEqual(0.1f);
+        AssertFloat(butcher.Drag).IsEqual(0.7f);
+        AssertBool(butcher.HasButcher).IsTrue();
+        AssertBool(butcher.DoorPushAllowed).IsTrue();
+        AssertBool(butcher.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(butcher.DayDiscouragedImmune).IsFalse();
+        AssertBool(butcher.CanLunge).IsFalse();
+        AssertBool(butcher.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -894,6 +907,90 @@ public partial class Ai003FighterTests
         door = Enemy.StepAi003FighterState(door, merman, Ctx(doorAhead: true, life: 1f));
         AssertFloat(door.Ai1).IsEqual(10f);
         AssertBool(door.DoorInteractRequested).IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ButcherSpeedAccelRampAirBoostAndDoorBreak()
+    {
+        var butcher = Enemy.ResolveAi003FighterProfile("Butcher");
+
+        // Max speed 3 + missing life * 3; first tick acceleration 0.1.
+        var first = Enemy.StepAi003FighterState(State(), butcher, Ctx());
+        AssertFloat(first.VelocityPx.X).IsEqualApprox(0.1f, 0.001f);
+        var half = State(velocity: new Vector3(4.49f, 0f, 0f));
+        half = Enemy.StepAi003FighterState(half, butcher, Ctx(life: 0.5f));
+        // |vx|=4.49 exceeds 2, 2.5, 3, 3.5, 4 => accel .1*.8^5=.032768; cap 4.5.
+        AssertFloat(half.VelocityPx.X).IsEqualApprox(4.5f, 0.001f);
+        var nearCap = State(velocity: new Vector3(4f, 0f, 0f));
+        nearCap = Enemy.StepAi003FighterState(nearCap, butcher, Ctx(life: 0.5f));
+        // 4 exact exceeds only 2,2.5,3,3.5 => accel .04096 => 4.04096.
+        AssertFloat(nearCap.VelocityPx.X).IsEqualApprox(4.04096f, 0.001f);
+
+        // Strict threshold boundaries: 2.0 is not >2, 2.5 is not >2.5.
+        var exactly2 = State(velocity: new Vector3(2f, 0f, 0f));
+        exactly2 = Enemy.StepAi003FighterState(exactly2, butcher, Ctx());
+        AssertFloat(exactly2.VelocityPx.X).IsEqualApprox(2.1f, 0.001f);
+        var above2 = State(velocity: new Vector3(2.1f, 0f, 0f));
+        above2 = Enemy.StepAi003FighterState(above2, butcher, Ctx());
+        AssertFloat(above2.VelocityPx.X).IsEqualApprox(2.18f, 0.001f);
+        var exactly25 = State(velocity: new Vector3(2.5f, 0f, 0f));
+        exactly25 = Enemy.StepAi003FighterState(exactly25, butcher, Ctx());
+        AssertFloat(exactly25.VelocityPx.X).IsEqualApprox(2.58f, 0.001f);
+
+        // Reversal x0.93 before adding accel: -1*.93+.1=-.83.
+        var reverse = State(velocity: new Vector3(-1f, 0f, 0f));
+        reverse = Enemy.StepAi003FighterState(reverse, butcher, Ctx());
+        AssertFloat(reverse.VelocityPx.X).IsEqualApprox(-0.83f, 0.001f);
+
+        // Over-speed drag x0.7 only with zero vertical velocity.
+        var drag = State(velocity: new Vector3(4f, 0f, 0f));
+        drag = Enemy.StepAi003FighterState(drag, butcher, Ctx());
+        AssertFloat(drag.VelocityPx.X).IsEqualApprox(2.8f, 0.001f);
+        var airOver = State(velocity: new Vector3(4f, 1f, 0f));
+        airOver = Enemy.StepAi003FighterState(airOver, butcher, Ctx(onFloor: false));
+        // No drag while Y != 0; acceleration skipped; boost is jump-tick only
+        // (not every rising tick), then gravity applies.
+        AssertFloat(airOver.VelocityPx.X).IsEqualApprox(4f, 0.001f);
+        AssertFloat(airOver.VelocityPx.Y).IsEqualApprox(0.7f, 0.001f);
+
+        // Non-jump rising tick accelerates normally but does not boost:
+        // X 1+.1=1.1, Y 1-.3=0.7.
+        var rising = State(velocity: new Vector3(1f, 1f, 0f));
+        rising = Enemy.StepAi003FighterState(rising, butcher, Ctx(onFloor: false));
+        AssertFloat(rising.VelocityPx.X).IsEqualApprox(1.1f, 0.001f);
+        AssertFloat(rising.VelocityPx.Y).IsEqualApprox(0.7f, 0.001f);
+
+        // Rest hop from standstill: jump 5 boosted to 5.5, gravity 0.3 => 5.2,
+        // horizontal (0+.1)*1.3 = 0.13.
+        var restHop = State(ai3: 1f);
+        restHop = Enemy.StepAi003FighterState(restHop, butcher, Ctx());
+        AssertBool(restHop.JumpedThisTick).IsTrue();
+        AssertFloat(restHop.VelocityPx.X).IsEqualApprox(0.13f, 0.001f);
+        AssertFloat(restHop.VelocityPx.Y).IsEqualApprox(5.2f, 0.001f);
+
+        // Three-block wall jump (+8) is boosted same tick: X (.5+.1)*1.3=.78,
+        // Y 8*1.1-.3=8.5.
+        var wallJump = State(velocity: new Vector3(0.5f, 0f, 0f));
+        wallJump = Enemy.StepAi003FighterState(wallJump, butcher,
+            Ctx(headBlocked: true, aboveHeadBlocked: true));
+        AssertBool(wallJump.JumpedThisTick).IsTrue();
+        AssertFloat(wallJump.VelocityPx.X).IsEqualApprox(0.78f, 0.001f);
+        AssertFloat(wallJump.VelocityPx.Y).IsEqualApprox(8.5f, 0.001f);
+
+        // Forced flag29 door break on the first 60-tick push (ai1=5, not 10).
+        var door = State(velocity: new Vector3(0.5f, 0f, 0f));
+        for (int i = 0; i < 59; i++)
+            door = Enemy.StepAi003FighterState(door, butcher, Ctx(doorAhead: true));
+        AssertFloat(door.Ai2).IsEqual(59f);
+        AssertFloat(door.Ai1).IsEqual(0f);
+        AssertBool(door.DoorBreakRequested).IsFalse();
+        door = Enemy.StepAi003FighterState(door, butcher, Ctx(doorAhead: true));
+        AssertFloat(door.Ai2).IsEqual(0f);
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorBreakRequested).IsTrue();
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertFloat(door.VelocityPx.X).IsEqualApprox(-0.5f, 0.001f);
     }
 
     [TestCase]

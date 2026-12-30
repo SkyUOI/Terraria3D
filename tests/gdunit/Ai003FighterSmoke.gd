@@ -59,9 +59,12 @@ func _free_enemy(enemy: Node) -> void:
 	await get_tree().physics_frame
 
 func _settle_voxels() -> void:
-	for _f in range(10):
+	for _f in range(20):
 		await get_tree().process_frame
 		await get_tree().physics_frame
+	# Voxel mesh/collision rebuild can lag under heavy parallel test load;
+	# allow a short wall-time flush in addition to the frame yield.
+	await get_tree().create_timer(0.15).timeout
 
 func _fill_box(tool, from: Vector3i, to: Vector3i, value: int) -> void:
 	for x in range(from.x, to.x + 1):
@@ -167,6 +170,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["Psycho", 3.75],
 		["Nailhead", 0.75],
 		["ZombieMerman", 1.5],
+		["Butcher", 3.0],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -189,6 +193,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			if str(row[0]) == "ZombieMerman":
 				assert_bool(bool(enemy.Ai003HasZombieMerman)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+			if str(row[0]) == "Butcher":
+				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			var ai_node = enemy.get_node_or_null("Ai")
 			if ai_node != null:
 				assert_bool(ai_node.is_physics_processing()).is_false()
@@ -517,10 +525,11 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			wet_vy / wet_speed * exit_speed - 0.3, 0.05)
 
 		# Special elevated-target jump (Classic too): 12-tile gap -> 11 px/tick up.
+		# Use the untouched left half of the arena (the right side hosted the
+		# transient step/wall voxel edits earlier).
 		var merman_half := _collider_half_height(merman)
-		merman.global_position = Vector3(base_x + 1.0, floor_y + merman_half + 0.02, base_z)
+		merman.global_position = Vector3(base_x - 2.0, floor_y + merman_half + 0.02, base_z)
 		merman.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
-		await get_tree().physics_frame
 		var self_bottom: float = merman.global_position.y - merman_half
 		player.global_position = Vector3(merman.global_position.x + 1.0,
 			self_bottom + 6.5 + float(player.FeetOffsetY), merman.global_position.z)
@@ -530,6 +539,44 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			"Elevated target 12 tiles above with LOS should trigger ZombieMerman jump").is_equal(jumps_before + 1)
 		assert_float(float(merman.Ai003VelocityPx.y)).is_equal_approx(10.7, 0.1)
 		await _free_enemy(merman)
+
+	# Butcher 460: accel ramp, airborne knockback resist and difficulty scaling.
+	var butcher = _spawn_fighter(world, "Butcher", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(butcher).is_not_null()
+	if butcher != null:
+		assert_bool(bool(butcher.Ai003HasButcher)).is_true()
+		assert_float(float(butcher.Ai003BaseMaxSpeedPx)).is_equal_approx(3.0, 0.001)
+		world.SetWorldDifficulty("Classic")
+		_place_fighter(butcher, base_x, base_z, floor_y, Vector3.LEFT)
+		player.global_position = butcher.global_position + Vector3(-4.0, 0.0, 0.0)
+		var butcher_start: Vector3 = butcher.global_position
+		# Start moving left (not at rest) so the first tick has no rest hop:
+		# -.2 - .1 = -.3. Left half of the arena is untouched by voxel edits.
+		butcher.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		butcher.AdvanceAi003FighterForTest(1)
+		assert_float(float(butcher.Ai003VelocityPx.x)).is_equal_approx(-0.3, 0.01)
+		assert_float(float(butcher.Health.KnockbackResistance)).is_equal_approx(0.75, 0.001)
+		butcher.AdvanceAi003FighterForTest(29)
+		assert_float(absf(float(butcher.Ai003VelocityPx.x))).is_greater(2.5)
+		assert_float(absf(float(butcher.Ai003VelocityPx.x))).is_less_equal(3.01)
+		assert_float(butcher.global_position.x).is_less(butcher_start.x - 1.0)
+		# Airborne velocity => vanilla knockBackResist=0 => repo resistance 1.0.
+		butcher.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.0, 1.0, 0.0), Vector3.RIGHT)
+		butcher.AdvanceAi003FighterForTest(1)
+		assert_float(float(butcher.Health.KnockbackResistance)).is_equal_approx(1.0, 0.001)
+		# Grounded difficulty scaling: 0.25 * 0.9 Expert = 0.225 => resistance 0.775.
+		world.SetWorldDifficulty("Expert")
+		_place_fighter(butcher, base_x, base_z, floor_y, Vector3.RIGHT)
+		butcher.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
+		butcher.AdvanceAi003FighterForTest(1)
+		assert_float(float(butcher.Health.KnockbackResistance)).is_equal_approx(0.775, 0.001)
+		world.SetWorldDifficulty("Master")
+		_place_fighter(butcher, base_x, base_z, floor_y, Vector3.RIGHT)
+		butcher.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.RIGHT)
+		butcher.AdvanceAi003FighterForTest(1)
+		assert_float(float(butcher.Health.KnockbackResistance)).is_equal_approx(0.8, 0.001)
+		world.SetWorldDifficulty("Classic")
+		await _free_enemy(butcher)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))
@@ -664,9 +711,29 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			assert_int(int(locked_pusher.Ai003DoorInteractions)).is_equal(0)
 			assert_float(float(locked_pusher.Ai003Ai3)).is_equal_approx(60.0, 0.1)
 			await _free_enemy(locked_pusher)
-		door.queue_free()
-		await get_tree().process_frame
+		# Butcher 460 forces flag29 on its first 60-tick door push: breaks the
+		# door and drops the door item instead of opening after two pushes.
+		door.ApplyDoorLocked(false)
+		door.ApplyDoorState(false, 1, false)
 		await get_tree().physics_frame
+		var butcher_door = _spawn_fighter(world, "Butcher",
+			Vector3(door_x, floor_y + 1.2, door_z - 0.8))
+		assert_object(butcher_door).is_not_null()
+		if butcher_door != null:
+			_place_fighter(butcher_door, door_x, door_z - 0.8, floor_y, Vector3.BACK)
+			player.global_position = Vector3(door_x, butcher_door.global_position.y - 0.1, door_z + 2.0)
+			assert_bool(bool(butcher_door.Ai003DoorPushAllowed)).is_true()
+			butcher_door.AdvanceAi003FighterForTest(59)
+			assert_int(int(butcher_door.Ai003DoorInteractions)).is_equal(0)
+			assert_bool(bool(butcher_door.Ai003DoorBreakRequested)).is_false()
+			assert_bool(is_instance_valid(door)).is_true()
+			butcher_door.AdvanceAi003FighterForTest(1)
+			assert_int(int(butcher_door.Ai003DoorInteractions)).override_failure_message(
+				"Butcher should break the door on its first 60-tick push").is_equal(1)
+			assert_bool(bool(butcher_door.Ai003DoorBreakRequested)).is_true()
+			assert_bool(door.is_queued_for_deletion()).is_true()
+			door = null
+			await _free_enemy(butcher_door)
 		world.WorldEvents.EndBloodMoon()
 		world.DayCycleNode.SetMinutes(0.0)
 

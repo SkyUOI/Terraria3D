@@ -69,6 +69,7 @@ public partial class Enemy
         public bool HasPsychoStealth;
         public bool HasNailheadVolley;
         public bool HasZombieMerman;
+        public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -91,6 +92,7 @@ public partial class Enemy
         public bool DespawnEncouraged;
         public bool JumpedThisTick;
         public bool DoorInteractRequested;
+        public bool DoorBreakRequested; // Butcher 460 flag29 forced door break
         public bool LungeThisTick;
         public bool SwipeActive;
         public float Alpha; // Psycho 466 visual alpha 0 opaque .. 200 hidden .. 255 invisible
@@ -215,6 +217,19 @@ public partial class Enemy
     public const float Ai003FighterZombieMermanMissingLifeSpeedPx = 3.5f;
     public const float Ai003FighterZombieMermanReversalThresholdPx = 1f;
     public const float Ai003FighterZombieMermanReversalDrag = 0.9f;
+    public const float Ai003FighterButcherBaseSpeedPx = 3f;
+    public const float Ai003FighterButcherMissingLifeSpeedPx = 3f;
+    public const float Ai003FighterButcherBaseAccelPx = 0.1f;
+    public const float Ai003FighterButcherAccelDecay = 0.8f;
+    public const float Ai003FighterButcherAccelThresholdStartPx = 2f;
+    public const float Ai003FighterButcherAccelThresholdStepPx = 0.5f;
+    public const int Ai003FighterButcherAccelThresholdCount = 8;
+    public const float Ai003FighterButcherReversalDrag = 0.93f;
+    public const float Ai003FighterButcherOverSpeedDrag = 0.7f;
+    public const float Ai003FighterButcherAirHorizontalBoost = 1.3f;
+    public const float Ai003FighterButcherAirVerticalBoost = 1.1f;
+    public const float Ai003FighterButcherKnockbackResist = 0.25f;
+    public const float Ai003FighterButcherKnockbackAirThresholdPx = 0.3f;
 
     private bool _ai003FighterActive;
     private Ai003FighterProfile _ai003FighterProfile;
@@ -250,7 +265,9 @@ public partial class Enemy
     public bool Ai003HasPsychoStealth => _ai003FighterProfile.HasPsychoStealth;
     public bool Ai003HasNailheadVolley => _ai003FighterProfile.HasNailheadVolley;
     public bool Ai003HasZombieMerman => _ai003FighterProfile.HasZombieMerman;
+    public bool Ai003HasButcher => _ai003FighterProfile.HasButcher;
     public bool Ai003WasWet => _ai003FighterState.WasWet;
+    public bool Ai003DoorBreakRequested => _ai003FighterState.DoorBreakRequested;
     public int Ai003NailheadShotsFired => _ai003FighterNailheadShotsFired;
     public int Ai003NailheadLastShotDamage => _ai003FighterNailheadLastShotDamage;
     public int Ai003NailheadLastVolleyCount => _ai003FighterNailheadLastVolleyCount;
@@ -278,6 +295,7 @@ public partial class Enemy
             bool fritzLeap = false, bool boneLeeLeap = false,
             bool mushiJump = false, bool psychoStealth = false,
             bool nailheadVolley = false, bool zombieMerman = false,
+            bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -295,6 +313,7 @@ public partial class Enemy
                 HasPsychoStealth = psychoStealth,
                 HasNailheadVolley = nailheadVolley,
                 HasZombieMerman = zombieMerman,
+                HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -372,6 +391,13 @@ public partial class Enemy
             // wet swim steering, water-exit burst, special high jump, flag8 door.
             "ZombieMerman" => P(Ai003FighterZombieMermanBaseSpeedPx,
                 zombieMerman: true),
+
+            // Butcher 460: max speed 3 + missing life * 3, accel ramps down
+            // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
+            // drag 0.7, rising boost x1.3/x1.1, forced door break (flag29).
+            "Butcher" => P(Ai003FighterButcherBaseSpeedPx, butcher: true,
+                accel: Ai003FighterButcherBaseAccelPx,
+                drag: Ai003FighterButcherOverSpeedDrag),
 
             // Corrupt/Crimson Blood Moon critters (47/168/464/470): skeleton
             // speed 1.5 + lunge group, flag8=false no door push, NotDiscouraged.
@@ -481,6 +507,7 @@ public partial class Enemy
     {
         state.JumpedThisTick = false;
         state.DoorInteractRequested = false;
+        state.DoorBreakRequested = false;
         state.LungeThisTick = false;
         state.DespawnEncouraged = false;
         state.SwipeActive = false;
@@ -726,6 +753,12 @@ public partial class Enemy
             maxSpeed = Ai003FighterZombieMermanBaseSpeedPx +
                 (1f - lifeFraction) * Ai003FighterZombieMermanMissingLifeSpeedPx;
         }
+        if (profile.HasButcher)
+        {
+            // NPC.cs 49044-49069: 3 + missing life fraction * 3.
+            maxSpeed = Ai003FighterButcherBaseSpeedPx +
+                (1f - lifeFraction) * Ai003FighterButcherMissingLifeSpeedPx;
+        }
 
         // Fritz 462 charger leap (NPC.cs 48519-48543): grounded, player center
         // within 150 px, moving toward target faster than 3 px/tick.
@@ -776,12 +809,32 @@ public partial class Enemy
         }
         else
         {
+            if (profile.HasButcher)
+            {
+                // NPC.cs 49045-49063: acceleration starts at 0.1 and is
+                // multiplied by 0.8 for each strict |velocity.X| threshold
+                // exceeded in 0.5 px/tick steps from >2 through >5.5.
+                accel = Ai003FighterButcherBaseAccelPx;
+                float absAlong = Mathf.Abs(along);
+                for (int thresholdIndex = 0;
+                     thresholdIndex < Ai003FighterButcherAccelThresholdCount;
+                     thresholdIndex++)
+                {
+                    float threshold = Ai003FighterButcherAccelThresholdStartPx +
+                        thresholdIndex * Ai003FighterButcherAccelThresholdStepPx;
+                    if (absAlong > threshold)
+                        accel *= Ai003FighterButcherAccelDecay;
+                }
+            }
+            bool zeroVerticalDrag = profile.HasButcher
+                ? state.VelocityPx.Y == 0f
+                : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
             if (overspeed)
             {
                 // Vanilla drag only applies when vertical velocity is zero;
                 // Fritz's same-tick leap has already set upward velocity.
-                if (grounded && state.VelocityPx.Y == 0f)
+                if (zeroVerticalDrag)
                 {
                     along *= drag;
                     lateral *= drag;
@@ -798,6 +851,8 @@ public partial class Enemy
                 if (profile.HasZombieMerman && grounded && state.VelocityPx.Y == 0f &&
                     along < -Ai003FighterZombieMermanReversalThresholdPx)
                     along *= Ai003FighterZombieMermanReversalDrag;
+                if (profile.HasButcher && along < 0f)
+                    along *= Ai003FighterButcherReversalDrag;
                 along = Mathf.Min(maxSpeed, along + accel);
             }
             // 3D-only lateral knockback/steering component: ground friction drags it
@@ -905,6 +960,15 @@ public partial class Enemy
                     {
                         state.Ai1 = Ai003FighterDoorOpenProgress;
                         state.DoorInteractRequested = true;
+                        if (ctx.DoorLocked)
+                            state.Ai3 = Ai003FighterStuckThresholdTicks;
+                    }
+                    if (profile.HasButcher)
+                    {
+                        // NPC.cs 50619-50621: Butcher forces flag29=true on
+                        // the first 60-tick door push, breaking the door.
+                        state.DoorInteractRequested = false;
+                        state.DoorBreakRequested = true;
                         if (ctx.DoorLocked)
                             state.Ai3 = Ai003FighterStuckThresholdTicks;
                     }
@@ -1017,6 +1081,17 @@ public partial class Enemy
             state.VelocityPx.X = horizontal.X;
             state.VelocityPx.Z = horizontal.Z;
             state.VelocityPx.Y *= Ai003FighterBoneLeeAirUpBoost;
+        }
+        if (profile.HasButcher && state.JumpedThisTick && state.VelocityPx.Y > 0f)
+        {
+            // NPC.cs 50799-50802: the rising boost runs inside the grounded
+            // wall/jump block on the jump tick (vanilla flag5 is only true
+            // while the feet-row tile scan hits solid ground), so it must not
+            // apply every airborne tick.
+            horizontal = Horizontal3(state.VelocityPx) * Ai003FighterButcherAirHorizontalBoost;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            state.VelocityPx.Y *= Ai003FighterButcherAirVerticalBoost;
         }
 
         // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
@@ -1239,6 +1314,16 @@ public partial class Enemy
     {
         Player? target = Player;
         var main = Player?.MainScene;
+        if (_ai003FighterProfile.HasButcher && Health != null)
+        {
+            // NPC.cs 48466-48472: airborne Butcher has no knockback (vanilla
+            // knockBackResist=0); otherwise 0.25 scaled by difficulty.
+            float knockbackResist = Mathf.Abs(_ai003FighterState.VelocityPx.Y) >
+                Ai003FighterButcherKnockbackAirThresholdPx
+                ? 0f
+                : Ai003ButcherKnockbackResist(main?.WorldDifficulty);
+            Health.KnockbackResistance = 1f - knockbackResist;
+        }
         bool targetValid = target != null && GodotObject.IsInstanceValid(target) && !target.IsDead;
         Vector3 targetHeading = Vector3.Zero;
         bool targetAtOrAboveBottom = false;
@@ -1460,7 +1545,14 @@ public partial class Enemy
                 ContactDamage = desiredDamage;
         }
 
-        if (_ai003FighterState.DoorInteractRequested)
+        if (_ai003FighterState.DoorBreakRequested)
+        {
+            if (door != null && main != null && door.TakeDoor(main))
+                _ai003FighterDoorInteractions++;
+            else
+                _ai003FighterState.Ai3 = Ai003FighterStuckThresholdTicks;
+        }
+        else if (_ai003FighterState.DoorInteractRequested)
         {
             if (door != null && !door.IsDoorLocked && main != null &&
                 door.UseDoorFrom(main, GlobalPosition))
@@ -1522,6 +1614,20 @@ public partial class Enemy
             }
         }
 
+    }
+
+    private static float Ai003ButcherKnockbackResist(string? difficulty)
+    {
+        // GetKnockbackMultiplier_ScaledByDifficulty(0.25f):
+        // KnockbackToEnemiesMultiplier is 1.0 at Classic, 0.9 at Expert,
+        // 0.8 at Master/Legendary (Journey clamps to Classic 1.0).
+        float difficultyMultiplier = difficulty switch
+        {
+            "Expert" => 0.9f,
+            "Master" or "Legendary" => 0.8f,
+            _ => 1f,
+        };
+        return Ai003FighterButcherKnockbackResist * difficultyMultiplier;
     }
 
     private static int Ai003NailheadShotDamage(string? difficulty)

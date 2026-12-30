@@ -166,6 +166,17 @@ public partial class WorldEventManager
     public float RainSnowCoverage => _rainSnowCoverage;
     public int PlayerSnowTileCount => _playerSnowTileCount;
     public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
+    // Vanilla SceneMetrics thresholds: 1500 normally, 300 when WorldGen.Skyblock.lowTiles.
+    public const int SnowTileNormalThreshold = 1500;
+    public const int SnowTileSkyblockThreshold = 300;
+    public const int DesertTileNormalThreshold = 1500;
+    public const int DesertTileSkyblockThreshold = 300;
+    public int SnowTileThreshold => WorldPlan.SkyblockLowTiles
+        ? SnowTileSkyblockThreshold
+        : SnowTileNormalThreshold;
+    public int DesertTileThreshold => WorldPlan.SkyblockLowTiles
+        ? DesertTileSkyblockThreshold
+        : DesertTileNormalThreshold;
     public float SnowCoverageOverrideForTest { get; set; } = -1f;
 
     private static int RollInt(int maxExclusive) =>
@@ -620,10 +631,6 @@ public partial class WorldEventManager
         }
     }
 
-    // Vanilla SceneMetrics thresholds: SnowTileNormalThreshold / DesertTileNormalThreshold = 1500.
-    private const int SnowTileNormalThreshold = 1500;
-    private const int DesertTileNormalThreshold = 1500;
-
     /// <summary>
     /// Vanilla SceneMetrics zone scan approximation: copies a 33x19x33 VoxelBuffer around
     /// the player (20691 voxels matching ZoneScanSize 169x124=20956 area) and tallies
@@ -652,8 +659,9 @@ public partial class WorldEventManager
         var counts = BiomeDetector.CountZoneBlocks(buffer);
         _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
         _playerDesertSandTileCount = counts.GetValueOrDefault("Desert", 0);
+        // Vanilla Rain.NewRain: clamp(SnowTileCount / SceneMetrics.SnowTileThreshold).
         _rainSnowCoverage = Mathf.Clamp(
-            _playerSnowTileCount / (float)SnowTileNormalThreshold, 0f, 1f);
+            _playerSnowTileCount / (float)SnowTileThreshold, 0f, 1f);
     }
 
     /// <summary>
@@ -940,6 +948,13 @@ public partial class WorldEventManager
         UpdateBlizzardState(0f);
     }
 
+    /// <summary>Test hook for WorldGen.Skyblock.lowTiles -> SceneMetrics 300 thresholds.</summary>
+    public void SetSkyblockForTest(bool skyblockWorld, bool lowTiles = true)
+    {
+        WorldPlan.SetSkyblockWorld(skyblockWorld, lowTiles);
+        UpdateBlizzardState(0f);
+    }
+
     public void SetSandstormZoneForTest(bool inZone)
     {
         _sandstormZoneForcedForTest = inZone;
@@ -989,8 +1004,8 @@ public partial class WorldEventManager
                 _playerDesertSandTileCount = 0;
                 _rainSnowCoverage = 0f;
             }
-            _playerInSnowBiome = _playerSnowTileCount >= SnowTileNormalThreshold;
-            _playerInDesertBiome = _playerDesertSandTileCount >= DesertTileNormalThreshold;
+            _playerInSnowBiome = _playerSnowTileCount >= SnowTileThreshold;
+            _playerInDesertBiome = _playerDesertSandTileCount >= DesertTileThreshold;
         }
         BlizzardActive = IsRaining && (_blizzardForcedForTest || _playerInSnowBiome) &&
             !SandstormHappening;

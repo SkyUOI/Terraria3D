@@ -414,6 +414,10 @@ public static class WorldPlan
     public static bool TenthAnniversaryWorld { get; private set; }
     /// <summary>Vanilla GenVars/Main.infectedSeed: worldIsInfected secret seed ("purify this").</summary>
     public static bool InfectedSeed { get; private set; }
+    /// <summary>Vanilla Main.skyblockWorld (WorldSeedOption_Skyblock).</summary>
+    public static bool SkyblockWorld { get; private set; }
+    /// <summary>Vanilla WorldGen.Skyblock.lowTiles: Skyblock worlds with active tile density below 10%.</summary>
+    public static bool SkyblockLowTiles { get; private set; }
     public static bool Mechdusa => RemixWorld && GetGoodWorld;
 
     public static string NormalizeSecretSeedText(string? seedText)
@@ -435,7 +439,8 @@ public static class WorldPlan
         bool NotTheBees,
         bool NoTraps,
         bool TenthAnniversary,
-        bool Infected);
+        bool Infected,
+        bool Skyblock);
 
     /// <summary>
     /// Canonical vanilla special-seed text detection. Returns Drunk, For the Worthy
@@ -454,6 +459,8 @@ public static class WorldPlan
         bool tenthAnniversary = norm is "celebrationmk10" ||
             numericSeed is 5162021u or 5162011u;
         bool infected = norm == "purifythis";
+        // WorldSeedOption_Skyblock SpecialSeedNames: skyblock (no numeric SpecialSeedValues).
+        bool skyblock = norm == "skyblock";
         if (norm is "getfixedboi" or "everything" or "zenith")
         {
             getGood = true;
@@ -462,7 +469,8 @@ public static class WorldPlan
             noTraps = true;
             tenthAnniversary = true;
         }
-        return new SpecialSeedFlags(drunk, getGood, remix, notTheBees, noTraps, tenthAnniversary, infected);
+        return new SpecialSeedFlags(drunk, getGood, remix, notTheBees, noTraps, tenthAnniversary, infected,
+            skyblock);
     }
 
     /// <summary>Legacy 4-tuple view used by existing UI/test callers.</summary>
@@ -474,7 +482,7 @@ public static class WorldPlan
     }
 
     public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix, bool notTheBees = false,
-        bool noTraps = false, bool tenthAnniversary = false, bool infectedSeed = false)
+        bool noTraps = false, bool tenthAnniversary = false, bool infectedSeed = false, bool skyblock = false)
     {
         DrunkWorld = drunk;
         GetGoodWorld = getGood;
@@ -483,7 +491,22 @@ public static class WorldPlan
         NoTrapsWorld = noTraps;
         TenthAnniversaryWorld = tenthAnniversary;
         InfectedSeed = infectedSeed;
+        SetSkyblockWorld(skyblock);
     }
+
+    /// <summary>
+    /// Set vanilla Main.skyblockWorld and WorldGen.Skyblock.lowTiles. Vanilla derives lowTiles from
+    /// a world-wide active-tile scan (&lt;10% density in a Skyblock world); Terraria3D has no
+    /// full-world tile scan, so a Skyblock world defaults to lowTiles = true.
+    /// </summary>
+    public static void SetSkyblockWorld(bool skyblockWorld, bool lowTiles = true)
+    {
+        SkyblockWorld = skyblockWorld;
+        SkyblockLowTiles = skyblockWorld && lowTiles;
+    }
+
+    public static void SetSkyblockLowTilesForTest(bool lowTiles) =>
+        SkyblockLowTiles = SkyblockWorld && lowTiles;
 
     public static int AetherX { get; private set; }
     public static int AetherZ { get; private set; }
@@ -664,7 +687,7 @@ public static class WorldPlan
     public static void Configure(int seed, string evil, bool drunkWorld = false,
         bool getGoodWorld = false, bool remixWorld = false, bool notTheBeesWorld = false,
         bool noTrapsWorld = false, bool tenthAnniversaryWorld = false, string worldSize = "Medium",
-        bool infectedWorld = false)
+        bool infectedWorld = false, bool skyblockWorld = false)
     {
         ApplyWorldSizeProfile(worldSize);
         Seed = seed;
@@ -674,7 +697,7 @@ public static class WorldPlan
         // Mechdusa tests do not reshape an already-loaded world.
         RemixTerrainActive = remixWorld;
         SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld, notTheBeesWorld,
-            noTrapsWorld, tenthAnniversaryWorld, infectedWorld);
+            noTrapsWorld, tenthAnniversaryWorld, infectedWorld, skyblockWorld);
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 
         // Vanilla 50/50 alt-ore rolls per tier (WorldGen.cs:9431-9455).

@@ -82,6 +82,8 @@ public class WorldFile
         BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld,
             data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld, normalizedSize,
             data.InfectedWorld);
+        // Vanilla Main.skyblockWorld / WorldGen.Skyblock.lowTiles (weather SceneMetrics 300 branch).
+        WorldPlan.SetSkyblockWorld(data.SkyblockWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -130,6 +132,7 @@ public class WorldFile
             NoTrapsWorld = special.NoTraps,
             TenthAnniversaryWorld = special.TenthAnniversary,
             InfectedWorld = special.Infected,
+            SkyblockWorld = special.Skyblock,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
     }
@@ -341,6 +344,8 @@ public class WldData
     public bool NoTrapsWorld { get; set; }
     public bool TenthAnniversaryWorld { get; set; }
     public bool InfectedWorld { get; set; }
+    /// <summary>Vanilla WorldFileData.SkyblockWorld (WorldSeedOption_Skyblock).</summary>
+    public bool SkyblockWorld { get; set; }
     public bool IsFavorite { get; set; }
     public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
     // Multi-pass blueprint summary computed during world creation (WorldGenRunner).

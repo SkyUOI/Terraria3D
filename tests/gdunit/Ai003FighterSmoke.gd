@@ -185,6 +185,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["CreatureFromTheDeep", 2.0],
 		["ThePossessed", 3.25],
 		["Eyezor", 1.0],
+		["IceGolem", 1.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -219,6 +220,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Eyezor":
 				assert_bool(bool(enemy.Ai003HasEyezor)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "IceGolem":
+				assert_bool(bool(enemy.Ai003HasIceGolem)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
@@ -817,6 +822,87 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		await get_tree().physics_frame
 		world.SetWorldDifficulty("Classic")
 		await _free_enemy(eyezor)
+
+	# IceGolem 243: 60-tick cooldown fire, Projectile 257 FrostBeam with Chilled/Frozen.
+	var ice_golem = _spawn_fighter(world, "IceGolem",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(ice_golem).is_not_null()
+	if ice_golem != null:
+		assert_bool(bool(ice_golem.Ai003HasIceGolem)).is_true()
+		assert_bool(bool(ice_golem.Ai003DoorPushAllowed)).is_false()
+		ice_golem.Ai003AttackRollOverride = 30 # threshold 30*1 + 30 = 60 at full life
+		world.SetWorldDifficulty("Classic")
+		player.RemoveBuff("Frozen")
+		_place_fighter(ice_golem, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = ice_golem.global_position + Vector3(-4.0, 0.0, 0.0)
+		ice_golem.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		var ice_start: Vector3 = ice_golem.global_position
+		var before_ice_proj := {}
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				before_ice_proj[node.get_instance_id()] = true
+		ice_golem.AdvanceAi003FighterForTest(1)
+		assert_float(float(ice_golem.Ai003VelocityPx.x)).is_equal_approx(-0.27, 0.01)
+		ice_golem.AdvanceAi003FighterForTest(59)
+		assert_int(int(ice_golem.Ai003IceGolemShotsFired)).override_failure_message(
+			"IceGolem should fire Projectile 257 on tick 60 at full life").is_equal(1)
+		assert_int(int(ice_golem.Ai003IceGolemLastShotDamage)).is_equal(32)
+		assert_float(float(ice_golem.Ai003VelocityPx.x)).is_equal_approx(-1.0, 0.03)
+		assert_float(ice_golem.global_position.x).is_less(ice_start.x - 1.0)
+		var ice_last_speed_px: float = ice_golem.Ai003IceGolemLastShotVelocityPx.length()
+		assert_float(ice_last_speed_px).is_equal_approx(15.0, 0.05)
+		var ice_shot := []
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node) and not before_ice_proj.has(node.get_instance_id()):
+				ice_shot.append(node)
+		assert_int(ice_shot.size()).is_equal(1)
+		if ice_shot.size() == 1:
+			var proj = ice_shot[0]
+			assert_str(str(proj.SpriteName)).is_equal("Projectile_257")
+			assert_int(int(proj.Damage)).is_equal(32)
+			assert_float(proj.Velocity.length()).is_equal_approx(30.0 * 0.03125 * 60.0, 0.5)
+			assert_float(float(proj.LifeSeconds)).is_equal_approx(600.0 / 120.0, 0.01)
+			assert_float(float(proj.Velocity.x)).is_less(0.0)
+			assert_str(str(proj.HitBuffId)).is_equal("Chilled")
+			assert_float(float(proj.HitBuffDurationSeconds)).is_equal_approx(45.0, 0.01)
+			assert_str(str(proj.SecondaryHitBuffId)).is_equal("Frozen")
+			assert_float(float(proj.SecondaryHitBuffDurationSeconds)).is_equal_approx(1.0, 0.01)
+			assert_float(float(proj.SecondaryHitBuffChance)).is_equal_approx(0.2, 0.001)
+			proj.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		# Expert/Master hostile projectile damage scaling: 32 -> 64 / 96.
+		world.SetWorldDifficulty("Expert")
+		player.RemoveBuff("Frozen")
+		_place_fighter(ice_golem, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = ice_golem.global_position + Vector3(-4.0, 0.0, 0.0)
+		ice_golem.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		ice_golem.AdvanceAi003FighterForTest(60)
+		assert_int(int(ice_golem.Ai003IceGolemShotsFired)).is_equal(1)
+		assert_int(int(ice_golem.Ai003IceGolemLastShotDamage)).is_equal(64)
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				node.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		world.SetWorldDifficulty("Master")
+		player.RemoveBuff("Frozen")
+		_place_fighter(ice_golem, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = ice_golem.global_position + Vector3(-4.0, 0.0, 0.0)
+		ice_golem.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		ice_golem.AdvanceAi003FighterForTest(60)
+		assert_int(int(ice_golem.Ai003IceGolemShotsFired)).is_equal(1)
+		assert_int(int(ice_golem.Ai003IceGolemLastShotDamage)).is_equal(96)
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				node.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		world.SetWorldDifficulty("Classic")
+		await _free_enemy(ice_golem)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

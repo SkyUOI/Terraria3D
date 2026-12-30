@@ -466,6 +466,19 @@ public partial class Ai003FighterTests
         AssertBool(eyezor.CanLunge).IsFalse();
         AssertBool(eyezor.HasSwipeAttack).IsFalse();
 
+        // IceGolem 243: life-scaled speed 1..2.5/accel .07..0.22, flag8=false.
+        var iceGolem = Enemy.ResolveAi003FighterProfile("IceGolem");
+        AssertBool(iceGolem.Valid).IsTrue();
+        AssertFloat(iceGolem.BaseMaxSpeedPx).IsEqual(1f);
+        AssertFloat(iceGolem.AccelPx).IsEqual(0.07f);
+        AssertFloat(iceGolem.Drag).IsEqual(0.7f);
+        AssertBool(iceGolem.HasIceGolem).IsTrue();
+        AssertBool(iceGolem.DoorPushAllowed).IsFalse();
+        AssertBool(iceGolem.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(iceGolem.DayDiscouragedImmune).IsFalse();
+        AssertBool(iceGolem.CanLunge).IsFalse();
+        AssertBool(iceGolem.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -1387,6 +1400,124 @@ public partial class Ai003FighterTests
         var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
         door = Enemy.StepAi003FighterState(door, eyezor,
             Ctx(doorAhead: true, targetValid: false, attackRoll: 1799));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void IceGolemLifeScaledSpeedAttackGateAndFiring()
+    {
+        var iceGolem = Enemy.ResolveAi003FighterProfile("IceGolem");
+
+        // Full life: max 1, accel .07, overspeed drag .7 at Y==0.
+        var cruise = State();
+        for (int i = 0; i < 80; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, iceGolem, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(1f, 0.001f);
+        var over = State(velocity: new Vector3(2f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, iceGolem, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(1.4f, 0.001f); // 2*.7
+        // Half life: max 1.75, accel .07+.5*.15=.145 => reaches 1.75.
+        var half = State();
+        for (int i = 0; i < 20; i++)
+            half = Enemy.StepAi003FighterState(half, iceGolem, Ctx(life: 0.5f));
+        AssertFloat(half.VelocityPx.X).IsEqualApprox(1.75f, 0.001f);
+        // 1% life: accel .07+.99*.15=.2185.
+        var dying = State();
+        dying = Enemy.StepAi003FighterState(dying, iceGolem, Ctx(life: 0.01f));
+        AssertFloat(dying.VelocityPx.X).IsEqualApprox(0.2185f, 0.001f);
+
+        // Threshold roll30*life + 30: full life => 60.
+        var charge = State();
+        charge.Ai2 = 58f;
+        charge = Enemy.StepAi003FighterState(charge, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true));
+        AssertFloat(charge.Ai2).IsEqual(59f);
+        AssertBool(charge.ShotTriggered).IsFalse();
+        charge = Enemy.StepAi003FighterState(charge, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true));
+        AssertBool(charge.ShotTriggered).IsTrue();
+        AssertFloat(charge.Ai2).IsEqual(0f);
+        charge = Enemy.StepAi003FighterState(charge, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true));
+        AssertBool(charge.ShotTriggered).IsFalse();
+        AssertFloat(charge.Ai2).IsEqual(1f);
+
+        // Half life roll100 => 100*.5 + 30 = 80; 78->79 no shot, 79->80 fires.
+        var halfCharge = State();
+        halfCharge.Ai2 = 78f;
+        halfCharge = Enemy.StepAi003FighterState(halfCharge, iceGolem,
+            Ctx(life: 0.5f, attackRoll: 100, attackLos: true));
+        AssertFloat(halfCharge.Ai2).IsEqual(79f);
+        AssertBool(halfCharge.ShotTriggered).IsFalse();
+        halfCharge = Enemy.StepAi003FighterState(halfCharge, iceGolem,
+            Ctx(life: 0.5f, attackRoll: 100, attackLos: true));
+        AssertBool(halfCharge.ShotTriggered).IsTrue();
+        AssertFloat(halfCharge.Ai2).IsEqual(0f);
+
+        // Unlike Eyezor, failed gates do NOT reset ai[2]; once LOS returns
+        // the already-past-threshold timer fires immediately.
+        var blocked = State();
+        blocked.Ai2 = 59f;
+        blocked = Enemy.StepAi003FighterState(blocked, iceGolem,
+            Ctx(attackRoll: 30, attackLos: false));
+        AssertFloat(blocked.Ai2).IsEqual(60f);
+        AssertBool(blocked.ShotTriggered).IsFalse();
+        blocked = Enemy.StepAi003FighterState(blocked, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true));
+        AssertBool(blocked.ShotTriggered).IsTrue();
+        AssertFloat(blocked.Ai2).IsEqual(0f);
+
+        // Facing away: timer keeps growing without firing.
+        var facingAway = State(heading: new Vector3(-1f, 0f, 0f));
+        facingAway.Ai2 = 59f;
+        facingAway = Enemy.StepAi003FighterState(facingAway, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true,
+                targetHeading: new Vector3(1f, 0f, 0f), horizDist: 100f,
+                discouraged: true, dayAbove: true));
+        AssertFloat(facingAway.Ai2).IsEqual(60f);
+        AssertBool(facingAway.ShotTriggered).IsFalse();
+
+        // Frozen target blocks firing and reset; clears on later tick.
+        var frozen = State();
+        frozen.Ai2 = 59f;
+        frozen = Enemy.StepAi003FighterState(frozen, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true, targetFrozen: true));
+        AssertFloat(frozen.Ai2).IsEqual(60f);
+        AssertBool(frozen.ShotTriggered).IsFalse();
+        frozen = Enemy.StepAi003FighterState(frozen, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true, targetFrozen: false));
+        AssertBool(frozen.ShotTriggered).IsTrue();
+        AssertFloat(frozen.Ai2).IsEqual(0f);
+
+        // Airborne non-zero Y: timer grows, no fire/reset.
+        var airborne = State(velocity: new Vector3(0f, 0.5f, 0f));
+        airborne.Ai2 = 200f;
+        airborne = Enemy.StepAi003FighterState(airborne, iceGolem,
+            Ctx(attackRoll: 30, attackLos: true, onFloor: false));
+        AssertFloat(airborne.Ai2).IsEqual(201f);
+        AssertBool(airborne.ShotTriggered).IsFalse();
+
+        // justHit reduction/clamp.
+        var hitReduce = State();
+        hitReduce.Ai2 = 50f;
+        hitReduce = Enemy.StepAi003FighterState(hitReduce, iceGolem,
+            Ctx(justHit: true, justHitReduction: 10, attackRoll: 899,
+                attackLos: true));
+        AssertFloat(hitReduce.Ai2).IsEqual(41f);
+        var hitClamp = State();
+        hitClamp.Ai2 = 5f;
+        hitClamp = Enemy.StepAi003FighterState(hitClamp, iceGolem,
+            Ctx(justHit: true, justHitReduction: 20, attackRoll: 899,
+                attackLos: true));
+        AssertFloat(hitClamp.Ai2).IsEqual(1f);
+
+        // flag8=false: no door progress/request.
+        var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, iceGolem,
+            Ctx(doorAhead: true, targetValid: false, attackRoll: 899));
         AssertFloat(door.Ai1).IsEqual(5f);
         AssertBool(door.DoorInteractRequested).IsFalse();
         AssertBool(door.DoorBreakRequested).IsFalse();

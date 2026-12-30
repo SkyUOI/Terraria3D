@@ -126,4 +126,34 @@ public partial class WeatherCritterParityTests
             requiredType: "LightningBug", windAbs: 0.6f);
         AssertBool(windyLightningBug.HasValue).IsFalse();
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void DragonfliesRequireRainDayAndNotTooWindy()
+    {
+        Init();
+        string[] dragonflies =
+        [
+            "BlackDragonfly", "BlueDragonfly", "GreenDragonfly", "OrangeDragonfly",
+            "RedDragonfly", "YellowDragonfly", "GoldDragonfly",
+        ];
+        foreach (string typeId in dragonflies)
+        {
+            AssertBool(CritterCatalog.TryGetByType(typeId, out var info) && info.RainOnly &&
+                info.DayOnly && Math.Abs(info.MaxWindAbs - 0.4f) < 0.0001f)
+                .OverrideFailureMessage($"{typeId} must be rain-only daytime wind<0.4").IsTrue();
+            var dry = CritterCatalog.PickNext("Forest", false, DepthLayer.Surface, _ => 0,
+                requiredType: typeId, raining: false, windAbs: 0.1f);
+            AssertBool(dry.HasValue).OverrideFailureMessage(
+                $"{typeId} must not spawn when dry").IsFalse();
+            var rainyWindy = CritterCatalog.PickNext("Forest", false, DepthLayer.Surface, _ => 0,
+                requiredType: typeId, raining: true, windAbs: 0.4f);
+            AssertBool(rainyWindy.HasValue).OverrideFailureMessage(
+                $"{typeId} must be gated at windTarget abs >= 0.4").IsFalse();
+            var calmRain = CritterCatalog.PickNext("Forest", false, DepthLayer.Surface, _ => 0,
+                requiredType: typeId, raining: true, windAbs: 0.39f);
+            AssertBool(calmRain.HasValue && calmRain.Value.TypeId == typeId)
+                .OverrideFailureMessage($"{typeId} should spawn on a calm rainy day").IsTrue();
+        }
+    }
 }

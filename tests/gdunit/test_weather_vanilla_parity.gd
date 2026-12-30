@@ -864,3 +864,33 @@ func test_cloud_background_uses_cloud_alpha_factor_and_coin_rain_spawns_in_sky_b
 		assert_bool(absf(voxel.x) <= 212.0 and absf(voxel.z) <= 174.0).override_failure_message(
 			"Coin rain must stay inside Medium world bounds, got voxel %s" % str(voxel)).is_true()
 	await Helper.dispose_world(self, world)
+
+
+func test_blizzard_hides_slanted_rain_streaks_while_snow_overlay_shows() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	events.SetBlizzardForTest(false)
+	events.SetRain(true)
+	await get_tree().create_timer(0.25).timeout
+	assert_bool(bool(events.BlizzardActive)).is_false()
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Clear rain should show slanted rain drops").is_greater(0)
+
+	# Vanilla Rain.NewRain scales rain drops down by snow coverage^2 while the blizzard
+	# overlay draws snow; our snow-biome blizzard must not render slanted rain streaks.
+	events.SetBlizzardForTest(true)
+	await get_tree().create_timer(0.2).timeout
+	assert_bool(bool(events.BlizzardActive)).override_failure_message(
+		"Forced blizzard during rain should activate BlizzardActive").is_true()
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Blizzard must hide rain streak pool in favor of snow").is_equal(0)
+
+	events.SetBlizzardForTest(false)
+	await get_tree().create_timer(0.2).timeout
+	assert_bool(bool(events.BlizzardActive)).is_false()
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Rain streaks should return after blizzard ends").is_greater(0)
+	events.SetRain(false)
+	events.SetBlizzardForTest(false)
+	await Helper.dispose_world(self, world)

@@ -77,6 +77,16 @@ public partial class WorldEventManager
     public int CoinRainLuckRollOverrideForTest { get; set; } = -1;
     public float ShimmerAlpha { get; private set; }
     public int RainSplashSpawnCount { get; private set; }
+    public int ActiveVisibleRainDropCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var drop in _rainDrops)
+                if (drop.Visible) count++;
+            return count;
+        }
+    }
     public int ActiveRainSplashCount
     {
         get
@@ -596,7 +606,9 @@ public partial class WorldEventManager
         // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain; underground/cavern rain
         // is blocked by the ceiling/solid tiles above so it never reaches the camera.
         bool surface = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
-        bool active = CloudAlpha > 0.001f && surface &&
+        // Vanilla Rain.NewRain scales rain drops down by snow coverage^2 while the
+        // blizzard overlay draws the snow layer, so hide slanted rain streaks in blizzards.
+        bool active = CloudAlpha > 0.001f && surface && !BlizzardActive &&
             !(SandstormHappening && SandstormZoneVisible);
         _rainContainer.Visible = active;
         if (!active)

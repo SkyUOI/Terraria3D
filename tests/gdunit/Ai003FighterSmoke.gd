@@ -192,6 +192,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["SwampThing", 3.0],
 		["Frankenstein", 2.0],
 		["FaceMonster", 1.5],
+		["Lihzahrd", 1.5],
 		["LihzahrdCrawler", 4.0],
 		["Butcher", 3.0],
 	]
@@ -256,6 +257,12 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_false()
 			if str(row[0]) == "FaceMonster":
 				assert_bool(bool(enemy.Ai003HasFaceMonster)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
+			if str(row[0]) == "Lihzahrd":
+				assert_bool(bool(enemy.Ai003HasLihzahrd)).is_true()
+				assert_bool(bool(enemy.Ai003HasLihzahrdCrawler)).is_false()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
@@ -1258,6 +1265,66 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(crawler.Ai003VelocityPx.x).is_equal_approx(-0.7, 0.02)
 		world.DayCycleNode.SetMinutes(0.0)
 		await _free_enemy(crawler)
+
+	# Lihzahrd 198 -> LihzahrdCrawler 199 at <=55% life: same entity, stats,
+	# sprite/model swapped, and crawler speed starts on the transform tick.
+	var lihz = _spawn_fighter(world, "Lihzahrd",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(lihz).is_not_null()
+	if lihz != null:
+		assert_bool(bool(lihz.Ai003HasLihzahrd)).is_true()
+		assert_bool(bool(lihz.Ai003HasLihzahrdCrawler)).is_false()
+		assert_bool(bool(lihz.Ai003DoorPushAllowed)).is_true()
+		world.SetWorldDifficulty("Classic")
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(lihz, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = lihz.global_position + Vector3(4.0, 0.0, 0.0)
+		# 221/400 > 55%: stays Lihzahrd.
+		lihz.Health.CurrentHealth = 221
+		lihz.AdvanceAi003FighterForTest(1)
+		assert_str(str(lihz.TypeId)).is_equal("Lihzahrd")
+		assert_bool(bool(lihz.Ai003HasLihzahrd)).is_true()
+		assert_int(int(lihz.Ai003LihzahrdTransforms)).is_equal(0)
+		assert_int(int(lihz.Health.CurrentHealth)).is_equal(221)
+		# 220/400 == 55%: Transform(199) resets ai and continues as crawler.
+		var lihz_id := lihz.get_instance_id()
+		lihz.Health.CurrentHealth = 220
+		lihz.SetAi003FighterStateForTest(2.0, 5.0, 30.0, 45.0,
+			Vector3(1.0, 0.0, 0.0), Vector3.RIGHT)
+		lihz.AdvanceAi003FighterForTest(1)
+		assert_bool(is_instance_valid(lihz)).is_true()
+		assert_int(lihz.get_instance_id()).is_equal(lihz_id)
+		assert_str(str(lihz.TypeId)).is_equal("LihzahrdCrawler")
+		assert_bool(bool(lihz.Ai003HasLihzahrd)).is_false()
+		assert_bool(bool(lihz.Ai003HasLihzahrdCrawler)).is_true()
+		assert_bool(bool(lihz.Ai003DoorPushAllowed)).is_false()
+		assert_bool(bool(lihz.Ai003DayDiscouragedImmune)).is_true()
+		assert_float(float(lihz.Ai003BaseMaxSpeedPx)).is_equal_approx(4.0, 0.001)
+		assert_int(int(lihz.Ai003LihzahrdTransforms)).is_equal(1)
+		assert_float(float(lihz.Ai003VelocityPx.x)).is_equal_approx(1.1, 0.02)
+		assert_float(float(lihz.Ai003Ai1)).is_equal_approx(0.0, 0.001)
+		assert_float(float(lihz.Ai003Ai2)).is_equal_approx(0.0, 0.001)
+		assert_int(int(lihz.Health.MaxHealth)).is_equal(400)
+		assert_int(int(lihz.Health.CurrentHealth)).is_equal(220)
+		assert_int(int(lihz.Health.Defense)).is_equal(30)
+		assert_float(float(lihz.Health.KnockbackResistance)).is_equal_approx(1.0, 0.001)
+		assert_int(int(lihz.ContactDamage)).is_equal(60)
+		var lihz_sprite = lihz.get_node_or_null("Hd2dSprite")
+		assert_object(lihz_sprite).is_not_null()
+		if lihz_sprite != null:
+			assert_str(str(lihz_sprite.SpriteName)).is_equal("NPC_199")
+			assert_int(int(lihz_sprite.TotalFrames)).is_equal(8)
+		var model_count := 0
+		for child in lihz.get_children():
+			if str(child.name) == "Enemy3dModel":
+				model_count += 1
+		assert_int(model_count).is_equal(1)
+		# No retrigger once crawler; transform counter stays one.
+		lihz.AdvanceAi003FighterForTest(2)
+		assert_int(int(lihz.Ai003LihzahrdTransforms)).is_equal(1)
+		assert_str(str(lihz.TypeId)).is_equal("LihzahrdCrawler")
+		world.DayCycleNode.SetMinutes(0.0)
+		await _free_enemy(lihz)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

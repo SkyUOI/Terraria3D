@@ -79,6 +79,7 @@ public partial class Enemy
         public bool HasSwampThing;
         public bool HasFrankenstein;
         public bool HasFaceMonster;
+        public bool HasLihzahrd;
         public bool HasLihzahrdCrawler;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
@@ -114,6 +115,7 @@ public partial class Enemy
         public Vector3 ClownBombVelocityPx;
         public bool SwampAmbushHolding;
         public bool WasWet; // ZombieMerman 586 was swimming last tick
+        public bool TransformationTriggered; // Lihzahrd 198 -> LihzahrdCrawler 199
     }
 
     public struct Ai003FighterContext
@@ -319,6 +321,8 @@ public partial class Enemy
     public const float Ai003FighterSwampThingAmbushExitSpeedPx = 0.1f;
     public const float Ai003FighterFrankensteinBaseSpeedPx = 2f;
     public const float Ai003FighterFaceMonsterBaseSpeedPx = 1.5f;
+    public const float Ai003FighterLihzahrdBaseSpeedPx = 1.5f;
+    public const float Ai003FighterLihzahrdTransformLifeThreshold = 0.55f;
     public const float Ai003FighterLihzahrdCrawlerMaxSpeedPx = 4f;
     public const float Ai003FighterLihzahrdCrawlerAccelPx = 0.1f;
     public const float Ai003FighterLihzahrdCrawlerDrag = 0.8f;
@@ -371,6 +375,7 @@ public partial class Enemy
     private int _ai003FighterStepUps;
     private int _ai003FighterDoorInteractions;
     private int _ai003FighterLunges;
+    private int _ai003FighterLihzahrdTransforms;
 
     public bool IsAi003Fighter => _ai003FighterActive;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
@@ -404,7 +409,9 @@ public partial class Enemy
     public bool Ai003HasSwampThing => _ai003FighterProfile.HasSwampThing;
     public bool Ai003HasFrankenstein => _ai003FighterProfile.HasFrankenstein;
     public bool Ai003HasFaceMonster => _ai003FighterProfile.HasFaceMonster;
+    public bool Ai003HasLihzahrd => _ai003FighterProfile.HasLihzahrd;
     public bool Ai003HasLihzahrdCrawler => _ai003FighterProfile.HasLihzahrdCrawler;
+    public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003SwampAmbushRollOverride { get; set; } = -1;
     public int Ai003ClownBombsThrown => _ai003FighterClownBombsThrown;
     public int Ai003ClownTeethSpawned => _ai003FighterClownTeethSpawned;
@@ -446,7 +453,8 @@ public partial class Enemy
             bool eyezor = false, bool iceGolem = false, bool graniteGolem = false,
             bool clown = false, bool crab = false, bool swampThing = false,
             bool frankenstein = false, bool faceMonster = false,
-            bool lihzahrdCrawler = false, bool butcher = false,
+            bool lihzahrd = false, bool lihzahrdCrawler = false,
+            bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -474,6 +482,7 @@ public partial class Enemy
                 HasSwampThing = swampThing,
                 HasFrankenstein = frankenstein,
                 HasFaceMonster = faceMonster,
+                HasLihzahrd = lihzahrd,
                 HasLihzahrdCrawler = lihzahrdCrawler,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
@@ -610,6 +619,11 @@ public partial class Enemy
             "FaceMonster" => P(Ai003FighterFaceMonsterBaseSpeedPx,
                 dayImmune: true, faceMonster: true),
 
+            // Lihzahrd 198: NotDiscouraged day-immune speed 1.5/.07/.8 with
+            // flag8 door; at life <= 55% transforms into LihzahrdCrawler 199.
+            "Lihzahrd" => P(Ai003FighterLihzahrdBaseSpeedPx,
+                dayImmune: true, lihzahrd: true),
+
             // Lihzahrd Crawler 199: speed 4/.1/.8, reversal x.8 at Y==0,
             // flag8=false, NotDiscouraged (day immune).
             "LihzahrdCrawler" => P(Ai003FighterLihzahrdCrawlerMaxSpeedPx,
@@ -698,6 +712,18 @@ public partial class Enemy
         return profile;
     }
 
+    public static bool ShouldAi003LihzahrdTransform(float lifeFraction) =>
+        lifeFraction > 0f &&
+        lifeFraction <= Ai003FighterLihzahrdTransformLifeThreshold;
+
+    public static int Ai003LihzahrdTransformedLife(
+        int oldLife, int oldLifeMax, int newLifeMax)
+    {
+        if (oldLifeMax <= 0 || newLifeMax <= 0) return 1;
+        int life = oldLife * newLifeMax / oldLifeMax;
+        return life <= 0 ? 1 : life;
+    }
+
     private static Vector3 Horizontal3(Vector3 value) => new(value.X, 0f, value.Z);
 
     private static Vector3 Normalize3Heading(Vector3 value)
@@ -742,9 +768,27 @@ public partial class Enemy
         state.ClownTeethTriggered = false;
         state.ClownBombVelocityPx = Vector3.Zero;
         state.SwampAmbushHolding = false;
+        state.TransformationTriggered = false;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
+        bool justHit = ctx.JustHit;
+        if (profile.HasLihzahrd && ShouldAi003LihzahrdTransform(ctx.LifeFraction))
+        {
+            // NPC.cs 48296-48297 / 67635-67691: type 198 at <=55% life calls
+            // Transform(199), resetting ai[0..3], localAI and justHit/alpha;
+            // velocity and facing are preserved and the same tick continues
+            // with the LihzahrdCrawler 199 profile (4/.1/.8, flag8=false).
+            state.TransformationTriggered = true;
+            state.Ai0 = 0f;
+            state.Ai1 = 0f;
+            state.Ai2 = 0f;
+            state.Ai3 = 0f;
+            state.LocalAi3 = 0f;
+            state.Alpha = 0f;
+            justHit = false;
+            profile = ResolveAi003FighterProfile("LihzahrdCrawler");
+        }
         bool preserveVerticalThisTick = false;
 
         if (profile.HasPsychoStealth)
@@ -757,7 +801,7 @@ public partial class Enemy
                     SetAi003Heading(ref state, targetHeading);
                 Vector3 hiddenHorizontal = Horizontal3(state.VelocityPx);
                 bool movedOrFell = hiddenHorizontal.LengthSquared() > 0.000001f ||
-                    state.VelocityPx.Y > 0f || state.VelocityPx.Y < -2f || ctx.JustHit;
+                    state.VelocityPx.Y > 0f || state.VelocityPx.Y < -2f || justHit;
                 if ((ctx.TargetValid &&
                         ctx.TargetCenterDistancePx < Ai003FighterPsychoTriggerDistancePx) ||
                     movedOrFell)
@@ -799,7 +843,7 @@ public partial class Enemy
             {
                 if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
                     SetAi003Heading(ref state, targetHeading);
-                if (ctx.JustHit)
+                if (justHit)
                     state.Ai2 = 0f;
                 if (ctx.AttackLineOfSight)
                     state.Ai2 = 0f;
@@ -1047,7 +1091,7 @@ public partial class Enemy
             }
             if (state.Ai2 < Ai003FighterGraniteGolemChargeMax)
             {
-                if (ctx.JustHit)
+                if (justHit)
                     state.Ai2 += Ai003FighterGraniteGolemJustHitCharge;
                 state.Ai2 += 1f;
             }
@@ -1068,6 +1112,8 @@ public partial class Enemy
             state.VelocityPx.Y = 0f;
         bool initialHorizontalRest =
             Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
+        // Vanilla flag6 is captured before Transform's SetDefaults clears
+        // justHit, so rest-hop eligibility still sees the pre-transform hit.
         bool canRestHop = initialHorizontalRest && !ctx.JustHit;
 
         // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
@@ -1078,7 +1124,7 @@ public partial class Enemy
             state.Ai3 -= 1f;
         if (state.Ai3 > Ai003FighterStuckMaxTicks)
             state.Ai3 = 0f;
-        if (ctx.JustHit)
+        if (justHit)
             state.Ai3 = 0f;
         if (ctx.PlayerOverlap)
             state.Ai3 = 0f;
@@ -1090,7 +1136,7 @@ public partial class Enemy
             // 30-tick cooldown and requests the projectile-498 volley.
             if (state.LocalAi3 > 0f)
                 state.LocalAi3 -= 1f;
-            if (ctx.JustHit && state.LocalAi3 <= 0f && ctx.NailheadHitRollSuccess)
+            if (justHit && state.LocalAi3 <= 0f && ctx.NailheadHitRollSuccess)
             {
                 state.LocalAi3 = Ai003FighterNailheadCooldownTicks;
                 state.ShotTriggered = true;
@@ -1319,7 +1365,7 @@ public partial class Enemy
 
         if (profile.HasEyezor || profile.HasIceGolem)
         {
-            if (ctx.JustHit)
+            if (justHit)
                 state.Ai2 -= ctx.AttackJustHitReduction;
             if (state.Ai2 < 0f)
                 state.Ai2 = 0f;
@@ -1365,7 +1411,7 @@ public partial class Enemy
             // >60: out-of-range resets 0; 4/5 (or any 378 alive) throws
             // HappyBomb 75, otherwise spawns ChatteringTeethBomb 378 and
             // sets ai[2]=-120.
-            if (ctx.JustHit)
+            if (justHit)
                 state.Ai2 = 0f;
             state.Ai2 += 1f;
             if (state.Ai2 > Ai003FighterClownAttackTicks)
@@ -1682,8 +1728,58 @@ public partial class Enemy
         _ai003FighterStepUps = 0;
         _ai003FighterDoorInteractions = 0;
         _ai003FighterLunges = 0;
+        _ai003FighterLihzahrdTransforms = 0;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = false;
+    }
+
+    private void ApplyAi003LihzahrdCrawlerTransform()
+    {
+        if (TypeId != "Lihzahrd" || !_ai003FighterProfile.HasLihzahrd)
+            return;
+        var oldData = EntityRegistry.Get(TypeId);
+        var newData = EntityRegistry.Get("LihzahrdCrawler");
+        int oldMax = Health != null && Health.MaxHealth > 0
+            ? Health.MaxHealth
+            : oldData.BaseHealth;
+        int oldLife = Health?.CurrentHealth ?? oldMax;
+        int newLife = Ai003LihzahrdTransformedLife(
+            oldLife, oldMax, newData.BaseHealth);
+        TypeId = "LihzahrdCrawler";
+        MoveSpeed = newData.MoveSpeed;
+        ContactDamage = newData.ContactDamage;
+        AggroRange = newData.AggroRange;
+        IsFlying = newData.IsFlying;
+        if (Health != null)
+        {
+            Health.MaxHealth = newData.BaseHealth;
+            Health.CurrentHealth = newLife;
+            Health.Defense = newData.Defense;
+            Health.KnockbackResistance = newData.KnockbackResistance;
+        }
+        if (Ai != null)
+            Ai.AggroRange = AggroRange;
+        if (Loot != null)
+            Loot.LootTable = LootComponent.GetDefaultTable("LihzahrdCrawler");
+        _ai003FighterProfile = ResolveAi003FighterProfile("LihzahrdCrawler");
+        _ai003FighterBaseContactDamage = ContactDamage;
+        _ai003FighterLihzahrdTransforms++;
+
+        // Transform(199) swaps sprite/collider defaults and visuals while
+        // preserving the same NPC entity and post-Step fighter state.
+        if (GetNodeOrNull<Node3D>("Enemy3dModel") is { } oldModel)
+        {
+            RemoveChild(oldModel);
+            oldModel.QueueFree();
+        }
+        if (GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } sprite)
+            sprite.SuppressMesh = false;
+        _model3d = null;
+        ApplyEnemySprite();
+        _model3d = EnemyModel3D.TryAttach(this);
+        if (_model3d == null &&
+            GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
+            fallbackSprite.SuppressMesh = false;
     }
 
     private float Ai003ColliderHalfHeight()
@@ -2158,6 +2254,8 @@ public partial class Enemy
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.TransformationTriggered)
+            ApplyAi003LihzahrdCrawlerTransform();
         ApplyAi003VisualAlpha();
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
         {

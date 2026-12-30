@@ -566,6 +566,20 @@ public partial class Ai003FighterTests
         AssertBool(faceMonster.CanLunge).IsFalse();
         AssertBool(faceMonster.HasSwipeAttack).IsFalse();
 
+        // Lihzahrd 198: 1.5/.07/.8, flag8 door, day immune, transforms at 55%.
+        var lihzahrd = Enemy.ResolveAi003FighterProfile("Lihzahrd");
+        AssertBool(lihzahrd.Valid).IsTrue();
+        AssertFloat(lihzahrd.BaseMaxSpeedPx).IsEqual(1.5f);
+        AssertFloat(lihzahrd.AccelPx).IsEqual(0.07f);
+        AssertFloat(lihzahrd.Drag).IsEqual(0.8f);
+        AssertBool(lihzahrd.HasLihzahrd).IsTrue();
+        AssertBool(lihzahrd.HasLihzahrdCrawler).IsFalse();
+        AssertBool(lihzahrd.DoorPushAllowed).IsTrue();
+        AssertBool(lihzahrd.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(lihzahrd.DayDiscouragedImmune).IsTrue();
+        AssertBool(lihzahrd.CanLunge).IsFalse();
+        AssertBool(lihzahrd.HasSwipeAttack).IsFalse();
+
         // Lihzahrd Crawler 199: 4/.1/.8, reversal x.8, flag8=false, day immune.
         var crawler = Enemy.ResolveAi003FighterProfile("LihzahrdCrawler");
         AssertBool(crawler.Valid).IsTrue();
@@ -2027,6 +2041,74 @@ public partial class Ai003FighterTests
         AssertFloat(crawlerDoor.Ai1).IsEqual(5f);
         AssertBool(crawlerDoor.DoorInteractRequested).IsFalse();
         AssertBool(crawlerDoor.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void LihzahrdTransformsIntoCrawlerAt55PercentLife()
+    {
+        var lihzahrd = Enemy.ResolveAi003FighterProfile("Lihzahrd");
+
+        // Threshold and vanilla Transform life ratio helper.
+        AssertBool(Enemy.ShouldAi003LihzahrdTransform(0.551f)).IsFalse();
+        AssertBool(Enemy.ShouldAi003LihzahrdTransform(0.55f)).IsTrue();
+        AssertBool(Enemy.ShouldAi003LihzahrdTransform(0.0025f)).IsTrue();
+        AssertBool(Enemy.ShouldAi003LihzahrdTransform(0f)).IsFalse();
+        AssertInt(Enemy.Ai003LihzahrdTransformedLife(220, 400, 400)).IsEqual(220);
+        AssertInt(Enemy.Ai003LihzahrdTransformedLife(100, 400, 800)).IsEqual(200);
+        AssertInt(Enemy.Ai003LihzahrdTransformedLife(1, 400, 1)).IsEqual(1);
+
+        // Above 55%: stays Lihzahrd, speed 1.5/.07, flag8 door opens.
+        var above = State(velocity: new Vector3(1f, 0f, 0f));
+        above = Enemy.StepAi003FighterState(above, lihzahrd, Ctx(life: 0.551f));
+        AssertBool(above.TransformationTriggered).IsFalse();
+        AssertFloat(above.VelocityPx.X).IsEqualApprox(1.07f, 0.001f);
+        var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, lihzahrd,
+            Ctx(life: 0.8f, doorAhead: true, targetValid: false));
+        AssertFloat(door.Ai1).IsEqual(10f);
+        AssertBool(door.DoorInteractRequested).IsTrue();
+
+        // At exactly 55%: Transform(199) resets ai[0..3]/localAI/alpha,
+        // preserves velocity/facing, and continues this tick with Crawler
+        // speed 4/.1/.8 (1.0 -> 1.1, not Lihzahrd 1.07).
+        var transformed = State(velocity: new Vector3(1f, 0f, 0f),
+            ai0: 2f, ai1: 5f, ai2: 30f, ai3: 45f);
+        transformed.LocalAi3 = 12f;
+        transformed.Alpha = 120f;
+        transformed = Enemy.StepAi003FighterState(transformed, lihzahrd,
+            Ctx(life: 0.55f, doorAhead: true, targetValid: false));
+        AssertBool(transformed.TransformationTriggered).IsTrue();
+        AssertFloat(transformed.Ai0).IsEqual(0f);
+        AssertFloat(transformed.Ai1).IsEqual(0f);
+        AssertFloat(transformed.Ai2).IsEqual(0f);
+        AssertFloat(transformed.Ai3).IsEqual(0f);
+        AssertFloat(transformed.LocalAi3).IsEqual(0f);
+        AssertFloat(transformed.Alpha).IsEqual(0f);
+        AssertFloat(transformed.VelocityPx.X).IsEqualApprox(1.1f, 0.001f);
+        AssertFloat(transformed.Heading.X).IsEqual(1f);
+        AssertBool(transformed.DoorInteractRequested).IsFalse();
+        AssertBool(transformed.DoorBreakRequested).IsFalse();
+        AssertBool(transformed.DespawnEncouraged).IsFalse();
+
+        // justHit resets inside Transform after flag6 was captured: downstream
+        // justHit handling sees false, but rest-hop remains suppressed.
+        var hitTransform = State(ai3: 50f);
+        hitTransform = Enemy.StepAi003FighterState(hitTransform, lihzahrd,
+            Ctx(life: 0.55f, justHit: true, moved: false));
+        AssertBool(hitTransform.TransformationTriggered).IsTrue();
+        AssertFloat(hitTransform.Ai3).IsEqual(1f);
+        AssertBool(hitTransform.JumpedThisTick).IsFalse();
+        AssertFloat(hitTransform.VelocityPx.Y).IsEqual(0f);
+
+        // Normal zero-velocity transform without justHit still rest-hops once
+        // ai[3] becomes 1 (vanilla flag6 true + rest hop).
+        var restTransform = State();
+        restTransform = Enemy.StepAi003FighterState(restTransform, lihzahrd,
+            Ctx(life: 0.55f, moved: false));
+        AssertBool(restTransform.TransformationTriggered).IsTrue();
+        AssertBool(restTransform.JumpedThisTick).IsTrue();
+        AssertFloat(restTransform.VelocityPx.Y).IsGreater(0f);
     }
 
     [TestCase]

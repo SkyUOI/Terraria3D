@@ -26,12 +26,21 @@ namespace Terraria3D.entities.enemies;
 /// - ai[3] stuck counter: increment when not moved, >= 60, or moving opposite
 ///   facing; decrement while moving fast; reset above 600, on justHit, or on
 ///   player hitbox overlap.
-/// - Grounded door push (ai[2] 60 ticks, ai[1] +5, opens at 10), one-block
-///   step-up <= 16.1 px (3 voxel headroom), obstacle jumps 6/7/8 px/tick,
-///   rest hop 5 when starting the tick at zero speed with ai[3] == 1, ledge
-///   jump 8 with horizontal *1.5 when directionY < 0, Expert elevated-player
-///   jump 7.9 within 6 tiles, and ArmoredSkeleton (NPC 77) lunge horizontal
-///   x2 capped at 3 plus 4 px/tick upward jump.
+/// - Grounded door push (flag8 true): ai[2] 60 ticks, ai[1] +5, opens at 10.
+///   flag25 types (most zombies/skeletons) reset ai[1] on non-BloodMoon /
+///   non-GoodWorld pushes unless the 1/60 Graveyard roll or unbreakable-wall
+///   player condition skips the reset. Armed zombies (430-436, 591) have
+///   flag8=false, never push doors and reuse ai[2] as a melee swipe timer.
+/// - Armed zombie swipe: grounded at night or below world surface, target
+///   center distance < 50 px with line of sight -> ai[2]=1 and velocity
+///   *0.7; active ticks use 1.5x contact damage, ai[3]=1, velocity *0.9
+///   (zero below 0.1), ai[2]++ and end at 20 ticks, airborne, or daytime
+///   above surface.
+/// - One-block step-up <= 16.1 px (3 voxel headroom), obstacle jumps 6/7/8
+///   px/tick, rest hop 5 when starting the tick at zero speed with ai[3] ==
+///   1, ledge jump 8 with horizontal *1.5 when directionY < 0, Expert
+///   elevated-player jump 7.9 within 6 tiles, and ArmoredSkeleton (NPC 77)
+///   lunge horizontal x2 capped at 3 plus 4 px/tick upward jump.
 /// - Gravity 0.3 px/tick^2 capped at 10 px/tick after AI like NPC.Update.
 /// 2D X maps to the 3D horizontal heading; voxel probes replace tile AABBs.
 /// Lateral 3D knockback is not in vanilla's 1D ground axis, so it is damped by
@@ -46,6 +55,9 @@ public partial class Enemy
         public bool DarkMummy;
         public bool CanLunge;
         public bool DayDiscouragedImmune;
+        public bool HasSwipeAttack;
+        public bool DoorPushAllowed; // vanilla flag8
+        public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
         public float AccelPx;
     }
@@ -54,8 +66,8 @@ public partial class Enemy
     {
         public float Ai0; // idle direction flip timer
         public float Ai1; // door break/open progress (goal 10)
-        public float Ai2; // door push timer (60 ticks)
-        public float Ai3; // stuck counter
+        public float Ai2; // door push timer (60 ticks) / armed swipe timer (20)
+        public float Ai3; // stuck counter (armed swipe forces 1 while active)
         public Vector3 VelocityPx; // Godot X/Y-up/Z pixels per tick
         public Vector3 Heading;    // normalized horizontal XZ
         public int FacingSign;
@@ -63,6 +75,7 @@ public partial class Enemy
         public bool JumpedThisTick;
         public bool DoorInteractRequested;
         public bool LungeThisTick;
+        public bool SwipeActive;
     }
 
     public struct Ai003FighterContext
@@ -86,8 +99,15 @@ public partial class Enemy
         public bool ExpertJumpAvailable;
         public float HorizontalDistanceToTargetPx;
         public float VerticalCenterDeltaPx;
+        public float TargetCenterDistancePx;
+        public bool SwipeTimeAndDepthAllowed;
+        public bool SwipeTargetHasLineOfSight;
         public bool DoorAhead;
         public bool DoorLocked;
+        public bool BloodMoon;
+        public bool GoodWorld;
+        public bool DoorGraveyardSkipReset;
+        public bool InsideUnbreakableWalls;
         public float LifeFraction;
     }
 
@@ -102,7 +122,14 @@ public partial class Enemy
     public const float Ai003FighterMummyLowLifeAccelPx = 0.1f;
     public const float Ai003FighterDoorPushTicks = 60f;
     public const float Ai003FighterDoorProgressPerPush = 5f;
+    public const float Ai003FighterDoorProgressUnbreakableWalls = 6f;
     public const float Ai003FighterDoorOpenProgress = 10f;
+    public const float Ai003FighterSwipeRangePx = 50f;
+    public const float Ai003FighterSwipeStartSlow = 0.7f;
+    public const float Ai003FighterSwipeDecay = 0.9f;
+    public const float Ai003FighterSwipeMinSpeedPx = 0.1f;
+    public const float Ai003FighterSwipeTicks = 20f;
+    public const float Ai003FighterSwipeDamageMultiplier = 1.5f;
     public const float Ai003FighterJumpTinyStepPx = 5f;
     public const float Ai003FighterJumpOneBlockPx = 6f;
     public const float Ai003FighterJumpTwoBlockPx = 7f;
@@ -126,6 +153,7 @@ public partial class Enemy
     private bool _ai003FighterHasLastPos;
     private Vector3 _ai003FighterLastPos;
     private Vector3 _ai003FighterDisplayVelocity;
+    private int _ai003FighterBaseContactDamage;
     private int _ai003FighterJumps;
     private int _ai003FighterStepUps;
     private int _ai003FighterDoorInteractions;
@@ -136,6 +164,11 @@ public partial class Enemy
     public Ai003FighterState Ai003State => _ai003FighterState;
     public float Ai003BaseMaxSpeedPx => _ai003FighterProfile.BaseMaxSpeedPx;
     public bool Ai003DayDiscouragedImmune => _ai003FighterProfile.DayDiscouragedImmune;
+    public bool Ai003HasSwipeAttack => _ai003FighterProfile.HasSwipeAttack;
+    public bool Ai003DoorPushAllowed => _ai003FighterProfile.DoorPushAllowed;
+    public bool Ai003DoorNeedsBloodMoon => _ai003FighterProfile.DoorNeedsBloodMoon;
+    public bool Ai003SwipeActive => _ai003FighterState.SwipeActive;
+    public int Ai003BaseContactDamage => _ai003FighterBaseContactDamage;
     public Vector3 Ai003VelocityPx => _ai003FighterState.VelocityPx;
     public Vector3 Ai003Heading => _ai003FighterState.Heading;
     public float Ai003Ai0 => _ai003FighterState.Ai0;
@@ -151,7 +184,8 @@ public partial class Enemy
     public static Ai003FighterProfile ResolveAi003FighterProfile(string typeId)
     {
         static Ai003FighterProfile P(float maxSpeed, bool mummy = false,
-            bool darkMummy = false, bool canLunge = false, bool dayImmune = false) =>
+            bool darkMummy = false, bool canLunge = false, bool dayImmune = false,
+            bool swipe = false) =>
             new()
             {
                 Valid = true,
@@ -159,10 +193,11 @@ public partial class Enemy
                 DarkMummy = darkMummy,
                 CanLunge = canLunge,
                 DayDiscouragedImmune = dayImmune,
+                HasSwipeAttack = swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : Ai003FighterNonMummyAccelPx,
             };
-        return typeId switch
+        Ai003FighterProfile profile = typeId switch
         {
             // Zombie family (NPC.cs 49236-49300): base 1, acceleration 0.07.
             "Zombie" or "ZombieDoctor" or "ZombieSuperman" or "ZombiePixie" or
@@ -178,6 +213,12 @@ public partial class Enemy
             "ZombieRaincoat" => P(1.05f),
             "MaggotZombie" => P(0.8f),
             "MossZombie" => P(0.85f),
+
+            // Armed zombies (NPC.cs 49190-49230): speed 1 branch with a melee
+            // swipe timer in ai[2] and flag8=false (no generic door push).
+            "ArmedZombie" or "ArmedZombieEskimo" or "ArmedZombiePincussion" or
+                "ArmedZombieSlimed" or "ArmedZombieSwamp" or "ArmedZombieTwiggy" or
+                "ArmedZombieCenx" or "ArmedTorchZombie" => P(1f, swipe: true),
 
             // Skeleton family (NPC.cs 48742-48796): base 1.5.
             "Skeleton" or "UndeadViking" or "SporeSkeleton" => P(1.5f),
@@ -202,6 +243,24 @@ public partial class Enemy
                 P(1f, mummy: true, darkMummy: true, dayImmune: true),
             _ => default,
         };
+        if (profile.Valid)
+        {
+            // Armed zombies are in the flag8=false switch list at NPC.cs
+            // 48338-48363, so door logic is skipped and ai[2] is swipe state.
+            profile.DoorPushAllowed = !profile.HasSwipeAttack;
+            // Vanilla flag25 list (NPC.cs 50583) among this module's profiles.
+            profile.DoorNeedsBloodMoon = typeId is
+                "Zombie" or "MossZombie" or "TorchZombie" or "ZombieXmas" or
+                "ZombieSweater" or "BaldZombie" or "ZombieEskimo" or
+                "PincushionZombie" or "SlimedZombie" or "SwampZombie" or
+                "TwiggyZombie" or "FemaleZombie" or "ZombieRaincoat" or
+                "ZombieSuperman" or "ZombiePixie" or "ZombieDoctor" or
+                "Skeleton" or "SkeletonAlien" or "SkeletonAstonaut" or
+                "SkeletonTopHat" or "UndeadMiner" or "UndeadViking" or
+                "ArmoredSkeleton" or "ArmoredViking" or "MisassembledSkeleton" or
+                "PantlessSkeleton" or "HeadacheSkeleton" or "SporeSkeleton";
+        }
+        return profile;
     }
 
     private static Vector3 Horizontal3(Vector3 value) => new(value.X, 0f, value.Z);
@@ -241,6 +300,7 @@ public partial class Enemy
         state.DoorInteractRequested = false;
         state.LungeThisTick = false;
         state.DespawnEncouraged = false;
+        state.SwipeActive = false;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
@@ -328,41 +388,86 @@ public partial class Enemy
         Vector3 horizontal = Horizontal3(state.VelocityPx);
         float along = horizontal.Dot(heading);
         Vector3 lateral = horizontal - heading * along;
-        bool overspeed = along > maxSpeed || along < -maxSpeed;
-        if (overspeed)
+
+        if (profile.HasSwipeAttack && state.Ai2 != 0f)
         {
-            if (grounded)
+            // Armed zombie active swipe branch (NPC.cs 49201-49229): skip speed
+            // acceleration, award 1.5x damage this tick, force ai[3]=1, decay
+            // speed by 0.9 and end after 20 ticks / airborne / day above surface.
+            state.SwipeActive = true;
+            horizontal *= Ai003FighterSwipeDecay;
+            if (horizontal.Length() < Ai003FighterSwipeMinSpeedPx)
+                horizontal = Vector3.Zero;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            state.Ai3 = 1f;
+            state.Ai2 += 1f;
+            if (state.Ai2 >= Ai003FighterSwipeTicks || !grounded || ctx.DayAboveSurface)
+                state.Ai2 = 0f;
+            along = horizontal.Dot(heading);
+        }
+        else
+        {
+            bool overspeed = along > maxSpeed || along < -maxSpeed;
+            if (overspeed)
             {
-                along *= drag;
+                if (grounded)
+                {
+                    along *= drag;
+                    lateral *= drag;
+                }
+            }
+            else if (along < maxSpeed)
+            {
+                along = Mathf.Min(maxSpeed, along + accel);
+            }
+            // 3D-only lateral knockback/steering component: ground friction drags it
+            // toward the heading instead of retaining unbounded sideways speed.
+            if (grounded && !overspeed && lateral.LengthSquared() > 0.00000001f)
                 lateral *= drag;
+
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+
+            if (profile.HasSwipeAttack && grounded && state.VelocityPx.Y == 0f &&
+                ctx.SwipeTimeAndDepthAllowed && ctx.TargetValid &&
+                ctx.TargetCenterDistancePx < Ai003FighterSwipeRangePx &&
+                ctx.SwipeTargetHasLineOfSight)
+            {
+                // Armed zombie swipe trigger (NPC.cs 49214-49220).
+                horizontal *= Ai003FighterSwipeStartSlow;
+                state.VelocityPx.X = horizontal.X;
+                state.VelocityPx.Z = horizontal.Z;
+                along = horizontal.Dot(heading);
+                state.Ai2 = 1f;
             }
         }
-        else if (along < maxSpeed)
-        {
-            along = Mathf.Min(maxSpeed, along + accel);
-        }
-        // 3D-only lateral knockback/steering component: ground friction drags it
-        // toward the heading instead of retaining unbounded sideways speed.
-        if (grounded && !overspeed && lateral.LengthSquared() > 0.00000001f)
-            lateral *= drag;
-
-        horizontal = heading * along + lateral;
-        state.VelocityPx.X = horizontal.X;
-        state.VelocityPx.Z = horizontal.Z;
-        along = horizontal.Dot(heading);
 
         if (grounded)
         {
-            // Door push/open (NPC.cs 50579-50675). All types in this module use
-            // the generic door path (flag8 true, no event busy-action exception).
-            if (ctx.DoorAhead)
+            // Door push/open (NPC.cs 50579-50675). Armed zombies have flag8=false
+            // and never enter this branch; their ai[2] remains the swipe timer.
+            if (profile.DoorPushAllowed && ctx.DoorAhead)
             {
                 state.Ai2 += 1f;
                 state.Ai3 = 0f;
                 if (state.Ai2 >= Ai003FighterDoorPushTicks)
                 {
                     state.Ai2 = 0f;
-                    state.Ai1 += Ai003FighterDoorProgressPerPush;
+                    // Flag25 types reset ai[1] on non-BloodMoon / non-GoodWorld
+                    // pushes unless Graveyard random or unbreakable-wall check
+                    // suppresses the reset (flag26/27/28, NPC.cs 50584-50610).
+                    bool resetProgress = profile.DoorNeedsBloodMoon &&
+                        (!ctx.BloodMoon || ctx.GoodWorld) &&
+                        !ctx.DoorGraveyardSkipReset &&
+                        !ctx.InsideUnbreakableWalls;
+                    if (resetProgress)
+                        state.Ai1 = 0f;
+                    state.Ai1 += ctx.InsideUnbreakableWalls
+                        ? Ai003FighterDoorProgressUnbreakableWalls
+                        : Ai003FighterDoorProgressPerPush;
                     along = -0.5f;
                     horizontal = heading * along + lateral;
                     state.VelocityPx.X = horizontal.X;
@@ -378,9 +483,12 @@ public partial class Enemy
             }
             else
             {
-                // No door tile ahead: flag8 resets door counters.
-                state.Ai1 = 0f;
-                state.Ai2 = 0f;
+                if (profile.DoorPushAllowed)
+                {
+                    // No door tile ahead: flag8 resets door counters.
+                    state.Ai1 = 0f;
+                    state.Ai2 = 0f;
+                }
 
                 bool movingForward = along > 0.0001f;
                 if (movingForward)
@@ -445,7 +553,7 @@ public partial class Enemy
                 }
             }
         }
-        else
+        else if (profile.DoorPushAllowed)
         {
             state.Ai1 = 0f;
             state.Ai2 = 0f;
@@ -476,6 +584,7 @@ public partial class Enemy
         _ai003FighterProfile = ResolveAi003FighterProfile(TypeId);
         _ai003FighterActive = _ai003FighterProfile.Valid;
         if (!_ai003FighterActive) return;
+        _ai003FighterBaseContactDamage = ContactDamage;
         ResetAi003FighterState();
         if (Ai != null)
         {
@@ -496,6 +605,9 @@ public partial class Enemy
         _ai003FighterHasLastPos = false;
         _ai003FighterLastPos = GlobalPosition;
         _ai003FighterDisplayVelocity = Vector3.Zero;
+        if (_ai003FighterProfile.HasSwipeAttack &&
+            ContactDamage != _ai003FighterBaseContactDamage)
+            ContactDamage = _ai003FighterBaseContactDamage;
         _ai003FighterJumps = 0;
         _ai003FighterStepUps = 0;
         _ai003FighterDoorInteractions = 0;
@@ -537,21 +649,25 @@ public partial class Enemy
         return hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity;
     }
 
-    private DepthLayer Ai003FighterDepthLayer()
+    private bool Ai003TopAboveWorldSurface()
     {
         var terrain = Player?.MainScene?.Terrain;
-        if (terrain == null) return DepthLayer.Surface;
-        Vector3 local = terrain.ToLocal(GlobalPosition);
-        return BiomeDetector.GetDepthLayerAt(
-            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        if (terrain == null) return true;
+        Vector3 localTop = terrain.ToLocal(
+            GlobalPosition + Vector3.Up * Ai003ColliderHalfHeight());
+        int voxelX = Mathf.FloorToInt(localTop.X);
+        int voxelY = Mathf.FloorToInt(localTop.Y);
+        int voxelZ = Mathf.FloorToInt(localTop.Z);
+        int surfaceHeight = BiomeDetector.GetSurfaceHeight(voxelX, voxelZ);
+        return voxelY > surfaceHeight;
     }
 
-    private bool Ai003WorldCanHit(Player target)
+    private bool Ai003WorldCanHit(Player target, float targetOffsetY = 0.8f)
     {
         var main = Player?.MainScene;
         if (main?.Terrain == null) return true;
         Vector3 from = GlobalPosition;
-        Vector3 to = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 to = target.GlobalPosition + Vector3.Up * targetOffsetY;
         Vector3 delta = to - from;
         float dist = delta.Length();
         if (dist < 0.05f) return true;
@@ -662,6 +778,7 @@ public partial class Enemy
         bool playerOverlap = false;
         float horizontalDistancePx = 900f;
         float verticalDeltaPx = 0f;
+        float targetCenterDistancePx = 900f;
         float playerBottom = GlobalPosition.Y;
         if (targetValid && target != null)
         {
@@ -671,6 +788,7 @@ public partial class Enemy
             float horizontal = new Vector2(delta.X, delta.Z).Length();
             horizontalDistancePx = horizontal / Ai003FighterPixel;
             verticalDeltaPx = delta.Y / Ai003FighterPixel;
+            targetCenterDistancePx = delta.Length() / Ai003FighterPixel;
             playerOverlap = horizontal < 0.85f && Mathf.Abs(delta.Y) < 1.5f;
         }
 
@@ -685,11 +803,14 @@ public partial class Enemy
             targetAtOrAboveBottom = playerBottom >= selfBottom - 0.01f;
         }
 
-        DepthLayer layer = Ai003FighterDepthLayer();
         bool night = main?.DayCycleNode?.IsNight == true;
-        bool dayAboveSurface = !night && layer == DepthLayer.Surface;
+        bool topAboveSurface = Ai003TopAboveWorldSurface();
+        bool dayAboveSurface = !night && topAboveSurface;
+        bool swipeTimeAndDepthAllowed = night || !topAboveSurface;
         bool graveyard = main?.Graveyard?.ZoneActive == true;
         bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
+        bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
+        bool goodWorld = WorldPlan.GetGoodWorld;
         bool discouraged = dayAboveSurface && !SpawnedFromStatue && !graveyard && !eclipse &&
             !_ai003FighterProfile.DayDiscouragedImmune;
 
@@ -717,9 +838,15 @@ public partial class Enemy
         ProbeAi003Ahead(probeHeading, radius,
             out bool footSolid, out bool torsoBlocked, out bool headBlocked,
             out bool aboveHeadBlocked, out bool stepPossible, out bool ledgeNoFloor);
-        PlacedHouseItem? door = FindAi003DoorAhead(probeHeading);
+        PlacedHouseItem? door = _ai003FighterProfile.DoorPushAllowed
+            ? FindAi003DoorAhead(probeHeading)
+            : null;
         bool doorAhead = door != null;
         bool doorLocked = door?.IsDoorLocked == true;
+        bool doorGraveyardSkipReset = false;
+        if (doorAhead && onFloor && graveyard &&
+            _ai003FighterState.Ai2 >= Ai003FighterDoorPushTicks - 1f)
+            doorGraveyardSkipReset = GD.RandRange(0, 59) == 0;
 
         bool expert = LootComponent.IsExpertDifficulty(main?.WorldDifficulty);
         bool expertJump = false;
@@ -731,6 +858,17 @@ public partial class Enemy
             if (verticalGapPx > 0f && verticalGapPx < Ai003FighterExpertVerticalLimitPx &&
                 Ai003WorldCanHit(target))
                 expertJump = true;
+        }
+
+        bool swipeLineOfSight = false;
+        if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
+            onFloor && targetValid && target != null &&
+            swipeTimeAndDepthAllowed && !dayAboveSurface &&
+            targetCenterDistancePx < Ai003FighterSwipeRangePx)
+        {
+            // AI_003 uses Collision.CanHit center-to-center; Player/Enemy
+            // GlobalPosition are both capsule centers.
+            swipeLineOfSight = Ai003WorldCanHit(target, 0f);
         }
 
         float maxHealth = Health != null ? Mathf.Max(1, Health.MaxHealth) : 1;
@@ -759,8 +897,15 @@ public partial class Enemy
             ExpertJumpAvailable = expertJump,
             HorizontalDistanceToTargetPx = horizontalDistancePx,
             VerticalCenterDeltaPx = verticalDeltaPx,
+            TargetCenterDistancePx = targetCenterDistancePx,
+            SwipeTimeAndDepthAllowed = swipeTimeAndDepthAllowed,
+            SwipeTargetHasLineOfSight = swipeLineOfSight,
             DoorAhead = doorAhead,
             DoorLocked = doorLocked,
+            BloodMoon = bloodMoon,
+            GoodWorld = goodWorld,
+            DoorGraveyardSkipReset = doorGraveyardSkipReset,
+            InsideUnbreakableWalls = false,
             LifeFraction = lifeFraction,
         };
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
@@ -768,6 +913,16 @@ public partial class Enemy
             _ai003FighterJumps++;
         if (_ai003FighterState.LungeThisTick)
             _ai003FighterLunges++;
+        if (_ai003FighterProfile.HasSwipeAttack)
+        {
+            int swipeDamage = (int)(_ai003FighterBaseContactDamage *
+                Ai003FighterSwipeDamageMultiplier);
+            int desiredDamage = _ai003FighterState.SwipeActive
+                ? swipeDamage
+                : _ai003FighterBaseContactDamage;
+            if (ContactDamage != desiredDamage)
+                ContactDamage = desiredDamage;
+        }
 
         if (_ai003FighterState.DoorInteractRequested)
         {

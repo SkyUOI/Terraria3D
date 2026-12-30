@@ -38,7 +38,10 @@ public partial class Ai003FighterTests
         bool tinyStep = false, bool stepPossible = false, bool ledge = false,
         bool targetAtOrAbove = false, bool expertJump = false, float horizDist = 100f,
         float vertDelta = 0f, bool doorAhead = false, bool doorLocked = false,
-        float life = 1f)
+        float life = 1f, float targetCenterDist = 900f,
+        bool swipeAllowed = false, bool swipeLos = false,
+        bool bloodMoon = false, bool goodWorld = false,
+        bool graveyardSkip = false, bool unbreakable = false)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -61,8 +64,15 @@ public partial class Ai003FighterTests
             ExpertJumpAvailable = expertJump,
             HorizontalDistanceToTargetPx = horizDist,
             VerticalCenterDeltaPx = vertDelta,
+            TargetCenterDistancePx = targetCenterDist,
+            SwipeTimeAndDepthAllowed = swipeAllowed,
+            SwipeTargetHasLineOfSight = swipeLos,
             DoorAhead = doorAhead,
             DoorLocked = doorLocked,
+            BloodMoon = bloodMoon,
+            GoodWorld = goodWorld,
+            DoorGraveyardSkipReset = graveyardSkip,
+            InsideUnbreakableWalls = unbreakable,
             LifeFraction = life,
         };
     }
@@ -125,9 +135,38 @@ public partial class Ai003FighterTests
         AssertBool(Enemy.ResolveAi003FighterProfile("DarkMummy").DarkMummy).IsTrue();
         AssertBool(Enemy.ResolveAi003FighterProfile("BloodMummy").DarkMummy).IsTrue();
         AssertBool(Enemy.ResolveAi003FighterProfile("LightMummy").IsMummy).IsTrue();
+        AssertBool(zombie.DoorPushAllowed).IsTrue();
+        AssertBool(zombie.DoorNeedsBloodMoon).IsTrue();
+        AssertBool(Enemy.ResolveAi003FighterProfile("DoctorBones").DoorNeedsBloodMoon).IsFalse();
+        AssertBool(Enemy.ResolveAi003FighterProfile("TheGroom").DoorNeedsBloodMoon).IsFalse();
+        AssertBool(Enemy.ResolveAi003FighterProfile("Mummy").DoorNeedsBloodMoon).IsFalse();
+        AssertBool(Enemy.ResolveAi003FighterProfile("ZombieMushroom").DoorNeedsBloodMoon).IsFalse();
+        AssertBool(Enemy.ResolveAi003FighterProfile("SporeSkeleton").DoorNeedsBloodMoon).IsTrue();
+
+        // Armed zombies (430-436, 591): speed 1 + swipe, flag8=false (no door push).
+        var armed = Enemy.ResolveAi003FighterProfile("ArmedZombie");
+        AssertBool(armed.Valid).IsTrue();
+        AssertFloat(armed.BaseMaxSpeedPx).IsEqual(1f);
+        AssertBool(armed.HasSwipeAttack).IsTrue();
+        AssertBool(armed.DoorPushAllowed).IsFalse();
+        AssertBool(armed.DayDiscouragedImmune).IsFalse();
+        foreach (string armedType in new[]
+        {
+            "ArmedZombie", "ArmedZombieEskimo", "ArmedZombiePincussion",
+            "ArmedZombieSlimed", "ArmedZombieSwamp", "ArmedZombieTwiggy",
+            "ArmedZombieCenx", "ArmedTorchZombie",
+        })
+        {
+            var p = Enemy.ResolveAi003FighterProfile(armedType);
+            AssertBool(p.Valid).OverrideFailureMessage(armedType + " should be valid").IsTrue();
+            AssertBool(p.HasSwipeAttack).OverrideFailureMessage(armedType + " swipe").IsTrue();
+            AssertBool(p.DoorPushAllowed).OverrideFailureMessage(armedType + " flag8").IsFalse();
+            AssertFloat(p.BaseMaxSpeedPx).IsEqual(1f);
+        }
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
-        AssertBool(Enemy.ResolveAi003FighterProfile("ArmedZombie").Valid).IsFalse();
+        AssertBool(Enemy.ResolveAi003FighterProfile("Crawdad").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BloodZombie").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("LibrarianSkeleton").Valid).IsFalse();
@@ -311,21 +350,22 @@ public partial class Ai003FighterTests
         var profile = Enemy.ResolveAi003FighterProfile("Zombie");
         var state = State(ai2: 59f);
         state = Enemy.StepAi003FighterState(state, profile,
-            Ctx(doorAhead: true, moved: true));
+            Ctx(doorAhead: true, moved: true, bloodMoon: true));
         AssertFloat(state.Ai1).IsEqual(5f);
         AssertFloat(state.Ai2).IsEqual(0f);
         AssertFloat(state.VelocityPx.X).IsEqualApprox(-0.5f, 0.001f);
         AssertBool(state.DoorInteractRequested).IsFalse();
 
         var second = State(ai1: 5f, ai2: 59f);
-        second = Enemy.StepAi003FighterState(second, profile, Ctx(doorAhead: true));
+        second = Enemy.StepAi003FighterState(second, profile,
+            Ctx(doorAhead: true, bloodMoon: true));
         AssertFloat(second.Ai1).IsEqual(10f);
         AssertBool(second.DoorInteractRequested).IsTrue();
         AssertFloat(second.Ai3).IsEqual(0f);
 
         var locked = State(ai1: 5f, ai2: 59f);
         locked = Enemy.StepAi003FighterState(locked, profile,
-            Ctx(doorAhead: true, doorLocked: true));
+            Ctx(doorAhead: true, doorLocked: true, bloodMoon: true));
         AssertBool(locked.DoorInteractRequested).IsTrue();
         AssertFloat(locked.Ai3).IsEqual(60f);
 
@@ -340,6 +380,170 @@ public partial class Ai003FighterTests
             Ctx(doorAhead: true, torsoBlocked: true));
         AssertFloat(doorNoJump.VelocityPx.Y).IsEqual(0f);
         AssertBool(doorNoJump.JumpedThisTick).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void Flag25DoorPushResetsOutsideBloodMoonUnlessGraveyardOrUnbreakableWalls()
+    {
+        var zombie = Enemy.ResolveAi003FighterProfile("Zombie");
+        // Normal night: flag25 reset -> 0 + 5 = 5, never opens.
+        var normal = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        normal = Enemy.StepAi003FighterState(normal, zombie, Ctx(doorAhead: true));
+        AssertFloat(normal.Ai1).IsEqual(5f);
+        AssertBool(normal.DoorInteractRequested).IsFalse();
+
+        // Blood Moon: flag28 false -> accumulates 5 + 5 = 10.
+        var blood = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        blood = Enemy.StepAi003FighterState(blood, zombie,
+            Ctx(doorAhead: true, bloodMoon: true));
+        AssertFloat(blood.Ai1).IsEqual(10f);
+        AssertBool(blood.DoorInteractRequested).IsTrue();
+
+        // Literal NPC.cs 50592: GoodWorld true makes (!bloodMoon || goodWorld)
+        // true, so even on Blood Moon the flag25 reset still applies.
+        var good = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        good = Enemy.StepAi003FighterState(good, zombie,
+            Ctx(doorAhead: true, bloodMoon: true, goodWorld: true));
+        AssertFloat(good.Ai1).IsEqual(5f);
+        AssertBool(good.DoorInteractRequested).IsFalse();
+
+        // Graveyard 1/60 roll succeeded: flag26 skips the reset.
+        var grave = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        grave = Enemy.StepAi003FighterState(grave, zombie,
+            Ctx(doorAhead: true, graveyardSkip: true));
+        AssertFloat(grave.Ai1).IsEqual(10f);
+        AssertBool(grave.DoorInteractRequested).IsTrue();
+
+        // insideUnbreakableWalls: flag27 skips reset and adds 6 instead of 5.
+        var walled = State(ai1: 4f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        walled = Enemy.StepAi003FighterState(walled, zombie,
+            Ctx(doorAhead: true, unbreakable: true));
+        AssertFloat(walled.Ai1).IsEqual(10f);
+        AssertBool(walled.DoorInteractRequested).IsTrue();
+
+        // Non-flag25 fighters (DoctorBones, TheGroom, mummies) accumulate normally.
+        foreach (string id in new[] { "DoctorBones", "TheGroom", "Mummy", "ZombieMushroom" })
+        {
+            var p = Enemy.ResolveAi003FighterProfile(id);
+            AssertBool(p.DoorNeedsBloodMoon).IsFalse();
+            var s = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+            s = Enemy.StepAi003FighterState(s, p, Ctx(doorAhead: true));
+            AssertFloat(s.Ai1).OverrideFailureMessage(id + " door progress").IsEqual(10f);
+            AssertBool(s.DoorInteractRequested).IsTrue();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ArmedZombieSwipesAtNightInRangeWithLineOfSight()
+    {
+        var armed = Enemy.ResolveAi003FighterProfile("ArmedZombie");
+        var trigger = State(velocity: new Vector3(0.5f, 0f, 0f));
+        trigger = Enemy.StepAi003FighterState(trigger, armed,
+            Ctx(targetCenterDist: 49f, swipeAllowed: true, swipeLos: true));
+        // Trigger tick uses normal damage; attack timer starts at 1.
+        AssertBool(trigger.SwipeActive).IsFalse();
+        AssertFloat(trigger.Ai2).IsEqual(1f);
+        AssertFloat(trigger.VelocityPx.X).IsEqualApprox(0.399f, 0.001f); // (0.5+0.07)*0.7
+        AssertFloat(trigger.Ai3).IsEqual(0f);
+        AssertFloat(trigger.VelocityPx.Y).IsEqual(0f);
+
+        // Trigger needs strict < 50 px, line of sight, allowed night/depth, and target.
+        foreach (var miss in new[]
+        {
+            Ctx(targetCenterDist: 50f, swipeAllowed: true, swipeLos: true),
+            Ctx(targetCenterDist: 49f, swipeAllowed: true, swipeLos: false),
+            Ctx(targetCenterDist: 49f, swipeAllowed: false, swipeLos: true),
+            Ctx(targetCenterDist: 49f, swipeAllowed: true, swipeLos: true, targetValid: false),
+            Ctx(targetCenterDist: 49f, swipeAllowed: true, swipeLos: true, onFloor: false),
+        })
+        {
+            var s = State(velocity: new Vector3(0.5f, 0f, 0f));
+            s = Enemy.StepAi003FighterState(s, armed, miss);
+            AssertFloat(s.Ai2).IsEqual(0f);
+            AssertBool(s.SwipeActive).IsFalse();
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ArmedZombieActiveSwipeDamageWindowAndVelocityDecay()
+    {
+        var armed = Enemy.ResolveAi003FighterProfile("ArmedZombie");
+        var state = State(ai2: 1f, velocity: new Vector3(1f, 0f, 0f));
+        state = Enemy.StepAi003FighterState(state, armed,
+            Ctx(targetCenterDist: 10f, swipeAllowed: true, swipeLos: true));
+        AssertBool(state.SwipeActive).IsTrue();
+        AssertFloat(state.VelocityPx.X).IsEqualApprox(0.9f, 0.001f);
+        AssertFloat(state.Ai2).IsEqual(2f);
+        AssertFloat(state.Ai3).IsEqual(1f);
+
+        // Slow swipe stops horizontal velocity below 0.1 px/tick.
+        var slow = State(ai2: 1f, velocity: new Vector3(0.11f, 0f, 0f));
+        slow = Enemy.StepAi003FighterState(slow, armed,
+            Ctx(targetCenterDist: 10f, swipeAllowed: true, swipeLos: true));
+        AssertBool(slow.SwipeActive).IsTrue();
+        AssertFloat(slow.VelocityPx.X).IsEqual(0f);
+        AssertFloat(slow.Ai2).IsEqual(2f);
+
+        // Starting at ai[2]=1, the 19th active tick increments to 20 and resets.
+        var countdown = State(ai2: 1f, velocity: new Vector3(1f, 0f, 0f));
+        int activeTicks = 0;
+        for (int i = 0; i < 25 && countdown.Ai2 != 0f; i++)
+        {
+            // Keep velocity above threshold to isolate timer behavior.
+            countdown.VelocityPx = new Vector3(1f, 0f, 0f);
+            countdown = Enemy.StepAi003FighterState(countdown, armed,
+                Ctx(targetCenterDist: 10f, swipeAllowed: true, swipeLos: true));
+            activeTicks++;
+            AssertBool(countdown.SwipeActive).IsTrue();
+        }
+        AssertInt(activeTicks).IsEqual(19);
+        AssertFloat(countdown.Ai2).IsEqual(0f);
+        AssertFloat(countdown.Ai3).IsEqual(1f);
+
+        // Active swipe ends immediately when airborne or daytime above surface.
+        var air = State(ai2: 5f, velocity: new Vector3(1f, 0f, 0f));
+        air = Enemy.StepAi003FighterState(air, armed,
+            Ctx(onFloor: false, targetCenterDist: 10f, swipeAllowed: true, swipeLos: true));
+        AssertBool(air.SwipeActive).IsTrue();
+        AssertFloat(air.Ai2).IsEqual(0f);
+        AssertFloat(air.VelocityPx.X).IsEqualApprox(0.9f, 0.001f);
+        AssertFloat(air.VelocityPx.Y).IsEqualApprox(-0.3f, 0.001f);
+
+        var day = State(ai2: 5f, velocity: new Vector3(1f, 0f, 0f));
+        day = Enemy.StepAi003FighterState(day, armed,
+            Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
+        AssertBool(day.SwipeActive).IsTrue();
+        AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ArmedZombieNeverPushesDoorsAndCanStillJump()
+    {
+        var armed = Enemy.ResolveAi003FighterProfile("ArmedZombie");
+        var door = State(ai2: 0f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, armed,
+            Ctx(doorAhead: true, targetCenterDist: 500f));
+        AssertFloat(door.Ai2).IsEqual(0f);
+        AssertFloat(door.Ai1).IsEqual(0f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+
+        // ai[2] remains the swipe timer even when a door is nearby.
+        var attacking = State(ai2: 1f, velocity: new Vector3(1f, 0f, 0f));
+        attacking = Enemy.StepAi003FighterState(attacking, armed,
+            Ctx(doorAhead: true, targetCenterDist: 10f, swipeAllowed: true, swipeLos: true));
+        AssertFloat(attacking.Ai2).IsEqual(2f);
+        AssertBool(attacking.DoorInteractRequested).IsFalse();
+
+        // flag8=false skips door branch; a 2-voxel blocking wall still jumps -6.
+        var jump = State(velocity: new Vector3(0.5f, 0f, 0f));
+        jump = Enemy.StepAi003FighterState(jump, armed,
+            Ctx(doorAhead: true, torsoBlocked: true, targetCenterDist: 500f));
+        AssertBool(jump.JumpedThisTick).IsTrue();
+        AssertFloat(jump.VelocityPx.Y).IsEqualApprox(5.7f, 0.001f);
     }
 
     [TestCase]

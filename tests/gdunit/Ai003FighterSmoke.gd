@@ -250,7 +250,54 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_float(ledger.Ai003VelocityPx.x).is_equal_approx(0.105, 0.005)
 		await _free_enemy(ledger)
 
-	# Door: 120 ticks of pushing (two 60-tick +5 pushes) opens a WoodenDoor.
+	# Armed zombie swipe: trigger -> active 1.5x ContactDamage -> 20-tick window.
+	world.DayCycleNode.SetMinutes(0.0)
+	var armed = _spawn_fighter(world, "ArmedZombie", Vector3(base_x, floor_y + 1.2, base_z))
+	assert_object(armed).is_not_null()
+	if armed != null:
+		_place_fighter(armed, base_x, base_z, floor_y, Vector3.RIGHT)
+		assert_bool(bool(armed.IsAi003Fighter)).is_true()
+		assert_bool(bool(armed.Ai003HasSwipeAttack)).is_true()
+		assert_bool(bool(armed.Ai003DoorPushAllowed)).is_false()
+		assert_float(float(armed.Ai003BaseMaxSpeedPx)).is_equal_approx(1.0, 0.001)
+		var armed_base_damage := int(armed.Ai003BaseContactDamage)
+		assert_int(armed_base_damage).override_failure_message(
+			"ArmedZombie vanilla defDamage is 14").is_equal(14)
+		assert_int(int(armed.ContactDamage)).is_equal(armed_base_damage)
+		armed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = armed.global_position + Vector3(1.0, 0.0, 0.0)
+		armed.AdvanceAi003FighterForTest(1)
+		assert_float(float(armed.Ai003Ai2)).override_failure_message(
+			"Armed zombie should start swipe ai[2]=1 in range at night").is_equal_approx(1.0, 0.001)
+		assert_bool(bool(armed.Ai003SwipeActive)).is_false()
+		assert_int(int(armed.ContactDamage)).is_equal(armed_base_damage)
+		assert_float(float(armed.Ai003VelocityPx.x)).is_equal_approx(0.399, 0.005)
+		armed.AdvanceAi003FighterForTest(1)
+		assert_float(float(armed.Ai003Ai2)).is_equal_approx(2.0, 0.001)
+		assert_bool(bool(armed.Ai003SwipeActive)).is_true()
+		assert_int(int(armed.ContactDamage)).is_equal(int(armed_base_damage * 1.5))
+		assert_float(float(armed.Ai003Ai3)).is_equal_approx(1.0, 0.01)
+		armed.AdvanceAi003FighterForTest(18)
+		assert_float(float(armed.Ai003Ai2)).override_failure_message(
+			"Swipe should end at 20 ticks").is_equal_approx(0.0, 0.001)
+		assert_int(int(armed.ContactDamage)).is_equal(int(armed_base_damage * 1.5))
+		armed.AdvanceAi003FighterForTest(1)
+		assert_bool(bool(armed.Ai003SwipeActive)).is_false()
+		assert_int(int(armed.ContactDamage)).is_equal(armed_base_damage)
+
+		# Daytime above surface never triggers swipe.
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(armed, base_x, base_z, floor_y, Vector3.RIGHT)
+		armed.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0, Vector3(0.5, 0.0, 0.0), Vector3.RIGHT)
+		player.global_position = armed.global_position + Vector3(1.0, 0.0, 0.0)
+		armed.AdvanceAi003FighterForTest(2)
+		assert_float(float(armed.Ai003Ai2)).is_equal_approx(0.0, 0.001)
+		assert_bool(bool(armed.Ai003SwipeActive)).is_false()
+		assert_int(int(armed.ContactDamage)).is_equal(armed_base_damage)
+		await _free_enemy(armed)
+	world.DayCycleNode.SetMinutes(0.0)
+
+	# Door: flag25 Zombie resets progress on normal night; Blood Moon opens it.
 	var door_cell := Vector3i(cx + 3, fy + 1, cz)
 	_fill_box(tool, Vector3i(door_cell.x - 1, fy + 1, door_cell.z - 1),
 		Vector3i(door_cell.x + 2, fy + 5, door_cell.z + 2), 0)
@@ -282,12 +329,41 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 			player.global_position = Vector3(door_x, pusher.global_position.y - 0.1, door_z + 2.0)
 			pusher.AdvanceAi003FighterForTest(120)
 			assert_int(int(pusher.Ai003DoorInteractions)).override_failure_message(
-				"Zombie should open door after 120 push ticks").is_greater_equal(1)
+				"Normal-night flag25 Zombie must not open the door").is_equal(0)
+			assert_bool(bool(door.IsOpen)).is_false()
+			assert_float(float(pusher.Ai003Ai1)).is_equal_approx(5.0, 0.01)
+			await _free_enemy(pusher)
+
+		# Blood Moon (flag28 false) lets the same Zombie accumulate 5+5 and open.
+		world.WorldEvents.StartBloodMoon()
+		await get_tree().process_frame
+		pusher = _spawn_fighter(world, "Zombie", Vector3(door_x, floor_y + 1.2, door_z - 0.8))
+		assert_object(pusher).is_not_null()
+		if pusher != null:
+			_place_fighter(pusher, door_x, door_z - 0.8, floor_y, Vector3.BACK)
+			player.global_position = Vector3(door_x, pusher.global_position.y - 0.1, door_z + 2.0)
+			pusher.AdvanceAi003FighterForTest(120)
+			assert_int(int(pusher.Ai003DoorInteractions)).override_failure_message(
+				"Blood Moon Zombie should open door after 120 push ticks").is_greater_equal(1)
 			assert_bool(bool(door.IsOpen)).is_true()
 			await _free_enemy(pusher)
 
-		# Locked door: AI pushes/requests every 120 ticks but the door stays shut
-		# and never consumes the player's items / handshake.
+		# Armed zombies have flag8=false: never push/open doors even on Blood Moon.
+		door.ApplyDoorState(false, 1, false)
+		await get_tree().physics_frame
+		var armed_doors = _spawn_fighter(world, "ArmedZombie",
+			Vector3(door_x, floor_y + 1.2, door_z - 0.8))
+		assert_object(armed_doors).is_not_null()
+		if armed_doors != null:
+			_place_fighter(armed_doors, door_x, door_z - 0.8, floor_y, Vector3.BACK)
+			player.global_position = Vector3(door_x, armed_doors.global_position.y - 0.1, door_z + 2.0)
+			armed_doors.AdvanceAi003FighterForTest(120)
+			assert_bool(bool(door.IsOpen)).is_false()
+			assert_int(int(armed_doors.Ai003DoorInteractions)).is_equal(0)
+			await _free_enemy(armed_doors)
+
+		# Locked door on Blood Moon: AI requests after 120 ticks but the door stays
+		# shut and never consumes the player's items / handshake.
 		door.ApplyDoorState(false, 1, false)
 		door.ApplyDoorLocked(true)
 		await get_tree().physics_frame
@@ -305,6 +381,8 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		door.queue_free()
 		await get_tree().process_frame
 		await get_tree().physics_frame
+		world.WorldEvents.EndBloodMoon()
+		world.DayCycleNode.SetMinutes(0.0)
 
 	# Integrated _PhysicsProcess branch (real engine physics frames, not manual Advance):
 	# auto-ticked zombie chases at night and leaves Velocity zeroed for OnDamage safety.

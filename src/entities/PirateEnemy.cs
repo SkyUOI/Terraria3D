@@ -62,6 +62,76 @@ public partial class PirateEnemy : Entity
 
     public int NpcId { get; set; }
     public PirateEnemyInfo Data { get; private set; }
+
+    /// <summary>Vanilla NPC 662 Pirate's Curse (PirateGhost, aiStyle 122) constants.</summary>
+    public const float PirateGhostPixel = 0.03125f;
+    public const float PirateGhostMaxSpeedPx = 4f;
+    public const float PirateGhostAccelPx = 2f / 15f;
+    public const float PirateGhostSeparationRadiusPx = 50f;
+    public const float PirateGhostSeparationPushPx = 0.1f;
+    public const float PirateGhostAlphaStep = 5f;
+    public const float PirateGhostBaseAlpha = 0.58f;
+    public const string PirateGhostSpawnSound = "NPC_Hit_6";
+
+    /// <summary>Pure vanilla AI_122 state (2D velocities mapped to Godot 3D XZ/Y planes).</summary>
+    public struct PirateGhostState
+    {
+        public Vector3 VelocityPx;
+        public float Alpha;
+        public bool DespawnThisTick;
+    }
+
+    private static Vector3 MoveTowardsVector(Vector3 current, Vector3 target, float maxDelta)
+    {
+        Vector3 delta = target - current;
+        float length = delta.Length();
+        if (length <= maxDelta || length <= 0.0001f)
+            return target;
+        return current + delta / length * maxDelta;
+    }
+
+    /// <summary>
+    /// One vanilla AI_122_PirateGhost tick: velocity/alpha updates, target chase
+    /// MoveTowards(target vec capped at 4 px/tick, 2/15 px/tick), same-type
+    /// separation within 50 px, and fade-out despawn at alpha >= 255.
+    /// </summary>
+    public static PirateGhostState StepPirateGhostState(PirateGhostState state,
+        Vector3 toTargetPx, bool targetValid, IReadOnlyList<Vector3>? otherSameTypeOffsetsPx = null)
+    {
+        state.DespawnThisTick = false;
+        if (!targetValid)
+        {
+            state.VelocityPx *= 0.9f;
+            state.Alpha = Mathf.Clamp(state.Alpha + PirateGhostAlphaStep, 0f, 255f);
+            if (state.Alpha >= 255f)
+                state.DespawnThisTick = true;
+            return state;
+        }
+
+        state.Alpha = Mathf.Clamp(state.Alpha - PirateGhostAlphaStep, 0f, 255f);
+        Vector3 targetVelocity = MoveTowardsVector(Vector3.Zero, toTargetPx, PirateGhostMaxSpeedPx);
+        state.VelocityPx = MoveTowardsVector(state.VelocityPx, targetVelocity, PirateGhostAccelPx);
+        if (otherSameTypeOffsetsPx != null)
+        {
+            for (int i = 0; i < otherSameTypeOffsetsPx.Count; i++)
+            {
+                Vector3 offset = otherSameTypeOffsetsPx[i];
+                float length = offset.Length();
+                if (length >= PirateGhostSeparationRadiusPx || length <= 0.0001f)
+                    continue;
+                Vector3 push = offset / length * PirateGhostSeparationPushPx;
+                state.VelocityPx -= push;
+                // Vanilla subtracts the X component a second time.
+                state.VelocityPx.X -= push.X;
+            }
+        }
+        return state;
+    }
+
+    public float GhostAlpha => _ghostState.Alpha;
+    public Vector3 PirateGhostVelocityPx => _ghostState.VelocityPx;
+    public int GhostSpawnSoundCount { get; private set; }
+    public bool GhostDespawned => _ghostSilentDespawn;
     public int AttackDamage { get; private set; }
     public int ShotDamage { get; private set; }
     public int HeavyShotDamage { get; private set; }
@@ -79,6 +149,12 @@ public partial class PirateEnemy : Entity
     private int _captainBurstRemaining = 20;
     private float _animClock;
     private enemies.EnemyModel3D? _model3d;
+    private PirateGhostState _ghostState;
+    private float _ghostTickAccumulator;
+    private bool _ghostSpawnSoundPlayed;
+    private bool _ghostSilentDespawn;
+    private StandardMaterial3D? _ghostMaterial;
+    private readonly List<Vector3> _ghostNeighborOffsets = new();
 
     public static PirateEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
     {
@@ -195,12 +271,23 @@ public partial class PirateEnemy : Entity
         var mesh = sprite?.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
         if (mesh?.MaterialOverride is StandardMaterial3D mat)
         {
-            mat.AlbedoColor = new Color(0.78f, 0.95f, 1f, 0.58f);
+            mat.AlbedoColor = new Color(0.78f, 0.95f, 1f, PirateGhostBaseAlpha);
             mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             mat.EmissionEnabled = true;
             mat.Emission = new Color(0.35f, 0.8f, 1f);
             mat.EmissionEnergyMultiplier = 0.85f;
+            _ghostMaterial = mat;
         }
+        UpdateGhostVisualAlpha();
+    }
+
+    private void UpdateGhostVisualAlpha()
+    {
+        if (_ghostMaterial == null) return;
+        float opacity = Mathf.Clamp(1f - _ghostState.Alpha / 255f, 0f, 1f);
+        var color = _ghostMaterial.AlbedoColor;
+        color.A = PirateGhostBaseAlpha * opacity;
+        _ghostMaterial.AlbedoColor = color;
     }
 
     private static string HitSoundForNpc(int npcId) => npcId switch
@@ -254,6 +341,12 @@ public partial class PirateEnemy : Entity
             RefreshTarget();
         }
         if (_target == null) return;
+        if (NpcId == 662)
+        {
+            TickPirateGhost(dt);
+            _model3d?.Update(dt);
+            return;
+        }
         Vector3 targetCenter = _target.GlobalPosition + Vector3.Up * 0.85f;
         Vector3 to = targetCenter - GlobalPosition;
         float dist = to.Length();
@@ -298,6 +391,99 @@ public partial class PirateEnemy : Entity
             Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
         MoveAndSlide();
         _model3d?.Update(dt);
+    }
+
+    private void EnsureGhostSpawnSound()
+    {
+        if (_ghostSpawnSoundPlayed) return;
+        _ghostSpawnSoundPlayed = true;
+        GhostSpawnSoundCount++;
+        PlayEnemySound(PirateGhostSpawnSound, -8f);
+    }
+
+    private void TickPirateGhost(float dt)
+    {
+        if (IsDead) return;
+        EnsureGhostSpawnSound();
+        _ghostTickAccumulator += dt * 60f;
+        int steps = (int)_ghostTickAccumulator;
+        if (steps <= 0) return;
+        _ghostTickAccumulator -= steps;
+        if (steps > 8) steps = 8;
+        for (int i = 0; i < steps; i++)
+        {
+            if (IsDead) return;
+            StepPirateGhostTick();
+        }
+    }
+
+    private void StepPirateGhostTick()
+    {
+        var target = _target as Node3D;
+        bool targetValid = target != null && GodotObject.IsInstanceValid(target) &&
+            target.IsInsideTree() && !(target is Player { IsDead: true });
+        Vector3 toTargetPx = Vector3.Zero;
+        if (targetValid && target != null)
+        {
+            Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.85f;
+            toTargetPx = (targetCenter - GlobalPosition) / PirateGhostPixel;
+        }
+
+        _ghostNeighborOffsets.Clear();
+        foreach (Node node in GetTree().GetNodesInGroup("pirate_enemy"))
+        {
+            if (node == this || node is not PirateEnemy other) continue;
+            if (!GodotObject.IsInstanceValid(other) || other.IsDead) continue;
+            if (other.NpcId != 662) continue;
+            _ghostNeighborOffsets.Add((other.GlobalPosition - GlobalPosition) / PirateGhostPixel);
+        }
+
+        _ghostState = StepPirateGhostState(_ghostState, toTargetPx, targetValid, _ghostNeighborOffsets);
+        UpdateGhostVisualAlpha();
+        if (_ghostState.DespawnThisTick)
+        {
+            _ghostSilentDespawn = true;
+            Health?.Kill();
+            return;
+        }
+        GlobalPosition += _ghostState.VelocityPx * PirateGhostPixel;
+        Velocity = _ghostState.VelocityPx * PirateGhostPixel * 60f;
+    }
+
+    public void RefreshPirateGhostTargetForTest()
+    {
+        _retargetTimer = 1f;
+        RefreshTarget();
+    }
+
+    public void ResetPirateGhostStateForTest()
+    {
+        _ghostState = default;
+        _ghostTickAccumulator = 0f;
+        _ghostSilentDespawn = false;
+        UpdateGhostVisualAlpha();
+    }
+
+    public void SetPirateGhostVelocityForTest(Vector3 velocityPx) =>
+        _ghostState.VelocityPx = velocityPx;
+
+    public void SetPirateGhostTargetForTest(Node3D? target) => _target = target;
+
+    public void SetPirateGhostAlphaForTest(float alpha)
+    {
+        _ghostState.Alpha = Mathf.Clamp(alpha, 0f, 255f);
+        UpdateGhostVisualAlpha();
+    }
+
+    public void AdvancePirateGhostForTest(int ticks)
+    {
+        if (NpcId != 662 || IsDead) return;
+        EnsureGhostSpawnSound();
+        for (int i = 0; i < ticks; i++)
+        {
+            if (IsDead) return;
+            StepPirateGhostTick();
+        }
     }
 
     private void TickRanged(float dt, float dist, Vector3 targetCenter)
@@ -401,6 +587,12 @@ public partial class PirateEnemy : Entity
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
+        if (_ghostSilentDespawn)
+        {
+            main?.Network?.NotifyEntityDied(this);
+            QueueFree();
+            return;
+        }
         PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
         DeathSoundCount++;
         if (NpcId == 662)

@@ -64,6 +64,12 @@ public partial class BossHazardProjectile : Node3D
     public float HomingDelaySeconds { get; set; }
     public float HomingTurnRatePerSecond { get; set; }
     public float HomingTargetSpeed { get; set; }
+    /// <summary>Optional minimum target distance before homing applies (vanilla Projectile 575 uses 40 px).</summary>
+    public float HomingMinDistance { get; set; }
+    /// <summary>When true runs the vanilla Projectile 538 (Stardust Twinkle) AI_014 fade/grow path.</summary>
+    public bool VanillaProjectile538 { get; set; }
+    public float Vanilla538Ai0 => _vanilla538Ai0;
+    public float Vanilla538Alpha => _vanilla538Alpha;
     /// <summary>Optional downward acceleration in units/s^2 (Flying Dutchman cannonballs).</summary>
     public float ArcGravity { get; set; }
     /// <summary>Seconds before ArcGravity starts (Wooden Arrow Hostile after 20 ticks).</summary>
@@ -195,6 +201,9 @@ public partial class BossHazardProjectile : Node3D
         factorPerTick == 1f ? velocity : velocity * Mathf.Pow(factorPerTick, dt * 60f);
 
     private float _age;
+    private float _vanilla538Accumulator;
+    private float _vanilla538Ai0;
+    private float _vanilla538Alpha = 255f;
     private OmniLight3D? _light;
     private Hd2dSprite? _sprite;
     private Node3D? _model3d;
@@ -305,6 +314,8 @@ public partial class BossHazardProjectile : Node3D
                 StepDukeTornadoRuntimeTicks(steps);
             }
         }
+        if (VanillaProjectile538 && !StepVanillaProjectile538(dt))
+            return;
         if (ArcGravity > 0f && _age >= ArcGravityDelaySeconds)
             Velocity += Vector3.Down * ArcGravity * dt;
         if (DragPerSecond > 0f && _age >= DragStartSeconds)
@@ -317,7 +328,8 @@ public partial class BossHazardProjectile : Node3D
         {
             Vector3 targetPoint = TargetPlayer.GlobalPosition + Vector3.Up * 0.75f;
             Vector3 toTarget = targetPoint - GlobalPosition;
-            if (toTarget.LengthSquared() > 0.0001f)
+            if (toTarget.LengthSquared() > 0.0001f &&
+                (HomingMinDistance <= 0f || toTarget.Length() > HomingMinDistance))
             {
                 float speed = HomingTargetSpeed > 0f ? HomingTargetSpeed : Velocity.Length();
                 Vector3 desired = toTarget.Normalized() * speed;
@@ -360,6 +372,44 @@ public partial class BossHazardProjectile : Node3D
                 QueueFree();
             }
         }
+    }
+
+    /// <summary>Vanilla Projectile 538 AI_014 branch: tick-based grow/fade and gravity.</summary>
+    private bool StepVanillaProjectile538(float dt)
+    {
+        _vanilla538Accumulator += dt * 60f;
+        int steps = (int)_vanilla538Accumulator;
+        if (steps <= 0) return true;
+        _vanilla538Accumulator -= steps;
+        if (steps > 8) steps = 8;
+        float pixel = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 0.03125f;
+        float gravityPerTick = 0.1f * pixel * 60f;
+        for (int i = 0; i < steps; i++)
+        {
+            _vanilla538Ai0 += 1f;
+            if (_vanilla538Ai0 > 60f || Velocity.Y <= 0f)
+            {
+                _vanilla538Alpha += 6f;
+                Velocity *= 0.5f;
+                if (_vanilla538Alpha >= 255f && _vanilla538Ai0 > 5f)
+                {
+                    RecordImpact(GlobalPosition, false);
+                    QueueFree();
+                    return false;
+                }
+            }
+            else if (_vanilla538Ai0 > 5f)
+            {
+                Velocity += Vector3.Down * gravityPerTick;
+                Velocity = new Vector3(Velocity.X * 1.025f, Velocity.Y, Velocity.Z * 1.025f);
+                _vanilla538Alpha -= 23f;
+                if (_vanilla538Alpha < 0f) _vanilla538Alpha = 0f;
+                float scale = 0.8f * (255f - _vanilla538Alpha) / 255f;
+                if (_sprite != null && GodotObject.IsInstanceValid(_sprite))
+                    _sprite.Scale = Vector3.One * scale;
+            }
+        }
+        return true;
     }
 
     private void ApplyHitBuffs(Player player)

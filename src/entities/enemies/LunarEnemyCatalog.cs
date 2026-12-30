@@ -112,7 +112,7 @@ public static class LunarEnemyCatalog
         new("NebulaPredictor", "Predictor", "NebulaPillar", 424, "NPC_424", 12, 0.030f, 0.75f,
             700, 30, 80, 4.2f, 0.6f, true, 3),
         new("NebulaBeast", "Evolution Beast", "NebulaPillar", 423, "NPC_423", 12, 0.026f, 1.1f,
-            850, 46, 90, 4.0f, 0.2f, true, 3, Charges: true),
+            850, 46, 90, 4.0f, 0.2f, false, 3, Charges: true),
         new("NebulaHeadcrab", "Brain Suckler", "NebulaPillar", 421, "NPC_421", 6, 0.030f, 0.75f,
             330, 34, 70, 4.8f, 0.5f, true, 4),
 
@@ -128,7 +128,7 @@ public static class LunarEnemyCatalog
             800, 40, 70, 4.0f, 0.4f, true, 4,
             DeathSpawns: ["StardustTwinkle", "StardustTwinkle"]),
         new("StardustTwinkle", "Twinkle", "StardustPillar", 410, "NPC_410", 5, 0.036f, 0.55f,
-            200, 10, 80, 5.0f, 0.3f, true, 4),
+            200, 10, 80, 5.0f, 0.3f, false, 4),
         new("StardustStargazer", "Stargazer", "StardustPillar", 411, "NPC_411", 11, 0.030f, 0.75f,
             700, 34, 80, 3.8f, 0.4f, true, 4),
         new("StardustMilkywayWeaver", "Milkyway Weaver", "StardustPillar", 402, "NPC_402", 1, 0.035f, 0.65f,

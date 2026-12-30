@@ -41,6 +41,7 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi095();
         ConfigureLunarAi096();
         ConfigureLunarAi097();
+        ConfigureLunarAi026();
     }
 
     private void BuildTrail(LunarEnemyDefinition definition)
@@ -100,6 +101,12 @@ public partial class LunarEnemy : Entity
         }
 
         if (TryTickLunarAi097(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi026(dt))
         {
             _model3d?.Update(dt);
             return;

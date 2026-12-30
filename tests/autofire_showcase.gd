@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for UI-AUTOFIRE-OPTION (vanilla 1.4.5.8 IngameOptions):
+# Rendered Vulkan showcase for UI-AUTOFIRE-OPTION (vanilla 1.4.6.2 IngameOptions):
 # 01_settings_gameplay_autofire_off: Gameplay settings page with vanilla "Autofire: Off".
 # 02_settings_gameplay_autofire_on: toggled row shows "Autofire: On" / "自动开火: 开".
 # 03_world_autofire_on_held_magic_missile: real held left-mouse auto-fires Magic Missile

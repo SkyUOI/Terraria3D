@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for NPC-REMAINING-12-STUBS-PARITY:
-# Clears the last registered_stub NPC entries against vanilla 1.4.5.8:
+# Clears the last registered_stub NPC entries against vanilla 1.4.6.2:
 # - Critter variants 149 PenguinBlack, 363 Duck2, 365 DuckWhite2, 603 Seagull2
 #   (plus 364 DuckWhite natural form): vanilla sheets/frames/sizes/catch items,
 #   Bug Net capture, Bestiary icons and AI_068 water-bird form transforms.

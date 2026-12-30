@@ -6,7 +6,7 @@ using Terraria3D.entities.bosses;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Empress of Light hostile projectiles (vanilla 1.4.5.8 AI_120 HallowBoss):
+/// Empress of Light hostile projectiles (vanilla 1.4.6.2 AI_120 HallowBoss):
 /// - Bolt: Projectile 873 HallowBossRainbowStreak (drifts, then homes on the target).
 /// - Aurora: Projectile 874 HallowBossDeathAurora (stationary sky aurora hazard).
 /// - Rainbow: Projectile 872 HallowBossLastingRainbow (curving ring of lasting waves).

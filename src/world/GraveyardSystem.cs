@@ -5,7 +5,7 @@ using Godot;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Graveyard mini-biome and Ecto Mist presentation:
+/// Vanilla Terraria 1.4.6.2 Graveyard mini-biome and Ecto Mist presentation:
 /// <list type="bullet">
 /// <item><c>SceneMetrics</c>: GraveyardTileMin 16 / GraveyardTileMax 36 / threshold 28,
 /// Tombstones (tile 85) minus half of Sunflower tiles (tile 27).</item>

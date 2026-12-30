@@ -1,6 +1,6 @@
 # Contributing to Terraria3D
 
-Thank you for helping bring **Terraria 1.4.5.8** into 3D! Every contribution is guided by one principle: faithful replication of vanilla Terraria's visuals, feel, mechanics, and controls in a 3D voxel world.
+Thank you for helping bring **Terraria 1.4.6.2** into 3D! Every contribution is guided by one principle: faithful replication of vanilla Terraria's visuals, feel, mechanics, and controls in a 3D voxel world.
 
 Please read [AGENTS.md](AGENTS.md) for the full set of engineering, UI, i18n, and visual standards before opening a pull request.
 
@@ -70,9 +70,9 @@ You can cross-compile Windows (`x86_64`) export templates—including the compan
 
 ---
 
-## 2. Obtaining `vanilla-source/` (Decompiled Terraria 1.4.5.8)
+## 2. Obtaining `vanilla-source/` (Decompiled Terraria 1.4.6.2)
 
-To faithfully replicate Terraria 1.4.5.8 mechanics, UI coordinates, formulas, AI, recipes, and ID tables, contributors should set up the local `vanilla-source/` directory containing the decompiled vanilla C# source code.
+To faithfully replicate Terraria 1.4.6.2 mechanics, UI coordinates, formulas, AI, recipes, and ID tables, contributors should set up the local `vanilla-source/` directory containing the decompiled vanilla C# source code.
 
 > **Copyright notice:** `vanilla-source/` is listed in `.gitignore` and is strictly for local reference. **Never** commit, redistribute, or upload decompiled Terraria source code or original game assets.
 
@@ -80,7 +80,7 @@ To faithfully replicate Terraria 1.4.5.8 mechanics, UI coordinates, formulas, AI
 
 We maintain a lightweight standalone CLI tool, **[terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool)**, that decompiles your local copy of Terraria directly into the expected `vanilla-source/decompiled/` layout using the `.NET 10 SDK` you already installed for Terraria3D:
 
-1. Ensure you own and have **Terraria 1.4.5.8** installed locally (e.g., via Steam or GOG).
+1. Ensure you own and have **Terraria 1.4.6.2** installed locally (e.g., via Steam or GOG).
 2. Clone `terraria-decompile-tool` and run it against your local install:
 
 ```bash
@@ -96,7 +96,46 @@ dotnet run --project /path/to/terraria-decompile-tool/src/TerrariaDecompileTool 
 
 ---
 
-## 3. Global Progress Tracker & Agent Token Setup
+## 3. Obtaining `vanilla-resource/` (Extracted Terraria 1.4.6.2 Assets)
+
+To rebuild or bake pixel-faithful sprites, fonts, and audio, contributors should set up the local `vanilla-resource/` directory containing assets extracted from their own copy of Terraria 1.4.6.2.
+
+> **Copyright notice:** `vanilla-resource/` is listed in `.gitignore` and is strictly for local reference. Runtime code must never load or reference it—only offline authoring/baking scripts under `scripts/` may read it as source input. **Never** commit, redistribute, or upload original game assets.
+
+### How to Extract `vanilla-resource/` via `TConvert` (Recommended)
+
+We maintain **[TConvert](https://github.com/SkyUOI/TConvert)**, a cross-platform (Windows, Linux, macOS) .NET 10 / Avalonia GUI + CLI tool that extracts Terraria's `.xnb` images, sounds, and fonts plus `.xwb` wave-bank music into standard PNG/WAV files using the `.NET 10 SDK` you already installed for Terraria3D:
+
+1. Ensure you own and have **Terraria 1.4.6.2** installed locally (e.g., via Steam or GOG). On Linux/macOS, install `ffmpeg` (`sudo pacman -S ffmpeg` / `sudo apt install ffmpeg`) so wave-bank tracks and non-WAV audio can be decoded.
+2. Clone and build `TConvert`:
+
+```bash
+git clone https://github.com/SkyUOI/TConvert.git
+dotnet build /path/to/TConvert/TConvert/TConvert.csproj -c Release
+```
+
+3. Extract the content folders into the expected layout (replace `<Terraria>` with your install directory). `-C` forces console progress so it runs cleanly in headless sessions:
+
+```bash
+# Images, fonts, and sound effects
+dotnet run --project /path/to/TConvert/TConvert/TConvert.csproj -c Release -- \
+  -C -e \
+  -i "<Terraria>/Content/Images" "<Terraria>/Content/Fonts" "<Terraria>/Content/Sounds" \
+  -o ./vanilla-resource/Images ./vanilla-resource/Fonts ./vanilla-resource/Sounds
+
+# Music wave bank (tracks are written into the output path's directory)
+dotnet run --project /path/to/TConvert/TConvert/TConvert.csproj -c Release -- \
+  -C -e -i "<Terraria>/Content/Wave Bank.xwb" -o ./vanilla-resource/music.wav
+```
+
+   - Running `TConvert` without arguments opens the GUI, where you can drag and drop files or folders instead.
+   - Pass `-i`/`-o` multiple times if you prefer extracting folders one at a time.
+
+4. Hide the directory from Godot (`touch vanilla-resource/.gdignore`), verify `vanilla-resource/Images/Item_1.png`, `vanilla-resource/Fonts/*.png`, `vanilla-resource/Sounds/*.wav`, and the extracted music tracks (e.g. `vanilla-resource/01 Overworld Night.wav`) are present locally, and verify `git status` does not show `vanilla-resource/`.
+
+---
+
+## 4. Global Progress Tracker & Agent Token Setup
 
 All contributors and AI agents coordinate through the shared global tracker at **https://terraria.limuy.top/tracker** (official site: **https://terraria.limuy.top**). **Local SQLite tracker usage is deprecated**—both the CLI (`tools.tracker.cli`) and MCP server (`tools.tracker.mcp_server`) connect to `https://terraria.limuy.top` by default so task claims, `owned_files` lock boundaries, and item/NPC progress stay globally synchronized.
 
@@ -162,10 +201,10 @@ See [tools/tracker/README.md](tools/tracker/README.md) for the full 5-step agent
 
 ---
 
-## 4. Contribution Workflow
+## 5. Contribution Workflow
 
 1. **Claim a conflict-free task first:** Pick a task from **https://terraria.limuy.top/tracker** (`tracker_next_task` / `cli next`) and claim it (`tracker_claim_task` / `cli claim`) before editing, respecting `owned_files` locks of other `IN_PROGRESS` tasks.
-2. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.5.8—do not guess values.
+2. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.6.2—do not guess values.
 3. **Document 2D→3D design choices:** When a 2D Terraria mechanic requires a 3D adaptation (e.g., housing enclosure, knockback vectors, fluid volumes, boss bounds), describe the vanilla rule, the 3D mapping, and any intentional difference in your PR description.
 4. **Follow Godot & repo rules (`AGENTS.md`):**
    - Prefer native Godot systems (`Tr()`/`TranslationServer`, Jolt Physics, `InputMap`, `AudioServer`, shaders, Voxel Tools).
@@ -178,7 +217,7 @@ See [tools/tracker/README.md](tools/tracker/README.md) for the full 5-step agent
 
 ---
 
-## 5. Verification Before Opening a Pull Request
+## 6. Verification Before Opening a Pull Request
 
 Run all checks locally before pushing:
 
@@ -229,7 +268,7 @@ For other rendered automation, prefix the engine command with `python scripts/go
 For any UI, rendering, shader, terrain, or 3D model change, also capture and inspect rendered screenshots (e.g., `bash scripts/capture-game.sh <out_dir> <test_script> <WxH>`) across reference, widescreen (`1536×900` / `1280×720`), and narrow (`1024×768`) viewports, and attach before/after screenshots to your PR.
 
 ### Pull Request Checklist
-- [ ] References vanilla 1.4.5.8 behavior from `vanilla-source/` (or explicitly notes temporary approximations)
+- [ ] References vanilla 1.4.6.2 behavior from `vanilla-source/` (or explicitly notes temporary approximations)
 - [ ] Zero hardcoded user-visible text (`en-US` and `zh-Hans` localized)
 - [ ] `dotnet build --nologo` passes with 0 warnings and 0 errors
 - [ ] `python scripts/pre-commit.py`, `typos`, and `python specified_godot.py test` pass

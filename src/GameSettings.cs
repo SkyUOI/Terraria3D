@@ -10,7 +10,7 @@ public static class GameSettings
 {
     private const string ConfigPath = "user://settings.cfg";
 
-    // ── Video (vanilla Main.* defaults from 1.4.5.8) ──────
+    // ── Video (vanilla Main.* defaults from 1.4.6.2) ──────
     public static bool Fullscreen { get; set; } = false;
     public static Vector2I Resolution { get; set; } = new(1920, 1080);
     public static bool ParallaxEnabled { get; set; } = true;

@@ -5,7 +5,7 @@ using Terraria3D.entities.bosses;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Deerclops (NPC 668) hostile projectiles matching vanilla 1.4.5.8:
+/// Deerclops (NPC 668) hostile projectiles matching vanilla 1.4.6.2:
 /// - IceSpike: Projectile 961 / AI_157 ground ice eruption (13 base damage, 20-tick life,
 ///   applies Frozen buff 47 for 20 ticks; frame 0..4 of the 200x48 sheet rotated upright).
 /// - IceChunk: Projectile 962 rubble chunk thrown from the ground with gravity

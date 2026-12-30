@@ -3,7 +3,7 @@ using Terraria3D.modding;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 numeric ItemID rarity lookup backed by
+/// Vanilla Terraria 1.4.6.2 numeric ItemID rarity lookup backed by
 /// <see cref="ContentRegistry"/> (loaded from <c>resources/data/vanilla/items.json</c>).
 /// </summary>
 internal static class VanillaItemRarity

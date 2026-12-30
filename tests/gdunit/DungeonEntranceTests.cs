@@ -10,7 +10,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// Pure-logic unit tests for WORLDGEN-VANILLA-DUNGEON-ENTRANCES-3D:
-/// verifies vanilla 1.4.5.8 Legacy / Dome / Tower entrance selection probabilities,
+/// verifies vanilla 1.4.6.2 Legacy / Dome / Tower entrance selection probabilities,
 /// brick/glass/door/lantern style pairings, Skeletron &amp; Moon Lord mosaic wall layouts,
 /// Wrought Iron Fence railings, Campfire braziers, Old Man spawn coordinates,
 /// Drunk buried mode, and Remix color rules.

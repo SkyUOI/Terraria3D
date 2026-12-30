@@ -157,7 +157,7 @@ public partial class MenuHorizon : Control
     }
 
     /// <summary>
-    /// NextHorizonRenderer.DrawSurfaceLayer(layerIndex). In 1.4.5.8 only layer 3 draws:
+    /// NextHorizonRenderer.DrawSurfaceLayer(layerIndex). In 1.4.6.2 only layer 3 draws:
     /// colorgradient.png flipped for sunrise then normal for sunset at 0.6 visibility.
     /// </summary>
     public static void DrawSurfaceLayerOverlay(CanvasItem canvas, StartGame start, MenuBackground background, int layerIndex)

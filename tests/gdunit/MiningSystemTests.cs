@@ -9,7 +9,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// MINING-VANILLA-TOOL-STATS-AND-DAMAGE: verifies the generated vanilla 1.4.5.8 Item.cs
+/// MINING-VANILLA-TOOL-STATS-AND-DAMAGE: verifies the generated vanilla 1.4.6.2 Item.cs
 /// tool table, Player.PickTile/GetPickaxeDamage rules, axe/hammer formulas and block/tile mapping.
 /// </summary>
 [TestSuite]
@@ -22,7 +22,7 @@ public partial class MiningSystemTests
     [TestCase]
     public void GeneratedToolStatsMatchVanillaItemCs()
     {
-        AssertInt(VanillaToolStats.Count).OverrideFailureMessage("Expected all 116 vanilla 1.4.5.8 tool items").IsEqual(116);
+        AssertInt(VanillaToolStats.Count).OverrideFailureMessage("Expected all 116 vanilla 1.4.6.2 tool items").IsEqual(116);
         AssertInt(MiningSystem.GetPickaxePower("CopperPickaxe")).IsEqual(35);
         AssertInt(MiningSystem.GetAxePower("CopperAxe")).OverrideFailureMessage("Copper Axe axe power is 7 in vanilla Item.cs (old bug: 35)").IsEqual(7);
         AssertInt(MiningSystem.GetAxePower("IronAxe")).IsEqual(9);

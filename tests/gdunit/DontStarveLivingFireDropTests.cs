@@ -11,7 +11,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-DROPS-FEATHER-DONTSTARVE-LIVINGFIRE: verifies vanilla 1.4.5.8
+/// ITEM-STUB-DROPS-FEATHER-DONTSTARVE-LIVINGFIRE: verifies vanilla 1.4.6.2
 /// Harpy Feather 1/2, DontStarveIsNotUp Bat Bat 1/300 and Tentacle Spike 1/525
 /// enemy drops plus the global Conditions.LivingFlames Living Fire Block rule.
 /// </summary>

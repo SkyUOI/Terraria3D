@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.ui.start_game;
 
 /// <summary>
-/// Exact vanilla 1.4.5.8 horizon math shared by NextHorizonRenderer, SunGradients,
+/// Exact vanilla 1.4.6.2 horizon math shared by NextHorizonRenderer, SunGradients,
 /// HorizonHelper and BackgroundGradientDrawer ports.
 /// </summary>
 public static class MenuHorizonData

@@ -5,7 +5,7 @@ using Godot;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>
-/// Custom-drawn recreation of vanilla 1.4.5.8 <c>Terraria.IngameOptions.Draw</c>.
+/// Custom-drawn recreation of vanilla 1.4.6.2 <c>Terraria.IngameOptions.Draw</c>.
 /// All pixel math is in the 710x520 outer panel coordinate space; the owning
 /// <see cref="MainGameUi"/> scales and centers this control like the source panel.
 /// </summary>

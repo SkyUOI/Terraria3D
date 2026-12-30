@@ -7,7 +7,7 @@ using Terraria3D.entities.bosses;
 namespace Terraria3D.items;
 
 /// <summary>
-/// COM-18 sentry backpack interaction (vanilla 1.4.5.8 Heavy Sling / Scout's Sling /
+/// COM-18 sentry backpack interaction (vanilla 1.4.6.2 Heavy Sling / Scout's Sling /
 /// Templar's Sling / Royal Guard's Harness, items 6172/6175/6176/6177):
 /// - Walking past an owned sentry/tower while wearing a sling lifts it and carries it
 ///   above the player, matching Projectile.AI_Sentries_HeavySlingReposition intent.

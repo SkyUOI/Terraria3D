@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.entities.bosses;
 
 /// <summary>
-/// Vanilla 1.4.5.8 ItemDropDatabase.RegisterBoss_PumpkinMoon / RegisterBoss_FrostMoon rules.
+/// Vanilla 1.4.6.2 ItemDropDatabase.RegisterBoss_PumpkinMoon / RegisterBoss_FrostMoon rules.
 /// Moon bosses have no Treasure Bags: normal drops are gated by the active moon event's wave
 /// (PumpkinMoonDropGatingChance / FrostMoonDropGatingChance) and trophies additionally require
 /// wave 15+ with the per-wave trophy denominator. Master drops still sit under the event gate.

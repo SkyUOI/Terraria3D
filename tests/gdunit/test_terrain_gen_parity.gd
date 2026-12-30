@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression suite for WORLD-TERRAIN-GEN-PARITY:
-# Verifies vanilla 1.4.5.8 TerrainPass / WorldGen parity in infinite 3D:
+# Verifies vanilla 1.4.6.2 TerrainPass / WorldGen parity in infinite 3D:
 # - C1-smooth surface elevation across all biome boundaries (no sheer biome-border cliffs)
 # - Macro biome distribution with BOTH Corruption and Crimson coexisting in this infinite world
 # - Authentic vanilla biome surface blocks & biome-specific wood/flora:

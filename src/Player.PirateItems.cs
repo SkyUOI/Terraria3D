@@ -5,7 +5,7 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Pirate invasion drop item mechanics (vanilla 1.4.5.8):
+/// Pirate invasion drop item mechanics (vanilla 1.4.6.2):
 /// - Coin Gun (item 905): uses AmmoID.Coin from the coin slots/main inventory; each coin type
 ///   fires its own Projectile 158/159/160/161 with 25/50/100/200 damage and 11..14 px/tick.
 /// - Dead Cells Barrel Launcher (item 5460): fires Projectile 1023 (100 damage, 8 knockback,

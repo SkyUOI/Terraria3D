@@ -3,7 +3,7 @@ using Godot;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Stardew crossover easter egg: NPCInteractions.StardewValleyBit
+/// Vanilla Terraria 1.4.6.2 Stardew crossover easter egg: NPCInteractions.StardewValleyBit
 /// (Dryad NPC 20 while the selected hotbar item is Joja Cola 5275) consumes the held cola
 /// and shows Game.StardewTalk.PlayerGivesCola with the Game.StardewTalk.GiveColaButtonText
 /// "Purify" action. It starts the 480-tick Dryad Joja animation, emote bubbles 87/3 and the

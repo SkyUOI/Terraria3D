@@ -5,7 +5,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Regression for NPC-PALWORLD-DISTRESSED-RESCUE-PARITY:
 # Vanilla NPC 695 PalworldCattivaDistressed / 696 PalworldFoxsparksDistressed
 # (NPC.cs AI_127_Pal):
-# - friendly 250 HP / 15 DEF / 0 DMG / 0.5 KB resist, hidden from Bestiary;
+# - friendly 250 HP / 0 DEF / 0 DMG / 0.5 KB resist, hidden from Bestiary;
 # - spawn with two GoblinArcher guards that guard until hit or player within 200 px;
 # - once both guards are gone, wait for player within 100 px, then joy sound and
 #   120-tick reward drop of PalworldMinionCattiva(5663) / PalworldMinionFoxsparks(5664);
@@ -82,7 +82,7 @@ func _spawn_and_verify_pal(world: Node, player: CharacterBody3D, type_id: String
 	assert_bool(bool(pal.IsPalworldFoxparks)).is_equal(type_id == "PalworldFoxsparksDistressed")
 	assert_int(int(pal.PalworldStage)).is_equal(0)
 	assert_int(int(pal.Health.MaxHealth)).override_failure_message(type_id + " HP 250").is_equal(250)
-	assert_int(int(pal.Health.Defense)).override_failure_message(type_id + " DEF 15").is_equal(15)
+	assert_int(int(pal.Health.Defense)).override_failure_message(type_id + " DEF 0").is_equal(0)
 	assert_int(int(pal.ContactDamage)).is_equal(0)
 	assert_float(float(pal.Health.KnockbackResistance)).is_equal_approx(0.5, 0.001)
 	var sprite = pal.get_node("Hd2dSprite")

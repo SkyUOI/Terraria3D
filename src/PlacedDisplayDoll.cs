@@ -7,7 +7,7 @@ using Terraria3D.net;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.5.8 TEDisplayDoll (Mannequin/Womannquin) and TEHatRack content.
+/// Vanilla 1.4.6.2 TEDisplayDoll (Mannequin/Womannquin) and TEHatRack content.
 /// Occupied furniture is unbreakable (KillTile returns early); support-loss
 /// framing destroys the entity (clearing stored items) and drops the furniture.
 /// Vanilla opens a multi-slot UI; this 3D port uses right-click auto-fit and

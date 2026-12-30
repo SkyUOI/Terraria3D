@@ -1,7 +1,7 @@
 namespace Terraria3D.world;
 
 /// <summary>
-/// Pure vanilla 1.4.5.8 WorldGen.KillTile side-effect rules for registered 3D tiles:
+/// Pure vanilla 1.4.6.2 WorldGen.KillTile side-effect rules for registered 3D tiles:
 /// tile 51 cobweb/wall 62 item suppression, tile 225 hive honey/bees, tile 58/230 lava
 /// refill, tile 57 For the Worthy Ash cascade and tile 419 logic-lamp gate poke.
 /// </summary>

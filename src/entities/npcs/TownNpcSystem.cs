@@ -477,7 +477,7 @@ public static class TownNpcSystem
     }
 
     /// <summary>
-    /// Vanilla Chest.SetupShop case 6: Goblin Tinkerer. The 1.4.5.8 stock order is
+    /// Vanilla Chest.SetupShop case 6: Goblin Tinkerer. The 1.4.6.2 stock order is
     /// Rocket Boots, Ruler, Tinkerer's Workshop, Grappling Hook, Toolbelt, Spiky Ball
     /// and Rubblemaker (Small).
     /// </summary>

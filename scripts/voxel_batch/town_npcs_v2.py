@@ -1,7 +1,7 @@
 """blender -b --python-exit-code 1 -P scripts/voxel_batch/town_npcs_v2.py
 
 Next-generation 0.041m high-craft voxel Town NPCs (29 active + 7 bound = 36 total).
-Replaces noisy side-row sampling & boxy slab hats with bespoke Terraria 1.4.5.8
+Replaces noisy side-row sampling & boxy slab hats with bespoke Terraria 1.4.6.2
 character sculpts featuring curved hats, raised clothing relief, signature props,
 clean 4-tone color ramps, baked voxel corner AO, and articulated ArmL/R + LegL/R.
 """

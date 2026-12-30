@@ -267,7 +267,7 @@ public static class Blocks
     public static IEnumerable<string> AllIds =>
         _registry?.Keys ?? Enumerable.Empty<string>();
 
-    // ── Vanilla 1.4.5.8 mining support / pick-kill transform rules ─────
+    // ── Vanilla 1.4.6.2 mining support / pick-kill transform rules ─────
 
     /// <summary>
     /// Cutout plants/vines that require a valid supporting block below in the 3D mapping

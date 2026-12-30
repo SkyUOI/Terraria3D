@@ -7,7 +7,7 @@ using Terraria3D.items;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.5.8 mining parity: generated Item.cs tool powers, Player.PickTile/GetPickaxeDamage
+/// Vanilla 1.4.6.2 mining parity: generated Item.cs tool powers, Player.PickTile/GetPickaxeDamage
 /// 0..100 damage accumulation, axe/hammer formulas and tile power gates. Tracks per-voxel damage
 /// using vanilla HitTile strike-based decay and renders the Phase 1 crack feedback overlay.
 /// </summary>
@@ -113,7 +113,7 @@ public partial class MiningSystem : Node3D
     public int CrackOverlayCount => _crackOverlays.Count;
     public int WallCrackOverlayCount => _wallCrackOverlays.Count;
 
-    // Vanilla Main.tileNoFail (1.4.5.8 Main.cs InitializeTileArrays).
+    // Vanilla Main.tileNoFail (1.4.6.2 Main.cs InitializeTileArrays).
     private static readonly HashSet<int> NoFailTiles =
     [
         3, 4, 24, 32, 50, 51, 52, 61, 62, 69, 73, 74, 81, 82, 83, 84, 110, 113, 115,
@@ -123,7 +123,7 @@ public partial class MiningSystem : Node3D
         666, 693, 694, 697, 700, 701, 705, 706, 709,
     ];
 
-    // Vanilla Main.tileDungeon (also includes 677/678/679 cracked dungeon bricks in 1.4.5.8).
+    // Vanilla Main.tileDungeon (also includes 677/678/679 cracked dungeon bricks in 1.4.6.2).
     private static readonly HashSet<int> DungeonTiles = [41, 43, 44, 677, 678, 679];
 
     // Vanilla TileID.Sets.Clouds.

@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for vanilla 1.4.5.8 normal world opening, secret-seed starter NPCs,
+# Regression for vanilla 1.4.6.2 normal world opening, secret-seed starter NPCs,
 # seed-driven landmark variation, and multi-world save/reload isolation.
 
 const TEST_WORLDS := ["Test", "VanillaOpenA", "VanillaOpenB"]

@@ -250,7 +250,7 @@ public partial class Enemy : Entity
     {
         _palDistressed = true;
         _palFoxparks = TypeId == "PalworldFoxsparksDistressed";
-        // NPC.SetDefaults 695/696: friendly, 250 HP, 15 DEF, 0 DMG, 0.5 KB resist.
+        // NPC.SetDefaults 695/696 (1.4.6.2): friendly, 250 HP, 0 DEF, 0 DMG, 0.5 KB resist.
         MoveSpeed = 0f;
         AggroRange = 0f;
         ContactDamage = 0;

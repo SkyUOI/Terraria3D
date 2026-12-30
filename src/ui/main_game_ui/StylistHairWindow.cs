@@ -7,7 +7,7 @@ using static Terraria3D.ui.main_game_ui.HudElements;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Stylist hair window (<c>Main.OpenHairWindow</c> /
+/// Vanilla Terraria 1.4.6.2 Stylist hair window (<c>Main.OpenHairWindow</c> /
 /// <c>DrawHairWindow</c>): 534x198 HairStyleBack panel with 15 hairstyle previews
 /// per page, three HSL color bars, scrollable pages, price label and Buy/Cancel.
 /// </summary>

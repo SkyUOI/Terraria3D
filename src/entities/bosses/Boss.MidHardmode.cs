@@ -8,7 +8,7 @@ namespace Terraria3D.entities.bosses;
 
 // Vanilla-faithful mid-Hardmode boss AI (NPC.cs aiStyle 30 / 31 / 32-36 / 37 /
 // 45-48 / 51-53) mounted on the shared Boss partial class. Classic/Expert/Master
-// timings, speeds, counts and damage steps follow Terraria 1.4.5.8; 2D pixel
+// timings, speeds, counts and damage steps follow Terraria 1.4.6.2; 2D pixel
 // velocities map to 3D with 1 px = 0.03125 m and 60 ticks per second.
 public partial class Boss
 {

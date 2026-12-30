@@ -5998,7 +5998,7 @@ public partial class Player : CharacterBody3D, IDamageable
         (Equipment.HasVortexSet && _vortexStealthActive ? 0.3f : 1f) *
         (ShieldRaised ? 2f / 3f : 1f);
 
-    // ── Non-Solar lunar armor set effects (vanilla 1.4.5.8) ────────────
+    // ── Non-Solar lunar armor set effects (vanilla 1.4.6.2) ────────────
 
     public bool VortexStealthActive => _vortexStealthActive;
     public float Stealth => _stealth;

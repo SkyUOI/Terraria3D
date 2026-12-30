@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# TASK-0018 regression suite for vanilla 1.4.5.8 TileID 184 LongMoss parity:
+# TASK-0018 regression suite for vanilla 1.4.6.2 TileID 184 LongMoss parity:
 # - 11 moss color styles x 6 3D support faces x 3 frame variants (198 model aliases)
 #   from Tiles_184.png, all mapped back to block id LongMoss with TileID 184
 # - vanilla WorldGen.PlaceTile/TileFrame support priority (below, above, left, right,

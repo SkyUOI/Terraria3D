@@ -7,7 +7,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// WORLDGEN-REMIX-FINISHREMIX-PAINT-AND-EVIL-SKY: verifies vanilla 1.4.5.8
+/// WORLDGEN-REMIX-FINISHREMIX-PAINT-AND-EVIL-SKY: verifies vanilla 1.4.6.2
 /// WorldGen.FinishRemixWorld color/block selection. Dungeon/cracked and Lihzahrd temple
 /// bricks become DeepPurple (22) on Corruption Remix worlds or DeepRed (13) on Crimson;
 /// Cloud/RainCloud/Sunplate sky tiles become LesionBlock (474) or FleshBlock (195).

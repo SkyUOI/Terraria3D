@@ -7,7 +7,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// Vanilla 1.4.5.8 autofire rules: Item.autoReuse flags (Player.ItemCheck_AutoReuseLogic),
+/// Vanilla 1.4.6.2 autofire rules: Item.autoReuse flags (Player.ItemCheck_AutoReuseLogic),
 /// Main.SettingsEnabled_AutoReuseAllItems with the sItem.damage &gt; 0 gate
 /// (Player.TryAllowingItemReuse), and settings persistence.
 /// </summary>

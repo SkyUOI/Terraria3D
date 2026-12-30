@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # health/defense/damage/knockBackResist and sprite frame counts follow vanilla
-# NPC.SetDefaults and Main.npcFrameCount for 1.4.5.8.
+# NPC.SetDefaults and Main.npcFrameCount for 1.4.6.2.
 const ENEMIES := {
 	"ServantofCthulhu": {"npc": 5, "frames": 2, "hp": 8, "def": 0, "dmg": 12, "kb": 1.00, "flying": true, "name_key": "ServantofCthulhu"},
 	"MeteorHead": {"npc": 23, "frames": 2, "hp": 26, "def": 6, "dmg": 40, "kb": 0.40, "flying": true, "name_key": "MeteorHead"},

@@ -1,6 +1,6 @@
 """blender -b --python-exit-code 1 -P scripts/voxel_batch/critters_batch1.py
 
-Batch B: 32 Classic Terraria 1.4.5.8 Critters sculpted at crisp 0.026m miniature
+Batch B: 32 Classic Terraria 1.4.6.2 Critters sculpted at crisp 0.026m miniature
 voxel resolution with authentic vanilla palettes, 3D relief wings/tails/shells/pincers,
 and baked per-vertex voxel corner Ambient Occlusion.
 """

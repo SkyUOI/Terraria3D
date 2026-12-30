@@ -25,7 +25,7 @@ public sealed record ShimmerResolution(
     int RemainingAmount = 0);
 
 /// <summary>
-/// Vanilla 1.4.5.8 ShimmerTransforms / WorldItem.GetShimmered rules for dropped items.
+/// Vanilla 1.4.6.2 ShimmerTransforms / WorldItem.GetShimmered rules for dropped items.
 /// Direct transform data is generated into <see cref="ShimmerTransformTable"/> from ItemID.cs.
 /// Crafted items without a direct transform decraft through the project recipe registry.
 /// </summary>

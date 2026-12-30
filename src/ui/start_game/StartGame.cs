@@ -15,7 +15,7 @@ public partial class StartGame : Control
     /// <summary>Vanilla UpdateMenu title day/night time steps per 60Hz tick.</summary>
     public const double MenuDayTimeStep = 33.88235294117647;
     public const double MenuNightTimeStep = 30.857142857142858;
-    /// <summary>Version text shown by Main.DrawVersionNumber in resources/references/Menu.png.</summary>
+    /// <summary>Version text shown by Main.DrawVersionNumber (Main.versionNumber, "v1.4.6.2").</summary>
     public const string TitleVersionText = "v1.4.6.2";
     public const int DefaultTitleForestStyle = 13;
     public const int DefaultTitleCorruptStyle = 0;
@@ -144,8 +144,7 @@ public partial class StartGame : Control
         GameSettings.Apply();
 
         // Vanilla title footer: replace the legacy low version label with the
-        // localized version + TitleLinkButtons social link row. Reference Menu.png
-        // shows v1.4.6.2 (Terraria 1.4.6.2 title screenshot).
+        // localized Main.versionNumber ("v1.4.6.2") + TitleLinkButtons social link row.
         foreach (Node child in GetChildren())
         {
             if (child is Label legacyVersion && legacyVersion.Name == "Version")

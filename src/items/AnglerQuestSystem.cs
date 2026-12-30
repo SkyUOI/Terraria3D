@@ -13,7 +13,7 @@ namespace Terraria3D.items;
 public readonly record struct AnglerReward(string ItemId, int Amount);
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Angler daily quest data: Main.anglerQuestItemNetIDs[41],
+/// Vanilla Terraria 1.4.6.2 Angler daily quest data: Main.anglerQuestItemNetIDs[41],
 /// Main.AnglerQuestSwap eligibility rules, Town.AnglerQuestText dialogue, quest-fish
 /// catch probing (Projectile.FishingCheck_ProbeForQuestFish) and Player.GetAnglerReward
 /// reward rolls (main reward / decoration / money / bait).

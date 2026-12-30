@@ -9,7 +9,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// WORLDGEN-DRUNK-FINISHGEN-CRACKED-BRICKS-AND-SNOW-TO-MUD: verifies vanilla 1.4.5.8
+/// WORLDGEN-DRUNK-FINISHGEN-CRACKED-BRICKS-AND-SNOW-TO-MUD: verifies vanilla 1.4.6.2
 /// CrackedBlue/Green/PinkBrick (TileID 481/482/483) placeable blocks, Tiles_481/482/483
 /// sprites, full cube + hammer shape models, item/block/drop mappings, and the FinishDrunkGen
 /// Snow/Ice near JungleGrass -> Mud neighbor rule.

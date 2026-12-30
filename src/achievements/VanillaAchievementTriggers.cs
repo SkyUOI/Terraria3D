@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.achievements;
 
 /// <summary>
-/// Vanilla 1.4.5.8 AchievementInitializer conditions that are driven by shared
+/// Vanilla 1.4.6.2 AchievementInitializer conditions that are driven by shared
 /// Terraria3D systems (item acquisition, crafting, dawn, boss defeat).
 /// Item IDs are the vanilla <c>ItemID</c> values from the achievement's
 /// ItemPickupCondition / ItemCraftCondition, mapped to Terraria3D item IDs.

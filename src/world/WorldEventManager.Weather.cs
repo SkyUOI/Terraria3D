@@ -12,7 +12,7 @@ namespace Terraria3D.world;
 /// - Main.NewLightning/UpdateWeather thunder delay, flash decay and Thunder_0..5 sounds.
 /// - Paint the original Dust.png 268 (sandstorm) / 76 (wind gusts) frames plus a
 ///   translucent dust tint and lightning bolt/flash on a CanvasLayer below the HUD.
-/// All numeric constants follow the decompiled 1.4.5.8 source; the world has no
+/// All numeric constants follow the decompiled 1.4.6.2 source; the world has no
 /// 2D desert tile count / background style, so Sandstorm visuals are global rather
 /// than zone-limited (documented 3D mapping).
 /// </summary>

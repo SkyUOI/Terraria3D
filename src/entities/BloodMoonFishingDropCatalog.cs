@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.entities;
 
 /// <summary>
-/// Vanilla 1.4.5.8 ItemDropDatabase.RegisterBloodMoonFishing drops for Blood Moon
+/// Vanilla 1.4.6.2 ItemDropDatabase.RegisterBloodMoonFishing drops for Blood Moon
 /// fishing enemies (NPC 586, 587, 618, 620, 621).
 /// </summary>
 public static class BloodMoonFishingDropCatalog

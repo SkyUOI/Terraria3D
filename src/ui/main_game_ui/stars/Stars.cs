@@ -6,7 +6,7 @@ using Terraria3D.ui;
 namespace Terraria3D.ui.main_game_ui.stars;
 
 /// <summary>
-/// Vanilla 1.4.5.8 FancyClassicPlayerResourcesDisplaySet mana bar:
+/// Vanilla 1.4.6.2 FancyClassicPlayerResourcesDisplaySet mana bar:
 /// vertical Star_A/Star_B/Star_C (or Star_Single) panel with variable texture heights,
 /// Star_Fill segments centered at (anchor + 15,16) stepping 22 px, cursorAlpha pulse
 /// and plain MouseTextHackZoom "mana/max" hover text.

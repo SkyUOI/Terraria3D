@@ -3,7 +3,7 @@ extends SceneTree
 # Rendered Vulkan showcase for COM-ACCESSORY-COMBO-BATCH (43 accessories + 38 recipes):
 # 01: All 43 accessories in inventory.
 # 02: Crafted watch/GPS + endgame wings + combination accessories with tooltip.
-# 03: Crafted new 1.4.5.8 upgrade accessories with tooltip.
+# 03: Crafted new 1.4.6.2 upgrade accessories with tooltip.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 var scene: Node
@@ -140,7 +140,7 @@ func run() -> void:
 	ui.SetPlayerInventoryOpen(false)
 	await process_frame
 
-	# 03 new 1.4.5.8 upgrade accessories.
+	# 03 new 1.4.6.2 upgrade accessories.
 	var page3 := ["HarpyCharm", "Pyroclast", "ArmletOfRuin", "WickedClaws", "TwilightGrasp", "CrossedHeartNecklace", "DruidicSerpentCloak", "SeraphNecklace", "PhoenixQuiver", "MoltenCharm", "CelestialMagnet", "CelestialEmblem", "JellyfishDivingGear", "ArcticDivingGear", "FartInABalloon", "BlueHorseshoeBalloon", "WhiteHorseshoeBalloon", "YellowHorseshoeBalloon"]
 	player.ClearMainInventory()
 	for item_id in page3: player.GiveItem(str(item_id), 1)

@@ -2,7 +2,7 @@
 
 Offline authoring, baking, and maintenance scripts for Terraria3D.
 
-> **Asset Policy:** Runtime assets (`resources/images/`, `resources/sounds/`, `resources/music/`, `resources/fonts/`, `resources/locales/`, and 3D `.glb` models) are committed directly in Git and managed by Godot. `vanilla-resource/` is a local, gitignored reference directory and must only be read by offline scripts here—never at runtime.
+> **Asset Policy:** Runtime assets (`resources/images/`, `resources/sounds/`, `resources/music/`, `resources/fonts/`, `resources/locales/`, and 3D `.glb` models) are committed directly in Git and managed by Godot. `vanilla-resource/` is a local, gitignored reference directory (extract it from your own Terraria 1.4.6.2 install with [TConvert](https://github.com/SkyUOI/TConvert)—see [CONTRIBUTING.md](../CONTRIBUTING.md)) and must only be read by offline scripts here—never at runtime.
 
 ## 3D Model Asset Layout & Scripts
 
@@ -25,7 +25,7 @@ python specified_godot.py import
 - `bake_queen_slime.py`: Deterministically bakes Terraria's Queen Slime gel shader palette into `resources/images/NPC_657.png` (idempotent).
 - `prepare_music.sh`: Optional helper to transcode unpacked vanilla `.wav` tracks into `resources/music/*.ogg` via `ffmpeg`.
 - `bake_fonts.py` / `BakeFonts.cs`: Font baking utilities (see `FONTS.md`).
-- `bake_locales.gd`: Merges unmodified vanilla 1.4.5.8 JSONs from `vanilla-source/` with `resources/locales/overrides/<locale>.json` and writes compressed `.translation` packs for all 12 locales under `resources/locales/`.
+- `bake_locales.gd`: Merges unmodified vanilla 1.4.6.2 JSONs from `vanilla-source/` with `resources/locales/overrides/<locale>.json` and writes compressed `.translation` packs for all 12 locales under `resources/locales/`.
 - `generate-atlas.py`: Block texture atlas generation helper.
 
 ## Development & Tooling

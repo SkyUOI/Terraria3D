@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Generate src/world/WallDropRules.cs from vanilla 1.4.5.8 WorldGen.KillWall_GetItemDrops.
+"""Generate src/world/WallDropRules.cs from vanilla 1.4.6.2 WorldGen.KillWall_GetItemDrops.
 
 Maps each vanilla WallID returned by KillWall_GetItemDrops to the project item ID
-(regenerated from the decompiled WorldGen.cs / ItemID.cs and project ItemIcons/ItemArt),
-and fails fast if a drop item is missing or ambiguous in the project registry sources.
+(regenerated from the decompiled WorldGen.cs / ItemID.cs and
+resources/data/vanilla/items.json), and fails fast if a drop item is missing or
+ambiguous in the project registry.
 """
+
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import sys
@@ -14,8 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORLDGEN = ROOT / "vanilla-source/decompiled/Terraria/WorldGen.cs"
 ITEMID = ROOT / "vanilla-source/decompiled/Terraria/ID/ItemID.cs"
-ITEM_ICONS = [ROOT / "src/items/ItemIcons.cs", ROOT / "src/items/ItemArt.cs"]
-CONTENT_DIR = ROOT / "src/content"
+VANILLA_ITEMS = ROOT / "resources/data/vanilla/items.json"
 OUTPUT = ROOT / "src/world/WallDropRules.cs"
 
 
@@ -40,7 +42,9 @@ def extract_kill_wall_mapping() -> dict[int, int]:
 
     def put(wall: int, item: int) -> None:
         if wall in mapping and mapping[wall] != item:
-            raise RuntimeError(f"Conflicting KillWall drop for wall {wall}: {mapping[wall]} vs {item}")
+            raise RuntimeError(
+                f"Conflicting KillWall drop for wall {wall}: {mapping[wall]} vs {item}"
+            )
         mapping[wall] = item
 
     for wall, item in re.findall(r"case (\d+):\s*\n\s*return (\d+);", chunk):
@@ -76,35 +80,20 @@ def load_vanilla_item_names() -> dict[int, str]:
     return names
 
 
-def load_project_item_candidates() -> dict[int, set[str]]:
+def load_project_items() -> tuple[dict[int, set[str]], set[str]]:
+    items = json.loads(VANILLA_ITEMS.read_text(encoding="utf-8"))["items"]
     candidates: dict[int, set[str]] = {}
-    for path in ITEM_ICONS:
-        text = path.read_text()
-        for name, number in re.findall(
-            r'\["([A-Za-z0-9_]+)"\]\s*=\s*"Item_(\d+)"', text
-        ):
-            candidates.setdefault(int(number), set()).add(name)
-        for name, number in re.findall(
-            r'^\s*\["([A-Za-z0-9_]+)"\]\s*=\s*(\d+),\s*$', text, re.M
-        ):
-            candidates.setdefault(int(number), set()).add(name)
-    return candidates
-
-
-def load_registered_items() -> set[str]:
-    registered: set[str] = set()
-    for path in CONTENT_DIR.rglob("*.cs"):
-        text = path.read_text(errors="ignore")
-        for name in re.findall(r'\bAddItem\("([A-Za-z0-9_]+)"', text):
-            registered.add(name)
-    return registered
+    for name, entry in items.items():
+        m = re.fullmatch(r"Item_(\d+)", entry.get("icon", ""))
+        if m:
+            candidates.setdefault(int(m.group(1)), set()).add(name)
+    return candidates, set(items)
 
 
 def main() -> int:
     wall_map = extract_kill_wall_mapping()
     vanilla_names = load_vanilla_item_names()
-    candidates = load_project_item_candidates()
-    registered = load_registered_items()
+    candidates, registered = load_project_items()
     rows: list[tuple[int, str]] = []
     for wall, number in sorted(wall_map.items()):
         registered_candidates = sorted(

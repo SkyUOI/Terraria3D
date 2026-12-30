@@ -6,7 +6,7 @@ using Terraria3D.items;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Voxel RGB lighting based on Terraria 1.4.5.8 <c>LightingEngine</c>/<c>TileLightScanner</c>:
+/// Voxel RGB lighting based on Terraria 1.4.6.2 <c>LightingEngine</c>/<c>TileLightScanner</c>:
 /// sunlight exposure and colored torch/lava light propagate through a local 3D grid using the
 /// vanilla air/solid decay (0.91 / 0.56) with per-channel maximum combining, then upload as a
 /// 3D texture (RGB local light, A sunlight) sampled by block_atlas.gdshader.

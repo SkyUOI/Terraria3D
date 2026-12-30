@@ -376,7 +376,7 @@ public partial class SoundManager : Node
     public static void PlayDig(string blockId, Vector3 position) =>
         PlaySpatial(PickDigSound(blockId), position, -5f, 0.1f);
 
-    // Vanilla WorldGen.KillTile_PlaySounds tile classification (1.4.5.8).
+    // Vanilla WorldGen.KillTile_PlaySounds tile classification (1.4.6.2).
     private static readonly HashSet<int> TinkTiles =
     [
         1, 6, 7, 8, 9, 22, 140, 25, 37, 38, 39, 41, 43, 44, 45, 46, 47, 48, 56, 58,
@@ -448,7 +448,7 @@ public partial class SoundManager : Node
             PlayAt(extra, position, -5f, 0.08f);
     }
 
-    // Vanilla WorldGen.KillWall_PlaySounds wall classification (1.4.5.8).
+    // Vanilla WorldGen.KillWall_PlaySounds wall classification (1.4.6.2).
     private static readonly HashSet<int> WallShatterTypes =
     [
         241, 88, 89, 90, 91, 92, 93, 21, 186, 136, 137, 168, 169, 172, 226, 227,

@@ -2,7 +2,7 @@ import type { Dict } from "./zh";
 
 export const en: Dict = {
   brandTitle: "Terraria3D Progress Tracker",
-  brandSubtitle: "1.4.5.8 Items · NPCs/Bosses · Events · Subsystems · Multi-Agent Locks",
+  brandSubtitle: "1.4.6.2 Items · NPCs/Bosses · Events · Subsystems · Multi-Agent Locks",
   tabs: {
     overview: "Overview",
     items: "Items",
@@ -123,7 +123,7 @@ export const en: Dict = {
       codeRefs: "Code Refs",
       testRefs: "Test Refs",
       subsystem: "Subsystem Key",
-      deviations: "Known Deviations from Vanilla 1.4.5.8",
+      deviations: "Known Deviations from Vanilla 1.4.6.2",
       reviewNotes: "Human Review Notes",
       playtestNotes: "Human Playtest Feedback",
       relatedTasks: "Related Tasks",

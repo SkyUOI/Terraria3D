@@ -109,7 +109,7 @@ func run_checks() -> void:
 	player.set_physics_process(false)
 	await process_frame
 
-	# 1. Summon item registry + vanilla 1.4.5.8 crafting recipes.
+	# 1. Summon item registry + vanilla 1.4.6.2 crafting recipes.
 	for summon_item in ["BloodySpine", "Abeemination", "MechanicalEye", "MechanicalWorm", "MechanicalSkull", "LihzahrdPowerCell"]:
 		player.GiveItem(summon_item, 1)
 		check(player.CountInventoryItem(summon_item) >= 1, "Missing registered summon item " + summon_item)

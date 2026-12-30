@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.entities.bosses;
 
 /// <summary>
-/// Vanilla 1.4.5.8 ItemDropDatabase.RegisterPirateDrops / RegisterBossTrophies rules for
+/// Vanilla 1.4.6.2 ItemDropDatabase.RegisterPirateDrops / RegisterBossTrophies rules for
 /// Pirate Invasion enemies (NPC 212-216), Pirate Captain (216) and the Flying Dutchman (491).
 /// </summary>
 public static class PirateDropCatalog

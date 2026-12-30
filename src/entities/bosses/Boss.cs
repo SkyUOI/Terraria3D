@@ -1962,7 +1962,7 @@ public partial class Boss : Entity
             SpawnItemDrop(drop.ItemId, drop.Amount, TypeId);
     }
 
-    // ===== Betsy (NPC 551), vanilla 1.4.5.8 AI_110_Betsy (Old One's Army Tier 3) =====
+    // ===== Betsy (NPC 551), vanilla 1.4.6.2 AI_110_Betsy (Old One's Army Tier 3) =====
     private const float BetsyPixelMeters = 0.03125f;
     private const float BetsyPxPerTickToMetersPerSecond = BetsyPixelMeters * 60f;
 
@@ -2788,7 +2788,7 @@ public partial class Boss : Entity
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 RegisterBoss_Betsy + RegisterBossTrophies normal drops:
+    /// Vanilla 1.4.6.2 RegisterBoss_Betsy + RegisterBossTrophies normal drops:
     /// 1/10 trophy all modes; Old One's Army Tier 3 victory awards 60 Defender Medals;
     /// Classic/Journey 1/7 mask, 1/4 Betsy's Wings, and one of Aerial Bane /
     /// Flying Dragon / Betsy's Wrath / Sky Dragon's Fury. Expert/Master use bag 3860
@@ -2806,7 +2806,7 @@ public partial class Boss : Entity
         SpawnItemDrop(pool[GD.RandRange(0, pool.Length - 1)], 1, "Betsy");
     }
 
-    // ===== Deerclops (NPC 668), vanilla 1.4.5.8 AI_123_Deerclops =====
+    // ===== Deerclops (NPC 668), vanilla 1.4.6.2 AI_123_Deerclops =====
     private static readonly int[] DeerclopsAttack1Frames =
         [12, 13, 14, 13, 14, 13, 14, 13, 14, 15, 16, 17];
     private static readonly int[] DeerclopsAttack2Frames =
@@ -3795,7 +3795,7 @@ public partial class Boss : Entity
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 RegisterBoss_Deerclops + RegisterBossTrophies normal drops:
+    /// Vanilla 1.4.6.2 RegisterBoss_Deerclops + RegisterBossTrophies normal drops:
     /// 1/10 trophy all modes; Classic/Journey 1/7 mask, 1/3 Eye Bone, 1/3 Eyebrella,
     /// 1/3 Radio Thing, 1/14 Dizzy's Rare Gecko Chester, and one of Pew-matic Horn /
     /// Weather Pain / Houndius Shootius / Lucy the Axe. Expert/Master use bag 5111.
@@ -3814,7 +3814,7 @@ public partial class Boss : Entity
         SpawnItemDrop(pool[GD.RandRange(0, pool.Length - 1)], 1, "Deerclops");
     }
 
-    // ===== Queen Slime (NPC 657), vanilla 1.4.5.8 AI_121_QueenSlime =====
+    // ===== Queen Slime (NPC 657), vanilla 1.4.6.2 AI_121_QueenSlime =====
     private void CaptureQueenSlimeBaseStats()
     {
         if (_queenStatsCaptured) return;
@@ -4429,7 +4429,7 @@ public partial class Boss : Entity
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 RegisterBoss_QueenSlime + RegisterBossTrophies normal drops:
+    /// Vanilla 1.4.6.2 RegisterBoss_QueenSlime + RegisterBossTrophies normal drops:
     /// 1/10 trophy in all modes; Classic/Journey: Sparkle Slime Balloon 25-75, 1/7 mask,
     /// one Crystal Assassin armor piece, 1/4 Blade Staff, 1/4 Gelatinous Pillion, 1/3 Hook
     /// of Dissonance. Expert/Master move those into Treasure Bag 4957.
@@ -4461,7 +4461,7 @@ public partial class Boss : Entity
         if (GD.Randi() % 3 == 0) SpawnItemDrop("QueenSlimeHook", 1, "QueenSlime");
     }
 
-    // ===== Empress of Light (NPC 636), vanilla 1.4.5.8 AI_120 =====
+    // ===== Empress of Light (NPC 636), vanilla 1.4.6.2 AI_120 =====
     private void CaptureEmpressBaseStats()
     {
         if (_empressStatsCaptured) return;
@@ -5121,7 +5121,7 @@ public partial class Boss : Entity
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 RegisterBoss_HallowBoss + RegisterBossTrophies normal drops:
+    /// Vanilla 1.4.6.2 RegisterBoss_HallowBoss + RegisterBossTrophies normal drops:
     /// 1/10 trophy in all modes; one random weapon (Starlight/Nightglow/Eventide/Kaleidoscope),
     /// 1/15 Empress Wings, 1/4 Prismatic Dye x3, 1/50 Stellar Tune, 1/7 mask, 1/20 Rainbow
     /// Cursor outside Expert/Master (those move into Treasure Bag 4782); Terraprisma always
@@ -5148,7 +5148,7 @@ public partial class Boss : Entity
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 RegisterBoss_DukeFishron normal drops: 1/10 trophy in all modes;
+    /// Vanilla 1.4.6.2 RegisterBoss_DukeFishron normal drops: 1/10 trophy in all modes;
     /// outside Expert/Master also 1/7 mask, 1/15 Fishron Wings and one random weapon from
     /// the seven-item options pool (Expert+ receives those via Treasure Bag 3330 instead).
     /// </summary>
@@ -5215,7 +5215,7 @@ public partial class Boss : Entity
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 Moon Lord normal drop table (RegisterBoss_MoonLord):
+    /// Vanilla 1.4.6.2 Moon Lord normal drop table (RegisterBoss_MoonLord):
     /// Luminite 70-90, Portal Gun, two distinct weapons from the 10-item pool,
     /// 1/7 Moon Lord Mask, 1/10 Meowmere Minecart, 1/10 Moon Lord Trophy.
     /// </summary>

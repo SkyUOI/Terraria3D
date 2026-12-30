@@ -5,7 +5,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for COM-18 parity closeout:
 # - ClientWorldSnapshot wave state + serialized crystal/portal/sentry visuals apply on a mirror.
-# - 1.4.5.8 sentry-backpack accessories (Heavy/Scout/Templar Sling, Royal Guard Harness):
+# - 1.4.6.2 sentry-backpack accessories (Heavy/Scout/Templar Sling, Royal Guard Harness):
 #   carry sentry on proximity, right-click pickup/drop relocation, 10% Templar sentry crit.
 # - Tavernkeep unconscious NPC 579 random 1/80 roll + talk-to rescue into NPC 550 (first meeting).
 # - DD2 enemy AI_107/108/111 details: bomber Projectile 681 arc toss, DD2 Wyvern dive,

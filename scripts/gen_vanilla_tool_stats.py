@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generate ``src/items/VanillaToolStats.cs`` from vanilla 1.4.5.8 Item.cs.
+"""Update tool stats in resources/data/vanilla/items.json from vanilla 1.4.6.2 Item.cs.
 
 Reads the local (gitignored) ``vanilla-source`` decompilation as an offline
 authoring input, extracts ``pick`` / ``axe`` / ``hammer`` / ``useTime`` /
-``useAnimation`` / ``tileBoost`` for every item that has a tool power, maps the
-numeric ItemID to the project's internal item ID through the icon tables, and
-writes a deterministic C# lookup table.
+``useAnimation`` / ``tileBoost`` for every item that has a tool power, and maps
+the numeric ItemID to the project's internal item ID through
+``resources/data/vanilla/items.json``.
 
 Usage:
     python scripts/gen_vanilla_tool_stats.py
@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -20,9 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ITEM_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "Item.cs"
 ITEM_ID_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemID.cs"
-ITEM_ART_CS = ROOT / "src" / "items" / "ItemArt.cs"
-ITEM_ICONS_CS = ROOT / "src" / "items" / "ItemIcons.cs"
-OUTPUT = ROOT / "src" / "items" / "VanillaToolStats.cs"
+ITEMS_JSON = ROOT / "resources/data/vanilla/items.json"
 
 FIELDS = ("pick", "axe", "hammer", "useTime", "useAnimation", "tileBoost")
 
@@ -31,7 +30,9 @@ def parse_functions(lines: list[str]) -> dict[str, tuple[int, int]]:
     """Locate SetDefaultsN function bodies as [start, end) line ranges."""
     functions: dict[str, tuple[int, int]] = {}
     for i, line in enumerate(lines):
-        match = re.match(r"\t(?:private|public) void (SetDefaults\d*)\(int type\)", line)
+        match = re.match(
+            r"\t(?:private|public) void (SetDefaults\d*)\(int type\)", line
+        )
         if not match:
             continue
         start = i + 1
@@ -81,7 +82,12 @@ def parse_case(lines: list[str], start: int, end: int, item_id: int) -> list[str
     return bodies
 
 
-def parse_item_stats(lines: list[str], functions: dict[str, tuple[int, int]], item_id: int, seen: set[int] | None = None) -> dict[str, int]:
+def parse_item_stats(
+    lines: list[str],
+    functions: dict[str, tuple[int, int]],
+    item_id: int,
+    seen: set[int] | None = None,
+) -> dict[str, int]:
     if seen is None:
         seen = set()
     if item_id in seen:
@@ -91,12 +97,18 @@ def parse_item_stats(lines: list[str], functions: dict[str, tuple[int, int]], it
     for fn, (start, end) in functions.items():
         for body in parse_case(lines, start, end, item_id):
             for call in re.finditer(r"\b(SetDefaults\d*)\((\d+)\);", body):
-                values.update(parse_item_stats(lines, functions, int(call.group(2)), seen))
+                values.update(
+                    parse_item_stats(lines, functions, int(call.group(2)), seen)
+                )
             for assign in re.finditer(
                 r"(?<![\w.])(?:this\.)?(pick|axe|hammer|useTime|useAnimation|tileBoost)\s*(\+=|-=|\*=|/=|=)\s*([^;]+);",
                 body,
             ):
-                field, op, raw = assign.group(1), assign.group(2), assign.group(3).strip()
+                field, op, raw = (
+                    assign.group(1),
+                    assign.group(2),
+                    assign.group(3).strip(),
+                )
                 try:
                     value = int(eval(raw, {"__builtins__": {}}, {}))  # noqa: S307 - literal integer expressions only
                 except Exception:
@@ -123,14 +135,32 @@ def load_item_names() -> dict[int, str]:
 
 
 def load_internal_ids() -> dict[int, str]:
+    items = json.loads(ITEMS_JSON.read_text(encoding="utf-8"))["items"]
     mapping: dict[int, str] = {}
-    art = ITEM_ART_CS.read_text(encoding="utf-8")
-    for name, number in re.findall(r'\["([A-Za-z0-9_]+)"\]\s*=\s*(\d+)', art):
-        mapping.setdefault(int(number), name)
-    icons = ITEM_ICONS_CS.read_text(encoding="utf-8")
-    for name, number in re.findall(r'\["([A-Za-z0-9_]+)"\]\s*=\s*"Item_(\d+)"', icons):
-        mapping.setdefault(int(number), name)
+    for name, entry in items.items():
+        m = re.fullmatch(r"Item_(\d+)", entry.get("icon", ""))
+        if m:
+            mapping.setdefault(int(m.group(1)), name)
     return mapping
+
+
+def update_items_pack(tools: dict[str, dict[str, int]]) -> bool:
+    data = json.loads(ITEMS_JSON.read_text(encoding="utf-8"))
+    items: dict[str, dict] = data["items"]
+    current = {k: v["tool"] for k, v in items.items() if "tool" in v}
+    desired = {
+        name: {field: stats[field] for field in FIELDS if stats[field] != 0}
+        for name, stats in tools.items()
+    }
+    if current == desired:
+        return False
+    for name, entry in items.items():
+        if name in desired:
+            entry["tool"] = desired[name]
+        else:
+            entry.pop("tool", None)
+    ITEMS_JSON.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return True
 
 
 def main() -> int:
@@ -170,68 +200,11 @@ def main() -> int:
             print(f"  {item_id} {name}", file=sys.stderr)
         return 1
 
-    out: list[str] = [
-        "// <auto-generated>",
-        "// Generated from vanilla 1.4.5.8 Item.cs by scripts/gen_vanilla_tool_stats.py.",
-        "// Do not edit by hand; re-run the script after updating vanilla-source/.",
-        "// </auto-generated>",
-        "#nullable enable",
-        "using System;",
-        "using System.Collections.Generic;",
-        "",
-        "namespace Terraria3D.items;",
-        "",
-        "/// <summary>Vanilla Item pick/axe/hammer powers plus tool timing fields.</summary>",
-        "public readonly record struct ToolStats(",
-        "    int Pick,",
-        "    int Axe,",
-        "    int Hammer,",
-        "    int UseTime,",
-        "    int UseAnimation,",
-        "    int TileBoost)",
-        "{",
-        "    public static readonly ToolStats None = new(0, 0, 0, 20, 20, 0);",
-        "    public bool IsMiningTool => Pick > 0 || Axe > 0 || Hammer > 0;",
-        "}",
-        "",
-        "/// <summary>Lookup table for vanilla 1.4.5.8 tool powers (Item.cs SetDefaults).</summary>",
-        "public static class VanillaToolStats",
-        "{",
-        "    private static readonly Dictionary<string, ToolStats> Table = new(StringComparer.Ordinal)",
-        "    {",
-    ]
-    for internal in sorted(tools):
-        s = tools[internal]
-        out.append(
-            f'        ["{internal}"] = new ToolStats(Pick: {s["pick"]}, Axe: {s["axe"]}, Hammer: {s["hammer"]}, '
-            f'UseTime: {s["useTime"]}, UseAnimation: {s["useAnimation"]}, TileBoost: {s["tileBoost"]}),'
-        )
-    out.extend(
-        [
-            "    };",
-            "",
-            "    public static bool TryGet(string? itemId, out ToolStats stats)",
-            "    {",
-            "        if (!string.IsNullOrEmpty(itemId) && Table.TryGetValue(itemId, out stats))",
-            "            return true;",
-            "        stats = ToolStats.None;",
-            "        return false;",
-            "    }",
-            "",
-            "    public static ToolStats Get(string? itemId) =>",
-            "        !string.IsNullOrEmpty(itemId) && Table.TryGetValue(itemId, out ToolStats stats)",
-            "            ? stats",
-            "            : ToolStats.None;",
-            "",
-            "    public static IReadOnlyCollection<string> AllIds => Table.Keys;",
-            "",
-            "    public static int Count => Table.Count;",
-            "}",
-            "",
-        ]
+    changed = update_items_pack(tools)
+    print(
+        f"{'Updated' if changed else 'Unchanged'} {ITEMS_JSON.relative_to(ROOT)}: "
+        f"{len(tools)} vanilla tool items"
     )
-    OUTPUT.write_text("\n".join(out), encoding="utf-8")
-    print(f"Wrote {OUTPUT.relative_to(ROOT)} with {len(tools)} vanilla tools")
     return 0
 
 

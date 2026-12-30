@@ -26,7 +26,7 @@ public enum TorchMountMode
 /// A placed 3D Terraria Torch backed by the sculpted dual-state voxel ArrayMesh resources
 /// under <c>src/items/models/*Torch.res</c> (2-surface lit mesh with shaft + emissive Flame,
 /// plus watertight unlit <c>off_mesh</c> shaft).
-/// Supports all 24 vanilla 1.4.5.8 TorchID styles, lit/unlit toggling (Wiring and Torch God),
+/// Supports all 24 vanilla 1.4.6.2 TorchID styles, lit/unlit toggling (Wiring and Torch God),
 /// animated Demon/Rainbow/Shimmer dynamic colors, flame flicker and rising ember dust,
 /// 3D floor/side-wall/back-wall mounting with support-loss re-anchoring or drop, and
 /// vanilla water/lava survival rules (only Cursed/Ichor/Coral survive underwater).

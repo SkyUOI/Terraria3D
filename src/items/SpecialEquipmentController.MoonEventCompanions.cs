@@ -4,7 +4,7 @@ using Terraria3D.entities;
 namespace Terraria3D.items;
 
 /// <summary>
-/// COM-19 Pumpkin/Frost Moon companions and mounts (vanilla 1.4.5.8):
+/// COM-19 Pumpkin/Frost Moon companions and mounts (vanilla 1.4.6.2):
 /// - Six pets with authentic projectile frames: Pumpking Pet (896, 16f), Everscream Pet
 ///   (897, 11f), Ice Queen Pet (898, 16f), Cursed Sapling (324, 10f), Baby Grinch (353, 14f)
 ///   and Spider Egg (313, 12f).

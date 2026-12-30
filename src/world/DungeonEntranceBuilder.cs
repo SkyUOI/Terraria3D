@@ -4,7 +4,7 @@ using Godot;
 
 namespace Terraria3D.world;
 
-/// <summary>Vanilla Terraria 1.4.5.8 Dungeon entrance archetypes (DungeonEntranceType.cs).</summary>
+/// <summary>Vanilla Terraria 1.4.6.2 Dungeon entrance archetypes (DungeonEntranceType.cs).</summary>
 public enum DungeonEntranceStyle
 {
     Legacy = 0,
@@ -12,7 +12,7 @@ public enum DungeonEntranceStyle
     Tower = 2,
 }
 
-/// <summary>Vanilla Terraria 1.4.5.8 Dungeon brick/wall palettes (DungeonCrawler.cs:50-98).</summary>
+/// <summary>Vanilla Terraria 1.4.6.2 Dungeon brick/wall palettes (DungeonCrawler.cs:50-98).</summary>
 public enum DungeonColorPalette
 {
     Blue = 0,
@@ -20,7 +20,7 @@ public enum DungeonColorPalette
     Pink = 2,
 }
 
-/// <summary>Vanilla Terraria 1.4.5.8 Dungeon stained-glass window styles (WindowType.cs).</summary>
+/// <summary>Vanilla Terraria 1.4.6.2 Dungeon stained-glass window styles (WindowType.cs).</summary>
 public enum DungeonWindowStyle
 {
     RegularWindows = 0,
@@ -97,7 +97,7 @@ public readonly record struct DungeonEntranceSpec(
 }
 
 /// <summary>
-/// Faithful monumental 3D voxel + architectural replication of vanilla Terraria 1.4.5.8 Dungeon entrances:
+/// Faithful monumental 3D voxel + architectural replication of vanilla Terraria 1.4.6.2 Dungeon entrances:
 /// <list type="bullet">
 /// <item><c>LegacyDungeonEntrance.cs</c>: towering 27x22x23 crenellated fortress keep with four 5x5
 /// raised corner watchtowers (to +29), cruciform stained-glass clerestory lancets, 2x2 vaulted interior
@@ -142,7 +142,7 @@ public static class DungeonEntranceBuilder
     }
 
     /// <summary>
-    /// Resolve deterministic vanilla 1.4.5.8 Dungeon entrance settings for a site.
+    /// Resolve deterministic vanilla 1.4.6.2 Dungeon entrance settings for a site.
     /// Exact vanilla probabilities (DungeonCrawler.cs:179-185): Legacy 4/9, Dome 2/9, Tower 3/9.
     /// Drunk worlds bury the entrance under the giant Dungeon Tree using the sealed Legacy chamber.
     /// </summary>

@@ -1,6 +1,6 @@
 """Batch C2 — Final 33 Critters (5 Alt/Walker Variants, 14 Gold Critters, 14 Gem Critters).
 
-Completes 99 / 99 (100%) of all vanilla Terraria 1.4.5.8 Critter 3D models at
+Completes 99 / 99 (100%) of all vanilla Terraria 1.4.6.2 Critter 3D models at
 0.026m micro-voxel scale with baked corner AO, metallic gold luster ramps,
 faceted gemstone crystal highlights, and distinct airborne/walking silhouettes.
 
@@ -44,7 +44,7 @@ from town_npc_rig import CharacterRig, Ramp, VoxelPart, hex_to_rgb
 
 OUT = ROOT / ".godot/batch-c2-critters"
 
-# (InternalName, vanilla_npc_id, vanilla_frame_count) — exact Terraria 1.4.5.8 order
+# (InternalName, vanilla_npc_id, vanilla_frame_count) — exact Terraria 1.4.6.2 order
 CRITTERS_C2: list[tuple[str, int, int]] = [
     # 5 Alt Pose / Walker / Disguise Variants
     ("GoldfishWalker", 230, 6),

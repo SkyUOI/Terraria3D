@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.5.8 <c>ItemID.Sets.Deprecated</c> (28 unique IDs). <c>Item.SetDefaults</c>
+/// Vanilla 1.4.6.2 <c>ItemID.Sets.Deprecated</c> (28 unique IDs). <c>Item.SetDefaults</c>
 /// ends with <c>TurnToAir()</c> for every one of them, so they must never enter the
 /// content registry or be auto-registered from leftover DropVisual model files.
 /// </summary>
@@ -26,7 +26,7 @@ internal static class VanillaDeprecatedItems
 
 /// <summary>
 /// Internal vanilla item IDs that exist only as cursor/hover icons, unused duplicates,
-/// or unreferenced legacy IDs. They have no player acquisition path in 1.4.5.8, so the
+/// or unreferenced legacy IDs. They have no player acquisition path in 1.4.6.2, so the
 /// icon table keeps their art for audit parity while DropVisual/registry omit them.
 /// </summary>
 internal static class VanillaInternalOnlyItems

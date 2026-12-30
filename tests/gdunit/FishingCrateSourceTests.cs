@@ -10,7 +10,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// ITEM-STUB-CRATE-LOOT-AUDIT: 100 registered_stub items already present in the
-/// vanilla 1.4.5.8 26-crate fishing loot tables (Player.OpenFishingCrate port).
+/// vanilla 1.4.6.2 26-crate fishing loot tables (Player.OpenFishingCrate port).
 /// Every item below is proven reachable from one deterministic seeded crate opening.
 /// </summary>
 [TestSuite]

@@ -5,7 +5,7 @@ using Godot;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>
-/// Vanilla Main.DrawDefenseCounter (1.4.5.8):
+/// Vanilla Main.DrawDefenseCounter (1.4.6.2):
 /// - hitbox CenteredRectangle(vector, Extra[58].Frame(3,2).Size()) = 52x48;
 /// - 52x48 frames scaled by inventoryScale 0.85 around the center;
 /// - base frame column Classic=0, Expert=1, Master/Legendary=2;

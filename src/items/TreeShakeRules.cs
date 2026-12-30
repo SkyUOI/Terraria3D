@@ -39,7 +39,7 @@ public sealed class TreeShakeOutcome
 }
 
 /// <summary>
-/// Vanilla 1.4.5.8 WorldGen.ShakeTree outcome table (tile 5/72/323/583..634 family).
+/// Vanilla 1.4.6.2 WorldGen.ShakeTree outcome table (tile 5/72/323/583..634 family).
 /// The 3D caller verifies a leafy tree top first, then feeds this deterministic roll order
 /// with tree type and world/weather context. All branches preserve vanilla genRand call
 /// order, including rolls consumed by type-mismatched branches.

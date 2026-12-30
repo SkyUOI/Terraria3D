@@ -8,7 +8,7 @@ using Godot;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Tavernkeep help service: <c>Lang.BartenderHelpText</c>.
+/// Vanilla Terraria 1.4.6.2 Tavernkeep help service: <c>Lang.BartenderHelpText</c>.
 /// The first Help interaction gives 10 Defender Medals (item 3817) and shows
 /// <c>Town.BartenderSpecialText.FirstHelp</c>; subsequent interactions cycle through
 /// the 11 <c>Town.BartenderHelpText.Help_1..11</c> lines. The first-help flag is

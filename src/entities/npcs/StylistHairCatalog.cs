@@ -5,7 +5,7 @@ using Godot;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Stylist hairstyle catalog and hair window pricing:
+/// Vanilla Terraria 1.4.6.2 Stylist hairstyle catalog and hair window pricing:
 /// <c>HairstyleUnlocksHelper.RebuildList</c> (base list + Plantera/Martian/Moon Lord
 /// unlocks) and <c>Main.DrawHairWindow</c> cost calculation (10 gold / 100000 copper
 /// style change, 2 gold / 20000 copper color change, discount, shopping price

@@ -5,7 +5,7 @@ using System.Text;
 namespace Terraria3D;
 
 /// <summary>
-/// Deterministic macro world plan and Hardmode conversion rules derived from Terraria 1.4.5.8:
+/// Deterministic macro world plan and Hardmode conversion rules derived from Terraria 1.4.6.2:
 /// fixed legacy-compatible structure anchors, a seed-selected Aether/Shimmer site,
 /// the Hardmode V-strip (Hallow vs world evil) and biome spread conversion tables.
 /// </summary>
@@ -15,7 +15,7 @@ public static class WorldPlan
     public const int BaseMacroHalfZ = 150;
     public const int BaseUnderworldDepth = 456;
 
-    // Vanilla 1.4.5.8 world sizes (4200x1200 / 6400x1800 / 8400x2400 -> 1.0 : 1.5 : 2.0)
+    // Vanilla 1.4.6.2 world sizes (4200x1200 / 6400x1800 / 8400x2400 -> 1.0 : 1.5 : 2.0)
     // mapped to compressed bounded 3D volumes centered on Medium = 1.0x baseline, plus
     // "Infinite" preserving the unbounded 3D streaming world with a 360x300 macro core.
     public static string WorldSize { get; private set; } = "Medium";
@@ -144,7 +144,7 @@ public static class WorldPlan
     public readonly record struct DungeonPaintSample(int X, int Y, int Z, string BrickId);
 
     /// <summary>
-    /// Terraria 1.4.5.8 WorldGen.genRand is a UnifiedRandom: a Knuth subtractive
+    /// Terraria 1.4.6.2 WorldGen.genRand is a UnifiedRandom: a Knuth subtractive
     /// generator (the same algorithm as System.Random) seeded from the world seed.
     /// Reimplemented locally so Finish* paint color draws use vanilla Next(min,max)
     /// sampling semantics without a runtime reference to vanilla-source.

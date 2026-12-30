@@ -6,7 +6,7 @@ using static Terraria3D.ui.main_game_ui.HudElements;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>
-/// Vanilla 1.4.5.8 IngameOptions settings panel host. The visual/interaction logic lives in
+/// Vanilla 1.4.6.2 IngameOptions settings panel host. The visual/interaction logic lives in
 /// <see cref="IngameOptionsView"/>; this partial owns the modal lifecycle, the Inventory_Back13
 /// panels and compatibility proxy buttons expected by the rest of the UI test suite.
 /// </summary>

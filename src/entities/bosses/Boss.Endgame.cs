@@ -5,7 +5,7 @@ using Terraria3D.items;
 
 namespace Terraria3D.entities.bosses;
 
-// Vanilla 1.4.5.8 endgame boss AI refinements (NPC.cs aiStyle 69 / 84 / 94 / 77-81):
+// Vanilla 1.4.6.2 endgame boss AI refinements (NPC.cs aiStyle 69 / 84 / 94 / 77-81):
 // Duke Fishron three-phase timing/counter parity, Lunatic Cultist natural attack cycle
 // with true/false clone ritual and Phantasm Dragon, Celestial Pillar shields/enemy
 // spawning, plus shared helpers used by the Moon Lord and Empress refinements.

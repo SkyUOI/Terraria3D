@@ -8,7 +8,7 @@ namespace Terraria3D.entities.npcs;
 public sealed record NurseHealResult(bool Healed, int DialogId, int CostPaid, int RemovedDebuffs);
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Nurse service: <c>Main.GetNurseHealCost</c> and
+/// Vanilla Terraria 1.4.6.2 Nurse service: <c>Main.GetNurseHealCost</c> and
 /// <c>Main.NPCChatText_DoNurseHeal</c>. Cost is missing health plus 100 copper per
 /// active removable debuff with more than 60 ticks (1 second) remaining, multiplied
 /// by the highest progression tier (Golem 200x, Plantera 150x, any mech 100x,

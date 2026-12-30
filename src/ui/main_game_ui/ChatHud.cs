@@ -7,7 +7,7 @@ using static Terraria3D.ui.main_game_ui.HudElements;
 namespace Terraria3D.ui.main_game_ui;
 
 /// <summary>
-/// Vanilla 1.4.5.8 player chat input bar (<c>Main.DrawPlayerChat</c>,
+/// Vanilla 1.4.6.2 player chat input bar (<c>Main.DrawPlayerChat</c>,
 /// <c>DoUpdate_Enter_ToggleChat</c>, <c>DoUpdate_HandleChat</c>) and
 /// <c>RemadeChatMonitor</c> (<c>ChatMessageContainer</c>) unified with
 /// the bottom-left world status feed.

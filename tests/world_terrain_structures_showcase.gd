@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Rendered showcase for WORLD-TERRAIN-GEN-PARITY & WORLD-STRUCTURES-3D (Vanilla 1.4.5.8 overhaul):
+# Rendered showcase for WORLD-TERRAIN-GEN-PARITY & WORLD-STRUCTURES-3D (Vanilla 1.4.6.2 overhaul):
 # Captures an overhead biome + elevation macro map, and real 3D Vulkan views of:
 # 02: Surface Spawn hills + Living Tree (-42, 18)
 # 03: Floating Sky Island at vanilla altitude (+200, 96/-96) with Cloud underside & Sunplate House

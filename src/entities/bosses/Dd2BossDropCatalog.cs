@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.entities.bosses;
 
 /// <summary>
-/// Vanilla 1.4.5.8 ItemDropDatabase.RegisterDD2EventDrops / RegisterBossTrophies rules for
+/// Vanilla 1.4.6.2 ItemDropDatabase.RegisterDD2EventDrops / RegisterBossTrophies rules for
 /// Old One's Army bosses. T1/T2 bosses have no Treasure Bag; drops are rolled directly.
 /// The rng delegate returns an integer in [0, max-1] to keep the rules deterministically testable.
 /// </summary>

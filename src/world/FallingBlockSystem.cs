@@ -8,7 +8,7 @@ using Terraria3D.items;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.5.8 TileID.Sets.Falling behaviour (WorldGen.SpawnFallingBlockProjectile +
+/// Vanilla 1.4.6.2 TileID.Sets.Falling behaviour (WorldGen.SpawnFallingBlockProjectile +
 /// Projectile AI_010) mapped to the 3D voxel grid. Registered falling blocks:
 /// Sand (53), Ebonsand (112), Crimsand (234), Pearlsand (116), Silt (123), Slush (224).
 /// A block falls when its supporting block below disappears or is non-solid; it is

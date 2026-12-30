@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression suite for WORLD-STRUCTURES-3D (Vanilla Terraria 1.4.5.8 fidelity):
+# Regression suite for WORLD-STRUCTURES-3D (Vanilla Terraria 1.4.6.2 fidelity):
 # Verifies every vanilla 3D structure, its voxel palette, chest placement (air cell over
 # solid floor + authentic single-primary vanilla loot), fluid basins, and chunk determinism:
 # 1. Floating Sky Islands (x3, clear of spawn, vanilla altitude 180..235) & Sky Lakes (x2)

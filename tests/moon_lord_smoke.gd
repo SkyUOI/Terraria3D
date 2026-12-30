@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Regression for the Moon Lord multi-part fight (vanilla 1.4.5.8 NPC 396 Head /
+# Regression for the Moon Lord multi-part fight (vanilla 1.4.6.2 NPC 396 Head /
 # 397 Hands / 398 Core / 400 True Eyes): Classic & Expert stats, combined boss bar
 # health, core immunity until head+hands fall, downed part -> True Eye spawning,
 # 600-tick death sequence, projectile patterns and loot drop.
@@ -96,7 +96,7 @@ func run_checks() -> void:
 		await finish()
 		return
 
-	# 1. Vanilla 1.4.5.8 Classic core stats and multi-part spawn structure.
+	# 1. Vanilla 1.4.6.2 Classic core stats and multi-part spawn structure.
 	check(ml.Health.MaxHealth == 50000, "Classic Moon Lord Core HP should be 50000, got %d" % ml.Health.MaxHealth)
 	check(ml.Health.Defense == 70, "Core defense should be 70, got %d" % ml.Health.Defense)
 	check(ml.ContactDamage == 0, "Core contact damage should be 0, got %d" % ml.ContactDamage)

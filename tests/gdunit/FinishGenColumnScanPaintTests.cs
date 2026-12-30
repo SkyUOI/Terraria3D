@@ -7,7 +7,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// WORLDGEN-FINISHGEN-COLUMN-SCAN-PAINT-AND-DRUNK-TEMPLE-COLOR: verifies vanilla
-/// 1.4.5.8 WorldGen.FinishDrunkGen / FinishGetGoodWorld dungeon paint color selection.
+/// 1.4.6.2 WorldGen.FinishDrunkGen / FinishGetGoodWorld dungeon paint color selection.
 /// FinishDrunkGen scans every x column; FinishGetGoodWorld stops after the first x
 /// column containing dungeon bricks. Pink -> 13..14 or (1/2) 23..24, Green -> 15..18,
 /// Blue -> 19..22. Compressed 3D order is x ascending, Y descending (top-to-bottom),

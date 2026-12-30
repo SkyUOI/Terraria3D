@@ -6,7 +6,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// Vanilla 1.4.5.8 WorldGen.ShakeTree outcome table (partial axe hits on leafy trees).
+/// Vanilla 1.4.6.2 WorldGen.ShakeTree outcome table (partial axe hits on leafy trees).
 /// </summary>
 [TestSuite]
 public partial class TreeShakeRulesTests

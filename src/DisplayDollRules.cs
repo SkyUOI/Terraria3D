@@ -5,7 +5,7 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.5.8 TEDisplayDoll (tile 470, Mannequin/Womannquin) and TEHatRack
+/// Vanilla 1.4.6.2 TEDisplayDoll (tile 470, Mannequin/Womannquin) and TEHatRack
 /// (tile 475) slot fit rules. DisplayDoll stores 9 equip, 9 dye and 1 misc slot;
 /// HatRack stores 2 head-item and 2 dye slots. Both are unbreakable while any
 /// slot is occupied (TEDisplayDoll/TEHatRack.IsBreakable).

@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for COM-21 Deerclops parity (vanilla 1.4.5.8):
+# Rendered Vulkan showcase for COM-21 Deerclops parity (vanilla 1.4.6.2):
 # 01: authentic vanilla item icons (Deer Thing, bag, drops, weapons, pets).
 # 02: Classic Deerclops standing on real voxel snow terrain with Extra_245 fade aura.
 # 03: Terrain-grounded ForwardSpikes (Projectile_961) + dust/screen shake.

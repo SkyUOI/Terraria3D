@@ -1,8 +1,9 @@
 """Generate the vanilla item rarity/expert table used by UI tooltip name colors.
 
-Reads decompiled Terraria 1.4.5.8 ``Item.cs`` and ``ItemRarityColor.cs`` from the
-gitignored ``vanilla-source/`` reference tree and writes
-``src/items/VanillaItemRarity.cs`` (numeric ItemID -> rare byte + expert flag set).
+Reads decompiled Terraria 1.4.6.2 ``Item.cs`` and ``ItemRarityColor.cs`` from the
+gitignored ``vanilla-source/`` reference tree and updates the
+``rarityByNumericId`` / ``expertNumericIds`` tables in
+``resources/data/vanilla/items.json`` (numeric ItemID -> rare byte + expert flag set).
 
 The evaluator follows the ``if (type ...)`` / ``switch (type)`` flow in
 SetDefaults1..5 and SetFoodDefaults, including SetShopValues(ItemRarityColor.X),
@@ -25,7 +26,7 @@ ITEM_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "Item.cs"
 RARITY_ENUM_CS = (
     ROOT / "vanilla-source" / "decompiled" / "Terraria" / "Enums" / "ItemRarityColor.cs"
 )
-OUT_CS = ROOT / "src" / "items" / "VanillaItemRarity.cs"
+ITEMS_JSON = ROOT / "resources/data/vanilla/items.json"
 MAX_ITEM_ID = 6195
 
 
@@ -529,12 +530,15 @@ class Exec:
             self.env["rare"] = -11
             return
         if "DefaultToFood(" in t:
-            m = re.search(
-                r"DefaultToFood\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", t
-            )
+            m = re.search(r"DefaultToFood\(([^)]*)\)", t)
             if m:
-                self.env["vars"]["__foodbuff"] = int(m.group(3))
-                self.env["vars"]["__foodtime"] = int(m.group(4))
+                nums = [int(x) for x in re.findall(r"-?\d+", m.group(1))]
+                if len(nums) == 4:
+                    self.env["vars"]["__foodbuff"] = nums[2]
+                    self.env["vars"]["__foodtime"] = nums[3]
+                elif len(nums) == 2:
+                    self.env["vars"]["__foodbuff"] = nums[0]
+                    self.env["vars"]["__foodtime"] = nums[1]
                 self.env["rare"] = 1
             return
         m = re.search(r"\bbait\s*=\s*(-?\d+)", t)
@@ -624,50 +628,32 @@ def build_tables():
     return rare_map, expert_map, issues
 
 
-def write_cs(rare_map: dict[int, int], expert_map: dict[int, bool]):
-    lines = [
-        "// Generated from vanilla Terraria 1.4.5.8 Item.cs SetDefaults1..5 / SetFoodDefaults",
-        "// and ItemRarityColor.cs by scripts/gen_item_rarity_table.py. Do not edit manually.",
-        "using System;",
-        "",
-        "namespace Terraria3D.items;",
-        "",
-        "/// <summary>Vanilla Item.rare / expert values per numeric ItemID.</summary>",
-        "internal static class VanillaItemRarity",
-        "{",
-        f"    public const int MaxItemId = {MAX_ITEM_ID};",
-        "    private static readonly sbyte[] RareByItemId =",
-        "    [",
-    ]
-    for start in range(0, MAX_ITEM_ID + 1, 20):
-        chunk = " ".join(
-            f"{rare_map[i]}," for i in range(start, min(start + 20, MAX_ITEM_ID + 1))
-        )
-        lines.append(f"        {chunk} // {start}..{min(start + 19, MAX_ITEM_ID)}")
-    lines += [
-        "    ];",
-        "    private static readonly int[] ExpertItemIds =",
-        "    [",
-        "        "
-        + ", ".join(str(i) for i in sorted(k for k, v in expert_map.items() if v)),
-        "    ];",
-        "",
-        "    public static int GetRarityById(int itemId) =>",
-        "        itemId >= 0 && itemId <= MaxItemId ? RareByItemId[itemId] : 0;",
-        "",
-        "    public static bool IsExpertId(int itemId) =>",
-        "        itemId > 0 && itemId <= MaxItemId && Array.BinarySearch(ExpertItemIds, itemId) >= 0;",
-        "}",
-        "",
-    ]
-    OUT_CS.write_text("\n".join(lines), encoding="utf-8")
+def write_json_pack(rare_map: dict[int, int], expert_map: dict[int, bool]):
+    rare = ",".join(str(int(rare_map.get(i, 0))) for i in range(MAX_ITEM_ID + 1))
+    expert = ",".join(str(i) for i in sorted(k for k, v in expert_map.items() if v))
+    text = ITEMS_JSON.read_text(encoding="utf-8")
+    text, rare_count = re.subn(
+        r'("rarityByNumericId": )\[[^\]]*\]',
+        lambda m: f"{m.group(1)}[{rare}]",
+        text,
+        count=1,
+    )
+    text, expert_count = re.subn(
+        r'("expertNumericIds": )\[[^\]]*\]',
+        lambda m: f"{m.group(1)}[{expert}]",
+        text,
+        count=1,
+    )
+    if rare_count != 1 or expert_count != 1:
+        raise RuntimeError(f"Missing rarity tables in {ITEMS_JSON}")
+    ITEMS_JSON.write_text(text, encoding="utf-8")
 
 
 def main() -> None:
     rare_map, expert_map, issues = build_tables()
-    write_cs(rare_map, expert_map)
+    write_json_pack(rare_map, expert_map)
     print(
-        f"Wrote {OUT_CS.relative_to(ROOT)} ({len(rare_map)} items, {sum(expert_map.values())} expert)"
+        f"Updated {ITEMS_JSON.relative_to(ROOT)} ({len(rare_map)} items, {sum(expert_map.values())} expert)"
     )
     if issues:
         print(f"Unresolved variant/default conditions ({len(issues)}):")

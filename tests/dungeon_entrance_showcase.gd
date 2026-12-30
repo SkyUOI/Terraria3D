@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for WORLDGEN-VANILLA-DUNGEON-ENTRANCES-3D:
-# Captures all three vanilla Terraria 1.4.5.8 Dungeon entrance styles in 3D:
+# Captures all three vanilla Terraria 1.4.6.2 Dungeon entrance styles in 3D:
 # 01/02: Legacy fortified Keep + Colonnade Porch + Old Man + Stairs (Blue)
 # 03/04: 3-tier Gothic Tower + Campfire Brazier Turrets + Wrought Iron Fences + Skeletron Mosaic (Green, dusk)
 # 05/06: Overgrown Pantheon Dome + 6 Pillar Trees + Moon Lord Mosaic Apse + Interior Vault (Pink)

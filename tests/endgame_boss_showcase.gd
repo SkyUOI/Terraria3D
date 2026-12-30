@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Rendered Vulkan showcase for BOSS-ENDGAME-AI (vanilla 1.4.5.8 endgame AI):
+# Rendered Vulkan showcase for BOSS-ENDGAME-AI (vanilla 1.4.6.2 endgame AI):
 # 01: Empress of Light phase 2 Everlasting Rainbow (13x 872) + Ethereal Lance wall (919).
 # 02: Duke Fishron BubbleVortex (NPC_371 bubbles), Sharknado (385) and Cthulhunado (386).
 # 03: Lunatic Cultist natural CloneRitual sigil with 2 decoys on the 5 m ring.

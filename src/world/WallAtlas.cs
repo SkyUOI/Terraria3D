@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 wall sheet layout and Framing.WallFrame rules. Every Wall_&lt;n&gt;.png
+/// Vanilla Terraria 1.4.6.2 wall sheet layout and Framing.WallFrame rules. Every Wall_&lt;n&gt;.png
 /// is a 468-pixel-wide grid of 36x36 frames with a 32x32 drawable region at the frame origin,
 /// stacked vertically per animation frame (180 pixels each). The 20 lookup rows below are
 /// copied from vanilla Framing.Initialize and select border, corner, interior and large-frame

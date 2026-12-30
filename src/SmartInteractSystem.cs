@@ -56,7 +56,7 @@ public readonly struct SmartInteractTarget
 }
 
 /// <summary>
-/// 3D replication of vanilla Terraria 1.4.5.8 <c>SmartInteractSystem</c> and its
+/// 3D replication of vanilla Terraria 1.4.6.2 <c>SmartInteractSystem</c> and its
 /// candidate providers. Provider priority follows
 /// <c>GameContent.ObjectInteractions.SmartInteractSystem</c>:
 /// Potion of Return gate -> projectile (unused in project) -> NPC -> tile/object targets.

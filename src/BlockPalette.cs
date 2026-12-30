@@ -277,7 +277,7 @@ internal static class BlockPalette
     ];
 
     // Appended after TerrainPlatformRows so all legacy numeric voxel IDs remain fixed.
-    // Authentic vanilla 1.4.5.8 terrain cubes: grass variants, alt/evil/hellstone ores,
+    // Authentic vanilla 1.4.6.2 terrain cubes: grass variants, alt/evil/hellstone ores,
     // underground desert/slush/clay/hive/mushroom/cactus/life-crystal, and biome wood trunks.
     private static readonly (string Id, int Tile, string Color)[] VanillaOverhaulRows =
     [

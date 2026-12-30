@@ -224,7 +224,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "tracker_query_items",
-        "description": "Search and filter the 6,195+ vanilla 1.4.5.8 items by ID, Chinese/English/internal name, category, or status tracks.",
+        "description": "Search and filter the 6,195+ vanilla 1.4.6.2 items by ID, Chinese/English/internal name, category, or status tracks.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -263,7 +263,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "tracker_query_npcs",
-        "description": "Search and filter the 696+ vanilla 1.4.5.8 NPCs, Bosses, Town NPCs, and Critters.",
+        "description": "Search and filter the 696+ vanilla 1.4.6.2 NPCs, Bosses, Town NPCs, and Critters.",
         "inputSchema": {
             "type": "object",
             "properties": {

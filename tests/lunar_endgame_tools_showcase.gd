@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for endgame lunar/pickaxe tools:
-# 01: Inventory with all 7 vanilla-valid tool icons (pillar axes/hammers are deprecated in 1.4.5.8).
+# 01: Inventory with all 7 vanilla-valid tool icons (pillar axes/hammers are deprecated in 1.4.6.2).
 # 02: Solar Flare armor equipped with all 7 tools in inventory and Solar Flare Pickaxe selected.
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 

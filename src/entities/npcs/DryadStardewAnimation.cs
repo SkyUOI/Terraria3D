@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 Dryad Stardew crossover animation state (NPC.cs
+/// Vanilla Terraria 1.4.6.2 Dryad Stardew crossover animation state (NPC.cs
 /// <c>HaveDryadDoStardewAnimation</c> + <c>ai[0] == 24f</c>):
 ///   * 480 ticks (8 s at 60 ticks/s), direction=1, AI/walking suppressed.
 ///   * Ticks 1..239 alternate NPC_20 frames 19/20 every 6 ticks (12-tick cycle).

@@ -6,7 +6,7 @@
 
 > **Active Development:** Terraria3D is under active development. Core gameplay loops, UI, and world systems are playable, while visual polish, 3D adaptations, and deeper vanilla parity continue to evolve.
 
-Terraria3D brings **Terraria 1.4.5.8** into a free-camera 3D voxel world using **Godot 4.8 (.NET 10 / C# 14)**, **[Voxel Tools](https://github.com/Zylann/godot_voxel)**, **Jolt Physics**, and **Blender**.
+Terraria3D brings **Terraria 1.4.6.2** into a free-camera 3D voxel world using **Godot 4.8 (.NET 10 / C# 14)**, **[Voxel Tools](https://github.com/Zylann/godot_voxel)**, **Jolt Physics**, and **Blender**.
 
 ---
 
@@ -100,7 +100,7 @@ typos
 
 ## Contributing & Vanilla Reference
 
-- See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contributor guidelines, verification checklists, and how to generate the local `vanilla-source/` (Terraria 1.4.5.8) reference directory via [terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool).
+- See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contributor guidelines, verification checklists, and how to generate the local `vanilla-source/` (Terraria 1.4.6.2 decompiled source via [terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool)) and `vanilla-resource/` (extracted vanilla assets via [TConvert](https://github.com/SkyUOI/TConvert)) reference directories.
 - See **[AGENTS.md](AGENTS.md)** for coding, scene, UI, i18n, and visual verification rules.
 
 ## Disclaimer

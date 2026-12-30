@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.5.8 thorn tile rules shared by the 3D hazard runtime and tests.
+/// Vanilla 1.4.6.2 thorn tile rules shared by the 3D hazard runtime and tests.
 /// TileIDs 32 (CorruptThorns), 352 (CrimsonThorns), 69 (JungleThorns) and 655
 /// (PlanteraThorns) are all in Main.tileLavaDeath and TileID.Sets.TouchDamageDestroyTile;
 /// their TouchDamageImmediate values are 10, 10, 17 and 100 respectively.

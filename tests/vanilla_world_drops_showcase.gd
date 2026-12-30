@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Rendered showcase for vanilla 1.4.5.8 dropped-item parity:
+# Rendered showcase for vanilla 1.4.6.2 dropped-item parity:
 # 1. Mines Stone/Dirt blocks and chops a tree -> captures visible 3D world drops on the terrain.
 # 2. Throws an item with DropSelectedItem -> captures the thrown drop in front of the player.
 # 3. Lets magnetic pull collect nearby drops into the player's hotbar -> captures updated HUD.

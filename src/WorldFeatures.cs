@@ -627,7 +627,7 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 structures & micro-biomes in 3D, unified across bounded and infinite worlds
+    /// Vanilla 1.4.6.2 structures & micro-biomes in 3D, unified across bounded and infinite worlds
     /// via <see cref="WorldSiteRegistry"/> (Region (0,0) only for Small/Medium/Large; deterministic
     /// 384-voxel macro regions for Infinite worlds).
     /// </summary>
@@ -1282,7 +1282,7 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 Dungeon on the Snow/Dungeon outer edge:
+    /// Vanilla 1.4.6.2 Dungeon on the Snow/Dungeon outer edge:
     /// Delegates the surface entrance (Legacy fortified keep + colonnade porch, 3-tier Gothic
     /// Tower with corbelled brazier turrets, or overgrown Pantheon Dome with pillar trees) to
     /// <see cref="DungeonEntranceBuilder"/>, then stamps the deep descending brick shaft and 3
@@ -1313,7 +1313,7 @@ internal static class WorldFeatures
         ushort pinkPlat = (ushort)Blocks.Model("PinkBrickPlatform");
         ushort greenPlat = (ushort)Blocks.Model("GreenBrickPlatform");
 
-        // 1. Vanilla 1.4.5.8 surface entrance (Legacy / Tower / Dome, or buried Drunk chamber).
+        // 1. Vanilla 1.4.6.2 surface entrance (Legacy / Tower / Dome, or buried Drunk chamber).
         var spec = DungeonEntranceBuilder.Resolve(cx, cz, top, dungeonSurfaceY, siteSeed);
         DungeonEntranceBuilder.StampEntrance(data, origin, size, spec);
 

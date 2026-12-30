@@ -5,7 +5,7 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.5.8 Player.DropItems / DropCoins death penalty rules
+/// Vanilla 1.4.6.2 Player.DropItems / DropCoins death penalty rules
 /// (Player.cs:45388-45491, KillMe Player.cs:32130-32221).
 /// </summary>
 public static class PlayerDeathDropRules

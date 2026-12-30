@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for UI-AUTOFIRE-OPTION (vanilla 1.4.5.8 IngameOptions):
+# Regression for UI-AUTOFIRE-OPTION (vanilla 1.4.6.2 IngameOptions):
 # - Gameplay category exposes the vanilla "Autofire: Off/On" toggle
 #   (Main.UI.AutoReuseAllOff / Main.UI.AutoReuseAllOn) wired to
 #   GameSettings.AutoReuseAllItems and persisted on close.

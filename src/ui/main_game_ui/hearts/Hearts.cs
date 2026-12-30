@@ -6,7 +6,7 @@ using Terraria3D.ui;
 namespace Terraria3D.ui.main_game_ui.hearts;
 
 /// <summary>
-/// Vanilla 1.4.5.8 FancyClassicPlayerResourcesDisplaySet life bar:
+/// Vanilla 1.4.6.2 FancyClassicPlayerResourcesDisplaySet life bar:
 /// PlayerStatsSnapshot life-per-heart (Life Fruit / health bonuses), two rows of ten
 /// panel pieces with FancyClassic relative offsets, Heart_Fill_B for Life Fruit
 /// segments, cursorAlpha pulse and MouseTextHackZoom "life/max" hover text.

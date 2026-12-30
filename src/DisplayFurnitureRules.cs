@@ -5,7 +5,7 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.5.8 single-slot display furniture fit rules:
+/// Vanilla 1.4.6.2 single-slot display furniture fit rules:
 /// TEItemFrame/TEDeadCellsDisplayJar (any stack), TEWeaponsRack (fishingPole ||
 /// ItemID.Sets.CanBePlacedOnWeaponRacks || damage + non-zero useStyle), TEFoodPlatter
 /// (ItemID.Sets.IsFood).
@@ -64,7 +64,7 @@ public static class DisplayFurnitureRules
              itemId is "Sake" or "Eggnog");
     }
 
-    // Vanilla ItemID.Sets.CanBePlacedOnWeaponRacks (1.4.5.8, ItemID.cs:988).
+    // Vanilla ItemID.Sets.CanBePlacedOnWeaponRacks (1.4.6.2, ItemID.cs:988).
     private static readonly HashSet<int> WeaponRackVanillaIds =
     [
         3196, 166, 235, 3115, 167, 2896, 3547, 580, 937, 4423, 4824, 4825, 4826, 4827,
@@ -78,7 +78,7 @@ public static class DisplayFurnitureRules
         2468, 2487, 2469, 2488, 2470, 2471, 2473, 2474, 4393, 4394,
     ];
 
-    // Vanilla ItemID.Sets.IsFood (1.4.5.8, ItemID.cs:334).
+    // Vanilla ItemID.Sets.IsFood (1.4.6.2, ItemID.cs:334).
     private static readonly HashSet<int> FoodVanillaIds =
     [
         353, 357, 1787, 1911, 1912, 1919, 1920, 2266, 2267, 2268, 2425, 2426, 2427,

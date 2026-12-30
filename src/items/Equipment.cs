@@ -172,7 +172,7 @@ public class Equipment
         Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
             "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
 
-    /// <summary>Vanilla 1.4.5.8 sentry-sling accessories (items 6172/6175/6176/6177) allow carrying sentries.</summary>
+    /// <summary>Vanilla 1.4.6.2 sentry-sling accessories (items 6172/6175/6176/6177) allow carrying sentries.</summary>
     public bool HasSentryBackpack => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
         "HeavySling" or "ScoutSling" or "TemplarSling" or "RoyalGuardHarness");
     /// <summary>Templar's Sling: vanilla accGolemSentryBackpack grants sentries a 10% crit chance.</summary>

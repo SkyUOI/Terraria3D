@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 
 # Regression for UI-MAIN-MENU-FULL-VANILLA-REPLICA:
-# Full title page port from vanilla 1.4.5.8 source:
+# Full title page port from vanilla 1.4.6.2 source:
 #  - Background_0 sky gradient under ColorOfTheSkies
 #  - Cloud.cs system (200 slots, WindSpeed [-0.8,0.8], scale 0.70..1.30, 3 passes)
 #  - all SetForestBGSet styles + night corruption backdrop

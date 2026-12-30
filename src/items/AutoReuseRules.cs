@@ -1,7 +1,7 @@
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.5.8 held-use / auto-reuse rules (Player.ItemCheck_AutoReuseLogic,
+/// Vanilla 1.4.6.2 held-use / auto-reuse rules (Player.ItemCheck_AutoReuseLogic,
 /// Player.TryAllowingItemReuse, Main.SettingsEnabled_AutoReuseAllItems):
 /// - <c>Item.autoReuse</c> items repeat while the use button is held regardless of the option.
 /// - With the "Autofire" option on, any item with positive damage repeats while held.

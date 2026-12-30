@@ -3,7 +3,7 @@ using Godot;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.5.8 WorldGen.KillTile_ShouldDropSeeds / KillTile_GetItemDrops
+/// Vanilla 1.4.6.2 WorldGen.KillTile_ShouldDropSeeds / KillTile_GetItemDrops
 /// case 3/73: breaking wild grass/flower tiles has a 1/2 chance to drop one
 /// Seed (283) when the player carries a Blowpipe (281) or Blowgun (986).
 /// </summary>

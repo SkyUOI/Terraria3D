@@ -5,7 +5,7 @@ const WLD_PATH := "user://Worlds/Test.wld"
 const STATE_PATH := "user://Worlds/Test/world_state.json"
 
 # Regression for WORLDGEN-VANILLA-DUNGEON-ENTRANCES-3D:
-# Verifies all three vanilla Terraria 1.4.5.8 Dungeon entrance architectures in 3D:
+# Verifies all three vanilla Terraria 1.4.6.2 Dungeon entrance architectures in 3D:
 # 1. Legacy fortified Keep + corner turrets + open Colonnade Porch + descending stairs + stained glass + door
 # 2. 3-tier Gothic Tower + 6 corbelled Campfire brazier turrets + Wrought Iron Fences + Skeletron Mosaic + under-lobby
 # 3. Overgrown Pantheon Dome + hillside berm + 6 stepped pillars & trees + Moon Lord Mosaic apse + under-lobby

@@ -10,7 +10,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-SCALYTRUFFLE-FISHING-OVERLAP: vanilla 1.4.5.8 GameContentFishDropPopulator
+/// ITEM-STUB-SCALYTRUFFLE-FISHING-OVERLAP: vanilla 1.4.6.2 GameContentFishDropPopulator
 /// ScalyTruffle (2429) rules: Legendary 2/3 roll in Corruption/Crimson/Hallow drops when
 /// ZoneSnow + rolled Corruption/Crimson or ZoneHallow + HardMode + heightLevel 3.
 /// </summary>

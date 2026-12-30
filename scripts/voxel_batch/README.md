@@ -25,7 +25,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 ## 规则建模与类别索引
 
-在根目录运行 python scripts/voxel_batch/mechanical.py。无需订阅。输入为本地反编译 1.4.5.8 的 ItemID.cs、Item.cs 和原版 PNG。复用 Blender 导出与 Godot 渲染。输出在 .godot/auto-study/。
+在根目录运行 python scripts/voxel_batch/mechanical.py。无需订阅。输入为本地反编译 1.4.6.2 的 ItemID.cs、Item.cs 和原版 PNG。复用 Blender 导出与 Godot 渲染。输出在 .godot/auto-study/。
 
 - index.csv 按存在图标的正整数物品编号索引。名称后缀只用于候选分组，不代表原版官方分类。家具适合部件组合，照明适合灯体与光源分离，地形适合连接规则，植物适合分枝，穿戴物需依附人物。未分类项及 NPC 等其他图集不参与这轮建模。
 - ingot 以 createTile 239 和 placeStyle 为准，按 18 像素步长取放置帧的 16×16 区域。上方横锭、下方双锭的深度、台阶和接缝是手工定义的三维解释。背侧使用帧内颜色。
@@ -236,7 +236,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 ## 第二十九批家具系列
 
-执行 `python scripts/model_pipeline/reference.py` 从本地 Item.cs 的默认分支导出 6195 条建模信息到 `.godot/art-all/items.json`。以仓库提供的源码和图集为准，两份 Main.cs 的 versionNumber 为 v1.4.5.8。程序只提取外观相关字段，不能用来同步玩法数值。没有独立物品图的 62 个机关箱编号和 28 个废弃编号分别核对。
+执行 `python scripts/model_pipeline/reference.py` 从本地 Item.cs 的默认分支导出 6195 条建模信息到 `.godot/art-all/items.json`。以仓库提供的源码和图集为准，`vanilla-source/decompiled/Terraria/Main.cs` 的 versionNumber 为 v1.4.6.2。程序只提取外观相关字段，不能用来同步玩法数值。没有独立物品图的 62 个机关箱编号和 28 个废弃编号分别核对。
 
 执行 `python scripts/voxel_batch/furniture_sets.py` 后查看 `.godot/furniture-sets-study/{tables,beds,baths,fixtures}/review.html` 和 checks.csv。107 款桌椅、104 款床和沙发、103 款浴缸和书架、109 款工作台、钟、水槽及马桶共 423 款。按 TileDrawing 逐图集换页，玻璃高光和悬空镶件在背面用窄连接，三张非完整像素网格的图取 2×2 中的主色。运行 `python scripts/voxel_batch/pack_drops.py sets` 打包，所有批次运行 `.venv/bin/python -m tools.tracker.cli sync` 同步。
 

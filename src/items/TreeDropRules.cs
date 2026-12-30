@@ -19,7 +19,7 @@ public enum TreeKind
 }
 
 /// <summary>
-/// Vanilla 1.4.5.8 WorldGen.KillTile_GetItemDrops / KillTile_GetTreeDrops tree chop rules:
+/// Vanilla 1.4.6.2 WorldGen.KillTile_GetItemDrops / KillTile_GetTreeDrops tree chop rules:
 /// per-cell bonus wood roll, bottom-root acorn roll, palm ground-based wood override and
 /// SpecialSeedFeatures.ShouldDropExtraWood multiplier.
 /// </summary>

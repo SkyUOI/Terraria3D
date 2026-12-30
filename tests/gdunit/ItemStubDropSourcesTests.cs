@@ -10,7 +10,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-DROP-SOURCES-ZOMBIE-GOLEM-MIMIC: verifies vanilla 1.4.5.8 sources for
+/// ITEM-STUB-DROP-SOURCES-ZOMBIE-GOLEM-MIMIC: verifies vanilla 1.4.6.2 sources for
 /// SpiffoPlush (1/1500 across zombie npcNetIds15 tables), MobiusStrip (Golem 1/6
 /// non-expert + GolemBossBag 1/6) and Mace (Mimic classic-mode one-of-six pool).
 /// </summary>

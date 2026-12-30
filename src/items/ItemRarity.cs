@@ -6,7 +6,7 @@ using Terraria3D.modding;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 item name rarity colors from
+/// Vanilla Terraria 1.4.6.2 item name rarity colors from
 /// Main.MouseText_DrawItemTooltip_GetItemNameColor(int rare, byte diff).
 /// The first tooltip line uses these colors; other tooltip lines stay white.
 /// Dynamic rare -13 (Master) pulses with Main.masterColor and rare -12 (expert

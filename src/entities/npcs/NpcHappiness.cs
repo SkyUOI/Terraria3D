@@ -25,7 +25,7 @@ public sealed class NpcHappinessResult
 }
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 NPC happiness calculation. Constants and preference
+/// Vanilla Terraria 1.4.6.2 NPC happiness calculation. Constants and preference
 /// ordering mirror <c>ShopHelper.ProcessMood</c>, <c>PersonalityDatabasePopulator</c>
 /// and <c>AllPersonalitiesModifier</c>. Distances use Terraria tiles converted to
 /// this project's 0.5 world-unit voxels (25 tiles = 12.5 world units).

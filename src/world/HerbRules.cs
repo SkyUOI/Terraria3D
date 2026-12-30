@@ -3,7 +3,7 @@ using System;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.5.8 alchemy herb rules (TileIDs 82 ImmatureHerbs / 83 MatureHerbs /
+/// Vanilla 1.4.6.2 alchemy herb rules (TileIDs 82 ImmatureHerbs / 83 MatureHerbs /
 /// 84 BloomingHerbs). Seven styles are indexed by vanilla frameX / 18:
 /// 0 Daybloom, 1 Moonglow, 2 Blinkroot, 3 Deathweed, 4 Waterleaf,
 /// 5 Fireblossom, 6 Shiverthorn.

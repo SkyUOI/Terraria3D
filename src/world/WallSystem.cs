@@ -160,7 +160,7 @@ public partial class WallSystem : Node3D
 
     public Main? MainScene { get; set; }
 
-    // Vanilla Main.wallHouse (1.4.5.8 Main.cs Initialize): walls valid for housing and
+    // Vanilla Main.wallHouse (1.4.6.2 Main.cs Initialize): walls valid for housing and
     // therefore always smashable by a hammer (except UnbreakableBlockWall 350).
     private static readonly HashSet<int> HouseWallTypes =
     [

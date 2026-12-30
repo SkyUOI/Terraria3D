@@ -6,7 +6,7 @@ using Terraria3D.audio;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla Terraria 1.4.5.8 music box recording (Player.UpdateEquips, ItemID.MusicBox 576)
+/// Vanilla Terraria 1.4.6.2 music box recording (Player.UpdateEquips, ItemID.MusicBox 576)
 /// and MusicID.Sets.CanBeRecorded cue mapping.
 /// </summary>
 public static class MusicBoxRecording

@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 # Regression for UI-MAIN-MENU-FOOTER-SOCIAL-LINKS:
 # Reference resources/references/Menu.png bottom-left places the version label above
-# eight vanilla 1.4.5.8 TitleLinkButtons icons (Discord/Instagram/Reddit/Twitter/Bluesky/
+# eight vanilla 1.4.6.2 TitleLinkButtons icons (Discord/Instagram/Reddit/Twitter/Bluesky/
 # Forums/Merch/Wiki) centered at (18+30*i, height-26), with gold hover frame and real
 # URL clicks. Legacy low Version label is hidden.
 

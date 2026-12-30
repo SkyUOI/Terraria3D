@@ -28,7 +28,7 @@ public sealed record DeveloperItemDef(
 public sealed record DeveloperSetDef(int Index, string Key, string[] ItemIds);
 
 /// <summary>
-/// Vanilla 1.4.5.8 developer vanity sets and items from Player.TryGettingDevArmor (21 sets,
+/// Vanilla 1.4.6.2 developer vanity sets and items from Player.TryGettingDevArmor (21 sets,
 /// 89 unique item IDs). All head/body/legs pieces are vanity armor (0 defense) and use the
 /// authentic Armor_Head_/Armor/Armor_/Armor_Legs_ slot sprites for the third-person paper-doll.
 /// </summary>

@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for COM-18 Old One's Army parity closeout:
-# 01: New 1.4.5.8 assets — Heavy/Scout/Templar Sling, Royal Guard Harness, NPC 579 sprite,
+# 01: New 1.4.6.2 assets — Heavy/Scout/Templar Sling, Royal Guard Harness, NPC 579 sprite,
 #     authentic Projectile_681/662/685/682 enemy shots.
 # 02: Unconscious Tavernkeep (NPC 579) lying on snow after the random 1/80 spawn roll.
 # 03: Talk-to rescue into Tavernkeep NPC 550 with vanilla FirstMeeting dialogue/portrait.

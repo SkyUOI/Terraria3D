@@ -6,7 +6,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// DISPLAY-DOLL-HAT-RACK-CONTENT: pure vanilla 1.4.5.8 TEDisplayDoll/TEHatRack fit rules
+/// DISPLAY-DOLL-HAT-RACK-CONTENT: pure vanilla 1.4.6.2 TEDisplayDoll/TEHatRack fit rules
 /// (head/body/legs/accessories/mount/misc/9 dyes and 2 hats/2 dyes).
 /// </summary>
 [TestSuite]

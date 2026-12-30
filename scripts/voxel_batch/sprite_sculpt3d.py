@@ -1,4 +1,4 @@
-"""High-fidelity volumetric 3D voxel sculptor driven by vanilla Terraria 1.4.5.8 sprites.
+"""High-fidelity volumetric 3D voxel sculptor driven by vanilla Terraria 1.4.6.2 sprites.
 
 Converts authoritative Re-Logic pixel art (`vanilla-resource/Images/NPC_*.png`) into
 true 3D volumetric voxel sculptures (never flat cardboard cutouts) using the shared
@@ -35,7 +35,7 @@ SculptMode = Literal["side_3d", "front_3d", "revolve_y", "worm_tube"]
 
 @lru_cache(maxsize=1)
 def load_vanilla_frame_counts() -> dict[int, int]:
-    """Parse exact Main.npcFrameCount[0..696] from decompiled vanilla 1.4.5.8 Main.cs."""
+    """Parse exact Main.npcFrameCount[0..696] from decompiled vanilla 1.4.6.2 Main.cs."""
     path = ROOT / "vanilla-source/decompiled/Terraria/Main.cs"
     if not path.is_file():
         return {}
@@ -189,7 +189,7 @@ def load_logical_sprite(
     with Image.open(p) as raw:
         im = raw.convert("RGBA")
 
-    # Known multi-column sheets in Terraria 1.4.5.8
+    # Known multi-column sheets in Terraria 1.4.6.2
     if rows is None:
         if npc_id == 696:  # PalworldFoxsparksDistressed (384x1242 -> 6 cols x 27 rows)
             cols, rows = 6, 27

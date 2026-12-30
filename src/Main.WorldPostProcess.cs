@@ -257,7 +257,7 @@ public partial class Main
             AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
         }
 
-        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.5.8).
+        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.6.2).
         int swx = WorldFeatures.SwordShrineCenterX, swz = WorldFeatures.SwordShrineCenterZ;
         int swTop = WorldFeatures.SwordShrineSurfaceY;
         if (!existingChests.Contains("SwordShrine"))
@@ -466,7 +466,7 @@ public partial class Main
     }
 
     /// <summary>
-    /// Vanilla 1.4.5.8 Dungeon entrance architectural details (stained glass windows, Skeletron /
+    /// Vanilla 1.4.6.2 Dungeon entrance architectural details (stained glass windows, Skeletron /
     /// Moon Lord mosaics, Wrought Iron Fence balcony/brazier railings, interactive Dungeon Doors,
     /// Campfire braziers, hanging Dungeon lanterns, Water Candles, and entrance torches). Seeded
     /// once per world so player removals/edits survive save/reload.

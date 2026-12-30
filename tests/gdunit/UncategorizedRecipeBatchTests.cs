@@ -706,7 +706,7 @@ public partial class UncategorizedRecipeBatchTests
                 .OverrideFailureMessage($"ItemIcons.Icon null for unavailable {id}").IsNotNull();
         }
 
-        // Non-deprecated IDs retained by Item.SetDefaults in 1.4.5.8 remain available.
+        // Non-deprecated IDs retained by Item.SetDefaults in 1.4.6.2 remain available.
         AssertBool(items.ContainsKey("BoneBlock")).IsTrue();
         AssertBool(items.ContainsKey("ManaCloakStar")).IsTrue();
         AssertBool(items.ContainsKey("BoringBow")).IsFalse();

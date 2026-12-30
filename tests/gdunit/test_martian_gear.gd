@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-20F Martian Madness drop weapons / tools and mounts (vanilla 1.4.5.8):
+# Regression for COM-20F Martian Madness drop weapons / tools and mounts (vanilla 1.4.6.2):
 # - Xeno Staff (2749): Projectile 423 4-frame UFO minion (36 summon damage) firing Projectile 433.
 # - Laser Machinegun (2795): 60 magic damage, 6 mana, two Projectile 440 bolts at 20 px/tick.
 # - Charged Blaster Cannon (2882): 100 magic damage, 14 mana, 3-frame Projectile 459 orb.

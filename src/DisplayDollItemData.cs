@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.5.8 display-doll item metadata condensed from Item.SetDefaults
+/// Vanilla 1.4.6.2 display-doll item metadata condensed from Item.SetDefaults
 /// (useStyle/holdStyle/mountType/accessory/slot fields) and
 /// TEDisplayDoll.SupportedUseStylePoses. ItemType only carries a coarse category, so
 /// these compact exception sets restore exact misc-slot acceptance, accessory-slot

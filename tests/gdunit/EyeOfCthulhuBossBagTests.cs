@@ -9,7 +9,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-EOC-SHIELD-BOSS-BAG: verifies vanilla 1.4.5.8 Shield of Cthulhu
+/// ITEM-STUB-EOC-SHIELD-BOSS-BAG: verifies vanilla 1.4.6.2 Shield of Cthulhu
 /// (EoCShield 3097) source: Player.OpenBossBag case 3319 (EyeOfCthulhuBossBag)
 /// grants it 100%, plus EyeMask 1/7, Binoculars 1/30, 30-90 ore (three 10-30
 /// rolls), seeds 1-3 and UnholyArrow 20-50, with no coin/potion/wooden arrow.

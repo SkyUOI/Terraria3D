@@ -5,7 +5,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// Vanilla 1.4.5.8 WorldGen.KillTile_GetTreeDrops / SpecialSeedFeatures.ShouldDropExtraWood
+/// Vanilla 1.4.6.2 WorldGen.KillTile_GetTreeDrops / SpecialSeedFeatures.ShouldDropExtraWood
 /// tree chopping drop rules.
 /// </summary>
 [TestSuite]

@@ -5088,7 +5088,7 @@
       "displayName": "Cattiva",
       "category": "Critter",
       "baseHealth": 250,
-      "defense": 15,
+      "defense": 0,
       "moveSpeed": 0,
       "knockbackResistance": 0.5,
       "spawnBiomes": [
@@ -5104,7 +5104,7 @@
       "displayName": "Foxparks",
       "category": "Critter",
       "baseHealth": 250,
-      "defense": 15,
+      "defense": 0,
       "moveSpeed": 0,
       "knockbackResistance": 0.5,
       "spawnBiomes": [

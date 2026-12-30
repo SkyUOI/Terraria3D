@@ -962,7 +962,7 @@ public partial class Main
     }
 
     /// <summary>
-    /// Authentic Terraria 1.4.5.8 <c>WorldGen.SpawnStarterNPCs</c> opening lineup
+    /// Authentic Terraria 1.4.6.2 <c>WorldGen.SpawnStarterNPCs</c> opening lineup
     /// (plus Dungeon Old Man while Skeletron is undefeated):
     /// - Normal world: Guide (22) only.
     /// - Drunk (05162020): Party Girl (208).

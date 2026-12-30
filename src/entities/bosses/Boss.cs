@@ -1654,7 +1654,12 @@ public partial class Boss : Entity
             Vector3 velocity = new(side * 2f, 2.5f, 0f);
             var hazard = SpawnDukeHazard(origin, velocity, new Color(0.25f, 0.72f, 1f), 60, 0.85f, 4f,
                 "Projectile_385", 3, 0.05f, 12f);
-            if (hazard != null) DukeTornadoesSpawned++;
+            if (hazard != null)
+            {
+                // Vanilla 384 Sharknado AI_64 starts at ai[0]=16, ai[1]=15 (3 Sharkrons).
+                hazard.ConfigureDukeTornado(1, 16, 15);
+                DukeTornadoesSpawned++;
+            }
         }
     }
 
@@ -1667,7 +1672,12 @@ public partial class Boss : Entity
         Vector3 center = Player.GlobalPosition + new Vector3(0f, 0.5f, -2.8f);
         var hazard = SpawnDukeHazard(center, new Vector3(0f, 0.35f, 0f), new Color(0.2f, 0.55f, 1f), 100, 1.4f, 5f,
             "Projectile_386", 6, 0.036f, 10f);
-        if (hazard != null) DukeTornadoesSpawned++;
+        if (hazard != null)
+        {
+            // Vanilla 386 Cthulhunado AI_64 starts at ai[0]=16, ai[1]=24 (12 Sharkron2).
+            hazard.ConfigureDukeTornado(2, 16, 24);
+            DukeTornadoesSpawned++;
+        }
     }
 
     private BossHazardProjectile? SpawnDukeHazard(Vector3 origin, Vector3 velocity, Color color, int damage,

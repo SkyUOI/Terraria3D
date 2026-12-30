@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities;
 
@@ -71,6 +72,124 @@ public partial class BossHazardProjectile : Node3D
     public float SpeedGrowthFactorPerTick { get; set; } = 1f;
     public float SpeedGrowthStartSeconds { get; set; }
     public float SpeedGrowthEndSeconds { get; set; } = float.PositiveInfinity;
+
+    // Vanilla Duke Fishron Sharknado (Projectile 384/our 385) and Cthulhunado (386)
+    // AI_64 minion chain: spawns Sharkron / Sharkron2 using the AI_071 state machine.
+    public int DukeTornadoKind { get; private set; }
+    public DukeTornadoState DukeTornadoSnapshot => _dukeTornadoState;
+    public int DukeTornadoAi0 => _dukeTornadoState.Ai0;
+    public int DukeTornadoAi1 => _dukeTornadoState.Ai1;
+    public int DukeTornadoTicksProcessed { get; private set; }
+    public int DukeTornadoMinionsSpawned { get; private set; }
+
+    public struct DukeTornadoState
+    {
+        public int Kind; // 1 = Sharknado, 2 = Cthulhunado
+        public int Ai0;
+        public int Ai1;
+        public int SpawnedMinionCount;
+        public bool SpawnMinionThisTick;
+        public float MinionWidthPx;
+        public float MinionVerticalOffsetPx;
+    }
+
+    private DukeTornadoState _dukeTornadoState;
+    private float _dukeTornadoAccumulator;
+
+    /// <summary>One fixed 60 Hz tick of vanilla Projectile AI_64's 384/386 child chain.</summary>
+    public static DukeTornadoState StepDukeTornadoState(DukeTornadoState state)
+    {
+        state.SpawnMinionThisTick = false;
+        if (state.Kind is not (1 or 2) || state.Ai1 <= 0) return state;
+        if (state.Ai0 > 0)
+            state.Ai0--;
+        if (state.Ai0 == 1)
+        {
+            bool cthulhu = state.Kind == 2;
+            int num506 = cthulhu ? 16 : 10;
+            int num507 = cthulhu ? 16 : 15;
+            float num508 = cthulhu ? 1.5f : 1f;
+            int total = num506 + num507;
+            float parentScale = (total - state.Ai1) * num508 / total;
+            int divisor = cthulhu ? 2 : 4;
+            if (state.Ai1 % divisor == 0)
+            {
+                int childAi1 = state.Ai1 - 1;
+                float childScale = (total - childAi1) * num508 / total;
+                state.SpawnMinionThisTick = true;
+                state.MinionWidthPx = 150f * parentScale;
+                state.MinionVerticalOffsetPx =
+                    42f * parentScale * 0.5f + 42f * childScale * 0.5f - 2f;
+                state.SpawnedMinionCount++;
+            }
+            state.Ai1 -= 1;
+            state.Ai0 = state.Ai1 > 0 ? 10 : 0;
+        }
+        return state;
+    }
+
+    public void ConfigureDukeTornado(int kind, int initialAi0, int initialAi1)
+    {
+        DukeTornadoKind = kind is 1 or 2 ? kind : 0;
+        _dukeTornadoState = new DukeTornadoState
+        {
+            Kind = DukeTornadoKind,
+            Ai0 = initialAi0,
+            Ai1 = initialAi1,
+        };
+        _dukeTornadoAccumulator = 0f;
+        DukeTornadoTicksProcessed = 0;
+        DukeTornadoMinionsSpawned = 0;
+    }
+
+    private void StepDukeTornadoRuntimeTicks(int ticks)
+    {
+        for (int i = 0; i < ticks; i++)
+        {
+            if (_dukeTornadoState.Ai1 <= 0) break;
+            _dukeTornadoState = StepDukeTornadoState(_dukeTornadoState);
+            DukeTornadoTicksProcessed++;
+            if (_dukeTornadoState.SpawnMinionThisTick)
+                SpawnDukeTornadoMinion();
+        }
+    }
+
+    public void AdvanceDukeTornadoForTest(int ticks)
+    {
+        if (DukeTornadoKind <= 0) return;
+        StepDukeTornadoRuntimeTicks(Mathf.Max(0, ticks));
+    }
+
+    private void SpawnDukeTornadoMinion()
+    {
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        var spawner = main?.SpawnManager;
+        if (main == null || spawner == null || main.Network?.IsClient == true) return;
+        string typeId = _dukeTornadoState.Kind == 2 ? "Sharkron2" : "Sharkron";
+        Vector3 spawnPos = GlobalPosition + Vector3.Up *
+            (_dukeTornadoState.MinionVerticalOffsetPx * entities.enemies.Enemy.SharkronPixel);
+        var before = new HashSet<ulong>();
+        foreach (Node node in GetTree().GetNodesInGroup("enemy"))
+            if (node is entities.enemies.Enemy existing)
+                before.Add(existing.GetInstanceId());
+        spawner.SpawnMinion(typeId, spawnPos);
+        entities.enemies.Enemy? spawned = null;
+        foreach (Node node in GetTree().GetNodesInGroup("enemy"))
+        {
+            if (node is entities.enemies.Enemy candidate && candidate.TypeId == typeId &&
+                !before.Contains(candidate.GetInstanceId()))
+            {
+                spawned = candidate;
+                break;
+            }
+        }
+        if (spawned == null) return;
+        float ai3 = _dukeTornadoState.Kind == 2 ? -1.5f : 0f;
+        // Vanilla 384/386 carry effectively zero velocity when spawning 372/373
+        // (Projectile 385 carried the travel motion), so children start stationary.
+        spawned.ConfigureSharkronSpawnContext(_dukeTornadoState.MinionWidthPx, ai3, Vector3.Zero);
+        DukeTornadoMinionsSpawned++;
+    }
 
     internal static Vector3 ApplySpeedGrowthForFrame(Vector3 velocity, float factorPerTick, float dt) =>
         factorPerTick == 1f ? velocity : velocity * Mathf.Pow(factorPerTick, dt * 60f);
@@ -174,6 +293,17 @@ public partial class BossHazardProjectile : Node3D
             RecordImpact(GlobalPosition, false);
             QueueFree();
             return;
+        }
+        if (DukeTornadoKind > 0 && _dukeTornadoState.Ai1 > 0)
+        {
+            _dukeTornadoAccumulator += dt * 60f;
+            int steps = (int)_dukeTornadoAccumulator;
+            if (steps > 0)
+            {
+                _dukeTornadoAccumulator -= steps;
+                if (steps > 10) steps = 10;
+                StepDukeTornadoRuntimeTicks(steps);
+            }
         }
         if (ArcGravity > 0f && _age >= ArcGravityDelaySeconds)
             Velocity += Vector3.Down * ArcGravity * dt;

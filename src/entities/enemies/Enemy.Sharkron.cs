@@ -56,6 +56,10 @@ public partial class Enemy
 
     public bool IsSharkron => _sharkronActive;
     public SharkronState SharkronSnapshot => _sharkronState;
+    public float SharkronAi0 => _sharkronState.Ai0;
+    public float SharkronAi1 => _sharkronState.Ai1;
+    public float SharkronAi2WidthPx => _sharkronState.Ai2;
+    public float SharkronAi3 => _sharkronState.Ai3;
     public float SharkronAlpha => _sharkronState.Alpha;
     public Vector3 SharkronVelocityPx => _sharkronState.VelocityPx;
     public float SharkronRotationRadians => _sharkronState.RotationRadians;
@@ -300,6 +304,17 @@ public partial class Enemy
     public void SetSharkronVelocityForTest(Vector3 velocityPx)
     {
         _sharkronState.VelocityPx = velocityPx;
+    }
+
+    /// <summary>Apply vanilla parent projectile context (ai[2] wobble width, ai[3], initial velocity)
+    /// to a freshly spawned Sharkron/Sharkron2 without altering its rise phase counters.</summary>
+    public void ConfigureSharkronSpawnContext(float ai2WidthPx, float ai3, Vector3 initialVelocityPx)
+    {
+        if (!_sharkronActive) return;
+        _sharkronState.Ai2 = ai2WidthPx;
+        _sharkronState.Ai3 = ai3;
+        _sharkronState.VelocityPx = initialVelocityPx;
+        _sharkronState.SpriteDirection = _sharkronState.Direction;
     }
 
     public void SetSharkronLocalAi1ForTest(float localAi1)

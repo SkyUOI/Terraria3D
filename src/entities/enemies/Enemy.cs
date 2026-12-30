@@ -178,6 +178,8 @@ public partial class Enemy : Entity
             ConfigureAi119Dandelion();
         if (TypeId == "Antlion")
             ConfigureAntlion();
+        if (TypeId == "WaterBoltMimic")
+            ConfigureWaterBoltMimic();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -358,6 +360,8 @@ public partial class Enemy : Entity
             _ai026JustHit = true;
         if (_ai003GhoulActive)
             _ai003GhoulJustHit = true;
+        if (_waterBoltMimicActive)
+            _waterBoltMimicJustHit = true;
         if (_giantCursedSkull)
         {
             // Vanilla NPC.cs AI_010 type 289: justHit clears ai[2] and ai[3].
@@ -1353,6 +1357,19 @@ public partial class Enemy : Entity
                     _antlionState.VelocityXPx * (AntlionPixel * 60f), Velocity.Y, 0f);
                 base._PhysicsProcess(delta);
             }
+            return;
+        }
+        if (_waterBoltMimicActive && !IsDead)
+        {
+            // Vanilla AI_010 Water Bolt Mimic dormant wake, 3D chase and WaterSphere cycle.
+            TickWaterBoltMimic((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity + noTileCollide
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
             return;
         }
         if (_swordProjectileActive && !IsDead)

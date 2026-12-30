@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.items;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.enemies;
@@ -20,6 +21,9 @@ public partial class Enemy
         FloatyGross,
         Ghost,
         Reaper,
+        Gastropod,
+        IceElemental,
+        IchorSticker,
     }
 
     public const float Ai022Pixel = 0.03125f;
@@ -59,12 +63,41 @@ public partial class Enemy
     public const float Ai022FloatyGrossHalfHeightPx = 31f;
     public const float Ai022GhostHalfHeightPx = 22f;
     public const float Ai022ReaperHalfHeightPx = 22f;
+    public const float Ai022GastropodHalfHeightPx = 10f;
+    public const float Ai022IceElementalHalfHeightPx = 20f;
+    public const float Ai022IchorStickerHalfHeightPx = 28f;
+    public const float Ai022GastropodChargeThreshold = 120f;
+    public const float Ai022GastropodFireCycle = 32f;
+    public const float Ai022GastropodCooldownEnd = 64f;
+    public const float Ai022IceElementalFireCycle = 16f;
+    public const float Ai022IceCooldownEnd = 64f;
+    public const float Ai022IchorMinInterval = 60f;
+    public const float Ai022IchorRandomInterval = 60f;
+    public const float Ai022IchorJustHitReset = -45f;
+    public const float Ai022IchorOverheadFallPx = 2f;
+    public const float Ai022GastropodProjectileSpeedPx = 7f;
+    public const float Ai022GastropodProjectileDamage = 25f;
+    public const float Ai022GastropodProjectileJitter = 0.0125f;
+    public const int Ai022MaxUpdatesExtra2 = 3;
+    public const float Ai022IceProjectileSpeedPx = 5f;
+    public const int Ai022IceProjectileDamage = 45;
+    public const float Ai022IchorProjectileSpeedPx = 10f;
+    public const int Ai022IchorProjectileDamage = 40;
+    public const float Ai022IchorGravityPxPerTickSq = 0.075f;
+    public const float Ai022IchorOriginOffsetXpx = -4f;
+    public const float Ai022IchorOriginHeightFraction = 0.2f;
+    public const float Ai022IchorLeadFactor = 0.1f;
+    public const float Ai022IchorScaleShrinkPerUpdate = 0.002f;
+    public const int Ai022MaxViewWidthPx = 1920;
+    public const int Ai022MaxViewHeightPx = 1200;
+    public const int Ai022FiringMarginPx = 50;
 
     public struct Ai022State
     {
         public Vector3 Anchor;          // vanilla ai[0]/ai[1] anchor position (world)
         public float Cycle;             // vanilla ai[2] (0..60, then -200..0)
-        public float Ai3;               // vanilla ai[3] (Ghost fade flag)
+        public float Ai3;               // vanilla ai[3] (Ghost fade / attack cycle)
+        public float LocalAi1;          // vanilla localAI[1] (charge before cast)
         public Vector3 VelocityPx;      // Godot axes, pixels per tick (Y up)
         public Vector3 Heading;         // normalized horizontal heading (XZ)
         public int FacingSign;          // vanilla direction (+1 right / -1 left)
@@ -74,6 +107,8 @@ public partial class Enemy
         public bool IdleFlag31;         // vanilla flag31
         public bool Flag30;             // vanilla flag30
         public float Opacity;           // Ghost fade 1 -> 0
+        public float Rotation;          // IceElemental/IchorSticker display rotation
+        public bool FireProjectileThisTick;
         public bool Finished;
         public bool ResetAnchorThisTick;
     }
@@ -86,12 +121,14 @@ public partial class Enemy
     private float _ai022TickAccumulator;
     private bool _ai022PrevCollideX;
     private bool _ai022PrevCollideY;
+    private bool _ai022JustHit;
     private Vector3 _ai022OldPreCollisionVelocityPx;
 
     public bool IsAi022 => _ai022Active;
     public Ai022Kind Ai022KindValue => _ai022Kind;
     public float Ai022Cycle => _ai022State.Cycle;
     public float Ai022Ai3 => _ai022State.Ai3;
+    public float Ai022LocalAi1 => _ai022State.LocalAi1;
     public Vector3 Ai022VelocityPx => _ai022State.VelocityPx;
     public Vector3 Ai022Heading => _ai022State.Heading;
     public int Ai022FacingSign => _ai022State.FacingSign;
@@ -102,11 +139,18 @@ public partial class Enemy
     public bool Ai022Flag30 => _ai022State.Flag30;
     public bool Ai022NoTileCollide => _ai022NoTileCollide;
     public float Ai022Opacity => _ai022State.Opacity;
+    public float Ai022Rotation => _ai022State.Rotation;
+    public bool Ai022FireProjectileThisTick => _ai022State.FireProjectileThisTick;
     public bool Ai022Finished => _ai022State.Finished;
+    public int Ai022ShotsFired { get; private set; }
+    public string Ai022LastShotSprite { get; private set; } = string.Empty;
+    public int Ai022LastShotDamage { get; private set; }
+    public Vector3 Ai022LastShotVelocityWorld { get; private set; }
 
     private void ConfigureAi022()
     {
-        _ai022Active = TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper";
+        _ai022Active = TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper" or
+            "Gastropod" or "IceElemental" or "IchorSticker";
         if (!_ai022Active) return;
         _ai022Kind = TypeId switch
         {
@@ -114,16 +158,27 @@ public partial class Enemy
             "FloatyGross" => Ai022Kind.FloatyGross,
             "Ghost" => Ai022Kind.Ghost,
             "Reaper" => Ai022Kind.Reaper,
+            "Gastropod" => Ai022Kind.Gastropod,
+            "IceElemental" => Ai022Kind.IceElemental,
+            "IchorSticker" => Ai022Kind.IchorSticker,
             _ => Ai022Kind.Pixie,
         };
-        _ai022NoTileCollide = _ai022Kind is not Ai022Kind.Pixie;
+        _ai022NoTileCollide = _ai022Kind is Ai022Kind.FloatyGross or Ai022Kind.Ghost or Ai022Kind.Reaper;
         _ai022HalfHeightPx = _ai022Kind switch
         {
             Ai022Kind.Pixie => Ai022PixieHalfHeightPx,
             Ai022Kind.FloatyGross => Ai022FloatyGrossHalfHeightPx,
             Ai022Kind.Ghost => Ai022GhostHalfHeightPx,
-            _ => Ai022ReaperHalfHeightPx,
+            Ai022Kind.Reaper => Ai022ReaperHalfHeightPx,
+            Ai022Kind.Gastropod => Ai022GastropodHalfHeightPx,
+            Ai022Kind.IceElemental => Ai022IceElementalHalfHeightPx,
+            _ => Ai022IchorStickerHalfHeightPx,
         };
+        Ai022ShotsFired = 0;
+        Ai022LastShotSprite = string.Empty;
+        Ai022LastShotDamage = 0;
+        Ai022LastShotVelocityWorld = Vector3.Zero;
+        _ai022JustHit = false;
         _ai022State = default;
         _ai022State.Anchor = GlobalPosition;
         _ai022State.Heading = new Vector3(-1f, 0f, 0f);
@@ -217,11 +272,19 @@ public partial class Enemy
         bool solidAheadInRange,
         bool immediateSolidAhead,
         int idleRandomSign,
-        bool ghostFarOrDead)
+        bool ghostFarOrDead,
+        bool justHit = false,
+        bool canHitTarget = true,
+        bool firingRange = true,
+        bool overheadSolid = false,
+        int ichorThresholdRoll = 0)
     {
         state.ResetAnchorThisTick = false;
+        state.FireProjectileThisTick = false;
         state.Flag30 = false;
         state.IdleFlag31 = kind == Ai022Kind.Reaper && !eclipseActive;
+        if (justHit)
+            state.Cycle = 0f;
         if (state.Heading.LengthSquared() > 0.0001f)
             state.Heading = state.Heading.Normalized();
         else
@@ -292,17 +355,100 @@ public partial class Enemy
             FaceAi022Away(ref state, toTargetPx);
         }
 
+        if (kind == Ai022Kind.Gastropod)
+        {
+            if (justHit)
+            {
+                state.Ai3 = 0f;
+                state.LocalAi1 = 0f;
+            }
+            if (state.Ai3 == Ai022GastropodFireCycle)
+                state.FireProjectileThisTick = true;
+            if (state.Ai3 > 0f)
+            {
+                state.Ai3 += 1f;
+                if (state.Ai3 >= Ai022GastropodCooldownEnd)
+                    state.Ai3 = 0f;
+            }
+            if (state.Ai3 == 0f)
+            {
+                state.LocalAi1 += 1f;
+                if (state.LocalAi1 > Ai022GastropodChargeThreshold)
+                {
+                    state.LocalAi1 = 0f;
+                    if (firingRange && canHitTarget)
+                        state.Ai3 = 1f;
+                }
+            }
+        }
+        else if (kind == Ai022Kind.IceElemental)
+        {
+            if (justHit)
+            {
+                state.Ai3 = 0f;
+                state.LocalAi1 = 0f;
+            }
+            Vector3 horizontal = new(toTargetPx.X, 0f, toTargetPx.Z);
+            if (horizontal.LengthSquared() > 0.0001f)
+                state.Heading = horizontal.Normalized();
+            state.FacingSign = toTargetPx.X > 0f ? 1 : -1;
+            float aimHorizontal = horizontal.Length();
+            state.Rotation = state.FacingSign < 0
+                ? Mathf.Atan2(-toTargetPx.Y, -aimHorizontal)
+                : Mathf.Atan2(toTargetPx.Y, aimHorizontal);
+            if (state.Ai3 == Ai022IceElementalFireCycle)
+                state.FireProjectileThisTick = true;
+            if (state.Ai3 > 0f)
+            {
+                state.Ai3 += 1f;
+                if (state.Ai3 >= Ai022IceCooldownEnd)
+                    state.Ai3 = 0f;
+            }
+            if (state.Ai3 == 0f)
+            {
+                state.LocalAi1 += 1f;
+                if (state.LocalAi1 > Ai022GastropodChargeThreshold && canHitTarget)
+                {
+                    state.LocalAi1 = 0f;
+                    state.Ai3 = 1f;
+                }
+            }
+        }
+        else if (kind == Ai022Kind.IchorSticker)
+        {
+            state.Rotation = state.VelocityPx.X * 0.1f;
+            state.Ai3 += 1f;
+            if (justHit)
+            {
+                state.Ai3 = Ai022IchorJustHitReset;
+                state.LocalAi1 = 0f;
+            }
+            if (state.Ai3 >= Ai022IchorMinInterval + ichorThresholdRoll)
+            {
+                state.Ai3 = 0f;
+                if (firingRange && canHitTarget)
+                    state.FireProjectileThisTick = true;
+            }
+        }
+
         state.NoSolidAhead = !solidAheadInRange;
         state.ImmediateSolidAhead = immediateSolidAhead;
+        if ((kind is Ai022Kind.IceElemental or Ai022Kind.IchorSticker) && overheadSolid)
+        {
+            state.ImmediateSolidAhead = false;
+            state.Flag30 = true;
+        }
         if (state.Flag30)
         {
             state.ImmediateSolidAhead = false;
             state.NoSolidAhead = true;
+            if (kind == Ai022Kind.IchorSticker)
+                state.VelocityPx.Y -= Ai022IchorOverheadFallPx;
         }
 
         if (state.NoSolidAhead)
         {
-            if (kind == Ai022Kind.Pixie)
+            if (kind is Ai022Kind.Pixie or Ai022Kind.IceElemental)
             {
                 state.VelocityPx.Y -= Ai022PixieLiftAccel;
                 if (state.VelocityPx.Y < -Ai022PixieFallCap)
@@ -325,7 +471,7 @@ public partial class Enemy
         }
         else
         {
-            if (kind == Ai022Kind.Pixie)
+            if (kind is Ai022Kind.Pixie or Ai022Kind.IceElemental)
             {
                 if ((state.DirectionY < 0 && state.VelocityPx.Y < 0f) ||
                     state.ImmediateSolidAhead)
@@ -384,13 +530,21 @@ public partial class Enemy
         _ai022HalfHeightPx * Ai022Pixel - 0.05f;
 
     private bool ProbeAi022Ground(Vector3 toTargetPx, out bool solidAheadInRange,
-        out bool immediateSolidAhead)
+        out bool immediateSolidAhead, out bool overheadSolid)
     {
         solidAheadInRange = false;
         immediateSolidAhead = false;
+        overheadSolid = false;
         if (toTargetPx.Y <= -(_ai022HalfHeightPx + Ai022PlayerHalfHeightPx))
             return false;
-        int scanTiles = _ai022Kind == Ai022Kind.Pixie ? 4 : 3;
+        int scanTiles = _ai022Kind switch
+        {
+            Ai022Kind.Pixie => 4,
+            Ai022Kind.Gastropod => 8,
+            Ai022Kind.IceElemental => 10,
+            Ai022Kind.IchorSticker => toTargetPx.Y > 0f ? 12 : 6,
+            _ => 3,
+        };
         Vector3 aheadDir = new(_ai022State.Heading.X, 0f, _ai022State.Heading.Z);
         if (aheadDir.LengthSquared() < 0.0001f)
             aheadDir = new Vector3(_ai022State.FacingSign < 0 ? -1f : 1f, 0f, 0f);
@@ -411,19 +565,147 @@ public partial class Enemy
             }
         }
         var space = GetWorld3D()?.DirectSpaceState;
-        if (space == null) return solidAheadInRange;
-        var exclude = new Godot.Collections.Array<Rid> { GetRid() };
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-            start, start + Vector3.Down * (scanTiles * Constants.BlockSize),
-            1, exclude));
-        if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
+        if (space != null)
         {
-            solidAheadInRange = true;
-            float hitDistance = start.DistanceTo((Vector3)hit["position"]);
-            if (hitDistance <= 2f * Constants.BlockSize + 0.1f)
-                immediateSolidAhead = true;
+            var exclude = new Godot.Collections.Array<Rid> { GetRid() };
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
+                start, start + Vector3.Down * (scanTiles * Constants.BlockSize),
+                1, exclude));
+            if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
+            {
+                solidAheadInRange = true;
+                float hitDistance = start.DistanceTo((Vector3)hit["position"]);
+                if (hitDistance <= 2f * Constants.BlockSize + 0.1f)
+                    immediateSolidAhead = true;
+            }
         }
+        if (_ai022Kind is Ai022Kind.IceElemental or Ai022Kind.IchorSticker)
+            overheadSolid = ProbeAi022Overhead(start, aheadDir);
         return solidAheadInRange;
+    }
+
+    private bool ProbeAi022Overhead(Vector3 columnFeet, Vector3 aheadDir)
+    {
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return false;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        var fluids = main.FluidSystem;
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 sample = columnFeet + Vector3.Up * (0.25f + i * Constants.BlockSize);
+            if (fluids != null && fluids.GetFluidAt(sample) != FluidType.None)
+                return true;
+            Vector3I cell = FluidSystem.WorldToCell(sample);
+            int model = (int)tool.GetVoxel(cell);
+            if (Blocks.IsSolidModel(model) && !Blocks.IsPlatformModel(model))
+                return true;
+        }
+        return false;
+    }
+
+    private bool Ai022CanHit(Player target, Vector3 from, Vector3 to)
+    {
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return true;
+        Vector3 delta = to - from;
+        float dist = delta.Length();
+        if (dist < 0.35f) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        float castDist = Mathf.Max(0.05f, dist - Constants.BlockSize * 0.55f);
+        using var hit = tool.Raycast(from, delta / dist, castDist);
+        return hit == null;
+    }
+
+    private static bool Ai022FiringRangeCheck(Vector3 from, Vector3 to)
+    {
+        Vector3 deltaPx = (from - to) / Ai022Pixel;
+        float horizontal = new Vector2(deltaPx.X, deltaPx.Z).Length();
+        float maxHorizontal = (Ai022MaxViewWidthPx * 0.5f) - Ai022FiringMarginPx;
+        float maxVertical = (Ai022MaxViewHeightPx * 0.5f) - Ai022FiringMarginPx;
+        return horizontal <= maxHorizontal && Mathf.Abs(deltaPx.Y) <= maxVertical;
+    }
+
+    private void FireAi022Projectile(Player target, Vector3 targetCenter)
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null) return;
+        string sprite = string.Empty;
+        int damage = 0;
+        BossHazardProjectile? projectile = null;
+        switch (_ai022Kind)
+        {
+            case Ai022Kind.Gastropod:
+                {
+                    Vector3 aim = targetCenter - GlobalPosition;
+                    aim = aim.LengthSquared() > 0.0001f ? aim.Normalized() : Vector3.Forward;
+                    float angle = (float)GD.RandRange(-1.0, 1.0) *
+                        (Ai022GastropodProjectileJitter * Mathf.Tau);
+                    aim = aim.Rotated(Vector3.Up, angle);
+                    float speedWorld = Ai022GastropodProjectileSpeedPx *
+                        Ai022MaxUpdatesExtra2 * Ai022Pixel * 60f;
+                    projectile = spawner.SpawnHostileProjectile(GlobalPosition,
+                        aim * speedWorld, new Color(1f, 0.42f, 0.86f),
+                        (int)Ai022GastropodProjectileDamage, 0.25f,
+                        600f / Ai022MaxUpdatesExtra2 / 60f, target,
+                        "Projectile_84", 1, 0.03f, 8f, false, TypeId, this);
+                    sprite = "Projectile_84";
+                    damage = (int)Ai022GastropodProjectileDamage;
+                    break;
+                }
+            case Ai022Kind.IceElemental:
+                {
+                    Vector3 aim = targetCenter - GlobalPosition;
+                    aim = aim.LengthSquared() > 0.0001f ? aim.Normalized() : Vector3.Forward;
+                    float speedWorld = Ai022IceProjectileSpeedPx * Ai022Pixel * 60f;
+                    projectile = spawner.SpawnHostileProjectile(GlobalPosition,
+                        aim * speedWorld, new Color(0.55f, 0.85f, 1f),
+                        Ai022IceProjectileDamage, 0.28f, 60f, target,
+                        "Projectile_128", 1, 0.04f, 8f, false, TypeId, this);
+                    if (projectile != null)
+                        projectile.HitDamageType = DamageType.Cold;
+                    sprite = "Projectile_128";
+                    damage = Ai022IceProjectileDamage;
+                    break;
+                }
+            case Ai022Kind.IchorSticker:
+                {
+                    float halfHeightWorld = _ai022HalfHeightPx * Ai022Pixel;
+                    Vector3 origin = GlobalPosition + new Vector3(
+                        Ai022IchorOriginOffsetXpx * Ai022Pixel,
+                        -halfHeightWorld * 2f * Ai022IchorOriginHeightFraction,
+                        0f);
+                    Vector3 aimPx = (targetCenter - origin) / Ai022Pixel;
+                    float horizontal = new Vector2(aimPx.X, aimPx.Z).Length();
+                    aimPx.Y += horizontal * Ai022IchorLeadFactor;
+                    aimPx.X += GD.RandRange(-10, 10);
+                    aimPx.Y += GD.RandRange(-20, 30);
+                    Vector3 aim = aimPx.LengthSquared() > 0.0001f
+                        ? aimPx.Normalized()
+                        : Vector3.Forward;
+                    float speedWorld = Ai022IchorProjectileSpeedPx *
+                        Ai022MaxUpdatesExtra2 * Ai022Pixel * 60f;
+                    projectile = spawner.SpawnHostileProjectile(origin,
+                        aim * speedWorld, new Color(1f, 0.78f, 0.15f),
+                        Ai022IchorProjectileDamage, 0.4f,
+                        500f / Ai022MaxUpdatesExtra2 / 60f, target,
+                        "Projectile_288", 1, 0.04f, 8f, false, TypeId, this);
+                    if (projectile != null)
+                    {
+                        projectile.ArcGravity = Ai022IchorGravityPxPerTickSq *
+                            Ai022MaxUpdatesExtra2 * Ai022Pixel * 3600f;
+                    }
+                    sprite = "Projectile_288";
+                    damage = Ai022IchorProjectileDamage;
+                    break;
+                }
+        }
+        if (projectile == null) return;
+        Ai022ShotsFired++;
+        Ai022LastShotSprite = sprite;
+        Ai022LastShotDamage = damage;
+        Ai022LastShotVelocityWorld = projectile.Velocity;
     }
 
     private void TickAi022(float dt)
@@ -455,12 +737,21 @@ public partial class Enemy
         bool wet = Ai022InWater();
         bool ghostFar = _ai022Kind == Ai022Kind.Ghost &&
             (targetDead || toTargetPx.Length() > Ai022GhostFarPx);
-        ProbeAi022Ground(toTargetPx, out bool solidAhead, out bool immediateSolid);
+        ProbeAi022Ground(toTargetPx, out bool solidAhead, out bool immediateSolid,
+            out bool overheadSolid);
         int randomSign = GD.RandRange(-1, 1);
+        bool justHit = _ai022JustHit;
+        _ai022JustHit = false;
+        bool canHitTarget = target != null && !targetDead &&
+            Ai022CanHit(target, GlobalPosition, targetCenter);
+        bool firingRange = target != null && !targetDead &&
+            Ai022FiringRangeCheck(GlobalPosition, targetCenter);
+        int ichorRoll = GD.RandRange(0, (int)Ai022IchorRandomInterval - 1);
         _ai022State = StepAi022State(_ai022State, toTargetPx, anchorDeltaPx,
             _ai022Kind, eclipse, wet,
             _ai022PrevCollideX, _ai022PrevCollideY, _ai022OldPreCollisionVelocityPx,
-            solidAhead, immediateSolid, randomSign, ghostFar);
+            solidAhead, immediateSolid, randomSign, ghostFar,
+            justHit, canHitTarget, firingRange, overheadSolid, ichorRoll);
         _ai022PrevCollideX = false;
         _ai022PrevCollideY = false;
         if (_ai022State.ResetAnchorThisTick)
@@ -470,6 +761,8 @@ public partial class Enemy
             QueueFree();
             return;
         }
+        if (_ai022State.FireProjectileThisTick && target != null && !targetDead)
+            FireAi022Projectile(target, targetCenter);
 
         Vector3 preCollisionVelocity = _ai022State.VelocityPx;
         if (_ai022NoTileCollide)
@@ -525,6 +818,7 @@ public partial class Enemy
     public void ResetAi022StateForTest()
     {
         _ai022State = default;
+        _ai022JustHit = false;
         _ai022State.Anchor = GlobalPosition;
         _ai022State.Heading = new Vector3(-1f, 0f, 0f);
         _ai022State.FacingSign = -1;
@@ -542,6 +836,10 @@ public partial class Enemy
     }
 
     public void SetAi022CycleForTest(float cycle) => _ai022State.Cycle = cycle;
+
+    public void SetAi022Ai3ForTest(float ai3) => _ai022State.Ai3 = ai3;
+
+    public void SetAi022LocalAi1ForTest(float localAi1) => _ai022State.LocalAi1 = localAi1;
 
     public void SetAi022AnchorForTest(Vector3 worldAnchor) => _ai022State.Anchor = worldAnchor;
 

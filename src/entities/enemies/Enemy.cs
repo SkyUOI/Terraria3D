@@ -158,7 +158,8 @@ public partial class Enemy : Entity
             "DemonEyeOwl" or "DemonEyeSpaceship" or "PigronCorruption" or
             "PigronHallow" or "PigronCrimson" or "TheHungryII")
             ConfigureAi002();
-        if (TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper")
+        if (TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper" or
+            "Gastropod" or "IceElemental" or "IchorSticker")
             ConfigureAi022();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
@@ -403,6 +404,7 @@ public partial class Enemy : Entity
             float scale = Ai022Pixel * 60f;
             _ai022State.VelocityPx += Velocity / scale;
             _ai022State.Cycle = 0f;
+            _ai022JustHit = true;
             Velocity = Vector3.Zero;
         }
         if (_swordProjectileActive)

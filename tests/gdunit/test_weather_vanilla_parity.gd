@@ -896,11 +896,14 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 		assert_float(float(backdrop.OvercastNearHeightFraction)).override_failure_message(
 			"cloudBG[1] height fraction = 550*1.85/1200").is_equal_approx(
 				550.0 * 1.85 / 1200.0, 0.001)
+		assert_float(float(backdrop.OvercastNum3)).override_failure_message(
+			"surface camera dynamic num3 must stay near vanilla -0.8").is_equal_approx(-0.8, 0.02)
 		assert_float(float(backdrop.OvercastFarTop)).override_failure_message(
-			"cloudBG[0] top = (num3*900+600)/1200 at num3=-0.8").is_equal_approx(-0.1, 0.001)
+			"cloudBG[0] top = (num3*900+600)/1200").is_equal_approx(
+				(float(backdrop.OvercastNum3) * 900.0 + 600.0) / 1200.0, 0.001)
 		assert_float(float(backdrop.OvercastNearTop)).override_failure_message(
-			"cloudBG[1] top = (num3*1100+750)/1200 at num3=-0.8").is_equal_approx(
-				-130.0 / 1200.0, 0.001)
+			"cloudBG[1] top = (num3*1100+750)/1200").is_equal_approx(
+				(float(backdrop.OvercastNum3) * 1100.0 + 750.0) / 1200.0, 0.001)
 		var far_before := float(backdrop.OvercastScrollFar)
 		var near_before := float(backdrop.OvercastScrollNear)
 		events.SetWindForTest(0.8, 0.8)
@@ -1279,4 +1282,145 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 	assert_int(int(events.PlayerSandstormHallowTileCount)).is_equal(0)
 	assert_int(int(events.PickSandstormPaletteIndexForTest(0))).override_failure_message(
 		"All-zero palette weights must return the first (normal sand) entry").is_equal(0)
+	await Helper.dispose_world(self, world)
+
+
+func test_overcast_dynamic_num3_and_camera_parallax() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	var terrain = world.get_node("Terrarin")
+	cycle.TimeFrozen = true
+	cycle.ForceVisualBiomeForTest("Forest")
+	events.SetCloudBackgroundForTest(100.0, 0.8)
+	cycle.SetMinutes(600.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var backdrop = cycle.SkyBackdrop
+	assert_object(backdrop).is_not_null()
+	if backdrop == null:
+		await Helper.dispose_world(self, world)
+		return
+	var cam: Camera3D = player.get_node("FollowPlayer")
+	var base_num3 := float(backdrop.OvercastNum3)
+	assert_float(base_num3).override_failure_message(
+		"Surface eye camera must use vanilla reference num3 ~= -0.8, got %f" % base_num3
+		).is_equal_approx(-0.8, 0.01)
+	assert_float(float(backdrop.OvercastFarTop)).is_equal_approx(
+		(base_num3 * 900.0 + 600.0) / 1200.0, 0.001)
+	assert_float(float(backdrop.OvercastNearTop)).is_equal_approx(
+		(base_num3 * 1100.0 + 750.0) / 1200.0, 0.001)
+	var cam_local: Vector3 = terrain.to_local(cam.global_position)
+	assert_float(float(backdrop.OvercastFarCameraOffset)).override_failure_message(
+		"Far camera parallax must be -cameraPixelX*0.09/(2048*1.65)").is_equal_approx(
+			-(cam_local.x * 16.0 * 0.09) / (2048.0 * 1.65), 0.001)
+	assert_float(float(backdrop.OvercastNearCameraOffset)).override_failure_message(
+		"Near camera parallax must be -cameraPixelX*0.12/(1024*1.85)").is_equal_approx(
+			-(cam_local.x * 16.0 * 0.12) / (1024.0 * 1.85), 0.001)
+
+	# Raising the camera by 10 world units = 20 voxels shifts num3 by 20/360 tiles.
+	player.global_position += Vector3(0.0, 10.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_float(float(backdrop.OvercastNum3) - base_num3).override_failure_message(
+		"Camera altitude +20 voxels must shift num3 by +20/360").is_equal_approx(
+			20.0 / 360.0, 0.015)
+	assert_float(float(backdrop.OvercastFarTop)).is_equal_approx(
+		(float(backdrop.OvercastNum3) * 900.0 + 600.0) / 1200.0, 0.001)
+
+	# Moving sideways +4 world units = +8 voxels shifts background by -screenX*parallax.
+	var far_offset_before := float(backdrop.OvercastFarCameraOffset)
+	player.global_position += Vector3(4.0, 0.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var far_offset_after := float(backdrop.OvercastFarCameraOffset)
+	assert_float(far_offset_after - far_offset_before).override_failure_message(
+		"Camera +8 voxels X must shift far overcast parallax").is_equal_approx(
+			-(8.0 * 16.0 * 0.09) / (2048.0 * 1.65), 0.001)
+	await Helper.dispose_world(self, world)
+
+
+func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_float(float(events.OutsideWeatherEffectIntensity)).is_equal_approx(1.0, 0.001)
+	assert_bool(bool(events.PlayerBehindBackwall)).is_false()
+
+	# Outside blizzard: full strength filter, zero background overlay.
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.StartRain(true, 0.5)
+	events.SetBlizzardForTest(true)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_float(float(events.BlizzardSkyOpacity)).is_equal_approx(1.0, 0.001)
+	assert_float(float(events.StormNoiseFilterOpacity)).is_equal_approx(1.0, 0.002)
+	assert_float(float(events.StormNoiseOverlayOpacity)).is_equal_approx(0.0, 0.002)
+	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(0.46, 0.002)
+
+	# Place a background wall face on the air cell containing the player.
+	var terrain = world.get_node("Terrarin")
+	var local: Vector3 = terrain.to_local(player.global_position)
+	var cell := Vector3i(local.floor())
+	var solid_cell := cell + Vector3i(-1, 0, 0)
+	assert_bool(bool(world.Walls.PlaceWall(solid_cell, Vector3i(1, 0, 0), "WoodWall"))).override_failure_message(
+		"Test wall must be placed adjacent to the player").is_true()
+	events.SetBlizzardForTest(true)
+	assert_bool(bool(events.PlayerBehindBackwall)).override_failure_message(
+		"Adjacent background wall must set SceneMetrics.BehindBackwall").is_true()
+
+	# SceneState MoveTowards(behind ? -0.1 : 1.1, 0.005/tick): 1.1 -> 0.5 in 2s -> intensity 0.5.
+	events.AdvanceOutsideWeatherEffectIntensityForTest(2.0)
+	assert_float(float(events.OutsideWeatherEffectIntensity)).override_failure_message(
+		"2s behind wall must ease outsideWeatherEffectIntensity to 0.5").is_equal_approx(0.5, 0.02)
+	events.AdvanceWeatherOverlayForTest(0.01)
+	assert_float(float(events.StormNoiseFilterOpacity)).override_failure_message(
+		"Blizzard filter opacity must be strength*0.5").is_equal_approx(0.5, 0.02)
+	assert_float(float(events.StormNoiseOverlayOpacity)).override_failure_message(
+		"Blizzard background overlay opacity must be 1-strength*0.5").is_equal_approx(0.5, 0.02)
+	assert_float(float(events.StormNoiseFilterIntensity)).override_failure_message(
+		"Blizzard filter intensity = 0.5*0.4*1*0.9+0.1").is_equal_approx(0.28, 0.02)
+	assert_float(float(events.BlizzardOverlayStrength)).is_equal_approx(0.5, 0.02)
+
+	# Behind wall long enough -> backing reaches -0.1 -> clamped outside intensity 0.
+	events.AdvanceOutsideWeatherEffectIntensityForTest(4.0)
+	assert_float(float(events.OutsideWeatherEffectIntensity)).is_equal_approx(0.0, 0.001)
+	events.AdvanceWeatherOverlayForTest(0.01)
+	assert_bool(bool(events.StormNoiseFilterVisible)).is_false()
+	assert_float(float(events.StormNoiseFilterOpacity)).is_equal_approx(0.0, 0.002)
+	assert_float(float(events.StormNoiseOverlayOpacity)).is_equal_approx(1.0, 0.002)
+	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(0.1, 0.002)
+
+	# Sandstorm inside the wall: filter opacity/intensity 0, background overlay active.
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.AdvanceWeatherOverlayForTest(1.1)
+	events.SetWindForTest(0.7, 0.7)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(2.0)
+	events.SetWindForTest(0.7, 0.7)
+	events.AdvanceWeatherOverlayForTest(0.5)
+	var severity := float(events.SandstormSeverity)
+	var expected_strength := minf(1.0, severity * 1.5)
+	assert_bool(bool(events.StormNoiseFilterVisible)).is_false()
+	assert_float(float(events.StormNoiseFilterOpacity)).is_equal_approx(0.0, 0.002)
+	assert_float(float(events.StormNoiseOverlayOpacity)).override_failure_message(
+		"Sandstorm background overlay opacity = 0.5*min(1,severity*1.5)").is_equal_approx(
+			0.5 * expected_strength, 0.01)
+	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(0.0, 0.002)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = -1
+	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)

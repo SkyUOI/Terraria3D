@@ -121,8 +121,12 @@ public partial class WorldEventManager
     public int SandstormDustTargetCount => _weatherOverlay?.SandstormDustTargetCount ?? 0;
     public bool StormNoiseFilterVisible => _weatherOverlay?.StormNoiseFilterVisible ?? false;
     public float StormNoiseFilterOpacity => _weatherOverlay?.StormNoiseFilterOpacity ?? 0f;
+    public float StormNoiseOverlayOpacity => _weatherOverlay?.StormNoiseOverlayOpacity ?? 0f;
     public float StormNoiseFilterIntensity => _weatherOverlay?.StormNoiseFilterIntensity ?? 0f;
     public Vector2 StormNoiseFilterPosition => _weatherOverlay?.StormNoiseFilterPosition ?? Vector2.Zero;
+    /// <summary>Vanilla SceneState.outsideWeatherEffectIntensity (0 inside backwall .. 1 outside).</summary>
+    public float OutsideWeatherEffectIntensity { get; private set; } = 1f;
+    public bool PlayerBehindBackwall => _playerBehindBackwall;
     private AudioStreamPlayer? _blizzardStrong;
     private AudioStreamPlayer? _blizzardInside;
     private float _blizzardSoundVolume;
@@ -179,6 +183,10 @@ public partial class WorldEventManager
     private int _playerSandstormPurpleTileCount;
     private int _playerSandstormCrimsonTileCount;
     private int _playerSandstormHallowTileCount;
+    private bool _playerBehindBackwall;
+    private float _outsideWeatherEffectIntensityBackingValue = 1.1f;
+    private static readonly Vector3I[] WallFaceNormals =
+        [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Forward, Vector3I.Back];
     /// <summary>Vanilla Rain.NewRain snow coverage fraction (0..1) around the player.</summary>
     public float RainSnowCoverage => _rainSnowCoverage;
     public int PlayerSnowTileCount => _playerSnowTileCount;
@@ -689,6 +697,22 @@ public partial class WorldEventManager
         _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
         _playerDesertSandTileCount = counts.GetValueOrDefault("Desert", 0);
         CountSandstormPaletteTiles(buffer);
+        // Vanilla SceneMetrics.BehindBackwall = tile.wall > 0 at the player tile.
+        // 3D mapping: any background wall face adjacent to the player's voxel cell.
+        _playerBehindBackwall = false;
+        if (MainScene?.Walls is { } walls)
+        {
+            var cell = new Vector3I(
+                Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+            foreach (Vector3I normal in WallFaceNormals)
+            {
+                if (!string.IsNullOrEmpty(walls.GetWallId(cell - normal, normal)))
+                {
+                    _playerBehindBackwall = true;
+                    break;
+                }
+            }
+        }
         // Vanilla Rain.NewRain: clamp(SnowTileCount / SceneMetrics.SnowTileThreshold).
         _rainSnowCoverage = Mathf.Clamp(
             _playerSnowTileCount / (float)SnowTileThreshold, 0f, 1f);
@@ -1066,6 +1090,21 @@ public partial class WorldEventManager
     /// <summary>Deterministic overlay Tick step for sky opacity fade tests.</summary>
     public void AdvanceWeatherOverlayForTest(float seconds) => _weatherOverlay?.Tick(seconds);
 
+    private void AdvanceOutsideWeatherEffectIntensity(float ticks)
+    {
+        if (ticks > 0f)
+        {
+            float target = _playerBehindBackwall ? -0.1f : 1.1f;
+            _outsideWeatherEffectIntensityBackingValue = Mathf.MoveToward(
+                _outsideWeatherEffectIntensityBackingValue, target, 0.005f * ticks);
+        }
+        OutsideWeatherEffectIntensity = Mathf.Clamp(_outsideWeatherEffectIntensityBackingValue, 0f, 1f);
+    }
+
+    /// <summary>Deterministic SceneState outsideWeatherEffectIntensity step for tests.</summary>
+    public void AdvanceOutsideWeatherEffectIntensityForTest(float seconds) =>
+        AdvanceOutsideWeatherEffectIntensity(seconds * 60f);
+
     public void SetSandstormZoneForTest(bool inZone)
     {
         _sandstormZoneForcedForTest = inZone;
@@ -1117,6 +1156,7 @@ public partial class WorldEventManager
                 _playerSandstormPurpleTileCount = 0;
                 _playerSandstormCrimsonTileCount = 0;
                 _playerSandstormHallowTileCount = 0;
+                _playerBehindBackwall = false;
                 _rainSnowCoverage = 0f;
             }
             _playerInSnowBiome = _playerSnowTileCount >= SnowTileThreshold;
@@ -1660,6 +1700,7 @@ public partial class WorldEventManager
                 _thunderSkipSound = false;
             }
         }
+        AdvanceOutsideWeatherEffectIntensity(dt * 60f);
         _weatherOverlay.Size = GetViewport().GetVisibleRect().Size;
         _weatherOverlay.Tick(dt);
     }
@@ -1702,6 +1743,7 @@ public partial class WeatherOverlay : Control
     public int SandstormDustTargetCount { get; private set; }
     public bool StormNoiseFilterVisible => _stormNoiseRect?.Visible == true;
     public float StormNoiseFilterOpacity { get; private set; }
+    public float StormNoiseOverlayOpacity { get; private set; }
     public float StormNoiseFilterIntensity { get; private set; }
     public Vector2 StormNoiseFilterPosition { get; private set; }
     public bool HasBlackoutPostProcess => BlackoutOverlayAlpha > 0.001f;
@@ -1911,10 +1953,11 @@ public partial class WeatherOverlay : Control
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
         bool stormEffects = GameSettings.StormEffects;
         bool blizzard = stormEffects && Manager.BlizzardActive;
+        float outsideWeather = Mathf.Clamp(Manager.OutsideWeatherEffectIntensity, 0f, 1f);
         // Vanilla SceneState.Update blizzard visual intensity: min(1, cloudAlpha*2) *
-        // outsideWeatherEffectIntensity (1 outside buildings in our 3D mapping).
+        // outsideWeatherEffectIntensity.
         BlizzardOverlayStrength = blizzard
-            ? Mathf.Clamp(Manager.CloudAlpha * 2f, 0f, 1f)
+            ? Mathf.Clamp(Manager.CloudAlpha * 2f, 0f, 1f) * outsideWeather
             : 0f;
         // Vanilla Sandstorm.ShowSandstormVisuals requires Happening && ZoneSandstorm.
         bool sandstorm = stormEffects && !blizzard && Manager.SandstormHappening &&
@@ -2025,15 +2068,19 @@ public partial class WeatherOverlay : Control
     {
         if (_stormNoiseRect == null || _stormNoiseMaterial == null) return;
         Color skies = Manager?.MainScene?.DayCycleNode?.ColorOfTheSkies ?? Colors.White;
+        float outside = Mathf.Clamp(Manager?.OutsideWeatherEffectIntensity ?? 1f, 0f, 1f);
         if (blizzard || BlizzardSkyOpacity > 0.001f)
         {
-            // SceneState.Update blizzard filter (no Deerclops):
-            // num11 = min(1, cloudAlpha*2); opacity = num11 * effectOpacity;
-            // intensity = 0.4*min(1,cloudAlpha*2)*0.9 + 0.1.
+            // SceneState.Update blizzard filter/overlay (no Deerclops):
+            // num11 = min(1, cloudAlpha*2) * outside;
+            // filter opacity = num11 * effectOpacity, overlay opacity = 1 - num11;
+            // intensity = outside * 0.4*min(1,cloudAlpha*2)*0.9 + 0.1.
             float strength = Mathf.Clamp(Manager?.CloudAlpha ?? 0f, 0f, 1f) * 2f;
             strength = Mathf.Clamp(strength, 0f, 1f);
-            float filterOpacity = BlizzardSkyOpacity * strength;
-            float intensity = 0.4f * strength * 0.9f + 0.1f;
+            float filterAmount = strength * outside;
+            float filterOpacity = BlizzardSkyOpacity * filterAmount;
+            float overlayOpacity = BlizzardSkyOpacity * (1f - filterAmount);
+            float intensity = outside * 0.4f * strength * 0.9f + 0.1f;
             // BlizzardShaderData.Update wind smoothing and panned noise target.
             float wind = Manager?.WindSpeedCurrent ?? 0f;
             if (wind >= 0f && wind <= 0.1f) wind = 0.1f;
@@ -2048,16 +2095,20 @@ public partial class WeatherOverlay : Control
                 Mathf.PosMod(_blizzardNoisePosition.Y, 10f));
             ApplyStormNoiseFilter(
                 new Color(1f, 1f, 1f), new Color(0.7f, 0.7f, 1f),
-                new Vector2(3f, 0.75f), _blizzardNoisePosition, intensity, filterOpacity, skies);
+                new Vector2(3f, 0.75f), _blizzardNoisePosition, intensity, filterOpacity,
+                overlayOpacity, skies);
         }
         else if (sandstorm || SandstormSkyOpacity > 0.001f)
         {
-            // SceneState.Update sandstorm filter:
-            // opacity = min(1, severity*1.5) * effectOpacity;
-            // intensity = 0.4 * min(1, severity).
+            // SceneState.Update sandstorm filter/overlay:
+            // filter opacity = min(1, severity*1.5) * outside * effectOpacity;
+            // overlay opacity = min(1, severity*1.5) * (1 - outside) * effectOpacity;
+            // filter intensity = outside * 0.4 * min(1, severity).
             float severity = Mathf.Clamp(Manager?.SandstormSeverity ?? 0f, 0f, 1f);
-            float filterOpacity = SandstormSkyOpacity * Mathf.Min(1f, severity * 1.5f);
-            float intensity = 0.4f * Mathf.Min(1f, severity);
+            float strength = Mathf.Min(1f, severity * 1.5f);
+            float filterOpacity = SandstormSkyOpacity * strength * outside;
+            float overlayOpacity = SandstormSkyOpacity * strength * (1f - outside);
+            float intensity = outside * 0.4f * Mathf.Min(1f, severity);
             // SandstormShaderData.Update panned noise target.
             Vector2 direction = new Vector2(-(Manager?.WindSpeedCurrent ?? 0f), -1f) * new Vector2(20f, 0.1f);
             direction = direction.Normalized() * new Vector2(2f, 0.2f);
@@ -2067,11 +2118,13 @@ public partial class WeatherOverlay : Control
                 Mathf.PosMod(_sandstormNoisePosition.Y, 10f));
             ApplyStormNoiseFilter(
                 new Color(1.1f, 1f, 0.5f), new Color(0.7f, 0.5f, 0.3f),
-                Vector2.One, _sandstormNoisePosition, intensity, filterOpacity, skies);
+                Vector2.One, _sandstormNoisePosition, intensity, filterOpacity,
+                overlayOpacity, skies);
         }
         else
         {
             StormNoiseFilterOpacity = 0f;
+            StormNoiseOverlayOpacity = 0f;
             StormNoiseFilterIntensity = 0f;
             _stormNoiseRect.Visible = false;
         }
@@ -2079,10 +2132,11 @@ public partial class WeatherOverlay : Control
 
     private void ApplyStormNoiseFilter(
         Color primary, Color secondary, Vector2 imageScale, Vector2 position,
-        float intensity, float opacity, Color skies)
+        float intensity, float opacity, float overlayOpacity, Color skies)
     {
         if (_stormNoiseRect == null || _stormNoiseMaterial == null) return;
         StormNoiseFilterOpacity = Mathf.Clamp(opacity, 0f, 1f);
+        StormNoiseOverlayOpacity = Mathf.Clamp(overlayOpacity, 0f, 1f);
         StormNoiseFilterIntensity = intensity;
         StormNoiseFilterPosition = position;
         _stormNoiseRect.Position = Vector2.Zero;

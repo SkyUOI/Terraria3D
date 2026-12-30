@@ -28,6 +28,11 @@ public partial class TerrariaSkyBackdrop : Node3D
     public const float OvercastReferenceNum3 = -0.8f;
     public const float OvercastFarTopPixels = OvercastReferenceNum3 * 900f + 600f;
     public const float OvercastNearTopPixels = OvercastReferenceNum3 * 1100f + 750f;
+    // Vanilla worldSurface reference depth in tiles and normal surface eye-camera height in voxels.
+    public const float OvercastReferenceSurfaceTiles = 360f;
+    public const float OvercastReferenceCameraVoxels = 1.25f;
+    public const float OvercastFarBgParallax = 0.09f;
+    public const float OvercastNearBgParallax = 0.12f;
     private static readonly string[] SupportedBiomes =
     [
         "Forest", "Corruption", "Crimson", "Desert", "Snow", "Ocean", "Jungle", "Hallow", "Underworld"
@@ -70,8 +75,14 @@ public partial class TerrariaSkyBackdrop : Node3D
         434f * OvercastFarBgScale / OvercastReferenceScreenHeight;
     public float OvercastNearHeightFraction { get; private set; } =
         550f * OvercastNearBgScale / OvercastReferenceScreenHeight;
-    public float OvercastFarTop => OvercastFarTopPixels / OvercastReferenceScreenHeight;
-    public float OvercastNearTop => OvercastNearTopPixels / OvercastReferenceScreenHeight;
+    public float OvercastFarTop { get; private set; } =
+        OvercastFarTopPixels / OvercastReferenceScreenHeight;
+    public float OvercastNearTop { get; private set; } =
+        OvercastNearTopPixels / OvercastReferenceScreenHeight;
+    /// <summary>Dynamic surface-view num3 computed from the active camera's local altitude.</summary>
+    public float OvercastNum3 { get; private set; } = OvercastReferenceNum3;
+    public float OvercastFarCameraOffset { get; private set; }
+    public float OvercastNearCameraOffset { get; private set; }
     public bool HasOvercastTextures { get; private set; }
 
     public override void _Ready()
@@ -256,6 +267,7 @@ public partial class TerrariaSkyBackdrop : Node3D
         _overcastScrollFar = Mathf.PosMod(_overcastScrollFar + delta * ovFarRate, 1f);
         _overcastScrollNear = Mathf.PosMod(_overcastScrollNear + delta * ovNearRate, 1f);
         OvercastOpacity = Mathf.Clamp(cloudBackgroundAlpha, 0f, 1f);
+        UpdateOvercastDynamicPlacement();
 
         // Follow whichever Camera3D is currently rendering (player camera or showcase free_cam).
         if (_dome != null && IsInsideTree())
@@ -294,6 +306,10 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("overcast_opacity", OvercastOpacity);
         _material.SetShaderParameter("overcast_scroll_far", _overcastScrollFar);
         _material.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
+        _material.SetShaderParameter("overcast_far_top", OvercastFarTop);
+        _material.SetShaderParameter("overcast_near_top", OvercastNearTop);
+        _material.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
+        _material.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
         _material.SetShaderParameter("overcast_tint",
             new Vector3(panoramaTint.R, panoramaTint.G, panoramaTint.B));
         Color nadirA = BiomeNadirColor(_primaryBiome);
@@ -309,6 +325,40 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("moon_phase", (float)(moonPhase & 7));
         _material.SetShaderParameter("star_alpha", starAlpha);
         _material.SetShaderParameter("blood_moon_amount", bloodMoonActive && isNight ? 1f : 0f);
+    }
+
+    /// <summary>
+    /// Vanilla Main.DrawSurfaceBG dynamic placement:
+    /// - num3 = -(screenPosition.Y - 300)/(worldSurface*16), shifted by camera altitude
+    ///   relative to the local playable surface and normalized to the 360-tile reference depth.
+    /// - screenPosition.X * bgParallax (.09/.12) horizontal camera parallax.
+    /// </summary>
+    private void UpdateOvercastDynamicPlacement()
+    {
+        float num3 = OvercastReferenceNum3;
+        float cameraLocalX = 0f;
+        var main = GetParent()?.GetParent() as Main ?? GetTree()?.CurrentScene as Main;
+        var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (main?.Terrain is { } terrain && cam != null && GodotObject.IsInstanceValid(cam))
+        {
+            Vector3 local = terrain.ToLocal(cam.GlobalPosition);
+            cameraLocalX = local.X;
+            int vx = Mathf.FloorToInt(local.X);
+            int vz = Mathf.FloorToInt(local.Z);
+            int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+            float altitude = local.Y - (surface + 1f);
+            float relative = altitude - OvercastReferenceCameraVoxels;
+            num3 = Mathf.Clamp(
+                OvercastReferenceNum3 + relative / OvercastReferenceSurfaceTiles, -1.6f, 0.4f);
+        }
+        OvercastNum3 = num3;
+        OvercastFarTop = (num3 * 900f + 600f) / OvercastReferenceScreenHeight;
+        OvercastNearTop = (num3 * 1100f + 750f) / OvercastReferenceScreenHeight;
+        float cameraPixelX = cameraLocalX * 16f;
+        OvercastFarCameraOffset = -(cameraPixelX * OvercastFarBgParallax) /
+            (2048f * OvercastFarBgScale);
+        OvercastNearCameraOffset = -(cameraPixelX * OvercastNearBgParallax) /
+            (1024f * OvercastNearBgScale);
     }
 
     public void SetMoonStyle(int style)

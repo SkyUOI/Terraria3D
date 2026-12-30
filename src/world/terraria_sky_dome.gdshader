@@ -29,6 +29,8 @@ uniform float overcast_far_height = 0.59675;
 uniform float overcast_near_height = 0.8479167;
 uniform float overcast_far_top = -0.1;
 uniform float overcast_near_top = -0.1083333;
+uniform float overcast_far_camera_offset = 0.0;
+uniform float overcast_near_camera_offset = 0.0;
 uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
 
 uniform float pano_blend = 0.0;
@@ -167,13 +169,15 @@ void fragment() {
 		float ov_fade = 1.0 - underground_dim;
 		float v_far = (SCREEN_UV.y - overcast_far_top) / max(overcast_far_height, 0.0001);
 		if (v_far >= 0.0 && v_far <= 1.0) {
-			float u_far = SCREEN_UV.x * overcast_far_screen_repeat + overcast_scroll_far;
+			float u_far = SCREEN_UV.x * overcast_far_screen_repeat + overcast_scroll_far +
+				overcast_far_camera_offset;
 			vec4 of = texture(overcast_far, vec2(fract(u_far), v_far));
 			col = mix(col, of.rgb * overcast_tint, of.a * overcast_opacity * ov_fade);
 		}
 		float v_near = (SCREEN_UV.y - overcast_near_top) / max(overcast_near_height, 0.0001);
 		if (v_near >= 0.0 && v_near <= 1.0) {
-			float u_near = SCREEN_UV.x * overcast_near_screen_repeat + overcast_scroll_near;
+			float u_near = SCREEN_UV.x * overcast_near_screen_repeat + overcast_scroll_near +
+				overcast_near_camera_offset;
 			vec4 on = texture(overcast_near, vec2(fract(u_near), v_near));
 			col = mix(col, on.rgb * overcast_tint,
 				on.a * min(1.0, overcast_opacity * 1.5) * ov_fade);

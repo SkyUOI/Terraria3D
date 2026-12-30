@@ -137,7 +137,10 @@ func test_solar_eclipse_enemy_roster_and_surface_spawning() -> void:
 	world.SpawnManager.MaxSpawns = 100
 
 	for type_id in ECLIPSE_ENEMIES:
-		world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(8.0, 1.0, 8.0))
+		# Vampire 159 reverts to VampireBat 158 beyond 300 px on its first AI
+		# tick, so keep its spawn inside that radius for the roster check.
+		var spawn_offset := Vector3(2.0, 1.0, 2.0) if type_id == "Vampire" else Vector3(8.0, 1.0, 8.0)
+		world.SpawnManager.SpawnMinion(type_id, player.global_position + spawn_offset)
 		await get_tree().process_frame
 		var enemy: Node = null
 		for node in get_tree().get_nodes_in_group("enemy"):

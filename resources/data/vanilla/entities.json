@@ -7772,7 +7772,7 @@
       "baseHealth": 750,
       "defense": 24,
       "moveSpeed": 3.8,
-      "knockbackResistance": 0.4,
+      "knockbackResistance": 0.6,
       "contactDamage": 80,
       "aggroRange": 45,
       "spawnBiomes": [

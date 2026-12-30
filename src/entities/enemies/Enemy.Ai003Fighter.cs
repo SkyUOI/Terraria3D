@@ -84,6 +84,7 @@ public partial class Enemy
         public bool HasChaosElemental;
         public bool HasMedusa;
         public bool HasButcher;
+        public bool HasVampire;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -121,6 +122,7 @@ public partial class Enemy
         public bool ChaosTeleportRequested;
         public bool MedusaGazeApplied;
         public int MedusaGazeDurationTicks;
+        public bool VampireBatTransformTriggered;
     }
 
     public struct Ai003FighterContext
@@ -362,6 +364,13 @@ public partial class Enemy
     public const float Ai003FighterMedusaConeCosine = 0.70710678f;
     public const float Ai003FighterMedusaGazeUpperOffsetPx = 16f;
     public const float Ai003FighterMedusaGazeLowerOffsetPx = 8f;
+    // Vampire 159 AI_003 speed block (NPC.cs 48610-48634) and bat revert.
+    public const float Ai003FighterVampireMaxSpeedPx = 6f;
+    public const float Ai003FighterVampireAccelPx = 0.07f;
+    public const float Ai003FighterVampireGroundDrag = 0.8f;
+    public const float Ai003FighterVampireCounterDrag = 0.95f;
+    public const float Ai003FighterVampireReversalDrag = 0.99f;
+    public const float Ai003FighterVampireTransformDistancePx = 300f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -412,6 +421,7 @@ public partial class Enemy
     private int _ai003FighterLunges;
     private int _ai003FighterLihzahrdTransforms;
     private int _ai003FighterChaosTeleports;
+    private int _ai003FighterVampireBatTransforms;
 
     public bool IsAi003Fighter => _ai003FighterActive;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
@@ -449,8 +459,10 @@ public partial class Enemy
     public bool Ai003HasLihzahrdCrawler => _ai003FighterProfile.HasLihzahrdCrawler;
     public bool Ai003HasChaosElemental => _ai003FighterProfile.HasChaosElemental;
     public bool Ai003HasMedusa => _ai003FighterProfile.HasMedusa;
+    public bool Ai003HasVampire => _ai003FighterProfile.HasVampire;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
+    public int Ai003VampireBatTransforms => _ai003FighterVampireBatTransforms;
     public bool Ai003MedusaGazeApplied => _ai003FighterState.MedusaGazeApplied;
     public int Ai003MedusaLastGazeDurationTicks =>
         _ai003FighterState.MedusaGazeDurationTicks;
@@ -499,7 +511,7 @@ public partial class Enemy
             bool frankenstein = false, bool faceMonster = false,
             bool lihzahrd = false, bool lihzahrdCrawler = false,
             bool chaosElemental = false, bool medusa = false,
-            bool butcher = false,
+            bool butcher = false, bool vampire = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -532,6 +544,7 @@ public partial class Enemy
                 HasChaosElemental = chaosElemental,
                 HasMedusa = medusa,
                 HasButcher = butcher,
+                HasVampire = vampire,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -690,6 +703,12 @@ public partial class Enemy
             // day discouraged, stare/charge state machine in ai[2]->Stoned 156.
             "Medusa" => P(Ai003FighterMedusaBaseSpeedPx,
                 doorPushAllowed: false, medusa: true),
+
+            // Vampire 159: AI_003 custom speed branch max 6, accel .07,
+            // grounded counter .95, reversal .99, overspeed drag .8, flag8
+            // door, day discouraged; reverts to VampireBat 158 beyond 300 px.
+            "Vampire" => P(Ai003FighterVampireMaxSpeedPx, vampire: true,
+                drag: Ai003FighterVampireGroundDrag),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -862,6 +881,7 @@ public partial class Enemy
         state.ChaosTeleportRequested = false;
         state.MedusaGazeApplied = false;
         state.MedusaGazeDurationTicks = 0;
+        state.VampireBatTransformTriggered = false;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
@@ -1480,7 +1500,43 @@ public partial class Enemy
         float along = horizontal.Dot(heading);
         Vector3 lateral = horizontal - heading * along;
 
-        if (profile.HasSwipeAttack && state.Ai2 != 0f)
+        if (profile.HasVampire)
+        {
+            // NPC.cs 48610-48634: speed-6 branch with facing-relative velocity
+            // along the heading. Grounded movement opposite facing is dragged
+            // x0.95; >6 on the floor drags x0.8 and skips acceleration; below
+            // 6 reverses x0.99 when grounded then accelerates x0.07 to cap 6.
+            if (along < 0f)
+                along *= Ai003FighterVampireCounterDrag;
+            bool overspeed = Mathf.Abs(along) > Ai003FighterVampireMaxSpeedPx;
+            if (overspeed)
+            {
+                if (state.VelocityPx.Y == 0f)
+                {
+                    along *= Ai003FighterVampireGroundDrag;
+                    lateral *= Ai003FighterVampireGroundDrag;
+                }
+            }
+            else
+            {
+                if (along < Ai003FighterVampireMaxSpeedPx)
+                {
+                    if (state.VelocityPx.Y == 0f && along < 0f)
+                        along *= Ai003FighterVampireReversalDrag;
+                    along += Ai003FighterVampireAccelPx;
+                    if (along > Ai003FighterVampireMaxSpeedPx)
+                        along = Ai003FighterVampireMaxSpeedPx;
+                }
+                if (state.VelocityPx.Y == 0f &&
+                    lateral.LengthSquared() > 0.00000001f)
+                    lateral *= Ai003FighterVampireGroundDrag;
+            }
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
+        else if (profile.HasSwipeAttack && state.Ai2 != 0f)
         {
             // Armed zombie active swipe branch (NPC.cs 49201-49229): skip speed
             // acceleration, award 1.5x damage this tick, force ai[3]=1, decay
@@ -1891,6 +1947,10 @@ public partial class Enemy
             state.Ai3 >= Ai003FighterChaosElementalStuckThresholdTicks)
             state.ChaosTeleportRequested = true;
 
+        if (profile.HasVampire && ctx.TargetValid &&
+            ctx.TargetCenterDistancePx > Ai003FighterVampireTransformDistancePx)
+            state.VampireBatTransformTriggered = true;
+
         // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
         if (!grounded || state.JumpedThisTick)
         {
@@ -1961,6 +2021,7 @@ public partial class Enemy
         _ai003FighterLunges = 0;
         _ai003FighterLihzahrdTransforms = 0;
         _ai003FighterChaosTeleports = 0;
+        _ai003FighterVampireBatTransforms = 0;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = false;
     }
@@ -2012,6 +2073,62 @@ public partial class Enemy
         if (_model3d == null &&
             GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
             fallbackSprite.SuppressMesh = false;
+    }
+
+    private void ApplyAi003VampireBatTransform()
+    {
+        if (TypeId != "Vampire" || !_ai003FighterProfile.HasVampire)
+            return;
+        var oldData = EntityRegistry.Get(TypeId);
+        var newData = EntityRegistry.Get("VampireBat");
+        Vector3 preservedVelocity = _ai003FighterState.VelocityPx;
+        int oldMax = Health != null && Health.MaxHealth > 0
+            ? Health.MaxHealth
+            : oldData.BaseHealth;
+        int oldLife = Health?.CurrentHealth ?? oldMax;
+        int newLife = Ai003LihzahrdTransformedLife(
+            oldLife, oldMax, newData.BaseHealth);
+        TypeId = "VampireBat";
+        MoveSpeed = newData.MoveSpeed;
+        ContactDamage = newData.ContactDamage;
+        AggroRange = newData.AggroRange;
+        IsFlying = newData.IsFlying;
+        if (Health != null)
+        {
+            Health.MaxHealth = newData.BaseHealth;
+            Health.CurrentHealth = newLife;
+            Health.Defense = newData.Defense;
+            Health.KnockbackResistance = newData.KnockbackResistance;
+        }
+        if (Ai != null)
+            Ai.AggroRange = AggroRange;
+        if (Loot != null)
+            Loot.LootTable = LootComponent.GetDefaultTable("VampireBat");
+        _ai003FighterVampireBatTransforms++;
+
+        // Transform(158) swaps sprite/model defaults while preserving the same
+        // entity, its bottom anchor, velocity and health ratio.
+        if (GetNodeOrNull<Node3D>("Enemy3dModel") is { } oldModel)
+        {
+            RemoveChild(oldModel);
+            oldModel.QueueFree();
+        }
+        if (GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } sprite)
+            sprite.SuppressMesh = false;
+        _model3d = null;
+        ApplyEnemySprite();
+        _model3d = EnemyModel3D.TryAttach(this);
+        if (_model3d == null &&
+            GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
+            fallbackSprite.SuppressMesh = false;
+
+        _ai003FighterActive = false;
+        _ai003FighterProfile = default;
+        _ai003FighterState = default;
+        _ai003FighterTickAccumulator = 0f;
+        _ai003FighterDisplayVelocity = Vector3.Zero;
+        ConfigureDemon();
+        _demonState.VelocityPxPerTick = preservedVelocity;
     }
 
     private float Ai003ColliderHalfHeight()
@@ -2258,11 +2375,13 @@ public partial class Enemy
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) break;
+            if (IsDead || !_ai003FighterActive) break;
             StepAi003FighterRuntimeTick();
         }
-        _ai003FighterDisplayVelocity = Horizontal3(_ai003FighterState.VelocityPx) *
-            (Ai003FighterPixel * 60f);
+        _ai003FighterDisplayVelocity = _ai003FighterActive
+            ? Horizontal3(_ai003FighterState.VelocityPx) *
+                (Ai003FighterPixel * 60f)
+            : Vector3.Zero;
     }
 
     private void StepAi003FighterRuntimeTick()
@@ -2617,6 +2736,17 @@ public partial class Enemy
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.VampireBatTransformTriggered)
+        {
+            ApplyAi003VampireBatTransform();
+            // Move once with the preserved AI velocity on the transform tick;
+            // VampireBat's AI_014 flight resumes from the next tick.
+            Vector3 batMotion = _demonState.VelocityPxPerTick * DemonPixel;
+            var batCollision = MoveAndCollide(batMotion);
+            if (batCollision != null)
+                _demonState = BounceDemonState(_demonState, batCollision.GetNormal());
+            return;
+        }
         if (_ai003FighterState.TransformationTriggered)
             ApplyAi003LihzahrdCrawlerTransform();
         if (_ai003FighterState.ChaosTeleportRequested &&
@@ -3129,7 +3259,7 @@ public partial class Enemy
         if (!_ai003FighterActive) return;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
-            if (IsDead) return;
+            if (IsDead || !_ai003FighterActive) return;
             StepAi003FighterRuntimeTick();
         }
     }

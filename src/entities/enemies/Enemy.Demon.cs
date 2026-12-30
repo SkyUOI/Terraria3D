@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.entities.components;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.enemies;
@@ -61,6 +62,14 @@ public partial class Enemy
     public const float GeneralHoverVerticalAccel = 0.1f;
     public const float GeneralHoverHorizontalMax = 4f;
     public const float GeneralHoverVerticalMax = 1.5f;
+    // VampireBat 158 (NPC.cs 19497-19544): AI_014 faster bat branch.
+    public const float VampireBatMaxSpeedPx = 7f;
+    public const float VampireBatAccelPx = 0.2f;
+    public const float VampireBatFastAccelPx = 0.1f;
+    public const float VampireBatFastThresholdPx = 4f;
+    public const float VampireBatCounterSteerPx = 0.05f;
+    public const float VampireBatHoverIncrement = 2f;
+    public const float VampireBatTransformDistancePx = 200f;
 
     public enum Ai014Volley
     {
@@ -80,13 +89,17 @@ public partial class Enemy
 
     private bool _demonActive;
     private bool _ai014Hellbat;
+    private bool _ai014VampireBat;
     private bool _ai014WaterBehavior = true;
     private bool _ai014HarpyOrDemonCoefficients;
     private Ai014Volley _ai014Volley;
     private DemonState _demonState;
     private float _demonTickAccumulator;
+    private int _demonVampireTransforms;
 
     public bool IsDemon => _demonActive;
+    public bool Ai014IsVampireBat => _ai014VampireBat;
+    public int DemonVampireTransforms => _demonVampireTransforms;
     public bool Ai014UsesWater => _ai014WaterBehavior;
     public Ai014Volley DemonVolleyKind => _ai014Volley;
     public Vector3 DemonVelocityPxPerTick => _demonState.VelocityPxPerTick;
@@ -101,7 +114,8 @@ public partial class Enemy
     {
         _demonActive = true;
         _ai014Hellbat = TypeId == "Hellbat";
-        _ai014WaterBehavior = TypeId is not ("Slimer" or "RedDevil");
+        _ai014VampireBat = TypeId == "VampireBat";
+        _ai014WaterBehavior = TypeId is not ("Slimer" or "RedDevil" or "VampireBat");
         _ai014HarpyOrDemonCoefficients = TypeId is "Harpy" or "Demon" or "VoodooDemon";
         _ai014Volley = TypeId switch
         {
@@ -112,6 +126,7 @@ public partial class Enemy
         };
         _demonState = default;
         _demonTickAccumulator = 0f;
+        _demonVampireTransforms = 0;
         DemonSicklesSpawned = 0;
         HarpyFeathersSpawned = 0;
         RedDevilTridentsSpawned = 0;
@@ -217,37 +232,122 @@ public partial class Enemy
         {
             if (!wet && canHit)
                 state.HoverTimer = 0f;
-            float hAccel = harpyOrDemonCoefficients ? HarpyHoverHorizontalAccel : GeneralHoverHorizontalAccel;
-            float vAccel = harpyOrDemonCoefficients ? HarpyHoverVerticalAccel : GeneralHoverVerticalAccel;
-            float hMax = harpyOrDemonCoefficients ? HarpyHoverHorizontalMax : GeneralHoverHorizontalMax;
-            float vMax = harpyOrDemonCoefficients ? HarpyHoverVerticalMax : GeneralHoverVerticalMax;
-            if (state.HoverTimer > 1000f)
-                state.HoverTimer = 0f;
-            state.ErraticTimer += 1f;
-            if (state.ErraticTimer > 0f)
-            {
-                // Terraria velocity.Y += vAccel is downward in Godot Y-up.
-                if (state.VelocityPxPerTick.Y > -vMax)
-                    state.VelocityPxPerTick.Y -= vAccel;
-            }
-            else if (state.VelocityPxPerTick.Y < vMax)
-            {
-                state.VelocityPxPerTick.Y += vAccel;
-            }
-            if (state.ErraticTimer < -150f || state.ErraticTimer > 150f)
-            {
-                if (state.VelocityPxPerTick.X < hMax)
-                    state.VelocityPxPerTick.X += hAccel;
-            }
-            else if (state.VelocityPxPerTick.X > -hMax)
-            {
-                state.VelocityPxPerTick.X -= hAccel;
-            }
-            if (state.ErraticTimer > 300f)
-                state.ErraticTimer = -300f;
+            ApplyDemonDriftBody(ref state, harpyOrDemonCoefficients);
         }
         return state;
     }
+
+    private static void ApplyDemonDriftBody(ref DemonState state,
+        bool harpyOrDemonCoefficients)
+    {
+        float hAccel = harpyOrDemonCoefficients ? HarpyHoverHorizontalAccel : GeneralHoverHorizontalAccel;
+        float vAccel = harpyOrDemonCoefficients ? HarpyHoverVerticalAccel : GeneralHoverVerticalAccel;
+        float hMax = harpyOrDemonCoefficients ? HarpyHoverHorizontalMax : GeneralHoverHorizontalMax;
+        float vMax = harpyOrDemonCoefficients ? HarpyHoverVerticalMax : GeneralHoverVerticalMax;
+        if (state.HoverTimer > 1000f)
+            state.HoverTimer = 0f;
+        state.ErraticTimer += 1f;
+        if (state.ErraticTimer > 0f)
+        {
+            // Terraria velocity.Y += vAccel is downward in Godot Y-up.
+            if (state.VelocityPxPerTick.Y > -vMax)
+                state.VelocityPxPerTick.Y -= vAccel;
+        }
+        else if (state.VelocityPxPerTick.Y < vMax)
+        {
+            state.VelocityPxPerTick.Y += vAccel;
+        }
+        if (state.ErraticTimer < -150f || state.ErraticTimer > 150f)
+        {
+            if (state.VelocityPxPerTick.X < hMax)
+                state.VelocityPxPerTick.X += hAccel;
+        }
+        else if (state.VelocityPxPerTick.X > -hMax)
+        {
+            state.VelocityPxPerTick.X -= hAccel;
+        }
+        if (state.ErraticTimer > 300f)
+            state.ErraticTimer = -300f;
+    }
+
+    private static float SteerVampireBatAxis(float value, float direction)
+    {
+        // NPC.cs 19503-19543: max 7, accel 0.2, extra 0.1 while over 4 in the
+        // direction of travel, 0.05 counter-steer while still drifting the
+        // opposite way, clamped to +/-7. Godot Y-up mirrors vanilla Y.
+        if (direction > 0f && value < VampireBatMaxSpeedPx)
+        {
+            value += VampireBatAccelPx;
+            if (value < -VampireBatFastThresholdPx)
+                value += VampireBatFastAccelPx;
+            else if (value < 0f)
+                value -= VampireBatCounterSteerPx;
+            if (value > VampireBatMaxSpeedPx)
+                value = VampireBatMaxSpeedPx;
+        }
+        else if (direction < 0f && value > -VampireBatMaxSpeedPx)
+        {
+            value -= VampireBatAccelPx;
+            if (value > VampireBatFastThresholdPx)
+                value -= VampireBatFastAccelPx;
+            else if (value > 0f)
+                value += VampireBatCounterSteerPx;
+            if (value < -VampireBatMaxSpeedPx)
+                value = -VampireBatMaxSpeedPx;
+        }
+        return value;
+    }
+
+    /// <summary>
+    /// VampireBat 158 AI_014 steering (NPC.cs 19497-19543). On the surface in
+    /// daytime outside a solar eclipse, directionY is forced to -1 (up) and
+    /// direction flips horizontally, making the bat flee away from the player.
+    /// </summary>
+    public static DemonState StepVampireBatMovement(DemonState state,
+        Vector3 toTargetPx, bool daySurface, bool eclipse)
+    {
+        float dirX = Mathf.Sign(toTargetPx.X);
+        float dirZ = Mathf.Sign(toTargetPx.Z);
+        float dirY = Mathf.Sign(toTargetPx.Y);
+        if (daySurface && !eclipse)
+        {
+            dirX = -dirX;
+            dirZ = -dirZ;
+            // Vanilla directionY = -1 is upward in screen coordinates.
+            dirY = 1f;
+        }
+        state.VelocityPxPerTick.X = SteerVampireBatAxis(
+            state.VelocityPxPerTick.X, dirX);
+        state.VelocityPxPerTick.Z = SteerVampireBatAxis(
+            state.VelocityPxPerTick.Z, dirZ);
+        state.VelocityPxPerTick.Y = SteerVampireBatAxis(
+            state.VelocityPxPerTick.Y, dirY);
+        return state;
+    }
+
+    /// <summary>
+    /// VampireBat 158 AI_014 post-movement timers (NPC.cs 19807-19848):
+    /// ai[1] increments twice per tick; after &gt;200 with dry/clear line of
+    /// sight it resets and runs the general AI_014 drift body (0.2/0.1, max
+    /// 4/1.5).
+    /// </summary>
+    public static DemonState StepVampireBatDrift(DemonState state,
+        bool wet, bool canHit)
+    {
+        state.HoverTimer += VampireBatHoverIncrement;
+        if (state.HoverTimer > 200f)
+        {
+            if (!wet && canHit)
+                state.HoverTimer = 0f;
+            ApplyDemonDriftBody(ref state, harpyOrDemonCoefficients: false);
+        }
+        return state;
+    }
+
+    public static bool ShouldVampireBatTransform(float centerDistPx,
+        float batBottom, float playerBottom, bool canHit) =>
+        centerDistPx < VampireBatTransformDistancePx &&
+        batBottom > playerBottom && canHit;
 
     private static float BounceDemonAxis(float value, float minSpeed)
     {
@@ -278,6 +378,14 @@ public partial class Enemy
         return fluids.GetFluidAt(GlobalPosition - Vector3.Up * 0.25f) == FluidType.Water;
     }
 
+    private bool DemonTargetInWater(Player target)
+    {
+        var fluids = Player?.MainScene?.FluidSystem;
+        if (fluids == null) return false;
+        if (fluids.GetFluidAt(target.GlobalPosition) != FluidType.None) return true;
+        return fluids.GetFluidAt(target.GlobalPosition - Vector3.Up * 0.25f) != FluidType.None;
+    }
+
     private void TickDemon(float dt)
     {
         if (!_demonActive || IsDead || dt <= 0f) return;
@@ -290,7 +398,7 @@ public partial class Enemy
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || !_demonActive) return;
             StepDemonTick(target);
         }
     }
@@ -317,6 +425,37 @@ public partial class Enemy
         Vector3 toTargetPx = (targetCenter - selfCenter) / DemonPixel;
         bool wet = DemonInWater();
         bool canHit = Ai014CanHit(target, selfCenter, targetCenter);
+        if (_ai014VampireBat)
+        {
+            var main = Player?.MainScene;
+            bool night = main?.DayCycleNode?.IsNight == true;
+            bool daySurface = !night && Ai003TopAboveWorldSurface();
+            bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
+            _demonState = StepVampireBatMovement(
+                _demonState, toTargetPx, daySurface, eclipse);
+
+            // NPC.cs 19798-19805: within 200 px, strictly above the player's
+            // feet, and with clear line of sight, Transform(159) happens
+            // before movement integration and before ai[1] increments.
+            float centerDistPx =
+                GlobalPosition.DistanceTo(target.GlobalPosition) / DemonPixel;
+            float batBottom = GlobalPosition.Y - Ai003ColliderHalfHeight();
+            float playerBottom = target.GlobalPosition.Y - target.FeetOffsetY;
+            if (ShouldVampireBatTransform(
+                    centerDistPx, batBottom, playerBottom, canHit))
+            {
+                ApplyDemonVampireTransform();
+                return;
+            }
+
+            Vector3 batMotion = _demonState.VelocityPxPerTick * DemonPixel;
+            var batCollision = MoveAndCollide(batMotion);
+            if (batCollision != null)
+                _demonState = BounceDemonState(_demonState, batCollision.GetNormal());
+            _demonState = StepVampireBatDrift(
+                _demonState, DemonTargetInWater(target), canHit);
+            return;
+        }
         _demonState = StepDemonState(_demonState, toTargetPx,
             _ai014WaterBehavior && wet, _ai014Hellbat, canHit, _ai014HarpyOrDemonCoefficients);
 
@@ -464,6 +603,67 @@ public partial class Enemy
         RedDevilTridentsSpawned++;
     }
 
+    private void ApplyDemonVampireTransform()
+    {
+        if (TypeId != "VampireBat" || !_ai014VampireBat)
+            return;
+        var oldData = EntityRegistry.Get(TypeId);
+        var newData = EntityRegistry.Get("Vampire");
+        Vector3 preservedVelocity = _demonState.VelocityPxPerTick;
+        int oldMax = Health != null && Health.MaxHealth > 0
+            ? Health.MaxHealth
+            : oldData.BaseHealth;
+        int oldLife = Health?.CurrentHealth ?? oldMax;
+        int newLife = Ai003LihzahrdTransformedLife(
+            oldLife, oldMax, newData.BaseHealth);
+        TypeId = "Vampire";
+        MoveSpeed = newData.MoveSpeed;
+        ContactDamage = newData.ContactDamage;
+        AggroRange = newData.AggroRange;
+        IsFlying = newData.IsFlying;
+        if (Health != null)
+        {
+            Health.MaxHealth = newData.BaseHealth;
+            Health.CurrentHealth = newLife;
+            Health.Defense = newData.Defense;
+            Health.KnockbackResistance = newData.KnockbackResistance;
+        }
+        if (Ai != null)
+            Ai.AggroRange = AggroRange;
+        if (Loot != null)
+            Loot.LootTable = LootComponent.GetDefaultTable("Vampire");
+
+        _demonActive = false;
+        _ai014VampireBat = false;
+        _demonState = default;
+        _demonTickAccumulator = 0f;
+        _demonVampireTransforms++;
+
+        // Transform(159) swaps sprite/model defaults while keeping the same
+        // NPC entity, preserved velocity and preserved health ratio.
+        if (GetNodeOrNull<Node3D>("Enemy3dModel") is { } oldModel)
+        {
+            RemoveChild(oldModel);
+            oldModel.QueueFree();
+        }
+        if (GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } sprite)
+            sprite.SuppressMesh = false;
+        _model3d = null;
+        ApplyEnemySprite();
+        _model3d = EnemyModel3D.TryAttach(this);
+        if (_model3d == null &&
+            GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
+            fallbackSprite.SuppressMesh = false;
+
+        ConfigureAi003Fighter();
+        _ai003FighterState.VelocityPx = preservedVelocity;
+        // AI_014 continues into its shared ai[1]++ after Transform(159).
+        _ai003FighterState.Ai1 = 1f;
+        Vector3 horizontal = Horizontal3(preservedVelocity);
+        if (horizontal.LengthSquared() > 0.000001f)
+            SetAi003Heading(ref _ai003FighterState, horizontal);
+    }
+
     public void ResetDemonStateForTest()
     {
         _demonState = default;
@@ -493,7 +693,7 @@ public partial class Enemy
         if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
-            if (IsDead) return;
+            if (IsDead || !_demonActive) return;
             StepDemonTick(target);
         }
     }

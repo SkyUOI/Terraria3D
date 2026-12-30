@@ -612,6 +612,7 @@ public partial class MainGameUi
                 "CochinealBeetle" => Frame("NPC_217", 1, 2, 0),
                 "CyanBeetle" => Frame("NPC_218", 1, 2, 0),
                 "LacBeetle" => Frame("NPC_219", 1, 2, 0),
+                "Hornet" => Frame("NPC_42", 1, 3, 0),
                 "HornetFatty" => Frame("NPC_231", 1, 3, 0),
                 "HornetHoney" => Frame("NPC_232", 1, 3, 0),
                 "HornetLeafy" => Frame("NPC_233", 1, 3, 0),

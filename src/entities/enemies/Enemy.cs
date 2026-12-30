@@ -149,6 +149,9 @@ public partial class Enemy : Entity
             ConfigureMimic();
         if (TypeId is "EaterOfSouls" or "Crimera" or "Moth" or "MeteorHead" or "ServantofCthulhu")
             ConfigureEaterOfSouls();
+        if (TypeId is "Hornet" or "HornetFatty" or "HornetHoney" or "HornetLeafy" or
+            "HornetSpikey" or "HornetStingy" or "MossHornet" or "Bee" or "BeeSmall")
+            ConfigureAi005Bees();
         if (TypeId is "GiantTortoise" or "IceTortoise" or "GiantShelly" or "GiantShelly2")
             ConfigureTortoise();
         if (TypeId is "Herpling" or "Derpling" or "ChatteringTeethBomb")
@@ -419,6 +422,12 @@ public partial class Enemy : Entity
         {
             float scale = EaterOfSoulsPixel * 60f;
             _eaterOfSoulsState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai005BeesActive)
+        {
+            float scale = Ai005BeePixel * 60f;
+            _ai005BeeState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (_tortoiseActive)
@@ -1223,6 +1232,16 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_005 Eater of Souls / Crimera erratic flyer.
             TickEaterOfSouls((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_ai005BeesActive && !IsDead)
+        {
+            // Vanilla AI_005 Hornet / Moss Hornet / Bee erratic flight and stingers.
+            TickAi005Bees((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

@@ -5,7 +5,7 @@ namespace Terraria3D.content.vanilla.items;
 /// <summary>
 /// Base accessory components and stackable upgrades: angler/fishing tackle,
 /// ninja gear, yoyo bags/strings, builder gizmo pack + Hand of Creation, fish finder,
-/// shark/stinger necklace and new 1.4.8.5 barb/band/sash accessories. Recipes live
+/// shark/stinger necklace and new 1.4.5.8 barb/band/sash accessories. Recipes live
 /// in VanillaRecipes (Tinkerer's Workshop mapped to IronAnvil). Special accessory
 /// effects remain data-only until Player.cs work lands.
 /// </summary>

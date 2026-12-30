@@ -6,7 +6,7 @@ namespace Terraria3D.entities.enemies;
 
 /// <summary>
 /// One spawnable Celestial Pillar faction enemy. Classic stats come from
-/// Terraria 1.4.8.5 NPC.SetDefaults; sprite/frame metadata matches the vanilla
+/// Terraria 1.4.5.8 NPC.SetDefaults; sprite/frame metadata matches the vanilla
 /// NPC sprite sheets under resources/images.
 /// </summary>
 public sealed record LunarEnemyDefinition(

@@ -1,4 +1,4 @@
-"""Copy vanilla Terraria 1.4.8.5 player wearable sprites into the Godot project.
+"""Copy vanilla Terraria 1.4.5.8 player wearable sprites into the Godot project.
 
 Source reference: vanilla-resource/Images (gitignored, never loaded at runtime).
 Runtime copies live under resources/images and are imported by Godot. Existing project

@@ -1,10 +1,10 @@
-"""Unified High-Fidelity 3D Voxel Slime Sculptor for ALL Terraria 1.4.8.5 Slimes.
+"""Unified High-Fidelity 3D Voxel Slime Sculptor for ALL Terraria 1.4.5.8 Slimes.
 
 Replaces the 6 fragmented legacy slime pipelines (smooth Blender UV-spheres
 `slime.glb`/`king_slime.glb`, flat-lid `sculpt_revolve_y`, broken alpha-clipped
 `front_3d` ribbon/masked slimes, boxy `town_pets.py`, opaque `bosses_batch2.py`
 Queen Slime, and hand-ellipsoid `BunnySlimed`) with ONE unified, sprite-driven
-volumetric 3D voxel pipeline faithful to vanilla Terraria 1.4.8.5 artwork:
+volumetric 3D voxel pipeline faithful to vanilla Terraria 1.4.5.8 artwork:
 
 - Unified translucent `SlimeGel` outer dome + opaque `SlimeOpaque` accessories & cores
   (zero sorting glitches, crisp backface-culled single-shell gel, true optical depth).

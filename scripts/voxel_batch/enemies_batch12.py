@@ -1,6 +1,6 @@
 """Batch D12 — Final 56 NPCs: Worms & Wyvern (33), Boss Minions, Hazards, Crossovers (22) & TorchGod (1 boss).
 
-Completes 696 / 696 (100.0%) Terraria 1.4.8.5 NPC 3D modeling!
+Completes 696 / 696 (100.0%) Terraria 1.4.5.8 NPC 3D modeling!
 Includes:
 - 33 Multi-segment Worms & Wyvern: DevourerHead/Body/Tail, GiantWormHead/Body/Tail,
   BoneSerpentHead/Body/Tail, WyvernHead/Legs/Body/Body2/Body3/Tail, DiggerHead/Body/Tail,

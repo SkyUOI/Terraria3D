@@ -3,11 +3,11 @@ using Terraria3D.items;
 namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
-/// All missing vanilla 1.4.8.5 Well Fed food items from Item.cs SetFoodDefaults / DefaultToFood,
+/// All missing vanilla 1.4.5.8 Well Fed food items from Item.cs SetFoodDefaults / DefaultToFood,
 /// plus the remaining Tipsy food Sake (buff 25, 14400 ticks) and Eggnog healing potion 1912
 /// (DefaultToHealingPotion 80; Item.eggnogDelay 2400 ticks = 40s Potion Sickness).
 /// Each entry carries the exact buff and buffTime ticks converted to seconds (ticks / 60).
-/// ApplePieSlice (4010) is deprecated in vanilla 1.4.8.5 with no SetFoodDefaults case and no
+/// ApplePieSlice (4010) is deprecated in vanilla 1.4.5.8 with no SetFoodDefaults case and no
 /// consumable behavior/source, so it remains a registered inert placeholder.
 /// </summary>
 internal static class VanillaFoodItems

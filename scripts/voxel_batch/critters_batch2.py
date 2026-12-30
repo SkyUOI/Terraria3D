@@ -1,7 +1,7 @@
 """blender -b --python-exit-code 1 -P scripts/voxel_batch/critters_batch2.py
 
 Batch C1: 34 Exotic, Aquatic, Dragonfly, Tropical Bird, Fairy, Underworld & Special
-Terraria 1.4.8.5 Critters sculpted at 0.026m miniature voxel resolution with
+Terraria 1.4.5.8 Critters sculpted at 0.026m miniature voxel resolution with
 authentic vanilla palettes and baked per-vertex voxel corner AO.
 """
 

@@ -3,7 +3,7 @@ using Terraria3D.entities;
 namespace Terraria3D.content.vanilla.entities;
 
 /// <summary>Remaining standalone/projectile-like hazards, boss servants and event entities.
-/// Health, defense, contact damage and knockBackResist follow vanilla NPC.SetDefaults for 1.4.8.5;
+/// Health, defense, contact damage and knockBackResist follow vanilla NPC.SetDefaults for 1.4.5.8;
 /// speed/aggro/spawn bounds are 3D adaptations.</summary>
 internal static class VanillaRemainingSoloEnemies
 {

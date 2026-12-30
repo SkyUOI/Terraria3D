@@ -9,7 +9,7 @@ using Godot;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 Tax Collector income: Player.taxRate = 3600 (one collection
+/// Vanilla Terraria 1.4.5.8 Tax Collector income: Player.taxRate = 3600 (one collection
 /// per 60 seconds real => 60 DayCycle minutes), Player.CollectTaxes adds 50 copper per
 /// taxable resident town NPC (pets, visitors and non-resident Old Man excluded; capped
 /// at Item.buyPrice(0, 25) = 25 gold = 250000 copper), and Main.NPCChatText_DoTaxCollector

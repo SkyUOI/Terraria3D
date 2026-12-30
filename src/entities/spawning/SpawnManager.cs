@@ -1491,7 +1491,7 @@ public partial class SpawnManager : Node3D
     }
 
     /// <summary>
-    /// Deterministic regression hook mirroring NPC.cs 1.4.8.5 surface spawn branch
+    /// Deterministic regression hook mirroring NPC.cs 1.4.5.8 surface spawn branch
     /// (1/160 chance, surface day Forest/Corruption/Jungle/Hallow away from spawn,
     /// single active pal, inventory bias for Cattiva 5663 / Foxparks 5664).
     /// </summary>

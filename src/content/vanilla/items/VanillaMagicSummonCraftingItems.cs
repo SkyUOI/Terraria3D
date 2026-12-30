@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Craftable gem staves, summon staves and Lunar pillar weapons.
-/// Damage values follow Item.cs SetDefaults for 1.4.8.5; display names match
+/// Damage values follow Item.cs SetDefaults for 1.4.5.8; display names match
 /// vanilla Items.ItemName. Casting/summon/projectile behaviors are tracked
 /// separately where Player.cs support is still pending.
 /// </summary>

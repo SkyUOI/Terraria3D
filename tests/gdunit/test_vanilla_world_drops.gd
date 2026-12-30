@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression coverage for vanilla 1.4.8.5 world drop parity:
+# Regression coverage for vanilla 1.4.5.8 world drop parity:
 # - Mining blocks, chopping trees, cutting plants/herbs, and BlockSwap spawn physical DroppedItems
 #   at the broken tile's world center instead of inserting directly into Inventory.
 # - Nearby identical stacks combine passively (WorldItem.TryCombiningIntoNearbyItems).

@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for COM-19 Pumpkin Moon / Frost Moon parity closeout:
-# 01: New 1.4.8.5 item icons: 5 placeable boss trophies + 5 Master relics, plus 4 mounts
+# 01: New 1.4.5.8 item icons: 5 placeable boss trophies + 5 Master relics, plus 4 mounts
 #     and 6 moon pets.
 # 02: Placed Tiles_240 boss trophies (styles 36-40) and Tiles_617 + Extra_198 relics
 #     (frames 17-21) on a clean snow arena.

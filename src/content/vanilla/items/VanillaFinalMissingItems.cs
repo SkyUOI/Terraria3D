@@ -3,7 +3,7 @@ using Terraria3D.items;
 namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
-/// Last 14 vanilla 1.4.8.5 items that were still missing from the registry (placeable furniture
+/// Last 14 vanilla 1.4.5.8 items that were still missing from the registry (placeable furniture
 /// and mechanism items, Ruler, Music Box, Seaweed, Yellow Marigold, Explosive Bunny, Shellphone
 /// and the placeable Demon Altar) with original Items.json names and Item_*.png sprites.
 /// </summary>

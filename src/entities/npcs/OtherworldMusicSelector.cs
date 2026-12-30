@@ -22,7 +22,7 @@ public readonly record struct OtherworldMusicContext(
     bool Boss1Active = false);
 
 /// <summary>
-/// Vanilla 1.4.8.5 Terraria: Otherworld music cue selection (MusicID 62..88) from
+/// Vanilla 1.4.5.8 Terraria: Otherworld music cue selection (MusicID 62..88) from
 /// Main.UpdateAudio_DecideOnTOWMusic. Used while Party Girl's swapMusic state is active.
 /// </summary>
 public static class OtherworldMusicSelector

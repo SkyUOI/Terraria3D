@@ -7,7 +7,7 @@ using Terraria3D.world;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 Dryad world-status service and <c>DryadPurification</c> interaction
+/// Vanilla Terraria 1.4.5.8 Dryad world-status service and <c>DryadPurification</c> interaction
 /// (<c>NPCInteractions.cs</c>, <c>Lang.GetDryadWorldStatusDialog</c>, <c>WorldGen.tGood/tEvil/tBlood</c>).
 ///
 /// The vanilla game counts every tile in a finite world (<c>WorldGen.CountTiles</c>) and maps

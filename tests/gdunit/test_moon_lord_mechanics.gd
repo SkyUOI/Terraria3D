@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for vanilla 1.4.8.5 Moon Lord attack fidelity (COM-05):
+# Regression for vanilla 1.4.5.8 Moon Lord attack fidelity (COM-05):
 # - Moon Leech Clot (456) latches, applies Moon Bite (buff 145, 840/960 ticks) and drains
 #   back to the Cosmic Head over 90 ticks, healing Head -> Core -> left Hand -> right Hand
 #   up to 1000 total missing HP.

@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for vanilla 1.4.8.5 normal world opening, secret-seed starter NPCs,
+# Regression for vanilla 1.4.5.8 normal world opening, secret-seed starter NPCs,
 # seed-driven landmark variation, and multi-world save/reload isolation.
 
 const TEST_WORLDS := ["Test", "VanillaOpenA", "VanillaOpenB"]
@@ -127,7 +127,7 @@ func test_fresh_normal_world_has_vanilla_starter_npcs_and_no_dev_adventure_chest
 	await Helper.dispose_world(self, world)
 	_cleanup_world("VanillaOpenA")
 
-func test_secret_seed_starter_npcs_match_vanilla_1_4_8_5() -> void:
+func test_secret_seed_starter_npcs_match_vanilla_1_4_5_8() -> void:
 	# Drunk -> PartyGirl (+ OldMan)
 	var drunk_h: Array = await _spawn_named_world("VanillaOpenA", 5162020, true, "Medium", true, false, false, false, false)
 	var drunk_types := _npc_types()

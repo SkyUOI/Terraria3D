@@ -1,4 +1,4 @@
-"""Offline Terraria 1.4.8.5 Echo Monolith active frame + glow-mask export.
+"""Offline Terraria 1.4.5.8 Echo Monolith active frame + glow-mask export.
 
 Source sheets (local reference only, never loaded at runtime):
 - vanilla-resource/Images/Tiles_657.png frames 1..8 (active animation)

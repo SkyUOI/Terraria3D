@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-12 Phantasmal Deathray (vanilla 1.4.8.5 Projectile 455 / aiStyle 84):
+# Regression for COM-12 Phantasmal Deathray (vanilla 1.4.5.8 Projectile 455 / aiStyle 84):
 # - Authentic Projectile_455 head, Extra_21 body strip and Extra_22 cap textures.
 # - 180-tick continuous sweeping beam (starts 60 degrees off-target, passes aim at tick 90),
 #   20-tick no-damage grace, head 75 damage / 1x width, True Eye 50 damage / 0.4x width.

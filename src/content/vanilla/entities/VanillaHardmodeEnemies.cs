@@ -5,7 +5,7 @@ namespace Terraria3D.content.vanilla.entities;
 /// <summary>
 /// Hardmode biome, Underground/Cavern, Glowing Mushroom (approximated in cavern),
 /// Hardmode Dungeon and Lihzahrd Temple enemy roster. Health, defense, contact
-/// damage and knockback follow vanilla NPC.SetDefaults for 1.4.8.5; movement
+/// damage and knockback follow vanilla NPC.SetDefaults for 1.4.5.8; movement
 /// speed and aggro range are 3D adaptations.
 /// </summary>
 internal static class VanillaHardmodeEnemies

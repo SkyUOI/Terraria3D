@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bake the vanilla Queen Slime (NPC_657) gel shader palette into the copied sheet.
 
-Terraria's 1.4.8.5 Queen Slime sprite is a low-color translucent green/orange
+Terraria's 1.4.5.8 Queen Slime sprite is a low-color translucent green/orange
 sheet that the game's `GameShaders.Misc["QueenSlime"]` recolors into pink/lilac
 gel with cyan highlights at draw time. Terraria3D renders the sprite through
 the HD-2D alpha-scissor material, so we deterministically recolor the copied

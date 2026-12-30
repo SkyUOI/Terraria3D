@@ -1,6 +1,6 @@
 """Offline audit for runtime item icon textures and numeric mappings.
 
-Reads the decompiled Terraria 1.4.8.5 ``ItemID.cs`` and local
+Reads the decompiled Terraria 1.4.5.8 ``ItemID.cs`` and local
 ``vanilla-resource/Images`` reference directory; runtime code never loads
 ``vanilla-resource``. The audit verifies:
 

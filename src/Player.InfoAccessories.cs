@@ -17,7 +17,7 @@ public readonly record struct InfoDisplayLine(
     bool Hidden);
 
 /// <summary>
-/// Vanilla 1.4.8.5 informational accessories: any info item carried in the
+/// Vanilla 1.4.5.8 informational accessories: any info item carried in the
 /// inventory (main/coins/ammo/cursor), accessory slots or vanity accessories
 /// activates its display, matching Player.UpdateEquips calling
 /// RefreshInfoAccsFromItemType on every inventory/equipment slot. Displays are

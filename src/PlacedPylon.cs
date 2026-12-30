@@ -166,7 +166,7 @@ public partial class PlacedPylon : Node3D
 }
 
 /// <summary>
-/// Terraria 1.4.8.5 Pylon teleport validation (TeleportPylonsSystem.HandleTeleportRequest):
+/// Terraria 1.4.5.8 Pylon teleport validation (TeleportPylonsSystem.HandleTeleportRequest):
 /// player must stand near a pylon, both source and destination need two housed town NPCs
 /// and the destination must match its biome. Error keys reuse the vanilla localization keys.
 /// </summary>

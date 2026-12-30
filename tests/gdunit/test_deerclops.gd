@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-16 Deerclops (NPC 668, vanilla 1.4.8.5):
+# Regression for COM-16 Deerclops (NPC 668, vanilla 1.4.5.8):
 # - Classic 7000 HP / 10 def / 20 contact; Expert x0.85 life (11900 HP / 40 contact);
 #   Master x0.85*x0.85 life (15173 HP / 60 contact); 5x5 column-major NPC_668 sheet
 #   (25 frames of 218x240), head icon 39, Extra_245.

@@ -1,4 +1,4 @@
-"""Offline shape families for vanilla 1.4.8.5 item studies."""
+"""Offline shape families for vanilla 1.4.5.8 item studies."""
 
 import csv
 import json

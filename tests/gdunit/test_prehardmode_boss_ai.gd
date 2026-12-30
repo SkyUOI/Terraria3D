@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for BOSS-PREHARDMODE-AI (vanilla Terraria 1.4.8.5 NPC.cs aiStyle 4/6/11/12/15/
+# Regression for BOSS-PREHARDMODE-AI (vanilla Terraria 1.4.5.8 NPC.cs aiStyle 4/6/11/12/15/
 # 27/28/29/43/54/55): Eye of Cthulhu, Eater of Worlds, Brain of Cthulhu, Wall of Flesh,
 # Skeletron, Queen Bee, King Slime and the previously missing Dungeon Guardian.
 # Verifies Classic/Expert/Master stats, sprites/icons/localization, boss bars, phase and

@@ -1,7 +1,7 @@
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.8.5 WorldGen.ShakeTree Jungle (TreeTypes.Jungle) wand drops:
+/// Vanilla 1.4.5.8 WorldGen.ShakeTree Jungle (TreeTypes.Jungle) wand drops:
 /// <code>
 /// else if (genRand.Next(200) == 0 &amp;&amp; treeType == TreeTypes.Jungle) drop 3360;
 /// else if (genRand.Next(200) == 0 &amp;&amp; treeType == TreeTypes.Jungle) drop 3361;

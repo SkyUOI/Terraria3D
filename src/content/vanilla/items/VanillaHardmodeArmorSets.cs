@@ -6,7 +6,7 @@ namespace Terraria3D.content.vanilla.items;
 /// Hardmode / post-Plantera armor sets: complete Hallowed class variants,
 /// Chlorophyte, Turtle, Beetle, Shroomite, Spectre, Frost and Gladiator.
 /// Defense and per-piece bonuses follow Item.cs SetDefaults and
-/// Player.cs GrantArmorBenefits for 1.4.8.5.
+/// Player.cs GrantArmorBenefits for 1.4.5.8.
 /// </summary>
 internal static class VanillaHardmodeArmorSets
 {

@@ -176,7 +176,7 @@ export function App() {
             <h1>Terraria3D</h1>
             {section === "tracker" && (
               <p className="subtitle">
-                {locale === "zh" ? "1.4.8.5 进度追踪与多 Agent 协同台" : "1.4.8.5 Progress & Multi-Agent Tracker"}
+                {locale === "zh" ? "1.4.5.8 进度追踪与多 Agent 协同台" : "1.4.5.8 Progress & Multi-Agent Tracker"}
               </p>
             )}
           </div>

@@ -28,7 +28,7 @@ public sealed record BossDefinition(
 );
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 boss definitions (Classic stats from NPC.SetDefaults), summon/bag
+/// Vanilla Terraria 1.4.5.8 boss definitions (Classic stats from NPC.SetDefaults), summon/bag
 /// mappings, Expert/Master scaling, and treasure-bag rewards from Player.OpenBossBag.
 /// </summary>
 public static class BossCatalog
@@ -425,7 +425,7 @@ public static class BossCatalog
             BagItem: "QueenSlimeBossBag", RelicItem: "QueenSlimeMasterTrophy", PetItem: "QueenSlimePetItem"),
 
         // Empress of Light (NPC 636): Classic 70,000 HP / 50 defense / 80 contact damage.
-        // Expert life x0.70, Master x0.85 (1.4.8.5 ScaleStats_ByDifficulty_Tweaks); no damage tweak.
+        // Expert life x0.70, Master x0.85 (1.4.5.8 ScaleStats_ByDifficulty_Tweaks); no damage tweak.
         ["EmpressOfLight"] = new BossDefinition(
             "EmpressOfLight", "NPC_636", 2, 0.030f, 2.2f, true,
             BaseHealth: 70000, Defense: 50, ContactDamage: 80, MoveSpeed: 6.5f,
@@ -438,7 +438,7 @@ public static class BossCatalog
             ],
             BagItem: "FairyQueenBossBag", RelicItem: "FairyQueenMasterTrophy", PetItem: "FairyQueenPetItem"),
 
-        // Vanilla 1.4.8.5 Celestial Pillars (NPC 517/422/507/493): 20,000 HP, 20 defense,
+        // Vanilla 1.4.5.8 Celestial Pillars (NPC 517/422/507/493): 20,000 HP, 20 defense,
         // 0 contact damage, no Expert/Master stat tweaks, protected by a 100-point shield.
         ["SolarPillar"] = new BossDefinition(
             "SolarPillar", "NPC_517", 1, 0.030f, 2.4f, true,

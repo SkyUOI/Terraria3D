@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy missing vanilla Terraria 1.4.8.5 hairstyle and Stylist window sprites.
+"""Copy missing vanilla Terraria 1.4.5.8 hairstyle and Stylist window sprites.
 
 Source reference: vanilla-resource/Images (gitignored, never loaded at runtime).
 Runtime copies live under resources/images and are imported by Godot. Existing project

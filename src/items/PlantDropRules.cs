@@ -3,7 +3,7 @@ using Godot;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.8.5 WorldGen.KillTile_ShouldDropSeeds / KillTile_GetItemDrops
+/// Vanilla 1.4.5.8 WorldGen.KillTile_ShouldDropSeeds / KillTile_GetItemDrops
 /// case 3/73: breaking wild grass/flower tiles has a 1/2 chance to drop one
 /// Seed (283) when the player carries a Blowpipe (281) or Blowgun (986).
 /// </summary>
@@ -94,9 +94,9 @@ public static class PlantDropRules
     /// </summary>
     public const int LuckyCloverDropDenominator = 1000;
 
-    public static int LuckyCloverDropCount(string? blockId, int rollOverride = -1)
+    public static int LuckyCloverDropCount(string? blockId, int rollOverride = -1, bool flowerFrame = false)
     {
-        if (blockId != HallowedPlantsBlockId) return 0;
+        if (blockId != HallowedPlantsBlockId || flowerFrame) return 0;
         int roll = rollOverride >= 0 ? rollOverride : GD.RandRange(0, LuckyCloverDropDenominator - 1);
         return roll == 0 ? 1 : 0;
     }

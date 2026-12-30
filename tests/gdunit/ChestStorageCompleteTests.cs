@@ -9,7 +9,7 @@ namespace Terraria3D.Tests;
 /// <summary>
 /// CHEST-STORAGE-COMPLETE: every vanilla storage-chest drop has a closed/ajar/open placed
 /// model (including SkywareChest, LihzahrdChest, Chest and the GoldenChest "Golden" alias),
-/// and the two hidden 1.4.8.5 trap duplicate IDs stay internal-only while retaining their
+/// and the two hidden 1.4.5.8 trap duplicate IDs stay internal-only while retaining their
 /// TextureCopyLoad icons for the vanilla icon audit.
 /// </summary>
 [TestSuite]

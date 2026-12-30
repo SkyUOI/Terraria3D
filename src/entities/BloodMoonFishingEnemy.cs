@@ -10,7 +10,7 @@ using Terraria3D.items;
 namespace Terraria3D.entities;
 
 /// <summary>
-/// Blood Moon fishing enemies (vanilla 1.4.8.5):
+/// Blood Moon fishing enemies (vanilla 1.4.5.8):
 /// - NPC 586 Zombie Merman (AI_003 land fighter, 400 HP / 20 def / 40 damage, 14 frames)
 /// - NPC 587 Eyeball Flying Fish / Wandering Eye Fish (AI_044 erratic flyer, 4 frames)
 /// - NPC 619 Blood Squid (AI_005 spectral squid, fires Projectile 811)

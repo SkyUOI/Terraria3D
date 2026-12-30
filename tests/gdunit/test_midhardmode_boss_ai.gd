@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for BOSS-MECH-PLANTERA-GOLEM-AI: vanilla 1.4.8.5 mid-Hardmode AI:
+# Regression for BOSS-MECH-PLANTERA-GOLEM-AI: vanilla 1.4.5.8 mid-Hardmode AI:
 # - Retinazer (NPC 125, aiStyle 30): EyeLaser 83 / DeathLaser 100, 600-tick dash cycle,
 #   40% HP 200-tick spin transition, phase-2 defDamage x1.5 / defense +10.
 # - Spazmatism (NPC 126, aiStyle 31): CursedFlame 96 / EyeFire 101, dash cycle, 40% HP

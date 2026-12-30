@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Vanilla 1.4.8.5 ItemID.Sets.Deprecated + internal cursor/hidden IDs. Their .res art is
+# Vanilla 1.4.5.8 ItemID.Sets.Deprecated + internal cursor/hidden IDs. Their .res art is
 # retained for audits, but DropVisual must never register or spawn them as obtainable drops.
 const UNAVAILABLE := [
 	"ApplePieSlice", "BejeweledStaff", "BoringBow", "BossBagDarkMage", "BossBagOgre",

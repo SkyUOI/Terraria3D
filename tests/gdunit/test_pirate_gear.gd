@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-20D Pirate drop item mechanics (vanilla 1.4.8.5):
+# Regression for COM-20D Pirate drop item mechanics (vanilla 1.4.5.8):
 # - Coin Gun (905): AmmoID.Coin from coin slots; Projectile 158/159/160/161 with
 #   25/50/100/200 damage and shootSpeed 10+1..4; no projectile with no coins.
 # - Pirate Staff (2584): summons 15-frame Projectile 393/394/395 pirate minions (40 damage).

@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-14 Empress of Light (NPC 636, vanilla 1.4.8.5):
+# Regression for COM-14 Empress of Light (NPC 636, vanilla 1.4.5.8):
 # - Classic/Expert/Master stats (70000 HP / 50 def / 80 contact; Expert life x0.70,
 #   Master x0.85, no damage tweak), authentic 2-frame NPC_636 sprite and head icon 37.
 # - Prismatic Lacewing (EmpressButterfly 4961) consumable summons the boss; 180-tick

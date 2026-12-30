@@ -5,7 +5,7 @@ namespace Terraria3D.content.vanilla.entities;
 /// <summary>
 /// Remaining Dungeon variants, classic biome/rare enemies and visual variants of
 /// zombies, skeletons and Demon Eyes. Health, defense, contact damage and knockback
-/// follow vanilla NPC.SetDefaults for 1.4.8.5; speed/aggro are 3D adaptations.
+/// follow vanilla NPC.SetDefaults for 1.4.5.8; speed/aggro are 3D adaptations.
 /// </summary>
 internal static class VanillaClassicVariantEnemies
 {

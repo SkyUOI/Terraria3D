@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake runtime vanilla Terraria 1.4.8.5 world art style assets from vanilla-resource/.
+"""Bake runtime vanilla Terraria 1.4.5.8 world art style assets from vanilla-resource/.
 
 Offline authoring script only. Runtime code loads exclusively from
 res://resources/images/world_style/ and never references vanilla-resource/.

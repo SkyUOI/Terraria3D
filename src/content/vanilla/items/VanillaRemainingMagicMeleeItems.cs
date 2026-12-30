@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Remaining magic/melee/summon weapons, throwing weapons and Broken Hero Sword.
-/// Damage/crit values follow Item.cs SetDefaults for 1.4.8.5; display names match
+/// Damage/crit values follow Item.cs SetDefaults for 1.4.5.8; display names match
 /// vanilla Items.ItemName. Casting/summon/hook projectile behavior depends on
 /// Player.cs systems still tracked as pending.
 /// </summary>

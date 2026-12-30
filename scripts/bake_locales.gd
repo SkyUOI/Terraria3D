@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Unified localization baker for Terraria3D.
-# Merges unmodified vanilla 1.4.8.5 JSONs from vanilla-source/ with project
+# Merges unmodified vanilla 1.4.5.8 JSONs from vanilla-source/ with project
 # additions/overrides from resources/locales/overrides/<locale>.json and writes
 # compressed Godot .translation resources for all 12 locales under
 # resources/locales/<locale>.translation.

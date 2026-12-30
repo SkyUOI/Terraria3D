@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake runtime mining feedback assets from the local vanilla 1.4.8.5 reference.
+"""Bake runtime mining feedback assets from the local vanilla 1.4.5.8 reference.
 
 - ``vanilla-resource/Images/TileCracks.png`` is a 6x4 grid of 18x18 cells whose
   top-left 16x16 is the actual crack sprite: columns 0..3 are HitTile crackStyle

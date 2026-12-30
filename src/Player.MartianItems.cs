@@ -8,7 +8,7 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Martian Madness drop weapon / tool mechanics (vanilla 1.4.8.5):
+/// Martian Madness drop weapon / tool mechanics (vanilla 1.4.5.8):
 /// - XenoStaff (2749): summon minion Projectile 423 (4 frames) firing Projectile 433 lasers.
 /// - LaserMachinegun (2795): 60 damage, 6 mana, fires 2 Projectile 440 bolts at 20 px/tick.
 /// - ChargedBlasterCannon (2882): 100 damage, 14 mana, launches Projectile 459 charge orb.

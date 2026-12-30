@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Rendered Vulkan showcase for COM-20F Martian drop weapons / tools and mounts:
-# 01: authentic localized item icons/names for all 11 Martian gear drops (vanilla 1.4.8.5).
+# 01: authentic localized item icons/names for all 11 Martian gear drops (vanilla 1.4.5.8).
 # 02: Cosmic Car Key UFO mount (Mount_UFO 8-frame sheet) with Xeno Staff minion (Projectile_423),
 #     Laser Machinegun (440), Charged Blaster Cannon (459), Influx Waver (451) and Arc Surge
 #     lightning arcs fired at Martian-style pirate targets.

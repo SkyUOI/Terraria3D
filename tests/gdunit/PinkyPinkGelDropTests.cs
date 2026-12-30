@@ -13,7 +13,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-PINKY-PINKGEL-DROP: verifies vanilla 1.4.8.5 Pinky (NPC.SetDefaults -4,
+/// ITEM-STUB-PINKY-PINKGEL-DROP: verifies vanilla 1.4.5.8 Pinky (NPC.SetDefaults -4,
 /// 150 HP / 5 defense / 5 damage / 0.6 scale), Pink Gel 25-50 always, Slime Staff
 /// NormalvsExpert 1/100 -> 1/70, and Blue Slime RollLuck(180) -> Pinky conversion.
 /// </summary>

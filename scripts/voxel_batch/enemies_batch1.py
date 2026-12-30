@@ -9,7 +9,7 @@ of Cthulhu, Wandering Eye, Cataract/Sleepy/Dilated/Green/Purple variants,
 Halloween Owl & Spaceship Demon Eyes).
 
 Uses 0.036m high-craft sculpting voxels with baked corner AO and authentic
-Terraria 1.4.8.5 palettes. Outputs ONLY to .godot/batch-d1-enemies/ for
+Terraria 1.4.5.8 palettes. Outputs ONLY to .godot/batch-d1-enemies/ for
 visual approval before packing into src/entities/enemies/models/.
 """
 

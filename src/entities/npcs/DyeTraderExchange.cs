@@ -8,7 +8,7 @@ namespace Terraria3D.entities.npcs;
 public sealed record DyeTraderExchangeResult(bool GotDye, string DyeId, int Amount, string Speech);
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 Dye Trader rare plant exchange:
+/// Vanilla Terraria 1.4.5.8 Dye Trader rare plant exchange:
 /// NPCInteractions.DyeTraderRarePlant (button Lang.inter[107] = "Strange Plants",
 /// condition TalkNPCType == 207 &amp;&amp; Main.hardMode) -> Main.NPCChatText_DyeTraderRarePlant
 /// consumes the first carried ItemID.Sets.ExoticPlantsForDyeTrade stack (StrangePlant1-4),

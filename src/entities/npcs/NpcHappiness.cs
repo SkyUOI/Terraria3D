@@ -27,7 +27,7 @@ public sealed class NpcHappinessResult
 }
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 NPC happiness calculation. Constants and preference
+/// Vanilla Terraria 1.4.5.8 NPC happiness calculation. Constants and preference
 /// ordering mirror <c>ShopHelper.ProcessMood</c>, <c>PersonalityDatabasePopulator</c>
 /// and <c>AllPersonalitiesModifier</c>. Distances use Terraria tiles converted to
 /// this project's 0.5 world-unit voxels (25 tiles = 12.5 world units).
@@ -905,7 +905,7 @@ public static class TownNpcSystem
     }
 
     /// <summary>
-    /// Vanilla Chest.SetupShop case 6: Goblin Tinkerer. The 1.4.8.5 stock order is
+    /// Vanilla Chest.SetupShop case 6: Goblin Tinkerer. The 1.4.5.8 stock order is
     /// Rocket Boots, Ruler, Tinkerer's Workshop, Grappling Hook, Toolbelt, Spiky Ball
     /// and Rubblemaker (Small).
     /// </summary>

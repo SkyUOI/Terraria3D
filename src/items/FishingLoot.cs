@@ -54,7 +54,7 @@ public readonly record struct FishingCatchContext(
     bool RolledRemixOcean = false);
 
 /// <summary>
-/// Data rules ported from vanilla 1.4.8.5 Item.cs (fishingPole/bait powers),
+/// Data rules ported from vanilla 1.4.5.8 Item.cs (fishingPole/bait powers),
 /// Player.GetFishingConditions / Fishing_GetPowerMultiplier,
 /// Projectile.FishingCheck_RollDropLevels and
 /// GameContent/FishDropRules/GameContentFishDropPopulator.cs.

@@ -151,6 +151,8 @@ public partial class Enemy : Entity
             ConfigureEaterOfSouls();
         if (TypeId is "GiantTortoise" or "IceTortoise" or "GiantShelly" or "GiantShelly2")
             ConfigureTortoise();
+        if (TypeId is "Herpling" or "Derpling" or "ChatteringTeethBomb")
+            ConfigureAi041();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -375,6 +377,12 @@ public partial class Enemy : Entity
             float scale = TortoisePixel * 60f;
             _tortoiseState.VelocityPx += Velocity / scale;
             _tortoiseJustHit = true;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai041Active)
+        {
+            float scale = Ai041Pixel * 60f;
+            _ai041State.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (_swordProjectileActive)
@@ -1124,6 +1132,19 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // skip Entity gravity; AI_039 integrates 0.3 px/tick^2 gravity
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai041Active && !IsDead)
+        {
+            // Vanilla AI_041 Herpling / Derpling hop and Chattering Teeth Bomb detonation.
+            TickAi041((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // skip Entity gravity; AI_041 integrates 0.3 px/tick^2 gravity
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);

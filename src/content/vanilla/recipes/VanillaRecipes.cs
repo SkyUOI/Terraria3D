@@ -143,7 +143,7 @@ internal static class VanillaRecipes
         new("GoldChainmail", 1, [("GoldBar", 30)], "IronAnvil"),
         new("GoldGreaves", 1, [("GoldBar", 25)], "IronAnvil"),
 
-        // Boss Summon — vanilla 1.4.8.5 ingredients (stations mapped to existing
+        // Boss Summon — vanilla 1.4.5.8 ingredients (stations mapped to existing
         // 3D crafting stations; mechanical summons use the project's IronAnvil tier).
         new("SuspiciousLookingEye", 1, [("Lens", 6)], "DemonAltar"),
         new("SlimeCrown", 1, [("Gel", 20), ("GoldCrown", 1)], "DemonAltar"),

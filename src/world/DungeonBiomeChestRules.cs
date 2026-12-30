@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 DungeonGlobalBiomeChests + DungeonGenerationStyles biome chest
+/// Vanilla 1.4.5.8 DungeonGlobalBiomeChests + DungeonGenerationStyles biome chest
 /// weapons: Jungle chest -> PiranhaGun 1156, Corruption chest -> ScourgeoftheCorruptor
 /// 1571 (Crimson chest -> VampireKnives 1569), Hallow chest -> RainbowGun 1260,
 /// Frozen chest -> StaffoftheFrostHydra 1572, Desert chest -> StormTigerStaff 4607.

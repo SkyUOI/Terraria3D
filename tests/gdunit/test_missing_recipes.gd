@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-VANILLA-RECIPES-COMPLETION-BATCH: 580 missing vanilla 1.4.8.5 recipes
+# Regression for COM-VANILLA-RECIPES-COMPLETION-BATCH: 580 missing vanilla 1.4.5.8 recipes
 # parsed from decompiled Recipe.cs (SetupRecipes literal blocks, loops, standard furniture sets,
 # critter statues and helper methods) with RecipeGroups representatives and mapped stations.
 const RECIPES := [

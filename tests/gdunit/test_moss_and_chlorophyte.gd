@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# TASK-0016 regression suite for vanilla 1.4.8.5 moss/Chlorophyte parity:
+# TASK-0016 regression suite for vanilla 1.4.5.8 moss/Chlorophyte parity:
 # - all 11 moss tiles (179..627), 11 moss-brick counterparts, 6 crafted moss blocks
 #   (TileID 687..692) and Chlorophyte Ore (TileID 211) are registered with authentic
 #   sprites, drops, pick-kill transforms and 200%-pickaxe gate

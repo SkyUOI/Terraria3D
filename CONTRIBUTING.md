@@ -1,6 +1,6 @@
 # Contributing to Terraria3D
 
-Thank you for helping bring **Terraria 1.4.8.5** into 3D! Every contribution is guided by one principle: faithful replication of vanilla Terraria's visuals, feel, mechanics, and controls in a 3D voxel world.
+Thank you for helping bring **Terraria 1.4.5.8** into 3D! Every contribution is guided by one principle: faithful replication of vanilla Terraria's visuals, feel, mechanics, and controls in a 3D voxel world.
 
 Please read [AGENTS.md](AGENTS.md) for the full set of engineering, UI, i18n, and visual standards before opening a pull request.
 
@@ -70,9 +70,9 @@ You can cross-compile Windows (`x86_64`) export templates—including the compan
 
 ---
 
-## 2. Obtaining `vanilla-source/` (Decompiled Terraria 1.4.8.5)
+## 2. Obtaining `vanilla-source/` (Decompiled Terraria 1.4.5.8)
 
-To faithfully replicate Terraria 1.4.8.5 mechanics, UI coordinates, formulas, AI, recipes, and ID tables, contributors should set up the local `vanilla-source/` directory containing the decompiled vanilla C# source code.
+To faithfully replicate Terraria 1.4.5.8 mechanics, UI coordinates, formulas, AI, recipes, and ID tables, contributors should set up the local `vanilla-source/` directory containing the decompiled vanilla C# source code.
 
 > **Copyright notice:** `vanilla-source/` is listed in `.gitignore` and is strictly for local reference. **Never** commit, redistribute, or upload decompiled Terraria source code or original game assets.
 
@@ -80,7 +80,7 @@ To faithfully replicate Terraria 1.4.8.5 mechanics, UI coordinates, formulas, AI
 
 We use [tModLoader](https://github.com/tModLoader/tModLoader)'s official setup and decompilation toolchain:
 
-1. Ensure you own and have **Terraria 1.4.8.5** installed locally (e.g., via Steam or GOG).
+1. Ensure you own and have **Terraria 1.4.5.8** installed locally (e.g., via Steam or GOG).
 2. Follow the official tModLoader contributor setup instructions to clone and decompile Terraria:
    - Repository: **https://github.com/tModLoader/tModLoader**
    - Developer & Decompile Guide: **https://github.com/tModLoader/tModLoader/wiki/Developing-tModLoader**
@@ -168,7 +168,7 @@ See [tools/tracker/README.md](tools/tracker/README.md) for the full 5-step agent
 ## 4. Contribution Workflow
 
 1. **Claim a conflict-free task first:** Pick a task from **https://terraria.limuy.top/tracker** (`tracker_next_task` / `cli next`) and claim it (`tracker_claim_task` / `cli claim`) before editing, respecting `owned_files` locks of other `IN_PROGRESS` tasks.
-2. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.8.5—do not guess values.
+2. **Reference first, code second:** Before implementing a feature or fixing a bug, read the corresponding logic in `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables). Pull stats, timings, recipes, and drop rates directly from 1.4.5.8—do not guess values.
 3. **Document 2D→3D design choices:** When a 2D Terraria mechanic requires a 3D adaptation (e.g., housing enclosure, knockback vectors, fluid volumes, boss bounds), describe the vanilla rule, the 3D mapping, and any intentional difference in your PR description.
 4. **Follow Godot & repo rules (`AGENTS.md`):**
    - Prefer native Godot systems (`Tr()`/`TranslationServer`, Jolt Physics, `InputMap`, `AudioServer`, shaders, Voxel Tools).
@@ -232,7 +232,7 @@ For other rendered automation, prefix the engine command with `python scripts/go
 For any UI, rendering, shader, terrain, or 3D model change, also capture and inspect rendered screenshots (e.g., `bash scripts/capture-game.sh <out_dir> <test_script> <WxH>`) across reference, widescreen (`1536×900` / `1280×720`), and narrow (`1024×768`) viewports, and attach before/after screenshots to your PR.
 
 ### Pull Request Checklist
-- [ ] References vanilla 1.4.8.5 behavior from `vanilla-source/` (or explicitly notes temporary approximations)
+- [ ] References vanilla 1.4.5.8 behavior from `vanilla-source/` (or explicitly notes temporary approximations)
 - [ ] Zero hardcoded user-visible text (`en-US` and `zh-Hans` localized)
 - [ ] `dotnet build --nologo` passes with 0 warnings and 0 errors
 - [ ] `python scripts/pre-commit.py`, `typos`, and `python specified_godot.py test` pass

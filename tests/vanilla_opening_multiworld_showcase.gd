@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Offscreen visual showcase for Plan B (vanilla 1.4.8.5 normal world opening +
+# Offscreen visual showcase for Plan B (vanilla 1.4.5.8 normal world opening +
 # distinct seed-varied terrain across newly created worlds).
 # Run via: bash scripts/capture-game.sh vanilla_opening_1280x720 tests/vanilla_opening_multiworld_showcase.gd 1280x720
 

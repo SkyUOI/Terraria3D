@@ -5,7 +5,7 @@ using Terraria3D.world;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.8.5 TorchID / Torch God / biome torch catalog:
+/// Vanilla 1.4.5.8 TorchID / Torch God / biome torch catalog:
 /// all 24 TorchID.cs style indices (0..23), item ID mappings, water/lava survival rules
 /// (ItemID.Sets.WaterTorches / TileObjectData sub-tiles 8, 11, 17), static and animated
 /// TorchID.TorchColor values (including Demon, Rainbow and Shimmer dynamic colors),

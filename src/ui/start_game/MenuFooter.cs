@@ -8,7 +8,7 @@ namespace Terraria3D.ui.start_game;
 /// DrawVersionNumber at logical x=10, top = logicalH - 63 (with upBump 32) using
 /// Mouse_Text and DrawSocialMediaButtons with TitleLinkButtons at
 /// centered (18 + 30*i, logicalH - 26), scaled by PreDrawMenu UIScale.
-/// Current 1.4.8.5 LinkButtonsInitializer has 8 links including Bluesky (column 4).
+/// Current 1.4.5.8 LinkButtonsInitializer has 8 links including Bluesky (column 4).
 /// Hover renders TitleLinkButton.DrawTooltip via MouseText_DrawItemTooltip: rare=8
 /// yellow name, opaque Inventory_Back13 box Color(23,25,81,255)*0.925f and Mouse_Text 18.
 /// </summary>

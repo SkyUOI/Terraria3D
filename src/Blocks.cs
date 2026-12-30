@@ -267,7 +267,7 @@ public static class Blocks
     public static IEnumerable<string> AllIds =>
         _registry?.Keys ?? Enumerable.Empty<string>();
 
-    // ── Vanilla 1.4.8.5 mining support / pick-kill transform rules ─────
+    // ── Vanilla 1.4.5.8 mining support / pick-kill transform rules ─────
 
     /// <summary>
     /// Cutout plants/vines that require a valid supporting block below in the 3D mapping
@@ -330,6 +330,15 @@ public static class Blocks
         "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick";
 
     public static bool IsCactusBlock(string? blockId) => blockId == "CactusBlock";
+
+    /// <summary>Appended HallowedPlants tile 73 frameX&gt;=108 flower-frame model.</summary>
+    public static int HallowedPlantsFlowerModel => Model(BlockPalette.HallowedPlantFlowerAlias);
+
+    public static bool IsHallowedPlantsFlowerModel(int model)
+    {
+        int flowerModel = HallowedPlantsFlowerModel;
+        return flowerModel > 0 && model > 0 && BaseModel(model) == flowerModel;
+    }
 
     /// <summary>Equivalent 2D tile frame exception kind carried by a 3D voxel model alias.</summary>
     public static TileFrameKind FrameKindOf(int model)

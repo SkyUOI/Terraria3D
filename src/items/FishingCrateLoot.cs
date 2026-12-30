@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 <c>Player.OpenFishingCrate</c> loot rolls for all 26
+/// Vanilla Terraria 1.4.5.8 <c>Player.OpenFishingCrate</c> loot rolls for all 26
 /// fishing crates. Item IDs and roll order are ported directly from the
-/// decompiled 1.4.8.5 source. Normal world assumptions match this project:
+/// decompiled 1.4.5.8 source. Normal world assumptions match this project:
 /// Main.remixWorld and WorldGen.Skyblock.lowTiles evaluate false.
 /// </summary>
 public static class FishingCrateLoot

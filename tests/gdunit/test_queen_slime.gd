@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-15 Queen Slime (NPC 657, vanilla 1.4.8.5 AI_121):
+# Regression for COM-15 Queen Slime (NPC 657, vanilla 1.4.5.8 AI_121):
 # - Classic 18000 HP / 26 def / 60 contact, Expert x0.80 life (28800 HP / 120 contact),
 #   Master x0.80*x0.85 life (36720 HP / 180 contact), authentic 2-column x 16-row
 #   NPC_657 sheet (24 frames, column-major) and NPC_Head_Boss_38 icon.

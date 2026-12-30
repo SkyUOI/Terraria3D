@@ -427,22 +427,25 @@ public partial class WorldProgress : Node
     /// </summary>
     private void TryGrowHallowedPlant(VoxelTool tool, Vector3I grassCell)
     {
-        int plantModel = Blocks.Model("HallowedPlants");
-        if (plantModel <= 0 || _main?.Terrain == null) return;
+        int baseModel = Blocks.Model("HallowedPlants");
+        if (baseModel <= 0 || _main?.Terrain == null) return;
         var above = grassCell + Vector3I.Up;
         if (!tool.IsAreaEditable(new Aabb((Vector3)above, Vector3.One))) return;
         if ((int)tool.GetVoxel(above) != 0) return;
         if (grassCell.Y < BiomeDetector.GetPlayableSurfaceHeight(grassCell.X, grassCell.Z) - 2) return;
-        bool grow;
-        if (HallowedPlantRollOverrideForTest >= 0)
-            grow = HallowedPlantRollOverrideForTest == 0;
-        else
-        {
-            uint h = WorldPlan.HashSeed(WorldPlan.Seed +
-                (grassCell.X * 73856093 ^ grassCell.Y * 19349663 ^ grassCell.Z * 83492791), 0x73A4u);
-            grow = h % 4u == 0u;
-        }
+        uint h = WorldPlan.HashSeed(WorldPlan.Seed +
+            (grassCell.X * 73856093 ^ grassCell.Y * 19349663 ^ grassCell.Z * 83492791), 0x73A4u);
+        bool grow = HallowedPlantRollOverrideForTest >= 0
+            ? HallowedPlantRollOverrideForTest == 0
+            : h % 4u == 0u;
         if (!grow) return;
+        // Vanilla tile 73 Plants2 frameX>=108 are flower frames. Select the appended
+        // flower model deterministically; tests can force base (0) or flower (1).
+        bool flowerFrame = HallowedPlantFlowerRollOverrideForTest >= 0
+            ? HallowedPlantFlowerRollOverrideForTest == 1
+            : (h >> 8) % 3u == 0u;
+        int flowerModel = Blocks.HallowedPlantsFlowerModel;
+        int plantModel = flowerFrame && flowerModel > 0 ? flowerModel : baseModel;
         tool.SetVoxel(above, (ulong)plantModel);
         _main.Persistence?.RecordVoxelEdit(above, plantModel);
         _main.Network?.NotifyLocalVoxelEdit(above, plantModel);
@@ -481,6 +484,8 @@ public partial class WorldProgress : Node
 
     /// <summary>Test override for Hallowed grass conversion plant growth: -1 1/4 hash roll, 0 grow, 1 skip.</summary>
     public int HallowedPlantRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test override for tile 73 variant selection: -1 hash, 0 frameX&lt;108 base, 1 frameX&gt;=108 flower.</summary>
+    public int HallowedPlantFlowerRollOverrideForTest { get; set; } = -1;
 
     /// <summary>Test hook for trees without the optional Sunflower placed model.</summary>
     public void RegisterSunflowerForTest(Vector3I anchor, Vector2I cells = default)

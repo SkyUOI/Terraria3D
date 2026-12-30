@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Crimson melee counterparts, hardmode biome weapon drops and missing melee weapons.
-/// Damage/crit values follow Item.cs SetDefaults for 1.4.8.5; tool powers live in
+/// Damage/crit values follow Item.cs SetDefaults for 1.4.5.8; tool powers live in
 /// MiningSystem. Localized names match vanilla Items.ItemName.
 /// </summary>
 internal static class VanillaHardmodeMeleeDropsItems

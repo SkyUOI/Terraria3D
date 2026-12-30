@@ -9,7 +9,7 @@ using static Terraria3D.items.ItemRarity;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// UI-ITEM-TOOLTIP-RARITY-NAME-COLOR-PARITY: verifies vanilla 1.4.8.5 Item.rare /
+/// UI-ITEM-TOOLTIP-RARITY-NAME-COLOR-PARITY: verifies vanilla 1.4.5.8 Item.rare /
 /// MouseText_DrawItemTooltip_GetItemNameColor colors and the generated rarity table.
 /// </summary>
 [TestSuite]

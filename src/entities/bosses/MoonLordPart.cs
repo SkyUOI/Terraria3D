@@ -7,7 +7,7 @@ namespace Terraria3D.entities.bosses;
 /// <summary>
 /// Independent Moon Lord parts: the Cosmic Head (NPC 396), the two Hands (NPC 397)
 /// and the invulnerable True Eyes of Cthulhu (NPC 400). Attack cycles mirror the
-/// vanilla 1.4.8.5 MoonLordAttacksArray / MoonLordAttacksArray2 timings and
+/// vanilla 1.4.5.8 MoonLordAttacksArray / MoonLordAttacksArray2 timings and
 /// projectile damage values.
 /// </summary>
 public partial class MoonLordPart : BossPart
@@ -58,7 +58,7 @@ public partial class MoonLordPart : BossPart
     public bool IsHand => PartKind is "MoonLordHandLeft" or "MoonLordHandRight";
     public bool IsTrueEye => PartKind == "MoonLordTrueEye";
 
-    // Vanilla 1.4.8.5 NPC.InitializeMoonLordAttacks():
+    // Vanilla 1.4.5.8 NPC.InitializeMoonLordAttacks():
     // [row attackId, durationTicks] per slot, 3 patterns x 5 slots.
     private static readonly int[] HeadAttackIds = [3, 0, 2, 3, 1];
     private static readonly float[] HeadAttackTicks = [180f, 30f, 435f, 180f, 375f];

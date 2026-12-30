@@ -1,6 +1,6 @@
 """Sculpt all 24 vanilla Torches (Tile 4) at 1px fine-voxel resolution (0.03125m/voxel).
 
-Each torch matches its authentic vanilla 1.4.8.5 Tiles_4.png silhouette, ornate sconce/holder
+Each torch matches its authentic vanilla 1.4.5.8 Tiles_4.png silhouette, ornate sconce/holder
 anatomy, and 4-stop Flame_0.png color ramp, baked as:
 - Lit pose: 2-surface ArrayMesh (Surface 0 shaded shaft/sconce + Surface 1 emissive 3D flame)
 - Unlit pose (off_mesh): watertight 1-surface empty shaft/sconce with charred/dark wick
@@ -21,7 +21,7 @@ from PIL import Image
 OUT = ROOT / ".godot/torches-study"
 VOXEL_SCALE = 0.03125  # 1 fine voxel = 1 vanilla screen pixel = BlockSize / 16
 
-# Exact vanilla 1.4.8.5 TorchID.cs base RGB values (dynamic styles 7/14/23 use midpoints).
+# Exact vanilla 1.4.5.8 TorchID.cs base RGB values (dynamic styles 7/14/23 use midpoints).
 TORCH_COLORS = {
     0: [1.0, 0.95, 0.8],
     1: [0.0, 0.1, 1.3],
@@ -69,7 +69,7 @@ def _lum(rgb):
 
 
 def _extract_palettes():
-    """Extract sorted shaft & 4-stop Flame_0 hex palettes directly from vanilla 1.4.8.5 sheets."""
+    """Extract sorted shaft & 4-stop Flame_0 hex palettes directly from vanilla 1.4.5.8 sheets."""
     t4 = Image.open(IMG / "Tiles_4.png").convert("RGBA")
     f0 = Image.open(IMG / "Flame_0.png").convert("RGBA")
     palettes = {}

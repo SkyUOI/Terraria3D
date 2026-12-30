@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 WorldGen.Convert conversion types 0..7 for the voxel block and wall
+/// Vanilla 1.4.5.8 WorldGen.Convert conversion types 0..7 for the voxel block and wall
 /// registries. Type IDs match Projectile AI 31 Solution projectiles:
 /// 0 Green (Purify), 1 Purple (Corruption), 2 Blue (Hallow), 3 DarkBlue (Mushroom),
 /// 4 Red (Crimson), 5 Sand, 6 Snow, 7 Dirt.

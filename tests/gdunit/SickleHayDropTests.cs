@@ -9,7 +9,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-SICKLE-HAY-DROP: verifies vanilla 1.4.8.5 Player.ItemCheck_CutTiles
+/// ITEM-STUB-SICKLE-HAY-DROP: verifies vanilla 1.4.5.8 Player.ItemCheck_CutTiles
 /// Sickle (1786) branch: cut grass/flower plants drop Hay (1727) x Next(1,3) (1..2);
 /// CobwebBlock and non-plants yield no Hay.
 /// </summary>

@@ -7,7 +7,7 @@ using Terraria3D.achievements;
 namespace Terraria3D.ui.start_game;
 
 /// <summary>
-/// Vanilla 1.4.8.5 UIAchievementsMenu / UIAchievementListItem recreation.
+/// Vanilla 1.4.5.8 UIAchievementsMenu / UIAchievementListItem recreation.
 /// Used full-screen by the main menu Achievements panel and in a compact form
 /// inside the in-game Settings modal. All sprites are copied from
 /// vanilla-resource/Images/UI at authoring time into resources/images/UI.

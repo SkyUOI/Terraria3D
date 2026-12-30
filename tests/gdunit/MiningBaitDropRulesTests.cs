@@ -10,7 +10,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// MINING-KILLTILE-DROPBAIT: pure denominator/subtype audit of vanilla 1.4.8.5
+/// MINING-KILLTILE-DROPBAIT: pure denominator/subtype audit of vanilla 1.4.5.8
 /// WorldGen.KillTile_DropBait (tiles 3/73/637/61/62) mapped to 3D cutout plant IDs.
 /// </summary>
 [TestSuite]

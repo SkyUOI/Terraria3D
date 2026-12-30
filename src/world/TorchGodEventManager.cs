@@ -6,7 +6,7 @@ using Terraria3D.items;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 Torch God minigame (Player.TryRecalculatingTorchLuck / TorchAttack /
+/// Vanilla 1.4.5.8 Torch God minigame (Player.TryRecalculatingTorchLuck / TorchAttack /
 /// AI_184_BadTorchLuck):
 /// - Triggers underground when &gt;100 lit torches are within 40 tiles, the player has not
 ///   unlocked biome torches, has no Torch God's Favor (5043) in inventory and cooldown is 0.

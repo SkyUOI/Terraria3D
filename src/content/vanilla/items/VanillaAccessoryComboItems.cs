@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Watch/GPS info accessories, endgame lunar wings, Tinkerer's Workshop
-/// combination accessories and the new 1.4.8.5 accessory upgrades. Recipes live
+/// combination accessories and the new 1.4.5.8 accessory upgrades. Recipes live
 /// in VanillaRecipes; equipment stat fields follow Item.cs defense/lifeRegen.
 /// Special movement, dodge, stealth, mana, luck and on-hit effects remain
 /// data-only until Player.cs work lands.

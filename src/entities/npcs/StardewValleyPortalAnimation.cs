@@ -4,7 +4,7 @@ using Terraria3D.items;
 namespace Terraria3D.entities.npcs;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 Projectile 995 (<c>JuminoStardropAnimation</c>, AI style 192) and
+/// Vanilla Terraria 1.4.5.8 Projectile 995 (<c>JuminoStardropAnimation</c>, AI style 192) and
 /// <c>GameContent/Animations/StardewValleyAnimation</c>:
 ///   * Lifetime 650 ticks. At tick 128 (targetTime) the Stardew farmhouse (Extra_247, 240x104)
 ///     and the 8-frame blue star portal (Extra_249, 102x104 per frame) appear.

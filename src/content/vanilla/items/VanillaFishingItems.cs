@@ -3,7 +3,7 @@ using Terraria3D.items;
 namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
-/// Remaining vanilla 1.4.8.5 fishing poles, crates and bait. Names follow
+/// Remaining vanilla 1.4.5.8 fishing poles, crates and bait. Names follow
 /// Localization Items.json; icons are the original Item_*.png sprites. Pole and
 /// bait powers are read by FishingLoot from Item.cs. Crates and bait are stored
 /// as Material until Player.cs crate opening is wired so the legacy consumable

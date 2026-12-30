@@ -1063,7 +1063,7 @@ public partial class Main : Node3D
             AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
         }
 
-        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.8.5).
+        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.5.8).
         int swx = WorldFeatures.SwordShrineCenterX, swz = WorldFeatures.SwordShrineCenterZ;
         int swTop = WorldFeatures.SwordShrineSurfaceY;
         if (!existingChests.Contains("SwordShrine"))
@@ -3113,7 +3113,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Authentic Terraria 1.4.8.5 <c>WorldGen.SpawnStarterNPCs</c> opening lineup
+    /// Authentic Terraria 1.4.5.8 <c>WorldGen.SpawnStarterNPCs</c> opening lineup
     /// (plus Dungeon Old Man while Skeletron is undefeated):
     /// - Normal world: Guide (22) only.
     /// - Drunk (05162020): Party Girl (208).

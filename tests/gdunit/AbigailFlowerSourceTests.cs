@@ -10,7 +10,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-ABIGAILSFLOWER-GRAVEYARD-PLANT: verifies vanilla 1.4.8.5
+/// ITEM-STUB-ABIGAILSFLOWER-GRAVEYARD-PLANT: verifies vanilla 1.4.5.8
 /// WorldGen.TryGrowingAbigailsFlower / NoNearbyAbigailsFlower /
 /// HasValidGroundForAbigailsFlowerBelowSpot and KillTile_GetItemDrops case 624.
 /// </summary>

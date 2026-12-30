@@ -1,4 +1,4 @@
-"""Authoritative v2 3D Sculpt Catalog for all 487 Terraria 1.4.8.5 enemies.
+"""Authoritative v2 3D Sculpt Catalog for all 487 Terraria 1.4.5.8 enemies.
 
 Maps every single enemy in `src/entities/enemies/models/*.scn` (487 / 487) to its
 exact vanilla NPC ID, optimal hero frame, volumetric 3D sculpt mode (`side_3d`,

@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 WorldGen.TryGrowingAbigailsFlower / NoNearbyAbigailsFlower /
+/// Vanilla 1.4.5.8 WorldGen.TryGrowingAbigailsFlower / NoNearbyAbigailsFlower /
 /// HasValidGroundForAbigailsFlowerBelowSpot (tile 85 update) and
 /// KillTile_GetItemDrops case 624 (always drops ItemID.AbogailsFlower 5114).
 /// </summary>

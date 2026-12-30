@@ -2,7 +2,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# TASK-0025 regression for vanilla 1.4.8.5 WorldGen.Convert types 0..7:
+# TASK-0025 regression for vanilla 1.4.5.8 WorldGen.Convert types 0..7:
 # - all 8 Solution modes (Green/Purple/Blue/DarkBlue/Red/Sand/Snow/Dirt)
 # - exact TileID.Sets.Conversion tile mappings, kill lists, shape/echo preservation
 # - wall conversion branches including natural WallCatalog targets

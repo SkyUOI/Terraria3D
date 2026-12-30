@@ -12,7 +12,7 @@ internal delegate void ResourceBarTextureGetter(
     out Texture2D? texture, out string spriteName, out Vector2 drawOffset, out float drawScale);
 
 /// <summary>
-/// Godot port of Terraria 1.4.8.5 ResourceDrawSettings.Draw: draw offsets are applied
+/// Godot port of Terraria 1.4.5.8 ResourceDrawSettings.Draw: draw offsets are applied
 /// to the anchor, centre/percentile origins scale inside the sprite rect, each next
 /// element advances by OffsetPerDraw + texture size * OffsetPerDrawByTexturePercentile,
 /// and hover uses the unscaled clipped virtual-pixel rect (Main.DrawMouseOver).

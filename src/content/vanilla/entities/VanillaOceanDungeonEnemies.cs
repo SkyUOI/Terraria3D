@@ -5,7 +5,7 @@ namespace Terraria3D.content.vanilla.entities;
 /// <summary>
 /// Ocean, Dungeon, Mummy, Cavern/Underworld and evil-biome critter enemies.
 /// Health, defense, contact damage and knockback follow vanilla NPC.SetDefaults
-/// for 1.4.8.5; movement speed and aggro range are 3D adaptations.
+/// for 1.4.5.8; movement speed and aggro range are 3D adaptations.
 /// </summary>
 internal static class VanillaOceanDungeonEnemies
 {

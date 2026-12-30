@@ -39,7 +39,7 @@ public sealed class HousingCheckResult
 }
 
 /// <summary>
-/// Terraria 1.4.8.5 housing rules mapped onto the 3D voxel world.
+/// Terraria 1.4.5.8 housing rules mapped onto the 3D voxel world.
 /// Explicit 3D mapping:
 /// - One voxel maps to one Terraria tile. Flood fill through air (doors count as enclosed
 ///   doorway cells in either pose) mirrors WorldGen.StartRoomCheck/CheckRoom.

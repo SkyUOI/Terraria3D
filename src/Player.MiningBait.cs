@@ -36,6 +36,7 @@ public partial class Player
 
     private static bool IsBaitFlowerFrame(string blockId, int model)
     {
+        if (blockId == "HallowedPlants") return Blocks.IsHallowedPlantsFlowerModel(model);
         if (blockId is "YellowMarigold" or "SkyBlueFlower" or "JungleRose") return true;
         if (blockId != "AshPlants") return false;
         for (int frame = 6; frame < BlockPalette.AshPlantFrameCount; frame++)

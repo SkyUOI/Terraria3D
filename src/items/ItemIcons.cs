@@ -5459,7 +5459,7 @@ public static class ItemIcons
         ["DemonAltarIcon"] = "Item_6135",
         ["CrimsonAltarIcon"] = "Item_6136",
         ["Deprecated6143"] = "Item_6143",
-        // Vanilla 1.4.8.5 paintings, dyes, trophies, blocks and furniture restored
+        // Vanilla 1.4.5.8 paintings, dyes, trophies, blocks and furniture restored
         // to resources/images so every registered item resolves directly.
         ["AngelStatue"] = "Item_52",
         ["ClayBlock"] = "Item_133",

@@ -3,7 +3,7 @@ using Terraria3D.buffs;
 namespace Terraria3D.content.vanilla.world;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 Well Fed food buff stat values (Player.cs buffType 26, 206 and 207):
+/// Vanilla Terraria 1.4.5.8 Well Fed food buff stat values (Player.cs buffType 26, 206 and 207):
 ///   * Well Fed: +2 defense, +5% all damage, +2% all crits, +5% melee speed,
 ///     +0.5 minion knockback, +20% movement speed, -5% pickSpeed.
 ///   * Plenty Satisfied: +3 defense, +7.5% all damage, +3% all crits, +7.5% melee speed,

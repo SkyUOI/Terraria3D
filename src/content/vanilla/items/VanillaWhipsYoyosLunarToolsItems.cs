@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Whips, yoyos, Lunar pillar drills and Chain material.
-/// Damage values follow vanilla Item.cs DefaultToWhip/SetDefaults for 1.4.8.5;
+/// Damage values follow vanilla Item.cs DefaultToWhip/SetDefaults for 1.4.5.8;
 /// tool powers live in MiningSystem. Localized names match Items.ItemName.
 /// The four old pillar chainsaws (2773/2778/2783/3463) are in ItemID.Sets.Deprecated
 /// and stay intentionally unregistered.

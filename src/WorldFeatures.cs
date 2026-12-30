@@ -627,7 +627,7 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla 1.4.8.5 structures & micro-biomes in 3D, unified across bounded and infinite worlds
+    /// Vanilla 1.4.5.8 structures & micro-biomes in 3D, unified across bounded and infinite worlds
     /// via <see cref="WorldSiteRegistry"/> (Region (0,0) only for Small/Medium/Large; deterministic
     /// 384-voxel macro regions for Infinite worlds).
     /// </summary>

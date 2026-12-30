@@ -8,7 +8,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-SEED-GRASS-DROP: verifies vanilla 1.4.8.5
+/// ITEM-STUB-SEED-GRASS-DROP: verifies vanilla 1.4.5.8
 /// WorldGen.KillTile_ShouldDropSeeds and KillTile_GetItemDrops case 3/73:
 /// breaking wild grass/flower tiles drops 1 Seed (283) at 1/2 chance when the
 /// player carries Blowpipe (281) or Blowgun (986).

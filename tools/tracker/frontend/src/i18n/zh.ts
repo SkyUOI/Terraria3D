@@ -1,6 +1,6 @@
 export const zh = {
   brandTitle: "Terraria3D 项目总控台",
-  brandSubtitle: "1.4.8.5 物品 · NPC/Boss · 游戏事件 · 子系统 · 多 Agent 协同",
+  brandSubtitle: "1.4.5.8 物品 · NPC/Boss · 游戏事件 · 子系统 · 多 Agent 协同",
   tabs: {
     overview: "总览",
     items: "物品台账",
@@ -121,7 +121,7 @@ export const zh = {
       codeRefs: "代码引用",
       testRefs: "测试引用",
       subsystem: "归属子系统",
-      deviations: "与原版 1.4.8.5 的已知偏差",
+      deviations: "与原版 1.4.5.8 的已知偏差",
       reviewNotes: "人工审查备注",
       playtestNotes: "人工游玩体验反馈",
       relatedTasks: "关联任务",

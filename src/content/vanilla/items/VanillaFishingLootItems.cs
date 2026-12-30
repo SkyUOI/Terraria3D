@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// All fish, quest fish, junk, jellyfish bait and fishing treasure from vanilla
-/// 1.4.8.5 GameContent/FishDropRules/GameContentFishDropPopulator.cs. Names match
+/// 1.4.5.8 GameContent/FishDropRules/GameContentFishDropPopulator.cs. Names match
 /// Localization Items.json; icons are the original Item_*.png sprites. Quest fish
 /// are inventory data only until the Angler quest system exists. Special
 /// consumables/tools whose effects need Player.cs are stored as Material to avoid

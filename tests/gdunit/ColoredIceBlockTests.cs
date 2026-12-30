@@ -10,7 +10,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-COLORED-ICE-BLOCKS: verifies vanilla 1.4.8.5 TileID 163 CorruptIce ->
+/// ITEM-STUB-COLORED-ICE-BLOCKS: verifies vanilla 1.4.5.8 TileID 163 CorruptIce ->
 /// PurpleIceBlock (833), 164 HallowedIce -> PinkIceBlock (834), 200 FleshIce ->
 /// RedIceBlock (835): real Tiles_163/164/200 cube art, infection/purification tables
 /// and item/block drop mappings.

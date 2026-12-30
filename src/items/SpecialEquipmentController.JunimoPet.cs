@@ -4,7 +4,7 @@ using Terraria3D.entities;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.8.5 Junimo pet (Item 5276 Stardrop, Buff 345, Projectile 994):
+/// Vanilla 1.4.5.8 Junimo pet (Item 5276 Stardrop, Buff 345, Projectile 994):
 /// 16-frame Projectile_994 vertical sheet (40x42 per frame, Main.projFrames[994] = 16).
 /// Frame groups follow Projectile AI: frames 0..3 idle loop (6 ticks/frame), frame 4
 /// while airborne, frames 5..12 walking cycle. Like existing project pets (Chester,

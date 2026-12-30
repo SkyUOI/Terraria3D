@@ -7,7 +7,7 @@ using Terraria3D.audio;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 moss spread / moss-brick conversion (WorldGen.UpdateWorld_OvergroundTile,
+/// Vanilla 1.4.5.8 moss spread / moss-brick conversion (WorldGen.UpdateWorld_OvergroundTile,
 /// UpdateWorld_UndergroundTile, WorldGen.SpreadGrass, WorldGen.MossConversion) and Chlorophyte
 /// growth (WorldGen.hardUpdateWorld, CanChlorophyteGrow, Convert conversion types 8 and 9)
 /// mapped from the 2D tile grid to the 3D voxel grid.

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Generated from vanilla 1.4.8.5 ItemID.cs by scripts/gen_shimmer_transform_table.py.
+/// Generated from vanilla 1.4.5.8 ItemID.cs by scripts/gen_shimmer_transform_table.py.
 /// Do not edit by hand; re-run the script after updating vanilla-source.
 /// </summary>
 internal static class ShimmerTransformTable

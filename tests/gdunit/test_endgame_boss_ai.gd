@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for BOSS-ENDGAME-AI: vanilla 1.4.8.5 endgame boss AI.
+# Regression for BOSS-ENDGAME-AI: vanilla 1.4.5.8 endgame boss AI.
 # 1. Assets + Lunatic Cultist Classic/Expert/Master stats.
 # 2. Empress of Light (NPC 636, AI_120): exact classic/Expert phase-1/2 attack cycles,
 #    Prismatic Bolts 20-bolt classic cadence, Sun Dance 3 waves x 6 rays, Death Aurora 40

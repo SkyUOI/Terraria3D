@@ -1,4 +1,4 @@
-// Generated from vanilla Terraria 1.4.8.5 Item.cs SetDefaults1..5 / SetFoodDefaults
+// Generated from vanilla Terraria 1.4.5.8 Item.cs SetDefaults1..5 / SetFoodDefaults
 // and ItemRarityColor.cs by scripts/gen_item_rarity_table.py. Do not edit manually.
 using System;
 

@@ -5,7 +5,7 @@ namespace Terraria3D.world;
 
 /// <summary>
 /// Vanilla Item.createWall / DefaultToPlaceableWall -&gt; Wall_&lt;id&gt; texture mapping for every
-/// wall item registered in this project. Generated from vanilla 1.4.8.5 Item.cs.
+/// wall item registered in this project. Generated from vanilla 1.4.5.8 Item.cs.
 /// </summary>
 public static class WallCatalog
 {
@@ -227,7 +227,7 @@ public static class WallCatalog
         ["BoulderBlockWall"] = 366,
     };
 
-    // Natural world-gen background walls that have no placeable item in 1.4.8.5
+    // Natural world-gen background walls that have no placeable item in 1.4.5.8
     // (WallID unsafe walls for Mud/Jungle/Mushroom/Ebonstone/Pearlstone/Snow/Grass/Ice/
     // Corruption/Crimson/Hallow/Marble/Granite). Kept separate from WallByItem so
     // WallCatalog.Count/WallIds remain the 214 item walls.

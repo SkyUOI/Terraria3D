@@ -3,7 +3,7 @@ extends SceneTree
 # Rendered Vulkan showcase for COM-ACCESSORY-UPGRADE-BATCH2 (39 accessories + 13 recipes):
 # 01: All 39 base and combined accessories in inventory.
 # 02: Crafted angler/ninja/yoyo/builder/fishfinder/stinger/barbs/sash combos.
-# 03: Crafted new 1.4.8.5 accessories and base components with tooltip.
+# 03: Crafted new 1.4.5.8 accessories and base components with tooltip.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 var scene: Node

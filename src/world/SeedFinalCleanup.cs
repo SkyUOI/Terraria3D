@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 WorldGen.FinalSeedCleanup mapped to generated LOD0 voxel chunks.
+/// Vanilla 1.4.5.8 WorldGen.FinalSeedCleanup mapped to generated LOD0 voxel chunks.
 /// Scans each column top-to-bottom. A falling block without a full solid block below is
 /// repaired by replacing itself or the cell below it with its hardened conversion target:
 /// Sand -> HardenedSand, Ebonsand -> CorruptHardenedSand, Crimsand -> CrimsonHardenedSand,

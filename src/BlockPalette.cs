@@ -73,6 +73,12 @@ internal static class BlockPalette
         ("HallowedPlants", 73, "7ac95a", ExtraKind.CutoutPlant, 0),
     ];
 
+    // Vanilla tile 73 Plants2 frameX>=108 flower styles share block ID HallowedPlants
+    // in 2D but need a distinct 3D cutout mesh/atlas row for FlowerBoots and no Lucky Clover.
+    public const string HallowedPlantFlowerAlias = "hallowedplants_flower";
+    public const int HallowedPlantFlowerAtlasRows = 1;
+    private static readonly int[] HallowedPlantFlowerSourceCols = [6, 12, 21];
+
     // Cumulative progression blocks appended after VOX-01/plant models so legacy IDs stay stable.
     private static readonly (string Id, int Tile, string Color)[] PostRows =
     [
@@ -271,7 +277,7 @@ internal static class BlockPalette
     ];
 
     // Appended after TerrainPlatformRows so all legacy numeric voxel IDs remain fixed.
-    // Authentic vanilla 1.4.8.5 terrain cubes: grass variants, alt/evil/hellstone ores,
+    // Authentic vanilla 1.4.5.8 terrain cubes: grass variants, alt/evil/hellstone ores,
     // underground desert/slush/clay/hive/mushroom/cactus/life-crystal, and biome wood trunks.
     private static readonly (string Id, int Tile, string Color)[] VanillaOverhaulRows =
     [
@@ -650,6 +656,7 @@ internal static class BlockPalette
             foreach (var alias in LongMossModelAliases)
                 if (alias.ResourceName != "longmoss")
                     yield return (alias.ResourceName, "LongMoss");
+            yield return (HallowedPlantFlowerAlias, "HallowedPlants");
         }
     }
 
@@ -912,7 +919,7 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows);
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * AtlasVariants * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -1016,6 +1023,7 @@ internal static class BlockPalette
         FillHerbAtlasRows(atlas, pixels);
         FillFrontierGrassAtlasRows(atlas, pixels);
         FillThornAtlasRows(atlas, pixels);
+        FillHallowedPlantFlowerAtlasRow(atlas, pixels, size.Y - HallowedPlantFlowerAtlasRows);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -1699,6 +1707,8 @@ internal static class BlockPalette
             library.AddModel(model);
         }
         AppendTreeCactusFrameVariantModels(library);
+        AppendHallowedPlantFlowerModel(library, propMaterial, cutoutMaterial, size,
+            size.Y - HallowedPlantFlowerAtlasRows);
         RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;
@@ -1769,6 +1779,27 @@ internal static class BlockPalette
             variant.SetMaterialOverride(0, baseCube.GetMaterialOverride(0));
             library.AddModel(variant);
         }
+    }
+
+    private static void AppendHallowedPlantFlowerModel(VoxelBlockyLibrary library,
+        ShaderMaterial propMaterial, ShaderMaterial cutoutMaterial, Vector2I atlasSize, int row)
+    {
+        if (library.GetModelIndexFromResourceName(HallowedPlantFlowerAlias) >= 0) return;
+        var mesh = LoadOrBuildPlantMesh(HallowedPlantFlowerAlias, row, atlasSize,
+            propMaterial, cutoutMaterial, out var plantMat);
+        var model = new VoxelBlockyModelMesh
+        {
+            ResourceName = HallowedPlantFlowerAlias,
+            Mesh = mesh,
+            CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+            CollisionMask = 1,
+            CullsNeighbors = false,
+            TransparencyIndex = 1,
+            LodSkirtsEnabled = false,
+        };
+        model.SetMeshCollisionEnabled(0, false);
+        model.SetMaterialOverride(0, plantMat);
+        library.AddModel(model);
     }
 
     private static void RegisterPropLodSpecs(VoxelBlockyLibrary library,
@@ -2692,6 +2723,25 @@ internal static class BlockPalette
                         }
                 }
             }
+        }
+    }
+
+    private static void FillHallowedPlantFlowerAtlasRow(Image atlas, int pixels, int row)
+    {
+        using var source = LocalAssets.Image("Tiles_73")?.GetImage();
+        if (source == null) return;
+        for (int variant = 0; variant < AtlasVariants; variant++)
+        {
+            int srcCol = HallowedPlantFlowerSourceCols[variant % HallowedPlantFlowerSourceCols.Length];
+            if (srcCol * 18 + pixels > source.GetWidth()) srcCol = HallowedPlantFlowerSourceCols[0];
+            for (int y = 0; y < pixels; y++)
+                for (int x = 0; x < pixels; x++)
+                {
+                    int sx = srcCol * 18 + x;
+                    int sy = Mathf.Min(19, y * 20 / pixels);
+                    if (sx >= source.GetWidth() || sy >= source.GetHeight()) continue;
+                    SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, sy), pixels);
+                }
         }
     }
 

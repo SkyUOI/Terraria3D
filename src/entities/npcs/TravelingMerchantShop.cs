@@ -35,7 +35,7 @@ public sealed class TravelShopContext
 }
 
 /// <summary>
-/// Faithful transcription of Terraria 1.4.8.5 <c>Chest.SetupTravelShop</c> and its
+/// Faithful transcription of Terraria 1.4.5.8 <c>Chest.SetupTravelShop</c> and its
 /// helpers (<c>SetupTravelShop_GetItem</c>, <c>SetupTravelShop_GetPainting</c>,
 /// <c>SetupTravelShop_AdjustSlotRarities</c>, <c>SetupTravelShop_AddToShop</c>,
 /// <c>SetupTravelShop_CanAddItemToShop</c>). Rolls use the vanilla

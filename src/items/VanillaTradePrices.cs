@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla Terraria 1.4.8.5 item values (copper buy price) extracted from Item.cs
+/// Vanilla Terraria 1.4.5.8 item values (copper buy price) extracted from Item.cs
 /// SetDefaults / SetFoodDefaults / SetDefaults1-5 and value-affecting helper methods.
 /// Zero-value items are intentionally omitted so Trade.BuyPrice returns 0.
 /// </summary>

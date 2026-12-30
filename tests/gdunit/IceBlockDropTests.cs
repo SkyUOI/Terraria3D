@@ -9,7 +9,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-ICEBLOCK-ICE-TILE-DROP: verifies vanilla 1.4.8.5
+/// ITEM-STUB-ICEBLOCK-ICE-TILE-DROP: verifies vanilla 1.4.5.8
 /// WorldGen.KillTile_GetItemDrops case 161 (tile 161 Ice -> ItemID 664 Ice Block)
 /// while Snow (tile 147) independently drops Snow Block (593).
 /// </summary>

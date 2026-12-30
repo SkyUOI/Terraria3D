@@ -142,7 +142,7 @@ func test_horizon_visibilities_sky_modify_and_asset_order() -> void:
 	assert_bool(lens_flare.get_index() < buttons.get_index()).is_true()
 	assert_bool(bg.get_index() < logo.get_index()).is_true()
 
-	# Background gradient drawers: SetForestBGSet trees never contain 176/179 in 1.4.8.5,
+	# Background gradient drawers: SetForestBGSet trees never contain 176/179 in 1.4.5.8,
 	# so no dither drawer is active during the midday reference phase.
 	assert_bool(str(background.SkyTexturePathForTest()).ends_with("Background_0.png")).is_true()
 

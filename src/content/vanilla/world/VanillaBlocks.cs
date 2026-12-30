@@ -257,7 +257,7 @@ internal static class VanillaBlocks
         mod.AddBlock("SnowPlatform", new BlockInfo("SnowPlatform", Hardness: 0.4f, IsSolid: false));
         mod.AddBlock("PinePlatform", new BlockInfo("PinePlatform", Hardness: 0.4f, IsSolid: false));
 
-        // Vanilla 1.4.8.5 terrain overhaul blocks (appended after legacy palette).
+        // Vanilla 1.4.5.8 terrain overhaul blocks (appended after legacy palette).
         mod.AddBlock("JungleGrass", new BlockInfo("JungleGrass", Hardness: 0.6f, BiomeAffiliation: "Jungle"));
         mod.AddBlock("MushroomGrass", new BlockInfo("MushroomGrass", Hardness: 0.6f, BiomeAffiliation: "Mushroom"));
         mod.AddBlock("AshGrass", new BlockInfo("AshGrass", Hardness: 0.8f));

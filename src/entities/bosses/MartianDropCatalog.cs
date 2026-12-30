@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Terraria3D.entities.bosses;
 
 /// <summary>
-/// Vanilla 1.4.8.5 ItemDropDatabase.RegisterMartianDrops drop tables for Martian Madness
+/// Vanilla 1.4.5.8 ItemDropDatabase.RegisterMartianDrops drop tables for Martian Madness
 /// enemies and the Martian Saucer (NPC 395 core drop rules; no Treasure Bag).
 /// </summary>
 public static class MartianDropCatalog

@@ -54,7 +54,7 @@ public readonly struct SmartCursorResult
 public readonly record struct PaintSelection(int Color, int Coating);
 
 /// <summary>
-/// 3D-native replication of vanilla Terraria 1.4.8.5 <c>Terraria.GameContent.SmartCursorHelper</c>.
+/// 3D-native replication of vanilla Terraria 1.4.5.8 <c>Terraria.GameContent.SmartCursorHelper</c>.
 ///
 /// Key 3D algorithmic adaptations (VOXEL-SMART-CURSOR-3D-V2):
 /// 1. Camera-Ray Spatial Scoring: replaces 2D Euclidean distance to an arbitrary fixed-depth
@@ -1843,7 +1843,7 @@ public sealed class SmartCursorHelper
         return found;
     }
 
-    // ── Remaining vanilla SmartCursorHelper steps (1.4.8.5) ─────────────────────
+    // ── Remaining vanilla SmartCursorHelper steps (1.4.5.8) ─────────────────────
 
     private static bool TryPickBestVisibleByRay(
         VoxelTool tool,

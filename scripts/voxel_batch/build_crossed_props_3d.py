@@ -1,7 +1,7 @@
 """Reproducible 3D voxel sculptor replacing all 22 crossed-quad (X-billboard) tile models
 in BlockPalette.cs + Plantera's Bulb (Tiles_238) with true 3D volumetric voxel meshes.
 
-All color palettes are sampled directly from the authentic Terraria 1.4.8.5 tile sheets
+All color palettes are sampled directly from the authentic Terraria 1.4.5.8 tile sheets
 under resources/images/Tiles_*.png (no invented palettes).
 
 Outputs:

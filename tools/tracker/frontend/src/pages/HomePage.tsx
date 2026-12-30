@@ -29,8 +29,8 @@ const SHOWCASE_SCENES = [
     image: "/showcase/dutchman.webp",
     tagZh: "海盗入侵 · 荷兰飞盗船",
     tagEn: "Pirate Invasion · Flying Dutchman",
-    titleZh: "原版 1.4.8.5 入侵事件与多部件 Boss",
-    titleEn: "Vanilla 1.4.8.5 invasions & multi-part bosses",
+    titleZh: "原版 1.4.5.8 入侵事件与多部件 Boss",
+    titleEn: "Vanilla 1.4.5.8 invasions & multi-part bosses",
     descZh:
       "4 门独立血量荷兰大炮、波次进度 HUD、海盗船长幽灵与完整 1/4000 级掉落表，全部直接对照原版源码复现。",
     descEn:
@@ -120,7 +120,7 @@ export function HomePage({ onOpenTracker, onOpenAuth }: Props) {
         <div className="hero-inner">
           <div className="hero-copy">
             <div className="hero-kicker">
-              <span>TERRARIA 1.4.8.5</span>
+              <span>TERRARIA 1.4.5.8</span>
               <span className="kicker-sep">/</span>
               <span>GODOT 4.8 · .NET 10 · JOLT PHYSICS</span>
             </div>
@@ -143,8 +143,8 @@ export function HomePage({ onOpenTracker, onOpenAuth }: Props) {
 
             <p className="hero-sub">
               {isZh
-                ? "开源、源码级还原原版 1.4.8.5 的自由视角 3D 体素重制工程。忠实延续原版数值、Boss 战、像素 UI 与 12 国语言，并向社区开放实时开发进度与 3D 模型在线评审。"
-                : "An open-source free-camera 3D recreation faithful to vanilla Terraria 1.4.8.5 — gameplay, bosses, pixel-calibrated UI, and 12 locales, with live progress telemetry and community 3D model reviews."}
+                ? "开源、源码级还原原版 1.4.5.8 的自由视角 3D 体素重制工程。忠实延续原版数值、Boss 战、像素 UI 与 12 国语言，并向社区开放实时开发进度与 3D 模型在线评审。"
+                : "An open-source free-camera 3D recreation faithful to vanilla Terraria 1.4.5.8 — gameplay, bosses, pixel-calibrated UI, and 12 locales, with live progress telemetry and community 3D model reviews."}
             </p>
 
             <div className="hero-actions">
@@ -362,8 +362,8 @@ export function HomePage({ onOpenTracker, onOpenAuth }: Props) {
               </div>
               <p className="bento-desc">
                 {isZh
-                  ? `按接入、代码逻辑、3D 模型、人工审查、人工游玩五维独立追踪每一件原版 1.4.8.5 物品，其中 ${models3d} 件已具备 3D/体素模型。`
-                  : `Every vanilla 1.4.8.5 item tracked across 5 orthogonal tracks — ${models3d} already backed by 3D/voxel models.`}
+                  ? `按接入、代码逻辑、3D 模型、人工审查、人工游玩五维独立追踪每一件原版 1.4.5.8 物品，其中 ${models3d} 件已具备 3D/体素模型。`
+                  : `Every vanilla 1.4.5.8 item tracked across 5 orthogonal tracks — ${models3d} already backed by 3D/voxel models.`}
               </p>
             </div>
 

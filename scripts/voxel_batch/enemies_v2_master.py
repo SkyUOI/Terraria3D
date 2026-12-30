@@ -1,4 +1,4 @@
-"""Master v2 High-Fidelity Volumetric 3D Sculptor for all 487 Terraria 1.4.8.5 enemies.
+"""Master v2 High-Fidelity Volumetric 3D Sculptor for all 487 Terraria 1.4.5.8 enemies.
 
 Usage:
   blender -b --python-exit-code 1 -P scripts/voxel_batch/enemies_v2_master.py

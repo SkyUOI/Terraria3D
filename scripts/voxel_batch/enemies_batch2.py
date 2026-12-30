@@ -1,6 +1,6 @@
 """Batch D2 — All 36 Zombie-Family & Night-Undead 3D Enemy Models.
 
-Covers 100% of vanilla Terraria 1.4.8.5 Zombie-family enemies at 0.041m 2x
+Covers 100% of vanilla Terraria 1.4.5.8 Zombie-family enemies at 0.041m 2x
 high-craft voxel resolution (exact 1.886m humanoid parity with Town NPCs v2
 and zombie.tscn) with articulated ArmL/ArmR/LegL/LegR pivots, baked corner AO,
 and authentic costumes/weapons/gore details — plus the floating multi-eyed

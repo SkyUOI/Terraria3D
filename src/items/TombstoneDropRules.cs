@@ -3,7 +3,7 @@ using System;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.8.5 Player.DropTombstone selection:
+/// Vanilla 1.4.5.8 Player.DropTombstone selection:
 /// <code>
 /// num2 = Main.rand.Next(6);
 /// if (coinsOwned &lt;= 100000) num2 = num2 != 0 ? 200 + num2 : 43;

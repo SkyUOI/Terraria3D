@@ -6,7 +6,7 @@ namespace Terraria3D.entities.enemies;
 
 /// <summary>
 /// Vanilla NPC.SetDefaults / AI_006_Worms chain metadata for one worm family.
-/// Segment counts and widths come from Terraria 1.4.8.5 NPC.cs; <see cref="VanillaSpeed"/>
+/// Segment counts and widths come from Terraria 1.4.5.8 NPC.cs; <see cref="VanillaSpeed"/>
 /// and <see cref="VanillaAccel"/> are the AI_006 head steering constants (px/tick).
 /// </summary>
 public sealed record WormFamilyDefinition(

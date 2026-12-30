@@ -25,7 +25,7 @@ report.csv 记录两个阶段的连通体、体积、三角面、非流形边和
 
 ## 规则建模与类别索引
 
-在根目录运行 python scripts/voxel_batch/mechanical.py。无需订阅。输入为本地反编译 1.4.8.5 的 ItemID.cs、Item.cs 和原版 PNG。复用 Blender 导出与 Godot 渲染。输出在 .godot/auto-study/。
+在根目录运行 python scripts/voxel_batch/mechanical.py。无需订阅。输入为本地反编译 1.4.5.8 的 ItemID.cs、Item.cs 和原版 PNG。复用 Blender 导出与 Godot 渲染。输出在 .godot/auto-study/。
 
 - index.csv 按存在图标的正整数物品编号索引。名称后缀只用于候选分组，不代表原版官方分类。家具适合部件组合，照明适合灯体与光源分离，地形适合连接规则，植物适合分枝，穿戴物需依附人物。未分类项及 NPC 等其他图集不参与这轮建模。
 - ingot 以 createTile 239 和 placeStyle 为准，按 18 像素步长取放置帧的 16×16 区域。上方横锭、下方双锭的深度、台阶和接缝是手工定义的三维解释。背侧使用帧内颜色。

@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Remaining ranged weapons, guns, throwing knives and Dark Shard material.
-/// Damage/crit values follow Item.cs SetDefaults for 1.4.8.5; display names match
+/// Damage/crit values follow Item.cs SetDefaults for 1.4.5.8; display names match
 /// vanilla Items.ItemName. Ranged firing depends on Player.cs weapon handlers.
 /// </summary>
 internal static class VanillaRemainingRangedWeaponsItems
@@ -36,7 +36,7 @@ internal static class VanillaRemainingRangedWeaponsItems
         mod.AddItem("WaterGun", new ItemType(DisplayName: "Water Gun", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 0));
         mod.AddItem("ShimmerGun", new ItemType(DisplayName: "Shimmer Gun", Category: ItemCategory.Weapon, MaxStack: 1, Damage: 0));
 
-        // Throwing knives. SkeletonBow (4058, Skull Bow) is ItemID.Sets.Deprecated in 1.4.8.5
+        // Throwing knives. SkeletonBow (4058, Skull Bow) is ItemID.Sets.Deprecated in 1.4.5.8
         // and intentionally omitted; its icon mapping remains for audit/showcase use.
         mod.AddItem("ThrowingKnife", new ItemType(DisplayName: "Throwing Knife", Category: ItemCategory.Weapon, MaxStack: 999, Damage: 12));
         mod.AddItem("PoisonedKnife", new ItemType(DisplayName: "Poisoned Knife", Category: ItemCategory.Weapon, MaxStack: 999, Damage: 14, CritBonus: 4));

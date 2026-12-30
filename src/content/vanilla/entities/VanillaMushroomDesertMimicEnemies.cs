@@ -5,7 +5,7 @@ namespace Terraria3D.content.vanilla.entities;
 /// <summary>
 /// Glowing Mushroom, Underground Desert and Hardmode Biome Mimic enemies.
 /// Health, defense, contact damage and knockback follow vanilla NPC.SetDefaults
-/// for 1.4.8.5; movement speed and aggro range are 3D adaptations.
+/// for 1.4.5.8; movement speed and aggro range are 3D adaptations.
 /// </summary>
 internal static class VanillaMushroomDesertMimicEnemies
 {

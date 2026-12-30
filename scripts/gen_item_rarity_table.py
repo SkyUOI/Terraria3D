@@ -1,6 +1,6 @@
 """Generate the vanilla item rarity/expert table used by UI tooltip name colors.
 
-Reads decompiled Terraria 1.4.8.5 ``Item.cs`` and ``ItemRarityColor.cs`` from the
+Reads decompiled Terraria 1.4.5.8 ``Item.cs`` and ``ItemRarityColor.cs`` from the
 gitignored ``vanilla-source/`` reference tree and writes
 ``src/items/VanillaItemRarity.cs`` (numeric ItemID -> rare byte + expert flag set).
 
@@ -626,7 +626,7 @@ def build_tables():
 
 def write_cs(rare_map: dict[int, int], expert_map: dict[int, bool]):
     lines = [
-        "// Generated from vanilla Terraria 1.4.8.5 Item.cs SetDefaults1..5 / SetFoodDefaults",
+        "// Generated from vanilla Terraria 1.4.5.8 Item.cs SetDefaults1..5 / SetFoodDefaults",
         "// and ItemRarityColor.cs by scripts/gen_item_rarity_table.py. Do not edit manually.",
         "using System;",
         "",

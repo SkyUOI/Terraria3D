@@ -8,7 +8,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// ITEM-STUB-SEASONAL-PICKUP-CANDIES: verifies vanilla 1.4.8.5 Item.NewItem
+/// ITEM-STUB-SEASONAL-PICKUP-CANDIES: verifies vanilla 1.4.5.8 Item.NewItem
 /// Heart(58)/Star(184) seasonal substitution into CandyApple(1734),
 /// SoulCake(1735), CandyCane(1867) and SugarPlum(1868), plus registered assets.
 /// </summary>

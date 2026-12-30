@@ -828,7 +828,7 @@ internal static class VanillaLootTables
             [new LootEntry("LunarCraftingStation", 1.0f, 1, 1), new LootEntry("BossMaskCultist", 0.07f, 1, 1),
              new LootEntry("AncientCultistTrophy", 0.1f, 1, 1)]);
 
-        // Direct ItemDropDatabase drops wired from missing 1.4.8.5 enemy rules
+        // Direct ItemDropDatabase drops wired from missing 1.4.5.8 enemy rules
         // (classic-mode probabilities; Expert extra rerolls are approximated).
         mod.AddLootTable("CreatureFromTheDeep",
             [new LootEntry("NeptunesShell", 1f / 50f, 1, 1), new LootEntry("CopperCoin", 1.0f, 20, 55)]);

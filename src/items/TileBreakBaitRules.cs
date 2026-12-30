@@ -16,7 +16,7 @@ public readonly record struct TileBreakBaitChances(
 }
 
 /// <summary>
-/// Vanilla 1.4.8.5 WorldGen.KillTile_DropBait rules mapped onto 3D plant block models.
+/// Vanilla 1.4.5.8 WorldGen.KillTile_DropBait rules mapped onto 3D plant block models.
 /// Tile 3/73/637/61/62 denominators and FlowerBoots frameX &gt;= 108 10000x boost.
 /// </summary>
 public static class TileBreakBaitRules

@@ -24,7 +24,7 @@ public readonly record struct MoonBossTrophyInfo(
 }
 
 /// <summary>
-/// Vanilla 1.4.8.5 item placement mapping for wall decorations
+/// Vanilla 1.4.5.8 item placement mapping for wall decorations
 /// (TileIDs 240–242, 245, 246, 440) and all Master relics (TileID 617 / Extra_198
 /// frames 0-27). All names match the existing ItemRegistry IDs.
 /// </summary>

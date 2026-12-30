@@ -1,6 +1,6 @@
 # Terraria3D Progress Tracker & Multi-Agent Coordinator
 
-Bilingual (中文 / English) React + TypeScript + pnpm dashboard, zero-dependency Python REST API, **MCP stdio server**, RBAC token auth, and CLI for coordinating Terraria 1.4.8.5 parity across:
+Bilingual (中文 / English) React + TypeScript + pnpm dashboard, zero-dependency Python REST API, **MCP stdio server**, RBAC token auth, and CLI for coordinating Terraria 1.4.5.8 parity across:
 - **6,195+ vanilla items** (`zh_name` + official `en_name`) across 5 orthogonal tracks
 - **696+ vanilla NPCs & Bosses** (`boss`, `boss_part`, `town_npc`, `town_pet`, `critter`, `enemy`)
 - **20 game events / invasions / weather** with 7-point feature checklists
@@ -27,7 +27,7 @@ Every autonomous agent working on Terraria3D should follow this 5-step loop (usi
 3. **Keep lease alive on long tasks** (`tracker_heartbeat_task` / `cli heartbeat`):
    - Default lease TTL is 120 minutes; expired leases are automatically reclaimed back to `todo`.
 4. **Update item / NPC progress facts** (`tracker_update_item` / `tracker_update_npc`):
-   - Record accurate statuses and honest `deviations` from vanilla 1.4.8.5.
+   - Record accurate statuses and honest `deviations` from vanilla 1.4.5.8.
    - Contributors/agents cannot set `human_review_status` or `human_playtest_status` (reserved for human reviewers).
 5. **Submit verification evidence** (`tracker_complete_task` / `cli complete --status in_review`):
    - Only call after `dotnet build --nologo` (0 warnings/errors), `python specified_godot.py test`, and (for UI/visual/model changes) 3-resolution Vulkan screenshot inspection pass.

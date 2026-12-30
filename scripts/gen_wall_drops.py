@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate src/world/WallDropRules.cs from vanilla 1.4.8.5 WorldGen.KillWall_GetItemDrops.
+"""Generate src/world/WallDropRules.cs from vanilla 1.4.5.8 WorldGen.KillWall_GetItemDrops.
 
 Maps each vanilla WallID returned by KillWall_GetItemDrops to the project item ID
 (regenerated from the decompiled WorldGen.cs / ItemID.cs and project ItemIcons/ItemArt),

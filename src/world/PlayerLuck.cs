@@ -5,7 +5,7 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.8.5 Player luck integration (Player.RecalculateLuck / Luck.RollLuck):
+/// Vanilla 1.4.5.8 Player luck integration (Player.RecalculateLuck / Luck.RollLuck):
 /// - Torch luck scans placed torches near the player and rewards the biome-correct
 ///   torch style while penalising mismatched biome torches (TorchID/TorchGodCatalog).
 /// - Equipment based luck from Lucky Coin / Lucky Horseshoe / Lucky Clover (+),

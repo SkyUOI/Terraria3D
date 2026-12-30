@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for BOSS-MECHDUSA-FORMATION-ROLL-TILT-AND-EYE-SPIN-VISUALS:
-# Vanilla 1.4.8.5 2D sprite rotation now drives the 3D boss models:
+# Vanilla 1.4.5.8 2D sprite rotation now drives the 3D boss models:
 # - NPC aiStyle 32 IsMechQueenUp:
 #     rotation = rotation.AngleLerp(velocity.X / 15f * 0.5f, 0.75f)
 #   applied as local-Z roll on Skeletron Prime's model.

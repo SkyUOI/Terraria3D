@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.entities;
 
 /// <summary>
 /// Raven (NPC 301) and Unicorn (NPC 86) enemy data entries. Health, defense,
-/// contact damage and knockBackResist follow NPC.SetDefaults for 1.4.8.5;
+/// contact damage and knockBackResist follow NPC.SetDefaults for 1.4.5.8;
 /// frame counts follow Main.npcFrameCount (5 / 16). Speed and aggro range are
 /// 3D adaptations; natural spawn pools and special charging AI remain follow-ups.
 /// </summary>

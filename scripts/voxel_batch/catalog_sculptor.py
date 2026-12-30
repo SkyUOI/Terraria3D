@@ -1,4 +1,4 @@
-"""Category-specialized 3D voxel sculptor for all remaining Terraria 1.4.8.5 items."""
+"""Category-specialized 3D voxel sculptor for all remaining Terraria 1.4.5.8 items."""
 
 import argparse
 import json

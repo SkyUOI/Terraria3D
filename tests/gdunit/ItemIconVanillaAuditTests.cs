@@ -10,7 +10,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// UI-ITEM-ICON-VANILLA-TEXTURE-AUDIT:
-/// All 6,195 vanilla 1.4.8.5 item sprites are present under resources/images, with
+/// All 6,195 vanilla 1.4.5.8 item sprites are present under resources/images, with
 /// TextureCopyLoad fake chests matching their copy targets. 6,162 items are registered
 /// (6,195 ItemIDs - 28 deprecated - 6 cursor-only/hidden IDs + PlanterasBulb helper).
 /// Restored sprites resolve directly from LocalAssets instead of falling back to model

@@ -4,7 +4,7 @@ using Godot;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla 1.4.8.5 Item.NewItem seasonal Heart/Star pickup substitution:
+/// Vanilla 1.4.5.8 Item.NewItem seasonal Heart/Star pickup substitution:
 /// Main.halloween maps Heart(58) → CandyApple(1734) and Star(184) → SoulCake(1735);
 /// Main.xMas maps Heart → CandyCane(1867) and Star → SugarPlum(1868). When both
 /// seasons are active vanilla picks one of the two from the corresponding list.

@@ -2889,7 +2889,10 @@ public partial class Player : CharacterBody3D, IDamageable
         int jungleRoseCount = PlantDropRules.JungleRoseDropCount(blockId, JungleRoseRollOverrideForTest);
         int vineRopeCount = PlantDropRules.VineRopeDropCount(blockId, VineCordageRollOverrideForTest,
             Equipment.HasAccessory(PlantDropRules.CordageGuideItemId));
-        int luckyCloverCount = PlantDropRules.LuckyCloverDropCount(blockId, LuckyCloverRollOverrideForTest);
+        bool hallowedFlowerFrame = blockId == PlantDropRules.HallowedPlantsBlockId &&
+            Blocks.IsHallowedPlantsFlowerModel(model);
+        int luckyCloverCount = PlantDropRules.LuckyCloverDropCount(blockId, LuckyCloverRollOverrideForTest,
+            hallowedFlowerFrame);
         var mushroomPlantDrops = PlantDropRules.MushroomPlantDrops(blockId,
             MushroomPlantSeedRollOverrideForTest, MushroomPlantMushroomRollOverrideForTest);
         int ashPlantsSeedCount = PlantDropRules.AshPlantsSeedDropCount(blockId, AshPlantsSeedRollOverrideForTest);
@@ -5781,7 +5784,7 @@ public partial class Player : CharacterBody3D, IDamageable
         (Equipment.HasVortexSet && _vortexStealthActive ? 0.3f : 1f) *
         (ShieldRaised ? 2f / 3f : 1f);
 
-    // ── Non-Solar lunar armor set effects (vanilla 1.4.8.5) ────────────
+    // ── Non-Solar lunar armor set effects (vanilla 1.4.5.8) ────────────
 
     public bool VortexStealthActive => _vortexStealthActive;
     public float Stealth => _stealth;

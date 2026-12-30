@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for COM-11 Duke Fishron (NPC 370, vanilla 1.4.8.5):
+# Regression for COM-11 Duke Fishron (NPC 370, vanilla 1.4.5.8):
 # - Classic/Expert/Master stats (60000 HP / 50 def / 100 contact; Expert x0.65 life
 #   and x0.70 damage tweaks; Master x0.85 life), 8-frame NPC_370 sprite and head icon 4.
 # - TruffleWorm consumable summons Duke Fishron.

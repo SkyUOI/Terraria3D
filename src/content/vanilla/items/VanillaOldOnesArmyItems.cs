@@ -66,7 +66,7 @@ internal static class VanillaOldOnesArmyItems
         foreach (string accessoryId in new[] { "ApprenticeScarf", "SquireShield", "HuntressBuckler", "MonkBelt" })
             mod.AddItem(accessoryId, new ItemType(accessoryId, ItemCategory.Accessory, 1));
 
-        // Vanilla 1.4.8.5 sentry-backpack accessories (Items 6172/6175/6176/6177):
+        // Vanilla 1.4.5.8 sentry-backpack accessories (Items 6172/6175/6176/6177):
         // Heavy Sling (walk past a sentry to carry it), Scout's Sling (+5% damage, less aggro),
         // Templar's Sling (10% sentry crit), Royal Guard's Harness (defense + shield guard).
         mod.AddItem("HeavySling", new ItemType("HeavySling", ItemCategory.Accessory, 1));

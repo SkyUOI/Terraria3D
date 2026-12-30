@@ -4,7 +4,7 @@ namespace Terraria3D.content.vanilla.items;
 
 /// <summary>
 /// Hellstone-era tools/melee weapons and classic pre-Hardmode melee/bow drops.
-/// Damage values follow Item.cs SetDefaults for 1.4.8.5; tool powers live in
+/// Damage values follow Item.cs SetDefaults for 1.4.5.8; tool powers live in
 /// MiningSystem. Localized display names match vanilla Items.ItemName.
 /// </summary>
 internal static class VanillaPreHardmodeMeleeItems

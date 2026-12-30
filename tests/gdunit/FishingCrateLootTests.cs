@@ -8,7 +8,7 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// Vanilla 1.4.8.5 Player.OpenFishingCrate drop rolls for all 26 fishing crates.
+/// Vanilla 1.4.5.8 Player.OpenFishingCrate drop rolls for all 26 fishing crates.
 /// The expected sequences below use the minimum in-range roll (Main.rand.Next min)
 /// for every roll, matching a direct port of the decompiled method.
 /// </summary>

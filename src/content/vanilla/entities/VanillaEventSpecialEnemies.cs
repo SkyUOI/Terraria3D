@@ -3,7 +3,7 @@ using Terraria3D.entities;
 namespace Terraria3D.content.vanilla.entities;
 
 /// <summary>Remaining event, cultist, Mothron and special mimic enemies. Stats follow
-/// vanilla NPC.SetDefaults for 1.4.8.5; speed/aggro are 3D adaptations.</summary>
+/// vanilla NPC.SetDefaults for 1.4.5.8; speed/aggro are 3D adaptations.</summary>
 internal static class VanillaEventSpecialEnemies
 {
     private static EntityType Enemy(

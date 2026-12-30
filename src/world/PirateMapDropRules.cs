@@ -6,7 +6,7 @@ using Terraria3D.items;
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.8.5 global drop rules: ItemDropDatabase.RegisterToGlobal(
+/// Vanilla 1.4.5.8 global drop rules: ItemDropDatabase.RegisterToGlobal(
 /// ItemDropRule.ByCondition(new Conditions.PirateMap(), 1315, 100)).
 /// Conditions.PirateMap: npc.value &gt; 0, Hardmode, npc position Y below worldSurface + 10,
 /// npc center X inside 380 tiles of the left/right world edge and not in simulation.

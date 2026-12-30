@@ -161,6 +161,8 @@ public partial class Enemy : Entity
         if (TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper" or
             "Gastropod" or "IceElemental" or "IchorSticker")
             ConfigureAi022();
+        if (TypeId == "AngryNimbus")
+            ConfigureAngryNimbus();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -405,6 +407,12 @@ public partial class Enemy : Entity
             _ai022State.VelocityPx += Velocity / scale;
             _ai022State.Cycle = 0f;
             _ai022JustHit = true;
+            Velocity = Vector3.Zero;
+        }
+        if (_angryNimbusActive)
+        {
+            float scale = AngryNimbusPixel * 60f;
+            _angryNimbusState.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (_swordProjectileActive)
@@ -1189,6 +1197,18 @@ public partial class Enemy : Entity
             // Vanilla AI_022 Pixie / Floaty Gross / Ghost / Reaper hovering flyers.
             TickAi022((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity = true
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_angryNimbusActive && !IsDead)
+        {
+            // Vanilla AI_049 Angry Nimbus cloud steering and Rain Nimbus projectile 264.
+            TickAngryNimbus((float)delta);
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true; // noGravity = true

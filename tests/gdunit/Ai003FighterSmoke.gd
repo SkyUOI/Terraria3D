@@ -148,6 +148,12 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["HellArmoredBonesSpikeShield", 1.8],
 		["HellArmoredBonesMace", 1.3],
 		["HellArmoredBonesSword", 2.5],
+		["BloodZombie", 2.0],
+		["Werewolf", 2.0],
+		["CorruptBunny", 1.5],
+		["CorruptPenguin", 1.5],
+		["CrimsonBunny", 1.5],
+		["CrimsonPenguin", 1.5],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))
@@ -351,6 +357,24 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_bool(bool(crawdad.Ai003SwipeActive)).is_true()
 		assert_int(int(crawdad.ContactDamage)).is_equal(42)
 		await _free_enemy(crawdad)
+
+	# BloodZombie 489: classic max speed scales down with center distance.
+	world.DayCycleNode.SetMinutes(0.0)
+	var blood = _spawn_fighter(world, "BloodZombie", Vector3(base_x - 2.5, floor_y + 1.2, base_z))
+	assert_object(blood).is_not_null()
+	if blood != null:
+		_place_fighter(blood, base_x - 2.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = blood.global_position + Vector3(3.0, 0.0, 0.0)
+		blood.AdvanceAi003FighterForTest(30)
+		assert_float(float(blood.Ai003VelocityPx.x)).override_failure_message(
+			"Close BloodZombie should accelerate toward ~1.8 px/tick classic cap").is_greater(1.6)
+		assert_float(float(blood.Ai003VelocityPx.x)).is_less(2.01)
+		blood.ResetAi003FighterForTest(Vector3.RIGHT)
+		player.global_position = blood.global_position + Vector3(20.0, 0.0, 0.0)
+		blood.AdvanceAi003FighterForTest(30)
+		assert_float(float(blood.Ai003VelocityPx.x)).override_failure_message(
+			"Far BloodZombie distance clamp should cap at 0.8 px/tick").is_equal_approx(0.8, 0.03)
+		await _free_enemy(blood)
 
 	# Door: flag25 Zombie resets progress on normal night; Blood Moon opens it.
 	var door_cell := Vector3i(cx + 3, fy + 1, cz)

@@ -41,7 +41,8 @@ public partial class Ai003FighterTests
         float life = 1f, float targetCenterDist = 900f,
         bool swipeAllowed = false, bool swipeLos = false,
         bool bloodMoon = false, bool goodWorld = false,
-        bool graveyardSkip = false, bool unbreakable = false)
+        bool graveyardSkip = false, bool unbreakable = false,
+        bool expertMode = false)
     {
         return new Enemy.Ai003FighterContext
         {
@@ -73,6 +74,7 @@ public partial class Ai003FighterTests
             GoodWorld = goodWorld,
             DoorGraveyardSkipReset = graveyardSkip,
             InsideUnbreakableWalls = unbreakable,
+            ExpertMode = expertMode,
             LifeFraction = life,
         };
     }
@@ -237,9 +239,46 @@ public partial class Ai003FighterTests
             AssertBool(p.DoorNeedsBloodMoon).IsFalse();
         }
 
+        // BloodZombie 489: distance-scaled speed, generic door, day discouraged.
+        var bloodZombie = Enemy.ResolveAi003FighterProfile("BloodZombie");
+        AssertBool(bloodZombie.Valid).IsTrue();
+        AssertBool(bloodZombie.HasBloodZombieSpeed).IsTrue();
+        AssertFloat(bloodZombie.BaseMaxSpeedPx).IsEqual(2f);
+        AssertBool(bloodZombie.CanLunge).IsFalse();
+        AssertBool(bloodZombie.DayDiscouragedImmune).IsFalse();
+        AssertBool(bloodZombie.DoorPushAllowed).IsTrue();
+        AssertBool(bloodZombie.DoorNeedsBloodMoon).IsFalse();
+
+        // Werewolf 104: speed 2 + lunge, generic door, day discouraged.
+        var werewolf = Enemy.ResolveAi003FighterProfile("Werewolf");
+        AssertBool(werewolf.Valid).IsTrue();
+        AssertFloat(werewolf.BaseMaxSpeedPx).IsEqual(2f);
+        AssertBool(werewolf.CanLunge).IsTrue();
+        AssertBool(werewolf.DayDiscouragedImmune).IsFalse();
+        AssertBool(werewolf.DoorPushAllowed).IsTrue();
+        AssertBool(werewolf.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(werewolf.HasBloodZombieSpeed).IsFalse();
+        AssertBool(werewolf.HasSwipeAttack).IsFalse();
+
+        // Corrupt/Crimson critters: speed 1.5 + lunge, flag8=false, day exempt.
+        foreach (string id in new[]
+        {
+            "CorruptBunny", "CorruptPenguin", "CrimsonBunny", "CrimsonPenguin",
+        })
+        {
+            var p = Enemy.ResolveAi003FighterProfile(id);
+            AssertBool(p.Valid).OverrideFailureMessage(id + " valid").IsTrue();
+            AssertFloat(p.BaseMaxSpeedPx).OverrideFailureMessage(id + " speed").IsEqual(1.5f);
+            AssertBool(p.CanLunge).OverrideFailureMessage(id + " lunge").IsTrue();
+            AssertBool(p.DayDiscouragedImmune).OverrideFailureMessage(id + " day").IsTrue();
+            AssertBool(p.DoorPushAllowed).OverrideFailureMessage(id + " flag8").IsFalse();
+            AssertBool(p.DoorNeedsBloodMoon).IsFalse();
+            AssertBool(p.HasSwipeAttack).IsFalse();
+            AssertBool(p.HasBloodZombieSpeed).IsFalse();
+        }
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
-        AssertBool(Enemy.ResolveAi003FighterProfile("BloodZombie").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("LibrarianSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("GreenSlime").Valid).IsFalse();
@@ -589,6 +628,117 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BloodZombieDistanceScaledSpeedClassicAndExpert()
+    {
+        var blood = Enemy.ResolveAi003FighterProfile("BloodZombie");
+
+        // Classic: distPx 0 => (2.5 - 0) * 0.8 = 2.0.
+        var near = State();
+        for (int i = 0; i < 80; i++)
+            near = Enemy.StepAi003FighterState(near, blood,
+                Ctx(targetCenterDist: 0f, expertMode: false));
+        AssertFloat(near.VelocityPx.X).IsEqualApprox(2.0f, 0.001f);
+
+        // Classic: 400 px => d=1.0 => (2.5-1.0)*0.8 = 1.2.
+        var mid = State();
+        for (int i = 0; i < 80; i++)
+            mid = Enemy.StepAi003FighterState(mid, blood,
+                Ctx(targetCenterDist: 400f, expertMode: false));
+        AssertFloat(mid.VelocityPx.X).IsEqualApprox(1.2f, 0.001f);
+
+        // Classic: 600 px => d clamped at 1.5 => 0.8.
+        var far = State();
+        for (int i = 0; i < 80; i++)
+            far = Enemy.StepAi003FighterState(far, blood,
+                Ctx(targetCenterDist: 600f, expertMode: false));
+        AssertFloat(far.VelocityPx.X).IsEqualApprox(0.8f, 0.001f);
+
+        // Expert: dist0 => 3.0*0.8 = 2.4; dist>=600 => (3.0-1.5)*0.8 = 1.2.
+        var expertNear = State();
+        for (int i = 0; i < 80; i++)
+            expertNear = Enemy.StepAi003FighterState(expertNear, blood,
+                Ctx(targetCenterDist: 0f, expertMode: true));
+        AssertFloat(expertNear.VelocityPx.X).IsEqualApprox(2.4f, 0.001f);
+        var expertFar = State();
+        for (int i = 0; i < 80; i++)
+            expertFar = Enemy.StepAi003FighterState(expertFar, blood,
+                Ctx(targetCenterDist: 1600f, expertMode: true));
+        AssertFloat(expertFar.VelocityPx.X).IsEqualApprox(1.2f, 0.001f);
+
+        // Over-speed floor drag still runs before clamping.
+        var over = State(velocity: new Vector3(5f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, blood,
+            Ctx(targetCenterDist: 0f, expertMode: false));
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(4.0f, 0.001f);
+
+        // Generic door path: not flag25, accumulates 5+5 at night.
+        var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, blood, Ctx(doorAhead: true));
+        AssertFloat(door.Ai1).IsEqual(10f);
+        AssertBool(door.DoorInteractRequested).IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void WerewolfAndBloodMoonCrittersUseLungeAndCritterNoDoorFlag()
+    {
+        var werewolf = Enemy.ResolveAi003FighterProfile("Werewolf");
+        var wolfState = State();
+        for (int i = 0; i < 80; i++)
+            wolfState = Enemy.StepAi003FighterState(wolfState, werewolf, Ctx());
+        AssertFloat(wolfState.VelocityPx.X).IsEqualApprox(2.0f, 0.001f);
+        var wolfLunge = State(velocity: new Vector3(1f, 0f, 0f));
+        wolfLunge = Enemy.StepAi003FighterState(wolfLunge, werewolf,
+            Ctx(horizDist: 80f, vertDelta: 10f));
+        AssertBool(wolfLunge.LungeThisTick).IsTrue();
+        AssertFloat(wolfLunge.VelocityPx.X).IsEqualApprox(2.14f, 0.001f);
+        AssertFloat(wolfLunge.VelocityPx.Y).IsEqualApprox(3.7f, 0.001f);
+        var wolfDoor = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+        wolfDoor = Enemy.StepAi003FighterState(wolfDoor, werewolf, Ctx(doorAhead: true));
+        AssertFloat(wolfDoor.Ai1).IsEqual(10f);
+        AssertBool(wolfDoor.DoorInteractRequested).IsTrue();
+
+        foreach (string id in new[]
+        {
+            "CorruptBunny", "CorruptPenguin", "CrimsonBunny", "CrimsonPenguin",
+        })
+        {
+            var profile = Enemy.ResolveAi003FighterProfile(id);
+            var run = State();
+            for (int i = 0; i < 80; i++)
+                run = Enemy.StepAi003FighterState(run, profile, Ctx());
+            AssertFloat(run.VelocityPx.X).OverrideFailureMessage(id + " speed")
+                .IsEqualApprox(1.5f, 0.001f);
+
+            var lunge = State(velocity: new Vector3(1f, 0f, 0f));
+            lunge = Enemy.StepAi003FighterState(lunge, profile,
+                Ctx(horizDist: 80f, vertDelta: 10f));
+            AssertBool(lunge.LungeThisTick).OverrideFailureMessage(id + " lunge").IsTrue();
+            AssertFloat(lunge.VelocityPx.X).OverrideFailureMessage(id + " lunge speed")
+                .IsEqualApprox(2.14f, 0.001f);
+            AssertFloat(lunge.VelocityPx.Y).IsEqualApprox(3.7f, 0.001f);
+
+            // flag8=false: door branch skipped, even with a blocking wall it jumps.
+            var door = State(ai1: 0f, ai2: 0f, velocity: new Vector3(0.5f, 0f, 0f));
+            door = Enemy.StepAi003FighterState(door, profile,
+                Ctx(doorAhead: true, torsoBlocked: true));
+            AssertFloat(door.Ai1).IsEqual(0f);
+            AssertFloat(door.Ai2).IsEqual(0f);
+            AssertBool(door.DoorInteractRequested).IsFalse();
+            AssertBool(door.JumpedThisTick).OverrideFailureMessage(id + " wall jump").IsTrue();
+            AssertFloat(door.VelocityPx.Y).IsEqualApprox(5.7f, 0.001f);
+
+            // NotDiscouraged: continues targeting during daytime surface.
+            var day = State(velocity: new Vector3(0.5f, 0f, 0f));
+            day = Enemy.StepAi003FighterState(day, profile,
+                Ctx(targetHeading: Vector3.Left, discouraged: false, dayAbove: true));
+            AssertFloat(day.Heading.X).OverrideFailureMessage(id + " day chase").IsEqual(-1f);
+            AssertBool(day.DespawnEncouraged).IsFalse();
+        }
     }
 
     [TestCase]

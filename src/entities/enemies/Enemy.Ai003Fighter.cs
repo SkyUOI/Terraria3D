@@ -20,7 +20,10 @@ namespace Terraria3D.entities.enemies;
 ///   .9, Swamp 1.2, Twiggy .8, Female .87, Raincoat 1.05, Maggot .8, Moss .85),
 ///   skeleton branch 1.5 (Headache 1.1, Misassembled .9, Pantless 1.2,
 ///   ZombieMushroom 254 and SporeSkeleton 635), generic undead 1, armored 2,
-///   dungeon armored bones 1.25-3.25 (NPC 269-280 table), and mummies
+///   dungeon armored bones 1.25-3.25 (NPC 269-280 table), BloodZombie 489
+///   distance-scaled max speed ((2.5-d) Classic / (3.0-d) Expert, *0.8),
+///   Werewolf 104 speed 2 + lunge, Crimson/Corrupt critters 47/168/464/470
+///   speed 1.5 + lunge + flag8=false + day exemption, and mummies
 ///   1/accel .05 (2/.1 below half life, Dark/Blood x1.5, drag .7).
 ///   Non-mummy accel .07; over-speed on floor multiplies horizontal velocity
 ///   by .8.
@@ -59,6 +62,7 @@ public partial class Enemy
         public bool CanLunge;
         public bool DayDiscouragedImmune;
         public bool HasSwipeAttack;
+        public bool HasBloodZombieSpeed;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -112,6 +116,7 @@ public partial class Enemy
         public bool GoodWorld;
         public bool DoorGraveyardSkipReset;
         public bool InsideUnbreakableWalls;
+        public bool ExpertMode;
         public float LifeFraction;
     }
 
@@ -190,7 +195,8 @@ public partial class Enemy
     {
         static Ai003FighterProfile P(float maxSpeed, bool mummy = false,
             bool darkMummy = false, bool canLunge = false, bool dayImmune = false,
-            bool swipe = false, float swipeRange = Ai003FighterSwipeRangePx) =>
+            bool swipe = false, float swipeRange = Ai003FighterSwipeRangePx,
+            bool doorPushAllowed = true, bool bloodZombieSpeed = false) =>
             new()
             {
                 Valid = true,
@@ -199,6 +205,8 @@ public partial class Enemy
                 CanLunge = canLunge,
                 DayDiscouragedImmune = dayImmune,
                 HasSwipeAttack = swipe,
+                HasBloodZombieSpeed = bloodZombieSpeed,
+                DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : Ai003FighterNonMummyAccelPx,
                 SwipeRangePx = swipe ? swipeRange : 0f,
@@ -209,6 +217,9 @@ public partial class Enemy
             "Zombie" or "ZombieDoctor" or "ZombieSuperman" or "ZombiePixie" or
                 "ZombieXmas" or "ZombieSweater" or "ZombieEskimo" or
                 "TorchZombie" or "TheGroom" or "TheBride" => P(1f),
+            // Blood Zombie 489: max speed scales with center distance
+            // ((Classic 2.5 - clamp(distPx*0.0025,1.5)) or Expert (3.0 - ...)) *0.8.
+            "BloodZombie" => P(2f, bloodZombieSpeed: true),
             "ZombieMushroomHat" => P(1f, dayImmune: true),
             "BaldZombie" => P(0.95f),
             "PincushionZombie" => P(1.1f),
@@ -245,6 +256,15 @@ public partial class Enemy
             "AngryBonesBigMuscle" => P(1.75f, canLunge: true, dayImmune: true),
             "AngryBonesBigHelmet" => P(1.25f, canLunge: true, dayImmune: true),
 
+            // Werewolf 104: speed-2 branch + generic lunge group, normal door.
+            "Werewolf" => P(2f, canLunge: true),
+
+            // Corrupt/Crimson Blood Moon critters (47/168/464/470): skeleton
+            // speed 1.5 + lunge group, flag8=false no door push, NotDiscouraged.
+            "CorruptBunny" or "CorruptPenguin" or "CrimsonBunny" or
+                "CrimsonPenguin" => P(1.5f, canLunge: true, dayImmune: true,
+                    doorPushAllowed: false),
+
             // Generic undead speed 1.
             "UndeadMiner" or "DoctorBones" or "SkeletonTopHat" or
                 "SkeletonAstonaut" or "SkeletonAlien" => P(1f),
@@ -279,9 +299,8 @@ public partial class Enemy
         };
         if (profile.Valid)
         {
-            // Armed zombies are in the flag8=false switch list at NPC.cs
-            // 48338-48363, so door logic is skipped and ai[2] is swipe state.
-            profile.DoorPushAllowed = !profile.HasSwipeAttack;
+            // Doors are allowed via the profile factory: armed types set
+            // doorPushAllowed=false because they are in flag8=false.
             // Vanilla flag25 list (NPC.cs 50583) among this module's profiles.
             profile.DoorNeedsBloodMoon = typeId is
                 "Zombie" or "MossZombie" or "TorchZombie" or "ZombieXmas" or
@@ -416,6 +435,13 @@ public partial class Enemy
             if (profile.DarkMummy)
                 maxSpeed *= 1.5f;
             drag = 0.7f;
+        }
+        if (profile.HasBloodZombieSpeed)
+        {
+            // NPC.cs 49266-49274: distance in pixels *0.0025 clamped to 1.5,
+            // Classic (2.5 - d) / Expert (3.0 - d), then *0.8.
+            float distanceScaled = Mathf.Min(1.5f, ctx.TargetCenterDistancePx * 0.0025f);
+            maxSpeed = ((ctx.ExpertMode ? 3f : 2.5f) - distanceScaled) * 0.8f;
         }
 
         heading = Normalize3Heading(state.Heading);
@@ -940,6 +966,7 @@ public partial class Enemy
             GoodWorld = goodWorld,
             DoorGraveyardSkipReset = doorGraveyardSkipReset,
             InsideUnbreakableWalls = false,
+            ExpertMode = expert,
             LifeFraction = lifeFraction,
         };
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);

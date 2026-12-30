@@ -11,27 +11,6 @@ uniform sampler2D sun_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D moon_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D pano_primary : source_color, filter_nearest, repeat_enable;
 uniform sampler2D pano_secondary : source_color, filter_nearest, repeat_enable;
-// Vanilla Main.cloudBG[0..1] overcast layers: Background_112 (far) / Background_113 (near).
-uniform sampler2D overcast_far : source_color, filter_nearest, repeat_enable;
-uniform sampler2D overcast_near : source_color, filter_nearest, repeat_enable;
-uniform float overcast_opacity = 0.0;
-uniform float overcast_scroll_far = 0.0;
-uniform float overcast_scroll_near = 0.0;
-// Vanilla DrawSurfaceBG horizontal layer density: backgroundWidth * bgScale vs 1920px screen.
-uniform float overcast_far_repeat = 2.2727273;
-uniform float overcast_near_repeat = 4.0540543;
-// Vanilla 2D screen-space placement on the 1920x1200 reference canvas:
-// screen repeats = 1920/(textureWidth*bgScale), height fraction = textureHeight*bgScale/1200,
-// top = (num3*900+600)/1200 for cloudBG[0] and (num3*1100+750)/1200 for cloudBG[1].
-uniform float overcast_far_screen_repeat = 0.5681818;
-uniform float overcast_near_screen_repeat = 1.0135135;
-uniform float overcast_far_height = 0.59675;
-uniform float overcast_near_height = 0.8479167;
-uniform float overcast_far_top = -0.1;
-uniform float overcast_near_top = -0.1083333;
-uniform float overcast_far_camera_offset = 0.5;
-uniform float overcast_near_camera_offset = 0.5;
-uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
 // Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch.
 uniform sampler2D storm_noise_tex : filter_linear, repeat_enable;
 uniform float storm_overlay_opacity = 0.0;
@@ -168,30 +147,6 @@ void fragment() {
 		vec4 cn = texture(clouds_near, vec2(fract(az * 2.0 + cloud_scroll_near), cloud_v));
 		col = mix(col, cf.rgb * cloud_color, cf.a * zenith_fade * cloud_opacity * 0.85);
 		col = mix(col, cn.rgb * cloud_color, cn.a * zenith_fade * cloud_opacity * 0.98);
-	}
-
-	// 4b. Vanilla overcast cloud background (Main.DrawSurfaceBG cloudBG[0]=112 at
-	// bgScale 1.65, cloudBG[1]=113 at bgScale 1.85): placed in 2D screen space on the
-	// 1920x1200 reference canvas; the textures are drawn as horizontal strips once per
-	// layer (no vertical tiling; rows outside 0..1 are skipped), with the same
-	// cloudBGAlpha / *1.5 alpha and bgParallax(.09/.12)*9*windSpeedCurrent scroll.
-	if (!is_underworld && overcast_opacity > 0.005 && underground_dim < 0.95) {
-		float ov_fade = 1.0 - underground_dim;
-		float v_far = (SCREEN_UV.y - overcast_far_top) / max(overcast_far_height, 0.0001);
-		if (v_far >= 0.0 && v_far <= 1.0) {
-			float u_far = SCREEN_UV.x * overcast_far_screen_repeat - overcast_scroll_far +
-				overcast_far_camera_offset;
-			vec4 of = texture(overcast_far, vec2(fract(u_far), v_far));
-			col = mix(col, of.rgb * overcast_tint, of.a * overcast_opacity * ov_fade);
-		}
-		float v_near = (SCREEN_UV.y - overcast_near_top) / max(overcast_near_height, 0.0001);
-		if (v_near >= 0.0 && v_near <= 1.0) {
-			float u_near = SCREEN_UV.x * overcast_near_screen_repeat - overcast_scroll_near +
-				overcast_near_camera_offset;
-			vec4 on = texture(overcast_near, vec2(fract(u_near), v_near));
-			col = mix(col, on.rgb * overcast_tint,
-				on.a * min(1.0, overcast_opacity * 1.5) * ov_fade);
-		}
 	}
 
 	// 5. 360-degree layered vanilla biome horizon panorama (Background_*.png)

@@ -43,6 +43,8 @@ public partial class TerrariaSkyBackdrop : Node3D
 
     private MeshInstance3D? _dome;
     private ShaderMaterial? _material;
+    private MeshInstance3D? _overcastLayer;
+    private ShaderMaterial? _overcastMaterial;
     private readonly Dictionary<string, Texture2D> _panoramas = new(StringComparer.Ordinal);
     private readonly Texture2D?[] _moons = new Texture2D?[9];
 
@@ -92,6 +94,8 @@ public partial class TerrariaSkyBackdrop : Node3D
     public float StormBackgroundOverlayOpacity { get; private set; }
     public float StormBackgroundOverlayIntensity { get; private set; }
     public bool HasOvercastTextures { get; private set; }
+    public bool OvercastLayer2DReady => _overcastLayer != null;
+    public bool OvercastLayerVisible => _overcastLayer?.Visible == true;
 
     public override void _Ready()
     {
@@ -110,6 +114,78 @@ public partial class TerrariaSkyBackdrop : Node3D
         return ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
     }
 
+    private void BuildOvercastLayer2D(Texture2D? overcastFar, Texture2D? overcastNear)
+    {
+        if (overcastFar == null || overcastNear == null) return;
+        var overcastShader = GD.Load<Shader>("res://src/world/terraria_overcast_layer_2d.gdshader");
+        if (overcastShader == null) return;
+        var mat = new ShaderMaterial { Shader = overcastShader };
+        mat.SetShaderParameter("overcast_far", overcastFar);
+        mat.SetShaderParameter("overcast_near", overcastNear);
+        mat.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
+        mat.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
+        mat.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
+        mat.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
+        mat.SetShaderParameter("overcast_far_top", OvercastFarTop);
+        mat.SetShaderParameter("overcast_near_top", OvercastNearTop);
+        mat.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
+        mat.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
+        mat.SetShaderParameter("overcast_opacity", 0f);
+        _overcastMaterial = mat;
+        _overcastLayer = new MeshInstance3D
+        {
+            Name = "OvercastLayer2D",
+            Mesh = new QuadMesh { Size = new Vector2(2f, 2f) },
+            MaterialOverride = mat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            ExtraCullMargin = 4096f,
+            Visible = false,
+        };
+        AddChild(_overcastLayer);
+    }
+
+    private void UpdateOvercastLayer2D(DepthLayer depth, float undergroundDim, Color tint)
+    {
+        if (_overcastLayer == null || _overcastMaterial == null) return;
+        bool visible = depth != DepthLayer.Underworld && OvercastOpacity > 0.005f && undergroundDim < 0.95f;
+        _overcastLayer.Visible = visible;
+        if (!visible) return;
+        var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (cam == null || !GodotObject.IsInstanceValid(cam)) return;
+        Vector2 viewport = GetViewport().GetVisibleRect().Size;
+        if (viewport.X <= 0f || viewport.Y <= 0f) return;
+        float domeScale = _dome?.Scale.X ?? 1f;
+        float domeRadius = DefaultDomeRadius * domeScale;
+        float aspect = viewport.X / viewport.Y;
+        float tanHalfV = Mathf.Tan(Mathf.DegToRad(cam.Fov * 0.5f));
+        float tanCoverageY = tanHalfV * 1.06f;
+        float tanCoverageX = tanCoverageY * aspect;
+        // Plane distance chosen so even the farthest screen corner stays inside 0.85 of
+        // the sky dome while remaining far beyond normal 3D terrain render distance.
+        float cornerFactor = Mathf.Sqrt(1f + tanCoverageX * tanCoverageX +
+            tanCoverageY * tanCoverageY);
+        float distance = domeRadius * 0.85f / Mathf.Max(1f, cornerFactor);
+        float halfHeight = distance * tanCoverageY;
+        float halfWidth = distance * tanCoverageX;
+        Basis basis = cam.GlobalTransform.Basis;
+        Vector3 center = cam.GlobalPosition - basis.Z * distance;
+        _overcastLayer.GlobalTransform = new Transform3D(
+            basis * Basis.FromScale(new Vector3(halfWidth, halfHeight, 1f)), center);
+        _overcastMaterial.SetShaderParameter("overcast_opacity", OvercastOpacity * (1f - undergroundDim));
+        _overcastMaterial.SetShaderParameter("overcast_scroll_far", _overcastScrollFar);
+        _overcastMaterial.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
+        _overcastMaterial.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
+        _overcastMaterial.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
+        _overcastMaterial.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
+        _overcastMaterial.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
+        _overcastMaterial.SetShaderParameter("overcast_far_top", OvercastFarTop);
+        _overcastMaterial.SetShaderParameter("overcast_near_top", OvercastNearTop);
+        _overcastMaterial.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
+        _overcastMaterial.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
+        _overcastMaterial.SetShaderParameter("overcast_tint", new Vector3(tint.R, tint.G, tint.B));
+    }
+
     private void BuildSkyDome()
     {
         var shader = GD.Load<Shader>("res://src/world/terraria_sky_dome.gdshader");
@@ -124,8 +200,6 @@ public partial class TerrariaSkyBackdrop : Node3D
             mat.SetShaderParameter("clouds_near", cNear);
         var overcastFar = LoadStyleTex("overcast_far");
         var overcastNear = LoadStyleTex("overcast_near");
-        if (overcastFar != null) mat.SetShaderParameter("overcast_far", overcastFar);
-        if (overcastNear != null) mat.SetShaderParameter("overcast_near", overcastNear);
         if (overcastFar != null)
         {
             OvercastFarRepeats = (360f / OvercastReferenceHorizontalFovDegrees) *
@@ -148,18 +222,11 @@ public partial class TerrariaSkyBackdrop : Node3D
                 Mathf.Max(1, overcastNear.GetHeight()) * OvercastNearBgScale /
                 OvercastReferenceScreenHeight;
         }
-        mat.SetShaderParameter("overcast_far_repeat", OvercastFarRepeats);
-        mat.SetShaderParameter("overcast_near_repeat", OvercastNearRepeats);
-        mat.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
-        mat.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
-        mat.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
-        mat.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
-        mat.SetShaderParameter("overcast_far_top", OvercastFarTop);
-        mat.SetShaderParameter("overcast_near_top", OvercastNearTop);
         if (ResourceLoader.Exists("res://resources/images/StormNoise.png"))
             mat.SetShaderParameter("storm_noise_tex",
                 GD.Load<Texture2D>("res://resources/images/StormNoise.png"));
         HasOvercastTextures = overcastFar != null && overcastNear != null;
+        BuildOvercastLayer2D(overcastFar, overcastNear);
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);
 
@@ -279,11 +346,6 @@ public partial class TerrariaSkyBackdrop : Node3D
         _overcastScrollNear = Mathf.PosMod(_overcastScrollNear + delta * ovNearRate, 1f);
         OvercastOpacity = Mathf.Clamp(cloudBackgroundAlpha, 0f, 1f);
         UpdateOvercastDynamicPlacement();
-        if (_material != null)
-        {
-            _material.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
-            _material.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
-        }
 
         // Follow whichever Camera3D is currently rendering (player camera or showcase free_cam).
         if (_dome != null && IsInsideTree())
@@ -310,6 +372,7 @@ public partial class TerrariaSkyBackdrop : Node3D
         float cloudOpacity = depth == DepthLayer.Underworld
             ? 0f
             : Mathf.Clamp((rainActive ? 1.0f : 0.95f) * (1f - undergroundDim), 0f, 1f);
+        UpdateOvercastLayer2D(depth, undergroundDim, panoramaTint);
 
         _material.SetShaderParameter("pano_blend", _biomeBlend);
         _material.SetShaderParameter("sky_tint", new Vector3(skyTint.R, skyTint.G, skyTint.B));
@@ -319,13 +382,6 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("cloud_opacity", cloudOpacity);
         _material.SetShaderParameter("cloud_scroll_far", _cloudScrollFar);
         _material.SetShaderParameter("cloud_scroll_near", _cloudScrollNear);
-        _material.SetShaderParameter("overcast_opacity", OvercastOpacity);
-        _material.SetShaderParameter("overcast_scroll_far", _overcastScrollFar);
-        _material.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
-        _material.SetShaderParameter("overcast_far_top", OvercastFarTop);
-        _material.SetShaderParameter("overcast_near_top", OvercastNearTop);
-        _material.SetShaderParameter("overcast_tint",
-            new Vector3(panoramaTint.R, panoramaTint.G, panoramaTint.B));
         Color nadirA = BiomeNadirColor(_primaryBiome);
         Color nadirB = BiomeNadirColor(_secondaryBiome);
         Color nadir = nadirA.Lerp(nadirB, _biomeBlend);

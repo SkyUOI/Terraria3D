@@ -81,6 +81,7 @@ public partial class Enemy
         public bool HasFaceMonster;
         public bool HasLihzahrd;
         public bool HasLihzahrdCrawler;
+        public bool HasChaosElemental;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -116,6 +117,7 @@ public partial class Enemy
         public bool SwampAmbushHolding;
         public bool WasWet; // ZombieMerman 586 was swimming last tick
         public bool TransformationTriggered; // Lihzahrd 198 -> LihzahrdCrawler 199
+        public bool ChaosTeleportRequested;
     }
 
     public struct Ai003FighterContext
@@ -327,6 +329,14 @@ public partial class Enemy
     public const float Ai003FighterLihzahrdCrawlerAccelPx = 0.1f;
     public const float Ai003FighterLihzahrdCrawlerDrag = 0.8f;
     public const float Ai003FighterLihzahrdCrawlerReversalDrag = 0.8f;
+    public const float Ai003FighterChaosElementalMaxSpeedPx = 3f;
+    public const float Ai003FighterChaosElementalReversalDrag = 0.99f;
+    public const float Ai003FighterChaosElementalStuckThresholdTicks = 180f;
+    public const float Ai003FighterChaosElementalJumpBoost = 1.1f;
+    public const float Ai003FighterChaosElementalTeleportReset = -120f;
+    public const int Ai003FighterChaosElementalTeleportSearchRadiusTiles = 20;
+    public const int Ai003FighterChaosElementalTeleportTelefragTiles = 9;
+    public const int Ai003FighterChaosElementalTeleportAttempts = 100;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -376,6 +386,7 @@ public partial class Enemy
     private int _ai003FighterDoorInteractions;
     private int _ai003FighterLunges;
     private int _ai003FighterLihzahrdTransforms;
+    private int _ai003FighterChaosTeleports;
 
     public bool IsAi003Fighter => _ai003FighterActive;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
@@ -411,7 +422,11 @@ public partial class Enemy
     public bool Ai003HasFaceMonster => _ai003FighterProfile.HasFaceMonster;
     public bool Ai003HasLihzahrd => _ai003FighterProfile.HasLihzahrd;
     public bool Ai003HasLihzahrdCrawler => _ai003FighterProfile.HasLihzahrdCrawler;
+    public bool Ai003HasChaosElemental => _ai003FighterProfile.HasChaosElemental;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
+    public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
+    public Vector3I Ai003ChaosTeleportFloorCellOverride { get; set; } =
+        new(int.MinValue, 0, 0);
     public int Ai003SwampAmbushRollOverride { get; set; } = -1;
     public int Ai003ClownBombsThrown => _ai003FighterClownBombsThrown;
     public int Ai003ClownTeethSpawned => _ai003FighterClownTeethSpawned;
@@ -454,7 +469,7 @@ public partial class Enemy
             bool clown = false, bool crab = false, bool swampThing = false,
             bool frankenstein = false, bool faceMonster = false,
             bool lihzahrd = false, bool lihzahrdCrawler = false,
-            bool butcher = false,
+            bool chaosElemental = false, bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -484,6 +499,7 @@ public partial class Enemy
                 HasFaceMonster = faceMonster,
                 HasLihzahrd = lihzahrd,
                 HasLihzahrdCrawler = lihzahrdCrawler,
+                HasChaosElemental = chaosElemental,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -632,6 +648,13 @@ public partial class Enemy
                 drag: Ai003FighterLihzahrdCrawlerDrag,
                 lihzahrdCrawler: true),
 
+            // Chaos Elemental 120: speed 3/.07/.8 with grounded reversal
+            // x.99, flag8=false, NotDiscouraged, stuck threshold 180 ticks,
+            // jump boost x1.1 and ai3>=180 teleport search near target.
+            "ChaosElemental" => P(Ai003FighterChaosElementalMaxSpeedPx,
+                dayImmune: true, doorPushAllowed: false,
+                chaosElemental: true),
+
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
             // drag 0.7, rising boost x1.3/x1.1, forced door break (flag29).
@@ -724,6 +747,11 @@ public partial class Enemy
         return life <= 0 ? 1 : life;
     }
 
+    private static float Ai003StuckThresholdTicks(Ai003FighterProfile profile) =>
+        profile.HasChaosElemental
+            ? Ai003FighterChaosElementalStuckThresholdTicks
+            : Ai003FighterStuckThresholdTicks;
+
     private static Vector3 Horizontal3(Vector3 value) => new(value.X, 0f, value.Z);
 
     private static Vector3 Normalize3Heading(Vector3 value)
@@ -769,10 +797,23 @@ public partial class Enemy
         state.ClownBombVelocityPx = Vector3.Zero;
         state.SwampAmbushHolding = false;
         state.TransformationTriggered = false;
+        state.ChaosTeleportRequested = false;
         if (!profile.Valid) return state;
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
         bool justHit = ctx.JustHit;
+        bool entryHorizontalRest =
+            Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
+        bool chaosTeleportCleanup = false;
+        if (profile.HasChaosElemental &&
+            state.Ai3 == Ai003FighterChaosElementalTeleportReset)
+        {
+            // NPC.cs 48303-48325: after teleport, next AI clears velocity and
+            // ai[3], then continues the normal AI_003 tick.
+            state.VelocityPx = Vector3.Zero;
+            state.Ai3 = 0f;
+            chaosTeleportCleanup = true;
+        }
         if (profile.HasLihzahrd && ShouldAi003LihzahrdTransform(ctx.LifeFraction))
         {
             // NPC.cs 48296-48297 / 67635-67691: type 198 at <=55% life calls
@@ -1113,16 +1154,21 @@ public partial class Enemy
         bool initialHorizontalRest =
             Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
         // Vanilla flag6 is captured before Transform's SetDefaults clears
-        // justHit, so rest-hop eligibility still sees the pre-transform hit.
-        bool canRestHop = initialHorizontalRest && !ctx.JustHit;
+        // justHit, and before Chaos Elemental's teleport cleanup zeroes velocity;
+        // rest-hop eligibility still sees the entry velocity/justHit state.
+        bool restHopStartRest = chaosTeleportCleanup
+            ? entryHorizontalRest
+            : initialHorizontalRest;
+        bool canRestHop = restHopStartRest && !ctx.JustHit;
 
         // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
+        float stuckThreshold = Ai003StuckThresholdTicks(profile);
         bool wrongWay = grounded && Horizontal3(state.VelocityPx).Dot(state.Heading) < -0.01f;
-        if (!ctx.MovedHorizontally || state.Ai3 >= Ai003FighterStuckThresholdTicks || wrongWay)
+        if (!ctx.MovedHorizontally || state.Ai3 >= stuckThreshold || wrongWay)
             state.Ai3 += 1f;
         else if (Mathf.Abs(Horizontal3(state.VelocityPx).Dot(state.Heading)) > 0.9f && state.Ai3 > 0f)
             state.Ai3 -= 1f;
-        if (state.Ai3 > Ai003FighterStuckMaxTicks)
+        if (state.Ai3 > stuckThreshold * 10f)
             state.Ai3 = 0f;
         if (justHit)
             state.Ai3 = 0f;
@@ -1144,7 +1190,7 @@ public partial class Enemy
         }
 
         // NotDiscouraged branch (NPC.cs 48570-48620).
-        bool targetBranch = state.Ai3 < Ai003FighterStuckThresholdTicks && !ctx.Discouraged;
+        bool targetBranch = state.Ai3 < stuckThreshold && !ctx.Discouraged;
         if (targetBranch)
         {
             if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
@@ -1303,7 +1349,7 @@ public partial class Enemy
                 profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
                 profile.HasClown || profile.HasCrab || profile.HasSwampThing ||
                 profile.HasFrankenstein || profile.HasFaceMonster ||
-                profile.HasLihzahrdCrawler
+                profile.HasLihzahrdCrawler || profile.HasChaosElemental
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1336,6 +1382,9 @@ public partial class Enemy
                 if (profile.HasLihzahrdCrawler && state.VelocityPx.Y == 0f &&
                     along < 0f)
                     along *= Ai003FighterLihzahrdCrawlerReversalDrag;
+                if (profile.HasChaosElemental && state.VelocityPx.Y == 0f &&
+                    along < 0f)
+                    along *= Ai003FighterChaosElementalReversalDrag;
                 along = Mathf.Min(maxSpeed, along + accel);
             }
             // 3D-only lateral knockback/steering component: ground friction drags it
@@ -1526,7 +1575,7 @@ public partial class Enemy
                         state.Ai1 = Ai003FighterDoorOpenProgress;
                         state.DoorInteractRequested = true;
                         if (ctx.DoorLocked)
-                            state.Ai3 = Ai003FighterStuckThresholdTicks;
+                            state.Ai3 = stuckThreshold;
                     }
                     if (profile.HasButcher)
                     {
@@ -1535,7 +1584,7 @@ public partial class Enemy
                         state.DoorInteractRequested = false;
                         state.DoorBreakRequested = true;
                         if (ctx.DoorLocked)
-                            state.Ai3 = Ai003FighterStuckThresholdTicks;
+                            state.Ai3 = stuckThreshold;
                     }
                 }
             }
@@ -1659,6 +1708,16 @@ public partial class Enemy
             state.VelocityPx.Z = horizontal.Z;
             state.VelocityPx.Y *= Ai003FighterButcherAirVerticalBoost;
         }
+        if (profile.HasChaosElemental && state.JumpedThisTick &&
+            state.VelocityPx.Y > 0f)
+        {
+            // NPC.cs 50785-50786: grounded jump tick upward velocity x1.1.
+            state.VelocityPx.Y *= Ai003FighterChaosElementalJumpBoost;
+        }
+
+        if (profile.HasChaosElemental && ctx.TargetValid &&
+            state.Ai3 >= Ai003FighterChaosElementalStuckThresholdTicks)
+            state.ChaosTeleportRequested = true;
 
         // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
         if (!grounded || state.JumpedThisTick)
@@ -1729,6 +1788,7 @@ public partial class Enemy
         _ai003FighterDoorInteractions = 0;
         _ai003FighterLunges = 0;
         _ai003FighterLihzahrdTransforms = 0;
+        _ai003FighterChaosTeleports = 0;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = false;
     }
@@ -1844,6 +1904,102 @@ public partial class Enemy
         float castDist = Mathf.Max(0.05f, dist - Constants.BlockSize * 0.55f);
         using var hit = tool.Raycast(from, delta / dist, castDist);
         return hit == null;
+    }
+
+    private bool TryResolveAi003ChaosTeleportFloorCell(
+        Player target, out Vector3I floorCell)
+    {
+        floorCell = Ai003ChaosTeleportFloorCellOverride;
+        if (floorCell.X != int.MinValue) return true;
+
+        var terrain = Player?.MainScene?.Terrain;
+        if (terrain == null) return false;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return false;
+        Vector3I selfCell = FluidSystem.WorldToCell(GlobalPosition);
+        Vector3I targetCell = FluidSystem.WorldToCell(target.GlobalPosition);
+        int manhattan = Mathf.Abs(selfCell.X - targetCell.X) +
+            Mathf.Abs(selfCell.Y - targetCell.Y) +
+            Mathf.Abs(selfCell.Z - targetCell.Z);
+        if (manhattan * 16 > 2000) return false;
+
+        int range = Ai003FighterChaosElementalTeleportSearchRadiusTiles;
+        float halfHeight = Ai003ColliderHalfHeight();
+        Vector3 selfFeet = GlobalPosition - Vector3.Up * halfHeight;
+        Vector3 predictedPlayer = target.GlobalPosition +
+            target.Velocity * (20f / 60f);
+        float clearLimit = Ai003FighterChaosElementalTeleportTelefragTiles *
+            Constants.BlockSize + 0.75f;
+        bool Solid(Vector3I cell)
+        {
+            int model = (int)tool.GetVoxel(cell);
+            return model != 0 && Blocks.IsSolidModel(model);
+        }
+        bool IntersectsPlayer(Vector3 point, Vector3 playerPos)
+        {
+            Vector3 delta = point - playerPos;
+            return Mathf.Abs(delta.X) <= clearLimit &&
+                Mathf.Abs(delta.Y) <= clearLimit &&
+                Mathf.Abs(delta.Z) <= clearLimit;
+        }
+
+        for (int attempt = 0;
+             attempt < Ai003FighterChaosElementalTeleportAttempts; attempt++)
+        {
+            int fx = targetCell.X + GD.RandRange(-range, range);
+            int fz = targetCell.Z + GD.RandRange(-range, range);
+            int startY = targetCell.Y + GD.RandRange(-range, range);
+            for (int fy = startY; fy >= targetCell.Y - range; fy--)
+            {
+                Vector3I cell = new(fx, fy, fz);
+                if (!Solid(cell)) continue;
+                Vector3 topWorld = terrain.ToGlobal(
+                    new Vector3(fx + 0.5f, fy + 1f, fz + 0.5f));
+                if (Mathf.Abs(topWorld.X - selfFeet.X) <=
+                        Constants.BlockSize * 1.01f &&
+                    Mathf.Abs(topWorld.Z - selfFeet.Z) <=
+                        Constants.BlockSize * 1.01f &&
+                    Mathf.Abs(topWorld.Y - selfFeet.Y) <=
+                        Constants.BlockSize * 1.01f)
+                    continue;
+                bool clear = true;
+                for (int dx = -1; dx <= 1 && clear; dx++)
+                {
+                    for (int dz = -1; dz <= 1 && clear; dz++)
+                    {
+                        for (int up = 1; up <= 4; up++)
+                        {
+                            if (!Solid(new Vector3I(fx + dx, fy + up, fz + dz)))
+                                continue;
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                if (!clear) continue;
+                Vector3 candidateCenter = topWorld +
+                    Vector3.Up * (halfHeight + 0.02f);
+                if (IntersectsPlayer(candidateCenter, target.GlobalPosition) ||
+                    IntersectsPlayer(candidateCenter, predictedPlayer))
+                    break;
+                floorCell = cell;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ApplyAi003ChaosTeleport(Vector3I floorCell)
+    {
+        var terrain = Player?.MainScene?.Terrain;
+        if (terrain == null) return;
+        Vector3 topWorld = terrain.ToGlobal(new Vector3(
+            floorCell.X + 0.5f, floorCell.Y + 1f, floorCell.Z + 0.5f));
+        GlobalPosition = topWorld +
+            Vector3.Up * (Ai003ColliderHalfHeight() + 0.02f);
+        _ai003FighterState.Ai3 = Ai003FighterChaosElementalTeleportReset;
+        Velocity = Vector3.Zero;
+        _ai003FighterChaosTeleports++;
     }
 
     private void ProbeAi003Ahead(Vector3 heading, float radius,
@@ -2007,8 +2163,9 @@ public partial class Enemy
             heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
         // The pure step updates TargetClosest before the movement probes; use the
         // expected post-target heading so look-ahead matches that tick's facing.
+        float stuckThreshold = Ai003StuckThresholdTicks(_ai003FighterProfile);
         Vector3 probeHeading = heading;
-        if (_ai003FighterState.Ai3 < Ai003FighterStuckThresholdTicks && !discouraged &&
+        if (_ai003FighterState.Ai3 < stuckThreshold && !discouraged &&
             targetValid && targetHeading.LengthSquared() > 0.000001f)
             probeHeading = targetHeading;
 
@@ -2256,6 +2413,11 @@ public partial class Enemy
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
         if (_ai003FighterState.TransformationTriggered)
             ApplyAi003LihzahrdCrawlerTransform();
+        if (_ai003FighterState.ChaosTeleportRequested &&
+            _ai003FighterProfile.HasChaosElemental &&
+            targetValid && target != null &&
+            TryResolveAi003ChaosTeleportFloorCell(target, out Vector3I floorCell))
+            ApplyAi003ChaosTeleport(floorCell);
         ApplyAi003VisualAlpha();
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
         {
@@ -2294,7 +2456,7 @@ public partial class Enemy
             if (door != null && main != null && door.TakeDoor(main))
                 _ai003FighterDoorInteractions++;
             else
-                _ai003FighterState.Ai3 = Ai003FighterStuckThresholdTicks;
+                _ai003FighterState.Ai3 = stuckThreshold;
         }
         else if (_ai003FighterState.DoorInteractRequested)
         {
@@ -2302,7 +2464,7 @@ public partial class Enemy
                 door.UseDoorFrom(main, GlobalPosition))
                 _ai003FighterDoorInteractions++;
             else
-                _ai003FighterState.Ai3 = Ai003FighterStuckThresholdTicks;
+                _ai003FighterState.Ai3 = stuckThreshold;
         }
 
         // Vanilla snaps the NPC up one tile (<= 16.1 px) before movement when

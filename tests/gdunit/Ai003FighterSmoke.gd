@@ -194,6 +194,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["FaceMonster", 1.5],
 		["Lihzahrd", 1.5],
 		["LihzahrdCrawler", 4.0],
+		["ChaosElemental", 3.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -268,6 +269,11 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
 			if str(row[0]) == "LihzahrdCrawler":
 				assert_bool(bool(enemy.Ai003HasLihzahrdCrawler)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
+			if str(row[0]) == "ChaosElemental":
+				assert_bool(bool(enemy.Ai003HasChaosElemental)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
@@ -1325,6 +1331,41 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_str(str(lihz.TypeId)).is_equal("LihzahrdCrawler")
 		world.DayCycleNode.SetMinutes(0.0)
 		await _free_enemy(lihz)
+
+	# Chaos Elemental 120: ai3>=180 teleports to a valid floor cell, ai3=-120;
+	# next AI tick clears velocity/ai3 and resumes normal acceleration.
+	var chaos = _spawn_fighter(world, "ChaosElemental",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(chaos).is_not_null()
+	if chaos != null:
+		assert_bool(bool(chaos.Ai003HasChaosElemental)).is_true()
+		assert_bool(bool(chaos.Ai003DoorPushAllowed)).is_false()
+		world.SetWorldDifficulty("Classic")
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(chaos, base_x - 1.5, base_z, floor_y, Vector3.RIGHT)
+		player.global_position = chaos.global_position + Vector3(3.0, 0.0, 0.0)
+		var teleport_floor_cell := Vector3i(cx - 4, fy, cz)
+		chaos.Ai003ChaosTeleportFloorCellOverride = teleport_floor_cell
+		chaos.SetAi003FighterStateForTest(0.0, 25.0, 0.0, 180.0,
+			Vector3.ZERO, Vector3.RIGHT)
+		chaos.AdvanceAi003FighterForTest(1)
+		assert_int(int(chaos.Ai003ChaosTeleports)).is_equal(1)
+		assert_float(float(chaos.Ai003Ai3)).is_equal_approx(-120.0, 0.01)
+		var expected_top: Vector3 = terrain.to_global(
+			Vector3(teleport_floor_cell.x + 0.5, fy + 1.0, teleport_floor_cell.z + 0.5))
+		var expected_center := expected_top + Vector3.UP * (
+			_collider_half_height(chaos) + 0.02)
+		assert_bool(chaos.global_position.distance_to(expected_center) < 0.15).override_failure_message(
+			"Chaos Elemental should teleport onto chosen floor cell, got %s expected %s" % [
+				str(chaos.global_position), str(expected_center)]).is_true()
+		# Next tick consumes the -120 cleanup state and resumes at .07 accel.
+		chaos.AdvanceAi003FighterForTest(1)
+		assert_float(float(chaos.Ai003Ai3)).is_equal_approx(0.0, 0.01)
+		assert_float(float(chaos.Ai003VelocityPx.x)).is_equal_approx(0.07, 0.03)
+		assert_int(int(chaos.Ai003ChaosTeleports)).is_equal(1)
+		chaos.Ai003ChaosTeleportFloorCellOverride = Vector3i(-2147483648, 0, 0)
+		world.DayCycleNode.SetMinutes(0.0)
+		await _free_enemy(chaos)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

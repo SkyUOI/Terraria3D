@@ -593,6 +593,19 @@ public partial class Ai003FighterTests
         AssertBool(crawler.CanLunge).IsFalse();
         AssertBool(crawler.HasSwipeAttack).IsFalse();
 
+        // Chaos Elemental 120: 3/.07/.8, reversal x.99, flag8=false, day immune.
+        var chaos = Enemy.ResolveAi003FighterProfile("ChaosElemental");
+        AssertBool(chaos.Valid).IsTrue();
+        AssertFloat(chaos.BaseMaxSpeedPx).IsEqual(3f);
+        AssertFloat(chaos.AccelPx).IsEqual(0.07f);
+        AssertFloat(chaos.Drag).IsEqual(0.8f);
+        AssertBool(chaos.HasChaosElemental).IsTrue();
+        AssertBool(chaos.DoorPushAllowed).IsFalse();
+        AssertBool(chaos.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(chaos.DayDiscouragedImmune).IsTrue();
+        AssertBool(chaos.CanLunge).IsFalse();
+        AssertBool(chaos.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -2109,6 +2122,89 @@ public partial class Ai003FighterTests
         AssertBool(restTransform.TransformationTriggered).IsTrue();
         AssertBool(restTransform.JumpedThisTick).IsTrue();
         AssertFloat(restTransform.VelocityPx.Y).IsGreater(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ChaosElementalSpeedStuckThresholdJumpBoostAndTeleportCleanup()
+    {
+        var chaos = Enemy.ResolveAi003FighterProfile("ChaosElemental");
+
+        // 3/.07/.8 speed branch, grounded reversal x.99, over-speed x.8.
+        var cruise = State();
+        for (int i = 0; i < 80; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, chaos, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(3f, 0.001f);
+        var over = State(velocity: new Vector3(4f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, chaos, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(3.2f, 0.001f);
+        var reverse = State(velocity: new Vector3(-1f, 0f, 0f));
+        reverse = Enemy.StepAi003FighterState(reverse, chaos, Ctx());
+        AssertFloat(reverse.VelocityPx.X).IsEqualApprox(-0.92f, 0.001f);
+        // flag8=false: never pushes doors.
+        var door = State(ai1: 5f, ai2: 25f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, chaos,
+            Ctx(doorAhead: true, targetValid: false));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+
+        // NPC 120 num58=180: ai3=100 is still below threshold and targets.
+        var tracking = State(heading: Vector3.Left, ai3: 100f);
+        tracking = Enemy.StepAi003FighterState(tracking, chaos,
+            Ctx(targetHeading: Vector3.Right, targetValid: true));
+        AssertFloat(tracking.Heading.X).IsEqualApprox(1f, 0.001f);
+        AssertFloat(tracking.Ai3).IsEqual(100f);
+        AssertBool(tracking.ChaosTeleportRequested).IsFalse();
+
+        // Reaching 180 enters the non-target branch and requests teleport.
+        var stuck = State(ai3: 179f);
+        stuck = Enemy.StepAi003FighterState(stuck, chaos,
+            Ctx(targetHeading: Vector3.Right, targetValid: true, moved: false));
+        AssertFloat(stuck.Ai3).IsEqual(180f);
+        AssertBool(stuck.ChaosTeleportRequested).IsTrue();
+        // Threshold * 10 = 1800 resets ai3 to 0; no target => no request.
+        var wrapped = State(ai3: 1800f);
+        wrapped = Enemy.StepAi003FighterState(wrapped, chaos,
+            Ctx(targetValid: false, moved: false));
+        AssertFloat(wrapped.Ai3).IsEqual(0f);
+        AssertBool(wrapped.ChaosTeleportRequested).IsFalse();
+
+        // Teleport cleanup at ai3=-120 zeroes velocity/ai3, then continues
+        // normal AI this tick; flag6 was captured pre-cleanup.
+        var cleanup = State(heading: Vector3.Right, ai3: -120f,
+            velocity: new Vector3(0f, 0f, 0f));
+        cleanup = Enemy.StepAi003FighterState(cleanup, chaos,
+            Ctx(targetHeading: Vector3.Right, targetValid: true, moved: false));
+        AssertFloat(cleanup.Ai3).IsEqual(1f);
+        AssertBool(cleanup.ChaosTeleportRequested).IsFalse();
+        AssertBool(cleanup.JumpedThisTick).IsTrue();
+        // Rest hop 5 * 1.1 jump boost - 0.3 gravity = 5.2.
+        AssertFloat(cleanup.VelocityPx.Y).IsEqualApprox(5.2f, 0.001f);
+        AssertFloat(cleanup.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+        var cleanupMoving = State(heading: Vector3.Right, ai3: -120f,
+            velocity: new Vector3(-3f, 0f, 0f));
+        cleanupMoving = Enemy.StepAi003FighterState(cleanupMoving, chaos,
+            Ctx(targetHeading: Vector3.Right, targetValid: true, moved: true));
+        AssertFloat(cleanupMoving.Ai3).IsEqual(0f);
+        AssertBool(cleanupMoving.JumpedThisTick).IsFalse();
+        AssertFloat(cleanupMoving.VelocityPx.X).IsEqualApprox(0.07f, 0.001f);
+
+        // Jump boost x1.1 only on the grounded jump tick.
+        var wallJump = State(velocity: new Vector3(0.5f, 0f, 0f));
+        wallJump = Enemy.StepAi003FighterState(wallJump, chaos,
+            Ctx(torsoBlocked: true));
+        AssertBool(wallJump.JumpedThisTick).IsTrue();
+        AssertFloat(wallJump.VelocityPx.Y).IsEqualApprox(6.3f, 0.001f); // 6*1.1-.3
+        var highJump = State(velocity: new Vector3(0.5f, 0f, 0f));
+        highJump = Enemy.StepAi003FighterState(highJump, chaos,
+            Ctx(headBlocked: true, aboveHeadBlocked: true));
+        AssertFloat(highJump.VelocityPx.Y).IsEqualApprox(8.5f, 0.001f); // 8*1.1-.3
+        var rising = State(velocity: new Vector3(1f, 1f, 0f));
+        rising = Enemy.StepAi003FighterState(rising, chaos,
+            Ctx(onFloor: false, targetValid: false));
+        AssertFloat(rising.VelocityPx.X).IsEqualApprox(1.07f, 0.001f);
+        AssertFloat(rising.VelocityPx.Y).IsEqualApprox(0.7f, 0.001f);
     }
 
     [TestCase]

@@ -82,7 +82,7 @@ public partial class QueenSlimeMinion : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
         float dt = (float)delta;
         _model3d?.Update(dt);

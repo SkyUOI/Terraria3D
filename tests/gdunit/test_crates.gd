@@ -130,7 +130,12 @@ func test_placed_crates():
 		player.SelectItemById("StoneBlock")
 		var corner := anchor+Vector3i(count%2,(count>>1)%2,(count>>2)%2)
 		assert_bool(player.PlaceSelectedBlockAt(corner)).is_false()
-		assert_bool(player.HitVoxelWithTool(corner,"CopperPickaxe")).is_true()
+		# Vanilla crate tile 376 needs 100 pickaxe damage: CopperPickaxe 35 x 3 hits.
+		for _i in range(2):
+			assert_bool(player.HitVoxelWithTool(corner, "CopperPickaxe")).override_failure_message(id).is_false()
+			assert_bool(box.is_queued_for_deletion()).is_false()
+		assert_bool(player.HitVoxelWithTool(corner, "CopperPickaxe")).override_failure_message(
+			"third CopperPickaxe hit should break " + id).is_true()
 		assert_bool(player.MineVoxelAt(corner,false)).is_false()
 		assert_bool(box.is_queued_for_deletion()).is_true()
 		assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
@@ -170,7 +175,7 @@ func test_crate_tables_one_way_lava_and_save():
 	assert_int(get_tree().get_nodes_in_group("floor_models").size()).is_equal(floor_models_before + 2)
 	await _place_item(player, "WoodenCrate", anchor)
 	assert_int(get_tree().get_nodes_in_group("fishing_crates").size()).is_equal(1)
-	var table_removed: bool = player.HitVoxelWithTool(Vector3i(anchor.x, anchor.y - 2, anchor.z), "CopperPickaxe")
+	var table_removed: bool = player.HitVoxelWithTool(Vector3i(anchor.x, anchor.y - 2, anchor.z), "Picksaw")
 	assert_bool(table_removed).override_failure_message("Removing supporting table should work").is_true()
 	var crate_after_table = get_tree().get_nodes_in_group("fishing_crates").back()
 	assert_bool(crate_after_table.is_queued_for_deletion()).override_failure_message(
@@ -211,6 +216,9 @@ func test_crate_tables_one_way_lava_and_save():
 	# Main.tileTable[376]: floor models (Bowl) can be placed on crate top and drop with it.
 	await _place_item(player, "Bowl", one_way + Vector3i(0, 2, 0))
 	assert_int(player.CountInventoryItem("Bowl")).is_equal(0)
+	for _i in range(2):
+		assert_bool(player.HitVoxelWithTool(one_way, "CopperPickaxe")).is_false()
+		assert_bool(crate.is_queued_for_deletion()).is_false()
 	assert_bool(player.HitVoxelWithTool(one_way, "CopperPickaxe")).is_true()
 	await get_tree().process_frame
 	assert_bool(get_tree().get_nodes_in_group("dropped_item").any(

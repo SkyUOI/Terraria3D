@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.items;
@@ -162,12 +163,16 @@ public partial class PlacedTorch : Node3D
         ApplyMountTransform();
         ApplyLitVisual();
         UpdateDynamicCounter();
+        if (GetParent() is Main torchMain)
+            torchMain.SpatialIndex.RegisterTorch(this);
         SnapshotWorldCounters();
         MarkChanged();
     }
 
     public override void _ExitTree()
     {
+        if (GetParent() is Main torchMain)
+            torchMain.SpatialIndex.UnregisterTorch(this);
         if (_countedDynamic)
         {
             _dynamicLitCount = Math.Max(0, _dynamicLitCount - 1);
@@ -596,6 +601,17 @@ public partial class PlacedTorch : Node3D
         return mat;
     }
 
+    private static readonly Dictionary<int, ShaderMaterial> SharedShaftLitByStyle = new();
+
+    private static ShaderMaterial SharedShaftLitMaterial(int style, Vector3 tint)
+    {
+        if (SharedShaftLitByStyle.TryGetValue(style, out var cached))
+            return cached;
+        var mat = CreateVoxelMaterial(tint, shadeStrength: 0.28f, emissiveBoost: 0.0f);
+        SharedShaftLitByStyle[style] = mat;
+        return mat;
+    }
+
     private void LoadStyleModel()
     {
         if (_modelMesh == null) return;
@@ -642,7 +658,9 @@ public partial class PlacedTorch : Node3D
             Mathf.Lerp(0.92f, Mathf.Clamp(baseLight.R, 0.72f, 1.15f), 0.30f),
             Mathf.Lerp(0.92f, Mathf.Clamp(baseLight.G, 0.72f, 1.15f), 0.30f),
             Mathf.Lerp(0.92f, Mathf.Clamp(baseLight.B, 0.72f, 1.15f), 0.30f));
-        _shaftLitMaterial = CreateVoxelMaterial(warmShaftTint, shadeStrength: 0.28f, emissiveBoost: 0.0f);
+        _shaftLitMaterial = TorchGodCatalog.IsDynamicColorStyle(TorchStyle)
+            ? CreateVoxelMaterial(warmShaftTint, shadeStrength: 0.28f, emissiveBoost: 0.0f)
+            : SharedShaftLitMaterial(TorchStyle, warmShaftTint);
         _shaftUnlitMaterial = CreateVoxelMaterial(new Vector3(0.45f, 0.47f, 0.54f), shadeStrength: 0.32f, emissiveBoost: 0.0f);
 
         if (_flameSurfaceIndex >= 0)

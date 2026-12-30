@@ -22,6 +22,8 @@ public partial class PlacedHouseItem
     private void SetupCrate(MeshInstance3D visual)
     {
         AddToGroup("fishing_crates");
+        if (GetParent() is Main crateMain)
+            crateMain.SpatialIndex.RegisterCrate(this);
         // The last two texels in CoordinateHeights [16,18] overlap the floor.
         visual.Position = Vector3.Down * (Constants.BlockSize / 8);
         float side = 2 * Constants.BlockSize;
@@ -166,6 +168,7 @@ public partial class PlacedHouseItem
     internal bool TakeCrate(Main main)
     {
         if (IsQueuedForDeletion()) return false;
+        main.MiningSystem?.ClearFurnitureDamage(VoxelPos, FurnitureId);
         if (main.Network?.IsClient == true)
         {
             QueueFree();

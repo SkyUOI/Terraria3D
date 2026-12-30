@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using Godot;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
@@ -1533,7 +1532,7 @@ public partial class SpawnManager : Node3D
         }
         const string path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path)) return null;
-        var guard = GD.Load<PackedScene>(path).Instantiate<entities.enemies.Enemy>();
+        var guard = LocalAssets.Scene(path)!.Instantiate<entities.enemies.Enemy>();
         if (guard == null) return null;
         guard.Name = $"GoblinArcherGuard_{_activeEntities.Count}";
         guard.TypeId = "GoblinArcher";
@@ -1565,7 +1564,7 @@ public partial class SpawnManager : Node3D
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
         const string path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path)) return null;
-        var segment = GD.Load<PackedScene>(path).Instantiate<entities.enemies.Enemy>();
+        var segment = LocalAssets.Scene(path)!.Instantiate<entities.enemies.Enemy>();
         if (segment == null) return null;
         segment.Name = $"{typeId}_{EntitiesContainer.GetChildCount()}";
         segment.TypeId = typeId;
@@ -1670,10 +1669,7 @@ public partial class SpawnManager : Node3D
 
     public void SetTenthAnniversaryWorldForTest(bool value) => _tenthAnniversaryWorldOverrideForTest = value;
 
-    private static bool TenthAnniversaryWorldActive =>
-        typeof(WorldPlan)
-            .GetProperty("TenthAnniversaryWorld", BindingFlags.Public | BindingFlags.Static)?
-            .GetValue(null) is true;
+    private static bool TenthAnniversaryWorldActive => WorldPlan.TenthAnniversaryWorld;
 
     /// <summary>
     /// Vanilla NPC.SpawnNPC lines 3848-3860: Blue Slime (NPC 1) rolls RollLuck(180) -> Pinky
@@ -1750,7 +1746,7 @@ public partial class SpawnManager : Node3D
             "GoblinSorcerer" or "GoblinSummoner" or "GoblinScout" or
             "Vampire" or "Frankenstein" or "SwampThing" or "Eyezor" or "Reaper" or "Butcher" or
             "CreatureFromTheDeep" or "Fritz" or "Nailhead" or "Psycho" or "DeadlySphere" or
-            "DrManFly" or "ThePossessed" or "Mothron" or "TheGroom" or "TheBride" or "Clown" or
+            "DrManFly" or "ThePossessed" or "TheGroom" or "TheBride" or "Clown" or
             "Antlion" or "Vulture" or "ManEater" or "Snatcher" or "JungleBat" or
             "SpikedJungleSlime" or "ToxicSludge" or "IceSlime" or "SpikedIceSlime" or "IceBat" or
             "SnowFlinx" or "Wolf" or "ArmoredViking" or "IcyMerman" or "Corruptor" or "Clinger" or
@@ -1878,16 +1874,11 @@ public partial class SpawnManager : Node3D
             "CultistArcherBlue" or
             "CultistArcherWhite" or
             "CultistDevote" or
-            "MothronEgg" or
-            "MothronSpawn" or
             "AncientCultistSquidhead" or
             "BoundTownSlimeOld" or
             "BoundTownSlimePurple" or
             "StatueMimic" or
             "WaterBoltMimic" or
-            "SnowmanGangsta" or
-            "MisterStabby" or
-            "SnowBalla" or
             "UmbrellaSlime" or
             "BloodCrawlerWall" or
             "SlimeMasked" or
@@ -1990,7 +1981,7 @@ public partial class SpawnManager : Node3D
             else
                 path = "res://src/entities/enemies/green_slime.tscn";
         }
-        var instance = GD.Load<PackedScene>(path).Instantiate<Entity>();
+        var instance = LocalAssets.Scene(path)!.Instantiate<Entity>();
         instance.TypeId = typeId;
         if (instance is entities.npcs.Npc npcInst)
         {
@@ -2077,7 +2068,7 @@ public partial class SpawnManager : Node3D
     {
         if (EntitiesContainer == null || !EntityRegistry.Exists(typeId) || !CanSpawnType(typeId))
             return null;
-        var scene = GD.Load<PackedScene>("res://src/entities/npcs/guide.tscn");
+        var scene = LocalAssets.Scene("res://src/entities/npcs/guide.tscn")!;
         if (scene == null) return null;
         var npc = scene.Instantiate<entities.npcs.Npc>();
         if (npc == null) return null;
@@ -2345,10 +2336,11 @@ public partial class SpawnManager : Node3D
         {
             string snake = typeId.ToSnakeCase();
             string path = $"res://src/entities/bosses/{snake}.tscn";
-            if (!ResourceLoader.Exists(path))
+            var scene = LocalAssets.Scene(path);
+            if (scene == null)
                 return null;
 
-            boss = GD.Load<PackedScene>(path).Instantiate<entities.bosses.Boss>();
+            boss = scene.Instantiate<entities.bosses.Boss>();
             boss.TypeId = typeId;
         }
         else if (BossCatalog.TryGet(typeId, out var definition))
@@ -2360,52 +2352,15 @@ public partial class SpawnManager : Node3D
         {
             string snake = typeId.ToSnakeCase();
             string path = $"res://src/entities/bosses/{snake}.tscn";
-            if (!ResourceLoader.Exists(path))
+            var scene = LocalAssets.Scene(path);
+            if (scene == null)
                 return null;
 
-            boss = GD.Load<PackedScene>(path).Instantiate<entities.bosses.Boss>();
+            boss = scene.Instantiate<entities.bosses.Boss>();
             boss.TypeId = typeId;
         }
-        if (typeId == "EyeOfCthulhu")
-        {
-            boss.Phases =
-            [
-                new entities.bosses.BossPhase("Phase 1 - Watching", 1.0f, 1.0f, 1),
-                new entities.bosses.BossPhase("Phase 2 - Enraged", 0.5f, 1.5f, 2),
-            ];
-        }
-        else if (typeId == "KingSlime")
-        {
-            boss.Phases =
-            [
-                new entities.bosses.BossPhase("Phase 1 - Royal Hop", 1.0f, 1.0f, 1),
-                new entities.bosses.BossPhase("Phase 2 - Shrinking Fury", 0.5f, 1.35f, 1),
-            ];
-        }
-        else if (typeId == "Skeletron")
-        {
-            boss.Phases =
-            [
-                new entities.bosses.BossPhase("Phase 1 - Cursed Hands", 1.0f, 1.0f, 1),
-                new entities.bosses.BossPhase("Phase 2 - Spinning Skull", 0.5f, 1.45f, 2),
-            ];
-        }
-        else if (typeId == "WallOfFlesh")
-        {
-            boss.Phases =
-            [
-                new entities.bosses.BossPhase("Phase 1 - Advancing Wall", 1.0f, 1.0f, 1),
-                new entities.bosses.BossPhase("Phase 2 - Desperate Rush", 0.45f, 1.6f, 2),
-            ];
-        }
-        else if (typeId == "MoonLord")
-        {
-            boss.Phases =
-            [
-                new entities.bosses.BossPhase("Phase 1 - True Eyes of Cthulhu", 1.0f, 1.0f, 1),
-                new entities.bosses.BossPhase("Phase 2 - Moon Lord's Core Exposed", 0.0f, 1.0f, 1),
-            ];
-        }
+        if ((boss.Phases == null || boss.Phases.Length == 0) && BossCatalog.TryGet(typeId, out var catalogDef))
+            boss.Phases = catalogDef.Phases;
 
         boss.Position = Main.Entities.ToLocal(spawnPos);
         boss.DroppedItemScene = DroppedItemScene;

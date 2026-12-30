@@ -1,0 +1,6215 @@
+{
+  "schemaVersion": 1,
+  "tables": {
+    "AncientCultistSquidhead": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "AnglerFish": [
+      {
+        "itemId": "AdhesiveBandage",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "RobotHat",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "AngryBones": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "ClothierVoodooDoll",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "AngryBonesBig": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "ClothierVoodooDoll",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "AngryBonesBigHelmet": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "ClothierVoodooDoll",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "AngryBonesBigMuscle": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "ClothierVoodooDoll",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "AngryNimbus": [
+      {
+        "itemId": "NimbusRod",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "AngryTrapper": [
+      {
+        "itemId": "Uzi",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "AnomuraFungus": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "Antlion": [
+      {
+        "itemId": "AntlionMandible",
+        "dropChance": 0.33333334,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "Arapaima": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "ArmedTorchZombie": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ArmedZombieCenx": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ArmedZombieEskimo": [
+      {
+        "itemId": "EskimoHood",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "EskimoCoat",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "EskimoPants",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ArmedZombiePincussion": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ArmedZombieSlimed": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ArmedZombieSwamp": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ArmedZombieTwiggy": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ArmoredSkeleton": [
+      {
+        "itemId": "BeamSword",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "ArmorPolish",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "ArmoredViking": [
+      {
+        "itemId": "Compass",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "IceSickle",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "VikingHelmet",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "BaldZombie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "Bee": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      }
+    ],
+    "BeeSmall": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 8
+      }
+    ],
+    "BigMimicCorruption": [
+      {
+        "itemId": "ClingerStaff",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "ChainGuillotines",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "DartRifle",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "WormHook",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "GreaterHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "GreaterManaPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 50,
+        "maxAmount": 90
+      }
+    ],
+    "BigMimicCrimson": [
+      {
+        "itemId": "FetidBaghnakhs",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "DartPistol",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "SoulDrain",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "TendonHook",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "GreaterHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "GreaterManaPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 50,
+        "maxAmount": 90
+      }
+    ],
+    "BigMimicHallow": [
+      {
+        "itemId": "FlyingKnife",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "CrystalVileShard",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "DaedalusStormbow",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "IlluminantHook",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "AmmoCycler4",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "GreaterHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "GreaterManaPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 50,
+        "maxAmount": 90
+      }
+    ],
+    "BigMimicJungle": [
+      {
+        "itemId": "GelBalloon",
+        "dropChance": 0.33333334,
+        "minAmount": 69,
+        "maxAmount": 69
+      },
+      {
+        "itemId": "StinkPotion",
+        "dropChance": 0.33333334,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "AngelStatue",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Coal",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "GoldenShower",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "RedPotion",
+        "dropChance": 0.33333334,
+        "minAmount": 3,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "WaterGun",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 50,
+        "maxAmount": 90
+      }
+    ],
+    "BlackRecluse": [
+      {
+        "itemId": "SpiderFang",
+        "dropChance": 0.5,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "PoisonStaff",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "BlackRecluseWall": [
+      {
+        "itemId": "SpiderFang",
+        "dropChance": 0.5,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "PoisonStaff",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "BlazingWheel": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "BloodCrawler": [
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "Vertebrae",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "BloodCrawlerWall": [
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "Vertebrae",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "BloodFeeder": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "BloodJelly": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "BloodMummy": [
+      {
+        "itemId": "Blindfold",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "DarkShard",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "MummyMask",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyShirt",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyPants",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "BloodZombie": [
+      {
+        "itemId": "SharkToothNecklace",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "BlueArmoredBones": [
+      {
+        "itemId": "ArmorPolish",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "BlueArmoredBonesMace": [
+      {
+        "itemId": "ArmorPolish",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "BlueArmoredBonesNoPants": [
+      {
+        "itemId": "ArmorPolish",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "BlueArmoredBonesSword": [
+      {
+        "itemId": "ArmorPolish",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "BlueSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 12,
+        "maxAmount": 30
+      }
+    ],
+    "BoneLee": [
+      {
+        "itemId": "Tabi",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "BlackBelt",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 80
+      }
+    ],
+    "BoneThrowingSkeleton2": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "BoneThrowingSkeleton3": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "BoneThrowingSkeleton4": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "BoundTownSlimeOld": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "BoundTownSlimePurple": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "BrainOfCthulhu": [
+      {
+        "itemId": "CrimtaneOre",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 90
+      },
+      {
+        "itemId": "TissueSample",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "BrainMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "BoneRattle",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "BrainofCthulhuTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "BurningSphere": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "Butcher": [
+      {
+        "itemId": "ButchersChainsaw",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "ButcherMask",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "AMachineforTerrarians",
+        "dropChance": 0.016666668
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "CataractEye": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "CaveBat": [
+      {
+        "itemId": "ChainKnife",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "ChaosBall": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "ChaosBallTim": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "ChaosElemental": [
+      {
+        "itemId": "RodofDiscord",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "ChatteringTeethBomb": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Clinger": [
+      {
+        "itemId": "CursedFlame",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "Clown": [
+      {
+        "itemId": "TrifoldMap",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "KOCannon",
+        "dropChance": 0.2
+      },
+      {
+        "itemId": "Bananarang",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "CochinealBeetle": [
+      {
+        "itemId": "RedHusk",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "CorruptBunny": [
+      {
+        "itemId": "BunnyHood",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "CorruptGoldfish": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "CorruptPenguin": [
+      {
+        "itemId": "PedguinHat",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "PedguinShirt",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "PedguinPants",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "CorruptSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "Blindfold",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "Corruptor": [
+      {
+        "itemId": "RottenChunk",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Vitamins",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "Crawdad": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Crawdad2": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "CreatureFromTheDeep": [
+      {
+        "itemId": "NeptunesShell",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Crimera": [
+      {
+        "itemId": "Vertebrae",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "ViciousMushroom",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      }
+    ],
+    "Crimslime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "Blindfold",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "CrimsonAxe": [
+      {
+        "itemId": "Nazar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "WickedArmlet",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "CrimsonBunny": [
+      {
+        "itemId": "BunnyHood",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "CrimsonGoldfish": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "CrimsonPenguin": [
+      {
+        "itemId": "PedguinHat",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "PedguinShirt",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "PedguinPants",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "CultistArcherBlue": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "CultistArcherWhite": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "CultistDevote": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "CultistTablet": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "CursedHammer": [
+      {
+        "itemId": "Nazar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "WickedArmlet",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "CursedSkull": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "Nazar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "CyanBeetle": [
+      {
+        "itemId": "CyanHusk",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DD2AttackerTest": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "DD2SkeletonT3": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "Dandelion": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "DarkCaster": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "ClothierVoodooDoll",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "PaintingDarkForebodings",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "DarkMummy": [
+      {
+        "itemId": "Blindfold",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Megaphone",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "DarkShard",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "MummyMask",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyShirt",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyPants",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "DeadlySphere": [
+      {
+        "itemId": "DeadlySphereStaff",
+        "dropChance": 0.033333335
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Demon": [
+      {
+        "itemId": "DemonScythe",
+        "dropChance": 0.028571429
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "DemonEye": [
+      {
+        "itemId": "Gel",
+        "dropChance": 0.5,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      }
+    ],
+    "DemonEyeOwl": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "DemonEyeSpaceship": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "DemonTaxCollector": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Derpling": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "DesertBeast": [
+      {
+        "itemId": "AncientHorn",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "DesertDjinn": [
+      {
+        "itemId": "DjinnLamp",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "DjinnsCurse",
+        "dropChance": 0.033333335
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "DesertGhoul": [
+      {
+        "itemId": "AncientCloth",
+        "dropChance": 0.1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "DesertGhoulCorruption": [
+      {
+        "itemId": "CursedFlame",
+        "dropChance": 0.33333334,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "AncientCloth",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "DarkShard",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "DesertGhoulCrimson": [
+      {
+        "itemId": "Ichor",
+        "dropChance": 0.33333334,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "AncientCloth",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "DesertGhoulHallow": [
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "AncientCloth",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.6
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DesertLamiaDark": [
+      {
+        "itemId": "MoonMask",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "LamiaHat",
+        "dropChance": 0.008333334
+      },
+      {
+        "itemId": "LamiaShirt",
+        "dropChance": 0.008333334
+      },
+      {
+        "itemId": "LamiaPants",
+        "dropChance": 0.008333334
+      },
+      {
+        "itemId": "SnakeBand",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DesertLamiaLight": [
+      {
+        "itemId": "SunMask",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "LamiaHat",
+        "dropChance": 0.008333334
+      },
+      {
+        "itemId": "LamiaShirt",
+        "dropChance": 0.008333334
+      },
+      {
+        "itemId": "LamiaPants",
+        "dropChance": 0.008333334
+      },
+      {
+        "itemId": "SnakeBand",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DesertScorpionWalk": [
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DesertScorpionWall": [
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DevourerBody": [
+      {
+        "itemId": "WormTooth",
+        "dropChance": 1,
+        "minAmount": 3,
+        "maxAmount": 8
+      },
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DevourerHead": [
+      {
+        "itemId": "WormTooth",
+        "dropChance": 1,
+        "minAmount": 3,
+        "maxAmount": 8
+      },
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DevourerTail": [
+      {
+        "itemId": "WormTooth",
+        "dropChance": 1,
+        "minAmount": 3,
+        "maxAmount": 8
+      },
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DiabolistRed": [
+      {
+        "itemId": "InfernoFork",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DiabolistWhite": [
+      {
+        "itemId": "InfernoFork",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "DialatedEye": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "DiggerBody": [
+      {
+        "itemId": "WhoopieCushion",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DiggerHead": [
+      {
+        "itemId": "WhoopieCushion",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DiggerTail": [
+      {
+        "itemId": "WhoopieCushion",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "DoctorBones": [
+      {
+        "itemId": "ArchaeologistsHat",
+        "dropChance": 1
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "DrManFly": [
+      {
+        "itemId": "ToxicFlask",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "DrManFlyMask",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Drippler": [
+      {
+        "itemId": "SharkToothNecklace",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "DungeonSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "DungeonSpirit": [
+      {
+        "itemId": "Ectoplasm",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "EaterOfSouls": [
+      {
+        "itemId": "RottenChunk",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "VileMushroom",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      }
+    ],
+    "EaterOfWorlds": [
+      {
+        "itemId": "GoldCoin",
+        "dropChance": 1,
+        "minAmount": 3,
+        "maxAmount": 6
+      },
+      {
+        "itemId": "LesserHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "Obsidian",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 16
+      },
+      {
+        "itemId": "DemoniteOre",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 60
+      },
+      {
+        "itemId": "ShadowScale",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 12
+      },
+      {
+        "itemId": "EatersBone",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "EaterMask",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "EaterofWorldsTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "EnchantedSword": [
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "Nazar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "ExplosiveBunny": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "EyeOfCthulhu": [
+      {
+        "itemId": "GoldCoin",
+        "dropChance": 1,
+        "minAmount": 3,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "LesserHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "WoodenArrow",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 40
+      },
+      {
+        "itemId": "EyeMask",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "Binoculars",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "UnholyArrow",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      },
+      {
+        "itemId": "DemoniteOre",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 90,
+        "worldEvil": "Corruption"
+      },
+      {
+        "itemId": "CrimtaneOre",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 90,
+        "worldEvil": "Crimson"
+      },
+      {
+        "itemId": "CorruptSeeds",
+        "dropChance": 1,
+        "maxAmount": 3,
+        "worldEvil": "Corruption"
+      },
+      {
+        "itemId": "CrimsonSeeds",
+        "dropChance": 1,
+        "maxAmount": 3,
+        "worldEvil": "Crimson"
+      },
+      {
+        "itemId": "EyeofCthulhuTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "Eyezor": [
+      {
+        "itemId": "Eyezorhead",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "OcularResonance",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "FaceMonster": [
+      {
+        "itemId": "TentacleSpike",
+        "dropChance": 0.0019047619
+      },
+      {
+        "itemId": "Vertebrae",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "FemaleZombie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "FireImp": [
+      {
+        "itemId": "ObsidianRose",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "PlumbersHat",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "FloatyGross": [
+      {
+        "itemId": "Vertebrae",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Vitamins",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "FlyingAntlion": [
+      {
+        "itemId": "AntlionMandible",
+        "dropChance": 0.33333334,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "AntlionClaw",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "FlyingFish": [
+      {
+        "itemId": "CarbonGuitar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Glowstick",
+        "dropChance": 1,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "FlyingSnake": [
+      {
+        "itemId": "LizardEgg",
+        "dropChance": 0.001
+      },
+      {
+        "itemId": "LunarTabletFragment",
+        "dropChance": 0.14285715,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "Frankenstein": [
+      {
+        "itemId": "Buddies",
+        "dropChance": 0.0022222223
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "Fritz": [
+      {
+        "itemId": "MidnightSun",
+        "dropChance": 0.016666668
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "FungiBulb": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 35
+      }
+    ],
+    "FungiSpore": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "maxAmount": 5
+      }
+    ],
+    "FungoFish": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Gastropod": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "Ghost": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "GiantBat": [
+      {
+        "itemId": "TrifoldMap",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "GiantCursedSkull": [
+      {
+        "itemId": "Nazar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "GiantFlyingAntlion": [
+      {
+        "itemId": "AntlionMandible",
+        "dropChance": 0.33333334,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "AntlionClaw",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.6
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "GiantFlyingFox": [
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "GiantFungiBulb": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "GiantShelly": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "GiantShelly2": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "GiantTortoise": [
+      {
+        "itemId": "TurtleShell",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "GiantWalkingAntlion": [
+      {
+        "itemId": "AntlionMandible",
+        "dropChance": 0.33333334,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "AntlionClaw",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.6
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "GiantWormBody": [
+      {
+        "itemId": "WhoopieCushion",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "GiantWormHead": [
+      {
+        "itemId": "WhoopieCushion",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "GiantWormTail": [
+      {
+        "itemId": "WhoopieCushion",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "Gnome": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "GoblinArcher": [
+      {
+        "itemId": "Harpoon",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "SpikyBall",
+        "dropChance": 0.5,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      },
+      {
+        "itemId": "WoodenArrow",
+        "dropChance": 0.6,
+        "minAmount": 5,
+        "maxAmount": 12
+      }
+    ],
+    "GoblinPeon": [
+      {
+        "itemId": "Harpoon",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "SpikyBall",
+        "dropChance": 0.5,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.4
+      }
+    ],
+    "GoblinScout": [
+      {
+        "itemId": "TatteredCloth",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "GoblinSummoner": [
+      {
+        "itemId": "ShadowFlameBow",
+        "dropChance": 0.16666667
+      },
+      {
+        "itemId": "ShadowFlameHexDoll",
+        "dropChance": 0.16666667
+      },
+      {
+        "itemId": "ShadowFlameKnife",
+        "dropChance": 0.16666667
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 80
+      }
+    ],
+    "GoblinThief": [
+      {
+        "itemId": "Harpoon",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "SpikyBall",
+        "dropChance": 0.5,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.35
+      }
+    ],
+    "GoblinWarrior": [
+      {
+        "itemId": "Harpoon",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "SpikyBall",
+        "dropChance": 0.5,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "IronOre",
+        "dropChance": 0.5,
+        "maxAmount": 2
+      }
+    ],
+    "GoldenSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "Golem": [
+      {
+        "itemId": "Picksaw",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "Stynger",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "PossessedHatchet",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "SunStone",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "EyeoftheGolem",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "HeatRay",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "StaffofEarth",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "GolemFist",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "MobiusStrip",
+        "dropChance": 0.16666667,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "BeetleHusk",
+        "dropChance": 1,
+        "minAmount": 4,
+        "maxAmount": 8
+      },
+      {
+        "itemId": "GolemMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "GolemTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "GraniteFlyer": [
+      {
+        "itemId": "SnappingStone",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Geode",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "Granite",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "GraniteGolem": [
+      {
+        "itemId": "Granite",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "GreekSkeleton": [
+      {
+        "itemId": "Javelin",
+        "dropChance": 0.5,
+        "minAmount": 40,
+        "maxAmount": 80
+      },
+      {
+        "itemId": "Gladius",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "GladiatorHelmet",
+        "dropChance": 0.04761905
+      },
+      {
+        "itemId": "GladiatorBreastplate",
+        "dropChance": 0.04761905
+      },
+      {
+        "itemId": "GladiatorLeggings",
+        "dropChance": 0.04761905
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "GreenEye": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "GreenJellyfish": [
+      {
+        "itemId": "Megaphone",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "JellyfishNecklace",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Glowstick",
+        "dropChance": 1,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "GreenSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 18
+      }
+    ],
+    "Harpy": [
+      {
+        "itemId": "GiantHarpyFeather",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "Feather",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "HeadacheSkeleton": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "HellArmoredBones": [
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "HellArmoredBonesMace": [
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "HellArmoredBonesSpikeShield": [
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "HellArmoredBonesSword": [
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "Hellbat": [
+      {
+        "itemId": "MagmaStone",
+        "dropChance": 0.006666667
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "Herpling": [
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.6
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "HoppinJack": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "HornetFatty": [
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "HornetHoney": [
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "HornetLeafy": [
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "HornetSpikey": [
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "HornetStingy": [
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "IceBat": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "IceElemental": [
+      {
+        "itemId": "IceSickle",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "FrostStaff",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "IceGolem": [
+      {
+        "itemId": "FrostCore",
+        "dropChance": 1
+      },
+      {
+        "itemId": "IceFeather",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 80
+      }
+    ],
+    "IceMimic": [
+      {
+        "itemId": "Extractinator",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "ToySled",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "Frostbrand",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "IceBow",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "FlowerofFrost",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "HeavySling",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 80
+      }
+    ],
+    "IceSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "IceTortoise": [
+      {
+        "itemId": "FrozenTurtleShell",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "IceSickle",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "IchorSticker": [
+      {
+        "itemId": "Ichor",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "IcyMerman": [
+      {
+        "itemId": "IceSickle",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "FrostStaff",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "IlluminantBat": [
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "IlluminantSlime": [
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "JungleBat": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "JungleCreeper": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "JungleCreeperWall": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "KingSlime": [
+      {
+        "itemId": "GoldCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 45
+      },
+      {
+        "itemId": "LesserHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      },
+      {
+        "itemId": "SlimySaddle",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "KingSlimeMask",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "SlimeHook",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "SlimeGun",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "SlimeStaff",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "Solidifier",
+        "dropChance": 1
+      },
+      {
+        "itemId": "KingSlimeTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "LacBeetle": [
+      {
+        "itemId": "VioletHusk",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "LarvaeAntlion": [
+      {
+        "itemId": "AntlionMandible",
+        "dropChance": 0.16666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "LavaSlime": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Lavabat": [
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.4
+      }
+    ],
+    "LibrarianSkeleton": [
+      {
+        "itemId": "BoneWand",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "TallyCounter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "GoldenKey",
+        "dropChance": 0.015384615
+      },
+      {
+        "itemId": "ClothierVoodooDoll",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "LightMummy": [
+      {
+        "itemId": "TrifoldMap",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "LightShard",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "MummyMask",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyShirt",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyPants",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Lihzahrd": [
+      {
+        "itemId": "LizardEgg",
+        "dropChance": 0.001
+      },
+      {
+        "itemId": "LunarTabletFragment",
+        "dropChance": 0.14285715,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "LihzahrdCrawler": [
+      {
+        "itemId": "LizardEgg",
+        "dropChance": 0.001
+      },
+      {
+        "itemId": "LunarTabletFragment",
+        "dropChance": 0.14285715,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "LostGirl": [
+      {
+        "itemId": "MetalDetector",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 20
+      }
+    ],
+    "LunaticCultist": [
+      {
+        "itemId": "LunarCraftingStation",
+        "dropChance": 1
+      },
+      {
+        "itemId": "BossMaskCultist",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "AncientCultistTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "MaggotZombie": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ManEater": [
+      {
+        "itemId": "Vine",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "Medusa": [
+      {
+        "itemId": "MedusaHead",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "PocketMirror",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "MeteorHead": [
+      {
+        "itemId": "Meteorite",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "TheSeaOfSilence",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "Mimic": [
+      {
+        "itemId": "DualHook",
+        "dropChance": 0.16666667,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "MagicDagger",
+        "dropChance": 0.16666667,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "PhilosophersStone",
+        "dropChance": 0.16666667,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "TitanGlove",
+        "dropChance": 0.16666667,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "StarCloak",
+        "dropChance": 0.16666667,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "CrossNecklace",
+        "dropChance": 0.16666667,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "Mace",
+        "dropChance": 0.16666667,
+        "notHardmodeOnly": true
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "MisassembledSkeleton": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "MisterStabby": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "MossHornet": [
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.16666667
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "TatteredBeeWing",
+        "dropChance": 0.01,
+        "hardmodeOnly": true
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "MossZombie": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Moth": [
+      {
+        "itemId": "ButterflyDust",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "MotherSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "Compass",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Mothron": [
+      {
+        "itemId": "BrokenHeroSword",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "WingsofEvil",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "TheEyeOfCthulhu",
+        "dropChance": 0.33333334,
+        "bossDefeated": "Plantera"
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "MothronEgg": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "MothronSpawn": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Mummy": [
+      {
+        "itemId": "FastClock",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "MummyMask",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyShirt",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "MummyPants",
+        "dropChance": 0.013333334
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "MushiLadybug": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "Nailhead": [
+      {
+        "itemId": "NailGun",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Necromancer": [
+      {
+        "itemId": "ShadowbeamStaff",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "NecromancerArmored": [
+      {
+        "itemId": "ShadowbeamStaff",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "Nymph": [
+      {
+        "itemId": "MetalDetector",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Orca": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Paladin": [
+      {
+        "itemId": "PaladinsHammer",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "PaladinsShield",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      }
+    ],
+    "PantlessSkeleton": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "PigronCorruption": [
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "PigronMinecart",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "KitePigron",
+        "dropChance": 0.04,
+        "windyOnly": true
+      },
+      {
+        "itemId": "HamBat",
+        "dropChance": 0.04
+      }
+    ],
+    "PigronCrimson": [
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "PigronMinecart",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "KitePigron",
+        "dropChance": 0.04,
+        "windyOnly": true
+      },
+      {
+        "itemId": "HamBat",
+        "dropChance": 0.04
+      }
+    ],
+    "PigronHallow": [
+      {
+        "itemId": "Crystallize",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      },
+      {
+        "itemId": "PigronMinecart",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "KitePigron",
+        "dropChance": 0.04,
+        "windyOnly": true
+      },
+      {
+        "itemId": "HamBat",
+        "dropChance": 0.04
+      }
+    ],
+    "PincushionZombie": [
+      {
+        "itemId": "WoodenArrow",
+        "dropChance": 1,
+        "maxAmount": 9
+      },
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "PinkJellyfish": [
+      {
+        "itemId": "JellyfishNecklace",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Glowstick",
+        "dropChance": 1,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "Pinky": [
+      {
+        "itemId": "PinkGel",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 50
+      },
+      {
+        "itemId": "SlimeStaff",
+        "dropChance": 0.01,
+        "expertChance": 0.014285714
+      }
+    ],
+    "Pixie": [
+      {
+        "itemId": "PixieDust",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "FastClock",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Megaphone",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Plantera": [
+      {
+        "itemId": "TempleKey",
+        "dropChance": 1
+      },
+      {
+        "itemId": "Seedling",
+        "dropChance": 0.067
+      },
+      {
+        "itemId": "TheAxe",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "PygmyStaff",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "ThornHook",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "Seedler",
+        "dropChance": 0.15
+      },
+      {
+        "itemId": "FlowerPow",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "PlanteraMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "PlanteraTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "PossessedArmor": [
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.9,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "Psycho": [
+      {
+        "itemId": "PsychoKnife",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "PurpleEye": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "QueenBee": [
+      {
+        "itemId": "BeeGun",
+        "dropChance": 0.34
+      },
+      {
+        "itemId": "BeeKeeper",
+        "dropChance": 0.33
+      },
+      {
+        "itemId": "BeesKnees",
+        "dropChance": 0.33
+      },
+      {
+        "itemId": "HoneyComb",
+        "dropChance": 0.33
+      },
+      {
+        "itemId": "Nectar",
+        "dropChance": 0.067
+      },
+      {
+        "itemId": "HoneyedGoggles",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "QueenOfBees",
+        "dropChance": 0.067
+      },
+      {
+        "itemId": "HiveWand",
+        "dropChance": 0.33
+      },
+      {
+        "itemId": "BeeWax",
+        "dropChance": 1,
+        "minAmount": 17,
+        "maxAmount": 30
+      },
+      {
+        "itemId": "BeeMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "Beenade",
+        "dropChance": 0.25,
+        "minAmount": 10,
+        "maxAmount": 30
+      },
+      {
+        "itemId": "QueenBeeTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "RaggedCaster": [
+      {
+        "itemId": "SpectreStaff",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "RaggedCasterOpenCoat": [
+      {
+        "itemId": "SpectreStaff",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 35,
+        "maxAmount": 75
+      }
+    ],
+    "RainbowSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 20
+      },
+      {
+        "itemId": "RainbowBrick",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "Raven": [
+      {
+        "itemId": "RavenFeather",
+        "dropChance": 0.1
+      }
+    ],
+    "Reaper": [
+      {
+        "itemId": "DeathSickle",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "Requiem",
+        "dropChance": 0.016666668
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "RedDevil": [
+      {
+        "itemId": "UnholyTrident",
+        "dropChance": 0.033333335
+      },
+      {
+        "itemId": "FireFeather",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 80
+      }
+    ],
+    "Retinazer": [
+      {
+        "itemId": "HallowedBar",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 30
+      },
+      {
+        "itemId": "SoulofSight",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 40
+      },
+      {
+        "itemId": "TwinMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "RetinazerTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "RockGolem": [
+      {
+        "itemId": "RockGolemHead",
+        "dropChance": 0.33333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "RuneWizard": [
+      {
+        "itemId": "RuneHat",
+        "dropChance": 1
+      },
+      {
+        "itemId": "RuneRobe",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 40,
+        "maxAmount": 80
+      }
+    ],
+    "RustyArmoredBonesAxe": [
+      {
+        "itemId": "AdhesiveBandage",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "RustyArmoredBonesFlail": [
+      {
+        "itemId": "AdhesiveBandage",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "RustyArmoredBonesSword": [
+      {
+        "itemId": "AdhesiveBandage",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "RustyArmoredBonesSwordNoArmor": [
+      {
+        "itemId": "AdhesiveBandage",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "BoneFeather",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "Keybrand",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "MagnetSphere",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "MaceWhip",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Salamander": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander2": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander3": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander4": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander5": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander6": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander7": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander8": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "Salamander9": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.0125
+      },
+      {
+        "itemId": "Rally",
+        "dropChance": 0.06666667
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "SandElemental": [
+      {
+        "itemId": "AncientBattleArmorMaterial",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SandShark": [
+      {
+        "itemId": "SharkFin",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SandSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SandsharkCorrupt": [
+      {
+        "itemId": "SharkFin",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SandsharkCrimson": [
+      {
+        "itemId": "SharkFin",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SandsharkHallow": [
+      {
+        "itemId": "SharkFin",
+        "dropChance": 0.125
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SeaSnail": [
+      {
+        "itemId": "PurpleMucos",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "SeekerHead": [
+      {
+        "itemId": "EaterOfLife",
+        "dropChance": 0.005,
+        "expertChance": 0.006666667
+      }
+    ],
+    "ServantofCthulhu": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "ShadowFlameApparition": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "Sharkron": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "Sharkron2": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ShimmerSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SkeletonAlien": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "SkeletonArcher": [
+      {
+        "itemId": "MagicQuiver",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "Marrow",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "SkeletonAstonaut": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "SkeletonCommando": [
+      {
+        "itemId": "RocketLauncher",
+        "dropChance": 0.055555556
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "SkeletonSniper": [
+      {
+        "itemId": "RifleScope",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "SniperRifle",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      }
+    ],
+    "SkeletonTopHat": [
+      {
+        "itemId": "BoneSword",
+        "dropChance": 0.005
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "Bone",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "Skeletron": [
+      {
+        "itemId": "GoldCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 8
+      },
+      {
+        "itemId": "LesserHealingPotion",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 15
+      },
+      {
+        "itemId": "SkeletronMask",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "SkeletronHand",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "BookofSkulls",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "SkeletronTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "SkeletronPrime": [
+      {
+        "itemId": "HallowedBar",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 30
+      },
+      {
+        "itemId": "SoulofFright",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 40
+      },
+      {
+        "itemId": "SkeletronPrimeMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "SkeletronPrimeTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "SleepyEye": [
+      {
+        "itemId": "Lens",
+        "dropChance": 0.3333
+      },
+      {
+        "itemId": "BlackLens",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "SlimeMasked": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SlimeRibbonGreen": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "GiantBow",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SlimeRibbonRed": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "GiantBow",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SlimeRibbonWhite": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "GiantBow",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SlimeRibbonYellow": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "GiantBow",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SlimeSpiked": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "SlimedZombie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "Slimer": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Snatcher": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 35
+      }
+    ],
+    "SnowBalla": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SnowFlinx": [
+      {
+        "itemId": "FlinxFur",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "Compass",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "SnowballLauncher",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "SnowmanGangsta": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SolarFlare": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "SolarGoop": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "Spazmatism": [
+      {
+        "itemId": "HallowedBar",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 30
+      },
+      {
+        "itemId": "SoulofSight",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 40
+      },
+      {
+        "itemId": "TwinMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "SpazmatismTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "SpikeBall": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "SpikedIceSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 45
+      }
+    ],
+    "SpikedJungleSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "Stinger",
+        "dropChance": 0.5
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Spore": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "maxAmount": 5
+      }
+    ],
+    "SporeBat": [
+      {
+        "itemId": "DepthMeter",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "Shroomerang",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "BatBat",
+        "dropChance": 0.0033333334
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "SporeSkeleton": [
+      {
+        "itemId": "Skull",
+        "dropChance": 0.002
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "Squid": [
+      {
+        "itemId": "BlackInk",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 25
+      }
+    ],
+    "StatueMimic": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "SwampThing": [
+      {
+        "itemId": "Buddies",
+        "dropChance": 0.0022222223
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "SwampZombie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "TacticalSkeleton": [
+      {
+        "itemId": "TacticalShotgun",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "SWATHelmet",
+        "dropChance": 0.083333336
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "minAmount": 2,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "TheBride": [
+      {
+        "itemId": "TheBrideHat",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "TheDestroyer": [
+      {
+        "itemId": "HallowedBar",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 30
+      },
+      {
+        "itemId": "SoulofMight",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 40
+      },
+      {
+        "itemId": "DestroyerMask",
+        "dropChance": 0.07
+      },
+      {
+        "itemId": "DestroyerTrophy",
+        "dropChance": 0.1
+      }
+    ],
+    "TheGroom": [
+      {
+        "itemId": "TopHat",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "ThePossessed": [
+      {
+        "itemId": "ThisIsGettingOutOfHand",
+        "dropChance": 0.016666668
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Tim": [
+      {
+        "itemId": "WizardHat",
+        "dropChance": 1
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "TorchZombie": [
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "ToxicSludge": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "Bezoar",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 60
+      }
+    ],
+    "TruffleWormDigger": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "Tumbleweed": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "TwiggyZombie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "UmbrellaSlime": [
+      {
+        "itemId": "Gel",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "UmbrellaHat",
+        "dropChance": 0.022222223
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 25
+      }
+    ],
+    "UndeadMiner": [
+      {
+        "itemId": "BonePickaxe",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "MiningHelmet",
+        "dropChance": 0.05
+      },
+      {
+        "itemId": "Hook",
+        "dropChance": 0.04
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 50
+      }
+    ],
+    "Unicorn": [
+      {
+        "itemId": "UnicornHorn",
+        "dropChance": 1
+      },
+      {
+        "itemId": "UnicornonaStick",
+        "dropChance": 0.01
+      }
+    ],
+    "VampireBat": [
+      {
+        "itemId": "BrokenBatWing",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "BatMountItem",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "VileSpit": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "VileSpitEaterOfWorlds": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "VoodooDemon": [
+      {
+        "itemId": "GuideVoodooDoll",
+        "dropChance": 1
+      },
+      {
+        "itemId": "DemonScythe",
+        "dropChance": 0.028571429
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "Vulture": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 30
+      }
+    ],
+    "WalkingAntlion": [
+      {
+        "itemId": "AntlionMandible",
+        "dropChance": 0.33333334,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "AntlionClaw",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "WallOfFlesh": [
+      {
+        "itemId": "GoldCoin",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 12
+      },
+      {
+        "itemId": "LesserHealingPotion",
+        "dropChance": 1,
+        "minAmount": 8,
+        "maxAmount": 15
+      },
+      {
+        "itemId": "Pwnhammer",
+        "dropChance": 1
+      },
+      {
+        "itemId": "FleshMask",
+        "dropChance": 0.142857
+      },
+      {
+        "itemId": "WallofFleshTrophy",
+        "dropChance": 0.1
+      },
+      {
+        "itemId": "WarriorEmblem",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "RangerEmblem",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "SorcererEmblem",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "SummonerEmblem",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "BreakerBlade",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "ClockworkAssaultRifle",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "LaserRifle",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "FireWhip",
+        "dropChance": 0.25
+      },
+      {
+        "itemId": "SoulofLight",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 15
+      },
+      {
+        "itemId": "SoulofNight",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 15
+      }
+    ],
+    "WanderingEye": [
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 55
+      }
+    ],
+    "WaterBoltMimic": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 55
+      }
+    ],
+    "WaterSphere": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "Werewolf": [
+      {
+        "itemId": "AdhesiveBandage",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "MoonCharm",
+        "dropChance": 0.016666668
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 1,
+        "maxAmount": 3
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 30,
+        "maxAmount": 70
+      }
+    ],
+    "WindyBalloon": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 25
+      }
+    ],
+    "Wolf": [
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "Wraith": [
+      {
+        "itemId": "FastClock",
+        "dropChance": 0.01
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.8,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 25,
+        "maxAmount": 60
+      }
+    ],
+    "WyvernHead": [
+      {
+        "itemId": "SoulofFlight",
+        "dropChance": 1,
+        "minAmount": 5,
+        "maxAmount": 10
+      }
+    ],
+    "Zombie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "SilverCoin",
+        "dropChance": 0.7,
+        "maxAmount": 2
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 20,
+        "maxAmount": 60
+      }
+    ],
+    "ZombieDoctor": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ZombieEskimo": [
+      {
+        "itemId": "EskimoHood",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "EskimoCoat",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "EskimoPants",
+        "dropChance": 0.0333
+      },
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ZombieMushroom": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 15,
+        "maxAmount": 40
+      }
+    ],
+    "ZombieMushroomHat": [
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 18,
+        "maxAmount": 45
+      }
+    ],
+    "ZombiePixie": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ZombieRaincoat": [
+      {
+        "itemId": "RainHat",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "RainCoat",
+        "dropChance": 0.025
+      },
+      {
+        "itemId": "Glowstick",
+        "dropChance": 1,
+        "maxAmount": 4
+      },
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ZombieSuperman": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ZombieSweater": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ],
+    "ZombieXmas": [
+      {
+        "itemId": "Shackle",
+        "dropChance": 0.02
+      },
+      {
+        "itemId": "ZombieArm",
+        "dropChance": 0.004
+      },
+      {
+        "itemId": "SpiffoPlush",
+        "dropChance": 0.00066666666
+      },
+      {
+        "itemId": "CopperCoin",
+        "dropChance": 1,
+        "minAmount": 10,
+        "maxAmount": 35
+      }
+    ]
+  }
+}

@@ -36,6 +36,10 @@ public partial class WorldChoose : Control
     private Button _playButton = null!;
     private Button _deleteButton = null!;
     private string _selectedWorldName = string.Empty;
+    // Vanilla UserInterface.HandleClick OnLeftDoubleClick window (same element within 500 ms).
+    private const ulong VanillaDoubleClickWindowMs = 500;
+    private string _lastClickedWorldName = string.Empty;
+    private ulong _lastWorldClickMs;
 
     // Creation View (authentic UIWorldCreation)
     private Control _createDialog = null!;
@@ -625,6 +629,8 @@ public partial class WorldChoose : Control
         }
 
         _selectedWorldName = string.Empty;
+        _lastClickedWorldName = string.Empty;
+        _lastWorldClickMs = 0;
         UpdateActionButtons();
 
         var worlds = WorldFile.ListWorlds();
@@ -836,7 +842,13 @@ public partial class WorldChoose : Control
             if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
             {
                 OnWorldClicked(world.WorldName);
-                if (mb.DoubleClick)
+                ulong now = Time.GetTicksMsec();
+                bool doubleClick = mb.DoubleClick
+                    || (_lastClickedWorldName == world.WorldName
+                        && now - _lastWorldClickMs < VanillaDoubleClickWindowMs);
+                _lastClickedWorldName = doubleClick ? string.Empty : world.WorldName;
+                _lastWorldClickMs = now;
+                if (doubleClick)
                     OnPlayPressed();
             }
         };

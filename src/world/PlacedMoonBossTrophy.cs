@@ -389,7 +389,16 @@ public partial class PlacedMoonBossTrophy : Node3D
     {
         base._Ready();
         AddToGroup("placed_moon_boss_trophy");
+        if (GetParent() is Main trophyMain)
+            trophyMain.SpatialIndex.RegisterTrophy(this);
         BuildVisual();
+    }
+
+    public override void _ExitTree()
+    {
+        if (GetParent() is Main trophyMain)
+            trophyMain.SpatialIndex.UnregisterTrophy(this);
+        base._ExitTree();
     }
 
     private void BuildVisual()
@@ -481,6 +490,7 @@ public partial class PlacedMoonBossTrophy : Node3D
     internal bool TakeRelic(Main main)
     {
         if (!IsRelic || IsQueuedForDeletion()) return false;
+        main.MiningSystem?.ClearFurnitureDamage(VoxelPos, ItemId);
         var net = main.Network;
         if (net is { SessionActive: true, IsClient: true })
             return net.RequestRelicRemove(VoxelPos);

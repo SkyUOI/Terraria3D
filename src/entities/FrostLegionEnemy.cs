@@ -350,7 +350,7 @@ public partial class FrostLegionEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         _retargetTimer -= dt;
         if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))

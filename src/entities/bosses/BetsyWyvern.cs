@@ -71,7 +71,7 @@ public partial class BetsyWyvern : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
         if (OwnerBoss != null && (!GodotObject.IsInstanceValid(OwnerBoss) || OwnerBoss.IsDead))
         {

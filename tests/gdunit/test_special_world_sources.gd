@@ -112,8 +112,15 @@ func test_deadmans_chest_obsidian_clock_and_detonator_sources() -> void:
 			assert_int(int(buf.get_voxel(1 + x, 0, 1, 0))).override_failure_message(
 				"ObsidianClock needs solid floor").is_greater(0)
 		var before := _count_drops("ObsidianClock")
+		# Vanilla floor furniture needs 100 damage: CopperPickaxe 35 x 3 hits.
 		assert_bool(player.HitVoxelWithTool(clock.VoxelPos, "CopperPickaxe")).override_failure_message(
-			"Mining ObsidianClock should succeed").is_true()
+			"First ObsidianClock hit should accumulate damage").is_true()
+		assert_bool(player.HitVoxelWithTool(clock.VoxelPos, "CopperPickaxe")).override_failure_message(
+			"Second ObsidianClock hit should accumulate damage").is_true()
+		await get_tree().process_frame
+		assert_int(_count_drops("ObsidianClock") - before).is_equal(0)
+		assert_bool(player.HitVoxelWithTool(clock.VoxelPos, "CopperPickaxe")).override_failure_message(
+			"Mining ObsidianClock should succeed on the 3rd hit").is_true()
 		await get_tree().process_frame
 		assert_int(_count_drops("ObsidianClock") - before).is_equal(1)
 

@@ -147,12 +147,17 @@ public partial class MusicSwapController : Node
         UpdateOtherTracks(cue, cycle.MusicGain, delta);
     }
 
+    private readonly List<int> _otherTrackKeysScratch = new();
+
     private void UpdateOtherTracks(int activeCue, float gain, double delta)
     {
         if (_otherTracks.Count == 0) return;
-        var keys = new List<int>(_otherTracks.Keys);
-        foreach (int cue in keys)
+        _otherTrackKeysScratch.Clear();
+        foreach (int key in _otherTracks.Keys)
+            _otherTrackKeysScratch.Add(key);
+        for (int i = 0; i < _otherTrackKeysScratch.Count; i++)
         {
+            int cue = _otherTrackKeysScratch[i];
             float fade = _otherFades.TryGetValue(cue, out float current) ? current : 0f;
             UpdatePlayer(_otherTracks[cue], ref fade, cue == activeCue, gain, delta, cue);
             _otherFades[cue] = fade;
@@ -175,10 +180,15 @@ public partial class MusicSwapController : Node
         bool boss2 = false;
         bool boss1 = false;
 
-        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        if (main != null)
         {
-            if (node is not Boss boss || boss.IsDead || boss.IsQueuedForDeletion()) continue;
-            switch (boss.TypeId)
+            main.SpatialIndex.PruneBosses();
+            var bosses = main.SpatialIndex.ActiveBosses;
+            for (int i = 0; i < bosses.Count; i++)
+            {
+                var boss = bosses[i];
+                if (boss.IsDead || boss.IsQueuedForDeletion()) continue;
+                switch (boss.TypeId)
             {
                 case "MoonLord":
                     moonLord = true;
@@ -220,6 +230,7 @@ public partial class MusicSwapController : Node
                     if (boss.IsCelestialPillar) lunarPillars = true;
                     else boss1 = true;
                     break;
+            }
             }
         }
         if (cycle.BossActive && !moonLord && !plantera && !wallOfFlesh && !lunarPillars && !boss1 && !boss2)

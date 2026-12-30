@@ -40,7 +40,7 @@ public class Inventory
         Held = left > 0 ? new ItemStack(Held.ItemId!, left, Held.PrefixId) : ItemStack.Empty;
     }
 
-    public bool CanAdd(string itemId, int amount = 1)
+    public bool CanAdd(string itemId, int amount = 1, int prefixId = 0)
     {
         if (!ItemRegistry.Exists(itemId) || amount <= 0) return false;
         if (CoinCopperValue(itemId) > 0) return true;
@@ -48,7 +48,8 @@ public class Inventory
         foreach (var slot in Main)
         {
             if (slot.IsEmpty) amount -= limit;
-            else if (slot.ItemId == itemId) amount -= Math.Max(0, limit - slot.Amount);
+            else if (slot.ItemId == itemId && slot.PrefixId == prefixId)
+                amount -= Math.Max(0, limit - slot.Amount);
             if (amount <= 0) return true;
         }
         return false;
@@ -86,17 +87,17 @@ public class Inventory
     /// Add items to the inventory. Tries to merge into existing stacks first,
     /// then fills empty slots. Returns the number of items that couldn't fit.
     /// </summary>
-    public int AddItem(string itemId, int amount, int prefixId = 0)
+    public int AddItem(string itemId, int amount, int prefixId = 0, bool isFavorite = false)
     {
         if (amount <= 0) return 0;
         if (!ItemRegistry.Exists(itemId)) return amount;
-        int remaining = AddItemCore(itemId, amount, prefixId);
+        int remaining = AddItemCore(itemId, amount, prefixId, isFavorite);
         if (remaining < amount)
             Terraria3D.achievements.VanillaAchievementTriggers.NotifyItemAcquired(itemId);
         return remaining;
     }
 
-    private int AddItemCore(string itemId, int amount, int prefixId)
+    private int AddItemCore(string itemId, int amount, int prefixId, bool isFavorite)
     {
         // Route currency coins directly into the 4 dedicated Coins slots with vanilla auto-upgrade!
         int coinVal = CoinCopperValue(itemId);
@@ -116,6 +117,7 @@ public class Inventory
                 int capacity = stack.MaxStack - stack.Amount;
                 int add = Math.Min(capacity, remaining);
                 stack.Amount += add;
+                if (isFavorite) stack.IsFavorite = true;
                 remaining -= add;
                 if (remaining <= 0) return 0;
             }
@@ -131,6 +133,7 @@ public class Inventory
                 stack.ItemId = itemId;
                 stack.Amount = add;
                 stack.PrefixId = prefixId;
+                stack.IsFavorite = isFavorite;
                 remaining -= add;
                 if (remaining <= 0) return 0;
             }
@@ -265,11 +268,15 @@ public class Inventory
         {
             var s = Main[i];
             if (s.IsEmpty || string.IsNullOrEmpty(s.ItemId)) continue;
+            string itemId = s.ItemId!;
+            int prefixId = s.PrefixId;
             int remaining = s.Amount;
-            int maxStack = ItemRegistry.Get(s.ItemId).MaxStack;
+            int maxStack = ItemRegistry.Get(itemId).MaxStack;
+            // Vanilla Item.CanStack requires identical type and prefix; never merge or
+            // strip modifiers while compacting storage.
             foreach (var existing in merged)
             {
-                if (existing.ItemId == s.ItemId && existing.Amount < maxStack)
+                if (existing.ItemId == itemId && existing.PrefixId == prefixId && existing.Amount < maxStack)
                 {
                     int add = Math.Min(remaining, maxStack - existing.Amount);
                     existing.Amount += add;
@@ -278,7 +285,7 @@ public class Inventory
                 }
             }
             if (remaining > 0)
-                merged.Add(new ItemStack(s.ItemId, remaining));
+                merged.Add(new ItemStack(itemId, remaining, prefixId));
         }
 
         merged.Sort((a, b) =>
@@ -286,7 +293,9 @@ public class Inventory
             var ca = ItemRegistry.Get(a.ItemId!).Category;
             var cb = ItemRegistry.Get(b.ItemId!).Category;
             int cmp = ca.CompareTo(cb);
-            return cmp != 0 ? cmp : string.Compare(a.ItemId, b.ItemId, StringComparison.Ordinal);
+            if (cmp != 0) return cmp;
+            cmp = string.Compare(a.ItemId, b.ItemId, StringComparison.Ordinal);
+            return cmp != 0 ? cmp : a.PrefixId.CompareTo(b.PrefixId);
         });
 
         for (int i = HotbarSize; i < MainSlots; i++)

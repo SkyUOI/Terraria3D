@@ -346,6 +346,10 @@ public partial class PropLodSystem : Node3D
             }
         }
 
+        _watchTimer += delta;
+        bool shouldWatch = camChunkOpt.HasValue && _watchTimer >= WatchIntervalSeconds;
+        if (_pendingScan.Count == 0 && !shouldWatch) return;
+
         using var tool = terrain.GetVoxelTool();
         if (tool == null) return;
         tool.Channel = VoxelBuffer.ChannelId.ChannelType;
@@ -363,11 +367,12 @@ public partial class PropLodSystem : Node3D
             SyncChunk(tool, coord);
         }
 
-        // 2. Lightweight nearby edit watcher: checks the active camera's own chunk plus
-        // 3 rotating neighbors each frame (~0.025 ms total) so mining, placing, herb growth,
-        // echo-coating, and GDScript tool.do_box edits update within <100 ms automatically.
-        if (camChunkOpt is { } watchCenter)
+        // 2. Lightweight nearby edit watcher: throttled (~16 Hz) checks of the active camera's
+        // chunk plus 3 rotating neighbors so mining/placing/herb growth updates stay snappy
+        // without allocating VoxelTool on idle frames.
+        if (shouldWatch && camChunkOpt is { } watchCenter)
         {
+            _watchTimer = 0.0;
             if (terrain.HasDataBlock(watchCenter))
             {
                 _loadedBlocks.Add(watchCenter);
@@ -386,6 +391,9 @@ public partial class PropLodSystem : Node3D
             }
         }
     }
+
+    private double _watchTimer;
+    private const double WatchIntervalSeconds = 0.06;
 
     private void UpdateDistanceCulling(Vector3I camChunk)
     {

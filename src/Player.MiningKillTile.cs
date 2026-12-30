@@ -15,6 +15,7 @@ public partial class Player
     public int HiveBeeRollOverrideForTest { get; set; } = -1;
     public int HiveBeeCountRollOverrideForTest { get; set; } = -1;
     public int HiveBeeTypeRollOverrideForTest { get; set; } = -1;
+    public int RemixIceWaterRollOverrideForTest { get; set; } = -1;
 
     public int LastAshCascadeBrokenCount { get; private set; }
     public int LastAshBallProjectileCount { get; private set; }
@@ -139,11 +140,26 @@ public partial class Player
             return;
         }
         if (blockId == "AshBlock" && WorldPlan.GetGoodWorld)
+        {
             TriggerAshBlockCascade(tool, cell);
+            return;
+        }
+        if (MiningKillTileRules.IsRemixIceWaterBlock(blockId) &&
+            WorldPlan.GetGoodWorld && WorldPlan.RemixWorld && !WorldPlan.DrunkWorld)
+        {
+            int roll = NextKillTileRoll(2, RemixIceWaterRollOverrideForTest);
+            if (MiningKillTileRules.ShouldFillWaterOnRemixIceBreak(
+                    true, true, false, roll))
+                FillKillTileWater(cell);
+        }
     }
 
     private void FillKillTileLava(Vector3I cell) =>
         _main?.FluidSystem?.SetSimulationCell(cell, FluidType.Lava, MiningKillTileRules.LavaFillLevel);
+
+    private void FillKillTileWater(Vector3I cell) =>
+        _main?.FluidSystem?.SetSimulationCell(cell, FluidType.Water,
+            MiningKillTileRules.RemixIceWaterFillLevel);
 
     /// <summary>
     /// Vanilla WorldGen.KillTile For the Worthy tile 57 branch: 2D 8-neighborhood maps

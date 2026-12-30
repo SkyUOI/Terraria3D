@@ -318,6 +318,60 @@ func test_cobweb_hive_lava_and_ash_side_effects() -> void:
 	tool = null
 	await Helper.dispose_world(self, world)
 
+func test_remix_getgood_ice_slush_water_refill() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var fluids = world.FluidSystem
+	var origin := _base(world, player) + Vector3i(-12, 16, 4)
+	_clear_box(tool, origin, 12, -3, 5, 4)
+	player.ClearMainInventory()
+	player.GiveItem("Picksaw", 1)
+	assert_bool(player.SelectItemById("Picksaw")).is_true()
+
+	# For the Good World + Remix + not Drunk: Snow/Slush/Ice variants roll 1/2 -> water 64.
+	world.SetSpecialSeedFlagsForTest(false, true, true)
+	var blocks := ["Snow", "SlushBlock", "Ice", "PurpleIceBlock", "PinkIceBlock", "RedIceBlock"]
+	for i in range(blocks.size()):
+		var cell := origin + Vector3i(i * 2, 0, 0)
+		_place(tool, world, cell, str(blocks[i]))
+		player.RemixIceWaterRollOverrideForTest = 0
+		fluids.ClearSimulation()
+		await _clear_group("dropped_item")
+		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(
+			"Picksaw should break %s" % str(blocks[i])).is_true()
+		assert_str(_id_at(world, tool, cell)).is_equal("Air")
+		var world_pos := _cell_world(world, cell)
+		assert_int(fluids.GetSimulationFluidTypeAt(world_pos)).override_failure_message(
+			"%s roll 0 should fill water" % str(blocks[i])).is_equal(1)
+		assert_int(fluids.GetSimulationLevelAt(world_pos)).override_failure_message(
+			"%s water level should be 64/255 mapped to 2/8" % str(blocks[i])).is_equal(2)
+
+	# Roll 1 leaves the cell without fluid.
+	var no_fill := origin + Vector3i(0, 2, 0)
+	_place(tool, world, no_fill, "Ice")
+	player.RemixIceWaterRollOverrideForTest = 1
+	fluids.ClearSimulation()
+	assert_bool(player.HitVoxelWithTool(no_fill, "Picksaw")).is_true()
+	assert_int(fluids.GetSimulationLevelAt(_cell_world(world, no_fill))).is_equal(0)
+
+	# Gate failures: not Remix, Drunk, or not GetGood never fills.
+	for flags in [[false, true, false], [true, true, true], [false, false, false]]:
+		world.SetSpecialSeedFlagsForTest(bool(flags[0]), bool(flags[1]), bool(flags[2]))
+		var cell := origin + Vector3i(0, 4, 0)
+		_place(tool, world, cell, "Ice")
+		player.RemixIceWaterRollOverrideForTest = 0
+		fluids.ClearSimulation()
+		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).is_true()
+		assert_int(fluids.GetSimulationLevelAt(_cell_world(world, cell))).override_failure_message(
+			"flags %s must not fill water" % str(flags)).is_equal(0)
+
+	player.RemixIceWaterRollOverrideForTest = -1
+	world.SetSpecialSeedFlagsForTest(false, false, false)
+	tool = null
+	await Helper.dispose_world(self, world)
+
 func test_logic_gate_lamp_break_pokes_gate() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

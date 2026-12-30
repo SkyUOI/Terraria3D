@@ -1,6 +1,6 @@
 # Terraria3D Agent Guidelines
 
-Terraria3D brings vanilla **Terraria 1.4.5.8** assets, UI, and gameplay into a free-camera 3D voxel world using **Godot 4.8 (.NET 10 / C# 13)**, **Voxel Tools**, **Jolt Physics**, and **Blender**.
+Terraria3D brings vanilla **Terraria 1.4.5.8** assets, UI, and gameplay into a free-camera 3D voxel world using **Godot 4.9-dev (.NET 10 / C# 14)**, **Voxel Tools**, **Jolt Physics**, and **Blender**.
 
 Every change is judged by one standard: **can a vanilla Terraria player recognize what they see and complete the same task using familiar controls, timings, and feedback?**
 
@@ -16,7 +16,7 @@ If isolation fails, stop that launch and report the missing dependency or error.
 
 - **Inspect & coordinate before changing (Global Tracker Only):** Check `git status` and the global progress tracker at **https://terraria.limuy.top/tracker** ([tools/tracker/README.md](tools/tracker/README.md)), read the current implementation and tests first, and preserve existing uncommitted work. **Local SQLite tracker usage is deprecated and prohibited** — all agents must coordinate through `https://terraria.limuy.top` so task locks and progress stay globally synchronized. Prefer the `terraria3d-tracker` MCP tools (`tracker_next_task`, `tracker_claim_task`, `tracker_update_item`/`tracker_update_npc`, `tracker_complete_task`), or fall back to `.venv/bin/python -m tools.tracker.cli claim <TASK_ID> --agent <NAME> --branch <BRANCH>` (both default to `https://terraria.limuy.top` and load your scoped Bearer token from `TRACKER_TOKEN` or `~/.config/terraria3d-tracker/token`) before editing. Respect `owned_files` lock boundaries, never edit files locked by another `IN_PROGRESS` task, and submit verification evidence (`in_review`) only after verification passes.
 - **Vanilla 1.4.5.8 decompiled source (`vanilla-source/`) as authoritative spec:**
-  - `vanilla-source/` (gitignored, generated locally via tModLoader—see `CONTRIBUTING.md`) contains the decompiled **Terraria 1.4.5.8** source code (`vanilla-source/decompiled/Terraria/`, `vanilla-source/Terraria/Terraria/`).
+  - `vanilla-source/` (gitignored, generated locally via [terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool)—see `CONTRIBUTING.md`) contains the decompiled **Terraria 1.4.5.8** source code (`vanilla-source/decompiled/Terraria/`).
   - Always consult `vanilla-source/` (`Main.cs`, `Player.cs`, `NPC.cs`, `Projectile.cs`, `UI/ItemSlot.cs`, `GameContent/UI/`, `ID/` tables) **before** implementing or tuning mechanics, UI layout, formulas, AI, or state machines—replicate directly from the source instead of guessing.
   - Cross-check user screenshots and local vanilla runs; record viewport size, UI scale, language, sprite style, and game state. Ignore OS chrome (desktop, title bars, taskbars).
 - **No invented numbers:** Source HP, defense, damage, use-time, knockback, i-frames, mana cost, pickaxe/axe/hammer power, buff duration, drop tables, recipes, prices, and spawn rules directly from `vanilla-source/` (1.4.5.8). Explicitly mark any temporary approximation or unimplemented feature.

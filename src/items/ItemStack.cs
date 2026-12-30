@@ -17,6 +17,9 @@ public class ItemStack
     /// <summary>Optional Terraria modifier/prefix ID (0 = none; see <see cref="ItemPrefix"/>).</summary>
     public int PrefixId { get; set; }
 
+    /// <summary>Vanilla Item.favorited: blocks display quick-try placement, quick stack/sell etc.</summary>
+    public bool IsFavorite { get; set; }
+
     /// <summary>Whether this slot is empty.</summary>
     public bool IsEmpty => string.IsNullOrEmpty(ItemId) || Amount <= 0;
 
@@ -35,11 +38,12 @@ public class ItemStack
     public ItemStack() { }
 
     /// <summary>Create a new item stack with the given type and amount.</summary>
-    public ItemStack(string itemId, int amount = 1, int prefixId = 0)
+    public ItemStack(string itemId, int amount = 1, int prefixId = 0, bool isFavorite = false)
     {
         ItemId = itemId;
         Amount = amount;
         PrefixId = prefixId;
+        IsFavorite = isFavorite;
     }
 
     /// <summary>
@@ -68,6 +72,7 @@ public class ItemStack
             other.ItemId = null;
             other.Amount = 0;
             other.PrefixId = 0;
+            other.IsFavorite = false;
         }
     }
 
@@ -79,12 +84,13 @@ public class ItemStack
     {
         if (count <= 0 || count > Amount) return null;
         Amount -= count;
-        var split = new ItemStack(ItemId!, count, PrefixId);
+        var split = new ItemStack(ItemId!, count, PrefixId, IsFavorite);
         if (Amount <= 0)
         {
             ItemId = null;
             Amount = 0;
             PrefixId = 0;
+            IsFavorite = false;
         }
         return split;
     }
@@ -95,5 +101,6 @@ public class ItemStack
         ItemId = null;
         Amount = 0;
         PrefixId = 0;
+        IsFavorite = false;
     }
 }

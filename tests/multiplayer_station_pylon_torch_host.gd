@@ -184,11 +184,11 @@ func run_host():
 
 	# Client Pwnhammer smashes host DemonAltar: host validates Hardmode/hammer and
 	# generates hardmode ore veins, then broadcasts station removal.
-	if not await _wait_until(func(): return net.AltarHammerRequestsReceived >= 1 \
-			and net.AltarHammerAcceptedSent >= 1 \
+	if not await _wait_until(func(): return net.AltarHammerRequestsReceived >= 2 \
+			and net.AltarHammerAcceptedSent >= 2 \
 			and _station_at(anchors["altar"], "DemonAltar") == null \
 			and int(world.AltarSmashCount) == 1 and int(world.LastAltarOreBlocks) > 0, 15.0,
-			"Host did not process client DemonAltar hammer hardmode ore flow."):
+			"Host did not process client two-hit Pwnhammer DemonAltar hardmode ore flow."):
 		return
 	if not await _wait_until(func(): return net.AltarHammerRejectionsSent >= 1, 10.0,
 			"Host did not reject invalid altar hammer request."):

@@ -62,6 +62,7 @@ public partial class PlacedHouseItem
     internal bool TakeBanner(Main main)
     {
         if (!IsBanner || IsQueuedForDeletion()) return false;
+        main.MiningSystem?.ClearFurnitureDamage(VoxelPos, FurnitureId);
         var net = main.Network;
         if (IsSyncedFurniture(FurnitureId))
         {
@@ -89,16 +90,24 @@ public partial class PlacedHouseItem
         else banner.TakeBanner(main);
     }
 
+    private static ShaderMaterial? _sharedBannerMaterial;
+
+    private static ShaderMaterial SharedBannerMaterial() =>
+        _sharedBannerMaterial ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://src/furniture/placed/banner.gdshader") };
+
     private void HangBanner(MeshInstance3D model)
     {
         _banner = model;
         float pin = model.GetAabb().End.Y;
         model.Position = Vector3.Down * (pin * model.Scale.Y);
         model.SetInstanceShaderParameter("pin_height", pin);
-        model.MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://src/furniture/placed/banner.gdshader") };
+        model.MaterialOverride = SharedBannerMaterial();
         model.ExtraCullMargin = Constants.BlockSize;
         AddToGroup("hanging_banners");
-        if (BannerCatalog.Thresholds.ContainsKey(FurnitureId)) AddToGroup("creature_banners");
+        bool isCreatureBanner = BannerCatalog.Thresholds.ContainsKey(FurnitureId);
+        if (isCreatureBanner) AddToGroup("creature_banners");
+        if (GetParent() is Main bannerMain)
+            bannerMain.SpatialIndex.RegisterBanner(this, isCreatureBanner);
         // Keep processing even below the surface: ambient wind stays surface-gated below, but
         // player WindGrid pushes must still sway hanging cloth as the player passes through it.
         _bannerSurface = BiomeDetector.GetDepthLayerAt(

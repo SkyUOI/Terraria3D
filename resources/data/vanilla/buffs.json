@@ -1,0 +1,599 @@
+{
+  "schemaVersion": 1,
+  "buffs": {
+    "AmmoReservation": {
+      "name": "Ammo Reservation",
+      "category": "Buff",
+      "defaultDuration": 480,
+      "effects": {
+        "ammoSaveChance": 0.2
+      }
+    },
+    "Archery": {
+      "name": "Archery",
+      "category": "Buff",
+      "defaultDuration": 480,
+      "effects": {
+        "arrowDamageBonus": 0.1
+      }
+    },
+    "BallistaPanic": {
+      "name": "Ballista Panic!",
+      "category": "Buff",
+      "defaultDuration": 5,
+      "cancelable": false
+    },
+    "Battle": {
+      "name": "Battle",
+      "category": "Buff",
+      "defaultDuration": 420
+    },
+    "BiomeSight": {
+      "name": "Biome Sight",
+      "category": "Buff",
+      "defaultDuration": 300
+    },
+    "Blackout": {
+      "name": "Blackout",
+      "category": "Debuff",
+      "defaultDuration": 0.033333335,
+      "cancelable": false
+    },
+    "Bleeding": {
+      "name": "Bleeding",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "BrokenArmor": {
+      "name": "Broken Armor",
+      "category": "Debuff",
+      "defaultDuration": 10,
+      "cancelable": false,
+      "effects": {
+        "defenseBonus": -20
+      }
+    },
+    "Builder": {
+      "name": "Builder",
+      "category": "Buff",
+      "defaultDuration": 2700
+    },
+    "Calm": {
+      "name": "Calm",
+      "category": "Buff",
+      "defaultDuration": 720
+    },
+    "Chilled": {
+      "name": "Chilled",
+      "category": "Debuff",
+      "defaultDuration": 25,
+      "cancelable": false,
+      "effects": {
+        "speedMultiplier": -0.25
+      }
+    },
+    "Confused": {
+      "name": "Confused",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "Crate": {
+      "name": "Crate",
+      "category": "Buff",
+      "defaultDuration": 240
+    },
+    "Cursed": {
+      "name": "Cursed",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "Dangersense": {
+      "name": "Dangersense",
+      "category": "Buff",
+      "defaultDuration": 600
+    },
+    "Darkness": {
+      "name": "Darkness",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "Endurance": {
+      "name": "Endurance",
+      "category": "Buff",
+      "defaultDuration": 240,
+      "effects": {
+        "damageReduction": 0.1
+      }
+    },
+    "Featherfall": {
+      "name": "Featherfall",
+      "category": "Buff",
+      "defaultDuration": 600
+    },
+    "Fishing": {
+      "name": "Fishing",
+      "category": "Buff",
+      "defaultDuration": 480,
+      "effects": {
+        "fishingPowerBonus": 15
+      }
+    },
+    "Flipper": {
+      "name": "Flipper",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "Frostburn": {
+      "name": "Frostburn",
+      "category": "Debuff",
+      "defaultDuration": 6,
+      "cancelable": false,
+      "effects": {
+        "damagePerSec": 8
+      }
+    },
+    "Frozen": {
+      "name": "Frozen",
+      "category": "Debuff",
+      "defaultDuration": 0.33333334,
+      "cancelable": false,
+      "effects": {
+        "speedMultiplier": -1
+      }
+    },
+    "Gills": {
+      "name": "Gills",
+      "category": "Buff",
+      "defaultDuration": 240
+    },
+    "Gravitation": {
+      "name": "Gravitation",
+      "category": "Buff",
+      "defaultDuration": 180
+    },
+    "GreaterLucky": {
+      "name": "Lucky",
+      "category": "Buff",
+      "defaultDuration": 900
+    },
+    "Heartreach": {
+      "name": "Heartreach",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "Hunter": {
+      "name": "Hunter",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "Ichor": {
+      "name": "Ichor",
+      "category": "Debuff",
+      "defaultDuration": 15,
+      "cancelable": false,
+      "effects": {
+        "defenseBonus": -15
+      }
+    },
+    "Inferno": {
+      "name": "Inferno",
+      "category": "Buff",
+      "defaultDuration": 240
+    },
+    "Invisibility": {
+      "name": "Invisibility",
+      "category": "Buff",
+      "defaultDuration": 180
+    },
+    "Ironskin": {
+      "name": "Ironskin",
+      "category": "Buff",
+      "defaultDuration": 240,
+      "effects": {
+        "defenseBonus": 8
+      }
+    },
+    "JunimoPet": {
+      "name": "Junimo",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
+    "LesserLucky": {
+      "name": "Lucky",
+      "category": "Buff",
+      "defaultDuration": 300
+    },
+    "Lifeforce": {
+      "name": "Lifeforce",
+      "category": "Buff",
+      "defaultDuration": 480,
+      "effects": {
+        "maxHealthPercentBonus": 0.2
+      }
+    },
+    "Lovestruck": {
+      "name": "Lovestruck",
+      "category": "Debuff",
+      "defaultDuration": 30,
+      "cancelable": false
+    },
+    "Lucky": {
+      "name": "Lucky",
+      "category": "Buff",
+      "defaultDuration": 600
+    },
+    "MagicPower": {
+      "name": "Magic Power",
+      "category": "Buff",
+      "defaultDuration": 240,
+      "effects": {
+        "magicDamageBonus": 0.2
+      }
+    },
+    "ManaRegeneration": {
+      "name": "Mana Regeneration",
+      "category": "Buff",
+      "defaultDuration": 120,
+      "effects": {
+        "manaRegenPerSec": 2
+      }
+    },
+    "ManaSickness": {
+      "name": "Mana Sickness",
+      "category": "Debuff",
+      "defaultDuration": 5,
+      "cancelable": false
+    },
+    "Mining": {
+      "name": "Mining",
+      "category": "Buff",
+      "defaultDuration": 600,
+      "effects": {
+        "pickSpeedReduction": 0.25
+      }
+    },
+    "MonsterBanner": {
+      "name": "MonsterBanner",
+      "category": "Buff",
+      "defaultDuration": 0.033333335,
+      "cancelable": false
+    },
+    "MoonBite": {
+      "name": "Moon Bite",
+      "category": "Debuff",
+      "defaultDuration": 14,
+      "cancelable": false
+    },
+    "NebulaDamage1": {
+      "name": "NebulaDamage 1",
+      "category": "Buff",
+      "defaultDuration": 8
+    },
+    "NebulaDamage2": {
+      "name": "NebulaDamage 2",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "downgradeTo": "NebulaDamage1"
+    },
+    "NebulaDamage3": {
+      "name": "NebulaDamage 3",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "downgradeTo": "NebulaDamage2"
+    },
+    "NebulaLife1": {
+      "name": "NebulaLife 1",
+      "category": "Buff",
+      "defaultDuration": 8
+    },
+    "NebulaLife2": {
+      "name": "NebulaLife 2",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "downgradeTo": "NebulaLife1"
+    },
+    "NebulaLife3": {
+      "name": "NebulaLife 3",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "downgradeTo": "NebulaLife2"
+    },
+    "NebulaMana1": {
+      "name": "NebulaMana 1",
+      "category": "Buff",
+      "defaultDuration": 8
+    },
+    "NebulaMana2": {
+      "name": "NebulaMana 2",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "downgradeTo": "NebulaMana1"
+    },
+    "NebulaMana3": {
+      "name": "NebulaMana 3",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "downgradeTo": "NebulaMana2"
+    },
+    "NightOwl": {
+      "name": "Night Owl",
+      "category": "Buff",
+      "defaultDuration": 600
+    },
+    "ObsidianSkin": {
+      "name": "Obsidian Skin",
+      "category": "Buff",
+      "defaultDuration": 360
+    },
+    "Oiled": {
+      "name": "Oiled",
+      "category": "Debuff",
+      "defaultDuration": 10,
+      "cancelable": false
+    },
+    "OnFire": {
+      "name": "On Fire!",
+      "category": "Debuff",
+      "defaultDuration": 5,
+      "cancelable": false,
+      "effects": {
+        "damagePerSec": 4
+      }
+    },
+    "Poisoned": {
+      "name": "Poisoned",
+      "category": "Debuff",
+      "defaultDuration": 10,
+      "cancelable": false,
+      "effects": {
+        "damagePerSec": 2
+      }
+    },
+    "PotionSickness": {
+      "name": "Potion Sickness",
+      "category": "Debuff",
+      "defaultDuration": 60,
+      "cancelable": false
+    },
+    "Rage": {
+      "name": "Rage",
+      "category": "Buff",
+      "defaultDuration": 240,
+      "effects": {
+        "critBonus": 10
+      }
+    },
+    "Regeneration": {
+      "name": "Regeneration",
+      "category": "Buff",
+      "defaultDuration": 300,
+      "effects": {
+        "healthRegenPerSec": 2
+      }
+    },
+    "ScytheWhip": {
+      "name": "Harvest Time",
+      "category": "Buff",
+      "defaultDuration": 3,
+      "cancelable": false
+    },
+    "Shine": {
+      "name": "Shine",
+      "category": "Buff",
+      "defaultDuration": 600
+    },
+    "Silenced": {
+      "name": "Silenced",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "Slow": {
+      "name": "Slow",
+      "category": "Debuff",
+      "defaultDuration": 10,
+      "cancelable": false,
+      "effects": {
+        "speedMultiplier": -0.5
+      }
+    },
+    "Sonar": {
+      "name": "Sonar",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "Spelunker": {
+      "name": "Spelunker",
+      "category": "Buff",
+      "defaultDuration": 300
+    },
+    "StardustGuardian": {
+      "name": "Stardust Guardian",
+      "category": "Buff",
+      "defaultDuration": 60,
+      "cancelable": false
+    },
+    "Stinky": {
+      "name": "Stinky",
+      "category": "Debuff",
+      "defaultDuration": 30,
+      "cancelable": false
+    },
+    "Suffocation": {
+      "name": "Suffocation",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "Summoning": {
+      "name": "Summoning",
+      "category": "Buff",
+      "defaultDuration": 480,
+      "effects": {
+        "maxMinionsBonus": 1
+      }
+    },
+    "Swiftness": {
+      "name": "Swiftness",
+      "category": "Buff",
+      "defaultDuration": 240,
+      "effects": {
+        "speedMultiplier": 0.25
+      }
+    },
+    "Thorns": {
+      "name": "Thorns",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "Tipsy": {
+      "name": "Tipsy",
+      "category": "Debuff",
+      "defaultDuration": 120,
+      "effects": {
+        "defenseBonus": -4,
+        "meleeSpeedBonus": 0.1,
+        "meleeDamageBonus": 0.1,
+        "meleeCritBonus": 2
+      }
+    },
+    "Titan": {
+      "name": "Titan",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "TorchGodPotion": {
+      "name": "Torch Blessing",
+      "category": "Buff",
+      "defaultDuration": 480
+    },
+    "WarTable": {
+      "name": "Strategist",
+      "category": "Buff",
+      "defaultDuration": 1800,
+      "cancelable": false
+    },
+    "Warmth": {
+      "name": "Warmth",
+      "category": "Buff",
+      "defaultDuration": 900
+    },
+    "WaterWalking": {
+      "name": "Water Walking",
+      "category": "Buff",
+      "defaultDuration": 600
+    },
+    "Weak": {
+      "name": "Weak",
+      "category": "Debuff",
+      "defaultDuration": 3600,
+      "cancelable": false
+    },
+    "WeaponImbueConfetti": {
+      "name": "Weapon Imbue: Confetti",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbueCursedFlames": {
+      "name": "Weapon Imbue: Cursed Flames",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbueFire": {
+      "name": "Weapon Imbue: Fire",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbueGold": {
+      "name": "Weapon Imbue: Gold",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbueIchor": {
+      "name": "Weapon Imbue: Ichor",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbueNanites": {
+      "name": "Weapon Imbue: Nanites",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbuePoison": {
+      "name": "Weapon Imbue: Poison",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WeaponImbueVenom": {
+      "name": "Weapon Imbue: Potent Venom",
+      "category": "Buff",
+      "defaultDuration": 1200,
+      "group": "WeaponImbue"
+    },
+    "WellFed1": {
+      "name": "Well Fed",
+      "category": "Buff",
+      "defaultDuration": 600,
+      "group": "WellFed",
+      "effects": {
+        "defenseBonus": 2,
+        "speedMultiplier": 0.2,
+        "damageMultiplier": 0.05,
+        "critBonus": 2,
+        "meleeSpeedBonus": 0.05,
+        "minionKnockbackBonus": 0.5,
+        "pickSpeedReduction": 0.05
+      }
+    },
+    "WellFed2": {
+      "name": "Plenty Satisfied",
+      "category": "Buff",
+      "defaultDuration": 720,
+      "group": "WellFed",
+      "effects": {
+        "defenseBonus": 3,
+        "speedMultiplier": 0.3,
+        "damageMultiplier": 0.075,
+        "critBonus": 3,
+        "meleeSpeedBonus": 0.075,
+        "minionKnockbackBonus": 0.75,
+        "pickSpeedReduction": 0.1
+      }
+    },
+    "WellFed3": {
+      "name": "Exquisitely Stuffed",
+      "category": "Buff",
+      "defaultDuration": 900,
+      "group": "WellFed",
+      "effects": {
+        "defenseBonus": 4,
+        "speedMultiplier": 0.4,
+        "damageMultiplier": 0.1,
+        "critBonus": 4,
+        "meleeSpeedBonus": 0.1,
+        "minionKnockbackBonus": 1,
+        "pickSpeedReduction": 0.15
+      }
+    },
+    "Wrath": {
+      "name": "Wrath",
+      "category": "Buff",
+      "defaultDuration": 240,
+      "effects": {
+        "damageMultiplier": 0.1
+      }
+    }
+  }
+}

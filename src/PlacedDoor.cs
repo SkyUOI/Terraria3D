@@ -41,9 +41,13 @@ public partial class PlacedHouseItem
     internal Aabb DoorBounds => DoorBoundsFor(IsOpen ? _doorDir : 0);
     private Aabb ClosedDoorBounds => DoorBoundsFor(0);
 
+    private static readonly string[] DoorTriggerGroups = ["player", "remote_player", "npc", "enemy"];
+
     private void SetupDoor(MeshInstance3D visual)
     {
         AddToGroup("placed_doors");
+        if (GetParent() is Main doorMain)
+            doorMain.SpatialIndex.RegisterDoor(this);
         SetPhysicsProcess(true);
         var hinge = new StaticBody3D { Name = "DoorHinge" };
         _doorPivot = hinge;
@@ -222,7 +226,7 @@ public partial class PlacedHouseItem
     {
         if (main?.GetTree() == null) return false;
         var seen = new HashSet<ulong>();
-        foreach (string group in new[] { "player", "remote_player", "npc", "enemy" })
+        foreach (string group in DoorTriggerGroups)
         {
             foreach (Node node in main.GetTree().GetNodesInGroup(group))
             {
@@ -443,7 +447,7 @@ public partial class PlacedHouseItem
         }
         Aabb approach = ClosedDoorBounds.Grow(0.14f);
         bool changed = false;
-        foreach (string group in new[] { "player", "remote_player", "npc", "enemy" })
+        foreach (string group in DoorTriggerGroups)
         {
             foreach (Node node in main.GetTree().GetNodesInGroup(group))
             {

@@ -680,3 +680,28 @@ class EngineManagerTest(unittest.TestCase):
             )
         self.assertEqual(raised.exception.code, 1)
         self.assertEqual(run.call_count, 2)
+
+    def test_plan_gdunit_batches_groups_interleaved_pascal_case_cs(self):
+        gdunit_dir = self.root / "tests/gdunit"
+        gdunit_dir.mkdir(parents=True)
+        (gdunit_dir / "Ai002Smoke.gd").write_text("extends GdUnitTestSuite\n")
+        (gdunit_dir / "Ai002Tests.cs").write_text(
+            "[TestSuite]\npublic class Ai002Tests {}\n"
+        )
+        (gdunit_dir / "Ai003Smoke.gd").write_text("extends GdUnitTestSuite\n")
+        (gdunit_dir / "Ai003Tests.cs").write_text(
+            "[TestSuite]\npublic class Ai003Tests {}\n"
+        )
+        batches = manager.plan_gdunit_batches(
+            ["tests/gdunit"],
+            batch_size=8,
+            project_root=self.root,
+        )
+        self.assertEqual(
+            batches,
+            [
+                ["tests/gdunit/Ai002Tests.cs", "tests/gdunit/Ai003Tests.cs"],
+                ["tests/gdunit/Ai002Smoke.gd"],
+                ["tests/gdunit/Ai003Smoke.gd"],
+            ],
+        )

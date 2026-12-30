@@ -87,8 +87,13 @@ func test_statue_world_sites_are_generated_and_mineable() -> void:
 		for drop in get_tree().get_nodes_in_group("dropped_item"):
 			if is_instance_valid(drop) and str(drop.ItemId) == "LihzahrdStatue":
 				before += int(drop.Amount)
+		# Vanilla floor furniture needs 100 damage: CopperPickaxe 35 x 3 hits.
+		for _i in range(2):
+			assert_bool(player.HitVoxelWithTool(temple_statue.VoxelPos, "CopperPickaxe")).override_failure_message(
+				"LihzahrdStatue should accumulate HitTile damage before breaking").is_true()
+			assert_bool(not temple_statue.is_queued_for_deletion()).is_true()
 		assert_bool(player.HitVoxelWithTool(temple_statue.VoxelPos, "CopperPickaxe")).override_failure_message(
-			"Mining LihzahrdStatue should succeed").is_true()
+			"Mining LihzahrdStatue should succeed on the 3rd hit").is_true()
 		await get_tree().process_frame
 		var after := 0
 		for drop in get_tree().get_nodes_in_group("dropped_item"):

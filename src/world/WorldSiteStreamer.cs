@@ -103,6 +103,7 @@ public sealed class WorldSiteStreamer
         foreach (var node in main.GetTree().GetNodesInGroup("placed_chest"))
             if (node is PlacedChest c && GodotObject.IsInstanceValid(c))
                 keys.Add(c.ChestKey);
+        if (main.Persistence != null) keys.UnionWith(main.Persistence.HarvestedStructureChests);
         return keys;
     }
 

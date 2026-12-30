@@ -22,6 +22,7 @@ public partial class MinimapWidget : Control
     private readonly Dictionary<string, TextureButton> _frameButtons = new();
     private readonly Dictionary<Vector2I, Color> _land = [];
     private Control _corner = null!;
+    private TextureRect _frame = null!;
     private ColorRect _mapBackdrop = null!;
     private Control _modeBar = null!;
     private TextureRect _terrain = null!;
@@ -97,7 +98,7 @@ public partial class MinimapWidget : Control
         // Terrain stays at vanilla miniMapX/Y = (screenWidth - 292, 90): local (+4,+11).
         _terrain = Picture(_corner, "MinimapPixels", _sliceTexture, 4, 11);
         _terrain.ClipContents = true;
-        Picture(_corner, "DefaultFrame", LocalAssets.Image(Skin + "Frame"));
+        _frame = Picture(_corner, "DefaultFrame", LocalAssets.Image(Skin + "Frame"));
         // Default MinimapFrameTemplate positions relative FramePosition top-left.
         MapButton("Reset", new Vector2(150f, 240f), () => SetZoom(1));
         MapButton("ZoomOut", new Vector2(176f, 240f), () => SetZoom(_zoom - 1));
@@ -143,13 +144,68 @@ public partial class MinimapWidget : Control
         _full.GuiInput += OnMapInput;
         _full.Visible = false;
         SetStyle(1);
+        ApplyMinimapFrame(GameSettings.MinimapFrame);
+        UpdateCornerTransform();
+    }
+
+    private static readonly Dictionary<string, (Vector2 Offset, Vector2 Reset, Vector2 ZoomIn, Vector2 ZoomOut)> FrameTemplates = new()
+    {
+        ["Default"] = (new Vector2(-8, -15), new Vector2(150, 240), new Vector2(202, 240), new Vector2(176, 240)),
+        ["Golden"] = (new Vector2(-10, -10), new Vector2(136, 248), new Vector2(96, 248), new Vector2(116, 248)),
+        ["Remix"] = (new Vector2(-10, -10), new Vector2(200, 234), new Vector2(148, 234), new Vector2(174, 234)),
+        ["Sticks"] = (new Vector2(-10, -10), new Vector2(148, 234), new Vector2(200, 234), new Vector2(174, 234)),
+        ["StoneGold"] = (new Vector2(-15, -15), new Vector2(220, 244), new Vector2(244, 188), new Vector2(244, 216)),
+        ["TwigLeaf"] = (new Vector2(-20, -20), new Vector2(206, 242), new Vector2(162, 242), new Vector2(184, 242)),
+        ["Leaf"] = (new Vector2(-20, -20), new Vector2(212, 244), new Vector2(168, 246), new Vector2(190, 246)),
+        ["Retro"] = (new Vector2(-10, -10), new Vector2(150, 236), new Vector2(202, 236), new Vector2(176, 236)),
+        ["Valkyrie"] = (new Vector2(-10, -10), new Vector2(154, 242), new Vector2(206, 240), new Vector2(180, 244)),
+    };
+
+    public void ApplySettingsFromPreferences()
+    {
+        if (!IsNodeReady()) return;
+        ApplyMinimapFrame(GameSettings.MinimapFrame);
+        UpdateCornerTransform();
+    }
+
+    private void ApplyMinimapFrame(string key)
+    {
+        if (!FrameTemplates.ContainsKey(key)) key = "Default";
+        _frame.Texture = LocalAssets.Image($"UI/Minimap/{key}/MinimapFrame");
+        var template = FrameTemplates[key];
+        var frameSize = _frame.Texture?.GetSize() ?? new Vector2(256, 264);
+        _frame.Size = frameSize;
+        _corner.Size = frameSize;
+        _mapBackdrop.Position = new Vector2(-6f - template.Offset.X, -6f - template.Offset.Y);
+        _terrain.Position = new Vector2(-4f - template.Offset.X, -4f - template.Offset.Y);
+        _frameButtons["Reset"].Position = template.Reset;
+        _frameButtons["ZoomIn"].Position = template.ZoomIn;
+        _frameButtons["ZoomOut"].Position = template.ZoomOut;
+        foreach (var (kind, button) in _frameButtons)
+        {
+            var hover = LocalAssets.Image($"UI/Minimap/{key}/MinimapButton_{kind}");
+            button.TextureHover = hover;
+            if (hover != null) button.Size = hover.GetSize();
+        }
+        if (_frameButtons.TryGetValue("Reset", out var reset)) reset.Position = template.Reset;
+    }
+
+    private void UpdateCornerTransform()
+    {
+        float scale = Mathf.Clamp(GameSettings.MapScale, 0.5f, 1f);
+        string key = FrameTemplates.ContainsKey(GameSettings.MinimapFrame) ? GameSettings.MinimapFrame : "Default";
+        var offset = FrameTemplates[key].Offset;
+        // Main.UpdateMinimapAnchors + DrawMap transform: whole minimap scales by MapScale
+        // while its top-right terrain edge stays fixed at screenWidth-52, y=90.
+        _corner.Scale = new Vector2(scale, scale);
+        _corner.Position = new Vector2(
+            Size.X - 52f - 240f * scale + scale * (4f + offset.X),
+            90f + scale * (4f + offset.Y));
     }
 
     public void LayoutMap(bool inventory)
     {
-        // Default MinimapFrame frameOffset (-8,-15) with DrawTo(miniMapX+4, miniMapY+4)
-        // and fixed MapScale=1 anchors miniMapX=W-292, miniMapY=90 => frame (W-296,79).
-        _corner.Position = new Vector2(Size.X - 296f, 79f);
+        UpdateCornerTransform();
         _modeBar.Position = new Vector2(Size.X - 440f, 40f);
         _modeBar.Visible = inventory && !FullscreenOpen;
         if (!_modeBar.Visible)
@@ -165,11 +221,11 @@ public partial class MinimapWidget : Control
 
     private void MapButton(string kind, Vector2 topLeft, Action action)
     {
-        // Normal buttons are baked into MinimapFrame.png; the standalone 18x18 texture
-        // is MinimapFrame.Button hoverTexture and is drawn only while hovered.
+        // Normal buttons are baked into MinimapFrame.png; the standalone hover texture
+        // is drawn only while hovered. Each MinimapFrame skin has its own button sizes.
         var hover = LocalAssets.Image(Skin + "Button_" + kind);
         var button = ImageAction(_corner, kind, null, topLeft.X, topLeft.Y, action, hover);
-        button.Size = new Vector2(18f, 18f);
+        button.Size = hover?.GetSize() ?? new Vector2(18f, 18f);
         button.TextureNormal = null;
         button.Modulate = Colors.White;
         _frameButtons[kind] = button;

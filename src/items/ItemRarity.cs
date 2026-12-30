@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.modding;
 
 namespace Terraria3D.items;
 
@@ -16,16 +17,20 @@ public static class ItemRarity
     public static int Get(string? itemId)
     {
         if (string.IsNullOrEmpty(itemId)) return 0;
+        if (DataPackLoader.ActiveContent.ItemRarities.TryGetValue(itemId, out int customRare))
+            return customRare;
         return VanillaItemRarity.GetRarityById(ItemIcons.NumericId(itemId));
     }
 
     public static int GetTooltipRarity(string? itemId)
     {
         if (string.IsNullOrEmpty(itemId)) return 0;
+        if (DataPackLoader.ActiveContent.ItemExpertFlags.TryGetValue(itemId, out bool customExpert))
+            return customExpert ? -12 : Get(itemId);
         int id = ItemIcons.NumericId(itemId);
         // Main.MouseText_DrawItemTooltip: if (hoverItem.expert) rare = -12;
         if (VanillaItemRarity.IsExpertId(id)) return -12;
-        return VanillaItemRarity.GetRarityById(id);
+        return Get(itemId);
     }
 
     public static Color GetNameColor(int rare, double timeSeconds)

@@ -160,3 +160,50 @@ func test_all_storage_chests_place_open_store_persist_and_hidden_fakes() -> void
 	for id_num in [3705, 3706]:
 		assert_bool(ResourceLoader.exists("res://resources/images/Item_%d.png" % id_num)).is_true()
 	await Helper.dispose_world(self, world2)
+
+func test_world_structure_chests_are_storage_and_open_with_right_click() -> void:
+	var holder: Array = await _spawn_world()
+	var world = holder[0]
+	var player = holder[1]
+	var ui = world.MainGameUi
+	var chests := {}
+	for node in get_tree().get_nodes_in_group("placed_chest"):
+		if is_instance_valid(node):
+			chests[str(node.ChestKey)] = node
+	var expected := {
+		"Surface1": "Chest",
+		"Dungeon": "GoldChest",
+		"Skyware": "SkywareChest",
+		"JungleTemple": "LihzahrdChest",
+		"Shadow": "ShadowChest",
+		"MushroomCave": "MushroomChest",
+	}
+	for key in expected.keys():
+		assert_bool(chests.has(key)).override_failure_message("Missing structure chest " + key).is_true()
+		if not chests.has(key):
+			continue
+		var node = chests[key]
+		assert_bool(node.is_in_group("storage_chests")).override_failure_message(
+			key + " must join storage_chests so right-click can target it").is_true()
+		assert_bool(bool(node.get("Animated"))).override_failure_message(
+			key + " must use animated storage chest frames").is_true()
+		assert_str(str(node.DisplayName)).override_failure_message(key + " display name").is_equal(
+			str(TranslationServer.translate("Items.ItemName." + str(expected[key]))))
+	var target = chests.get("Surface1")
+	if target != null:
+		var center: Vector3 = target.Bounds.get_center()
+		player.global_position = target.global_position + Vector3(0, 1.0, 2.0)
+		var camera := Camera3D.new()
+		world.add_child(camera)
+		camera.global_position = target.global_position + Vector3(2.0, 2.0, 3.0)
+		camera.look_at(center)
+		camera.make_current()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var point: Vector2 = camera.unproject_position(center)
+		assert_bool(player.TryToggleFixture(point)).override_failure_message(
+			"Right-click on Surface1 structure chest must open it").is_true()
+		assert_bool(target.IsOpen).is_true()
+		assert_bool(ui.PlayerInventoryOpen).is_true()
+		ui.SetPlayerInventoryOpen(false)
+	await Helper.dispose_world(self, world)

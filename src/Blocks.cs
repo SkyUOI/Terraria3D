@@ -392,6 +392,8 @@ public static class Blocks
         "RedIceBlock" => "RedIceBlock",
         "Mud" => "MudBlock",
         "Trunk" or "Wood" => "Wood",
+        // Vanilla WorldGen.KillTile_GetItemDrops case 191 LivingWood drops ItemID 9 Wood.
+        "LivingWood" => "Wood",
         "CopperOre" => "CopperOre",
         "IronOre" => "IronOre",
         "SilverOre" => "SilverOre",

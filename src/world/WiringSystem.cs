@@ -1454,13 +1454,8 @@ public partial class WiringSystem : Node3D
             delta.Y >= 0 && delta.Y < size.Y;
     }
 
-    private static int PlacedStationTileType(string? stationId) => stationId switch
-    {
-        "DemonAltar" or "CrimsonAltar" => 26,
-        "Hellforge" => 77,
-        "LihzahrdAltar" => 237,
-        _ => 0,
-    };
+    private static int PlacedStationTileType(string? stationId) =>
+        MiningSystem.GetPlacedStationTileType(stationId) is var tile && tile is 26 or 77 or 237 ? tile : 0;
 
     private static int PlacedFurnitureTileType(string? furnitureId) => furnitureId switch
     {

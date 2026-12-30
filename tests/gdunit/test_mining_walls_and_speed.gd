@@ -463,7 +463,9 @@ func test_pick_speed_equipment_cooldowns_animation_and_reach() -> void:
 	# Real Smart Cursor reach: 9-block distant wall unreachable by CopperPickaxe (reach 5)
 	# but reachable by Laser Drill (+11 tileBoost).
 	player.ClearEquippedGear()
-	_clear_box(tool, base, 14, 0, 5, 3)
+	# Sweep rows through the player's full body/feet corridor (base.y-1 is feet level),
+	# otherwise untouched natural terrain below the requested clear box becomes the target.
+	_clear_box(tool, base, 14, -2, 5, 3)
 	var wall_x := base.x + 9
 	for dy in range(0, 3):
 		tool.set_voxel(Vector3i(wall_x, base.y + dy, base.z), int(world.GetBlockModel("Stone")))

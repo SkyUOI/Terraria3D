@@ -39,6 +39,8 @@ public partial class TorchGodProjectile : Node3D
     private MeshInstance3D? _core;
     private StandardMaterial3D? _coreMaterial;
     private OmniLight3D? _light;
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new() { CollisionMask = uint.MaxValue };
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _age;
     private float _impactTimer;
     private Vector3 _lastDirection = Vector3.Forward;
@@ -135,12 +137,13 @@ public partial class TorchGodProjectile : Node3D
             var space = GetWorld3D()?.DirectSpaceState;
             if (space != null)
             {
-                var query = PhysicsRayQueryParameters3D.Create(
-                    oldPos, nextPos, uint.MaxValue,
-                    TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer)
-                        ? new Godot.Collections.Array<Rid> { TargetPlayer.GetRid() }
-                        : new Godot.Collections.Array<Rid>());
-                var hit = space.IntersectRay(query);
+                _excludeRids.Clear();
+                if (TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer))
+                    _excludeRids.Add(TargetPlayer.GetRid());
+                _rayQuery.From = oldPos;
+                _rayQuery.To = nextPos;
+                _rayQuery.Exclude = _excludeRids;
+                var hit = space.IntersectRay(_rayQuery);
                 if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
                 {
                     Impact();

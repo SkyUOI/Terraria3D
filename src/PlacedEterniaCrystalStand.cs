@@ -21,7 +21,16 @@ public partial class PlacedEterniaCrystalStand : Node3D
     {
         base._Ready();
         AddToGroup("placed_eternia_stand");
+        if (GetParent() is Main standMain)
+            standMain.SpatialIndex.RegisterEterniaStand(this);
         BuildVisual();
+    }
+
+    public override void _ExitTree()
+    {
+        if (GetParent() is Main standMain)
+            standMain.SpatialIndex.UnregisterEterniaStand(this);
+        base._ExitTree();
     }
 
     private void BuildVisual()

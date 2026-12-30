@@ -43,6 +43,8 @@ func _spawn_world(clear_state: bool = true) -> Array:
 	player.LuckyCloverRollOverrideForTest = 1
 	player.VineCordageRollOverrideForTest = 1
 	player.CrackedBrickCascadeRollOverrideForTest = -1
+	player.TreeShakeRollOverrideForTest = 2147483647
+	player.TreeShakeGoldCritterRollOverrideForTest = 1
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]

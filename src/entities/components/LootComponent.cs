@@ -85,12 +85,14 @@ public partial class LootComponent : Node
     /// Roll the drop table and return the IDs of items that dropped.
     /// Each entry is rolled independently.
     /// </summary>
-    public List<(string ItemId, int Amount)> Roll()
+    public List<(string ItemId, int Amount)> Roll() => Roll(LootTable);
+
+    public List<(string ItemId, int Amount)> Roll(IEnumerable<LootEntry> entries)
     {
         var drops = new List<(string, int)>();
         Main? main = GetTree()?.CurrentScene as Main;
         string difficulty = main?.WorldDifficulty ?? "Classic";
-        foreach (var entry in LootTable)
+        foreach (var entry in entries)
         {
             if (!IsEntryEligible(entry, main)) continue;
             float roll = RollOverrideForTest >= 0f ? RollOverrideForTest : GD.Randf();

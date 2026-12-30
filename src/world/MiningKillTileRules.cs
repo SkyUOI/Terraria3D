@@ -21,6 +21,8 @@ public static class MiningKillTileRules
     public const int LavaFillLevel = 4;
     /// <summary>Vanilla liquid = 255 maps to a full 8/8 simulation cell.</summary>
     public const int HoneyFillLevel = 8;
+    /// <summary>Vanilla liquid = 64 maps to 2/8 simulation cells (64/255 * 8 ≈ 2).</summary>
+    public const int RemixIceWaterFillLevel = 2;
 
     /// <summary>KillTile: tile 51 under wall 62 suppresses item drops for genRand.Next(4) != 0.</summary>
     public static bool ShouldSuppressCobwebItem(bool hasSpiderWall, int rollNext4) =>
@@ -55,4 +57,16 @@ public static class MiningKillTileRules
     /// <summary>Tile 419 logic gate lamps (off/on/faulty) poke the gate below when mined.</summary>
     public static bool IsLogicGateLampType(string? deviceType) => deviceType is
         "LogicGateLamp_Off" or "LogicGateLamp_On" or "LogicGateLamp_Faulty";
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile post-break liquid rule: tile 147 Snow, tile 224 Slush or
+    /// TileID.Sets.Ices (161/163/164/200) in GetGood+Remix+not Drunk worlds fill water
+    /// level 64 (64/255 ≈ 2/8 cells) on genRand.Next(2) == 0.
+    /// </summary>
+    public static bool IsRemixIceWaterBlock(string? blockId) => blockId is
+        "Snow" or "SlushBlock" or "Ice" or "PurpleIceBlock" or "PinkIceBlock" or "RedIceBlock";
+
+    public static bool ShouldFillWaterOnRemixIceBreak(bool getGoodWorld, bool remixWorld,
+        bool drunkWorld, int rollNext2) =>
+        getGoodWorld && remixWorld && !drunkWorld && rollNext2 == 0;
 }

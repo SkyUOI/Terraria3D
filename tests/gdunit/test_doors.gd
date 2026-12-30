@@ -50,7 +50,15 @@ func test_panel_doors():
 		assert_bool(player.PlaceSelectedBlockAt(anchor + Vector3i(0, 1, 1))).is_false()
 		door.ToggleDoor()
 		assert_bool(mesh.global_position.is_equal_approx(closed)).is_true()
-		assert_bool(player.HitVoxelWithTool(anchor + Vector3i(1, count % 3, 0), "CopperPickaxe")).is_true()
+		# Vanilla panel door tile 10 needs 100 pickaxe damage: CopperPickaxe 35 x 3 hits.
+		var hit_cell := anchor + Vector3i(1, count % 3, 0)
+		for _i in range(2):
+			assert_bool(player.HitVoxelWithTool(hit_cell, "CopperPickaxe")).override_failure_message(
+				id).is_true()
+			assert_int(int(world.MiningSystem.GetFurnitureDamage(door.VoxelPos, id))).is_equal(35 * (_i + 1))
+			assert_bool(door.is_queued_for_deletion()).is_false()
+		assert_bool(player.HitVoxelWithTool(hit_cell, "CopperPickaxe")).override_failure_message(
+			"third CopperPickaxe hit should break " + id).is_true()
 		assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
 		assert_bool(door.is_queued_for_deletion()).is_true()
 		count += 1

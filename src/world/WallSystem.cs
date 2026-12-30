@@ -1244,6 +1244,7 @@ public partial class WallSystem : Node3D
     internal bool DetachAt(Vector3I solid, Vector3I normal)
     {
         if (MountedAt(solid + normal) is not { } trophy || trophy.WallNormal != normal) return false;
+        MainScene?.MiningSystem?.ClearFurnitureDamage(trophy.VoxelPos, trophy.ItemId);
         trophy.QueueFree();
         MainScene!.SpawnManager.SpawnDroppedItem(trophy.ItemId, 1, trophy.DropPosition);
         if (trophy.GemInserted)

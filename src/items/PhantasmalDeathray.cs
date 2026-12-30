@@ -188,7 +188,7 @@ public partial class PhantasmalDeathray : Node3D
         var main = GetTree()?.CurrentScene as Main;
         var terrain = main?.Terrain;
         if (terrain == null) return length;
-        var tool = terrain.GetVoxelTool();
+        using var tool = terrain.GetVoxelTool();
         if (tool == null) return length;
         Vector3 localOrigin = terrain.ToLocal(origin);
         Vector3 localAhead = terrain.ToLocal(origin + dir);
@@ -198,7 +198,7 @@ public partial class PhantasmalDeathray : Node3D
         float scale = terrain.GlobalTransform.Basis.Scale.X;
         if (Mathf.Abs(scale) < 0.001f) scale = 0.5f;
         float maxDistance = MaxScanRange / scale;
-        var hit = tool.Raycast(localOrigin, localDir, maxDistance);
+        using var hit = tool.Raycast(localOrigin, localDir, maxDistance);
         if (hit != null)
         {
             Vector3 hitWorld = terrain.ToGlobal((Vector3)hit.Position + Vector3.One * 0.5f);

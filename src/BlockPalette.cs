@@ -518,6 +518,13 @@ internal static class BlockPalette
         ("PlanteraThorns", 655, "c26bc4"),
     ];
 
+    // Vanilla TileID 191 LivingWood terrain cubes (Living Tree / Drunk dungeon tree), appended
+    // after every earlier row so legacy numeric voxel model IDs stay fixed.
+    private static readonly (string Id, int Tile, string Color)[] LivingWoodRows =
+    [
+        ("LivingWood", 191, "8a5a3c"),
+    ];
+
     public static string HerbBlockId(int style, int stage) =>
         style >= 0 && style < 7 && stage >= 0 && stage < 3
             ? HerbRows[style * 3 + stage].Id : string.Empty;
@@ -573,6 +580,7 @@ internal static class BlockPalette
         foreach (var row in HerbRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in FrontierGrassRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in ThornRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in LivingWoodRows) TileIdsById[row.Id] = row.Tile;
         TileIdsById["RadioThingMonolith"] = 733;
     }
 
@@ -633,6 +641,7 @@ internal static class BlockPalette
     [
         "Trunk", "BorealTrunk", "MahoganyTrunk", "PalmTrunk",
         "EbonwoodTrunk", "ShadewoodTrunk", "AshTrunk", "PearlwoodTrunk",
+        "LivingWood",
     ];
 
     /// <summary>Appended model aliases carrying equivalent 2D branch/root or arm frame metadata.</summary>
@@ -919,7 +928,9 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows + LivingWoodRows.Length);
+        int hallowedPlantFlowerRow = size.Y - LivingWoodRows.Length - HallowedPlantFlowerAtlasRows;
+        int livingWoodRowStart = size.Y - LivingWoodRows.Length;
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
             + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length;
         using var atlas = Image.CreateEmpty(size.X * AtlasVariants * pixels, size.Y * pixels, false, Image.Format.Rgba8);
@@ -1023,7 +1034,8 @@ internal static class BlockPalette
         FillHerbAtlasRows(atlas, pixels);
         FillFrontierGrassAtlasRows(atlas, pixels);
         FillThornAtlasRows(atlas, pixels);
-        FillHallowedPlantFlowerAtlasRow(atlas, pixels, size.Y - HallowedPlantFlowerAtlasRows);
+        FillHallowedPlantFlowerAtlasRow(atlas, pixels, hallowedPlantFlowerRow);
+        FillLivingWoodAtlasRows(atlas, pixels, livingWoodRowStart);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -1708,7 +1720,35 @@ internal static class BlockPalette
         }
         AppendTreeCactusFrameVariantModels(library);
         AppendHallowedPlantFlowerModel(library, propMaterial, cutoutMaterial, size,
-            size.Y - HallowedPlantFlowerAtlasRows);
+            hallowedPlantFlowerRow);
+        // Append LivingWood cube + hammer shapes after every earlier model so legacy
+        // numeric model IDs stay fixed, then add its branch/root geometry alias.
+        for (int livingWoodIndex = 0; livingWoodIndex < LivingWoodRows.Length; livingWoodIndex++)
+        {
+            string id = LivingWoodRows[livingWoodIndex].Id;
+            int row = livingWoodRowStart + livingWoodIndex;
+            string name = id.ToLowerInvariant();
+            int existingIndex = library.GetModelIndexFromResourceName(name);
+            var cube = existingIndex >= 0 ? (VoxelBlockyModelCube)library.GetModel((uint)existingIndex)
+                : new VoxelBlockyModelCube { ResourceName = name };
+            if (existingIndex < 0) library.AddModel(cube);
+            cube.MeshOrthoRotationIndex = 0;
+            cube.AtlasSizeInTiles = size;
+            cube.SetMaterialOverride(0, material);
+            for (int face = 0; face < 6; face++)
+            {
+                var side = (VoxelBlockyModel.Side)face;
+                int col = side switch
+                {
+                    VoxelBlockyModel.Side.PositiveY => 1,
+                    VoxelBlockyModel.Side.NegativeY => 2,
+                    _ => 0,
+                };
+                cube.SetTile(side, new Vector2I(col, row));
+            }
+            AppendShapeVariants(library, material, size, id, row);
+        }
+        AppendTreeCactusFrameVariantModels(library);
         RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;
@@ -2646,6 +2686,46 @@ internal static class BlockPalette
                         int sx = srcCol * 18 + x;
                         if (sx >= source.GetWidth() || y >= source.GetHeight()) continue;
                         SetAtlasCell(atlas, variant, 0, row, x, y, source.GetPixel(sx, y), pixels);
+                    }
+            }
+        }
+    }
+
+    private static void FillLivingWoodAtlasRows(Image atlas, int pixels, int rowStart)
+    {
+        // Tiles_191 (TileID.LivingWood) 18px frames: use the mossy-bordered interior cells
+        // so Living Wood remains visually distinct from normal tree bark trunks.
+        (int Col, int Row)[] frames = [(2, 5), (2, 6), (3, 5)];
+        using var source = LocalAssets.Image("Tiles_191")?.GetImage();
+        for (int i = 0; i < LivingWoodRows.Length; i++)
+        {
+            int row = rowStart + i;
+            var fallback = new Color(LivingWoodRows[i].Color);
+            for (int variant = 0; variant < AtlasVariants; variant++)
+            {
+                var (frameCol, frameRow) = frames[variant % frames.Length];
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        float variation = (((x + variant * 5) * 71 + y * 13 + x * y * 37) % 17 - 8) * 0.010f;
+                        var fb = new Color(
+                            Mathf.Clamp(fallback.R + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.G + variation, 0f, 1f),
+                            Mathf.Clamp(fallback.B + variation, 0f, 1f));
+                        Color pixel = fb;
+                        if (source != null)
+                        {
+                            int sx = frameCol * 18 + 1 + x;
+                            int sy = frameRow * 18 + 1 + y;
+                            if (sx < source.GetWidth() && sy < source.GetHeight())
+                            {
+                                var c = source.GetPixel(sx, sy);
+                                if (c.A >= 0.5f) pixel = c;
+                            }
+                        }
+                        SetAtlasCell(atlas, variant, 0, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 1, row, x, y, pixel, pixels);
+                        SetAtlasCell(atlas, variant, 2, row, x, y, pixel, pixels);
                     }
             }
         }

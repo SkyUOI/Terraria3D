@@ -331,7 +331,7 @@ public partial class PirateEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         _animClock += dt;
         _retargetTimer -= dt;

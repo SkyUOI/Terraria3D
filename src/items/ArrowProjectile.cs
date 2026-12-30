@@ -17,6 +17,14 @@ public partial class ArrowProjectile : Node3D
     public float Gravity { get; set; } = 12.0f;
     public float RemainingLifeSeconds => Mathf.Max(0f, MaxLife - _life);
 
+    private static readonly BoxMesh SharedShaftMesh = new() { Size = new Vector3(0.05f, 0.05f, 0.72f) };
+    private static readonly BoxMesh SharedTipMesh = new() { Size = new Vector3(0.09f, 0.09f, 0.14f) };
+    private static readonly BoxMesh SharedFletchMesh = new() { Size = new Vector3(0.14f, 0.14f, 0.14f) };
+    private static readonly StandardMaterial3D SharedShaftMaterial = new() { AlbedoColor = new Color(0.56f, 0.36f, 0.20f) };
+    private static readonly StandardMaterial3D SharedTipMaterial = new() { AlbedoColor = new Color(0.65f, 0.68f, 0.74f), Metallic = 0.6f };
+    private static readonly StandardMaterial3D SharedFletchMaterial = new() { AlbedoColor = new Color(0.95f, 0.95f, 0.98f) };
+
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new();
     private float _life;
     private const float MaxLife = 6.0f;
 
@@ -29,23 +37,23 @@ public partial class ArrowProjectile : Node3D
 
     private void BuildVisual()
     {
-        // Sleek 3D arrow shaft + dark tip + white fletching
+        // Sleek 3D arrow shaft + dark tip + white fletching (shared static meshes/materials)
         var shaft = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.05f, 0.05f, 0.72f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.36f, 0.20f) },
+            Mesh = SharedShaftMesh,
+            MaterialOverride = SharedShaftMaterial,
         };
         var tip = new MeshInstance3D
         {
             Position = new Vector3(0f, 0f, -0.38f),
-            Mesh = new BoxMesh { Size = new Vector3(0.09f, 0.09f, 0.14f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.65f, 0.68f, 0.74f), Metallic = 0.6f },
+            Mesh = SharedTipMesh,
+            MaterialOverride = SharedTipMaterial,
         };
         var fletch = new MeshInstance3D
         {
             Position = new Vector3(0f, 0f, 0.32f),
-            Mesh = new BoxMesh { Size = new Vector3(0.14f, 0.14f, 0.14f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.95f, 0.98f) },
+            Mesh = SharedFletchMesh,
+            MaterialOverride = SharedFletchMaterial,
         };
         AddChild(shaft);
         AddChild(tip);
@@ -68,10 +76,10 @@ public partial class ArrowProjectile : Node3D
 
         // Sweep raycast from previous position to next position so fast arrows never tunnel
         var spaceState = GetWorld3D().DirectSpaceState;
-        var query = PhysicsRayQueryParameters3D.Create(from, to);
-        if (OwnerPlayer != null)
-            query.Exclude = [OwnerPlayer.GetRid()];
-        var hit = spaceState.IntersectRay(query);
+        _rayQuery.From = from;
+        _rayQuery.To = to;
+        _rayQuery.Exclude = OwnerPlayer != null ? [OwnerPlayer.GetRid()] : [];
+        var hit = spaceState.IntersectRay(_rayQuery);
 
         if (hit.Count > 0)
         {
@@ -83,7 +91,6 @@ public partial class ArrowProjectile : Node3D
             {
                 Vector3 dir = Velocity.Normalized();
                 target.TakeDamage(Damage, dir, Knockback, DamageType.Ranged);
-                GD.Print($"[ArrowProjectile] Hit {collider.Name} for {Damage} ranged damage");
             }
             QueueFree();
             return;

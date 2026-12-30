@@ -124,7 +124,7 @@ func run_client():
 
 	# Client pickaxe reclaims door A -> host drop + mirrored removal, no local item dupe.
 	var inv_before: int = int(player.CountInventoryItem("EbonwoodDoor"))
-	if not player.HitVoxelWithTool(anchors["a"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["a"], "Picksaw"):
 		return fail("Client failed to send door A reclaim request.")
 	if not await _wait_until(func(): return int(net.DoorRemovePacketsReceived) >= 1 and _door_at(anchors["a"]) == null, 12.0,
 			"Client mirror door A was not removed by host broadcast."):

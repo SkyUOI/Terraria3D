@@ -6,6 +6,8 @@ internal static class VanillaBlocks
     public static void Register(TerrariaMod mod)
     {
         mod.AddBlock("Trunk", new BlockInfo("Trunk", Hardness: 1.2f, CanPlace: false));
+        // Vanilla TileID 191 LivingWood: solid block (not a Main.tileAxe trunk) mined with a pickaxe.
+        mod.AddBlock("LivingWood", new BlockInfo("LivingWood", Hardness: 1.2f, CanPlace: false));
         mod.AddBlock("Leaves", new BlockInfo("Leaves", Hardness: 0.1f, CanPlace: false));
         mod.AddBlock("Wood", new BlockInfo("Wood", Hardness: 1f));
         foreach (string ore in new[] { "CopperOre", "IronOre", "SilverOre", "GoldOre" })

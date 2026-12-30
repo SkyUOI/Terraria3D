@@ -34,6 +34,8 @@ func _spawn_world() -> Array:
 	world.WorldEvents.AutoWeatherEnabled = false
 	world.WorldEvents.set_process(false)
 	world.WorldEvents.SetRain(false)
+	player.TreeShakeRollOverrideForTest = 2147483647
+	player.TreeShakeGoldCritterRollOverrideForTest = 1
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]
@@ -47,6 +49,9 @@ func _clear_volume(tool, origin: Vector3i, radius: int, height: int) -> void:
 func _place_tree(world: Node, base: Vector3i, trunk_id: String) -> void:
 	var tool = world.Terrain.get_voxel_tool()
 	_clear_volume(tool, base, 2, 4)
+	# Vanilla KillTile_GetTreeDrops resolves tree type from the ground tile below.
+	var ground_id := "JungleGrass" if trunk_id == "MahoganyTrunk" else "Grass"
+	tool.set_voxel(base + Vector3i.DOWN, world.GetBlockModel(ground_id))
 	tool.set_voxel(base, world.GetBlockModel(trunk_id))
 	tool.set_voxel(base + Vector3i.UP, world.GetBlockModel("Leaves"))
 	tool = null
@@ -73,6 +78,10 @@ func test_jungle_tree_shake_drops_mahogany_wands_per_vanilla_rolls() -> void:
 	player.ClearMainInventory()
 	player.TreeShakeFirstRollForTest = 0
 	player.TreeShakeSecondRollForTest = 0
+	# Deterministic KillTile_GetTreeDrops rolls: no bonus wood, no mushroom/acorn noise.
+	player.TreeBonusWoodRoll35ForTest = 34
+	player.TreeBonusWoodRoll3ForTest = 1
+	player.TreeAcornRollForTest = 1
 	assert_bool(_chop(player, base1)).override_failure_message(
 		"Should chop MahoganyTrunk").is_true()
 	assert_int(player.CountInventoryItem("LivingMahoganyWand")).override_failure_message(
@@ -127,4 +136,7 @@ func test_jungle_tree_shake_drops_mahogany_wands_per_vanilla_rolls() -> void:
 		"Leafy tree top is required for vanilla ShakeTree").is_equal(0)
 	player.TreeShakeFirstRollForTest = -1
 	player.TreeShakeSecondRollForTest = -1
+	player.TreeBonusWoodRoll35ForTest = -1
+	player.TreeBonusWoodRoll3ForTest = -1
+	player.TreeAcornRollForTest = -1
 	await Helper.dispose_world(self, world)

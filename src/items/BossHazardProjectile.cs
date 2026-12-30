@@ -100,6 +100,8 @@ public partial class BossHazardProjectile : Node3D
     }
 
     private DukeTornadoState _dukeTornadoState;
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new() { CollisionMask = uint.MaxValue };
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _dukeTornadoAccumulator;
 
     /// <summary>One fixed 60 Hz tick of vanilla Projectile AI_64's 384/386 child chain.</summary>
@@ -344,7 +346,12 @@ public partial class BossHazardProjectile : Node3D
             var space = GetWorld3D()?.DirectSpaceState;
             if (space != null)
             {
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(GlobalPosition, next, uint.MaxValue, TargetPlayer != null ? [TargetPlayer.GetRid()] : []));
+                _excludeRids.Clear();
+                if (TargetPlayer != null) _excludeRids.Add(TargetPlayer.GetRid());
+                _rayQuery.From = GlobalPosition;
+                _rayQuery.To = next;
+                _rayQuery.Exclude = _excludeRids;
+                var hit = space.IntersectRay(_rayQuery);
                 if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
                 {
                     RecordImpact(next, false);

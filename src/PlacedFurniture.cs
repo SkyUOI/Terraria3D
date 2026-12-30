@@ -28,6 +28,7 @@ public partial class PlacedStation : Node3D
         "Furnace" => "station_furnace",
         "IronAnvil" => "station_ironanvil",
         "DemonAltar" => "station_demonaltar",
+        "CrimsonAltar" => "station_crimsonaltar",
         "MythrilAnvil" => "station_mythrilanvil",
         "OrichalcumAnvil" => "station_orichalcumanvil",
         "LunarCraftingStation" => "station_lunarcraftingstation",
@@ -88,8 +89,17 @@ public partial class PlacedStation : Node3D
     {
         base._Ready();
         AddToGroup("placed_station");
-        if (GetParent() is Main stationMain && stationMain.Terrain != null && IsFloorAnchoredStation(StationId))
-            Position = CanonicalWorldPosition(stationMain, StationId, VoxelPos);
+        if (GetParent() is Main stationMain)
+        {
+            stationMain.SpatialIndex.RegisterStation(this);
+            if (stationMain.Terrain != null)
+            {
+                if (IsFloorAnchoredStation(StationId))
+                    Position = CanonicalWorldPosition(stationMain, StationId, VoxelPos);
+                // A fresh station at a previously mined coordinate starts with clean HitTile state.
+                stationMain.MiningSystem?.ClearStationDamage(VoxelPos, StationId);
+            }
+        }
 
         if (StationId is "WarTable" or "WarTableBanner")
         {
@@ -97,8 +107,30 @@ public partial class PlacedStation : Node3D
             return;
         }
 
+        // Crimson Altar (tile 26) has an authentic baked pixel-art mesh shared with the
+        // placed-furniture catalog; use it at the standard 8 px/tile station scale.
+        if (StationId == "CrimsonAltar" && PlacedHouseItem.MeshFor("CrimsonAltar") is { } crimsonMesh)
+        {
+            AddChild(new MeshInstance3D
+            {
+                Name = "StationModel",
+                Mesh = crimsonMesh,
+                Scale = Vector3.One * (Constants.BlockSize / 8f),
+            });
+            AddChild(new OmniLight3D
+            {
+                Name = "AltarGlow",
+                Position = new Vector3(0f, 0.65f, 0f),
+                LightColor = new Color(0.90f, 0.24f, 0.30f),
+                LightEnergy = 1.5f,
+                OmniRange = 5.5f,
+                ShadowEnabled = false,
+            });
+            return;
+        }
+
         string modelPath = $"res://src/furniture/{ModelKey}.glb";
-        var scene = ResourceLoader.Exists(modelPath) ? GD.Load<PackedScene>(modelPath) : null;
+        var scene = LocalAssets.Scene(modelPath);
         if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();
@@ -133,6 +165,13 @@ public partial class PlacedStation : Node3D
     /// 23-frame 90x72 sheet) and War Table Banner (tile 465, 2x3 tiles, 36x54).
     /// Rendered as authentic fixed-Y pixel billboards at 0.03125 m/px.
     /// </summary>
+    public override void _ExitTree()
+    {
+        if (GetParent() is Main stationMain)
+            stationMain.SpatialIndex.UnregisterStation(this);
+        base._ExitTree();
+    }
+
     private void BuildWarTableVisual()
     {
         const float pixel = 0.03125f;
@@ -249,10 +288,20 @@ public partial class PlacedStation : Node3D
         switch (StationId)
         {
             case "DemonAltar":
+            case "CrimsonAltar":
                 {
-                    var stone = Mat(new Color(0.20f, 0.17f, 0.25f), 0.86f);
-                    var trim = Mat(new Color(0.34f, 0.25f, 0.42f), 0.75f);
-                    var glow = Mat(new Color(0.62f, 0.30f, 0.95f), 0.35f, new Color(0.55f, 0.25f, 0.95f));
+                    bool crimson = StationId == "CrimsonAltar";
+                    var stone = Mat(crimson
+                        ? new Color(0.24f, 0.15f, 0.16f)
+                        : new Color(0.20f, 0.17f, 0.25f), 0.86f);
+                    var trim = Mat(crimson
+                        ? new Color(0.48f, 0.20f, 0.20f)
+                        : new Color(0.34f, 0.25f, 0.42f), 0.75f);
+                    var glow = Mat(crimson
+                        ? new Color(0.86f, 0.20f, 0.30f)
+                        : new Color(0.62f, 0.30f, 0.95f), 0.35f, crimson
+                        ? new Color(0.85f, 0.18f, 0.28f)
+                        : new Color(0.55f, 0.25f, 0.95f));
                     Box(root, "AltarBase", new Vector3(1.45f, 0.26f, 0.86f), new Vector3(0f, 0.13f, 0f), stone);
                     Box(root, "AltarWaist", new Vector3(0.88f, 0.34f, 0.58f), new Vector3(0f, 0.43f, 0f), trim);
                     Box(root, "AltarTop", new Vector3(1.20f, 0.14f, 0.70f), new Vector3(0f, 0.67f, 0f), stone);
@@ -271,7 +320,9 @@ public partial class PlacedStation : Node3D
                     {
                         Name = "AltarGlow",
                         Position = new Vector3(0f, 1.0f, 0f),
-                        LightColor = new Color(0.62f, 0.30f, 0.95f),
+                        LightColor = crimson
+                            ? new Color(0.90f, 0.24f, 0.30f)
+                            : new Color(0.62f, 0.30f, 0.95f),
                         LightEnergy = 1.5f,
                         OmniRange = 5.5f,
                         ShadowEnabled = false,
@@ -438,6 +489,13 @@ public partial class PlacedChest : Node3D
     internal bool Animated => _frames != null;
     public bool IsDresser => IsDresserItem(ChestKey);
     public MeshInstance3D? Visual => _visual;
+    public override void _ExitTree()
+    {
+        if (GetParent() is Main chestMain)
+            chestMain.SpatialIndex.UnregisterChest(this);
+        base._ExitTree();
+    }
+
     public bool IsTrappedChest => IsTrappedChestItem(ChestKey);
     internal static bool IsDresserItem(string id) =>
         id.EndsWith("Dresser", StringComparison.Ordinal) && PlacedHouseItem.HasModel(id);
@@ -452,19 +510,100 @@ public partial class PlacedChest : Node3D
         : new(GlobalPosition - new Vector3(1, 0, 1) * Constants.BlockSize,
         Vector3.One * (2 * Constants.BlockSize));
 
+    // World-generated structure chests store site/style keys (Surface1, Dungeon, Skyware2,
+    // "JungleTemple:1,0:JungleTemple", ...) instead of item ids. They are real storage chests:
+    // map each style key to the matching vanilla chest item so opening, animation, naming,
+    // mining drops, persistence and multiplayer sync all resolve through the storage path.
+    private static readonly Dictionary<string, string> StructureChestItemIds = new(StringComparer.Ordinal)
+    {
+        ["Skyware"] = "SkywareChest",
+        ["Dungeon"] = "GoldChest",
+        ["DungeonPink"] = "PinkDungeonChest",
+        ["DungeonGreen"] = "GreenDungeonChest",
+        ["JungleTemple"] = "LihzahrdChest",
+        ["LihzahrdAltar"] = "LihzahrdChest",
+        ["Shadow"] = "ShadowChest",
+        ["Crimson"] = "CrimsonChest",
+        ["LivingTree"] = "LivingWoodChest",
+        ["Pyramid"] = "GoldChest",
+        ["UndergroundDesert"] = "DesertChest",
+        ["SwordShrine"] = "GoldChest",
+        ["MushroomCave"] = "MushroomChest",
+        ["Beehive"] = "HoneyChest",
+        ["MarbleCave"] = "MarbleChest",
+        ["GraniteCave"] = "GraniteChest",
+        ["SpiderCave"] = "WebCoveredChest",
+        ["OceanWest"] = "WaterChest",
+        ["OceanEast"] = "WaterChest",
+        ["ShadowHell"] = "ShadowChest",
+    };
+
+    internal static string ChestStyleKey(string chestKey)
+    {
+        int separator = chestKey.LastIndexOf(':');
+        return separator >= 0 && separator + 1 < chestKey.Length ? chestKey[(separator + 1)..] : chestKey;
+    }
+
+    internal static bool TryGetStructureChestItemId(string chestKey, out string itemId)
+    {
+        itemId = string.Empty;
+        if (string.IsNullOrEmpty(chestKey)) return false;
+        string style = ChestStyleKey(chestKey);
+        if (StructureChestItemIds.TryGetValue(style, out string? mapped))
+        {
+            itemId = mapped;
+            return true;
+        }
+        if (style.StartsWith("Skyware", StringComparison.Ordinal) && style.Length > 7 && char.IsDigit(style[7]))
+        {
+            itemId = "SkywareChest";
+            return true;
+        }
+        if (style.StartsWith("Surface", StringComparison.Ordinal) && style.Length > 7 && char.IsDigit(style[7]))
+        {
+            itemId = "Chest";
+            return true;
+        }
+        return false;
+    }
+
+    internal static bool IsStructureChestKey(string chestKey) =>
+        TryGetStructureChestItemId(chestKey, out _);
+
     // "Golden" is the saved/network key for the GoldenChest item (model GoldenChest.res);
-    // other storage keys use the item id directly.
-    internal static string StorageModelId(string chestKey) =>
-        chestKey == "Golden" ? "GoldenChest" : chestKey;
+    // structure style keys resolve to their vanilla chest item; other storage keys use the item id directly.
+    internal static string StorageModelId(string chestKey)
+    {
+        if (chestKey == "Golden") return "GoldenChest";
+        return TryGetStructureChestItemId(chestKey, out string itemId) ? itemId : chestKey;
+    }
 
-    internal static string DropItemId(string chestKey) =>
-        chestKey == "Golden" ? "GoldenChest" : chestKey;
+    internal static string DropItemId(string chestKey) => StorageModelId(chestKey);
 
-    internal static bool IsStorage(string id) =>
-        id == "Golden"
+    /// <summary>Whether an item id is a placeable storage chest/dresser/barrel/trash can.</summary>
+    internal static bool IsStorage(string id) => IsStorageItemKey(id);
+
+    private static bool IsStorageItemKey(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        return id == "Golden"
             ? PlacedHouseItem.MeshFor("GoldenChest")?.HasMeta("chest_open") == true
             : IsDresserItem(id) || (id is "Barrel" or "TrashCan" || id.EndsWith("Chest", StringComparison.Ordinal)) &&
               PlacedHouseItem.MeshFor(id)?.HasMeta("chest_open") == true;
+    }
+
+    /// <summary>
+    /// Whether a PlacedChest key (item id or generated world-structure style key) resolves
+    /// to a storage chest. Item ids and structure keys must be checked separately because
+    /// "LihzahrdAltar" is both a placeable station item and a temple chest style key.
+    /// </summary>
+    internal static bool IsStorageChestKey(string chestKey)
+    {
+        if (string.IsNullOrEmpty(chestKey)) return false;
+        if (TryGetStructureChestItemId(chestKey, out string mapped))
+            return PlacedHouseItem.MeshFor(mapped)?.HasMeta("chest_open") == true;
+        return IsStorageItemKey(chestKey);
+    }
 
     internal void SetOpen(bool open)
     {
@@ -600,6 +739,7 @@ public partial class PlacedChest : Node3D
                 return;
             chest.Slots[i] = ItemStack.Empty;
         }
+        main.MiningSystem?.ClearFurnitureDamage(chest.VoxelPos, chest.ChestKey);
         chest.TryRemove(main);
     }
 
@@ -614,6 +754,7 @@ public partial class PlacedChest : Node3D
         var chest = At(main, cell + Vector3I.Up);
         if (chest == null || chest.IsQueuedForDeletion() || chest.ChestKey == "DefendersForge") return;
         if (HasSupport(main, chest)) return;
+        main.MiningSystem?.ClearFurnitureDamage(chest.VoxelPos, chest.ChestKey);
         if (chest.IsTrappedChest)
             chest.TryRemove(main);
         else
@@ -659,19 +800,30 @@ public partial class PlacedChest : Node3D
             if (net.GetChestLockHolder(net.ChestKeyFor(this)) != 0)
                 return false;
             if (main.SpawnManager.SpawnDroppedItem(DropItemId(ChestKey), 1, Bounds.GetCenter()) == null) return false;
+            MarkStructureChestRemoved(main);
             net.NotifyHostChestRemoved(this);
             QueueFree();
             return true;
         }
         if (main.SpawnManager.SpawnDroppedItem(DropItemId(ChestKey), 1, Bounds.GetCenter()) == null) return false;
+        MarkStructureChestRemoved(main);
         QueueFree();
         return true;
+    }
+
+    /// <summary>
+    /// Persist a mined world-structure chest so idempotent structure generation does not
+    /// respawn it (and its original loot) after reload.
+    /// </summary>
+    internal void MarkStructureChestRemoved(Main main)
+    {
+        if (IsStructureChestKey(ChestKey)) main?.Persistence?.MarkStructureChestRemoved(ChestKey);
     }
 
     /// <summary>Host-authoritative placement validation shared by Player and network requests.</summary>
     internal static bool CanPlaceStorage(Main main, string chestKey, Vector3I origin)
     {
-        if (main?.Terrain == null || !IsStorage(chestKey)) return false;
+        if (main?.Terrain == null || !IsStorageItemKey(chestKey) || IsStructureChestKey(chestKey)) return false;
         if (StorageChestAt(main, origin) != null) return false;
         if (main.GetVoxelModel(origin) != 0) return false;
         if (IsDresserItem(chestKey)) return CanPlaceDresser(main, origin);
@@ -692,7 +844,7 @@ public partial class PlacedChest : Node3D
     /// <summary>Spawn a storage chest node at its canonical world position (used by host placement and client mirrors).</summary>
     internal static PlacedChest? SpawnStorage(Main main, string chestKey, string chestName, Vector3I voxelPos, bool isNetworkProxy)
     {
-        if (main?.Terrain == null || !IsStorage(chestKey)) return null;
+        if (main?.Terrain == null || !IsStorageChestKey(chestKey)) return null;
         bool dresser = IsDresserItem(chestKey);
         float offset = !dresser ? 1f : 0.5f;
         var chest = new PlacedChest
@@ -758,8 +910,8 @@ public partial class PlacedChest : Node3D
         {
             if (ChestKey == "Golden")
                 return TranslationServer.Translate("Items.ItemName.GoldenChest").ToString();
-            if (IsTrappedChest || IsStorage(ChestKey))
-                return TranslationServer.Translate($"Items.ItemName.{ChestKey}").ToString();
+            if (IsTrappedChest || IsStorageChestKey(ChestKey))
+                return TranslationServer.Translate($"Items.ItemName.{StorageModelId(ChestKey)}").ToString();
             if (ChestKey == "DefendersForge")
                 return TranslationServer.Translate("Items.ItemName.DefendersForge").ToString();
             if (!string.IsNullOrEmpty(ChestKey))
@@ -781,7 +933,7 @@ public partial class PlacedChest : Node3D
     }
 
     public string ModelKey => ChestKey == "Golden" ? "chest_golden" :
-        IsTrappedChest ? ChestKey : IsStorage(ChestKey) ? ChestKey : ChestKey switch
+        IsTrappedChest ? ChestKey : IsStorageChestKey(ChestKey) ? ChestKey : ChestKey switch
         {
             "Adventure" or "" => "chest_wood",
             "Skyware" => "chest_skyware",
@@ -799,6 +951,8 @@ public partial class PlacedChest : Node3D
     {
         base._Ready();
         AddToGroup("placed_chest");
+        if (GetParent() is Main chestMain)
+            chestMain.SpatialIndex.RegisterChest(this);
         SetPhysicsProcess(false);
         if (IsTrappedChest)
         {
@@ -821,7 +975,7 @@ public partial class PlacedChest : Node3D
             SetProcess(false);
             return;
         }
-        if (IsStorage(ChestKey))
+        if (IsStorageChestKey(ChestKey))
         {
             AddToGroup("storage_chests");
             if (IsDresser)
@@ -849,7 +1003,7 @@ public partial class PlacedChest : Node3D
             return;
         }
 
-        var scene = GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb");
+        var scene = LocalAssets.Scene($"res://src/furniture/{ModelKey}.glb");
         if (scene != null)
         {
             var model = scene.Instantiate<Node3D>();
@@ -1356,6 +1510,13 @@ public partial class PlacedHouseItem : Node3D
         return false;
     }
 
+    public override void _ExitTree()
+    {
+        if (GetParent() is Main furnMain)
+            furnMain.SpatialIndex.UnregisterFurniture(this);
+        base._ExitTree();
+    }
+
     internal MeshInstance3D? Fixture => _fixture;
 
     public override void _Process(double delta)
@@ -1380,11 +1541,14 @@ public partial class PlacedHouseItem : Node3D
     {
         base._Ready();
         AddToGroup("placed_furniture");
+        if (GetParent() is Main furnMain)
+            furnMain.SpatialIndex.RegisterFurniture(this);
         if (IsWorkbench(FurnitureId)) AddToGroup("placed_workbench");
         SetProcess(FurnitureId is "ObsidianChandelier" or "ObsidianLantern" or "ObsidianLamp" or "ObsidianCandle" or "ObsidianCandelabra" or "DemonCampfire" or "EchoMonolith");
+        SetPhysicsProcess(false);
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
-        var scene = wooden ? GD.Load<PackedScene>($"res://src/furniture/{ModelKey}.glb") : null;
+        var scene = wooden ? LocalAssets.Scene($"res://src/furniture/{ModelKey}.glb") : null;
         if (MeshFor(FurnitureId) is { } mesh)
         {
             // Eight logical pixels per tile. Chairs and toilets are authored in left profile.
@@ -1416,7 +1580,7 @@ public partial class PlacedHouseItem : Node3D
                     if (cells.X % 2 == 0) aligned.X += Constants.BlockSize / 2f;
                     Position = aligned;
                 }
-                if (IsDisplayFurniture)
+                if (IsDisplayFurniture || IsMultiSlotDisplayFurniture)
                     RefreshDisplayVisual();
                 if (FurnitureId == "TargetDummy")
                 {
@@ -1507,7 +1671,7 @@ public partial class PlacedHouseItem : Node3D
     {
         if (_trainingDummy != null && GodotObject.IsInstanceValid(_trainingDummy)) return;
         if (GetParent() is not Main main) return;
-        var scene = GD.Load<PackedScene>("res://src/entities/enemies/goblin.tscn");
+        var scene = LocalAssets.Scene("res://src/entities/enemies/goblin.tscn");
         if (scene?.Instantiate<Enemy>() is not { } dummy) return;
         dummy.Name = "TrainingDummyEnemy";
         dummy.TypeId = "TargetDummy";

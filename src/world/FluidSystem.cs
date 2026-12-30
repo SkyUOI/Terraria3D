@@ -973,7 +973,8 @@ public partial class FluidSystem : Node3D
         SyncFluidAtmosphere(delta);
         UpdateUnderwaterOverlayNow();
         PumpPendingSolidEdits();
-        PlacedHouseItem.CheckLavaDamage(MainScene!);
+        if (MainScene != null && MainScene.SpatialIndex.HasLiveCrates())
+            PlacedHouseItem.CheckLavaDamage(MainScene);
         if (_cells.Count == 0) return;
         _simAccumulator += delta;
         bool changed = false;
@@ -1000,9 +1001,10 @@ public partial class FluidSystem : Node3D
         }
     }
 
+    private readonly Dictionary<FluidType, List<(Vector3I Pos, int Level)>> _simVisualBuckets = new();
+
     private bool SimulationTick()
     {
-        PlacedHouseItem.CheckLavaDamage(MainScene!);
         if (_cells.Count == 0) return false;
         SimulationTickCount++;
         if (MainScene?.Terrain == null)
@@ -1229,21 +1231,29 @@ public partial class FluidSystem : Node3D
     {
         int model = Blocks.Model(blockId);
         if (model <= 0 || MainScene?.Terrain == null) return false;
+        bool ownsTool = tool == null;
         tool ??= MainScene.Terrain.GetVoxelTool();
         if (tool == null)
         {
             _pendingSolidEdits.Add((cell, model));
             return false;
         }
-        if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One)))
+        try
         {
-            _pendingSolidEdits.Add((cell, model));
-            return false;
+            if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One)))
+            {
+                _pendingSolidEdits.Add((cell, model));
+                return false;
+            }
+            tool.SetVoxel(cell, (ulong)model);
+            MainScene.Persistence?.RecordVoxelEdit(cell, model);
+            MainScene.Network?.NotifyLocalVoxelEdit(cell, model);
+            return true;
         }
-        tool.SetVoxel(cell, (ulong)model);
-        MainScene.Persistence?.RecordVoxelEdit(cell, model);
-        MainScene.Network?.NotifyLocalVoxelEdit(cell, model);
-        return true;
+        finally
+        {
+            if (ownsTool) tool.Dispose();
+        }
     }
 
     private void PumpPendingSolidEdits()
@@ -1337,12 +1347,23 @@ public partial class FluidSystem : Node3D
     private void RebuildSimulationVisuals()
     {
         if (!_simVisualsBuilt) EnsureSimVisuals();
+        foreach (var type in _simVisuals.Keys)
+        {
+            if (!_simVisualBuckets.TryGetValue(type, out var bucket))
+            {
+                bucket = new List<(Vector3I Pos, int Level)>();
+                _simVisualBuckets[type] = bucket;
+            }
+            bucket.Clear();
+        }
+        foreach (var (pos, cell) in _cells)
+        {
+            if (cell.Level > 0 && _simVisualBuckets.TryGetValue(cell.Type, out var bucket))
+                bucket.Add((pos, cell.Level));
+        }
         foreach (var (type, instance) in _simVisuals)
         {
-            var list = new List<(Vector3I Pos, int Level)>();
-            foreach (var (pos, cell) in _cells)
-                if (cell.Type == type && cell.Level > 0)
-                    list.Add((pos, cell.Level));
+            var list = _simVisualBuckets[type];
             var mm = instance.Multimesh;
             mm.InstanceCount = list.Count;
             for (int i = 0; i < list.Count; i++)

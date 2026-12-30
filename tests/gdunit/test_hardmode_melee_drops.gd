@@ -64,6 +64,8 @@ func _spawn_world() -> Array:
 	world.WorldEvents.AutoWeatherEnabled = false
 	world.WorldEvents.set_process(false)
 	world.WorldEvents.SetRain(false)
+	player.TreeShakeRollOverrideForTest = 2147483647
+	player.TreeShakeGoldCritterRollOverrideForTest = 1
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]

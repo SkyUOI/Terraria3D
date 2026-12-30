@@ -410,7 +410,7 @@ public partial class DroppedItem : RigidBody3D
         if (Target == null || string.IsNullOrEmpty(ItemId)) return false;
         if (IsInstantRestoration(ItemId)) return true;
         if (ItemId == "DD2EnergyCrystal") return true;
-        return Target.Inventory.CanAdd(ItemId, 1);
+        return Target.Inventory.CanAdd(ItemId, 1, PrefixId);
     }
 
     private float PullSpeedForItem()

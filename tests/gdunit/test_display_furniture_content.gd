@@ -341,3 +341,76 @@ func test_display_furniture_content_persists_roundtrip() -> void:
 	assert_bool(found_frame).override_failure_message("Reloaded ItemFrame missing").is_true()
 	assert_bool(found_rack).override_failure_message("Reloaded WeaponRack missing").is_true()
 	await Helper.dispose_world(self, world2)
+
+func test_display_furniture_favorite_and_item_time_gates() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var floor_y: int = base.y + 8
+	var z: int = base.z + 4
+	var cx: int = base.x - 2
+	var tool = world.Terrain.get_voxel_tool()
+	var edit_box := AABB(Vector3(cx - 4, floor_y - 2, z - 3), Vector3(12, 10, 7))
+	for _i in range(360):
+		if tool.is_area_editable(edit_box):
+			break
+		await get_tree().physics_frame
+	assert_bool(tool.is_area_editable(edit_box)).is_true()
+	tool.mode = VoxelTool.MODE_SET
+	tool.value = 0
+	tool.do_box(Vector3i(cx - 3, floor_y, z - 3), Vector3i(cx + 7, floor_y + 5, z + 3))
+	tool.value = int(world.GetBlockModel("Stone"))
+	tool.do_box(Vector3i(cx - 3, floor_y - 1, z), Vector3i(cx + 7, floor_y - 1, z))
+	var frame := _place_display(world, player, "ItemFrame", Vector3i(cx, floor_y, z))
+	assert_object(frame).is_not_null()
+	if frame == null:
+		tool = null
+		await Helper.dispose_world(self, world)
+		return
+
+	# 1. Favorited fitting item on empty frame: no placement, item stays in inventory.
+	_select(player, "WoodenSword", 1, 4)
+	player.SetMainSlotFavoriteForTest(0, true)
+	assert_bool(player.MainSlotFavoriteForTest(0)).is_true()
+	assert_bool(frame.TryInteractDisplay(player)).override_failure_message(
+		"Favorited item cannot be placed in ItemFrame").is_false()
+	assert_bool(bool(frame.HasDisplayContent)).is_false()
+	assert_int(int(player.CountInventoryItem("WoodenSword"))).is_equal(1)
+
+	# 2. ItemTimeIsZero gate on empty frame: fitting item does nothing during use-time.
+	_select(player, "WoodenSword", 1, 4)
+	player.SetUseCooldownForTest(0.5)
+	assert_bool(player.ItemTimeIsZeroForTest).is_false()
+	assert_bool(frame.TryInteractDisplay(player)).is_true()
+	assert_bool(bool(frame.HasDisplayContent)).override_failure_message(
+		"Item use-time gate must block frame placement").is_false()
+	assert_int(int(player.CountInventoryItem("WoodenSword"))).is_equal(1)
+	player.SetUseCooldownForTest(0.0)
+	assert_bool(player.ItemTimeIsZeroForTest).is_true()
+	assert_bool(frame.TryInteractDisplay(player)).is_true()
+	assert_str(str(frame.DisplayContentItemId)).is_equal("WoodenSword")
+	assert_int(int(frame.DisplayContentPrefixId)).is_equal(4)
+	assert_int(int(player.CountInventoryItem("WoodenSword"))).is_equal(0)
+
+	# 3. ItemTimeIsZero gate on occupied frame: fitting item neither replaces nor retrieves.
+	_select(player, "Apple", 1, 0)
+	player.SetUseCooldownForTest(0.5)
+	assert_bool(frame.TryInteractDisplay(player)).is_true()
+	assert_str(str(frame.DisplayContentItemId)).override_failure_message(
+		"Item use-time gate must not retrieve/replace occupied frame").is_equal("WoodenSword")
+	assert_int(int(player.CountInventoryItem("Apple"))).is_equal(1)
+	player.SetUseCooldownForTest(0.0)
+
+	# 4. Favorited fitting item on occupied frame falls through to vanilla retrieve branch.
+	player.SetMainSlotFavoriteForTest(0, true)
+	await _clear_drops()
+	assert_bool(frame.TryInteractDisplay(player)).is_true()
+	assert_bool(bool(frame.HasDisplayContent)).override_failure_message(
+		"Favorited item should retrieve existing frame content, not place").is_false()
+	assert_int(_drop_total("WoodenSword")).is_equal(1)
+	assert_int(_drop_prefix("WoodenSword")).is_equal(4)
+	assert_int(int(player.CountInventoryItem("Apple"))).is_equal(1)
+	await _clear_drops()
+	tool = null
+	await Helper.dispose_world(self, world)

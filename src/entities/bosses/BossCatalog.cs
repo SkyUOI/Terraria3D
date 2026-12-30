@@ -33,6 +33,20 @@ public sealed record BossDefinition(
 /// </summary>
 public static class BossCatalog
 {
+    public static bool IsExpertOrHigher(string? difficulty) =>
+        difficulty is "Expert" or "Master" or "Legendary";
+
+    public static bool IsMasterOrHigher(string? difficulty) =>
+        difficulty is "Master" or "Legendary";
+
+    public static float ClassicDamageMultiplier(string? difficulty) => difficulty switch
+    {
+        "Expert" => 2f,
+        "Master" or "Legendary" => 3f,
+        "Journey" => 0.5f,
+        _ => 1f,
+    };
+
     private static readonly Dictionary<string, BossDefinition> Defs = new()
     {
         // Existing bosses: vanilla Classic SetDefaults stats + Expert/Master tweaks.

@@ -121,8 +121,8 @@ func test_drunk_world_buried_dungeon_tree_passage_loot_and_old_man() -> void:
 	var canopy_origin := Vector3i(cx - 9, surf + 18, cz - 9)
 	var canopy := _gen(world, canopy_origin, Vector3i(19, 13, 19))
 	var canopy_counts := _count_ids(progress, canopy)
-	assert_int(int(canopy_counts.get("Trunk", 0))).override_failure_message(
-		"Dungeon tree canopy volume must contain a solid Trunk (%s)" % str(canopy_counts)
+	assert_int(int(canopy_counts.get("LivingWood", 0))).override_failure_message(
+		"Dungeon tree canopy volume must contain solid LivingWood (%s)" % str(canopy_counts)
 		).is_greater(40)
 	assert_int(int(canopy_counts.get("Leaves", 0))).override_failure_message(
 		"Dungeon tree must carry a canopy of Leaves (%s)" % str(canopy_counts)
@@ -134,7 +134,7 @@ func test_drunk_world_buried_dungeon_tree_passage_loot_and_old_man() -> void:
 	assert_int(int(surface_counts.get("BlueDungeonBrick", 0))).override_failure_message(
 		"Drunk dungeon must not protrude a surface colonnade (%s)" % str(surface_counts)
 		).is_equal(0)
-	assert_int(int(surface_counts.get("Trunk", 0))).is_greater(80)
+	assert_int(int(surface_counts.get("LivingWood", 0))).is_greater(80)
 
 	# 2. Hollow trunk shaft with platforms and passage down into the buried dungeon roof.
 	var shaft_bottom: int = dtop
@@ -142,8 +142,8 @@ func test_drunk_world_buried_dungeon_tree_passage_loot_and_old_man() -> void:
 	var shaft_origin := Vector3i(cx - 4, shaft_bottom, cz - 4)
 	var shaft := _gen(world, shaft_origin, Vector3i(9, shaft_top - shaft_bottom + 1, 9))
 	var shaft_counts := _count_ids(progress, shaft)
-	assert_int(int(shaft_counts.get("Trunk", 0))).override_failure_message(
-		"Dungeon tree shaft must be built from Trunk blocks (%s)" % str(shaft_counts)
+	assert_int(int(shaft_counts.get("LivingWood", 0))).override_failure_message(
+		"Dungeon tree shaft must be built from LivingWood blocks (%s)" % str(shaft_counts)
 		).is_greater(180)
 	var platform_count := int(shaft_counts.get("LivingWoodPlatform", 0)) + int(shaft_counts.get("WoodPlatform", 0))
 	assert_int(platform_count).override_failure_message(
@@ -153,9 +153,9 @@ func test_drunk_world_buried_dungeon_tree_passage_loot_and_old_man() -> void:
 	for y in [surf, surf - 1, surf - 5, surf - 10, surf - 16, dtop + 8, dtop + 7, dtop + 4, dtop + 1]:
 		assert_str(_id_at(progress, shaft, shaft_origin, Vector3i(cx, int(y), cz))).override_failure_message(
 			"Tree/dungeon center passage must be air at y=%d" % int(y)).is_equal("Air")
-	# Side walls are trunk; east/west surface doorways are open.
-	assert_str(_id_at(progress, shaft, shaft_origin, Vector3i(cx - 2, surf, cz))).is_equal("Trunk")
-	assert_str(_id_at(progress, shaft, shaft_origin, Vector3i(cx + 2, surf, cz))).is_equal("Trunk")
+	# Side walls are living wood; east/west surface doorways are open.
+	assert_str(_id_at(progress, shaft, shaft_origin, Vector3i(cx - 2, surf, cz))).is_equal("LivingWood")
+	assert_str(_id_at(progress, shaft, shaft_origin, Vector3i(cx + 2, surf, cz))).is_equal("LivingWood")
 	for dz in [-1, 0, 1]:
 		assert_str(_gen_id(world, progress, Vector3i(cx + 2, surf + 2, cz + dz))).is_equal("Air")
 		assert_str(_gen_id(world, progress, Vector3i(cx + 3, surf + 2, cz + dz))).is_equal("Air")

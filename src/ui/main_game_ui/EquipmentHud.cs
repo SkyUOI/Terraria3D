@@ -404,15 +404,26 @@ public partial class MainGameUi
         if (DisplayServer.GetName() == "headless") return;
         bool previous = Visible;
         Visible = false;
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        if (!IsInsideTree()) return;
-        string path = ProjectSettings.GlobalizePath("user://Screenshots");
-        DirAccess.MakeDirRecursiveAbsolute(path);
-        string file = $"{path}/{DateTime.Now:yyyy-MM-dd_HHmmss_fff}.png";
-        using var image = GetViewport().GetTexture().GetImage();
-        Visible = previous;
-        if (image.SavePng(file) != Error.Ok) GD.PushWarning($"Could not save screenshot to {file}");
-        else GD.Print($"Screenshot saved to {file}");
+        try
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (!IsInsideTree()) return;
+            string path = ProjectSettings.GlobalizePath("user://Screenshots");
+            DirAccess.MakeDirRecursiveAbsolute(path);
+            string file = $"{path}/{DateTime.Now:yyyy-MM-dd_HHmmss_fff}.png";
+            using var image = GetViewport().GetTexture().GetImage();
+            if (image.SavePng(file) != Error.Ok) GD.PushWarning($"Could not save screenshot to {file}");
+            else GD.Print($"Screenshot saved to {file}");
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"[EquipmentHud] CaptureWorld failed: {ex}");
+        }
+        finally
+        {
+            if (GodotObject.IsInstanceValid(this))
+                Visible = previous;
+        }
     }
 
     private void RefreshEquipment()

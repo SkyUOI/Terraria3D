@@ -31,6 +31,11 @@ public static class HookManager
     /// </summary>
     public static void UnsubscribeAll(string modName)
     {
+        if (modName == "*")
+        {
+            Hooks.Clear();
+            return;
+        }
         foreach (var list in Hooks.Values)
             list.RemoveAll(s => s.ModName == modName);
     }
@@ -69,6 +74,9 @@ public static class HookManager
     public static T FireWithReturn<T>(string hookName, params object[] args)
         where T : notnull
     {
+        if (args.Length == 0)
+            throw new ArgumentException("FireWithReturn requires at least a default value argument.", nameof(args));
+
         if (!Hooks.TryGetValue(hookName, out var list) || list.Count == 0)
             return (T)args[^1]; // last arg = default value
 
@@ -76,12 +84,18 @@ public static class HookManager
         var invokeArgs = new object[args.Length - 1];
         Array.Copy(args, invokeArgs, args.Length - 1);
 
+        int valueIndex = Array.FindIndex(invokeArgs, a => a is T);
         T current = (T)args[^1];
+        if (valueIndex >= 0)
+            invokeArgs[valueIndex] = current;
+
         foreach (var sub in list)
         {
             try
             {
                 current = (T)sub.Handler.DynamicInvoke(invokeArgs)!;
+                if (valueIndex >= 0)
+                    invokeArgs[valueIndex] = current;
             }
             catch (Exception ex)
             {

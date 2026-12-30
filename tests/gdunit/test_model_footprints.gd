@@ -40,12 +40,22 @@ func test_pianos():
 		assert_bool(is_equal_approx(model.mesh.get_aabb().position.y, bottom)).override_failure_message(id).is_true()
 		assert_bool(is_equal_approx(model.scale.x,0.0625)).is_true()
 		assert_bool(node.get_child(1).get_child(0).shape.size.is_equal_approx(Vector3(1.5,0.0625,0.5))).is_true()
+		var drops_before := 0
+		for drop in get_tree().get_nodes_in_group("dropped_item"):
+			if is_instance_valid(drop) and str(drop.ItemId) == id:
+				drops_before += 1
 		if count == 0:
 			assert_bool(player.MineVoxelAt(anchor + Vector3i(-1,-1,0), false)).is_true()
 		else:
-			assert_bool(player.HitVoxelWithTool(anchor + Vector3i(count % 3 - 1, count % 2, 0), "CopperPickaxe")).is_true()
+			assert_bool(player.HitVoxelWithTool(anchor + Vector3i(count % 3 - 1, count % 2, 0), "Picksaw")).is_true()
 		assert_bool(node.is_queued_for_deletion()).is_true()
-		assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
+		var drops_after := 0
+		for drop in get_tree().get_nodes_in_group("dropped_item"):
+			if is_instance_valid(drop) and str(drop.ItemId) == id:
+				drops_after += 1
+		# Mining the support cell drops the support block after FloorSupportChanged drops the
+		# piano, so the piano is not necessarily the last dropped_item in the group.
+		assert_int(drops_after).override_failure_message("Expected a dropped " + id).is_equal(drops_before + 1)
 		count += 1
 	assert_int(count).is_equal(65)
 	await Helper.dispose_world(self,world)

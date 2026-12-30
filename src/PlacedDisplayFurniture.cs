@@ -1,6 +1,7 @@
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.items;
+using Terraria3D.net;
 
 namespace Terraria3D;
 
@@ -52,30 +53,81 @@ public partial class PlacedHouseItem
     /// </summary>
     public bool TryInteractDisplay(Player? player)
     {
+        if (IsMultiSlotDisplayFurniture)
+            return TryInteractMultiSlotDisplay(player);
         if (!IsDisplayFurniture || player?.Inventory == null) return false;
+        if (player.MainScene?.Network is { SessionActive: true, IsClient: true } clientNet)
+            return TryClientInteractSingleSlotDisplay(player, clientNet);
         var selected = player.Inventory.SelectedItem;
         int slot = player.Inventory.SelectedIndex;
-        if (DisplayFurnitureRules.Fits(FurnitureId, selected) && selected != null)
+        if (DisplayFurnitureRules.Fits(FurnitureId, selected) && selected != null && !selected.IsFavorite)
         {
-            if (HasDisplayContent && !DropDisplayContent(player.MainScene)) return false;
+            // Vanilla PlaceItemInFrame: ItemTimeIsZero gate; fitting non-favorited item during
+            // use-time does nothing (does not fall through to retrieve existing content).
+            if (!player.ItemTimeIsZero) return true;
+            if (HasDisplayContent && !DropDisplayContent(player.MainScene, null, notify: false)) return false;
             string itemId = selected.ItemId!;
             int prefixId = selected.PrefixId;
             player.Inventory.RemoveItem(slot, 1);
             DisplayContent = new ItemStack(itemId, 1, prefixId);
             RefreshDisplayVisual();
+            NotifyHostDisplayContentChanged();
             SoundManager.Play("Grab");
             return true;
         }
+        // Favorited or non-fitting selected item falls through to retrieve existing content
+        // (vanilla OnPlayerInteraction KillTile(fail:true) branch).
         if (!HasDisplayContent) return false;
         if (!DropDisplayContent(player.MainScene)) return false;
         SoundManager.Play("Grab");
         return true;
     }
 
-    public bool DropDisplayContent(Main? main = null, Vector3? position = null)
+    private bool TryClientInteractSingleSlotDisplay(Player player, MultiplayerManager net)
+    {
+        var selected = player.Inventory.SelectedItem;
+        if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId))
+        {
+            if (!HasDisplayContent) return false;
+            return net.RequestDisplayContentClear(this);
+        }
+        if (DisplayFurnitureRules.Fits(FurnitureId, selected) && !selected.IsFavorite)
+        {
+            if (!player.ItemTimeIsZero) return true;
+            string itemId = selected.ItemId!;
+            int prefixId = selected.PrefixId;
+            if (!net.RequestDisplayContentPlace(this, -1, itemId, prefixId)) return false;
+            player.Inventory.RemoveItem(player.Inventory.SelectedIndex, 1);
+            SoundManager.Play("Grab");
+            return true;
+        }
+        if (!HasDisplayContent) return false;
+        return net.RequestDisplayContentClear(this);
+    }
+
+    /// <summary>
+    /// Host/offline occupied KillTile path: drop stored content with prefix and notify clients.
+    /// Clients request the host instead so only the authoritative drop is spawned.
+    /// </summary>
+    internal bool HandleMiningDisplayContent(Main main)
+    {
+        if (!IsDisplayFurniture) return false;
+        if (main.Network is { SessionActive: true, IsClient: true } clientNet)
+            return clientNet.RequestDisplayContentClear(this);
+        return DropDisplayContent(main);
+    }
+
+    internal void NotifyHostDisplayContentChanged()
+    {
+        if (GetParent() is Main main && main.Network is { SessionActive: true, IsHosting: true } net)
+            net.NotifyHostDisplayContentChanged(this);
+    }
+
+    public bool DropDisplayContent(Main? main = null, Vector3? position = null, bool notify = true)
     {
         if (!HasDisplayContent) return false;
         main ??= GetParent() as Main;
+        if (main?.Network is { SessionActive: true, IsClient: true }) return false;
         var spawn = main?.SpawnManager;
         if (spawn == null) return false;
         string itemId = DisplayContent.ItemId!;
@@ -84,11 +136,17 @@ public partial class PlacedHouseItem
             return false;
         DisplayContent.Clear();
         RefreshDisplayVisual();
+        if (notify) NotifyHostDisplayContentChanged();
         return true;
     }
 
     internal void RefreshDisplayVisual()
     {
+        if (IsMultiSlotDisplayFurniture)
+        {
+            RefreshMultiSlotDisplayVisuals();
+            return;
+        }
         if (_displayContentVisual != null && GodotObject.IsInstanceValid(_displayContentVisual))
         {
             if (_displayContentVisual.GetParent() == this) RemoveChild(_displayContentVisual);
@@ -137,7 +195,8 @@ public partial class PlacedHouseItem
         foreach (var node in main.GetTree().GetNodesInGroup(FloorModels))
         {
             if (node is not PlacedHouseItem item || item.IsQueuedForDeletion() ||
-                item.GetParent() != main || !item.IsDisplayFurniture) continue;
+                item.GetParent() != main ||
+                !(item.IsDisplayFurniture || item.IsMultiSlotDisplayFurniture)) continue;
             if (!item.ModelBounds.IntersectsSegment(from, end)) continue;
             float distance = from.DistanceSquaredTo(item.ModelBounds.GetCenter());
             if (distance >= best) continue;

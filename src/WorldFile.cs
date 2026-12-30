@@ -147,8 +147,7 @@ public class WorldFile
     {
         if (string.IsNullOrEmpty(data.WorldName)) return;
         Directory.CreateDirectory(GetWorldDataPath(data.WorldName));
-        using var f = File.Create(GetWldFilePath(data.WorldName));
-        f.Write(JsonSerializer.SerializeToUtf8Bytes(data));
+        SaveFiles.Write(GetWldFilePath(data.WorldName), data);
     }
 
     /// <summary>
@@ -273,7 +272,7 @@ public class WorldFile
             }
             data.WorldName = newName;
             Directory.CreateDirectory(newDir);
-            File.WriteAllBytes(newWld, JsonSerializer.SerializeToUtf8Bytes(data));
+            SaveFiles.Write(newWld, data);
             File.Delete(oldWld);
             return true;
         }

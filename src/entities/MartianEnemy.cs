@@ -323,7 +323,7 @@ public partial class MartianEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         if (NpcId == 383 && !HasForceBubble && _forceBubbleRespawnTicks > 0f)
             StepForceBubbleRespawn(dt);

@@ -41,6 +41,8 @@ public partial class TerrarianYoyo : Node3D
     private MeshInstance3D? _chainMesh;
     private ImmediateMesh? _chainGeometry;
     private StandardMaterial3D? _chainMaterial;
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new() { CollisionMask = uint.MaxValue };
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _age;
     private float _travelled;
 
@@ -125,8 +127,12 @@ public partial class TerrarianYoyo : Node3D
                 var space = GetWorld3D()?.DirectSpaceState;
                 if (space != null)
                 {
-                    var ray = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-                        prev, next, uint.MaxValue, [OwnerPlayer.GetRid()]));
+                    _excludeRids.Clear();
+                    _excludeRids.Add(OwnerPlayer.GetRid());
+                    _rayQuery.From = prev;
+                    _rayQuery.To = next;
+                    _rayQuery.Exclude = _excludeRids;
+                    var ray = space.IntersectRay(_rayQuery);
                     if (ray.Count > 0 && ray["collider"].AsGodotObject() is not Entity)
                     {
                         next = prev + Direction * Mathf.Max(0f, prev.DistanceTo(ray["position"].AsVector3()) - 0.25f);

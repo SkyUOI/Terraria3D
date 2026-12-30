@@ -201,13 +201,19 @@ public partial class MainGameUi : Control
     {
         entities.bosses.Boss? target = null;
         float nearest = float.PositiveInfinity;
-        foreach (var node in GetTree().GetNodesInGroup("boss"))
+        if (Player?.MainScene is { } main)
         {
-            if (node is not entities.bosses.Boss boss || boss.IsDead || boss.IsQueuedForDeletion()) continue;
-            float distance = Player.GlobalPosition.DistanceSquaredTo(boss.GlobalPosition);
-            if (distance >= nearest) continue;
-            nearest = distance;
-            target = boss;
+            main.SpatialIndex.PruneBosses();
+            var bosses = main.SpatialIndex.ActiveBosses;
+            for (int i = 0; i < bosses.Count; i++)
+            {
+                var boss = bosses[i];
+                if (boss.IsDead || boss.IsQueuedForDeletion()) continue;
+                float distance = Player.GlobalPosition.DistanceSquaredTo(boss.GlobalPosition);
+                if (distance >= nearest) continue;
+                nearest = distance;
+                target = boss;
+            }
         }
         _bossBar.Position = new Vector2(Mathf.Floor(_hudRoot.Size.X / 2f) - 260f, _hudRoot.Size.Y - 85f);
         _bossBar.UpdateBoss(target);
@@ -468,6 +474,14 @@ public partial class MainGameUi : Control
         var main = Player.Inventory.Main;
         var stack = main[index];
         bool right = mouse.ButtonIndex == MouseButton.Right;
+        // Vanilla ItemSlot.OverrideHover/LeftClick: hold FavoriteKey (LeftAlt) + left-click toggles favorite.
+        if (!right && mouse.AltPressed && !stack.IsEmpty)
+        {
+            stack.IsFavorite = !stack.IsFavorite;
+            Sound("Menu_Tick");
+            FinishSlotInput(false);
+            return;
+        }
         if (_guideSearch && (mouse.ShiftPressed || right) && !stack.IsEmpty) LookupMaterial(stack.ItemId);
         else if (mouse.ShiftPressed && !stack.IsEmpty && ShopOpen)
         {
@@ -487,10 +501,10 @@ public partial class MainGameUi : Control
         else if (right && _cursorItem.IsEmpty && FishingCrateLoot.IsFishingCrate(stack.ItemId))
             Player.OpenLegacyCrate(index);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)
-            Player.EquipSelectedArmor(stack.ItemId!);
+            Player.EquipArmorFromInventorySlot(index);
         else if (right && _cursorItem.IsEmpty && !string.IsNullOrEmpty(stack.ItemId) &&
             (stack.Type?.Category == ItemCategory.Accessory || stack.ItemId == "EchoMonolith"))
-            Player.EquipAccessory(stack.ItemId!);
+            Player.EquipAccessoryFromInventorySlot(index);
         else Exchange(main, index, right);
         FinishSlotInput();
     }
@@ -537,7 +551,7 @@ public partial class MainGameUi : Control
         ItemStack current = GetEquipSlot(eq, row, isVanity);
         if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Right })
         {
-            if (current.IsEmpty || !Player.Inventory.CanAdd(current.ItemId!, current.Amount)) return;
+            if (current.IsEmpty || !Player.Inventory.CanAdd(current.ItemId!, current.Amount, current.PrefixId)) return;
             Player.Inventory.AddItem(current.ItemId!, current.Amount, current.PrefixId);
             SetEquipSlot(eq, row, isVanity, ItemStack.Empty);
         }

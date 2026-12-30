@@ -43,6 +43,8 @@ public partial class Hearts : Control
     private int _row2;
     private float _cursorAlpha = 0.6f;
     private int _cursorDirection = 1;
+    private string _resourceSetKey = "New";
+    private bool _alwaysShowNumbers;
 
     private static readonly Vector2 FillAnchor = new(15f, 15f);
     private static readonly Vector2 FillCenterAnchor = new(0.5f, 0.5f);
@@ -255,7 +257,7 @@ public partial class Hearts : Control
                 break;
             }
         }
-        if (!hovered)
+        if (!hovered && !_alwaysShowNumbers)
         {
             Label.Visible = false;
             return;
@@ -267,16 +269,36 @@ public partial class Hearts : Control
             Label.ResetSize();
         }
         Vector2 textSize = Label.GetCombinedMinimumSize();
-        // Main.MouseTextInner: cursor + (14,14), clamped by 40 px from right/bottom.
-        Vector2 desired = virtualMouse + new Vector2(14f, 14f);
-        if (desired.X + textSize.X + 40f > virtualScreenSize.X)
-            desired.X = virtualScreenSize.X - textSize.X - 40f;
-        if (desired.Y + textSize.Y + 40f > virtualScreenSize.Y)
-            desired.Y = virtualScreenSize.Y - textSize.Y - 40f;
+        Vector2 desired;
+        if (!hovered && _alwaysShowNumbers)
+        {
+            desired = new Vector2(0f, 58f) * Scale;
+        }
+        else
+        {
+            // Main.MouseTextInner: cursor + (14,14), clamped by 40 px from right/bottom.
+            desired = virtualMouse + new Vector2(14f, 14f);
+            if (desired.X + textSize.X + 40f > virtualScreenSize.X)
+                desired.X = virtualScreenSize.X - textSize.X - 40f;
+            if (desired.Y + textSize.Y + 40f > virtualScreenSize.Y)
+                desired.Y = virtualScreenSize.Y - textSize.Y - 40f;
+        }
         Vector2 originVirtual = Scale.X > 0f && Scale.Y > 0f ? Position / Scale : Position;
         Label.Position = (desired - originVirtual).Round();
         Label.Visible = true;
     }
+
+    public void ApplyResourceSetStyle(string key)
+    {
+        _resourceSetKey = string.IsNullOrEmpty(key) ? "New" : key;
+        _alwaysShowNumbers = _resourceSetKey is "NewWithText" or "HorizontalBarsWithText" or "HorizontalBarsWithFullText";
+        if (!_alwaysShowNumbers && Label != null)
+            Label.Visible = false;
+        QueueRedraw();
+    }
+
+    public string ResourceSetKeyForTest => _resourceSetKey;
+    public bool AlwaysShowNumbersForTest => _alwaysShowNumbers;
 
     public override void _Draw()
     {

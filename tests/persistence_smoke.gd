@@ -182,14 +182,14 @@ func save_phase():
 	saved["half_portal_cell"] = vec_to_arr(half_portal_cell)
 	saved["slope_portal_cell"] = vec_to_arr(slope_portal_cell)
 
-	# 5. Prefixed item inside starter chest
+	# 5. Prefixed item inside a generated structure chest (vanilla has no starter Adventure chest)
 	var chest = null
 	for node in get_nodes_in_group("placed_chest"):
-		if node.ChestKey == "Adventure":
+		if node.ChestKey == "Surface1":
 			chest = node
 			break
 	if chest == null:
-		return fail("Starter chest missing.")
+		return fail("Surface1 structure chest missing.")
 	chest.AddItem("IronBroadsword", 1, 5)
 	if not chest.HasItemWithPrefix("IronBroadsword", 5):
 		return fail("Could not add prefixed item to chest.")
@@ -276,12 +276,17 @@ func save_phase():
 	progress.ProcessPendingVStrip(1000000)
 	var altar = null
 	for node in get_nodes_in_group("placed_station"):
-		if is_instance_valid(node) and node.StationId == "DemonAltar":
+		if is_instance_valid(node) and node.StationId in ["DemonAltar", "CrimsonAltar"]:
 			altar = node
 			break
 	if altar == null:
-		return fail("Demon Altar missing for persistence test.")
+		return fail("Demon/Crimson Altar missing for persistence test.")
 	var altar_voxel: Vector3i = altar.VoxelPos
+	var first_hit: bool = current_scene.HammerDemonAltar(altar, player, "Pwnhammer")
+	if not first_hit:
+		return fail("First Pwnhammer hit on Demon Altar did not accumulate for persistence test.")
+	if current_scene.AltarSmashCount != 0 or not is_instance_valid(altar):
+		return fail("Demon Altar smashed before reaching 100 hammer damage.")
 	var smashed: bool = current_scene.HammerDemonAltar(altar, player, "Pwnhammer")
 	if not smashed:
 		return fail("Could not smash Demon Altar for persistence test.")
@@ -433,7 +438,7 @@ func verify_phase():
 	# 5. Chest prefixed item restored
 	var chest = null
 	for node in get_nodes_in_group("placed_chest"):
-		if node.ChestKey == "Adventure":
+		if node.ChestKey == "Surface1":
 			chest = node
 			break
 	if chest == null or not chest.HasItemWithPrefix("IronBroadsword", 5):
@@ -539,8 +544,8 @@ func verify_phase():
 	if not current_scene.IsDemonAltarBroken(restored_altar):
 		return fail("Broken Demon Altar position was not restored after reload.")
 	for node in get_nodes_in_group("placed_station"):
-		if is_instance_valid(node) and node.StationId == "DemonAltar" and node.VoxelPos == restored_altar:
-			return fail("Smashed Demon Altar respawned after reload.")
+		if is_instance_valid(node) and node.StationId in ["DemonAltar", "CrimsonAltar"] and node.VoxelPos == restored_altar:
+			return fail("Smashed Demon/Crimson Altar respawned after reload.")
 	var restored_ore_cell: Vector3i = arr_to_vec(saved["altar_ore_cell"])
 	var expected_ore: String = str(saved["altar_ore_block"])
 	var ore_restored := false

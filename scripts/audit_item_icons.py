@@ -24,7 +24,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ITEM_ID_SOURCE = ROOT / "vanilla-source" / "Terraria" / "Terraria" / "ID" / "ItemID.cs"
+ITEM_ID_SOURCE = (
+    ROOT / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemID.cs"
+)
 VANILLA_IMAGES = ROOT / "vanilla-resource" / "Images"
 RUNTIME_IMAGES = ROOT / "resources" / "images"
 ITEM_ART = ROOT / "src" / "items" / "ItemArt.cs"

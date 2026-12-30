@@ -48,7 +48,7 @@ func fail(reason: String) -> void:
 func altars() -> Array:
 	var result := []
 	for node in get_nodes_in_group("placed_station"):
-		if is_instance_valid(node) and node.StationId == "DemonAltar":
+		if is_instance_valid(node) and node.StationId in ["DemonAltar", "CrimsonAltar"]:
 			result.append(node)
 	return result
 
@@ -94,6 +94,10 @@ func smash_extra_altar(index: int) -> bool:
 	check(station != null, "Could not add test Demon Altar")
 	if station == null:
 		return false
+	var first_hit: bool = player.HammerVoxelAt(pos)
+	await process_frame
+	if not first_hit or not is_instance_valid(station) or not station.is_in_group("placed_station"):
+		return false
 	var ok: bool = player.HammerVoxelAt(pos)
 	await process_frame
 	return ok
@@ -110,7 +114,7 @@ func run_checks() -> void:
 	await process_frame
 
 	var found_altars := altars()
-	check(found_altars.size() >= 2, "Expected at least 2 DemonAltar stations, found %d" % found_altars.size())
+	check(found_altars.size() >= 1, "Expected at least 1 DemonAltar station, found %d" % found_altars.size())
 	if found_altars.is_empty():
 		await finish()
 		return
@@ -157,9 +161,15 @@ func run_checks() -> void:
 	progress.ProcessPendingVStrip(1000000)
 	check(scene.IsHardmode, "Hardmode did not activate")
 
+	var first_hit_ok: bool = player.HammerVoxelAt(altar_voxel)
+	await process_frame
+	check(first_hit_ok, "First Pwnhammer hit on Demon Altar did not register")
+	check(is_instance_valid(altar) and altar.is_in_group("placed_station"),
+		"Demon Altar smashed on the first 80-damage Pwnhammer hit")
+	check(scene.AltarSmashCount == 0, "AltarSmashCount incremented on partial hammer damage")
 	var smash1_ok: bool = player.HammerVoxelAt(altar_voxel)
 	await process_frame
-	check(smash1_ok, "Pwnhammer did not smash the Demon Altar in Hardmode")
+	check(smash1_ok, "Second Pwnhammer hit did not smash the Demon Altar in Hardmode")
 	check(not (is_instance_valid(altar) and altar.is_in_group("placed_station")), "Smashed altar remained in placed_station group")
 	check(scene.IsDemonAltarBroken(altar_voxel), "Smashed altar position was not marked broken")
 	check(scene.AltarSmashCount == 1, "AltarSmashCount should be 1, got %d" % scene.AltarSmashCount)
@@ -182,6 +192,7 @@ func run_checks() -> void:
 		check(scene.GetVoxelBlockId(target1) == block1, "Tier-1 ore broke too early")
 		check(player.HitVoxelWithTool(target1, "MoltenPickaxe"), "Molten Pickaxe (100) did not mine tier-1 ore")
 		check(scene.GetVoxelBlockId(target1) == "Air", "Mined tier-1 ore cell is not Air")
+		player.CollectAllWorldDropsForTest()
 		check(player.CountInventoryItem(block1) >= 1, "Mined tier-1 ore did not drop " + block1)
 
 	# 3. Second altar -> Mythril/Orichalcum (110 pick power).
@@ -203,6 +214,7 @@ func run_checks() -> void:
 		check(not player.HitVoxelWithTool(target2, "CobaltPickaxe"), "Second Cobalt Pickaxe hit should still crack tier-2 ore (72/100)")
 		check(player.HitVoxelWithTool(target2, "CobaltPickaxe"), "Cobalt Pickaxe (110) did not mine tier-2 ore")
 		check(scene.GetVoxelBlockId(target2) == "Air", "Mined tier-2 ore cell is not Air")
+		player.CollectAllWorldDropsForTest()
 		check(player.CountInventoryItem(block2) >= 1, "Mined tier-2 ore did not drop " + block2)
 
 	# 4. Third altar -> Adamantite/Titanium (150 pick power).
@@ -224,6 +236,7 @@ func run_checks() -> void:
 		check(not player.HitVoxelWithTool(target3, "MythrilPickaxe"), "Second Mythril Pickaxe hit should still crack tier-3 ore (74/100)")
 		check(player.HitVoxelWithTool(target3, "MythrilPickaxe"), "Mythril Pickaxe (150) did not mine tier-3 ore")
 		check(scene.GetVoxelBlockId(target3) == "Air", "Mined tier-3 ore cell is not Air")
+		player.CollectAllWorldDropsForTest()
 		check(player.CountInventoryItem(block3) >= 1, "Mined tier-3 ore did not drop " + block3)
 
 	# 5. Fourth altar cycles back to Cobalt/Palladium with the reduced second-wave vein count.

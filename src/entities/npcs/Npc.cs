@@ -510,7 +510,7 @@ public partial class Npc : Entity
             if (sprite != null) sprite.Visible = true;
             return;
         }
-        var packed = GD.Load<PackedScene>(path);
+        var packed = LocalAssets.Scene(path);
         if (packed == null) return;
         var root = packed.Instantiate<Node3D>();
         if (root == null) return;

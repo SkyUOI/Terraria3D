@@ -204,15 +204,7 @@ def _split_camel(name: str) -> str:
 def _load_locale_dict(
     repo_root: Path, locale: str, filename: str, section: str
 ) -> dict[str, str]:
-    candidates = [
-        repo_root
-        / "vanilla-source"
-        / "Terraria"
-        / "Terraria"
-        / "Localization"
-        / "Content"
-        / locale
-        / filename,
+    path = (
         repo_root
         / "vanilla-source"
         / "decompiled"
@@ -220,20 +212,19 @@ def _load_locale_dict(
         / "Localization"
         / "Content"
         / locale
-        / filename,
-    ]
-    for path in candidates:
-        if path.is_file():
-            try:
-                raw = path.read_text(encoding="utf-8-sig")
-                # Vanilla Terraria JSON files use trailing commas (JSON5 / Newtonsoft.Json style).
-                cleaned = re.sub(r",(\s*[}\]])", r"\1", raw)
-                data = json.loads(cleaned)
-                sec = data.get(section, {})
-                if isinstance(sec, dict):
-                    return {str(k): str(v) for k, v in sec.items()}
-            except (OSError, json.JSONDecodeError):
-                pass
+        / filename
+    )
+    if path.is_file():
+        try:
+            raw = path.read_text(encoding="utf-8-sig")
+            # Vanilla Terraria JSON files use trailing commas (JSON5 / Newtonsoft.Json style).
+            cleaned = re.sub(r",(\s*[}\]])", r"\1", raw)
+            data = json.loads(cleaned)
+            sec = data.get(section, {})
+            if isinstance(sec, dict):
+                return {str(k): str(v) for k, v in sec.items()}
+        except (OSError, json.JSONDecodeError):
+            pass
     return {}
 
 
@@ -384,14 +375,8 @@ def _infer_statuses(
 
 
 def _find_itemid_cs(repo_root: Path) -> Path | None:
-    candidates = [
-        repo_root / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemID.cs",
-        repo_root / "vanilla-source" / "Terraria" / "Terraria" / "ID" / "ItemID.cs",
-    ]
-    for p in candidates:
-        if p.is_file():
-            return p
-    return None
+    path = repo_root / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemID.cs"
+    return path if path.is_file() else None
 
 
 def _scan_placed_furniture_meshes(repo_root: Path) -> set[str]:
@@ -612,15 +597,7 @@ def _extract_boss_head_ids(text: str) -> set[int]:
 
 
 def _load_npc_zh_names(repo_root: Path) -> dict[str, str]:
-    candidates = [
-        repo_root
-        / "vanilla-source"
-        / "Terraria"
-        / "Terraria"
-        / "Localization"
-        / "Content"
-        / "zh-Hans"
-        / "NPCs.json",
+    path = (
         repo_root
         / "vanilla-source"
         / "decompiled"
@@ -628,29 +605,22 @@ def _load_npc_zh_names(repo_root: Path) -> dict[str, str]:
         / "Localization"
         / "Content"
         / "zh-Hans"
-        / "NPCs.json",
-    ]
-    for path in candidates:
-        if path.is_file():
-            try:
-                data = json.loads(path.read_text(encoding="utf-8-sig"))
-                names = data.get("NPCName", {})
-                if isinstance(names, dict):
-                    return {str(k): str(v) for k, v in names.items()}
-            except (OSError, json.JSONDecodeError):
-                pass
+        / "NPCs.json"
+    )
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            names = data.get("NPCName", {})
+            if isinstance(names, dict):
+                return {str(k): str(v) for k, v in names.items()}
+        except (OSError, json.JSONDecodeError):
+            pass
     return {}
 
 
 def _find_npcid_cs(repo_root: Path) -> Path | None:
-    candidates = [
-        repo_root / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "NPCID.cs",
-        repo_root / "vanilla-source" / "Terraria" / "Terraria" / "ID" / "NPCID.cs",
-    ]
-    for p in candidates:
-        if p.is_file():
-            return p
-    return None
+    path = repo_root / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "NPCID.cs"
+    return path if path.is_file() else None
 
 
 def scan_npcs(repo_root: Path) -> list[dict[str, Any]]:

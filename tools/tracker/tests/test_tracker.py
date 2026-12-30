@@ -31,7 +31,7 @@ def _create_fake_repo(root: Path) -> None:
     (
         root
         / "vanilla-source"
-        / "Terraria"
+        / "decompiled"
         / "Terraria"
         / "Localization"
         / "Content"
@@ -94,7 +94,7 @@ def _create_fake_repo(root: Path) -> None:
     (
         root
         / "vanilla-source"
-        / "Terraria"
+        / "decompiled"
         / "Terraria"
         / "Localization"
         / "Content"

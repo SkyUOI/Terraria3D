@@ -180,7 +180,10 @@ func test_fake_chest_placement_trigger_animation_wiring_smart_interact_and_remov
 	chest.AdvanceTrappedChestForTest(30)
 	assert_int(int(chest.TrappedAnimationFrame)).is_equal(0)
 
-	# 6. Pickaxe breaks the fake chest and drops the Fake_Chest item.
+	# 6. Pickaxe breaks the fake chest on accumulated 100 damage and drops Fake_Chest.
+	for _i in range(2):
+		assert_bool(player.HitVoxelWithTool(base, "CopperPickaxe")).is_false()
+		assert_bool(chest.is_queued_for_deletion()).is_false()
 	assert_bool(player.HitVoxelWithTool(base, "CopperPickaxe")).is_true()
 	assert_bool(chest.is_queued_for_deletion()).is_true()
 	assert_str(str(get_tree().get_nodes_in_group("dropped_item").back().ItemId)).is_equal("Fake_Chest")

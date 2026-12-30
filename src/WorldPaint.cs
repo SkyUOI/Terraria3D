@@ -223,7 +223,7 @@ public static class WorldPaint
         store.PendingEchoModels.Clear();
         foreach (var cell in previous)
             SyncEchoCoatingModel(main, cell, false, replicate: false);
-        main.GetNodeOrNull<WorldPaintOverlay>("WorldPaintOverlay")?.ClearAll();
+        main.PaintOverlay?.ClearAll();
         EchoVisibility.Refresh(main);
     }
 
@@ -240,8 +240,8 @@ public static class WorldPaint
     }
 
     private static void NotifyBlockChanged(Main main, Vector3I cell, PaintCellData value) =>
-        main.GetNodeOrNull<WorldPaintOverlay>("WorldPaintOverlay")?.OnBlockChanged(main, cell, value);
+        main.PaintOverlay?.OnBlockChanged(main, cell, value);
 
     private static void NotifyWallChanged(Main main, Vector3I solid, Vector3I normal, PaintCellData value) =>
-        main.GetNodeOrNull<WorldPaintOverlay>("WorldPaintOverlay")?.OnWallChanged(main, solid, normal, value);
+        main.PaintOverlay?.OnWallChanged(main, solid, normal, value);
 }

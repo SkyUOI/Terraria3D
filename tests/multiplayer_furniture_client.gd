@@ -155,7 +155,7 @@ func run_client():
 
 	# Client reclaims client banner: host removes real banner and broadcasts removal/drop.
 	var inv_before := int(player.CountInventoryItem("BlueBanner"))
-	if not player.HitVoxelWithTool(anchors["banner_client"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["banner_client"], "Picksaw"):
 		return fail("Client failed to request banner reclaim.")
 	if not await _wait_until(func(): return net.FurnitureRemoveRequestsSent >= 1 \
 			and _furn_at(anchors["banner_client"], "BlueBanner") == null \

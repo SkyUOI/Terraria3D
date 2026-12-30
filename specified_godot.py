@@ -1028,7 +1028,7 @@ def discover_gdunit_test_files(
             if key not in seen:
                 seen.add(key)
                 discovered.append(key)
-    return sorted(discovered)
+    return sorted(discovered, key=lambda p: (not p.lower().endswith(".cs"), p))
 
 
 def _cs_suite_spawns_child_processes(path: Path) -> bool:

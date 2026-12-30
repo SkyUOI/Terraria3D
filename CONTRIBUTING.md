@@ -76,26 +76,23 @@ To faithfully replicate Terraria 1.4.5.8 mechanics, UI coordinates, formulas, AI
 
 > **Copyright notice:** `vanilla-source/` is listed in `.gitignore` and is strictly for local reference. **Never** commit, redistribute, or upload decompiled Terraria source code or original game assets.
 
-### How to Generate `vanilla-source/` via tModLoader
+### How to Generate `vanilla-source/` via `terraria-decompile-tool` (Recommended)
 
-We use [tModLoader](https://github.com/tModLoader/tModLoader)'s official setup and decompilation toolchain:
+We maintain a lightweight standalone CLI tool, **[terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool)**, that decompiles your local copy of Terraria directly into the expected `vanilla-source/decompiled/` layout using the `.NET 10 SDK` you already installed for Terraria3D:
 
 1. Ensure you own and have **Terraria 1.4.5.8** installed locally (e.g., via Steam or GOG).
-2. Follow the official tModLoader contributor setup instructions to clone and decompile Terraria:
-   - Repository: **https://github.com/tModLoader/tModLoader**
-   - Developer & Decompile Guide: **https://github.com/tModLoader/tModLoader/wiki/Developing-tModLoader**
-3. Run tModLoader's setup/decompile workflow so it generates its `src/` tree (containing `decompiled/`, `Terraria/`, `TerrariaNetCore/`, and `tModLoader/`).
-4. Link or copy that generated `src/` directory to `vanilla-source/` at the root of this repository:
+2. Clone `terraria-decompile-tool` and run it against your local install:
 
 ```bash
-# Linux / macOS (symlink recommended)
-ln -s /path/to/tModLoader/src ./vanilla-source
-
-# Windows (PowerShell, run as Administrator or with Developer Mode enabled)
-New-Item -ItemType SymbolicLink -Path .\vanilla-source -Target C:\path\to\tModLoader\src
+git clone https://github.com/SkyUOI/terraria-decompile-tool.git
+dotnet run --project /path/to/terraria-decompile-tool/src/TerrariaDecompileTool -c Release -- \
+  -o ./vanilla-source/decompiled --gdignore
 ```
 
-5. Verify that `vanilla-source/decompiled/Terraria/Main.cs` (or `vanilla-source/Terraria/Terraria/Main.cs`) is accessible locally, and verify `git status` does not show `vanilla-source/`.
+   - If auto-detection does not locate your installation, pass `-i <path-to-Terraria-dir-or-exe>`.
+   - `--gdignore` writes an empty `.gdignore` file in `vanilla-source/decompiled/` so Godot does not scan it (also add `vanilla-source/.gdignore` if you place anything else inside `vanilla-source/`).
+
+3. Verify that `vanilla-source/decompiled/Terraria/Main.cs` and `vanilla-source/decompiled/Terraria/Localization/Content/en-US/Main.json` are accessible locally, and verify `git status` does not show `vanilla-source/`.
 
 ---
 

@@ -232,24 +232,12 @@ public partial class Boss
     private bool IsMidHardmodeVanillaBoss => IsMidHardmodeVanillaBossType(TypeId);
 
     internal bool MidExpertMode =>
-        (MainScene?.WorldDifficulty ?? "Classic") is "Expert" or "Master" or "Legendary";
+        BossCatalog.IsExpertOrHigher(MainScene?.WorldDifficulty);
 
     private static float MidTickDelta(float dt) => Mathf.Min(dt * 60f, 4f);
 
-    private float MidClassicDamageMultiplier
-    {
-        get
-        {
-            string diff = MainScene?.WorldDifficulty ?? "Classic";
-            return diff switch
-            {
-                "Expert" => 2f,
-                "Master" or "Legendary" => 3f,
-                "Journey" => 0.5f,
-                _ => 1f,
-            };
-        }
-    }
+    private float MidClassicDamageMultiplier =>
+        BossCatalog.ClassicDamageMultiplier(MainScene?.WorldDifficulty);
 
     internal int MidScaledDamage(float classic, float expertBase = -1f)
     {

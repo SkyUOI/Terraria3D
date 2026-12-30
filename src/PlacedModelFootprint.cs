@@ -59,7 +59,8 @@ public partial class PlacedHouseItem
             id.StartsWith("SillyBalloonTied", System.StringComparison.Ordinal) ||
             id is "Sundial" or "Moondial" or "TargetDummy" or "CatBast" or "SeaweedPlanter" or
                 "LawnFlamingo" or "PinWheel" or "WeatherVane" or "PartyBundleOfBalloonTile" or
-                "MushroomStatue" or "BoulderStatue" or "DontStarveShaderItem" or "DeadCellsDisplayJar") return new(2, 3);
+                "MushroomStatue" or "BoulderStatue" or "DontStarveShaderItem" or "DeadCellsDisplayJar" or
+                "Mannequin" or "Womannquin") return new(2, 3);
         if (id.EndsWith("Sink", System.StringComparison.Ordinal) ||
             id == "SpiderSinkSpiderSinkDoesWhateverASpiderSinkDoes" ||
             id.EndsWith("Jar", System.StringComparison.Ordinal) ||
@@ -114,13 +115,10 @@ public partial class PlacedHouseItem
     private static bool Inside(Vector3I delta, Vector2I size) =>
         delta.Z == 0 && (uint)(delta.X + (size.X - 1) / 2) < size.X && (uint)delta.Y < size.Y;
 
-    internal static PlacedHouseItem? FloorAt(Main main, Vector3I cell)
-    {
-        foreach (var node in main.GetTree().GetNodesInGroup(FloorModels))
-            if (node is PlacedHouseItem item && !item.IsQueuedForDeletion() && item.GetParent() == main &&
-                Inside(cell - item.VoxelPos, item.ModelCells)) return item;
-        return null;
-    }
+    internal static bool IsCellInFloorFootprint(Vector3I delta, Vector2I size) => Inside(delta, size);
+
+    internal static PlacedHouseItem? FloorAt(Main main, Vector3I cell) =>
+        main.SpatialIndex.FindFloorModelAt(cell);
 
     /// <summary>Vanilla tile 380 PlanterBox or tile 78 ClayPot supports every alchemy herb style.</summary>
     internal static bool IsHerbPlanterOrPotAt(Main? main, Vector3I cell)
@@ -141,25 +139,14 @@ public partial class PlacedHouseItem
             for (int y = 0; y < size.Y; y++)
             {
                 var cell = bottom + Vector3I.Up * y;
-                if (main.GetVoxelModel(cell) != 0 || PlacedChest.At(main, cell) != null ||
+                if (main.GetVoxelModel(cell) != 0 || main.SpatialIndex.HasAnyAnchorAt(cell) ||
+                    PlacedChest.At(main, cell) != null ||
                     PlacedStation.OccupiesCell(main, cell) ||
-                    CrateAt(main, cell) != null || DoorReservesCell(main, cell) || BannerAt(main, cell) != null ||
-                    main.Walls.MountedAt(cell) != null || FloorAt(main, cell) != null) return false;
+                    main.SpatialIndex.FindCrateAt(cell) != null || DoorReservesCell(main, cell) ||
+                    BannerAt(main, cell) != null ||
+                    main.Walls.MountedAt(cell) != null || main.SpatialIndex.FindFloorModelAt(cell) != null) return false;
             }
         }
-        foreach (string group in new[] { "placed_furniture", "placed_station", "placed_chest" })
-            foreach (var node in main.GetTree().GetNodesInGroup(group))
-            {
-                if (node.GetParent() != main || node.IsQueuedForDeletion()) continue;
-                Vector3I? anchor = node switch
-                {
-                    PlacedHouseItem item => item.VoxelPos,
-                    PlacedStation station => station.VoxelPos,
-                    PlacedChest chest => chest.VoxelPos,
-                    _ => null,
-                };
-                if (anchor is { } pos && Inside(pos - origin, size)) return false;
-            }
         return true;
     }
 
@@ -167,6 +154,8 @@ public partial class PlacedHouseItem
     {
         ModelCells = size;
         AddToGroup(FloorModels);
+        if (GetParent() is Main floorMain)
+            floorMain.SpatialIndex.RegisterFloorModel(this);
         // Main.tileSolidTop: 14/469, 18, 19, 87, 101. Bathtubs count for
         // RoomNeeds, but their rim is not a standable platform.
         bool isPlatform = FurnitureId.EndsWith("Platform", System.StringComparison.Ordinal) ||
@@ -185,14 +174,20 @@ public partial class PlacedHouseItem
         AddChild(top);
     }
 
-    internal bool TakeFloorModel(Main main)
+    internal bool TakeFloorModel(Main main, bool supportLoss = false)
     {
         if (IsQueuedForDeletion()) return false;
+        // Vanilla WorldGen.KillTile lines 53725: tiles 470 (DisplayDoll) and 475
+        // (HatRack) return before breaking while CheckTileBreakability2_ShouldTileSurvive
+        // reports the tile entity ContainsItems(). Support-loss framing kills the
+        // entity directly without that guard (and without dropping stored items).
+        if (!supportLoss && IsMultiSlotDisplayFurniture && HasMultiSlotDisplayContent)
+            return false;
         // Vanilla WorldGen.KillTile tiles 395/471/520/698: an occupied display drops its
         // stored item and returns before removing the furniture tile itself.
-        if (HasDisplayContent)
+        if (!supportLoss && HasDisplayContent)
         {
-            DropDisplayContent(main);
+            HandleMiningDisplayContent(main);
             return false;
         }
         if (FurnitureId == "EchoMonolith")
@@ -234,10 +229,13 @@ public partial class PlacedHouseItem
         if (FloorAt(main, cell + Vector3I.Up) is { } item && item.VoxelPos.Y == cell.Y + 1 &&
             !SupportsFloorAnchor(main, cell))
         {
-            if (item.HasDisplayContent)
+            if (item.HasDisplayContent && main.Network is not { SessionActive: true, IsClient: true })
                 item.DropDisplayContent(main);
-            item.TakeFloorModel(main);
+            bool removed = item.TakeFloorModel(main, supportLoss: true);
+            if (removed && item.IsMultiSlotDisplayFurniture)
+                item.ClearMultiSlotContent();
         }
+        PlacedStation.SupportChanged(main, cell);
         PlacedChest.SupportChanged(main, cell);
     }
 
@@ -258,11 +256,12 @@ public partial class PlacedHouseItem
 
     private static bool IsSmallDecorModel(PlacedHouseItem item) =>
         item.ModelCells == Vector2I.Zero &&
-        (item.FurnitureId.EndsWith("Statue", System.StringComparison.Ordinal) ||
-         item.FurnitureId.EndsWith("Vase", System.StringComparison.Ordinal) ||
-         item.FurnitureId.EndsWith("Lamp", System.StringComparison.Ordinal) ||
-         item.FurnitureId.EndsWith("Chandelier", System.StringComparison.Ordinal) ||
-         item.FurnitureId.EndsWith("Candelabra", System.StringComparison.Ordinal));
+        item.GetParent() is Main &&
+        !IsDoorFurniture(item.FurnitureId) &&
+        !IsFishingCrate(item.FurnitureId) &&
+        !item.IsBanner &&
+        !PlacedChest.IsStorage(item.FurnitureId) &&
+        !PlacedChest.IsTrappedChestItem(item.FurnitureId);
 
     // ── Player seating (vanilla PlayerSittingHelper mapping) ─────────────
     // All placed seats are authored front-on or side-profile rotated +90° so

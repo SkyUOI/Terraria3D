@@ -121,13 +121,13 @@ func run() -> void:
 	var dtop: int = int(world.DungeonTopY)
 	var flags_ok: bool = bool(world.DrunkWorldActiveForTest) and surf - dtop == 28
 	var canopy := _gen(Vector3i(CX - 9, surf + 18, CZ - 9), Vector3i(19, 13, 19))
-	var canopy_trunk := _count_ids(canopy, "Trunk")
+	var canopy_trunk := _count_ids(canopy, "LivingWood")
 	var canopy_leaves := _count_ids(canopy, "Leaves")
 	var surface_boxes := _gen(Vector3i(CX - 7, surf - 9, CZ - 7), Vector3i(15, 15, 15))
 	var surface_brick := _count_ids(surface_boxes, "BlueDungeonBrick")
 	var shaft_origin := Vector3i(CX - 4, dtop, CZ - 4)
 	var shaft := _gen(shaft_origin, Vector3i(9, surf + 6 - dtop, 9))
-	var shaft_trunk := _count_ids(shaft, "Trunk")
+	var shaft_trunk := _count_ids(shaft, "LivingWood")
 	var shaft_plat := _count_ids(shaft, "LivingWoodPlatform") + _count_ids(shaft, "WoodPlatform")
 	var path_ok := true
 	for y in [surf, surf - 5, surf - 14, dtop + 8, dtop + 4, dtop + 1]:

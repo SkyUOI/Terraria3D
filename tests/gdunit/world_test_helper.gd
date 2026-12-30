@@ -104,6 +104,41 @@ static func wait_for_player_floor(
 	return false
 
 
+## Shared deterministic test-world setup helper (stops natural spawns, freezes clock &
+## weather, parks NPCs, and gives the player invulnerable test HP).
+static func spawn_clean_world(
+	suite: GdUnitTestSuite,
+	disable_player_physics: bool = false,
+	disable_collisions: bool = false,
+) -> Dictionary:
+	var world: Node = spawn_world(suite, disable_collisions)
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await wait_for_player_floor(suite, player)
+	if not settled:
+		await dispose_world(suite, world)
+		return {}
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in suite.get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	for enemy in suite.get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	if disable_player_physics:
+		player.set_physics_process(false)
+	player.Health = 100000
+	player.HealthMax = 100000
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.set_process(false)
+	world.WorldEvents.SetRain(false)
+	await suite.get_tree().process_frame
+	return {"world": world, "player": player}
+
+
 static func dispose_world(suite: GdUnitTestSuite, world: Node) -> void:
 	if is_instance_valid(world):
 		world.queue_free()

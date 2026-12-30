@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 using HarmonyLib;
 using Godot;
@@ -17,8 +18,10 @@ namespace Terraria3D.modding.hooks;
 ///
 /// The Harmony instance is automatically unpatched when disposed.
 /// </summary>
-public class ModHarmony
+public class ModHarmony : IDisposable
 {
+    private bool _disposed;
+
     /// <summary>The Harmony instance for this mod.</summary>
     public Harmony Instance { get; }
 
@@ -56,7 +59,12 @@ public class ModHarmony
     /// </summary>
     public void UnpatchAll()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         Instance.UnpatchAll(Instance.Id);
         GD.Print($"[ModHarmony] Unpatched all for: {Instance.Id}");
     }
+
+    public void Dispose() => UnpatchAll();
 }

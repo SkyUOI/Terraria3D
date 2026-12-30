@@ -19,6 +19,10 @@ public partial class ElectrosphereRocket : Node3D
     public bool HasDetonated { get; private set; }
     public string SpriteName => "Projectile_442";
 
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new() { CollisionMask = uint.MaxValue };
+    private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
+    private readonly SphereShape3D _sphereShape = new() { Radius = 0.4f };
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _age;
 
     public override void _Ready()
@@ -69,24 +73,21 @@ public partial class ElectrosphereRocket : Node3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
-            var exclude = OwnerPlayer != null
-                ? new Godot.Collections.Array<Rid> { OwnerPlayer.GetRid() }
-                : new Godot.Collections.Array<Rid>();
-            var ray = space.IntersectRay(PhysicsRayQueryParameters3D.Create(prev, next, uint.MaxValue, exclude));
+            _excludeRids.Clear();
+            if (OwnerPlayer != null) _excludeRids.Add(OwnerPlayer.GetRid());
+            _rayQuery.From = prev;
+            _rayQuery.To = next;
+            _rayQuery.Exclude = _excludeRids;
+            var ray = space.IntersectRay(_rayQuery);
             if (ray.Count > 0 && ray["collider"].AsGodotObject() is not Entity)
             {
                 GlobalPosition = ray["position"].AsVector3();
                 Detonate();
                 return;
             }
-            var sphere = new SphereShape3D { Radius = 0.4f };
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = sphere,
-                Transform = new Transform3D(Basis.Identity, next),
-                CollisionMask = 1,
-            };
-            foreach (var hit in space.IntersectShape(query))
+            _shapeQuery.Shape = _sphereShape;
+            _shapeQuery.Transform = new Transform3D(Basis.Identity, next);
+            foreach (var hit in space.IntersectShape(_shapeQuery))
             {
                 var collider = hit["collider"].As<Node>();
                 if (collider == OwnerPlayer || collider is not IDamageable target || target.IsDead)

@@ -25,6 +25,8 @@ func test_placed_models() -> void:
 			continue # Covered by test_dressers.
 		if id.ends_with("Door"):
 			continue # Covered by test_doors.
+		if id == "CrimsonAltar":
+			continue # Hammer-only tile 26 station; covered by altar hammer mining tests.
 		if id.ends_with("MasterTrophy") or player.IsWallDecoration(id) or load("res://src/furniture/placed/"+file).has_meta("hanging_banner"):
 			continue # Covered by test_relics, test_wall_trophies and test_banners.
 		if load("res://src/furniture/placed/"+file).has_meta("chest_open") or load("res://src/furniture/placed/"+file).has_meta("trapped_chest"):
@@ -94,9 +96,25 @@ func test_placed_models() -> void:
 			player.SelectItemById("StoneBlock")
 			assert_bool(player.PlaceSelectedBlockAt(cell+offset)).override_failure_message(id).is_false()
 			# Vanilla TileID 237 LihzahrdAltar requires 210 pick power; CopperPickaxe (35)
-			# must fail while Picksaw (210) mines it like the other placed furniture.
-			var tool_id := "Picksaw" if id == "LihzahrdAltar" else "CopperPickaxe"
-			assert_bool(player.HitVoxelWithTool(cell+offset, tool_id)).override_failure_message(id).is_true()
+			# must fail while Picksaw (210) mines floor furniture in one hit.
+			if id == "LihzahrdAltar":
+				assert_bool(player.HitVoxelWithTool(cell+offset, "CopperPickaxe")).override_failure_message(
+					"LihzahrdAltar must reject CopperPickaxe").is_false()
+			if id in ["DemonAltarReplica", "CrimsonAltarReplica"]:
+				# Tile 695 is Main.tileHammer: pickaxes fail, Pwnhammer 80 takes 2 hits.
+				assert_bool(player.HitVoxelWithTool(cell+offset, "CopperPickaxe")).override_failure_message(
+					id + " must reject pickaxes").is_false()
+				assert_bool(player.HitVoxelWithTool(cell+offset, "Pwnhammer")).override_failure_message(id).is_true()
+				assert_bool(node.is_queued_for_deletion()).override_failure_message(id).is_false()
+				assert_bool(player.HitVoxelWithTool(cell+offset, "Pwnhammer")).override_failure_message(id).is_true()
+			else:
+				assert_bool(player.HitVoxelWithTool(cell+offset, "Picksaw")).override_failure_message(id).is_true()
+			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
+		else:
+			# Non-floor placed models (candles, lanterns, TikiTorch, music boxes, legacy
+			# wooden furniture, ...) use the small-decor pickaxe accumulation path.
+			assert_bool(node.is_in_group("floor_models")).is_false()
+			assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(id).is_true()
 			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
 		node.free()
 		if id.to_lower().ends_with("workbench"):
@@ -104,5 +122,5 @@ func test_placed_models() -> void:
 		count += 1
 	assert_int(existing_definitions).is_equal(83)
 	assert_int(count).is_greater_equal(1387)
-	assert_int(floors).is_equal(1232)
+	assert_int(floors).is_equal(1233)
 	await Helper.dispose_world(self,world)

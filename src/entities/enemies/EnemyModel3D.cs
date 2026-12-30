@@ -146,8 +146,7 @@ public sealed class EnemyModel3D
         if (host.GetNodeOrNull<Node3D>("Enemy3dModel") != null) return null;
         string id = ResolveModelId(modelId);
         string path = $"res://src/entities/enemies/models/{id}.scn";
-        if (!ResourceLoader.Exists(path)) return null;
-        var packed = GD.Load<PackedScene>(path);
+        var packed = LocalAssets.Scene(path);
         if (packed == null) return null;
         var model = packed.Instantiate<Node3D>();
         if (model == null) return null;
@@ -220,8 +219,7 @@ public sealed class EnemyModel3D
             return null;
 
         string path = $"res://src/entities/enemies/models/{id}.scn";
-        if (!ResourceLoader.Exists(path)) return null;
-        var packed = GD.Load<PackedScene>(path);
+        var packed = LocalAssets.Scene(path);
         if (packed == null) return null;
         var model = packed.Instantiate<Node3D>();
         if (model == null) return null;

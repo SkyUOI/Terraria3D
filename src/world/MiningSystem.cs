@@ -119,7 +119,8 @@ public partial class MiningSystem : Node3D
         3, 4, 24, 32, 50, 51, 52, 61, 62, 69, 73, 74, 81, 82, 83, 84, 110, 113, 115,
         129, 162, 165, 184, 185, 186, 187, 192, 201, 205, 227, 233, 254, 324, 330, 331,
         332, 333, 352, 373, 374, 375, 382, 384, 461, 481, 482, 483, 484, 485, 518, 519,
-        528, 529, 530, 549, 624, 636, 637, 638, 654, 655, 656, 666, 697, 700, 701, 705, 709,
+        528, 529, 530, 549, 624, 636, 637, 638, 647, 648, 649, 650, 651, 652, 654, 655, 656,
+        666, 693, 694, 697, 700, 701, 705, 706, 709,
     ];
 
     // Vanilla Main.tileDungeon (also includes 677/678/679 cracked dungeon bricks in 1.4.5.8).
@@ -759,6 +760,8 @@ public partial class MiningSystem : Node3D
         }
         _damaged.Clear();
         _deviceDamaged.Clear();
+        ClearAllStationHits();
+        ClearAllFurnitureHits();
         ClearAllWallDamage();
     }
 
@@ -1414,6 +1417,8 @@ public partial class MiningSystem : Node3D
                 }
             }
         }
+        PruneStationAfterStrike(terrain);
+        PruneFurnitureAfterStrike(terrain);
     }
 
     /// <summary>Vanilla HitTile.Prune per-strike decay steps 48/36/24/12.</summary>

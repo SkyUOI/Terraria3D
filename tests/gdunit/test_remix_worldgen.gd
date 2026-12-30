@@ -287,9 +287,10 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	var lt_site: Vector2i = progress.LivingTreeSite
 	var tree_top := int(world.LivingTreeSurfaceY)
 	var tree_counts := _counts(world, Vector3i(lt_site.x - 9, tree_top - 26, lt_site.y - 9), Vector3i(19, 56, 19))
-	assert_int(int(tree_counts.get("Trunk", 0))).is_greater(400)
+	assert_int(int(tree_counts.get("LivingWood", 0))).override_failure_message(
+		"Living Tree trunk/chamber must use pickaxe-mined LivingWood").is_greater(500)
 	assert_int(int(tree_counts.get("Leaves", 0))).is_greater(500)
-	assert_int(int(tree_counts.get("Wood", 0))).is_greater(100)
+	assert_int(int(tree_counts.get("Trunk", 0))).is_equal(0)
 
 	var chests := _find_chests()
 	assert_bool(chests.has("Adventure")).override_failure_message(

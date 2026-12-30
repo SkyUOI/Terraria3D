@@ -132,6 +132,10 @@ partial class Generator : VoxelGeneratorScript
         WorldFeatures.PlantTrees(data, origin, size);
         WorldFeatures.PlantDecorations(data, origin, size);
         WorldFeatures.GenerateStructures(data, origin, size);
+        // Remix Small/Large underworld bands fall outside the Medium-only y guard inside
+        // GenerateUnderworldHousesAndAshForest, which would skip the spawn mound and drop
+        // the player into raw terrain on entry. Stamp the same mound for those sizes.
+        Terraria3D.world.RemixSpawnMound.Stamp(data, origin, size);
         if (WorldPlan.HardmodeActive)
             WorldFeatures.ApplyHardmodeVStrip(data, origin, size);
         if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
@@ -422,9 +426,15 @@ partial class Generator : VoxelGeneratorScript
                     }
                     else
                     {
-                        // Absolute Underworld bands are unchanged from normal worlds.
+                        // Underworld bands keep the Medium-calibrated depth thresholds inside
+                        // WorldFeatures.Underground/UnderworldBlock. Small/Large worlds scale
+                        // Remix bands by VerticalScale, so normalize the depth passed in;
+                        // Medium/Infinite (scale 1) stay byte-for-byte identical.
+                        int underworldDepth = WorldPlan.VerticalScale == 1f
+                            ? depthNormal
+                            : Mathf.RoundToInt(depthNormal / WorldPlan.VerticalScale);
                         block = WorldFeatures.Underground(
-                            worldX, worldY, worldZ, depthNormal, rock, soil, biomeName, rockLayerDepth);
+                            worldX, worldY, worldZ, underworldDepth, rock, soil, biomeName, rockLayerDepth);
                     }
                     block = WorldFeatures.RemixFinishConvertBlock(block, worldX, worldY);
                     column[y] = block;

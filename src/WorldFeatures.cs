@@ -1384,7 +1384,7 @@ internal static class WorldFeatures
     /// <summary>
     /// Vanilla Drunk-world Dungeon entrance (SpecialSeedFeatures.DungeonEntranceHasATree /
     /// DungeonEntranceIsUnderground, DungeonUtils.GenerateDungeonTree + MakePassage):
-    /// a giant trunk rooted at the surface with closed canopy, hollow shaft, alternating
+    /// a giant LivingWood (TileID 191) trunk rooted at the surface with closed canopy, hollow shaft, alternating
     /// LivingWoodPlatform ledges, and an open passage into the buried Dungeon roof.
     /// </summary>
     private static void GenerateDrunkDungeonEntranceTree(Span<ushort> data, Vector3I origin, Vector3I size,
@@ -1397,16 +1397,17 @@ internal static class WorldFeatures
             origin.Y + size.Y <= dungeonTop + 7 || origin.Y > trunkTop + 6)
             return;
 
-        ushort trunk = (ushort)Blocks.Model("Trunk");
-        ushort branchTrunk = (ushort)Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeBranchOrRoot);
-        if (branchTrunk == 0) branchTrunk = trunk;
+        ushort livingWood = (ushort)Blocks.Model("LivingWood");
+        if (livingWood == 0) livingWood = (ushort)Blocks.Model("Trunk");
+        ushort branchTrunk = (ushort)Blocks.FrameVariantModel("LivingWood", TileFrameKind.TreeBranchOrRoot);
+        if (branchTrunk == 0) branchTrunk = livingWood;
         ushort leaves = (ushort)Blocks.Model("Leaves");
         ushort plat = (ushort)Blocks.Model("LivingWoodPlatform");
-        if (trunk == 0 || leaves == 0) return;
+        if (livingWood == 0 || leaves == 0) return;
         if (plat == 0) plat = (ushort)Blocks.Model("WoodPlatform");
 
         // 5x5 trunk rising from above the buried dungeon roof to the canopy.
-        FillBox(data, origin, size, cx - 2, cx + 2, dungeonTop + 9, trunkTop, cz - 2, cz + 2, trunk);
+        FillBox(data, origin, size, cx - 2, cx + 2, dungeonTop + 9, trunkTop, cz - 2, cz + 2, livingWood);
         // Hollow 3x3 shaft from the surface opening down through the dungeon roof
         // into the entrance hall (top+8 is the hall roof, top+1..top+7 is open hall).
         FillBox(data, origin, size, cx - 1, cx + 1, dungeonTop + 8, surface + 3, cz - 1, cz + 1, 0);
@@ -1778,9 +1779,10 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla Living Tree (WorldGen.GrowLivingTree_MakePassage): towering 5x5 trunk with
-    /// flared gnarled roots, lush canopy, hollow LivingWoodPlatform descending shaft, and
-    /// an underground Living Wood treasure chamber.
+    /// Vanilla Living Tree (WorldGen.GrowLivingTree_MakePassage): towering 5x5 LivingWood (TileID 191)
+    /// trunk with flared gnarled roots, lush canopy, hollow LivingWoodPlatform descending shaft, and
+    /// an underground Living Wood treasure chamber. Living Wood is a solid pickaxe-mined block,
+    /// not an axe-chopped tree trunk.
     /// </summary>
     private static void GenerateLivingTreeAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
@@ -1792,16 +1794,16 @@ internal static class WorldFeatures
             origin.Y + size.Y <= top + roomBottomOffset - 1 || origin.Y > top + trunkTopOffset + 6)
             return;
 
-        ushort trunk = (ushort)Blocks.Model("Trunk");
-        ushort branchTrunk = (ushort)Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeBranchOrRoot);
-        if (branchTrunk == 0) branchTrunk = trunk;
+        ushort livingWood = (ushort)Blocks.Model("LivingWood");
+        if (livingWood == 0) livingWood = (ushort)Blocks.Model("Trunk");
+        ushort branchTrunk = (ushort)Blocks.FrameVariantModel("LivingWood", TileFrameKind.TreeBranchOrRoot);
+        if (branchTrunk == 0) branchTrunk = livingWood;
         ushort leaves = (ushort)Blocks.Model("Leaves");
-        ushort wood = (ushort)Blocks.Model("Wood");
         ushort plat = (ushort)Blocks.Model("LivingWoodPlatform");
-        if (trunk == 0 || leaves == 0) return;
+        if (livingWood == 0 || leaves == 0) return;
         if (plat == 0) plat = (ushort)Blocks.Model("WoodPlatform");
 
-        FillBox(data, origin, size, cx - 2, cx + 2, top - 22, top + trunkTopOffset, cz - 2, cz + 2, trunk);
+        FillBox(data, origin, size, cx - 2, cx + 2, top - 22, top + trunkTopOffset, cz - 2, cz + 2, livingWood);
         FillBox(data, origin, size, cx - 1, cx + 1, top - 24, top + 3, cz - 1, cz + 1, 0);
         FillBox(data, origin, size, cx + 2, cx + 3, top + 1, top + 3, cz, cz, 0);
         FillBox(data, origin, size, cx - 3, cx - 2, top + 1, top + 3, cz, cz, 0);
@@ -1846,7 +1848,7 @@ internal static class WorldFeatures
                     }
                 }
 
-        BoxRing(data, origin, size, cx - 4, cx + 4, top - 25, top - 21, cz - 4, cz + 4, wood != 0 ? wood : trunk,
+        BoxRing(data, origin, size, cx - 4, cx + 4, top - 25, top - 21, cz - 4, cz + 4, livingWood,
             roof: true, floor: true);
         FillBox(data, origin, size, cx - 3, cx + 3, top - 24, top - 22, cz - 3, cz + 3, 0);
         FillBox(data, origin, size, cx - 1, cx + 1, top - 22, top - 20, cz - 1, cz + 1, 0);

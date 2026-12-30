@@ -26,7 +26,7 @@ public partial class WraithEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         _clock += dt;
         if (Player == null || !GodotObject.IsInstanceValid(Player))

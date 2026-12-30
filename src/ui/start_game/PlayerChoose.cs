@@ -36,6 +36,12 @@ public partial class PlayerChoose : Control
     private Button _hiddenPlayBtn = null!;
     private Button _hiddenDeleteBtn = null!;
     private string _selectedPlayerName = string.Empty;
+    // Vanilla UserInterface.HandleClick treats a repeated press on the same element
+    // within 500 ms as OnLeftDoubleClick. Godot's platform DoubleClick flag is stricter
+    // (400 ms / 5 px on X11), which made slightly slow or drifting double-clicks fail.
+    private const ulong VanillaDoubleClickWindowMs = 500;
+    private string _lastClickedPlayerName = string.Empty;
+    private ulong _lastPlayerClickMs;
     private string _selectedDifficulty = "Classic";
     private Label _diffDescLabel = null!;
     private readonly Dictionary<string, Button> _diffButtons = new();
@@ -458,6 +464,8 @@ public partial class PlayerChoose : Control
         }
 
         _selectedPlayerName = string.Empty;
+        _lastClickedPlayerName = string.Empty;
+        _lastPlayerClickMs = 0;
         UpdateActionButtons();
 
         var players = PlrFile.ListPlayers();
@@ -641,7 +649,13 @@ public partial class PlayerChoose : Control
             if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
             {
                 OnPlayerClicked(player.Name);
-                if (mb.DoubleClick)
+                ulong now = Time.GetTicksMsec();
+                bool doubleClick = mb.DoubleClick
+                    || (_lastClickedPlayerName == player.Name
+                        && now - _lastPlayerClickMs < VanillaDoubleClickWindowMs);
+                _lastClickedPlayerName = doubleClick ? string.Empty : player.Name;
+                _lastPlayerClickMs = now;
+                if (doubleClick)
                     OnPlayPressed();
             }
         };

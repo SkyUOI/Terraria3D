@@ -188,7 +188,7 @@ func run_client():
 	if str(bottom.FurnitureId) != "IronCrate" or str(top.FurnitureId) != "IronCrate":
 		return fail("Client stacked crate furniture ids wrong (%s, %s)." % [
 			str(bottom.FurnitureId), str(top.FurnitureId)])
-	if not player.MineVoxelAt(anchors["chain_crate"], false):
+	if not player.HitVoxelWithTool(anchors["chain_crate"], "Picksaw"):
 		return fail("Client failed to remove bottom stacked IronCrate.")
 	if int(net.CrateRemoveRequestsSent) < 1:
 		return fail("Client crate removal did not send ServerRequestCrateRemove.")

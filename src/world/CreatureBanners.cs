@@ -208,9 +208,12 @@ public partial class Player
         var center = (Vector3I)_main.Terrain.ToLocal(position ?? GlobalPosition).Floor();
         // SceneMetrics.ZoneScanSize = 169 x 124. Mirror X on Z, invert Y,
         // and count a banner when any of its three cells intersects the box.
-        foreach (var node in GetTree().GetNodesInGroup("creature_banners"))
+        _main.SpatialIndex.PruneCreatureBanners();
+        var banners = _main.SpatialIndex.CreatureBanners;
+        for (int i = 0; i < banners.Count; i++)
         {
-            if (node is not PlacedHouseItem flag || flag.GetParent() != _main || flag.IsQueuedForDeletion()) continue;
+            var flag = banners[i];
+            if (flag.GetParent() != _main || flag.IsQueuedForDeletion()) continue;
             var d = flag.VoxelPos - center;
             if (Mathf.Abs(d.X) <= 84 && Mathf.Abs(d.Z) <= 84 && d.Y >= -61 && d.Y - 2 <= 62)
                 _nearbyBanners.Add(flag.FurnitureId);

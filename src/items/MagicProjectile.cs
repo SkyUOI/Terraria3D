@@ -80,6 +80,8 @@ public partial class MagicProjectile : Node3D
     public Color ImpactDustColor { get; set; } = new(0.95f, 0.80f, 0.45f);
     public string ImpactSoundName { get; set; } = "";
     public string DustGroupName { get; set; } = "deerclops_dust";
+    private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
+    private readonly SphereShape3D _sphereShape = new();
     private float _trailTimer;
     public bool BounceOnTerrain { get; set; }
     /// <summary>Horizontal velocity drag applied per 60 Hz tick after <see cref="GravityDelaySeconds"/> (thrown potions use 0.98 after 15 ticks).</summary>
@@ -405,14 +407,10 @@ public partial class MagicProjectile : Node3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
-            var sphere = new SphereShape3D { Radius = CollisionRadius };
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = sphere,
-                Transform = new Transform3D(Basis.Identity, nextPos),
-                CollisionMask = 1,
-            };
-            foreach (var hit in space.IntersectShape(query))
+            _sphereShape.Radius = CollisionRadius;
+            _shapeQuery.Shape = _sphereShape;
+            _shapeQuery.Transform = new Transform3D(Basis.Identity, nextPos);
+            foreach (var hit in space.IntersectShape(_shapeQuery))
             {
                 var collider = hit["collider"].As<Node>();
                 if (collider == OwnerPlayer || collider is not IDamageable target || target.IsDead)

@@ -273,11 +273,14 @@ func test_eternia_stand_placement_hammer_and_visual() -> void:
 		player.SelectItemById("DD2ElderCrystalStand")
 		assert_bool(player.PlaceSelectedBlockAt(cell)).is_false()
 		assert_int(player.CountInventoryItem("DD2ElderCrystalStand")).is_equal(1)
-		# Hammering the stand returns the item.
+		# Vanilla tile 466 is a pickaxe tile (not Main.tileHammer): hammer fails,
+		# Picksaw 210 reclaims the stand and returns the item.
 		player.GiveItem("Pwnhammer", 1)
 		player.SelectItemById("Pwnhammer")
 		assert_bool(player.HammerVoxelAt(cell)).override_failure_message(
-			"Hammering the Eternia Crystal Stand should remove it").is_true()
+			"Hammer must not reclaim the Eternia Crystal Stand").is_false()
+		assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(
+			"Pickaxe mining should reclaim the Eternia Crystal Stand").is_true()
 		await get_tree().process_frame
 		assert_int(get_tree().get_nodes_in_group("placed_eternia_stand").size()).is_equal(0)
 		player.CollectAllWorldDropsForTest()

@@ -97,8 +97,14 @@ func test_dungeon_and_obsidian_decor_are_placed_and_mineable() -> void:
 		if node == null:
 			continue
 		var before := _count_drops(mine_id)
+		# Vanilla floor furniture needs 100 damage: CopperPickaxe 35 x 3 hits.
+		for _i in range(2):
+			assert_bool(player.HitVoxelWithTool(node.VoxelPos, "CopperPickaxe")).override_failure_message(
+				"%s should accumulate HitTile damage before breaking" % str(mine_id)).is_true()
+			assert_int(_count_drops(mine_id) - before).is_equal(0)
+			assert_bool(not node.is_queued_for_deletion()).is_true()
 		assert_bool(player.HitVoxelWithTool(node.VoxelPos, "CopperPickaxe")).override_failure_message(
-			"Mining %s should succeed" % str(mine_id)).is_true()
+			"Mining %s should succeed on the 3rd hit" % str(mine_id)).is_true()
 		await get_tree().process_frame
 		assert_int(_count_drops(mine_id) - before).override_failure_message(
 			"Mining %s should drop its item" % str(mine_id)).is_equal(1)

@@ -226,7 +226,7 @@ func run_host():
 		return fail("Host dynamic chest did not close.")
 
 	# Remove an empty chest while the client is offline; rejoin snapshot must drop its stale mirror.
-	if not player.HitVoxelWithTool(anchors["vanish"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["vanish"], "Picksaw"):
 		return fail("Host failed to reclaim the empty vanish chest.")
 	await process_frame
 	if _chest_at(anchors["vanish"]) != null:

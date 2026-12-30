@@ -118,9 +118,9 @@ func test_actual_damage_and_non_stacking():
 	player.global_position += Vector3.BACK*0.5
 	assert_bool(player.HasBannerFor("Zombie")).is_false()
 	player.global_position = origin
-	player.MineVoxelAt(top,false)
+	assert_bool(player.HitVoxelWithTool(top, "Picksaw")).is_true()
 	assert_bool(player.HasBannerFor("Zombie")).is_true()
-	player.MineVoxelAt(top+Vector3i.RIGHT,false)
+	assert_bool(player.HitVoxelWithTool(top + Vector3i.RIGHT, "Picksaw")).is_true()
 	assert_bool(player.HasBannerFor("Zombie")).is_false()
 	await get_tree().create_timer(0.08).timeout
 	assert_bool(player.HasBuff("MonsterBanner")).is_false()

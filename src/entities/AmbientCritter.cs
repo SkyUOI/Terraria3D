@@ -38,8 +38,7 @@ public partial class AmbientCritter : Entity
         baseY = -0.25f;
         if (string.IsNullOrEmpty(owner.TypeId)) return null;
         string path = $"res://src/entities/critters/models/{owner.TypeId}.scn";
-        if (!ResourceLoader.Exists(path)) return null;
-        var packed = GD.Load<PackedScene>(path);
+        var packed = LocalAssets.Scene(path);
         if (packed == null) return null;
         var model = packed.Instantiate<Node3D>();
         if (model == null) return null;

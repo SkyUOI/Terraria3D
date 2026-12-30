@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
+using Terraria3D.modding;
 
 namespace Terraria3D.items;
 
 /// <summary>Base values in copper for registered items. Most goods sell for one fifth.</summary>
 public static class Trade
 {
-    private static readonly Dictionary<string, int> Prices = VanillaTradePrices.Create();
+    /// <summary>Number of registered item IDs with a non-zero value.</summary>
+    public static int KnownPriceCount => DataPackLoader.ActiveContent.ItemPrices.Count;
 
-    /// <summary>Number of registered item IDs with a non-zero vanilla value.</summary>
-    public static int KnownPriceCount => Prices.Count;
-
-    public static int BuyPrice(string id) => Prices.GetValueOrDefault(id);
+    public static int BuyPrice(string id) =>
+        string.IsNullOrEmpty(id) ? 0 : DataPackLoader.ActiveContent.ItemPrices.GetValueOrDefault(id);
 
     /// <summary>Buy price after the vanilla NPC happiness multiplier (rounded to nearest copper).</summary>
     public static long AdjustedBuyPrice(string id, float priceAdjustment)

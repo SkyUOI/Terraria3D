@@ -121,7 +121,7 @@ public partial class MartianProbe : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         StepProbe(dt);
         _model3d?.Update(dt);

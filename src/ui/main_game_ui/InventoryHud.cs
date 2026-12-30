@@ -45,6 +45,7 @@ public partial class MainGameUi
     private int _inventoryBackByte = 220;
     private int _lastInventoryByte = -1;
     private Control _tooltip = null!;
+    private NinePatchRect _tooltipBackground = null!;
     private Label _tipText = null!;
     private Label _tipName = null!;
     private Label _tipBonus = null!;
@@ -208,6 +209,7 @@ public partial class MainGameUi
         };
         _tooltip.AddChild(bg);
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _tooltipBackground = bg;
         _tipText = Caption(_tooltip, "TooltipText", "", 14, 9, 18);
         // MouseText_DrawItemTooltip line 0 uses Item.rare color; overlay sits exactly on
         // the first line of TooltipText while keeping TooltipText as the measured body.
@@ -467,6 +469,12 @@ public partial class MainGameUi
         return text;
     }
 
+    private void UpdateTooltipBackgroundVisibility()
+    {
+        if (_tooltipBackground != null)
+            _tooltipBackground.Visible = GameSettings.HoverTextBoxes;
+    }
+
     private void UpdateHover(float delta)
     {
         StepCursorPulse(delta);
@@ -501,6 +509,7 @@ public partial class MainGameUi
         // screen; converting back to the panel origin gives -4 right / -14 bottom.
         pos.X = Math.Min(pos.X, _hudRoot.Size.X - _tooltip.Size.X - 4);
         pos.Y = Math.Min(pos.Y, _hudRoot.Size.Y - _tooltip.Size.Y - 14);
+        UpdateTooltipBackgroundVisibility();
         _tooltip.Position = pos.Round();
         _tooltip.Visible = true;
         if (_tipName.Visible)
@@ -646,7 +655,9 @@ public partial class MainGameUi
             _barSettled &= Mathf.IsEqualApprox(factor, target);
             slot.Root.Size = Vector2.One * (52f * factor);
             slot.Root.Position = new Vector2(x, (int)(20f + 22f * (1f - factor)));
-            slot.Bg.Texture = LocalAssets.Image(current ? "Inventory_Back14" : "Inventory_Back");
+            slot.Bg.Texture = LocalAssets.Image(
+                slot.Stack is { IsEmpty: false, IsFavorite: true } ? "Inventory_Back10"
+                : current ? "Inventory_Back14" : "Inventory_Back");
             slot.Bg.Modulate = current
                 ? Colors.White
                 : new Color(200 / 255f, 200 / 255f, 200 / 255f, 200 / 255f);
@@ -842,7 +853,8 @@ public partial class MainGameUi
                 {
                     cell.Root.Position = GridPosition(i);
                     cell.Root.Size = SlotSize;
-                    cell.Bg.Texture = LocalAssets.Image("Inventory_Back9");
+                    cell.Bg.Texture = LocalAssets.Image(inv.Main[i].IsFavorite
+                        ? "Inventory_Back10" : "Inventory_Back9");
                     cell.LightAlpha = 1f;
                 }
             }

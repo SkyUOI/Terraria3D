@@ -1,0 +1,1155 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Terraria3D.achievements;
+using Terraria3D.audio;
+using Terraria3D.entities.bosses;
+using Terraria3D.entities.npcs;
+using Terraria3D.items;
+using Terraria3D.world;
+
+namespace Terraria3D;
+
+public partial class Main
+{
+    private void EnsureStructureDecorations()
+    {
+        if (Terrain == null) return;
+        var existingChests = new HashSet<string>();
+        foreach (var node in GetTree().GetNodesInGroup("placed_chest"))
+            if (node is PlacedChest c) existingChests.Add(c.ChestKey);
+        if (Persistence != null) existingChests.UnionWith(Persistence.HarvestedStructureChests);
+
+        // Vanilla shallow wooden surface chests: one primary from WorldGen.AddBuriedChest's
+        // 11-item surface pool, oriented with seed DungeonSide/NorthFlip and HorizontalScale.
+        var surfaceSites = WorldFeatures.GetSurfaceChestSites();
+        for (int i = 0; i < surfaceSites.Length; i++)
+        {
+            var site = surfaceSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            int sy = WorldFeatures.GetPlayableSurfaceY(site.X, site.Z) + 1;
+            var surfaceLoot = new List<(string ItemId, int Amount)>
+            {
+                (SurfaceChestPrimaryForSeed(WorldPlan.Seed, i), 1),
+            };
+            // Vanilla WorldGen.FinishDrunkGen inserts MoonLordLegs (5001) into 1/15
+            // existing chests during Drunk seed world generation. Deterministic 3D mapping:
+            // Drunk worlds add it to the first surface chest.
+            if (site.Key == "Surface1" && WorldPlan.DrunkWorld)
+                surfaceLoot.Add(("MoonLordLegs", 1));
+            AddStructureChest(site.Key, new Vector3I(site.X, sy, site.Z), surfaceLoot.ToArray());
+        }
+
+        // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
+        // Vanilla WaterBolt is dropped by Dungeon bookshelf tile 50 frameX=90 / tile 707; since
+        // those breakable bookshelf tiles are not placed yet, keep WaterBolt fixed in the first chest.
+        int dTop = WorldFeatures.DungeonTopY;
+        int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
+        if (!existingChests.Contains("Dungeon"))
+        {
+            var dungeonLoot = new List<(string ItemId, int Amount)>
+            {
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 0), 1), ("WaterBolt", 1),
+                ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6),
+            };
+            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 0)) dungeonLoot.Add(("SilverBracer", 1));
+            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 17, dcz + 2), dungeonLoot.ToArray());
+            AddStructureTorch(new Vector3I(dcx - 4, dTop - 16, dcz - 3));
+            AddStructureTorch(new Vector3I(dcx + 4, dTop - 16, dcz + 3));
+        }
+        if (!existingChests.Contains("DungeonPink"))
+        {
+            var dungeonLoot = new List<(string ItemId, int Amount)>
+            {
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 1), 1),
+                ("Bone", 20), ("HealingPotion", 3), ("GoldCoin", 5),
+            };
+            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 1)) dungeonLoot.Add(("SilverBracer", 1));
+            AddStructureChest("DungeonPink", new Vector3I(dcx - 8, dTop - 37, dcz + 6), dungeonLoot.ToArray());
+            AddStructureTorch(new Vector3I(dcx - 11, dTop - 35, dcz + 4));
+        }
+        if (!existingChests.Contains("DungeonGreen"))
+        {
+            var dungeonLoot = new List<(string ItemId, int Amount)>
+            {
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 2), 1),
+                ("Bone", 20), ("RecallPotion", 3), ("GoldCoin", 6),
+            };
+            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 2)) dungeonLoot.Add(("SilverBracer", 1));
+            AddStructureChest("DungeonGreen", new Vector3I(dcx + 8, dTop - 59, dcz - 6), dungeonLoot.ToArray());
+            AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
+        }
+
+        // Vanilla DungeonGlobalBiomeChests: five Dungeon biome chests hold the biome
+        // weapons. Placed on the three catacomb vault floors as openable storage chests
+        // (key-lock requirement not modeled yet).
+        (int X, int Y, int Z)[] biomeChestSites =
+        [
+            (dcx - 5, dTop - 17, dcz + 3),
+            (dcx - 2, dTop - 17, dcz - 4),
+            (dcx - 12, dTop - 37, dcz + 9),
+            (dcx + 4, dTop - 59, dcz - 9),
+            (dcx + 11, dTop - 59, dcz - 9),
+        ];
+        var biomeChests = DungeonBiomeChestRules.WorldChests(BiomeDetector.WorldEvil);
+        for (int i = 0; i < biomeChests.Count && i < biomeChestSites.Length; i++)
+        {
+            var spec = biomeChests[i];
+            if (existingChests.Contains(spec.ChestKey)) continue;
+            var site = biomeChestSites[i];
+            AddStructureChest(spec.ChestKey, new Vector3I(site.X, site.Y, site.Z), (spec.WeaponItemId, 1));
+            existingChests.Add(spec.ChestKey);
+        }
+
+        // Dungeon wing furniture sets and Underworld ruined-house Obsidian furniture:
+        // placed as world furniture/storage dressers so mining recovers the matching item.
+        int pvx = dcx - 8, pvz = dcz + 6, gvx = dcx + 8, gvz = dcz - 6;
+        int hellX = WorldFeatures.HellFortCenterX, hellZ = WorldFeatures.HellFortCenterZ;
+        int hellY = WorldFeatures.HellFortFloorY + 1;
+        if (WorldFeatures.TryGetUnderworldRuinedHouse(out Vector3I obsidianClockSite))
+        {
+            ObsidianClockSiteForTest = obsidianClockSite;
+            AddStructureFurnitureAt("ObsidianClock", obsidianClockSite);
+        }
+        (string Id, int X, int Y, int Z)[] furnitureSites =
+        [
+            ("BlueDungeonBookcase", dcx - 4, dTop - 17, dcz - 5),
+            ("BlueDungeonBed", dcx + 2, dTop - 17, dcz - 5),
+            ("BlueDungeonPiano", dcx - 4, dTop - 17, dcz - 2),
+            ("BlueDungeonDresser", dcx + 4, dTop - 17, dcz - 2),
+            ("BlueDungeonSofa", dcx - 4, dTop - 17, dcz + 2),
+            ("BlueDungeonTable", dcx + 4, dTop - 17, dcz + 4),
+            ("BlueDungeonWorkBench", dcx + 1, dTop - 17, dcz + 1),
+            ("BlueDungeonChair", dcx - 5, dTop - 17, dcz + 1),
+            ("PinkDungeonBookcase", pvx - 4, dTop - 37, pvz - 5),
+            ("PinkDungeonBed", pvx + 2, dTop - 37, pvz - 5),
+            ("PinkDungeonPiano", pvx - 4, dTop - 37, pvz - 2),
+            ("PinkDungeonDresser", pvx + 3, dTop - 37, pvz - 2),
+            ("PinkDungeonSofa", pvx - 4, dTop - 37, pvz + 2),
+            ("PinkDungeonTable", pvx + 3, dTop - 37, pvz + 4),
+            ("PinkDungeonWorkBench", pvx - 5, dTop - 37, pvz + 1),
+            ("PinkDungeonChair", pvx + 4, dTop - 37, pvz + 2),
+            ("GreenDungeonBookcase", gvx - 4, dTop - 59, gvz - 5),
+            ("GreenDungeonBed", gvx + 2, dTop - 59, gvz - 5),
+            ("GreenDungeonPiano", gvx - 4, dTop - 59, gvz + 2),
+            ("GreenDungeonDresser", gvx + 3, dTop - 59, gvz + 2),
+            ("GreenDungeonSofa", gvx - 3, dTop - 59, gvz - 1),
+            ("GreenDungeonTable", gvx + 2, dTop - 59, gvz + 4),
+            ("GreenDungeonWorkBench", gvx - 5, dTop - 59, gvz + 1),
+            ("GreenDungeonChair", gvx + 5, dTop - 59, gvz - 4),
+            ("ObsidianBookcase", hellX - 4, hellY, hellZ - 5),
+            ("ObsidianBed", hellX + 2, hellY, hellZ - 5),
+            ("ObsidianPiano", hellX - 4, hellY, hellZ - 2),
+            ("ObsidianDresser", hellX + 3, hellY, hellZ + 4),
+            ("ObsidianSofa", hellX - 3, hellY, hellZ + 2),
+            ("ObsidianTable", hellX + 3, hellY, hellZ + 2),
+            ("ObsidianWorkBench", hellX - 5, hellY, hellZ + 1),
+            ("ObsidianChair", hellX + 5, hellY, hellZ - 1),
+        ];
+        foreach (var site in furnitureSites)
+            AddStructureFurnitureAt(site.Id, new Vector3I(site.X, site.Y, site.Z));
+        // These deterministic decoration arrays use absolute normal-surface coordinates;
+        // skip them in Remix worlds rather than leaving floating props at old heights.
+        if (!WorldPlan.RemixTerrainActive)
+        {
+            foreach (var site in StatueWorldRules.Sites)
+                AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+            foreach (var site in BannerWorldRules.Sites)
+                AddStructureBannerAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z), site.SupportBlock);
+            foreach (var site in DungeonDecorRules.Sites)
+                AddStructureSingleCellAt(site.ItemId, new Vector3I(site.X, site.Y, site.Z));
+            foreach (var site in WallArtWorldRules.Sites)
+                AddStructureWallArtAt(site);
+        }
+        EnsureDetonatorSource();
+
+        // Subterranean Jungle Temple (buried deep inside Underground Jungle, top = TempleTopY).
+        int tTop = WorldFeatures.TempleTopY;
+        int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;
+        if (!existingChests.Contains("JungleTemple"))
+        {
+            AddStructureChest("JungleTemple", new Vector3I(tcx + 3, tTop - 10, tcz + 2),
+                ("LihzahrdPowerCell", 1), ("SolarTablet", 1), ("LihzahrdBrick", 20), ("HealingPotion", 4), ("GoldCoin", 8));
+            AddStructureTorch(new Vector3I(tcx - 3, tTop - 8, tcz - 3));
+            AddStructureTorch(new Vector3I(tcx + 3, tTop - 8, tcz + 3));
+        }
+        if (!existingChests.Contains("LihzahrdAltar"))
+        {
+            AddStructureChest("LihzahrdAltar", new Vector3I(tcx + 4, tTop - 30, tcz + 3),
+                ("LihzahrdPowerCell", 2), ("SolarTablet", 1), ("LihzahrdBrick", 25), ("GoldCoin", 10), ("Torch", 12));
+            AddStructureTorch(new Vector3I(tcx - 6, tTop - 27, tcz - 6));
+            AddStructureTorch(new Vector3I(tcx + 6, tTop - 27, tcz + 6));
+        }
+        AddStructureStationIfMissing("LihzahrdAltar", new Vector3I(tcx, tTop - 29, tcz));
+
+        // Corruption & Crimson chasm treasure chests (vanilla orb/heart weapons + Demon Altars).
+        if (WorldPlan.HasCorruption)
+        {
+            int cTop = WorldFeatures.CorruptionSurfaceY;
+            int ccx = WorldFeatures.CorruptionCenterX, ccz = WorldFeatures.CorruptionCenterZ;
+            if (!existingChests.Contains("Shadow"))
+            {
+                AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
+                    (PickVanillaLoot(0xC001u, "Musket", "Vilethorn", "BallOHurt", "BandofStarpower"), 1),
+                    ("ShadowOrb", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
+                AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
+                AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
+            }
+            AddStructureStationIfMissing("DemonAltar", new Vector3I(ccx + 2, cTop - 36, ccz));
+        }
+
+        if (WorldPlan.HasCrimson)
+        {
+            int crTop = WorldFeatures.CrimsonSurfaceY;
+            int crcx = WorldFeatures.CrimsonCenterX, crcz = WorldFeatures.CrimsonCenterZ;
+            if (!existingChests.Contains("Crimson"))
+            {
+                AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
+                    (PickVanillaLoot(0xC002u, "TheUndertaker", "CrimsonRod", "TheRottedFork", "PanicNecklace"), 1),
+                    ("LifeCrystal", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
+                AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
+                AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
+            }
+            AddStructureStationIfMissing("CrimsonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
+        }
+
+        // Living Tree underground treasure room chest (LivingWoodWand + LeafWand).
+        int ltx = WorldFeatures.LivingTreeCenterX, ltz = WorldFeatures.LivingTreeCenterZ;
+        int ltTop = WorldFeatures.LivingTreeSurfaceY;
+        if (!existingChests.Contains("LivingTree"))
+        {
+            var livingTreeLoot = new List<(string ItemId, int Amount)>
+            {
+                ("LivingWoodWand", 1), ("LeafWand", 1), ("Wood", 40), ("RecallPotion", 2), ("GoldCoin", 5),
+            };
+            if (LivingTreeAcornSlingshotForSeed(WorldPlan.Seed)) livingTreeLoot.Add(("AcornSlingshot", 1));
+            string minecart = LivingTreeMinecartForSeed(WorldPlan.Seed);
+            if (!string.IsNullOrEmpty(minecart)) livingTreeLoot.Add((minecart, 1));
+            if (LivingTreeRunicPixieForSeed(WorldPlan.Seed)) livingTreeLoot.Add(("TheRunicPixie", 1));
+            AddStructureChest("LivingTree", new Vector3I(ltx + 2, ltTop - 24, ltz + 2), livingTreeLoot.ToArray());
+            AddStructureTorch(new Vector3I(ltx - 2, ltTop - 23, ltz - 2));
+            AddStructureTorch(new Vector3I(ltx + 2, ltTop - 23, ltz - 2));
+        }
+
+        // Desert Pyramid Pharaoh Chest + Underground Desert Antlion Chest.
+        int pyx = WorldFeatures.PyramidCenterX, pyz = WorldFeatures.PyramidCenterZ;
+        int pyTop = WorldFeatures.PyramidSurfaceY;
+        if (!existingChests.Contains("Pyramid"))
+        {
+            AddStructureChest("Pyramid", new Vector3I(pyx - 2, pyTop - 11, pyz),
+                (PickVanillaLoot(0xB001u, "SandstorminaBottle", "FlyingCarpet", "PharaohsMask"), 1),
+                ("GoldCoin", 12), ("Torch", 10));
+            AddStructureTorch(new Vector3I(pyx - 4, pyTop - 9, pyz - 2));
+            AddStructureTorch(new Vector3I(pyx + 1, pyTop - 9, pyz + 2));
+        }
+        if (!existingChests.Contains("DeadMansChest"))
+        {
+            // Vanilla DeadMansChestBiome places Dead Man's Sweater in the Dead Man's Chest.
+            AddStructureChest("DeadMansChest", WorldSpecialRules.DeadMansChestSite, ("DeadMansSweater", 1));
+            existingChests.Add("DeadMansChest");
+        }
+        if (!existingChests.Contains("UndergroundDesert"))
+        {
+            AddStructureChest("UndergroundDesert", new Vector3I(pyx, pyTop - 87, pyz),
+                (PickVanillaLoot(0xB002u, "Extractinator", "MagicMirror", "SandstorminaBottle"), 1),
+                ("Sandstone", 30), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
+        }
+
+        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.5.8).
+        int swx = WorldFeatures.SwordShrineCenterX, swz = WorldFeatures.SwordShrineCenterZ;
+        int swTop = WorldFeatures.SwordShrineSurfaceY;
+        if (!existingChests.Contains("SwordShrine"))
+        {
+            string sword = (WorldPlan.HashSeed(WorldPlan.Seed, 0x570Du) % 10u) == 0 ? "Terragrim" : "EnchantedSword";
+            AddStructureChest("SwordShrine", new Vector3I(swx, swTop - 35, swz),
+                (sword, 1), ("GoldCoin", 5));
+            AddStructureTorch(new Vector3I(swx - 2, swTop - 34, swz));
+        }
+
+        // Underground Glowing Mushroom Biome Chest.
+        int mux = WorldFeatures.MushroomCenterX, muz = WorldFeatures.MushroomCenterZ;
+        int mucy = WorldFeatures.MushroomCenterY;
+        if (!existingChests.Contains("MushroomCave"))
+        {
+            var mushroomLoot = new List<(string ItemId, int Amount)>
+            {
+                (PickVanillaLoot(0xA001u, "CloudInABottle", "BandOfRegeneration", "ShoeSpikes"), 1),
+                ("GlowingMushroom", 25), ("HealingPotion", 3), ("GoldCoin", 6),
+            };
+            if (MushroomChestVanityForSeed(WorldPlan.Seed, 0))
+            {
+                mushroomLoot.Add(("MushroomHat", 1));
+                mushroomLoot.Add(("MushroomVest", 1));
+                mushroomLoot.Add(("MushroomPants", 1));
+            }
+            AddStructureChest("MushroomCave", new Vector3I(mux, mucy - 4, muz), mushroomLoot.ToArray());
+            AddStructureTorch(new Vector3I(mux - 3, mucy - 3, muz - 2));
+            AddStructureTorch(new Vector3I(mux + 3, mucy - 3, muz + 2));
+        }
+
+        // Underground Jungle Beehive / Shrine Chest.
+        int hx = WorldFeatures.HiveCenterX, hz = WorldFeatures.HiveCenterZ, hcy = WorldFeatures.HiveCenterY;
+        if (!existingChests.Contains("Beehive"))
+        {
+            AddStructureChest("Beehive", new Vector3I(hx + 4, hcy - 3, hz),
+                (PickVanillaLoot(0x9001u, "AnkletoftheWind", "FeralClaws", "Boomstick", "StaffofRegrowth", "FiberglassFishingPole"), 1),
+                ("BottledHoney", 5), ("Hive", 25), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(hx - 2, hcy - 2, hz));
+            AddStructureTorch(new Vector3I(hx + 2, hcy - 2, hz));
+        }
+
+        // Marble Cave Gold Chest (1 vanilla cavern primary + Marble).
+        int mx = WorldFeatures.MarbleCenterX, mz = WorldFeatures.MarbleCenterZ, mcy = WorldFeatures.MarbleCenterY;
+        if (!existingChests.Contains("MarbleCave"))
+        {
+            AddStructureChest("MarbleCave", new Vector3I(mx, mcy - 3, mz),
+                (PickVanillaLoot(0x8001u, "MagicMirror", "BandOfRegeneration", "FlareGun"), 1),
+                ("Marble", 40), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(mx - 4, mcy - 2, mz - 2));
+            AddStructureTorch(new Vector3I(mx + 4, mcy - 2, mz + 2));
+        }
+
+        // Granite Cave Gold Chest (1 vanilla cavern primary + Granite).
+        int gx = WorldFeatures.GraniteCenterX, gz = WorldFeatures.GraniteCenterZ, gcy = WorldFeatures.GraniteCenterY;
+        if (!existingChests.Contains("GraniteCave"))
+        {
+            AddStructureChest("GraniteCave", new Vector3I(gx, gcy - 4, gz),
+                (PickVanillaLoot(0x8002u, "HermesBoots", "CloudInABottle", "ShoeSpikes"), 1),
+                ("Granite", 40), ("RecallPotion", 3), ("GoldCoin", 6));
+            AddStructureTorch(new Vector3I(gx - 3, gcy - 3, gz - 2));
+            AddStructureTorch(new Vector3I(gx + 3, gcy - 3, gz + 2));
+        }
+
+        // Spider Cave Web Covered Chest (vanilla WebSlinger + potions).
+        int sx = WorldFeatures.SpiderCenterX, sz = WorldFeatures.SpiderCenterZ, scy = WorldFeatures.SpiderCenterY;
+        if (!existingChests.Contains("SpiderCave"))
+        {
+            AddStructureChest("SpiderCave", new Vector3I(sx, scy - 3, sz),
+                ("WebSlinger", 1), ("LesserHealingPotion", 5), ("GoldCoin", 6), ("Torch", 10));
+            AddStructureTorch(new Vector3I(sx - 2, scy - 2, sz - 2));
+            AddStructureTorch(new Vector3I(sx + 2, scy - 2, sz + 2));
+        }
+
+        // Underwater Ocean Water Chests resting on West & East seabeds (WorldGen.UnderwaterChests).
+        int oceanChestX = WorldFeatures.OceanChestAbsX;
+        if (!existingChests.Contains("OceanWest"))
+        {
+            int wy = WorldFeatures.GetPlayableSurfaceY(-oceanChestX, 0);
+            AddStructureChest("OceanWest", new Vector3I(-oceanChestX, wy + 1, 0),
+                (PickVanillaLoot(0x7001u, "WaterWalkingBoots", "Flipper", "BreathingReed", "Trident"), 1),
+                ("FlipperPotion", 2), ("GoldCoin", 5));
+        }
+        if (!existingChests.Contains("OceanEast"))
+        {
+            int ey = WorldFeatures.GetPlayableSurfaceY(oceanChestX, 0);
+            AddStructureChest("OceanEast", new Vector3I(oceanChestX, ey + 1, 0),
+                (PickVanillaLoot(0x7002u, "Trident", "Flipper", "WaterWalkingBoots", "BreathingReed"), 1),
+                ("FlipperPotion", 2), ("GoldCoin", 5));
+        }
+
+        // Underworld Ruined Obsidian House Shadow Chest (1 vanilla Shadow Chest primary) + Hellforge station.
+        int hfx = WorldFeatures.HellFortCenterX, hfz = WorldFeatures.HellFortCenterZ;
+        int hfFloor = WorldFeatures.HellFortFloorY;
+        if (!existingChests.Contains("ShadowHell"))
+        {
+            var shadowLoot = new List<(string ItemId, int Amount)>
+            {
+                (PickVanillaLoot(0x6660u, "Sunfury", "FlowerofFire", "Flamelash", "DarkLance", "HellwingBow"), 1),
+                ("Hellstone", 20), ("HealingPotion", 4), ("GoldCoin", 10),
+            };
+            if (ShadowChestTreasureMagnetForSeed(WorldPlan.Seed, 0))
+                shadowLoot.Add(("TreasureMagnet", 1));
+            AddStructureChest("ShadowHell", new Vector3I(hfx, hfFloor + 1, hfz), shadowLoot.ToArray());
+            AddStructureTorch(new Vector3I(hfx - 4, hfFloor + 2, hfz - 4));
+            AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 2, hfz + 4));
+        }
+        AddStructureStationIfMissing("Hellforge", new Vector3I(hfx + 3, hfFloor + 1, hfz - 2));
+        if (WorldPlan.RemixTerrainActive)
+        {
+            // Light the Underworld starting mound so the remix spawn is readable at night.
+            int sy = WorldFeatures.RemixSpawnFloorY;
+            AddStructureTorch(new Vector3I(-3, sy + 2, -2));
+            AddStructureTorch(new Vector3I(3, sy + 2, 2));
+            AddStructureTorch(new Vector3I(-3, sy + 2, 2));
+            AddStructureTorch(new Vector3I(3, sy + 2, -2));
+        }
+        EnsureSpecialSeedSources();
+    }
+
+    /// <summary>
+    /// Ensures deterministic special-seed chest sources exist. Called after structure
+    /// chest generation and from SetSpecialSeedFlagsForTest so seed flags set after
+    /// world boot can be reflected in existing structure chests.
+    /// </summary>
+    private void EnsureSpecialSeedSources()
+    {
+        if (Terrain == null || GetTree() == null) return;
+        bool drunk = WorldPlan.DrunkWorld, getGood = WorldPlan.GetGoodWorld;
+        if (!drunk && !getGood) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_chest"))
+        {
+            if (node is not PlacedChest chest) continue;
+            // Vanilla FinishDrunkGen chest pass (1/15 MoonLordLegs 5001, 1/30 RedPotion 678)
+            // and FinishGetGoodWorld (1/10 RedPotion). Deterministic 3D mapping guarantees
+            // one source per special seed on dedicated surface chests.
+            if (drunk && chest.ChestKey == "Surface1" && chest.CountItem("MoonLordLegs") == 0)
+                chest.AddItem("MoonLordLegs", 1);
+            if (drunk && chest.ChestKey == "Surface2" && chest.CountItem("RedPotion") == 0)
+                chest.AddItem("RedPotion", 1);
+            if (getGood && chest.ChestKey == "Surface3" && chest.CountItem("RedPotion") == 0)
+                chest.AddItem("RedPotion", 1);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.IslandHouse generates DiscWall (WallID 82) behind the interior of
+    /// floating-island Sunplate houses. Compressed 3D mapping: wall panels attach to the
+    /// air-facing side of solid voxels bordering the clear 5x5x3 room interior; placed once
+    /// before FinishRemixWorld wall conversion and persisted with NaturalSkyWallsSeeded.
+    /// </summary>
+    private void EnsureNaturalSkyIslandWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (Persistence.NaturalSkyWallsSeeded) return;
+        var islands = new List<(int X, int Z, int Top)>
+        {
+            (WorldFeatures.SkyIslandCenterX, WorldFeatures.SkyIslandCenterZ, WorldFeatures.SkyIslandTopY),
+            (WorldPlan.SkyIsland2X, WorldPlan.SkyIsland2Z, WorldFeatures.SkyIsland2TopY),
+            (WorldPlan.SkyIsland3X, WorldPlan.SkyIsland3Z, WorldFeatures.SkyIsland3TopY),
+        };
+        var extraIslands = WorldPlan.ExtraSkyIslands;
+        var extraTops = WorldFeatures.ExtraSkyIslandTopYs;
+        for (int i = 0; i < extraIslands.Count && i < extraTops.Count; i++)
+            islands.Add((extraIslands[i].X, extraIslands[i].Z, extraTops[i]));
+        foreach (var (cx, cz, top) in islands)
+            PlaceSkyIslandHouseWalls(cx, cz, top);
+        Persistence.NaturalSkyWallsSeeded = true;
+    }
+
+    private void PlaceSkyIslandHouseWalls(int cx, int cz, int top)
+    {
+        var origin = new Vector3I(cx - 3, top, cz - 3);
+        var size = new Vector3I(7, 8, 7);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(Vector3I cell)
+        {
+            var local = cell - origin;
+            if (local.X < 0 || local.X >= size.X || local.Y < 0 || local.Y >= size.Y ||
+                local.Z < 0 || local.Z >= size.Z) return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        Vector3I[] directions =
+        [
+            Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward,
+        ];
+        for (int y = top + 1; y <= top + 4; y++)
+            for (int z = cz - 2; z <= cz + 2; z++)
+                for (int x = cx - 2; x <= cx + 2; x++)
+                {
+                    var air = new Vector3I(x, y, z);
+                    if (ModelAt(air) != 0) continue;
+                    foreach (var dir in directions)
+                    {
+                        var solid = air + dir;
+                        if (ModelAt(solid) == 0) continue;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, "DiscWall", 0);
+                    }
+                }
+    }
+
+    /// <summary>
+    /// Vanilla 1.4.5.8 Dungeon entrance architectural details (stained glass windows, Skeletron /
+    /// Moon Lord mosaics, Wrought Iron Fence balcony/brazier railings, interactive Dungeon Doors,
+    /// Campfire braziers, hanging Dungeon lanterns, Water Candles, and entrance torches). Seeded
+    /// once per world so player removals/edits survive save/reload.
+    /// </summary>
+    private void EnsureNaturalDungeonEntranceDetails()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (Persistence.NaturalDungeonEntranceSeeded) return;
+        var primary = WorldSiteRegistry.FindByKey(WorldSiteRegistry.PrimaryDungeonSiteKey);
+        if (primary != null)
+            ApplyDungeonEntranceDetailsInternal(primary);
+        Persistence.NaturalDungeonEntranceSeeded = true;
+    }
+
+    internal void ApplyDungeonEntranceDetailsInternal(WorldSite site)
+    {
+        if (Terrain == null || Walls == null || site.Kind != WorldSiteKind.Dungeon) return;
+        var spec = DungeonEntranceBuilder.Resolve(site.X, site.Z, site.AnchorY, site.SurfaceY, site.Seed);
+        var walls = new List<DungeonEntranceWall>(96);
+        var props = new List<DungeonEntranceProp>(24);
+        var torches = new List<Vector3I>(12);
+        DungeonEntranceBuilder.CollectEntranceDetails(spec, walls, props, torches);
+
+        for (int i = 0; i < walls.Count; i++)
+        {
+            var w = walls[i];
+            if (!Walls.HasWall(w.SolidCell, w.Normal))
+                Walls.PlaceWallWithVariant(w.SolidCell, w.Normal, w.WallId, 0);
+        }
+
+        for (int i = 0; i < props.Count; i++)
+        {
+            var p = props[i];
+            if (p.IsDoor)
+            {
+                bool doorExists = false;
+                foreach (Node node in GetTree().GetNodesInGroup("placed_doors"))
+                    if (node is PlacedHouseItem d && GodotObject.IsInstanceValid(d) &&
+                        !d.IsQueuedForDeletion() && d.VoxelPos == p.VoxelPos)
+                    {
+                        doorExists = true;
+                        break;
+                    }
+                if (!doorExists)
+                    PlacedHouseItem.SpawnDoor(this, p.ItemId, p.VoxelPos, false);
+            }
+            else
+            {
+                AddDungeonEntrancePropAt(p.ItemId, p.VoxelPos);
+            }
+        }
+
+        for (int i = 0; i < torches.Count; i++)
+            AddStructureTorch(torches[i]);
+    }
+
+    private void AddDungeonEntrancePropAt(string itemId, Vector3I voxelPos)
+    {
+        if (Terrain == null || !PlacedHouseItem.HasModel(itemId)) return;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem existing && GodotObject.IsInstanceValid(existing) &&
+                !existing.IsQueuedForDeletion() && existing.VoxelPos == voxelPos)
+                return;
+        Vector3 worldPos = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
+        var cells = PlacedHouseItem.FloorSize(itemId);
+        if (cells.X > 0 && cells.X % 2 == 0)
+            worldPos.X += Constants.BlockSize / 2f;
+        AddChild(new PlacedHouseItem
+        {
+            FurnitureId = itemId,
+            VoxelPos = voxelPos,
+            Position = worldPos,
+        });
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.NotTheBees turns eligible natural underground walls into
+    /// HiveUnsafe (86); in this project the Underground Beehive chamber had no natural
+    /// background walls yet. Seed HiveWall panels on the air-facing shell of the
+    /// generated HiveBiome dome once (only for Not the Bees), persisted with
+    /// NotTheBeesHiveWallsSeeded so player removals are preserved. HiveWall (108) uses
+    /// the byte-identical Wall_86/Wall_108 sheet and blend group.
+    /// </summary>
+    private void EnsureNotTheBeesHiveWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
+        if (Persistence.NotTheBeesHiveWallsSeeded) return;
+        PlaceHiveInteriorWalls(WorldFeatures.HiveCenterX, WorldFeatures.HiveCenterY, WorldFeatures.HiveCenterZ);
+        Persistence.NotTheBeesHiveWallsSeeded = true;
+    }
+
+    /// <summary>
+    /// Not the Bees natural wall coverage for the Glowing Mushroom biome cavity:
+    /// vanilla converts MushroomUnsafe(80) to HiveUnsafe(86) while preserving
+    /// MudUnsafe(15). Seed air-facing background panels once on the cave shell:
+    /// Mud faces get MudWallUnsafe(15); MushroomGrass/GlowingMushroomBlock faces
+    /// resolve through NotTheBeesWallIdFor(MushroomWallUnsafe) to project HiveWall
+    /// (108, identical Wall_86 sheet). Persisted via NotTheBeesMushroomWallsSeeded.
+    /// </summary>
+    private void EnsureNotTheBeesMushroomWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
+        if (Persistence.NotTheBeesMushroomWallsSeeded) return;
+        PlaceMushroomInteriorWalls(WorldFeatures.MushroomCenterX, WorldFeatures.MushroomCenterY, WorldFeatures.MushroomCenterZ);
+        Persistence.NotTheBeesMushroomWallsSeeded = true;
+    }
+
+    private void PlaceMushroomInteriorWalls(int cx, int cy, int cz)
+    {
+        const int radiusX = 15, radiusY = 8, radiusZ = 13;
+        var origin = new Vector3I(cx - radiusX, cy - radiusY, cz - radiusZ);
+        var size = new Vector3I(radiusX * 2 + 1, radiusY * 2 + 1, radiusZ * 2 + 1);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(Vector3I cell)
+        {
+            var local = cell - origin;
+            if (local.X < 0 || local.X >= size.X || local.Y < 0 || local.Y >= size.Y ||
+                local.Z < 0 || local.Z >= size.Z) return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        Vector3I[] directions =
+        [
+            Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward,
+        ];
+        for (int y = cy - radiusY; y <= cy + radiusY; y++)
+            for (int z = cz - radiusZ; z <= cz + radiusZ; z++)
+                for (int x = cx - radiusX; x <= cx + radiusX; x++)
+                {
+                    var air = new Vector3I(x, y, z);
+                    if (ModelAt(air) != 0) continue;
+                    foreach (var dir in directions)
+                    {
+                        var solid = air + dir;
+                        int model = ModelAt(solid);
+                        if (model == 0) continue;
+                        string solidId = Blocks.Id(model);
+                        string wallId = solidId switch
+                        {
+                            "Mud" => WorldFeatures.NotTheBeesWallIdFor("MudWallUnsafe"),
+                            "MushroomGrass" or "GlowingMushroomBlock" =>
+                                WorldFeatures.NotTheBeesWallIdFor("MushroomWallUnsafe"),
+                            _ => string.Empty,
+                        };
+                        if (string.IsNullOrEmpty(wallId)) continue;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, wallId, 0);
+                    }
+                }
+    }
+
+    public bool NotTheBeesMushroomWallsSeededForTest => Persistence.NotTheBeesMushroomWallsSeeded;
+
+    private void PlaceHiveInteriorWalls(int cx, int cy, int cz)
+    {
+        const int halfX = 11, halfY = 9, halfZ = 11;
+        var origin = new Vector3I(cx - halfX, cy - halfY, cz - halfZ);
+        var size = new Vector3I(halfX * 2 + 1, halfY * 2 + 1, halfZ * 2 + 1);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(Vector3I cell)
+        {
+            var local = cell - origin;
+            if (local.X < 0 || local.X >= size.X || local.Y < 0 || local.Y >= size.Y ||
+                local.Z < 0 || local.Z >= size.Z) return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        bool IsHiveShell(int model) =>
+            model != 0 && Blocks.Id(model) is "HiveBlock" or "HoneyBlock" or "CrispyHoneyBlock" or "HoneyPlatform";
+        string wallId = WorldFeatures.NotTheBeesWallIdFor("HiveWall");
+        Vector3I[] directions =
+        [
+            Vector3I.Left, Vector3I.Right, Vector3I.Down, Vector3I.Up, Vector3I.Back, Vector3I.Forward,
+        ];
+        for (int y = cy - halfY; y <= cy + halfY; y++)
+            for (int z = cz - halfZ; z <= cz + halfZ; z++)
+                for (int x = cx - halfX; x <= cx + halfX; x++)
+                {
+                    var air = new Vector3I(x, y, z);
+                    if (ModelAt(air) != 0) continue;
+                    foreach (var dir in directions)
+                    {
+                        var solid = air + dir;
+                        if (!IsHiveShell(ModelAt(solid))) continue;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, wallId, 0);
+                    }
+                }
+    }
+
+    public bool NotTheBeesHiveWallsSeededForTest => Persistence.NotTheBeesHiveWallsSeeded;
+    public int NotTheBeesConvertWallTypeForTest(int wallId) => WorldFeatures.NotTheBeesConvertWallType(wallId);
+    public string NotTheBeesWallIdForTest(string wallId) => WorldFeatures.NotTheBeesWallIdFor(wallId);
+
+    /// <summary>
+    /// Not the Bees natural background walls for generated Dungeon and Jungle Temple
+    /// cavities: Dungeon Blue/Green/Pink/Cracked bricks get matching Dungeon wall sheets
+    /// (BlueBrickWallUnsafe 7 / GreenBrickWallUnsafe 8 / PinkBrickWallUnsafe 9) painted
+    /// DeepOrange(14) like vanilla NotTheBees wallColor(14); LihzahrdBrick faces get
+    /// protected LihzahrdWallUnsafe(87) (excluded from Hive conversion). Seeded once.
+    /// </summary>
+    private void EnsureNotTheBeesStructureWalls()
+    {
+        if (Terrain == null || Walls == null || Persistence == null) return;
+        if (!WorldPlan.NotTheBeesWorld) return;
+        if (Persistence.NotTheBeesStructureWallsSeeded) return;
+        PlaceNotTheBeesDungeonWalls();
+        PlaceNotTheBeesTempleWalls();
+        Persistence.NotTheBeesStructureWallsSeeded = true;
+    }
+
+    private void PlaceNotTheBeesDungeonWalls()
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(int x, int y, int z) =>
+            x < 0 || x >= size.X || y < 0 || y >= size.Y || z < 0 || z >= size.Z
+                ? 0 : (int)buffer.GetVoxel(x, y, z, channel);
+        Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Back, Vector3I.Forward];
+        var paint = new PaintCellData(WorldPlan.NotTheBeesDungeonPaintColor, 0);
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    if (ModelAt(x, y, z) != 0) continue;
+                    var air = origin + new Vector3I(x, y, z);
+                    foreach (var dir in dirs)
+                    {
+                        var local = new Vector3I(x, y, z) + dir;
+                        int model = ModelAt(local.X, local.Y, local.Z);
+                        if (model == 0) continue;
+                        string wallId = Blocks.Id(model) switch
+                        {
+                            "BlueDungeonBrick" or "CrackedBlueBrick" => "BlueBrickWallUnsafe",
+                            "GreenDungeonBrick" or "CrackedGreenBrick" => "GreenBrickWallUnsafe",
+                            "PinkDungeonBrick" or "CrackedPinkBrick" => "PinkBrickWallUnsafe",
+                            _ => string.Empty,
+                        };
+                        if (string.IsNullOrEmpty(wallId)) continue;
+                        var solid = air + dir;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, wallId, 0);
+                        WorldPaint.SetWall(this, solid, normal, paint);
+                    }
+                }
+    }
+
+    private void PlaceNotTheBeesTempleWalls()
+    {
+        int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ, top = WorldFeatures.TempleTopY;
+        var origin = new Vector3I(cx - 14, top - 33, cz - 14);
+        var size = new Vector3I(29, 35, 29);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int ModelAt(int x, int y, int z) =>
+            x < 0 || x >= size.X || y < 0 || y >= size.Y || z < 0 || z >= size.Z
+                ? 0 : (int)buffer.GetVoxel(x, y, z, channel);
+        Vector3I[] dirs = [Vector3I.Left, Vector3I.Right, Vector3I.Up, Vector3I.Down, Vector3I.Back, Vector3I.Forward];
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    if (ModelAt(x, y, z) != 0) continue;
+                    var air = origin + new Vector3I(x, y, z);
+                    foreach (var dir in dirs)
+                    {
+                        var local = new Vector3I(x, y, z) + dir;
+                        int model = ModelAt(local.X, local.Y, local.Z);
+                        if (model == 0 || Blocks.Id(model) != "LihzahrdBrick") continue;
+                        var solid = air + dir;
+                        var normal = -dir;
+                        if (Walls.HasWall(solid, normal)) continue;
+                        Walls.PlaceWallWithVariant(solid, normal, "LihzahrdWallUnsafe", 0);
+                    }
+                }
+    }
+
+    public bool NotTheBeesStructureWallsSeededForTest => Persistence.NotTheBeesStructureWallsSeeded;
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishRemixWorld converts CloudWall (73) and DiscWall (82) to
+    /// FleshBlockWall (77) on Crimson worlds or LesionBlockWall (233) on Corruption worlds
+    /// (Drunk+Remix splits by world X half). Runs once after natural sky-island walls and is
+    /// persisted via RemixWallConversionSeeded.
+    /// </summary>
+    private void EnsureRemixWallConversion()
+    {
+        if (Walls == null || Persistence == null) return;
+        if (!WorldPlan.RemixTerrainActive) return;
+        if (Persistence.RemixWallConversionSeeded) return;
+        ConvertRemixWalls();
+        Persistence.RemixWallConversionSeeded = true;
+    }
+
+    private int ConvertRemixWalls()
+    {
+        if (Walls == null) return 0;
+        var targets = new List<(Vector3I Solid, Vector3I Normal, int Variant)>();
+        foreach (var (solid, normal, wallId) in Walls.ExportWalls())
+        {
+            if (wallId is not ("CloudWall" or "DiscWall")) continue;
+            targets.Add((solid, normal, Walls.GetWallStoredVariant(solid, normal)));
+        }
+        int converted = 0;
+        foreach (var (solid, normal, variant) in targets)
+        {
+            // Wall panels sit on the air cell's boundary; use the wall cell world X for the
+            // Drunk+Remix left/right split.
+            var air = solid + normal;
+            string target = WorldPlan.RemixFinishWallIdForX(air.X, WorldPlan.Evil,
+                WorldPlan.DrunkWorld, WorldPlan.Seed);
+            if (Walls.SetWallType(solid, normal, target, variant)) converted++;
+        }
+        return converted;
+    }
+
+    public int ConvertRemixWallsForTest() => ConvertRemixWalls();
+
+    private int _drunkDungeonPaintColor;
+    private int _getGoodDungeonPaintColor;
+    private string _drunkDungeonPaintFinalStyle = string.Empty;
+    private string _getGoodDungeonPaintFinalStyle = string.Empty;
+    private int _drunkDungeonPaintScannedBricks;
+    private int _getGoodDungeonPaintScannedBricks;
+
+    /// <summary>
+    /// Vanilla FinishDrunkGen / FinishGetGoodWorld / FinishRemixWorld paint Dungeon bricks
+    /// and Lihzahrd temple bricks. FinishDrunkGen and FinishGetGoodWorld scan dungeon
+    /// bricks for one color 13..24 (temple colors 16 and 17); FinishRemixWorld runs last
+    /// and repaints every dungeon/cracked and exposed temple brick DeepPurple 22 on
+    /// Corruption or DeepRed 13 on Crimson (Drunk+Remix splits by world X half).
+    /// Background walls are player-placed panels in this project, so these helpers seed
+    /// WorldPaint block colors once; persisted flags preserve later player
+    /// re-paints/scrapes instead of regenerating worldgen paint on reload.
+    /// </summary>
+    private void EnsureSpecialSeedDungeonPaint()
+    {
+        if (Terrain == null || Persistence == null) return;
+        // Vanilla WorldGen order: NotTheBees color(14) first, then FinishDrunkGen /
+        // FinishGetGoodWorld random selected color, then FinishRemixWorld 22/13 overwrite.
+        if (WorldPlan.NotTheBeesWorld && !Persistence.NotTheBeesDungeonPaintSeeded)
+        {
+            PaintGeneratedNotTheBeesDungeonBricks();
+            Persistence.NotTheBeesDungeonPaintSeeded = true;
+        }
+        if (WorldPlan.DrunkWorld)
+        {
+            if (!Persistence.DrunkDungeonPaintSeeded)
+            {
+                var (color, _, _) = PaintGeneratedDungeonBricks(getGood: false, apply: true);
+                _drunkDungeonPaintColor = color;
+                // FinishDrunkGen paints dungeon walls BlackPaint(25).
+                PaintNaturalDungeonWalls(WorldPlan.StructureBlackWallPaintColor);
+                Persistence.DrunkDungeonPaintSeeded = true;
+            }
+            if (!Persistence.DrunkTemplePaintSeeded)
+            {
+                PaintLihzahrdTemplePaint(WorldPlan.DrunkTemplePaintColor);
+                // FinishDrunkGen paints temple wall 87 with its DeepLime(16) b color.
+                PaintNaturalTempleWalls(WorldPlan.DrunkTemplePaintColor);
+                Persistence.DrunkTemplePaintSeeded = true;
+            }
+        }
+        if (WorldPlan.GetGoodWorld)
+        {
+            if (!Persistence.GetGoodDungeonPaintSeeded)
+            {
+                var (color, _, _) = PaintGeneratedDungeonBricks(getGood: true, apply: true);
+                _getGoodDungeonPaintColor = color;
+                // FinishGetGoodWorld wallColor(b) skipped for Drunk and Not the Bees worlds.
+                if (!WorldPlan.DrunkWorld && !WorldPlan.NotTheBeesWorld)
+                    PaintNaturalDungeonWalls(color);
+                Persistence.GetGoodDungeonPaintSeeded = true;
+            }
+            if (!Persistence.GetGoodTemplePaintSeeded)
+            {
+                PaintLihzahrdTemplePaint(WorldPlan.GetGoodTemplePaintColor);
+                // FinishGetGoodWorld always paints temple wall 87 BlackPaint(25).
+                PaintNaturalTempleWalls(WorldPlan.StructureBlackWallPaintColor);
+                Persistence.GetGoodTemplePaintSeeded = true;
+            }
+        }
+        if (WorldPlan.RemixTerrainActive)
+        {
+            if (!Persistence.RemixDungeonPaintSeeded)
+            {
+                PaintGeneratedRemixDungeonBricks();
+                // FinishRemixWorld paints dungeon walls BlackPaint(25).
+                PaintNaturalDungeonWalls(WorldPlan.StructureBlackWallPaintColor);
+                Persistence.RemixDungeonPaintSeeded = true;
+            }
+            if (!Persistence.RemixTemplePaintSeeded)
+            {
+                PaintLihzahrdTemplePaint(0, remixSplit: true);
+                // FinishRemixWorld paints temple wall 87 BlackPaint(25).
+                PaintNaturalTempleWalls(WorldPlan.StructureBlackWallPaintColor);
+                Persistence.RemixTemplePaintSeeded = true;
+            }
+        }
+    }
+
+    private void PaintNaturalDungeonWalls(int color)
+    {
+        if (Walls == null) return;
+        var paint = new PaintCellData(color, 0);
+        foreach (var (solid, normal, wallId) in Walls.ExportWalls())
+        {
+            if (wallId is "BlueBrickWallUnsafe" or "GreenBrickWallUnsafe" or "PinkBrickWallUnsafe")
+                WorldPaint.SetWall(this, solid, normal, paint);
+        }
+    }
+
+    private void PaintNaturalTempleWalls(int color)
+    {
+        if (Walls == null) return;
+        var paint = new PaintCellData(color, 0);
+        foreach (var (solid, normal, wallId) in Walls.ExportWalls())
+        {
+            if (wallId == "LihzahrdWallUnsafe")
+                WorldPaint.SetWall(this, solid, normal, paint);
+        }
+    }
+
+    private readonly List<Vector3I> _getGoodLavaPocketCells = new();
+
+    private static (Vector3I Origin, Vector3I Size) GetGoodAshLavaRegion()
+    {
+        const int halfX = WorldFeatures.GoodAshLavaRegionHalfX;
+        const int halfZ = WorldFeatures.GoodAshLavaRegionHalfZ;
+        const int halfY = 24;
+        int cx = WorldFeatures.HellFortCenterX, cz = WorldFeatures.HellFortCenterZ;
+        int cy = WorldFeatures.HellFortFloorY;
+        return (new Vector3I(cx - halfX, cy - halfY, cz - halfZ),
+            new Vector3I(halfX * 2 + 1, halfY * 2 + 1, halfZ * 2 + 1));
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.FinishGetGoodWorld turns 1/15 Ash tiles into lava pockets
+    /// (non-Remix worlds only). Compressed 3D mapping: the deterministic terrain pass in
+    /// WorldFeatures removes selected exposed Underworld floor Ash cells in the bounded
+    /// Hell Fortress region; this helper seeds one full lava simulation cell per final
+    /// air pocket once and persists GetGoodLavaPocketsSeeded so player changes survive
+    /// reloads.
+    /// </summary>
+    private void EnsureSpecialSeedAshLavaPockets()
+    {
+        _getGoodLavaPocketCells.Clear();
+        if (Terrain == null || FluidSystem == null || Persistence == null) return;
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return;
+        if (Persistence.GetGoodLavaPocketsSeeded) return;
+        ScanGoodAshLavaRegion(seedPockets: true);
+        Persistence.GetGoodLavaPocketsSeeded = true;
+    }
+
+    private int ScanGoodAshLavaRegion(bool seedPockets)
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return 0;
+        var (origin, size) = GetGoodAshLavaRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int candidates = 0;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 1; y < size.Y - 1; y++)
+                {
+                    if ((int)buffer.GetVoxel(x, y, z, channel) != 0) continue;
+                    if ((int)buffer.GetVoxel(x, y + 1, z, channel) != 0) continue;
+                    int belowModel = (int)buffer.GetVoxel(x, y - 1, z, channel);
+                    if (belowModel == 0 || Blocks.Id(belowModel) != "AshBlock") continue;
+                    var cell = origin + new Vector3I(x, y, z);
+                    if (!WorldFeatures.IsGoodAshLavaPocketCandidate(cell.X, cell.Y, cell.Z)) continue;
+                    candidates++;
+                    if (!seedPockets || !WorldFeatures.IsGoodAshLavaPocketCell(cell.X, cell.Y, cell.Z)) continue;
+                    _getGoodLavaPocketCells.Add(cell);
+                    FluidSystem.SetSimulationCell(cell, FluidType.Lava, FluidSystem.MaxCellLevel);
+                }
+        return candidates;
+    }
+
+    private static DungeonEntranceSpec PrimaryDungeonSpec() =>
+        DungeonEntranceBuilder.Resolve(
+            WorldFeatures.DungeonCenterX, WorldFeatures.DungeonCenterZ,
+            WorldFeatures.DungeonTopY, WorldFeatures.DungeonSurfaceY, WorldPlan.Seed);
+
+    private static (Vector3I Origin, Vector3I Size) GetDungeonPaintRegion() =>
+        DungeonEntranceBuilder.GetPaintRegion(PrimaryDungeonSpec());
+
+    public Vector3I DungeonPaintRegionOriginForTest => GetDungeonPaintRegion().Origin;
+    public Vector3I DungeonPaintRegionSizeForTest => GetDungeonPaintRegion().Size;
+    public string PrimaryDungeonEntranceStyleForTest => PrimaryDungeonSpec().Style.ToString();
+    public string PrimaryDungeonColorForTest => PrimaryDungeonSpec().Color.ToString();
+    public string PrimaryDungeonWindowStyleForTest => PrimaryDungeonSpec().WindowStyle.ToString();
+
+    public void SetDungeonEntranceOverridesForTest(int style, int color, int windowStyle, int domeTrees = -1)
+    {
+        DungeonEntranceBuilder.EntranceStyleOverrideForTest = style;
+        DungeonEntranceBuilder.ColorOverrideForTest = color;
+        DungeonEntranceBuilder.WindowStyleOverrideForTest = windowStyle;
+        DungeonEntranceBuilder.DomePillarTreesOverrideForTest = domeTrees;
+    }
+
+    public void ResetDungeonEntranceOverridesForTest() =>
+        DungeonEntranceBuilder.ResetTestOverrides();
+
+    private (int Color, string FinalStyle, int ScannedBricks) PaintGeneratedDungeonBricks(
+        bool getGood, bool apply)
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        var samples = new List<WorldPlan.DungeonPaintSample>();
+        var brickCells = new List<Vector3I>();
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
+                        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
+                        continue;
+                    brickCells.Add(origin + new Vector3I(x, y, z));
+                    if (id is "BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick")
+                        samples.Add(new WorldPlan.DungeonPaintSample(
+                            origin.X + x, origin.Y + y, origin.Z + z, id));
+                }
+        var mode = getGood
+            ? WorldPlan.FinishDungeonPaintMode.GetGood
+            : WorldPlan.FinishDungeonPaintMode.Drunk;
+        var (color, finalStyle, scanned) = WorldPlan.ComputeFinishDungeonPaintColor(
+            samples, mode, WorldPlan.Seed, getGood ? 0x600Du : 0xD0F1u);
+        if (getGood)
+        {
+            _getGoodDungeonPaintFinalStyle = finalStyle;
+            _getGoodDungeonPaintScannedBricks = scanned;
+        }
+        else
+        {
+            _drunkDungeonPaintFinalStyle = finalStyle;
+            _drunkDungeonPaintScannedBricks = scanned;
+        }
+        if (apply)
+        {
+            var paint = new PaintCellData(color, 0);
+            foreach (var cell in brickCells)
+                WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
+        }
+        return (color, finalStyle, scanned);
+    }
+
+    /// <summary>Vanilla WorldGen.NotTheBees paints every active dungeon/cracked brick
+    /// tile DeepOrangePaint(14) (and dungeon walls color 14; this project's dungeon has
+    /// no generated background walls yet). Runs before GetGood/Drunk/Remix paint.</summary>
+    private void PaintGeneratedNotTheBeesDungeonBricks()
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        var paint = new PaintCellData(WorldPlan.NotTheBeesDungeonPaintColor, 0);
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
+                        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
+                        continue;
+                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
+                        syncCoating: false, replicate: false);
+                }
+    }
+
+    /// <summary>Vanilla FinishRemixWorld repaints all dungeon/cracked bricks after
+    /// FinishDrunkGen/FinishGetGoodWorld: DeepPurple 22 on Corruption worlds or DeepRed 13
+    /// on Crimson worlds, split by world X half in Drunk+Remix worlds.</summary>
+    private void PaintGeneratedRemixDungeonBricks()
+    {
+        var (origin, size) = GetDungeonPaintRegion();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                var paint = new PaintCellData(
+                    WorldPlan.RemixFinishPaintColorForX(origin.X + x, WorldPlan.Evil,
+                        WorldPlan.DrunkWorld, WorldPlan.Seed), 0);
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (id is not ("BlueDungeonBrick" or "GreenDungeonBrick" or "PinkDungeonBrick" or
+                        "CrackedBlueBrick" or "CrackedGreenBrick" or "CrackedPinkBrick"))
+                        continue;
+                    WorldPaint.SetBlock(this, origin + new Vector3I(x, y, z), paint,
+                        syncCoating: false, replicate: false);
+                }
+            }
+    }
+
+    /// <summary>
+    /// Vanilla FinishDrunkGen / FinishGetGoodWorld / FinishRemixWorld paint every active
+    /// LihzahrdBrick (TileID 226), including interior bricks that only become visible
+    /// after mining the outer shell. Drunk/GetGood also color adjacent JungleGrass
+    /// (TileID 60) sitting directly on a brick; Remix colors adjacent JunglePlants
+    /// (TileID 61 / JungleRose model) instead. TileID 137 temple traps are wiring devices
+    /// in this project, not voxel cells, so they are not overlay-painted here.
+    /// </summary>
+    private void PaintLihzahrdTemplePaint(int color, bool remixSplit = false)
+    {
+        // Temple bounds: stepped hull/body/cavity x/z +-12..15, y TempleTopY-32..TempleTopY.
+        int cx = WorldFeatures.TempleCenterX, cz = WorldFeatures.TempleCenterZ;
+        var origin = new Vector3I(cx - 15, WorldFeatures.TempleTopY - 34, cz - 15);
+        var size = new Vector3I(31, 36, 31);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        using (var generator = new Generator())
+            generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int brickModel = Blocks.Model("LihzahrdBrick");
+        if (brickModel <= 0) return;
+        int adjacentGrassModel = Blocks.Model(remixSplit ? "JungleRose" : "JungleGrass");
+        var painted = new HashSet<Vector3I>();
+        int PaintedColorForX(int localX) => remixSplit
+            ? WorldPlan.RemixFinishPaintColorForX(origin.X + localX, WorldPlan.Evil,
+                WorldPlan.DrunkWorld, WorldPlan.Seed)
+            : color;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                var paint = new PaintCellData(PaintedColorForX(x), 0);
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model == brickModel)
+                    {
+                        var cell = origin + new Vector3I(x, y, z);
+                        WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
+                        painted.Add(cell);
+                    }
+                    else if (adjacentGrassModel > 0 && model == adjacentGrassModel && y > 0 &&
+                        (int)buffer.GetVoxel(x, y - 1, z, channel) == brickModel)
+                    {
+                        var cell = origin + new Vector3I(x, y, z);
+                        if (painted.Add(cell))
+                            WorldPaint.SetBlock(this, cell, paint, syncCoating: false, replicate: false);
+                    }
+                }
+            }
+    }
+
+    /// <summary>Deterministic seed flags setup for special-seed regression tests.</summary>
+}

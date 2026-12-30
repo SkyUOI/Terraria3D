@@ -49,7 +49,7 @@ public partial class NetworkDropProxy : Node3D
             GodotObject.IsInstanceValid(main.Player))
         {
             if (main.Player.GlobalPosition.DistanceTo(GlobalPosition) <= 1.65f &&
-                main.Player.Inventory.CanAdd(ItemId, Amount))
+                main.Player.Inventory.CanAdd(ItemId, Amount, PrefixId))
             {
                 _requestCooldown = 0.35f;
                 Network.RequestDropPickup(NetId);

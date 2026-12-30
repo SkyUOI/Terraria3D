@@ -66,6 +66,47 @@ public partial class ChestStorageCompleteTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void WorldStructureChestKeysResolveToVanillaStorageItems()
+    {
+        ModLoader.Initialize();
+        var expected = new (string Key, string ItemId)[]
+        {
+            ("Surface1", "Chest"), ("Surface2", "Chest"), ("Surface3", "Chest"),
+            ("Skyware", "SkywareChest"), ("Skyware2", "SkywareChest"), ("Skyware5", "SkywareChest"),
+            ("Dungeon", "GoldChest"), ("DungeonPink", "PinkDungeonChest"), ("DungeonGreen", "GreenDungeonChest"),
+            ("JungleTemple", "LihzahrdChest"), ("LihzahrdAltar", "LihzahrdChest"),
+            ("Shadow", "ShadowChest"), ("Crimson", "CrimsonChest"), ("LivingTree", "LivingWoodChest"),
+            ("Pyramid", "GoldChest"), ("UndergroundDesert", "DesertChest"), ("SwordShrine", "GoldChest"),
+            ("MushroomCave", "MushroomChest"), ("Beehive", "HoneyChest"), ("MarbleCave", "MarbleChest"),
+            ("GraniteCave", "GraniteChest"), ("SpiderCave", "WebCoveredChest"),
+            ("OceanWest", "WaterChest"), ("OceanEast", "WaterChest"), ("ShadowHell", "ShadowChest"),
+            ("JungleTemple:1,0:JungleTemple", "LihzahrdChest"), ("Dungeon:2,-1:DungeonPink", "PinkDungeonChest"),
+            ("GlowingMushroom:-1,3:MushroomCave", "MushroomChest"), ("SkyIsland:4,2:Skyware", "SkywareChest"),
+        };
+        foreach (var (key, itemId) in expected)
+        {
+            AssertBool(PlacedChest.IsStructureChestKey(key)).OverrideFailureMessage($"{key} should be a structure chest key").IsTrue();
+            AssertBool(PlacedChest.IsStorageChestKey(key)).OverrideFailureMessage($"{key} should resolve to storage").IsTrue();
+            AssertString(PlacedChest.StorageModelId(key)).OverrideFailureMessage($"{key} storage model").IsEqual(itemId);
+            AssertString(PlacedChest.DropItemId(key)).OverrideFailureMessage($"{key} drop").IsEqual(itemId);
+            AssertBool(ModLoader.Content.Items.ContainsKey(itemId))
+                .OverrideFailureMessage($"{itemId} must be a registered item").IsTrue();
+        }
+        foreach (string itemId in NewStorageChests)
+        {
+            AssertBool(PlacedChest.IsStorage(itemId)).OverrideFailureMessage($"{itemId} must be a storage item").IsTrue();
+            AssertBool(PlacedChest.IsStructureChestKey(itemId)).OverrideFailureMessage($"{itemId} must not be treated as a structure key").IsFalse();
+        }
+        // "LihzahrdAltar" is both a placeable station item and a temple chest style key.
+        AssertBool(PlacedChest.IsStorage("LihzahrdAltar")).IsFalse();
+        AssertBool(PlacedChest.IsStorageChestKey("LihzahrdAltar")).IsTrue();
+        AssertString(PlacedChest.DropItemId("LihzahrdAltar")).IsEqual("LihzahrdChest");
+        AssertString(PlacedChest.StorageModelId("JungleTemple:1,0:LihzahrdAltar")).IsEqual("LihzahrdChest");
+        AssertBool(PlacedChest.IsStorage("Fake_Chest")).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void HiddenFakeNewChestDuplicatesStayInternalWithAuditIcons()
     {
         ModLoader.Initialize();

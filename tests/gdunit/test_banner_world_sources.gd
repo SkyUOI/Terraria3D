@@ -93,8 +93,13 @@ func test_banner_world_sites_hang_on_supports_and_are_mineable() -> void:
 		for drop in get_tree().get_nodes_in_group("dropped_item"):
 			if is_instance_valid(drop) and str(drop.ItemId) == "HellboundBanner":
 				before += int(drop.Amount)
+		# Vanilla banner tile 91 needs 100 damage: CopperPickaxe 35 x 3 hits.
+		for _i in range(2):
+			assert_bool(player.HitVoxelWithTool(hell_banner.VoxelPos, "CopperPickaxe")).override_failure_message(
+				"HellboundBanner should accumulate HitTile damage before breaking").is_false()
+			assert_bool(not hell_banner.is_queued_for_deletion()).is_true()
 		assert_bool(player.HitVoxelWithTool(hell_banner.VoxelPos, "CopperPickaxe")).override_failure_message(
-			"Mining HellboundBanner should succeed").is_true()
+			"Mining HellboundBanner should succeed on the 3rd hit").is_true()
 		await get_tree().process_frame
 		var after := 0
 		for drop in get_tree().get_nodes_in_group("dropped_item"):

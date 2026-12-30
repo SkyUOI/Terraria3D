@@ -850,6 +850,11 @@ public partial class MainGameUi
         return $"{time.Seconds} {TranslationServer.Translate("Main.Misc.ShortSeconds")}";
     }
 
+    private static Texture2D? _bannerBuffTexture;
+
+    private static Texture2D? BannerBuffTexture =>
+        _bannerBuffTexture ??= GD.Load<Texture2D>("res://src/ui/main_game_ui/Buff_147.png");
+
     private void UpdateBuffBar(float dt)
     {
         var active = Player?.Buffs?.ActiveBuffs;
@@ -894,7 +899,7 @@ public partial class MainGameUi
             {
                 widget.BuffId = buff.BuffId;
                 widget.Texture = buff.BuffId == "MonsterBanner"
-                    ? GD.Load<Texture2D>("res://src/ui/main_game_ui/Buff_147.png")
+                    ? BannerBuffTexture
                     : LocalAssets.Image($"Buff_{display.Icon}");
                 widget.Icon.Texture = widget.Texture;
             }

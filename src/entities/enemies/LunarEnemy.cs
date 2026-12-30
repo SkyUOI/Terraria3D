@@ -42,6 +42,7 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi096();
         ConfigureLunarAi097();
         ConfigureLunarAi026();
+        ConfigureLunarAi085();
     }
 
     private void BuildTrail(LunarEnemyDefinition definition)
@@ -73,7 +74,7 @@ public partial class LunarEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         _clock += dt;
         _definition ??= LunarEnemyCatalog.Find(TypeId);
@@ -107,6 +108,12 @@ public partial class LunarEnemy : Entity
         }
 
         if (TryTickLunarAi026(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi085(dt))
         {
             _model3d?.Update(dt);
             return;

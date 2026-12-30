@@ -129,7 +129,7 @@ public partial class SettingsPanel : Control
             tabs.SetTabTitle(2, Tr("Legacy.LegacyMenu.66"));
             tabs.SetTabTitle(3, Tr("Legacy.LegacyMenu.103"));
         }
-        if (Find<Label>("LanguageLabel") is { } label) label.Text = "Legacy.LegacyMenu.103";
+        if (Find<Label>("LanguageLabel") is { } label) label.Text = Tr("Legacy.LegacyMenu.103");
         var langOption = Find<OptionButton>("LanguageOption");
         if (langOption != null)
         {

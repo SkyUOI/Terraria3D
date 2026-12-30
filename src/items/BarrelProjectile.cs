@@ -45,6 +45,10 @@ public partial class BarrelProjectile : Node3D
     private OmniLight3D? _light;
     private MeshInstance3D? _burst;
     private StandardMaterial3D? _burstMaterial;
+    private readonly PhysicsRayQueryParameters3D _rayQuery = new() { CollisionMask = uint.MaxValue };
+    private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
+    private readonly SphereShape3D _sphereShape = new() { Radius = 0.62f };
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _age;
     private float _explodeTimer;
 
@@ -120,10 +124,13 @@ public partial class BarrelProjectile : Node3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
-            var exclude = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
-                ? new Godot.Collections.Array<Rid> { OwnerPlayer.GetRid() }
-                : new Godot.Collections.Array<Rid>();
-            var ray = space.IntersectRay(PhysicsRayQueryParameters3D.Create(prev, next, uint.MaxValue, exclude));
+            _excludeRids.Clear();
+            if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                _excludeRids.Add(OwnerPlayer.GetRid());
+            _rayQuery.From = prev;
+            _rayQuery.To = next;
+            _rayQuery.Exclude = _excludeRids;
+            var ray = space.IntersectRay(_rayQuery);
             if (ray.Count > 0)
             {
                 var obj = ray["collider"].AsGodotObject();
@@ -153,15 +160,10 @@ public partial class BarrelProjectile : Node3D
                 }
             }
 
-            var sphere = new SphereShape3D { Radius = 0.62f };
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = sphere,
-                Transform = new Transform3D(Basis.Identity, next),
-                CollisionMask = 1,
-                Exclude = exclude,
-            };
-            foreach (var hit in space.IntersectShape(query))
+            _shapeQuery.Shape = _sphereShape;
+            _shapeQuery.Transform = new Transform3D(Basis.Identity, next);
+            _shapeQuery.Exclude = _excludeRids;
+            foreach (var hit in space.IntersectShape(_shapeQuery))
             {
                 var collider = hit["collider"].As<Node>();
                 if (collider == OwnerPlayer || collider is entities.npcs.Npc ||

@@ -24,6 +24,9 @@ public partial class ElfMelterFlame : Node3D
     private readonly System.Collections.Generic.HashSet<ulong> _hitIds = new();
     private MeshInstance3D? _quad;
     private OmniLight3D? _light;
+    private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
+    private readonly SphereShape3D _sphereShape = new();
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _age;
 
     public override void _Ready()
@@ -84,15 +87,13 @@ public partial class ElfMelterFlame : Node3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
-            var sphere = new SphereShape3D { Radius = CurrentRadius };
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = sphere,
-                Transform = new Transform3D(Basis.Identity, nextPos),
-                CollisionMask = 1,
-                Exclude = OwnerPlayer != null ? new Godot.Collections.Array<Rid> { OwnerPlayer.GetRid() } : new Godot.Collections.Array<Rid>(),
-            };
-            foreach (var hit in space.IntersectShape(query))
+            _sphereShape.Radius = CurrentRadius;
+            _excludeRids.Clear();
+            if (OwnerPlayer != null) _excludeRids.Add(OwnerPlayer.GetRid());
+            _shapeQuery.Shape = _sphereShape;
+            _shapeQuery.Transform = new Transform3D(Basis.Identity, nextPos);
+            _shapeQuery.Exclude = _excludeRids;
+            foreach (var hit in space.IntersectShape(_shapeQuery))
             {
                 var collider = hit["collider"].As<Node>();
                 if (collider == OwnerPlayer || collider is not IDamageable target || target.IsDead)

@@ -267,7 +267,7 @@ public partial class MothronEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         if (dt <= 0f) return;
         _animClock += dt;

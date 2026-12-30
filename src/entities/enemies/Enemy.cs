@@ -216,6 +216,8 @@ public partial class Enemy : Entity
             ConfigureHomingShot();
         if (TypeId is "VileSpit" or "VileSpitEaterOfWorlds")
             ConfigureAi009VileSpit();
+        if (TypeId == "DeadlySphere")
+            ConfigureAi085();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
         if (TypeId is "Demon" or "VoodooDemon" or "Harpy" or "RedDevil" or "CaveBat" or
@@ -1225,10 +1227,7 @@ public partial class Enemy : Entity
             // Vanilla AI_025 dormant chest mimic wake / alternating jump cycle (NPC 85/629).
             TickMimic((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // skip Entity gravity; custom AI_025 0.3 px/tick^2 gravity runs in TickMimic
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1251,15 +1250,22 @@ public partial class Enemy : Entity
             base._PhysicsProcess(delta);
             return;
         }
+        if (_ai085Active && !IsDead)
+        {
+            // Vanilla AI_085 DeadlySphere waypoint flight and collision bounce.
+            TickAi085((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
         if (_tortoiseActive && !IsDead)
         {
             // Vanilla AI_039 Giant Tortoise / Ice Tortoise / Giant Shelly ground charge.
             TickTortoise((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // skip Entity gravity; AI_039 integrates 0.3 px/tick^2 gravity
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1269,10 +1275,7 @@ public partial class Enemy : Entity
             TickAi041((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // skip Entity gravity; AI_041 integrates 0.3 px/tick^2 gravity
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1281,10 +1284,7 @@ public partial class Enemy : Entity
             // Vanilla AI_002 floating eyes, Wandering Eye, The Hungry II and Pigron.
             TickAi002((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity = true
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1294,10 +1294,7 @@ public partial class Enemy : Entity
             TickAi022((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity = true
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1306,10 +1303,7 @@ public partial class Enemy : Entity
             // Vanilla AI_049 Angry Nimbus cloud steering and Rain Nimbus projectile 264.
             TickAngryNimbus((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity = true
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1321,10 +1315,7 @@ public partial class Enemy : Entity
             Velocity = _sharkronState.VelocityPx * SharkronPixel * 60f;
             _model3d?.Update((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // AI_071 handles its own gravity while flying
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             return;
         }
         if (_lostGirlActive && !IsDead)
@@ -1333,10 +1324,7 @@ public partial class Enemy : Entity
             TickLostGirl((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // AI_042 has no self-movement; keep stationary during trigger wait
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1371,10 +1359,7 @@ public partial class Enemy : Entity
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity + noTileCollide
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             return;
         }
         if (_blazingWheelActive && !IsDead)
@@ -1385,10 +1370,7 @@ public partial class Enemy : Entity
             Velocity = _blazingWheelState.VelocityPx * (DungeonHazardPixel * 60f);
             _model3d?.Update((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             return;
         }
         if (_ai119Active && !IsDead)
@@ -1410,10 +1392,7 @@ public partial class Enemy : Entity
             if (_antlionHovering)
             {
                 Velocity = Vector3.Zero;
-                bool wasFlying = IsFlying;
-                IsFlying = true; // noGravity + noTileCollide while overlapping sand
-                base._PhysicsProcess(delta);
-                IsFlying = wasFlying;
+                TickEntityBaseStatus((float)delta);
             }
             else
             {
@@ -1430,10 +1409,7 @@ public partial class Enemy : Entity
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity + noTileCollide
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             return;
         }
         if (_fish016Active && !IsDead)
@@ -1444,10 +1420,7 @@ public partial class Enemy : Entity
             Velocity = _fish016State.VelocityPx * (FishAi016Pixel * 60f);
             _model3d?.Update((float)delta);
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // AI_016 integrates its own water/dry gravity and collisions
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             return;
         }
         if (_graniteFlyerActive && !IsDead)
@@ -1456,10 +1429,7 @@ public partial class Enemy : Entity
             TickGraniteFlyer((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // skip Entity gravity; AI_091 applies its own 0.3 px/tick^2 during ai[0]=-1
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1469,10 +1439,7 @@ public partial class Enemy : Entity
             TickWallCreeperAi040((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity = true
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1482,10 +1449,7 @@ public partial class Enemy : Entity
             TickAi086((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity + noTileCollide
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1495,10 +1459,7 @@ public partial class Enemy : Entity
             TickAi103SandShark((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true;
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }
@@ -1508,10 +1469,7 @@ public partial class Enemy : Entity
             TickAi099SolarGoop((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
-            bool wasFlying = IsFlying;
-            IsFlying = true; // noGravity; AI_099 applies its own 0.2 gravity
-            base._PhysicsProcess(delta);
-            IsFlying = wasFlying;
+            TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;
         }

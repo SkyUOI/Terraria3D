@@ -95,6 +95,10 @@ public partial class Player : CharacterBody3D, IDamageable
     private ShaderMaterial? _heldTorchFlameMat;
     private OmniLight3D? _handTorchLight;
     private string _lastHeldItemId = string.Empty;
+    private string _lastHeldIconItemId = string.Empty;
+    private bool _lastHeldTorchLit;
+    private MeshInstance3D? _playerHd2dQuad;
+    private bool _playerHd2dQuadLookedUp;
     private int _cachedBiomeTorchStyle = -1;
     private float _torchBiomeStyleTimer;
     private float _swingTimer;
@@ -103,6 +107,10 @@ public partial class Player : CharacterBody3D, IDamageable
     private float _useCooldown;
     private float _statusBuffVfxTimer;
     public float UseCooldownRemaining => _useCooldown;
+    /// <summary>Vanilla Player.ItemTimeIsZero proxy: no active item use-time cooldown.</summary>
+    public bool ItemTimeIsZero => _useCooldown <= 0f;
+    public bool ItemTimeIsZeroForTest => ItemTimeIsZero;
+    public void SetUseCooldownForTest(float seconds) => _useCooldown = Mathf.Max(0f, seconds);
     private int _shieldParryTicks;
     public bool ShieldRaised { get; private set; }
     public int ShieldParryTimeLeft => _shieldParryTicks;
@@ -442,6 +450,12 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Vanilla WorldGen.ShakeTree Jungle wand test hooks: -1 uses Next(200).</summary>
     public int TreeShakeFirstRollForTest { get; set; } = -1;
     public int TreeShakeSecondRollForTest { get; set; } = -1;
+    /// <summary>Vanilla KillTile_GetTreeDrops test hooks: -1 uses randomized rolls.</summary>
+    public int TreeBonusWoodRoll35ForTest { get; set; } = -1;
+    public int TreeBonusWoodRoll3ForTest { get; set; } = -1;
+    public int TreeAcornRollForTest { get; set; } = -1;
+    public int TreeMushroomRollForTest { get; set; } = -1;
+    public int TreePalmTenthExtraRollForTest { get; set; } = -1;
 
     private void OnPlayerDeath()
     {
@@ -691,12 +705,10 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
         {
-            if (selected.ItemId == "RavenStaff")
-                _useCooldown = Mathf.Max(_useCooldown, 0.45f);
-            else if (selected.ItemId == "PirateStaff")
-                _useCooldown = Mathf.Max(_useCooldown, 36f / 60f);
-            else if (selected.ItemId == "XenoStaff")
-                _useCooldown = Mathf.Max(_useCooldown, 36f / 60f);
+            // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 36 ticks for the rest.
+            float summonUseTime = selected.ItemId is "SlimeStaff" or "PygmyStaff" or "RavenStaff"
+                ? 28f / 60f : 36f / 60f;
+            _useCooldown = Mathf.Max(_useCooldown, summonUseTime);
             SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), selected.ItemId != "XenoStaff");
             if (selected.ItemId == "XenoStaff")
                 SoundManager.Play("Item_44", -4f, 0.06f);
@@ -704,18 +716,24 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")
         {
+            // Vanilla sentry staff useTime 30 ticks.
+            _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
             SpawnPlayerSentry(selected.ItemId, ComputeSummonDamage(baseDamage));
             SoundManager.PlayMagic();
             return;
         }
         if (selected.ItemId != null && Dd2SentryTower.ItemSpecs.ContainsKey(selected.ItemId))
         {
+            // Vanilla DD2 sentry staff useTime 30 ticks.
+            _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
             TryUseDd2SentryTower(selected.ItemId, ComputeSummonDamage(baseDamage));
             return;
         }
         if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket"
             or "BottomlessBucket" or "BottomlessLavaBucket" or "BottomlessHoneyBucket" or "BottomlessShimmerBucket")
         {
+            // Vanilla bucket useTime 10 ticks.
+            _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
             UseBucket(selected);
             return;
         }
@@ -1413,28 +1431,21 @@ public partial class Player : CharacterBody3D, IDamageable
             Vector3 ahead = _camera3D.GlobalPosition - _camera3D.GlobalBasis.Z * 2.5f;
             center = (Vector3I)_main.Terrain.ToLocal(ahead).Floor();
         }
-        var tool = _main.Terrain.GetVoxelTool();
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
-        try
-        {
-            int radiusSq = radius * radius;
-            for (int dx = -radius; dx <= radius; dx++)
-                for (int dy = -radius; dy <= radius; dy++)
-                    for (int dz = -radius; dz <= radius; dz++)
-                    {
-                        if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
-                        Vector3I cell = center + new Vector3I(dx, dy, dz);
-                        int model = (int)tool.GetVoxel(cell);
-                        if (model <= 0) continue;
-                        string blockId = Blocks.Id(model);
-                        if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
-                        RemoveTerrainCell(tool, cell);
-                    }
-        }
-        finally
-        {
-            tool.Dispose();
-        }
+        int radiusSq = radius * radius;
+        for (int dx = -radius; dx <= radius; dx++)
+            for (int dy = -radius; dy <= radius; dy++)
+                for (int dz = -radius; dz <= radius; dz++)
+                {
+                    if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
+                    Vector3I cell = center + new Vector3I(dx, dy, dz);
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    string blockId = Blocks.Id(model);
+                    if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
+                    RemoveTerrainCell(tool, cell);
+                }
         SoundManager.Play("Item_14", -3f, 0.08f);
         return true;
     }
@@ -1485,34 +1496,27 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_main?.Terrain == null) return false;
         var hit = RaycastTerrain(12f);
         if (hit == null) return false;
-        var tool = _main.Terrain.GetVoxelTool();
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
-        try
-        {
-            const int radius = 4;
-            int converted = 0;
-            for (int dx = -radius; dx <= radius; dx++)
-                for (int dy = -radius; dy <= radius; dy++)
-                    for (int dz = -radius; dz <= radius; dz++)
-                    {
-                        if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
-                        Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
-                        int model = (int)tool.GetVoxel(cell);
-                        if (model <= 0) continue;
-                        int next = WorldConvertRules.ConvertModel(model, WorldConvertRules.Purify);
-                        if (next == model) continue;
-                        tool.SetVoxel(cell, (ulong)next);
-                        _main.Persistence?.RecordVoxelEdit(cell, next);
-                        _main.Network?.NotifyLocalVoxelEdit(cell, next);
-                        _main.MossSystem?.NotifyBlockChanged(cell, next);
-                        converted++;
-                    }
-            if (converted == 0) return false;
-        }
-        finally
-        {
-            tool.Dispose();
-        }
+        const int radius = 4;
+        int converted = 0;
+        for (int dx = -radius; dx <= radius; dx++)
+            for (int dy = -radius; dy <= radius; dy++)
+                for (int dz = -radius; dz <= radius; dz++)
+                {
+                    if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                    Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    int next = WorldConvertRules.ConvertModel(model, WorldConvertRules.Purify);
+                    if (next == model) continue;
+                    tool.SetVoxel(cell, (ulong)next);
+                    _main.Persistence?.RecordVoxelEdit(cell, next);
+                    _main.Network?.NotifyLocalVoxelEdit(cell, next);
+                    _main.MossSystem?.NotifyBlockChanged(cell, next);
+                    converted++;
+                }
+        if (converted == 0) return false;
         SoundManager.Play("Item_16", -4f, 0.05f);
         return true;
     }
@@ -1553,31 +1557,24 @@ public partial class Player : CharacterBody3D, IDamageable
             bool escaped = false;
             if (_main?.Terrain != null)
             {
-                var tool = _main.Terrain.GetVoxelTool();
+                using var tool = _main.Terrain.GetVoxelTool();
                 if (tool != null)
                 {
-                    try
+                    for (int attempt = 0; attempt < 12; attempt++)
                     {
-                        for (int attempt = 0; attempt < 12; attempt++)
-                        {
-                            float angle = (float)GD.RandRange(0.0, Mathf.Tau);
-                            float distance = (float)GD.RandRange(7.0, 12.0);
-                            Vector3 target = best.GlobalPosition +
-                                new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
-                            var hit = tool.Raycast(target + Vector3.Up * 8f, Vector3.Down, 16f);
-                            if (hit == null) continue;
-                            Vector3 candidate = _main.Terrain.ToGlobal(
-                                (Vector3)hit.Position + new Vector3(0.5f, 1.1f, 0.5f));
-                            if (candidate.DistanceTo(GlobalPosition) < 4.0f) continue;
-                            best.GlobalPosition = candidate;
-                            best.Velocity = Vector3.Zero;
-                            escaped = true;
-                            break;
-                        }
-                    }
-                    finally
-                    {
-                        tool.Dispose();
+                        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+                        float distance = (float)GD.RandRange(7.0, 12.0);
+                        Vector3 target = best.GlobalPosition +
+                            new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                        using var hit = tool.Raycast(target + Vector3.Up * 8f, Vector3.Down, 16f);
+                        if (hit == null) continue;
+                        Vector3 candidate = _main.Terrain.ToGlobal(
+                            (Vector3)hit.Position + new Vector3(0.5f, 1.1f, 0.5f));
+                        if (candidate.DistanceTo(GlobalPosition) < 4.0f) continue;
+                        best.GlobalPosition = candidate;
+                        best.Velocity = Vector3.Zero;
+                        escaped = true;
+                        break;
                     }
                 }
             }
@@ -1610,7 +1607,7 @@ public partial class Player : CharacterBody3D, IDamageable
     private VoxelRaycastResult? RaycastTerrain(float maxBlocks = 36f)
     {
         if (_main?.Terrain == null || _camera3D == null) return null;
-        var tool = _main.Terrain.GetVoxelTool();
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return null;
 
         // VoxelToolTerrain.Raycast takes world-space origin/direction and converts internally.
@@ -1658,6 +1655,12 @@ public partial class Player : CharacterBody3D, IDamageable
         // tile-range X bonus + held tool tileBoost (Laser Drill +11 -> 47, CopperPickaxe -1 -> 35).
         float reach = MiningRayReachBlocks(toolId);
         using var hit = RaycastTerrain(reach);
+        if (toolStats.Hammer > 0 && toolStats.Pick <= 0 &&
+            TryHammerTargetedReplicaFurniture(toolId, reach))
+            return true;
+        if (toolStats.Hammer > 0 && toolStats.Pick <= 0 &&
+            TryPoundDisplayDoll(hit?.Distance / Constants.BlockSize ?? reach * Constants.BlockSize))
+            return true;
         // Pinned Voxel Tools raycast_generic_world multiplies local distance
         // by the squared scale. Undo the extra factor for a world-space segment.
         if (toolStats.Pick > 0 &&
@@ -1674,7 +1677,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 return true;
         }
         if (toolStats.Pick > 0 &&
-            TryDetachWallDecoration(hit.Position, hit.PreviousPosition - hit.Position))
+            TryMineWallDecoration(hit.Position, hit.PreviousPosition - hit.Position, toolId))
         {
             SoundManager.Play("Dig_1", -5f);
             return true;
@@ -1947,12 +1950,16 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         var box = TargetCrate(distance);
         var storage = TargetStorage(from, end);
-        if (TargetRelic(from, end) is { } relic && relic.TakeRelic(_main!))
+        if (TargetRelic(from, end) is { } relic &&
+            TryMinePlacedRelic(relic, Inventory.SelectedItem?.ItemId))
             return true;
+        PlacedStation? station = TargetPlacedStation(from, end, ref best);
         var floor = PlacedHouseItem.TargetFloorModel(_main, from, end, best);
         if (floor != null) best = from.DistanceSquaredTo(floor.ModelBounds.GetCenter());
         var statue = PlacedHouseItem.TargetSmallDecor(_main, from, end, best);
         if (statue != null) best = from.DistanceSquaredTo(statue.GlobalPosition);
+        PlacedPylon? pylon = TargetPylon(from, end, ref best);
+        var eterniaStand = TargetEterniaStand(from, end, ref best);
         var door = TargetDoor(from, end);
         if (targetedTorch != null && torchDistSq < best &&
             (box == null || torchDistSq < from.DistanceSquaredTo(box.CrateBounds.GetCenter())) &&
@@ -1967,45 +1974,58 @@ public partial class Player : CharacterBody3D, IDamageable
             if (d < best && (box == null || d < from.DistanceSquaredTo(box.CrateBounds.GetCenter())) &&
                 (storage == null || d < from.DistanceSquaredTo(storage.Bounds.GetCenter())))
             {
-                if (door.TakeDoor(_main)) SoundManager.Play("Dig_1", -5f);
+                TryMinePlacedDoor(door, Inventory.SelectedItem?.ItemId);
                 return true;
             }
         }
         if (storage != null && from.DistanceSquaredTo(storage.Bounds.GetCenter()) < best &&
             (box == null || from.DistanceSquaredTo(storage.Bounds.GetCenter()) < from.DistanceSquaredTo(box.CrateBounds.GetCenter())))
         {
-            if (storage.TryRemove(_main)) SoundManager.Play("Dig_1", -5f);
+            TryMinePlacedChest(storage, Inventory.SelectedItem?.ItemId);
             return true; // Occupied chests also block the mining ray.
         }
         if (box != null && from.DistanceSquaredTo(box.CrateBounds.GetCenter()) < best)
         {
-            if (!box.TakeCrate(_main)) return false;
+            if (MinePlaceable(box, Inventory.SelectedItem?.ItemId, crate: true) ==
+                PlaceableMiningOutcome.NotHandled) return false;
+            return true;
         }
         else if (statue != null && (floor == null ||
             from.DistanceSquaredTo(statue.GlobalPosition) <= from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
         {
-            if (!statue.TakeSmallDecor(_main)) return false;
+            return MineFurniture(statue, Inventory.SelectedItem?.ItemId, smallDecor: true) !=
+                FloorFurnitureMiningOutcome.NotHandled;
+        }
+        else if (station != null && (floor == null ||
+            from.DistanceSquaredTo(station.MiningBounds(_main!).GetCenter()) <=
+            from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
+        {
+            if (!TryMinePlacedStation(station, Inventory.SelectedItem?.ItemId)) return false;
+        }
+        else if (pylon != null && (floor == null ||
+            from.DistanceSquaredTo(pylon.GlobalPosition + Vector3.Up * 0.75f) <=
+            from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
+        {
+            return TryMinePlacedPylon(pylon, Inventory.SelectedItem?.ItemId);
+        }
+        else if (eterniaStand != null && (floor == null ||
+            from.DistanceSquaredTo(eterniaStand.GlobalPosition + Vector3.Up * 1.1f) <=
+            from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
+        {
+            return TryMinePlacedEterniaStand(eterniaStand, Inventory.SelectedItem?.ItemId);
         }
         else if (floor != null)
         {
-            // Vanilla Player.GetPickaxeDamage tile 237: LihzahrdAltar requires 210 pick power.
-            if (floor.FurnitureId == "LihzahrdAltar")
-            {
-                int pick = VanillaToolStats.Get(Inventory.SelectedItem?.ItemId).Pick;
-                if (MiningSystem.GetPickaxeDamage(237, pick,
-                    MiningSystem.MiningHitContext.ForVoxel(floor.VoxelPos)) <= 0)
-                    return false;
-            }
-            if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
-            if (floor.HasDisplayContent)
-            {
-                if (!floor.DropDisplayContent(_main)) return false;
-                SoundManager.Play("Dig_1", -5f);
-                return true;
-            }
-            if (!floor.TakeFloorModel(_main)) return false;
+            return MineFurniture(floor, Inventory.SelectedItem?.ItemId, smallDecor: false) !=
+                FloorFurnitureMiningOutcome.NotHandled;
         }
-        else if (closest == null || !closest.TakeBanner(_main)) return false;
+        else
+        {
+            if (closest == null || MinePlaceable(closest,
+                Inventory.SelectedItem?.ItemId, crate: false) == PlaceableMiningOutcome.NotHandled)
+                return false;
+            return true;
+        }
         SoundManager.Play("Dig_1", -5f);
         return true;
     }
@@ -2021,7 +2041,8 @@ public partial class Player : CharacterBody3D, IDamageable
         float bestScore = float.MaxValue;
         foreach (var node in tree.GetNodesInGroup("placed_station"))
         {
-            if (node is not PlacedStation st || !GodotObject.IsInstanceValid(st) || st.StationId != "DemonAltar")
+            if (node is not PlacedStation st || !GodotObject.IsInstanceValid(st) ||
+                !PlacedStation.IsAltarStation(st.StationId))
                 continue;
             Vector3 center = st.GlobalPosition + Vector3.Up * 0.75f;
             Vector3 to = center - origin;
@@ -2046,7 +2067,7 @@ public partial class Player : CharacterBody3D, IDamageable
         foreach (var node in tree.GetNodesInGroup("placed_station"))
         {
             if (node is PlacedStation st && GodotObject.IsInstanceValid(st) &&
-                st.StationId == "DemonAltar" && st.VoxelPos == voxelPos)
+                PlacedStation.IsAltarStation(st.StationId) && st.VoxelPos == voxelPos)
                 return st;
         }
         return null;
@@ -2122,32 +2143,54 @@ public partial class Player : CharacterBody3D, IDamageable
         if (stats.Pick > 0 && _main.OceanCoralAt(voxelPos) is { } coral)
             return coral.Harvest(_main);
         if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)
-            return stats.Pick > 0 && door.TakeDoor(_main);
-        if ((stats.Pick > 0 || stats.Hammer > 0) &&
-            TryRemoveRelicAt(voxelPos))
+            return stats.Pick > 0 && TryMinePlacedDoor(door, toolId);
+        if (stats.Pick > 0 && FloorRelicAt(voxelPos) is { } relic &&
+            TryMinePlacedRelic(relic, toolId))
             return true;
+        if (stats.Pick > 0 && PylonAt(voxelPos) is { } pylon)
+            return TryMinePlacedPylon(pylon, toolId);
+        if (stats.Pick > 0 && FindEterniaStandAt(voxelPos) is { } eterniaStandAt)
+            return TryMinePlacedEterniaStand(eterniaStandAt, toolId);
+        if (stats.Hammer > 0 && FindDemonAltarAt(voxelPos) is { } altarStation)
+            return HammerAltarStation(altarStation, toolId);
         // LihzahrdAltar station (tile 237): pickaxe mining requires 210 pick power
         // (Vanilla Player.GetPickaxeDamage tile 226/237 gate) and returns the altar item.
         if (FindStationAt(voxelPos, "LihzahrdAltar") is { } lihzahrdAltar)
             return TryTakeLihzahrdAltarStation(lihzahrdAltar, stats);
+        if (FindStationAt(voxelPos) is { } placedStation &&
+            PlacedStation.IsPickMineableStation(placedStation.StationId))
+            return TryMinePlacedStation(placedStation, toolId);
+        // Hanging banners occupy a single cell column; prioritize their exact cells over
+        // an overlapping floor-model footprint left by independent world-site generation.
+        if (stats.Pick > 0 && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag)
+            return TryMinePlacedBanner(flag, toolId);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
         {
+            // Vanilla hammer pound on tile 470 calls TEDisplayDoll.TryChangePose.
+            if (floor.IsDisplayDollFurniture && stats.Hammer > 0 && stats.Pick <= 0)
+            {
+                if (!floor.ChangeDisplayDollPose()) return false;
+                SoundManager.Play("Dig_1", -5f);
+                return true;
+            }
+            if (MiningSystem.IsHammerOnlyFurniture(floor.FurnitureId))
+                return TryHammerPlacedFloorFurniture(floor, toolId);
             if (stats.Pick <= 0) return false;
-            if (floor.FurnitureId == "LihzahrdAltar" &&
-                MiningSystem.GetPickaxeDamage(237, stats.Pick, MiningSystem.MiningHitContext.ForVoxel(voxelPos)) <= 0)
-                return false;
-            if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
-            return floor.TakeFloorModel(_main);
+            FloorFurnitureMiningOutcome outcome = MineFurniture(floor, toolId, smallDecor: false);
+            return outcome is FloorFurnitureMiningOutcome.InProgress or
+                FloorFurnitureMiningOutcome.Removed;
         }
         if (stats.Pick > 0 && PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
-            return statue.TakeSmallDecor(_main);
+        {
+            FloorFurnitureMiningOutcome outcome = MineFurniture(statue, toolId, smallDecor: true);
+            return outcome is FloorFurnitureMiningOutcome.InProgress or
+                FloorFurnitureMiningOutcome.Removed;
+        }
         if (PlacedChest.At(_main, voxelPos) is { } chest)
-            return stats.Pick > 0 && chest.TryRemove(_main);
+            return stats.Pick > 0 && TryMinePlacedChest(chest, toolId);
         if (stats.Pick > 0 && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
-            return crate.TakeCrate(_main);
-        if (stats.Pick > 0 && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag)
-            return flag.TakeBanner(_main);
-        var tool = _main.Terrain.GetVoxelTool();
+            return TryMinePlacedCrate(crate, toolId);
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
 
         int modelId = (int)tool.GetVoxel(voxelPos);
@@ -2181,7 +2224,11 @@ public partial class Player : CharacterBody3D, IDamageable
             if (stats.Axe > 0)
             {
                 bool broke = _main.MiningSystem.StrikeAxe(_main.Terrain, voxelPos, blockId, toolId, out _);
-                if (!broke) return false;
+                if (!broke)
+                {
+                    if (isTreeTrunk) TryShakeTree(tool, voxelPos);
+                    return false;
+                }
                 if (isTreeTrunk)
                     return ChopTreeFrom(tool, voxelPos);
                 RemoveTerrainCell(tool, voxelPos);
@@ -2293,6 +2340,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 center = _main.Terrain != null
             ? _main.Terrain.ToGlobal((Vector3)station.VoxelPos + Vector3.One * 0.5f)
             : station.GlobalPosition;
+        _main.MiningSystem?.ClearStationDamage(station.VoxelPos, station.StationId);
         station.RemoveFromGroup("placed_station");
         station.QueueFree();
         if (net is { SessionActive: true, IsHosting: true })
@@ -2366,7 +2414,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool BreakCrackedBrickFromDebris(Vector3I cell)
     {
         if (_main?.Terrain == null) return false;
-        var tool = _main.Terrain.GetVoxelTool();
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
         int model = (int)tool.GetVoxel(cell);
         if (model <= 0) return false;
@@ -2468,7 +2516,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (MiningSystem.GetHammerPower(toolId) <= 0) return false;
         if (FindDemonAltarAt(voxelPos) is { } altar)
             return HammerAltarStation(altar, toolId);
-        var tool = _main.Terrain.GetVoxelTool();
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
         foreach (Node node in GetTree().GetNodesInGroup("placed_station"))
         {
@@ -2478,6 +2526,7 @@ public partial class Player : CharacterBody3D, IDamageable
                 var stationNet = _main.Network;
                 if (stationNet is { SessionActive: true, IsClient: true })
                     return stationNet.RequestStationRemove(voxelPos, table.StationId);
+                _main.MiningSystem?.ClearStationDamage(table.VoxelPos, table.StationId);
                 table.RemoveFromGroup("placed_station");
                 table.QueueFree();
                 if (stationNet is { SessionActive: true, IsHosting: true })
@@ -2486,14 +2535,6 @@ public partial class Player : CharacterBody3D, IDamageable
                 SoundManager.Play("Menu_Tick", -4f, 0.04f);
                 return true;
             }
-        }
-        if (FindEterniaStandAt(voxelPos) is { } stand)
-        {
-            if (GetTree().GetNodesInGroup("eternia_crystal").Count > 0) return false;
-            stand.QueueFree();
-            SpawnTileDrop("DD2ElderCrystalStand", 1, voxelPos);
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
-            return true;
         }
         int modelId = (int)tool.GetVoxel(voxelPos);
         if (modelId <= 0) return false;
@@ -2576,7 +2617,7 @@ public partial class Player : CharacterBody3D, IDamageable
     /// (0.125 voxel) on all sides, skipping hammered slopes. Shape 1 (half block) uses
     /// its lower-half [y, y+0.5] AABB instead of the full voxel cube.
     /// </summary>
-    private bool IsInsideSuffocatingBlock()
+    private bool IsInsideSuffocatingBlock(VoxelTool? sharedTool = null)
     {
         if (_main?.Terrain == null || IsDead) return false;
         if (_main.FluidSystem?.PlayerShimmering == true) return false;
@@ -2600,8 +2641,11 @@ public partial class Player : CharacterBody3D, IDamageable
         float axisMaxY = center.Y + segmentHalf;
         float radiusSq = capsuleRadius * capsuleRadius;
 
-        using var tool = _main.Terrain.GetVoxelTool();
+        bool ownsTool = sharedTool == null;
+        var tool = sharedTool ?? _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
+        try
+        {
         int minX = Mathf.FloorToInt(center.X - capsuleRadius) - 1;
         int maxX = Mathf.FloorToInt(center.X + capsuleRadius) + 1;
         int minY = Mathf.FloorToInt(axisMinY - capsuleRadius) - 1;
@@ -2632,6 +2676,11 @@ public partial class Player : CharacterBody3D, IDamageable
                         return true;
                 }
         return false;
+        }
+        finally
+        {
+            if (ownsTool) tool.Dispose();
+        }
     }
 
     /// <summary>
@@ -2639,10 +2688,10 @@ public partial class Player : CharacterBody3D, IDamageable
     /// inside a suffocating block, refresh buff 68; while suffocating lifeRegenCount loses 40
     /// per tick and every <= -600 deals 5 direct damage (bypasses defense/i-frames).
     /// </summary>
-    private void UpdateTileSuffocation()
+    private void UpdateTileSuffocation(VoxelTool? sharedTool = null)
     {
         if (IsDead) return;
-        bool inside = IsInsideSuffocatingBlock();
+        bool inside = IsInsideSuffocatingBlock(sharedTool);
         bool appliedThisTick = false;
         if (inside)
         {
@@ -2698,12 +2747,15 @@ public partial class Player : CharacterBody3D, IDamageable
     /// TileContactDamage 40-tick cooldown (20 when final damage is 1), and
     /// TileID.Sets.TouchDamageDestroyTile kills the touched thorn with no item drop.
     /// </summary>
-    private void UpdateThornContact()
+    private void UpdateThornContact(VoxelTool? sharedTool = null)
     {
         if (_main?.Terrain == null || IsDead) return;
-        using var tool = _main.Terrain.GetVoxelTool();
+        bool ownsTool = sharedTool == null;
+        var tool = sharedTool ?? _main.Terrain.GetVoxelTool();
         if (tool == null) return;
-        if (!TryFindTouchingThorn(tool, out Vector3I cell, out int tileId)) return;
+        try
+        {
+            if (!TryFindTouchingThorn(tool, out Vector3I cell, out int tileId)) return;
 
         int rawDamage = ThornRules.TouchDamage(tileId);
         if (rawDamage > 0)
@@ -2747,6 +2799,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 destroyed = true;
             }
             if (destroyed) ThornsDestroyedByTouch++;
+        }
+        }
+        finally
+        {
+            if (ownsTool) tool.Dispose();
         }
     }
 
@@ -2814,7 +2871,11 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         _main?.MiningSystem?.ClearBlockDamage(cell);
         _main?.Wiring?.ClearInactiveBlock(cell);
-        PlacedHouseItem.DoorAt(_main, cell, support: true)?.TakeDoor(_main);
+        if (PlacedHouseItem.DoorAt(_main, cell, support: true) is { } supportDoor)
+        {
+            _main?.MiningSystem?.ClearFurnitureDamage(supportDoor.VoxelPos, supportDoor.FurnitureId);
+            supportDoor.TakeDoor(_main);
+        }
         tool.SetVoxel(cell, 0);
         PlacedHouseItem.SupportChanged(_main, cell, 0);
         PlacedHouseItem.CrateSupportChanged(_main, cell);
@@ -3055,27 +3116,39 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (_main?.Terrain == null) return false;
         if (!isAxe && _main.OceanCoralAt(voxelPos) is { } coral) return coral.Harvest(_main);
-        if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door) return !isAxe && door.TakeDoor(_main);
+        if (PlacedHouseItem.DoorAt(_main, voxelPos) is { } door)
+            return !isAxe && TryMinePlacedDoor(door, Inventory.SelectedItem?.ItemId);
+        if (!isAxe && FloorRelicAt(voxelPos) is { } relic)
+            return TryMinePlacedRelic(relic, Inventory.SelectedItem?.ItemId);
+        if (!isAxe && PylonAt(voxelPos) is { } pylon)
+            return TryMinePlacedPylon(pylon, Inventory.SelectedItem?.ItemId);
+        if (!isAxe && FindEterniaStandAt(voxelPos) is { } eterniaStand)
+            return TryMinePlacedEterniaStand(eterniaStand, Inventory.SelectedItem?.ItemId);
+        if (!isAxe && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag)
+            return TryMinePlacedBanner(flag, Inventory.SelectedItem?.ItemId);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
         {
             if (isAxe) return false;
-            if (floor.FurnitureId == "LihzahrdAltar" &&
-                MiningSystem.GetPickaxeDamage(237,
-                    VanillaToolStats.Get(Inventory.SelectedItem?.ItemId).Pick,
-                    MiningSystem.MiningHitContext.ForVoxel(voxelPos)) <= 0)
-                return false;
-            if (MiningSystem.IsPlacedBoulderBlockedByAbove(_main, floor)) return false;
-            return floor.TakeFloorModel(_main);
+            if (MiningSystem.IsHammerOnlyFurniture(floor.FurnitureId))
+                return TryHammerPlacedFloorFurniture(floor, Inventory.SelectedItem?.ItemId);
+            return MineFurniture(floor, Inventory.SelectedItem?.ItemId, smallDecor: false) ==
+                FloorFurnitureMiningOutcome.Removed;
         }
-        if (PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue) return !isAxe && statue.TakeSmallDecor(_main);
-        if (PlacedChest.At(_main, voxelPos) is { } chest) return !isAxe && chest.TryRemove(_main);
+        if (PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
+            return !isAxe && MineFurniture(statue, Inventory.SelectedItem?.ItemId,
+                smallDecor: true) == FloorFurnitureMiningOutcome.Removed;
+        if (PlacedChest.At(_main, voxelPos) is { } chest)
+            return !isAxe && TryMinePlacedChest(chest, Inventory.SelectedItem?.ItemId);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
-        if (!isAxe && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate) return crate.TakeCrate(_main);
-        if (!isAxe && PlacedHouseItem.BannerAt(_main, voxelPos) is { } flag) return flag.TakeBanner(_main);
+        if (!isAxe && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
+            return TryMinePlacedCrate(crate, Inventory.SelectedItem?.ItemId);
         if (!isAxe && FindStationAt(voxelPos, "LihzahrdAltar") is { } lihzahrdAltar)
             return TryTakeLihzahrdAltarStation(lihzahrdAltar,
                 VanillaToolStats.Get(Inventory.SelectedItem?.ItemId));
-        var tool = _main.Terrain.GetVoxelTool();
+        if (!isAxe && FindStationAt(voxelPos) is { } placedStation &&
+            PlacedStation.IsPickMineableStation(placedStation.StationId))
+            return TryMinePlacedStation(placedStation, Inventory.SelectedItem?.ItemId);
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
 
         int modelId = (int)tool.GetVoxel(voxelPos);
@@ -3226,14 +3299,12 @@ public partial class Player : CharacterBody3D, IDamageable
         int trunkModel = startModel;
         int leavesModel = Blocks.Model("Leaves");
         int pineModel = Blocks.Model("PineTreeBlock");
-        string woodDropId = Blocks.DropItemId(startBlock) ?? "Wood";
         var visited = new HashSet<Vector3I>();
         var queue = new Queue<Vector3I>();
         var trunkCells = new List<Vector3I>();
         queue.Enqueue(startPos);
         visited.Add(startPos);
 
-        int woodDropped = 0;
         int leavesRemoved = 0;
         const int maxTreeBlocks = 512;
 
@@ -3248,10 +3319,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
             RemoveTerrainCell(tool, pos);
             if (id == trunkModel)
-            {
-                woodDropped++;
                 trunkCells.Add(pos);
-            }
             else if (id == leavesModel) leavesRemoved++;
 
             // Propagate upward and sideways (never below the cut point, matching Terraria)
@@ -3275,29 +3343,97 @@ public partial class Player : CharacterBody3D, IDamageable
             }
         }
 
-        if (woodDropped > 0)
+        if (trunkCells.Count > 0)
         {
-            const int maxTreeDropNodes = 20;
-            if (trunkCells.Count <= maxTreeDropNodes)
+            Vector3I bottomCell = trunkCells[0];
+            foreach (Vector3I cell in trunkCells)
             {
-                foreach (var cell in trunkCells)
-                    SpawnTileDrop(woodDropId, 1, cell);
+                if (cell.Y < bottomCell.Y ||
+                    (cell.Y == bottomCell.Y && cell.X == startPos.X && cell.Z == startPos.Z))
+                    bottomCell = cell;
             }
-            else
+            int groundTileId = -1;
+            Vector3I probe = bottomCell + Vector3I.Down;
+            for (int guard = 0; guard < 64; guard++, probe += Vector3I.Down)
             {
-                int baseAmt = woodDropped / maxTreeDropNodes;
-                int extra = woodDropped % maxTreeDropNodes;
+                int groundModel = (int)tool.GetVoxel(probe);
+                if (groundModel <= 0) continue;
+                string groundId = Blocks.Id(groundModel);
+                if (Blocks.IsTreeTrunk(groundId)) continue;
+                groundTileId = Blocks.TileId(groundId);
+                break;
+            }
+            TreeKind kind = TreeDropRules.ResolveTreeKind(startBlock, groundTileId);
+            string? woodDropId = TreeDropRules.WoodItemId(kind);
+            bool isPalm = startBlock == "PalmTrunk";
+            int axePower = MiningSystem.GetAxePower(Inventory.SelectedItem?.ItemId);
+            bool extraSeedWood = TreeDropRules.ShouldDropExtraWood(
+                WorldPlan.TenthAnniversaryWorld, WorldPlan.DrunkWorld,
+                WorldPlan.RemixTerrainActive, WorldPlan.NotTheBeesWorld);
+            var cellAmounts = new int[trunkCells.Count];
+            int totalWood = 0;
+            bool anyWood = false;
+            for (int i = 0; i < trunkCells.Count; i++)
+            {
+                string? dropId = woodDropId;
+                if (kind == TreeKind.Mushroom &&
+                    NextTreeDropRoll(2, TreeMushroomRollForTest) != 0)
+                    dropId = null;
+                if (string.IsNullOrEmpty(dropId)) continue;
+                int amount = 1;
+                if (isPalm)
+                {
+                    if (WorldPlan.TenthAnniversaryWorld)
+                        amount += TreeDropRules.PalmTenthAnniversaryExtra(
+                            NextTreeDropRoll(3, TreePalmTenthExtraRollForTest));
+                    if (extraSeedWood) amount *= 3;
+                }
+                else
+                {
+                    bool bonus = NextTreeDropRoll(35, TreeBonusWoodRoll35ForTest) <= axePower;
+                    if (!bonus)
+                        bonus = NextTreeDropRoll(3, TreeBonusWoodRoll3ForTest) == 0;
+                    if (bonus) amount++;
+                    if (extraSeedWood) amount *= 2;
+                }
+                cellAmounts[i] = amount;
+                totalWood += amount;
+                anyWood = true;
+            }
+            const int maxTreeDropNodes = 20;
+            if (anyWood && trunkCells.Count <= maxTreeDropNodes)
+            {
+                for (int i = 0; i < trunkCells.Count; i++)
+                    if (cellAmounts[i] > 0)
+                        SpawnTileDrop(woodDropId, cellAmounts[i], trunkCells[i]);
+            }
+            else if (anyWood)
+            {
+                int baseAmt = totalWood / maxTreeDropNodes;
+                int extra = totalWood % maxTreeDropNodes;
                 for (int i = 0; i < maxTreeDropNodes; i++)
                 {
                     int cellIdx = i * trunkCells.Count / maxTreeDropNodes;
                     int amt = baseAmt + (i < extra ? 1 : 0);
-                    SpawnTileDrop(woodDropId, amt, trunkCells[cellIdx]);
+                    if (amt > 0) SpawnTileDrop(woodDropId, amt, trunkCells[cellIdx]);
                 }
             }
+            bool baseChopped = !Blocks.IsTreeTrunk(
+                Blocks.Id((int)tool.GetVoxel(bottomCell + Vector3I.Down)));
+            if (baseChopped && TreeDropRules.ShouldDropAcorn(
+                    kind, NextTreeDropRoll(2, TreeAcornRollForTest)))
+                SpawnTileDrop(TreeDropRules.AcornItemId, 1, bottomCell);
             if (startBlock == TreeShakeRules.JungleTrunkBlockId && leavesRemoved > 0)
                 RollJungleTreeShake(trunkCells[^1]);
         }
-        return woodDropped > 0;
+        return trunkCells.Count > 0;
+    }
+
+    private static int NextTreeDropRoll(int maxExclusive, int forced)
+    {
+        if (maxExclusive <= 1) return 0;
+        if (forced >= 0) return forced % maxExclusive;
+        return GD.RandRange(0, maxExclusive - 1);
     }
 
     /// <summary>
@@ -3586,18 +3722,10 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool IsWallDecoration(string id) =>
         MoonBossTrophyCatalog.TryGet(id, out var info) && !info.IsRelic;
 
-    /// <summary>Reclaim a floor-mounted Master Relic at the exact voxel position.</summary>
-    public bool TryRemoveRelicAt(Vector3I voxelPos)
-    {
-        if (_main == null) return false;
-        foreach (Node node in GetTree().GetNodesInGroup("placed_moon_boss_trophy"))
-        {
-            if (node is PlacedMoonBossTrophy relic && relic.IsRelic && !relic.IsQueuedForDeletion() &&
-                relic.GetParent() == _main && relic.VoxelPos == voxelPos)
-                return relic.TakeRelic(_main);
-        }
-        return false;
-    }
+    /// <summary>Mine a floor-mounted Master Relic at the exact voxel position with the held tool.</summary>
+    public bool TryRemoveRelicAt(Vector3I voxelPos) =>
+        FloorRelicAt(voxelPos) is { } relic &&
+        TryMinePlacedRelic(relic, Inventory.SelectedItem?.ItemId);
 
     public bool PlaceSelectedTrophyOnWall(Vector3I solid, Vector3I normal) =>
         PlaceSelectedDecorationOnWall(solid, normal);
@@ -3860,7 +3988,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
 
         // Special case: Crafting Stations (WorkBench, Furnace, IronAnvil, LunarCraftingStation, ...)
-        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation" or "AdamantiteForge" or "TitaniumForge")
+        if (selected.ItemId is "WorkBench" or "Furnace" or "IronAnvil" or "DemonAltar" or "CrimsonAltar" or "MythrilAnvil" or "OrichalcumAnvil" or "LunarCraftingStation" or "AdamantiteForge" or "TitaniumForge")
         {
             if (!PlacedStation.CanPlaceAt(_main, selected.ItemId, voxelPos)) return false;
             Vector3 worldPos = PlacedStation.CanonicalWorldPosition(_main, selected.ItemId, voxelPos);
@@ -4017,7 +4145,7 @@ public partial class Player : CharacterBody3D, IDamageable
         int modelId = Blocks.Model(blockId);
         if (modelId <= 0) return false;
 
-        var tool = _main.Terrain.GetVoxelTool();
+        using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
         int existingModel = (int)tool.GetVoxel(voxelPos);
         if (existingModel != 0 && !Blocks.IsCuttableModel(existingModel)) return false;
@@ -4062,6 +4190,14 @@ public partial class Player : CharacterBody3D, IDamageable
     /// <summary>Test override for holding the use button (yoyo hover / continuous use).</summary>
     public bool UseHeldOverrideForTest { get; set; }
     public bool UseInputHeld => UseHeldOverrideForTest || Input.IsMouseButtonPressed(MouseButton.Left);
+    /// <summary>Script-accessible bridge for the in-game Autofire option (GameSettings.AutoReuseAllItems).</summary>
+    public bool AutoReuseAllItemsForTest
+    {
+        get => GameSettings.AutoReuseAllItems;
+        set => GameSettings.AutoReuseAllItems = value;
+    }
+    /// <summary>Whether the currently selected item would repeat while the use button is held.</summary>
+    public bool SelectedItemAllowsHeldUse => AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem, GameSettings.AutoReuseAllItems);
     public static void ResetWeaponHitImmunity() => items.WeaponHitImmunity.Reset();
     public void ClearWeaponHitImmunityForTest() => items.WeaponHitImmunity.Reset();
     public void ResetUseCooldownForTest() => _useCooldown = 0f;
@@ -4077,6 +4213,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 && st.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
             {
                 result.Add(st.StationId);
+                // Vanilla tile 26 styles (Demon/Crimson Altar) both satisfy DemonAltar recipes.
+                if (PlacedStation.IsAltarStation(st.StationId)) result.Add("DemonAltar");
             }
         }
         // Tile 18 styles share the vanilla WorkBench recipe adjacency.
@@ -4473,6 +4611,8 @@ public partial class Player : CharacterBody3D, IDamageable
     public void ResetHeldTorchStyleCache()
     {
         _lastHeldItemId = string.Empty;
+        _lastHeldIconItemId = string.Empty;
+        _lastHeldTorchLit = false;
         _cachedBiomeTorchStyle = -1;
         _torchBiomeStyleTimer = 0f;
     }
@@ -4791,6 +4931,65 @@ public partial class Player : CharacterBody3D, IDamageable
         foreach (var stack in Inventory.Main)
             if (!stack.IsEmpty && stack.ItemId == itemId) return stack.PrefixId;
         return 0;
+    }
+
+    public void SetHeldCursorForTest(string? itemId, int amount = 1, int prefixId = 0) =>
+        Inventory.Held = string.IsNullOrEmpty(itemId) || amount <= 0
+            ? ItemStack.Empty
+            : new ItemStack(itemId, amount, prefixId);
+
+    public string HeldCursorItemIdForTest => Inventory.Held.ItemId ?? string.Empty;
+    public int HeldCursorAmountForTest => Inventory.Held.IsEmpty ? 0 : Inventory.Held.Amount;
+    public int HeldCursorPrefixForTest => Inventory.Held.IsEmpty ? 0 : Inventory.Held.PrefixId;
+
+    public string MainSlotItemForTest(int slot) =>
+        slot >= 0 && slot < Inventory.MainSlots ? Inventory.Main[slot].ItemId ?? string.Empty : string.Empty;
+
+    public int MainSlotPrefixForTest(int slot) =>
+        slot >= 0 && slot < Inventory.MainSlots && !Inventory.Main[slot].IsEmpty ? Inventory.Main[slot].PrefixId : -1;
+
+    public bool MainSlotFavoriteForTest(int slot) =>
+        slot >= 0 && slot < Inventory.MainSlots && !Inventory.Main[slot].IsEmpty && Inventory.Main[slot].IsFavorite;
+
+    public void SetMainSlotFavoriteForTest(int slot, bool favorite)
+    {
+        if (slot >= 0 && slot < Inventory.MainSlots && !Inventory.Main[slot].IsEmpty)
+            Inventory.Main[slot].IsFavorite = favorite;
+    }
+
+    public void GiveFavoriteItemForTest(string itemId, int amount, int prefixId)
+    {
+        Inventory.AddItem(itemId, amount, prefixId, isFavorite: true);
+    }
+
+    public string EquippedArmorItemForTest(int row, bool vanity = false)
+    {
+        var stack = vanity
+            ? (row >= 0 && row < Equipment.VanityArmor.Length ? Equipment.VanityArmor[row] : ItemStack.Empty)
+            : (row == 0 ? Equipment.HeadArmor : row == 1 ? Equipment.BodyArmor : row == 2 ? Equipment.LegsArmor : ItemStack.Empty);
+        return stack.IsEmpty ? string.Empty : stack.ItemId ?? string.Empty;
+    }
+
+    public int EquippedArmorPrefixForTest(int row, bool vanity = false)
+    {
+        var stack = vanity
+            ? (row >= 0 && row < Equipment.VanityArmor.Length ? Equipment.VanityArmor[row] : ItemStack.Empty)
+            : (row == 0 ? Equipment.HeadArmor : row == 1 ? Equipment.BodyArmor : row == 2 ? Equipment.LegsArmor : ItemStack.Empty);
+        return stack.IsEmpty ? -1 : stack.PrefixId;
+    }
+
+    public string EquippedAccessoryItemForTest(int slot, bool vanity = false)
+    {
+        var array = vanity ? Equipment.VanityAccessories : Equipment.Accessories;
+        return slot >= 0 && slot < array.Length && !array[slot].IsEmpty
+            ? array[slot].ItemId ?? string.Empty : string.Empty;
+    }
+
+    public int EquippedAccessoryPrefixForTest(int slot, bool vanity = false)
+    {
+        var array = vanity ? Equipment.VanityAccessories : Equipment.Accessories;
+        return slot >= 0 && slot < array.Length && !array[slot].IsEmpty
+            ? array[slot].PrefixId : -1;
     }
 
     public bool EquipAccessoryWithPrefix(string accessoryId, int prefixId)
@@ -6352,7 +6551,12 @@ public partial class Player : CharacterBody3D, IDamageable
     private void UpdateStealthVisual()
     {
         if (PlayerModel == null) return;
-        if (PlayerModel.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad")?.MaterialOverride is StandardMaterial3D mat)
+        if (!_playerHd2dQuadLookedUp)
+        {
+            _playerHd2dQuadLookedUp = true;
+            _playerHd2dQuad = PlayerModel.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad");
+        }
+        if (_playerHd2dQuad?.MaterialOverride is StandardMaterial3D mat)
         {
             bool active = Equipment.HasVortexSet && _vortexStealthActive && _stealth < 0.999f;
             mat.Transparency = active ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.AlphaScissor;
@@ -6810,12 +7014,13 @@ public partial class Player : CharacterBody3D, IDamageable
             _torchBiomeStyleTimer = 0f;
         }
 
-        string heldKey = isTorch
-            ? $"{itemId}|{iconItemId}|{(heldTorchLit ? '1' : '0')}"
-            : $"{itemId}|{iconItemId}";
-        if (heldKey != _lastHeldItemId)
+        bool heldChanged = itemId != _lastHeldItemId || iconItemId != _lastHeldIconItemId ||
+            (isTorch && heldTorchLit != _lastHeldTorchLit);
+        if (heldChanged)
         {
-            _lastHeldItemId = heldKey;
+            _lastHeldItemId = itemId;
+            _lastHeldIconItemId = iconItemId;
+            _lastHeldTorchLit = isTorch && heldTorchLit;
             ClearHeldItemSurfaceOverrides();
             _heldTorchActive = false;
             _heldTorchStyle = -1;
@@ -6962,35 +7167,58 @@ public partial class Player : CharacterBody3D, IDamageable
             RefreshAppearance();
     }
 
+    private int FindInventorySlotForItem(string itemId, int preferredSlot = -1)
+    {
+        if (preferredSlot >= 0 && preferredSlot < Inventory.MainSlots &&
+            !Inventory.Main[preferredSlot].IsEmpty && Inventory.Main[preferredSlot].ItemId == itemId)
+            return preferredSlot;
+        if (Inventory.SelectedItem is { IsEmpty: false } selected && selected.ItemId == itemId)
+            return Inventory.SelectedIndex;
+        for (int i = 0; i < Inventory.MainSlots; i++)
+            if (!Inventory.Main[i].IsEmpty && Inventory.Main[i].ItemId == itemId)
+                return i;
+        return -1;
+    }
+
     public bool EquipSelectedArmor(string armorId)
     {
-        if (!Inventory.HasItem(armorId) || ItemRegistry.Get(armorId).Category != ItemCategory.Armor) return false;
+        int slot = FindInventorySlotForItem(armorId);
+        return slot >= 0 && EquipArmorFromInventorySlot(slot);
+    }
+
+    /// <summary>Equip one armor piece from an exact main-inventory slot, preserving PrefixId.</summary>
+    public bool EquipArmorFromInventorySlot(int slot)
+    {
+        if (slot < 0 || slot >= Inventory.MainSlots) return false;
+        var source = Inventory.Main[slot];
+        if (source.IsEmpty || string.IsNullOrEmpty(source.ItemId) ||
+            source.Type?.Category != ItemCategory.Armor) return false;
+        string armorId = source.ItemId!;
         int row = Equipment.ArmorRow(armorId);
+        int prefixId = source.PrefixId;
         ItemStack previous;
+        var equipped = new ItemStack(armorId, 1, prefixId);
         if (row == 0)
         {
             previous = Equipment.HeadArmor;
-            Equipment.HeadArmor = new ItemStack(armorId, 1);
+            Equipment.HeadArmor = equipped;
         }
         else if (row == 1)
         {
             previous = Equipment.BodyArmor;
-            Equipment.BodyArmor = new ItemStack(armorId, 1);
+            Equipment.BodyArmor = equipped;
         }
         else if (row == 2)
         {
             previous = Equipment.LegsArmor;
-            Equipment.LegsArmor = new ItemStack(armorId, 1);
+            Equipment.LegsArmor = equipped;
         }
         else
         {
             return false;
         }
 
-        if (Inventory.SelectedItem?.ItemId == armorId)
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        else
-            Inventory.ConsumeItem(armorId, 1);
+        Inventory.RemoveItem(slot, 1);
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
             Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         RefreshAppearance();
@@ -7003,6 +7231,19 @@ public partial class Player : CharacterBody3D, IDamageable
         if (string.IsNullOrEmpty(accessoryId) || !ItemRegistry.Exists(accessoryId)) return false;
         if (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory && accessoryId != "EchoMonolith") return false;
         if (!Inventory.HasItem(accessoryId) || Equipment.HasAccessory(accessoryId)) return false;
+        int slot = FindInventorySlotForItem(accessoryId);
+        return slot >= 0 && EquipAccessoryFromInventorySlot(slot);
+    }
+
+    /// <summary>Equip one accessory from an exact main-inventory slot, preserving PrefixId.</summary>
+    public bool EquipAccessoryFromInventorySlot(int slot)
+    {
+        if (slot < 0 || slot >= Inventory.MainSlots) return false;
+        var source = Inventory.Main[slot];
+        if (source.IsEmpty || string.IsNullOrEmpty(source.ItemId) || source.Type == null) return false;
+        string accessoryId = source.ItemId!;
+        if (source.Type.Category != ItemCategory.Accessory && accessoryId != "EchoMonolith") return false;
+        if (Equipment.HasAccessory(accessoryId)) return false;
 
         int targetSlot = -1;
         for (int i = 0; i < Equipment.Accessories.Length; i++)
@@ -7016,13 +7257,8 @@ public partial class Player : CharacterBody3D, IDamageable
         if (targetSlot < 0) targetSlot = 0;
 
         var previous = Equipment.Accessories[targetSlot];
-        Equipment.Accessories[targetSlot] = new ItemStack(accessoryId, 1);
-
-        if (Inventory.SelectedItem?.ItemId == accessoryId)
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        else
-            Inventory.ConsumeItem(accessoryId, 1);
-
+        Equipment.Accessories[targetSlot] = new ItemStack(accessoryId, 1, source.PrefixId);
+        Inventory.RemoveItem(slot, 1);
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
             Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         RefreshAppearance();
@@ -7033,16 +7269,22 @@ public partial class Player : CharacterBody3D, IDamageable
     public bool EquipVanityArmor(string armorId)
     {
         if (string.IsNullOrEmpty(armorId) || !Inventory.HasItem(armorId)) return false;
-        if (!ItemRegistry.Exists(armorId) || ItemRegistry.Get(armorId).Category is not (ItemCategory.Armor or ItemCategory.Vanity))
-            return false;
+        int slot = FindInventorySlotForItem(armorId);
+        return slot >= 0 && EquipVanityArmorFromInventorySlot(slot);
+    }
+
+    public bool EquipVanityArmorFromInventorySlot(int slot)
+    {
+        if (slot < 0 || slot >= Inventory.MainSlots) return false;
+        var source = Inventory.Main[slot];
+        if (source.IsEmpty || string.IsNullOrEmpty(source.ItemId) || source.Type == null) return false;
+        if (source.Type.Category is not (ItemCategory.Armor or ItemCategory.Vanity)) return false;
+        string armorId = source.ItemId!;
         int row = Equipment.ArmorRow(armorId);
         if (row < 0 || row > 2) return false;
         ItemStack previous = Equipment.VanityArmor[row];
-        Equipment.VanityArmor[row] = new ItemStack(armorId, 1);
-        if (Inventory.SelectedItem?.ItemId == armorId)
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        else
-            Inventory.ConsumeItem(armorId, 1);
+        Equipment.VanityArmor[row] = new ItemStack(armorId, 1, source.PrefixId);
+        Inventory.RemoveItem(slot, 1);
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
             Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         RefreshAppearance();
@@ -7058,6 +7300,17 @@ public partial class Player : CharacterBody3D, IDamageable
         if (!ItemRegistry.Exists(accessoryId) ||
             (ItemRegistry.Get(accessoryId).Category != ItemCategory.Accessory && accessoryId != "EchoMonolith"))
             return false;
+        int slot = FindInventorySlotForItem(accessoryId);
+        return slot >= 0 && EquipVanityAccessoryFromInventorySlot(slot, targetSlot);
+    }
+
+    public bool EquipVanityAccessoryFromInventorySlot(int slot, int targetSlot = -1)
+    {
+        if (slot < 0 || slot >= Inventory.MainSlots) return false;
+        var source = Inventory.Main[slot];
+        if (source.IsEmpty || string.IsNullOrEmpty(source.ItemId) || source.Type == null) return false;
+        string accessoryId = source.ItemId!;
+        if (source.Type.Category != ItemCategory.Accessory && accessoryId != "EchoMonolith") return false;
         if (targetSlot < 0)
         {
             targetSlot = 0;
@@ -7072,11 +7325,8 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         targetSlot = Math.Clamp(targetSlot, 0, Equipment.VanityAccessories.Length - 1);
         ItemStack previous = Equipment.VanityAccessories[targetSlot];
-        Equipment.VanityAccessories[targetSlot] = new ItemStack(accessoryId, 1);
-        if (Inventory.SelectedItem?.ItemId == accessoryId)
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        else
-            Inventory.ConsumeItem(accessoryId, 1);
+        Equipment.VanityAccessories[targetSlot] = new ItemStack(accessoryId, 1, source.PrefixId);
+        Inventory.RemoveItem(slot, 1);
         if (!previous.IsEmpty && !string.IsNullOrEmpty(previous.ItemId))
             Inventory.AddItem(previous.ItemId, previous.Amount, previous.PrefixId);
         RefreshAppearance();
@@ -7429,14 +7679,37 @@ public partial class Player : CharacterBody3D, IDamageable
         UpdateInferno(dt);
         UpdateThirdPersonWalkAnim(dt);
         UpdateSmartCursor();
-        if (Enable && !IsDead && SmartCursorWanted && _useCooldown <= 0f &&
-            DisplayServer.GetName() != "headless" &&
-            (_mainGameUi == null || !_mainGameUi.BlocksWorldInput) &&
-            Input.IsMouseButtonPressed(MouseButton.Left))
-        {
-            PerformAttack();
-        }
+        ProcessHeldUse();
     }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck use-while-held loop: Smart Cursor repeats its resolved step,
+    /// <c>Item.autoReuse</c> items repeat while left-click is held, and with Autofire On any
+    /// item with positive damage repeats (Main.SettingsEnabled_AutoReuseAllItems).
+    /// </summary>
+    private bool ProcessHeldUse(bool heldOverride = false)
+    {
+        if (!Enable || IsDead || _useCooldown > 0f) return false;
+        if (_mainGameUi != null && _mainGameUi.BlocksWorldInput) return false;
+        bool held = heldOverride ||
+            (DisplayServer.GetName() != "headless" && Input.IsMouseButtonPressed(MouseButton.Left));
+        if (!held) return false;
+        // Do not leak a held button over HUD widgets (hearts/stars, buff bar, minimap) into world use.
+        if (!heldOverride && _mainGameUi != null && Input.MouseMode != Input.MouseModeEnum.Captured)
+        {
+            Vector2 pointer = GetViewport().GetMousePosition();
+            if (_mainGameUi.PointInUi(pointer)) return false;
+        }
+        if (!SmartCursorWanted && !AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem, GameSettings.AutoReuseAllItems))
+            return false;
+        PerformAttack();
+        if (_useCooldown <= 0f)
+            _useCooldown = AutoReuseRules.HeldUseFallbackCooldownSeconds;
+        return true;
+    }
+
+    /// <summary>Deterministic held-use tick for regression tests (bypasses OS mouse state).</summary>
+    public bool ProcessHeldUseForTest() => ProcessHeldUse(heldOverride: true);
 
     /// <summary>Vanilla PurgeDD2EnergyCrystals: leftover Etherian Mana vanishes when no invasion is active.</summary>
     public void PurgeEtherianMana()
@@ -7624,8 +7897,9 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         Move(delta);
         if (_tileContactDamageTicks > 0) _tileContactDamageTicks--;
-        UpdateTileSuffocation();
-        UpdateThornContact();
+        using var physicsVoxelTool = _main?.Terrain?.GetVoxelTool();
+        UpdateTileSuffocation(physicsVoxelTool);
+        UpdateThornContact(physicsVoxelTool);
         // GD.Print(Utils.GetChunk(Position));
     }
 
@@ -8195,418 +8469,5 @@ public partial class Player : CharacterBody3D, IDamageable
             vel.Z = 0f;
         Velocity = vel;
         GlobalPosition = _main.Terrain.ToGlobal(new Vector3(cx, cy, cz));
-    }
-}
-
-/// <summary>Lightweight serializable item representation for save files.</summary>
-[Serializable]
-public class PlrItemData
-{
-    public string Id { get; set; } = "";
-    public int Amount { get; set; }
-    public int PrefixId { get; set; }
-}
-
-/// <summary>Lightweight serializable buff representation for save files.</summary>
-[Serializable]
-public class PlrBuffData
-{
-    public string Id { get; set; } = "";
-    public float RemainingTime { get; set; }
-}
-
-[Serializable]
-public class PlrLoadout
-{
-    public int Index { get; set; }
-    public PlrItemData[] Armor { get; set; } = [];
-    public PlrItemData[] Accessories { get; set; } = [];
-    public PlrItemData[] VanityArmor { get; set; } = [];
-    public PlrItemData[] VanityAccessories { get; set; } = [];
-    public bool[] Hidden { get; set; } = [];
-}
-
-[Serializable]
-public class PlrData(string name)
-{
-    public string Name { get; set; } = name;
-    public int Version { get; set; }
-
-    public static PlrItemData[] StarterItems() =>
-    [
-        new() { Id = "CopperShortsword", Amount = 1 },
-        new() { Id = "CopperPickaxe", Amount = 1 },
-        new() { Id = "CopperAxe", Amount = 1 }
-    ];
-    public int Health { get; set; } = 100;
-    public int HealthMax { get; set; } = 100;
-    public int Mana { get; set; } = 20;
-    public int ManaMax { get; set; } = 20;
-    public string Difficulty { get; set; } = "Classic";
-    // Vanilla Player save fields unlockedBiomeTorches / UsingBiomeTorches (Torch God's Favor).
-    public bool UnlockedBiomeTorches { get; set; }
-    public bool UsingBiomeTorches { get; set; }
-    public bool IsFavorite { get; set; }
-    public long PlayTimeSeconds { get; set; } = 0;
-    public string CreatedAt { get; set; } = DateTime.Now.ToString("o");
-
-    // ── Inventory persistence ─────────────────────────────────────
-    public PlrItemData[] MainInventory { get; set; } = [];
-    public PlrItemData[] CoinSlots { get; set; } = [];
-    public PlrItemData? Held { get; set; }
-    public PlrItemData? Trash { get; set; }
-    public PlrItemData[] AmmoSlots { get; set; } = [];
-    public int SelectedIndex { get; set; }
-
-    // ── Equipment persistence ─────────────────────────────────────
-    public int ActiveLoadout { get; set; }
-    public PlrLoadout[] OtherLoadouts { get; set; } = [];
-    public bool[] HiddenAccessories { get; set; } = [];
-    public bool[] HideInfo { get; set; } = [];
-    public PlrItemData? HeadArmor { get; set; }
-    public PlrItemData? BodyArmor { get; set; }
-    public PlrItemData? LegsArmor { get; set; }
-    public PlrItemData[] Accessories { get; set; } = [];
-    public PlrItemData[] VanityArmor { get; set; } = [];
-    public PlrItemData[] VanityAccessories { get; set; } = [];
-    public PlrItemData? Pet { get; set; }
-    public PlrItemData? LightPet { get; set; }
-    public PlrItemData? Minecart { get; set; }
-    public PlrItemData? Mount { get; set; }
-    public PlrItemData? Hook { get; set; }
-    public string AppliedDyeId { get; set; } = string.Empty;
-
-    // ── Buff persistence ──────────────────────────────────────────
-    public PlrBuffData[] ActiveBuffs { get; set; } = [];
-
-    // ── Character Appearance Customization ────────────────────────
-    public bool Male { get; set; } = true;
-    public int Team { get; set; } = 0;
-    public int HairStyle { get; set; } = 1;
-    public string HairColorHex { get; set; } = "8f4d29";
-    public string HairDyeId { get; set; } = string.Empty;
-    public string EyeColorHex { get; set; } = "2e5c9e";
-    public string SkinColorHex { get; set; } = "fac79e";
-    public string ShirtColorHex { get; set; } = "5ca88f";
-    public string UndershirtColorHex { get; set; } = "806b57";
-    public string PantsColorHex { get; set; } = "3d5ca3";
-    public string ShoesColorHex { get; set; } = "5c3824";
-
-    public CharacterStyle ToCharacterStyle() => new(
-        HairStyle: HairStyle,
-        HairColor: Color.FromHtml(string.IsNullOrEmpty(HairColorHex) ? "8f4d29" : HairColorHex),
-        EyeColor: Color.FromHtml(string.IsNullOrEmpty(EyeColorHex) ? "2e5c9e" : EyeColorHex),
-        SkinColor: Color.FromHtml(string.IsNullOrEmpty(SkinColorHex) ? "fac79e" : SkinColorHex),
-        ShirtColor: Color.FromHtml(string.IsNullOrEmpty(ShirtColorHex) ? "5ca88f" : ShirtColorHex),
-        UndershirtColor: Color.FromHtml(string.IsNullOrEmpty(UndershirtColorHex) ? "806b57" : UndershirtColorHex),
-        PantsColor: Color.FromHtml(string.IsNullOrEmpty(PantsColorHex) ? "3d5ca3" : PantsColorHex),
-        ShoesColor: Color.FromHtml(string.IsNullOrEmpty(ShoesColorHex) ? "5c3824" : ShoesColorHex));
-}
-
-public class PlrFile
-{
-    public const string PlrDir = "user://Players";
-
-    /// <summary>Create a new player save file.</summary>
-    public void CreatePlayer(string name, string difficulty = "Classic", CharacterStyle? style = null)
-    {
-        var data = new PlrData(name)
-        {
-            Version = 1,
-            Difficulty = difficulty,
-            MainInventory = PlrData.StarterItems(),
-        };
-        if (style != null)
-        {
-            data.HairStyle = style.HairStyle;
-            data.HairColorHex = (style.HairColor ?? PlayerAppearance.DefaultHair).ToHtml(false);
-            data.EyeColorHex = (style.EyeColor ?? PlayerAppearance.DefaultEyePupil).ToHtml(false);
-            data.SkinColorHex = (style.SkinColor ?? PlayerAppearance.DefaultSkin).ToHtml(false);
-            data.ShirtColorHex = (style.ShirtColor ?? PlayerAppearance.DefaultShirt).ToHtml(false);
-            data.UndershirtColorHex = (style.UndershirtColor ?? PlayerAppearance.DefaultUndershirt).ToHtml(false);
-            data.PantsColorHex = (style.PantsColor ?? PlayerAppearance.DefaultPants).ToHtml(false);
-            data.ShoesColorHex = (style.ShoesColor ?? PlayerAppearance.DefaultShoes).ToHtml(false);
-        }
-        SaveFiles.Write(GetFilePath(name), data, overwrite: false);
-    }
-
-    /// <summary>Save the player's current state (including inventory + equipment).</summary>
-    public void Save(string name, Player player)
-    {
-        var data = new PlrData(name)
-        {
-            Version = 1,
-            CreatedAt = player.Profile.CreatedAt,
-            Difficulty = player.Profile.Difficulty,
-            UnlockedBiomeTorches = player.Profile.UnlockedBiomeTorches,
-            UsingBiomeTorches = player.Profile.UsingBiomeTorches,
-            PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
-            Male = player.Profile.Male,
-            Team = player.Profile.Team,
-            HairStyle = player.Profile.HairStyle,
-            HairColorHex = player.Profile.HairColorHex,
-            HairDyeId = player.Profile.HairDyeId,
-            EyeColorHex = player.Profile.EyeColorHex,
-            SkinColorHex = player.Profile.SkinColorHex,
-            ShirtColorHex = player.Profile.ShirtColorHex,
-            UndershirtColorHex = player.Profile.UndershirtColorHex,
-            PantsColorHex = player.Profile.PantsColorHex,
-            ShoesColorHex = player.Profile.ShoesColorHex,
-            Health = player.Health,
-            HealthMax = player.HealthMax,
-            Mana = player.Mana,
-            ManaMax = player.ManaMax,
-            SelectedIndex = player.Inventory.SelectedIndex,
-            MainInventory = SerializeSlots(player.Inventory.Main),
-            CoinSlots = SerializeSlots(player.Inventory.Coins),
-            AmmoSlots = SerializeSlots(player.Inventory.Ammo),
-            Held = SerializeSlot(player.Inventory.Held),
-            Trash = SerializeSlot(player.Inventory.Trash),
-            IsFavorite = player.Profile.IsFavorite,
-            ActiveLoadout = player.ActiveLoadout,
-            HiddenAccessories = player.Equipment.HiddenAccessories,
-            HideInfo = (bool[])player.HideInfo.Clone(),
-            OtherLoadouts = player.Loadouts.Select((eq, i) => new PlrLoadout
-            {
-                Index = i,
-                Armor = SerializeSlots([eq.HeadArmor, eq.BodyArmor, eq.LegsArmor]),
-                Accessories = SerializeSlots(eq.Accessories),
-                VanityArmor = SerializeSlots(eq.VanityArmor),
-                VanityAccessories = SerializeSlots(eq.VanityAccessories),
-                Hidden = eq.HiddenAccessories,
-            }).Where(loadout => loadout.Index != player.ActiveLoadout).ToArray(),
-            HeadArmor = SerializeSlot(player.Equipment.HeadArmor),
-            BodyArmor = SerializeSlot(player.Equipment.BodyArmor),
-            LegsArmor = SerializeSlot(player.Equipment.LegsArmor),
-            Accessories = SerializeSlots(player.Equipment.Accessories),
-            VanityArmor = SerializeSlots(player.Equipment.VanityArmor),
-            VanityAccessories = SerializeSlots(player.Equipment.VanityAccessories),
-            Pet = SerializeSlot(player.Equipment.Pet),
-            LightPet = SerializeSlot(player.Equipment.LightPet),
-            Minecart = SerializeSlot(player.Equipment.Minecart),
-            Mount = SerializeSlot(player.Equipment.Mount),
-            Hook = SerializeSlot(player.Equipment.Hook),
-            AppliedDyeId = player.AppliedDyeId,
-            ActiveBuffs = SerializeBuffs(player.Buffs),
-        };
-        SaveFiles.Write(GetFilePath(name), data);
-    }
-
-    public void OpenPlayer(string name, Player player)
-    {
-        Load(name, player);
-    }
-
-    /// <summary>Load player data including inventory and equipment.</summary>
-    public void Load(string name, Player player)
-    {
-        var filePath = GetFilePath(name);
-        using var f = File.OpenRead(filePath);
-        var data = JsonSerializer.Deserialize<PlrData>(f);
-        if (data == null || data.Name != name) throw new InvalidDataException("Invalid character file.");
-        Apply(player, data);
-    }
-
-    public static void NewGuest(Player player) =>
-        Apply(player, new PlrData("guest") { Version = 1, MainInventory = PlrData.StarterItems() });
-
-    private static void Apply(Player player, PlrData data)
-    {
-        player.Profile = data;
-        player.PlayerName = data.Name;
-        player.HealthMax = Math.Max(1, data.HealthMax);
-        player.ManaMax = Math.Max(0, data.ManaMax);
-        player.Health = Math.Clamp(data.Health, 1, player.HealthMax);
-        player.Mana = Math.Clamp(data.Mana, 0, player.ManaMax);
-        // Only migrate the old, uninitialized saves. A deliberately emptied
-        // inventory must stay empty on the next launch.
-        if (data.Version == 0 && data.MainInventory is not { Length: > 0 })
-            data.MainInventory = PlrData.StarterItems();
-
-        // Restore inventory
-        DeserializeInto(data.MainInventory, player.Inventory.Main);
-        DeserializeInto(data.CoinSlots, player.Inventory.Coins);
-        DeserializeInto(data.AmmoSlots, player.Inventory.Ammo);
-        DeserializeInto(data.Held, player.Inventory.Held);
-        DeserializeInto(data.Trash, player.Inventory.Trash);
-        player.Inventory.StowHeld();
-        player.Inventory.SelectedIndex = Math.Clamp(data.SelectedIndex, 0, Inventory.HotbarSize - 1);
-
-        // Keep the active set in the original save fields for backwards compatibility.
-        player.ActiveLoadout = Math.Clamp(data.ActiveLoadout, 0, player.Loadouts.Length - 1);
-        CopyVisibility(data.HiddenAccessories, player.Equipment.HiddenAccessories);
-        player.CopyInfoHiddenFrom(data.HideInfo);
-        foreach (var set in data.OtherLoadouts ?? [])
-        {
-            if (set == null || set.Index < 0 || set.Index >= player.Loadouts.Length || set.Index == player.ActiveLoadout) continue;
-            var eq = player.Loadouts[set.Index];
-            DeserializeInto(set.Armor, [eq.HeadArmor, eq.BodyArmor, eq.LegsArmor]);
-            DeserializeInto(set.Accessories, eq.Accessories);
-            DeserializeInto(set.VanityArmor, eq.VanityArmor);
-            DeserializeInto(set.VanityAccessories, eq.VanityAccessories);
-            CopyVisibility(set.Hidden, eq.HiddenAccessories);
-        }
-        DeserializeInto(data.HeadArmor, player.Equipment.HeadArmor);
-        DeserializeInto(data.BodyArmor, player.Equipment.BodyArmor);
-        DeserializeInto(data.LegsArmor, player.Equipment.LegsArmor);
-        DeserializeInto(data.Accessories, player.Equipment.Accessories);
-        DeserializeInto(data.VanityArmor, player.Equipment.VanityArmor);
-        DeserializeInto(data.VanityAccessories, player.Equipment.VanityAccessories);
-        DeserializeInto(data.Pet, player.Equipment.Pet);
-        DeserializeInto(data.LightPet, player.Equipment.LightPet);
-        DeserializeInto(data.Minecart, player.Equipment.Minecart);
-        DeserializeInto(data.Mount, player.Equipment.Mount);
-        DeserializeInto(data.Hook, player.Equipment.Hook);
-        player.AppliedDyeId = data.AppliedDyeId ?? string.Empty;
-
-        // Restore buffs
-        DeserializeBuffs(data.ActiveBuffs, player.Buffs);
-    }
-
-    /// <summary>List all player save files in user://Players/.</summary>
-    public static List<PlrData> ListPlayers()
-    {
-        var result = new List<PlrData>();
-        var dir = ProjectSettings.GlobalizePath(PlrDir);
-        if (!Directory.Exists(dir))
-            return result;
-
-        foreach (var filePath in Directory.GetFiles(dir, "*.plr"))
-        {
-            try
-            {
-                var json = File.ReadAllText(filePath);
-                var data = JsonSerializer.Deserialize<PlrData>(json);
-                if (data != null && SaveFiles.ValidName(data.Name)
-                    && Path.GetFileNameWithoutExtension(filePath) == data.Name)
-                    result.Add(data);
-            }
-            catch
-            {
-                // Skip corrupt files
-            }
-        }
-        return result;
-    }
-
-    /// <summary>Delete a player save file by name.</summary>
-    public static void DeletePlayer(string name)
-    {
-        var filePath = GetFilePath(name);
-        if (File.Exists(filePath))
-            File.Delete(filePath);
-    }
-
-    /// <summary>Rename a player save file, preserving all character data and favorite state.</summary>
-    public static bool RenamePlayer(string oldName, string newName)
-    {
-        if (!SaveFiles.ValidName(oldName) || !SaveFiles.ValidName(newName)) return false;
-        if (oldName == newName) return PlayerExists(oldName);
-        string oldPath = GetFilePath(oldName);
-        if (!File.Exists(oldPath) || PlayerExists(newName)) return false;
-        PlrData? data;
-        try
-        {
-            data = JsonSerializer.Deserialize<PlrData>(File.ReadAllText(oldPath));
-        }
-        catch
-        {
-            return false;
-        }
-        if (data == null) return false;
-        data.Name = newName;
-        try
-        {
-            SaveFiles.Write(GetFilePath(newName), data, overwrite: false);
-        }
-        catch
-        {
-            return false;
-        }
-        try { File.Delete(oldPath); }
-        catch { /* new save is already written and valid */ }
-        return true;
-    }
-
-    /// <summary>Check if a player save file exists.</summary>
-    public static bool PlayerExists(string name)
-    {
-        return File.Exists(GetFilePath(name));
-    }
-
-    // ── Serialization helpers ─────────────────────────────────────
-
-    public static string GetFilePath(string name) => SaveFiles.PathFor(PlrDir, name, ".plr");
-
-    private static void CopyVisibility(bool[]? source, bool[] target)
-    {
-        if (source != null) Array.Copy(source, target, Math.Min(source.Length, target.Length));
-    }
-
-    private static PlrItemData? SerializeSlot(ItemStack? stack)
-    {
-        if (stack == null || stack.IsEmpty) return null;
-        return new PlrItemData { Id = stack.ItemId!, Amount = stack.Amount, PrefixId = stack.PrefixId };
-    }
-
-    private static PlrItemData[] SerializeSlots(ItemStack[] slots)
-    {
-        // Retain holes in hotbar, equipment, ammo and coin arrays.
-        return slots.Select(slot => SerializeSlot(slot) ?? new PlrItemData()).ToArray();
-    }
-
-    private static void DeserializeInto(PlrItemData[]? source, ItemStack[] target)
-    {
-        // Clear all target slots
-        foreach (var slot in target) slot.Clear();
-
-        if (source == null) return;
-
-        for (int i = 0; i < Math.Min(source.Length, target.Length); i++)
-        {
-            if (source[i] != null && !string.IsNullOrEmpty(source[i].Id))
-            {
-                target[i].ItemId = source[i].Id;
-                target[i].Amount = source[i].Amount;
-                target[i].PrefixId = source[i].PrefixId;
-            }
-        }
-    }
-
-    private static void DeserializeInto(PlrItemData? source, ItemStack target)
-    {
-        target.Clear();
-        if (source != null && !string.IsNullOrEmpty(source.Id))
-        {
-            target.ItemId = source.Id;
-            target.Amount = source.Amount;
-            target.PrefixId = source.PrefixId;
-        }
-    }
-
-    private static PlrBuffData[] SerializeBuffs(BuffManager buffs)
-    {
-        var state = buffs.GetSerializableState();
-        state.RemoveAll(b => b.Id == "MonsterBanner");
-        var result = new PlrBuffData[state.Count];
-        for (int i = 0; i < state.Count; i++)
-        {
-            result[i] = new PlrBuffData { Id = state[i].Id, RemainingTime = state[i].Time };
-        }
-        return result;
-    }
-
-    private static void DeserializeBuffs(PlrBuffData[]? source, BuffManager buffs)
-    {
-        buffs.ClearAll();
-        if (source == null) return;
-
-        var state = new List<(string, float)>();
-        foreach (var b in source)
-        {
-            if (!string.IsNullOrEmpty(b.Id))
-                state.Add((b.Id, b.RemainingTime));
-        }
-        buffs.RestoreFromState(state);
     }
 }

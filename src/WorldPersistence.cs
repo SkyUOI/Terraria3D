@@ -26,6 +26,8 @@ public sealed class WorldPersistence
     public HashSet<string> HarvestedCoralSites { get; } = new(StringComparer.Ordinal);
     /// <summary>Natural Jungle Temple wiring mechanisms already mined by the player.</summary>
     public HashSet<string> HarvestedWiringDevices { get; } = new(StringComparer.Ordinal);
+    /// <summary>World-generated structure chest keys already mined by the player (never respawn).</summary>
+    public HashSet<string> HarvestedStructureChests { get; } = new(StringComparer.Ordinal);
     /// <summary>Natural underground Jungle/Mud wall chunks already streamed (prevents reseeding removals).</summary>
     public HashSet<string> NaturalJungleWallChunks { get; } = new(StringComparer.Ordinal);
     /// <summary>True after the natural temple wiring layout has been seeded once for this world.</summary>
@@ -152,6 +154,14 @@ public sealed class WorldPersistence
     public void MarkWiringDeviceHarvested(Vector3I pos) => HarvestedWiringDevices.Add(WiringKey(pos));
     public bool IsWiringDeviceHarvested(Vector3I pos) => HarvestedWiringDevices.Contains(WiringKey(pos));
 
+    public void MarkStructureChestRemoved(string chestKey)
+    {
+        if (!string.IsNullOrEmpty(chestKey)) HarvestedStructureChests.Add(chestKey);
+    }
+
+    public bool IsStructureChestRemoved(string chestKey) =>
+        !string.IsNullOrEmpty(chestKey) && HarvestedStructureChests.Contains(chestKey);
+
     public void MarkPlanteraBulbBroken(string bulbId)
     {
         if (!string.IsNullOrEmpty(bulbId))
@@ -205,6 +215,7 @@ public sealed class WorldPersistence
         BrokenDemonAltars.Clear();
         HarvestedCoralSites.Clear();
         HarvestedWiringDevices.Clear();
+        HarvestedStructureChests.Clear();
         NaturalJungleWallChunks.Clear();
         NaturalTempleWiringSeeded = false;
         NaturalTempleDoorSeeded = false;
@@ -330,6 +341,11 @@ public sealed class WorldPersistence
                 foreach (var d in state.HarvestedWiringDevices)
                     if (!string.IsNullOrEmpty(d)) HarvestedWiringDevices.Add(d);
             }
+            if (state.HarvestedStructureChests != null)
+            {
+                foreach (var c in state.HarvestedStructureChests)
+                    if (!string.IsNullOrEmpty(c)) HarvestedStructureChests.Add(c);
+            }
             if (state.NaturalJungleWallChunks != null)
             {
                 foreach (var c in state.NaturalJungleWallChunks)
@@ -391,7 +407,7 @@ public sealed class WorldPersistence
                 foreach (var st in state.Stations)
                 {
                     var voxelPos = new Vector3I(st.Vx, st.Vy, st.Vz);
-                    if (st.StationId == "DemonAltar" && IsDemonAltarBroken(voxelPos))
+                    if (PlacedStation.IsAltarStation(st.StationId) && IsDemonAltarBroken(voxelPos))
                         continue;
                     var station = new PlacedStation
                     {
@@ -449,7 +465,7 @@ public sealed class WorldPersistence
                         foreach (var item in ch.Items)
                         {
                             if (item.Slot >= 0 && item.Slot < PlacedChest.SlotCount && !string.IsNullOrEmpty(item.ItemId) && item.Amount > 0)
-                                chest.Slots[item.Slot] = new ItemStack(item.ItemId, item.Amount, item.PrefixId);
+                                chest.Slots[item.Slot] = new ItemStack(item.ItemId, item.Amount, item.PrefixId, item.IsFavorite);
                         }
                     }
                     main.AddChild(chest);
@@ -508,6 +524,13 @@ public sealed class WorldPersistence
                     main.AddChild(furn);
                     if (furn.IsDisplayFurniture)
                         furn.RestoreDisplayContent(f.DisplayItemId, f.DisplayItemPrefix);
+                    else if (furn.IsMultiSlotDisplayFurniture && f.DisplaySlots != null)
+                    {
+                        foreach (var stored in f.DisplaySlots)
+                            furn.RestoreMultiSlotItem(stored.Slot, stored.ItemId, stored.Amount, stored.Prefix);
+                    }
+                    if (furn.IsDisplayDollFurniture)
+                        furn.RestoreDisplayDollPose(f.DisplayDollPose);
                     if (PlacedHouseItem.IsDoorFurniture(furn.FurnitureId))
                     {
                         furn.ApplyDoorState(f.IsOpen, f.DoorDir == 0 ? 1 : f.DoorDir, false);
@@ -619,7 +642,7 @@ public sealed class WorldPersistence
         if (terrain == null) return;
         if (_pendingReapply.Count > 0)
         {
-            var tool = terrain.GetVoxelTool();
+            using var tool = terrain.GetVoxelTool();
             if (tool == null) return;
             int tries = Math.Min(_pendingReapply.Count, maxPerFrame);
             for (int i = 0; i < tries; i++)
@@ -741,6 +764,7 @@ public sealed class WorldPersistence
             BrokenDemonAltars = [.. BrokenDemonAltars],
             HarvestedCoralSites = [.. HarvestedCoralSites],
             HarvestedWiringDevices = [.. HarvestedWiringDevices],
+            HarvestedStructureChests = [.. HarvestedStructureChests],
             NaturalJungleWallChunks = [.. NaturalJungleWallChunks],
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
             NaturalTempleDoorSeeded = NaturalTempleDoorSeeded,
@@ -881,7 +905,7 @@ public sealed class WorldPersistence
                     {
                         var s = ch.Slots[i];
                         if (!s.IsEmpty && !string.IsNullOrEmpty(s.ItemId))
-                            cdto.Items.Add(new ChestItemDto { Slot = i, ItemId = s.ItemId, Amount = s.Amount, PrefixId = s.PrefixId });
+                            cdto.Items.Add(new ChestItemDto { Slot = i, ItemId = s.ItemId, Amount = s.Amount, PrefixId = s.PrefixId, IsFavorite = s.IsFavorite });
                     }
                     dto.Chests.Add(cdto);
                 }
@@ -906,6 +930,23 @@ public sealed class WorldPersistence
             {
                 if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f) || f.IsQueuedForDeletion()) continue;
                 if (f.GetParent() is PlacedChest) continue; // Saved with its slots above.
+                List<FurnitureStoredItemDto>? storedSlots = null;
+                if (f.IsMultiSlotDisplayFurniture)
+                {
+                    for (int slot = 0; slot < f.MultiSlotCount; slot++)
+                    {
+                        string itemId = f.MultiSlotItemId(slot);
+                        if (string.IsNullOrEmpty(itemId)) continue;
+                        storedSlots ??= new List<FurnitureStoredItemDto>();
+                        storedSlots.Add(new FurnitureStoredItemDto
+                        {
+                            Slot = slot,
+                            ItemId = itemId,
+                            Prefix = f.MultiSlotPrefixId(slot),
+                            Amount = f.MultiSlotAmount(slot),
+                        });
+                    }
+                }
                 dto.Furniture.Add(new FurnitureDto
                 {
                     FurnitureId = f.FurnitureId,
@@ -923,6 +964,8 @@ public sealed class WorldPersistence
                     EchoMonolithActive = f.EchoMonolithActive,
                     DisplayItemId = f.DisplayContentItemId,
                     DisplayItemPrefix = f.DisplayContentPrefixId,
+                    DisplayDollPose = f.IsDisplayDollFurniture ? f.DisplayDollPose : 0,
+                    DisplaySlots = storedSlots,
                 });
             }
 
@@ -1051,7 +1094,7 @@ public sealed class WorldPersistence
         try
         {
             string path = GetStatePath(worldName);
-            File.WriteAllText(path, JsonSerializer.Serialize(dto));
+            SaveFiles.Write(path, dto);
         }
         catch (Exception ex)
         {
@@ -1069,6 +1112,7 @@ public sealed class WorldPersistence
         public List<string> BrokenDemonAltars { get; set; } = new();
         public List<string> HarvestedCoralSites { get; set; } = new();
         public List<string> HarvestedWiringDevices { get; set; } = new();
+        public List<string> HarvestedStructureChests { get; set; } = new();
         public List<string>? NaturalJungleWallChunks { get; set; }
         public bool NaturalTempleWiringSeeded { get; set; }
         public bool NaturalTempleDoorSeeded { get; set; }
@@ -1205,6 +1249,17 @@ public sealed class WorldPersistence
         // Vanilla single-slot display furniture stored item and modifier prefix.
         public string? DisplayItemId { get; set; }
         public int DisplayItemPrefix { get; set; }
+        public int DisplayDollPose { get; set; }
+        // Vanilla multi-slot display furniture (DisplayDoll 470 / HatRack 475).
+        public List<FurnitureStoredItemDto>? DisplaySlots { get; set; }
+    }
+
+    private sealed class FurnitureStoredItemDto
+    {
+        public int Slot { get; set; }
+        public string? ItemId { get; set; }
+        public int Prefix { get; set; }
+        public int Amount { get; set; } = 1;
     }
 
     private sealed class WallDto
@@ -1339,5 +1394,6 @@ public sealed class WorldPersistence
         public string ItemId { get; set; } = "";
         public int Amount { get; set; }
         public int PrefixId { get; set; }
+        public bool IsFavorite { get; set; }
     }
 }

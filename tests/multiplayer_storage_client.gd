@@ -240,7 +240,7 @@ func run_client():
 	var inv_ice_before: int = int(player.CountInventoryItem("IceChest"))
 	if _chest_at(anchors["reclaim"]) == null:
 		return fail("Client reclaim chest missing before mining.")
-	if not player.HitVoxelWithTool(anchors["reclaim"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["reclaim"], "Picksaw"):
 		return fail("Client failed to request empty chest reclaim.")
 	if not await _wait_until(func(): return int(net.ChestRemovePacketsReceived) >= 1 and _chest_at(anchors["reclaim"]) == null, 12.0,
 			"Host did not remove reclaimed chest mirror."):

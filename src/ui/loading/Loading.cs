@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Terraria3D.ui.loading;
@@ -62,6 +63,7 @@ public partial class Loading : Control
 
         ToSignal(GetTree().CreateTimer(3), "timeout").OnCompleted(() =>
         {
+            if (!IsInsideTree()) return;
             var tween = GetTree().CreateTween();
             tween.TweenProperty(Mask, "color", new Color(0, 0, 0, 1), 2);
             tween.Finished += Next;
@@ -70,24 +72,31 @@ public partial class Loading : Control
 
     private async void Next()
     {
-        // Keep this loading screen (whose mask is already fully black) alive while
-        // the title scene runs its heavy _EnterTree/ModLoader initialization. A raw
-        // ChangeSceneToPacked removes the loading scene first, exposing the gray
-        // engine clear color for the whole initialization freeze.
-        Mask.Color = new Color(0, 0, 0, 1);
-        // Make sure the opaque black loading frame reaches the screen before the
-        // blocking title-scene initialization stalls the main thread.
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        if (!IsInsideTree()) return;
-        var tree = GetTree();
-        var oldScene = tree.CurrentScene;
-        var nextScene = NextScene.Instantiate();
-        if (oldScene != null)
-            oldScene.ProcessMode = ProcessModeEnum.Disabled;
-        tree.Root.AddChild(nextScene);
-        tree.CurrentScene = nextScene;
-        if (oldScene != null && oldScene != nextScene)
-            oldScene.QueueFree();
+        try
+        {
+            // Keep this loading screen (whose mask is already fully black) alive while
+            // the title scene runs its heavy _EnterTree/ModLoader initialization. A raw
+            // ChangeSceneToPacked removes the loading scene first, exposing the gray
+            // engine clear color for the whole initialization freeze.
+            Mask.Color = new Color(0, 0, 0, 1);
+            // Make sure the opaque black loading frame reaches the screen before the
+            // blocking title-scene initialization stalls the main thread.
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (!IsInsideTree()) return;
+            var tree = GetTree();
+            var oldScene = tree.CurrentScene;
+            var nextScene = NextScene.Instantiate();
+            if (oldScene != null)
+                oldScene.ProcessMode = ProcessModeEnum.Disabled;
+            tree.Root.AddChild(nextScene);
+            tree.CurrentScene = nextScene;
+            if (oldScene != null && oldScene != nextScene)
+                oldScene.QueueFree();
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"[Loading] Scene transition failed: {ex}");
+        }
     }
 
     private void RandomTitle()
@@ -95,6 +104,7 @@ public partial class Loading : Control
         var window = GetTree().Root;
         var titleNumber = (int)(GD.Randi() % (TitleMaxNumber - TitleMinNumber + 1)) + TitleMinNumber;
         var keyStr = string.Format(GameTitleTemplate, titleNumber);
-        window.Title = keyStr;
+        string translated = Tr(keyStr);
+        window.Title = translated == keyStr ? "Terraria 3D" : translated;
     }
 }

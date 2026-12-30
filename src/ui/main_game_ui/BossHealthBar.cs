@@ -65,6 +65,11 @@ public partial class BossHealthBar : Control
         return label;
     }
 
+    public void RefreshNumberVisibility()
+    {
+        _separator.Visible = _currentLabel.Visible = _maxLabel.Visible = GameSettings.BossNumbers;
+    }
+
     public void UpdateBoss(Boss? boss)
     {
         Visible = boss?.Health != null && !boss.IsDead && !boss.HideBossHealthBar;

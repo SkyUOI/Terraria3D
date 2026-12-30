@@ -16,6 +16,7 @@ public partial class MainGameUi
     private Label _npcHover = null!;
     private Control _dialog = null!;
     private TextureRect _portrait = null!;
+    private TextureRect _portraitFrame = null!;
     private Label _speaker = null!;
     private Label _speech = null!;
     private Control _dialogActions = null!;
@@ -92,6 +93,7 @@ public partial class MainGameUi
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var frame = Picture(_dialog, "PortraitFrame", LocalAssets.Image("TownNPCs/Portraits/Portrait_Window"), -118, 6);
         frame.SelfModulate = new Color(200f / 255f, 200f / 255f, 200f / 255f, 200f / 255f);
+        _portraitFrame = frame;
         _portrait = Picture(frame, "Portrait", null, -44, -44);
         _portrait.Size = new Vector2(200, 200);
         _speaker = Caption(frame, "NpcName", "", -24, 96, 19);
@@ -148,6 +150,7 @@ public partial class MainGameUi
                 portraitKey = shimmerKey;
         }
         _portrait.Texture = LocalAssets.Image(portraitKey);
+        ApplyNpcDialogPortraitMode();
         _speaker.Text = npc.GivenName;
         _petChatterIndex = 1;
         foreach (Node child in _dialogActions.GetChildren())
@@ -535,6 +538,36 @@ public partial class MainGameUi
         Say(result.Speech);
     }
 
+    internal void ApplyNpcDialogPortraitMode()
+    {
+        if (_portrait == null || _portraitFrame == null) return;
+        int mode = GameSettings.DialoguePortraitPreference;
+        bool visible = mode != 3;
+        _portrait.Visible = visible;
+        _portraitFrame.Visible = visible;
+        if (!visible) return;
+        // Vanilla PortraitPreference: Detailed (default), CloseUp, FullBodyRetro, Disabled.
+        _portrait.PivotOffset = _portrait.Size * 0.5f;
+        switch (mode)
+        {
+            case 1: // CloseUp
+                _portrait.Scale = new Vector2(1.35f, 1.35f);
+                _portrait.Position = new Vector2(-70f, -70f);
+                _portrait.Modulate = Colors.White;
+                break;
+            case 2: // FullBodyRetro
+                _portrait.Scale = new Vector2(0.78f, 0.78f);
+                _portrait.Position = new Vector2(-78f, -20f);
+                _portrait.Modulate = new Color(0.82f, 0.78f, 0.66f, 1f);
+                break;
+            default: // Detailed
+                _portrait.Scale = Vector2.One;
+                _portrait.Position = new Vector2(-44f, -44f);
+                _portrait.Modulate = Colors.White;
+                break;
+        }
+    }
+
     private void CloseConversation()
     {
         if (PlayerInventoryOpen) SetPlayerInventoryOpen(false);
@@ -804,13 +837,14 @@ public partial class MainGameUi
     public bool TryBuyShopSlotIntoInventory(int index)
     {
         var entry = ShopEntry(index);
-        if (entry.Item.IsEmpty || entry.Price <= 0 || !Player.Inventory.CanAdd(entry.Item.ItemId!, entry.Item.Amount)) return false;
+        if (entry.Item.IsEmpty || entry.Price <= 0 ||
+            !Player.Inventory.CanAdd(entry.Item.ItemId!, entry.Item.Amount, entry.Item.PrefixId)) return false;
         if (entry.MedalCurrency)
         {
             if (!Player.Inventory.ConsumeItem("DefenderMedal", (int)entry.Price)) return false;
         }
         else if (!Player.Inventory.SpendCopperValue(entry.Price)) return false;
-        Player.Inventory.AddItem(entry.Item.ItemId!, entry.Item.Amount);
+        Player.Inventory.AddItem(entry.Item.ItemId!, entry.Item.Amount, entry.Item.PrefixId);
         if (entry.BuybackIndex >= 0 && entry.BuybackIndex < _buyback.Count) _buyback.RemoveAt(entry.BuybackIndex);
         RefreshAllHud();
         return true;
@@ -828,7 +862,8 @@ public partial class MainGameUi
         bool canAfford = medalCurrency
             ? Player.CountInventoryItem("DefenderMedal") >= price
             : Player.TotalCopperCoins >= price;
-        if (!_cursorItem.IsEmpty && (_cursorItem.ItemId != item.ItemId || item.IsEmpty))
+        if (!_cursorItem.IsEmpty && (_cursorItem.ItemId != item.ItemId ||
+            _cursorItem.PrefixId != item.PrefixId || item.IsEmpty))
         {
             if (mouse.ButtonIndex == MouseButton.Left && Sell(_cursorItem)) _cursorItem = ItemStack.Empty;
         }
@@ -847,7 +882,7 @@ public partial class MainGameUi
                     if (!Player.Inventory.ConsumeItem("DefenderMedal", (int)price)) return;
                 }
                 else if (!Player.Inventory.SpendCopperValue(price)) return;
-                _cursorItem = new ItemStack(item.ItemId!, _cursorItem.Amount + item.Amount);
+                _cursorItem = new ItemStack(item.ItemId!, _cursorItem.Amount + item.Amount, item.PrefixId);
                 if (entry.BuybackIndex >= 0 && entry.BuybackIndex < _buyback.Count) _buyback.RemoveAt(entry.BuybackIndex);
             }
         }
@@ -858,7 +893,7 @@ public partial class MainGameUi
     {
         long price = Trade.SellPrice(item, _shopPriceAdjustment);
         if (price <= 0 || _buyback.Count + ShopStockCount >= _shopSlots.Length) return false;
-        _buyback.Add((new ItemStack(item.ItemId!, item.Amount), price));
+        _buyback.Add((new ItemStack(item.ItemId!, item.Amount, item.PrefixId), price));
         Player.Inventory.SetTotalCopperValue(Player.TotalCopperCoins + price);
         return true;
     }

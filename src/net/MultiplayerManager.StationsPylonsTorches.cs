@@ -40,6 +40,12 @@ public partial class MultiplayerManager
     public int PylonSnapshotPacketsSent { get; private set; }
     public int PylonSnapshotPacketsReceived { get; private set; }
     public int PylonSnapshotRemovals { get; private set; }
+    public int PylonRemoveRequestsSent { get; private set; }
+    public int PylonRemoveRequestsReceived { get; private set; }
+    public int PylonRemoveRejectionsSent { get; private set; }
+    public int PylonRemoveRejectionsReceived { get; private set; }
+    public int PylonRemovePacketsSent { get; private set; }
+    public int PylonRemovePacketsReceived { get; private set; }
     public int TorchPlaceRequestsSent { get; private set; }
     public int TorchPlaceRequestsReceived { get; private set; }
     public int TorchPlaceRejectionsSent { get; private set; }
@@ -89,6 +95,12 @@ public partial class MultiplayerManager
         PylonSnapshotPacketsSent = 0;
         PylonSnapshotPacketsReceived = 0;
         PylonSnapshotRemovals = 0;
+        PylonRemoveRequestsSent = 0;
+        PylonRemoveRequestsReceived = 0;
+        PylonRemoveRejectionsSent = 0;
+        PylonRemoveRejectionsReceived = 0;
+        PylonRemovePacketsSent = 0;
+        PylonRemovePacketsReceived = 0;
         TorchPlaceRequestsSent = 0;
         TorchPlaceRequestsReceived = 0;
         TorchPlaceRejectionsSent = 0;
@@ -192,6 +204,7 @@ public partial class MultiplayerManager
         var station = FindStationAt(voxelPos);
         if (station != null && station.StationId != stationId)
         {
+            MainScene.MiningSystem?.ClearStationDamage(station.VoxelPos, station.StationId);
             station.QueueFree();
             StationSnapshotRemovals++;
             station = null;
@@ -266,6 +279,7 @@ public partial class MultiplayerManager
         var station = FindStationAt(voxelPos, stationId);
         if (station != null && !station.IsNetworkProxy)
         {
+            MainScene?.MiningSystem?.ClearStationDamage(station.VoxelPos, station.StationId);
             station.QueueFree();
             if (!string.IsNullOrEmpty(stationId)) MainScene?.Player?.GiveItem(stationId, 1);
         }
@@ -293,6 +307,7 @@ public partial class MultiplayerManager
             StationRemoveRejectionsSent++;
             return;
         }
+        MainScene.MiningSystem?.ClearStationDamage(station.VoxelPos, station.StationId);
         station.RemoveFromGroup("placed_station");
         station.QueueFree();
         NotifyHostStationRemoved(voxelPos, stationId);
@@ -328,6 +343,7 @@ public partial class MultiplayerManager
         StationRemovePacketsReceived++;
         var station = FindStationAt(voxelPos, stationId);
         if (station == null) return;
+        MainScene.MiningSystem?.ClearStationDamage(station.VoxelPos, station.StationId);
         station.RemoveFromGroup("placed_station");
         station.QueueFree();
     }
@@ -369,6 +385,7 @@ public partial class MultiplayerManager
         {
             string key = $"{old.VoxelPos.X},{old.VoxelPos.Y},{old.VoxelPos.Z}|{old.StationId}";
             if (keep.Contains(key)) continue;
+            MainScene.MiningSystem?.ClearStationDamage(old.VoxelPos, old.StationId);
             old.QueueFree();
             StationSnapshotRemovals++;
         }
@@ -389,8 +406,10 @@ public partial class MultiplayerManager
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
         AltarHammerRequestsReceived++;
-        var altar = FindStationAt(voxelPos, "DemonAltar");
+        var altar = FindStationAt(voxelPos, "DemonAltar") ??
+            FindStationAt(voxelPos, "CrimsonAltar");
         bool valid = altar != null && !altar.IsNetworkProxy &&
+            PlacedStation.IsAltarStation(altar.StationId) &&
             MainScene.IsHardmode && world.MiningSystem.GetHammerPower(toolId) >= 80;
         if (!valid || !MainScene.HammerDemonAltar(altar, null, toolId))
         {
@@ -568,6 +587,52 @@ public partial class MultiplayerManager
             pylon.QueueFree();
             if (IsKnownPylonType(pylonType)) MainScene?.Player?.GiveItem(PylonTypes.ItemIdFor(pylonType), 1);
         }
+    }
+
+    public bool RequestPylonRemove(Vector3I voxelPos)
+    {
+        if (!IsClient) return false;
+        RpcId(1, nameof(ServerRequestPylonRemove), voxelPos);
+        PylonRemoveRequestsSent++;
+        return true;
+    }
+
+    public void NotifyHostPylonRemoved(Vector3I voxelPos)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientPylonRemoved), voxelPos);
+        PylonRemovePacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestPylonRemove(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        PylonRemoveRequestsReceived++;
+        var pylon = FindPylonAt(voxelPos);
+        if (pylon == null || !pylon.TakePylon(MainScene))
+        {
+            RpcId(sender, nameof(ClientPylonRemoveRejected), voxelPos);
+            PylonRemoveRejectionsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPylonRemoved(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        PylonRemovePacketsReceived++;
+        var pylon = FindPylonAt(voxelPos);
+        if (pylon != null) pylon.QueueFree();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientPylonRemoveRejected(Vector3I voxelPos)
+    {
+        if (IsHosting) return;
+        PylonRemoveRejectionsReceived++;
     }
 
     private void SendPylonSnapshotToPeer(long peerId)

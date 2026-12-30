@@ -39,10 +39,12 @@ jobs:
           python-version: "3.12"
 
       - name: Check Python syntax
-        run: python -m py_compile specified_godot.py scripts/*.py
+        run: python -m py_compile specified_godot.py scripts/*.py scripts/voxel_batch/*.py
 
       - name: Run Python unit tests
-        run: python -m unittest discover -s tests -p 'test_*.py'
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          python -m unittest discover -s scripts/voxel_batch -p 'test_*.py'
 
       - name: Validate specified_godot.lock
         run: |
@@ -56,9 +58,13 @@ jobs:
           print("specified_godot.lock OK")
           PY
 
-      - name: Ensure vanilla-source is not tracked
+      - name: Ensure vanilla-source and vanilla-resource are not tracked
         run: |
           if [ -n "$(git ls-files vanilla-source)" ]; then
             echo "::error::vanilla-source/ must never be committed to git!"
+            exit 1
+          fi
+          if [ -n "$(git ls-files vanilla-resource)" ]; then
+            echo "::error::vanilla-resource/ must never be committed to git!"
             exit 1
           fi

@@ -31,6 +31,19 @@ public static class ModLoader
     /// <summary>The merged ContentRegistry containing all mod content.</summary>
     public static ContentRegistry Content { get; private set; } = new();
 
+    /// <summary>True after <see cref="Initialize"/> has frozen <see cref="Content"/>.</summary>
+    public static bool IsContentFrozen => _initialized && Content.IsFrozen;
+
+    /// <summary>Optional filesystem override for the Mods root directory (used by isolated tests).</summary>
+    internal static string? ModsDirectoryOverride { get; set; }
+
+    private static string GetModsRoot() =>
+        !string.IsNullOrEmpty(ModsDirectoryOverride)
+            ? ModsDirectoryOverride
+            : ProjectSettings.GlobalizePath(ModsDir);
+
+    private sealed class DataOnlyMod : Mod { }
+
     private static readonly List<Mod> Mods = [];
     private static bool _initialized;
 
@@ -88,6 +101,15 @@ public static class ModLoader
         // 8. Freeze ContentRegistry into read-only views
         Content.Freeze();
 
+        // 8b. Refresh icon caches and wire pure-data static registries
+        items.ItemIcons.ClearCaches();
+        items.ItemRegistry.SetRegistry(Content.Items);
+        EntityRegistry.SetRegistry(Content.Entities);
+        buffs.BuffRegistry.SetRegistry(Content.Buffs);
+        achievements.AchievementRegistry.SetRegistry(Content.Achievements);
+        BiomeRegistry.SetRegistry(Content.Biomes);
+        entities.spawning.SpawnTables.SetRegistry(Content.SpawnPools);
+
         // 9. Wire up global hook instances
         WireGlobalHooks();
 
@@ -124,6 +146,13 @@ public static class ModLoader
         Mods.Clear();
         Content = new ContentRegistry();
         _initialized = false;
+        items.ItemIcons.ClearCaches();
+        items.ItemRegistry.SetRegistry(Content.Items);
+        EntityRegistry.SetRegistry(Content.Entities);
+        buffs.BuffRegistry.SetRegistry(Content.Buffs);
+        achievements.AchievementRegistry.SetRegistry(Content.Achievements);
+        BiomeRegistry.SetRegistry(Content.Biomes);
+        entities.spawning.SpawnTables.SetRegistry(Content.SpawnPools);
 
         GD.Print("[ModLoader] All mods unloaded.");
     }
@@ -136,7 +165,7 @@ public static class ModLoader
     public static List<string> DiscoverModDirectories()
     {
         var dirs = new List<string>();
-        string modsRoot = ProjectSettings.GlobalizePath(ModsDir);
+        string modsRoot = GetModsRoot();
         if (!Directory.Exists(modsRoot))
             return dirs;
 
@@ -187,7 +216,7 @@ public static class ModLoader
     private static List<string> DiscoverMods()
     {
         var dirs = new List<string>();
-        string modsRoot = ProjectSettings.GlobalizePath(ModsDir);
+        string modsRoot = GetModsRoot();
         if (!Directory.Exists(modsRoot))
         {
             GD.Print($"[ModLoader] Mods directory not found: {modsRoot}");
@@ -215,38 +244,57 @@ public static class ModLoader
                 $"Failed to parse manifest.json in {modDir}");
 
         string dllPath = Path.Combine(modDir, $"{manifest.Name}.dll");
-        if (!File.Exists(dllPath))
+        string dataDir = Path.Combine(modDir, "Data");
+        bool hasDll = File.Exists(dllPath);
+        bool hasData = Directory.Exists(dataDir);
+
+        if (!hasDll && !hasData)
             throw new FileNotFoundException(
-                $"Mod DLL not found: {dllPath}");
+                $"Mod '{manifest.Name}' has neither DLL ({dllPath}) nor Data directory ({dataDir}).");
 
-        // Create isolated AssemblyLoadContext for this mod
-        var context = new ModAssemblyLoadContext(modDir);
-        var assembly = context.LoadFromAssemblyPath(dllPath);
+        Mod mod;
+        ModAssemblyLoadContext? context = null;
+        if (hasDll)
+        {
+            // Create isolated AssemblyLoadContext for this mod
+            context = new ModAssemblyLoadContext(modDir);
+            var assembly = context.LoadFromAssemblyPath(dllPath);
 
-        // Find class extending Mod
-        var modType = assembly.GetExportedTypes()
-            .FirstOrDefault(t => t.IsClass && !t.IsAbstract && typeof(Mod).IsAssignableFrom(t))
-            ?? throw new InvalidOperationException(
-                $"No concrete class extending Mod found in {manifest.Name}. " +
-                "Create a class that inherits from Terraria3D.modding.Mod.");
+            // Find class extending Mod
+            var modType = assembly.GetExportedTypes()
+                .FirstOrDefault(t => t.IsClass && !t.IsAbstract && typeof(Mod).IsAssignableFrom(t))
+                ?? throw new InvalidOperationException(
+                    $"No concrete class extending Mod found in {manifest.Name}. " +
+                    "Create a class that inherits from Terraria3D.modding.Mod.");
 
-        var mod = (Mod)Activator.CreateInstance(modType)!;
+            mod = (Mod)Activator.CreateInstance(modType)!;
+        }
+        else
+        {
+            mod = new DataOnlyMod();
+        }
+
         mod.Manifest = manifest;
         mod.ModPath = modDir;
         mod.LoadContext = context;
         mod.Registry = Content;
         mod.Resources = new ModResourceLoader(modDir);
 
+        if (hasData)
+            DataPackLoader.LoadDirectory(Content, dataDir, mod);
+
         try { mod.Load(); }
         catch (Exception ex)
         {
             GD.PushError($"[ModLoader] Error in {manifest.Name}.Load(): {ex}");
-            context.Unload();
+            context?.Unload();
             throw;
         }
 
         Mods.Add(mod);
-        GD.Print($"[ModLoader] Loaded: {manifest.Name} v{manifest.Version}");
+        GD.Print(hasDll
+            ? $"[ModLoader] Loaded: {manifest.Name} v{manifest.Version}"
+            : $"[ModLoader] Loaded data mod: {manifest.Name} v{manifest.Version}");
     }
 
     // ── Dependency resolution ───────────────────────────────────────────
@@ -293,16 +341,22 @@ public static class ModLoader
             }
         }
 
-        // Topological sort: Kahn's algorithm
-        var sorted = TopologicalSort(manifests);
+        // Build user priority lookup from enabled.json (name or directory name -> priority)
+        var userPriorities = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, priority) in loadOrder)
+            userPriorities[name] = priority;
 
-        // Within same tier, sort by loadPriority
+        // Topological sort: Kahn's algorithm, honoring enabled.json order within each tier
+        var sorted = TopologicalSort(manifests, userPriorities);
+
+        // Within same tier, sort by user priority then manifest loadPriority
         return sorted.Select(name =>
             modDirs.First(d => Path.GetFileName(d) == name)).ToList();
     }
 
     private static List<string> TopologicalSort(
-        Dictionary<string, ModManifest> manifests)
+        Dictionary<string, ModManifest> manifests,
+        Dictionary<string, int> userPriorities)
     {
         // Build adjacency: A depends on B → edge B→A (B must load first)
         var inDegree = new Dictionary<string, int>();
@@ -333,8 +387,17 @@ public static class ModLoader
         var sorted = new List<string>();
         while (queue.Count > 0)
         {
-            // Within the same topological tier, sort by load priority
-            var tier = queue.OrderBy(n => manifests[n].LoadPriority).ToList();
+            // Within the same topological tier, sort by enabled.json priority (if configured),
+            // falling back to manifest LoadPriority and then deterministic name order.
+            var tier = queue
+                .OrderBy(n =>
+                    userPriorities.TryGetValue(manifests[n].Name, out int byModName)
+                        ? byModName
+                        : userPriorities.TryGetValue(n, out int byDirName)
+                            ? byDirName
+                            : manifests[n].LoadPriority)
+                .ThenBy(n => n, StringComparer.Ordinal)
+                .ToList();
             queue.Clear();
 
             foreach (var node in tier)
@@ -443,7 +506,9 @@ public static class ModLoader
 
     private static List<(string Name, int Priority)> LoadEnabledList()
     {
-        string path = ProjectSettings.GlobalizePath(EnabledFile);
+        string path = !string.IsNullOrEmpty(ModsDirectoryOverride)
+            ? Path.Combine(ModsDirectoryOverride, "enabled.json")
+            : ProjectSettings.GlobalizePath(EnabledFile);
         if (!File.Exists(path))
             return [];
 

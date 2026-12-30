@@ -51,7 +51,13 @@ func test_dressers():
 		assert_int(player.CountInventoryItem("Wood")).is_equal(5)
 		assert_bool(player.MineVoxelAt(anchor, false)).is_false()
 		ui.SetPlayerInventoryOpen(false)
-		assert_bool(player.HitVoxelWithTool(anchor + Vector3i(1,1,0), "CopperPickaxe")).is_true()
+		# Vanilla dresser tile 88 needs 100 pickaxe damage: CopperPickaxe 35 x 3 hits.
+		for _i in range(2):
+			assert_bool(player.HitVoxelWithTool(anchor + Vector3i(1, 1, 0), "CopperPickaxe")).override_failure_message(
+				id).is_false()
+			assert_bool(box.is_queued_for_deletion()).is_false()
+		assert_bool(player.HitVoxelWithTool(anchor + Vector3i(1, 1, 0), "CopperPickaxe")).override_failure_message(
+			"third CopperPickaxe hit should break " + id).is_true()
 		assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
 		count += 1
 	assert_int(count).is_equal(65)

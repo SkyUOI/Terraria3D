@@ -59,7 +59,7 @@ public partial class ComBossMinion : Entity
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead) return;
+        if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         float td = Mathf.Min(dt * 60f, 4f);
         _clock += dt;

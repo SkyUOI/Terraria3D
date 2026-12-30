@@ -58,4 +58,23 @@ public partial class MiningKillTileSpecialTests
             AssertBool(MiningKillTileRules.IsLogicGateLampType(other))
                 .OverrideFailureMessage($"unexpected logic lamp '{other ?? "null"}'").IsFalse();
     }
+
+    [TestCase]
+    public void RemixIceWaterRefillRulesMatchVanilla()
+    {
+        foreach (string id in new[]
+                 {
+                     "Snow", "SlushBlock", "Ice", "PurpleIceBlock", "PinkIceBlock", "RedIceBlock",
+                 })
+            AssertBool(MiningKillTileRules.IsRemixIceWaterBlock(id)).OverrideFailureMessage(id).IsTrue();
+        foreach (string other in new[] { "Sand", "Stone", "Dirt", "SnowBrick", "IceBrick", "", null })
+            AssertBool(MiningKillTileRules.IsRemixIceWaterBlock(other)).IsFalse();
+
+        AssertBool(MiningKillTileRules.ShouldFillWaterOnRemixIceBreak(true, true, false, 0)).IsTrue();
+        AssertBool(MiningKillTileRules.ShouldFillWaterOnRemixIceBreak(true, true, false, 1)).IsFalse();
+        AssertBool(MiningKillTileRules.ShouldFillWaterOnRemixIceBreak(false, true, false, 0)).IsFalse();
+        AssertBool(MiningKillTileRules.ShouldFillWaterOnRemixIceBreak(true, false, false, 0)).IsFalse();
+        AssertBool(MiningKillTileRules.ShouldFillWaterOnRemixIceBreak(true, true, true, 0)).IsFalse();
+        AssertInt(MiningKillTileRules.RemixIceWaterFillLevel).IsEqual(2);
+    }
 }

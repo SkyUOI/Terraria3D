@@ -8,6 +8,25 @@ public static class LocalAssets
     private static readonly Dictionary<string, Texture2D?> TextureCache = new();
     private static readonly Dictionary<string, Image?> RawImageCache = new();
     private static readonly Dictionary<string, AudioStream?> SoundCache = new();
+    private static readonly Dictionary<string, PackedScene?> SceneCache = new();
+
+    public static PackedScene? Scene(string path)
+    {
+        if (SceneCache.TryGetValue(path, out var cached))
+            return cached;
+
+        PackedScene? loaded = ResourceLoader.Exists(path) ? GD.Load<PackedScene>(path) : null;
+        SceneCache[path] = loaded;
+        return loaded;
+    }
+
+    public static void ClearCaches()
+    {
+        TextureCache.Clear();
+        RawImageCache.Clear();
+        SoundCache.Clear();
+        SceneCache.Clear();
+    }
 
     public static Texture2D? Image(string name)
     {

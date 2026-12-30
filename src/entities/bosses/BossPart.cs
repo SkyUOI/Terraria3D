@@ -23,6 +23,8 @@ public abstract partial class BossPart : Entity
 
     protected float _partClock;
     private enemies.EnemyModel3D? _model3d;
+    private Node3D? _partModel3d;
+    private bool _partModel3dLookedUp;
     protected Main? MainScene => GetTree()?.CurrentScene as Main;
     protected Hd2dSprite? PartSprite => GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
 
@@ -66,19 +68,26 @@ public abstract partial class BossPart : Entity
         GlobalPosition += step * dt;
         _model3d?.Update(dt);
         if (_model3d == null &&
-            GetNodeOrNull<Node3D>("Model3D") is { } part3d &&
             PartKind is "SkeletronHand" or "WallOfFleshEye" or "MoonLordHead"
                 or "MoonLordHandLeft" or "MoonLordHandRight" or "CultistClone")
         {
-            Vector3 toPlayer = PlayerCenter - GlobalPosition;
-            toPlayer.Y = 0f;
-            if (toPlayer.LengthSquared() > 0.01f)
+            if (!_partModel3dLookedUp)
             {
-                float targetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z) - Rotation.Y;
-                part3d.Rotation = new Vector3(
-                    part3d.Rotation.X,
-                    Mathf.LerpAngle(part3d.Rotation.Y, targetYaw, Mathf.Min(1f, dt * 8f)),
-                    part3d.Rotation.Z);
+                _partModel3dLookedUp = true;
+                _partModel3d = GetNodeOrNull<Node3D>("Model3D");
+            }
+            if (_partModel3d is { } part3d && GodotObject.IsInstanceValid(part3d))
+            {
+                Vector3 toPlayer = PlayerCenter - GlobalPosition;
+                toPlayer.Y = 0f;
+                if (toPlayer.LengthSquared() > 0.01f)
+                {
+                    float targetYaw = Mathf.Atan2(toPlayer.X, toPlayer.Z) - Rotation.Y;
+                    part3d.Rotation = new Vector3(
+                        part3d.Rotation.X,
+                        Mathf.LerpAngle(part3d.Rotation.Y, targetYaw, Mathf.Min(1f, dt * 8f)),
+                        part3d.Rotation.Z);
+                }
             }
         }
         Velocity = Vector3.Zero;

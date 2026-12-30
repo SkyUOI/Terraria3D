@@ -161,7 +161,7 @@ func run_host():
 			int(net.FurniturePlaceRequestsReceived), int(net.FurnitureSpawnPacketsSent)])
 
 	# Host reclaims host table: drop + client mirrored removal.
-	if not player.HitVoxelWithTool(anchors["table_host"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["table_host"], "Picksaw"):
 		return fail("Host failed to reclaim host table.")
 	if not await _wait_until(func(): return _furn_at(anchors["table_host"], "BorealWoodTable") == null \
 			and _drops_of("BorealWoodTable") >= 1 \
@@ -182,7 +182,7 @@ func run_host():
 	var offline_table = _place_floor_item("BorealWoodTable", anchors["table_offline"])
 	if offline_table == null:
 		return
-	if not player.HitVoxelWithTool(anchors["banner_host"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["banner_host"], "Picksaw"):
 		return fail("Host failed to reclaim host banner offline.")
 	await process_frame
 

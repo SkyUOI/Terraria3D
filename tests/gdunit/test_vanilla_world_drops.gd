@@ -105,6 +105,10 @@ func test_mining_chopping_plants_and_blockswap_spawn_world_drops() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("CopperAxe", 1)
 	player.SelectItemById("CopperAxe")
+	# Deterministic tree drop rolls: baseline 1 wood per trunk cell, no acorn/bonus.
+	player.TreeBonusWoodRoll35ForTest = 34
+	player.TreeBonusWoodRoll3ForTest = 1
+	player.TreeAcornRollForTest = 1
 	assert_bool(player.MineVoxelAt(tree_base, true)).is_true()
 	assert_int(int(player.CountInventoryItem("Wood"))).override_failure_message(
 		"Chopped tree wood must spawn as world drops, not directly in inventory").is_equal(0)

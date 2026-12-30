@@ -572,7 +572,7 @@ func run_client():
 	var ice_before := int(player.CountInventoryItem("IceChest"))
 	if _chest_at(anchors["chest_reclaim"]) == null:
 		return fail("Client missing chest_reclaim mirror.")
-	if not player.HitVoxelWithTool(anchors["chest_reclaim"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["chest_reclaim"], "Picksaw"):
 		return fail("Client failed to request reclaim of chest_reclaim.")
 	if not await _wait_until(func(): return int(net.ChestRemovePacketsReceived) >= 1 and _chest_at(anchors["chest_reclaim"]) == null, 12.0,
 			"Client did not observe chest_reclaim removal."):
@@ -614,7 +614,7 @@ func run_client():
 			"Client wire pulse did not close door A mirror."):
 		return
 	var wood_before := int(player.CountInventoryItem("EbonwoodDoor"))
-	if not player.HitVoxelWithTool(anchors["door"], "CopperPickaxe"):
+	if not player.HitVoxelWithTool(anchors["door"], "Picksaw"):
 		return fail("Client failed to request reclaim of door A.")
 	if not await _wait_until(func(): return _door_at(anchors["door"]) == null and int(net.DoorRemovePacketsReceived) >= 1, 12.0,
 			"Client did not observe door A reclaim removal."):

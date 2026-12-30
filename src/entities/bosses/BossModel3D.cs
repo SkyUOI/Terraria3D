@@ -33,10 +33,7 @@ public partial class BossModel3D : Node3D
     {
         string modelName = ResolveModelName(typeId);
         string p1Path = $"{ModelDir}/{modelName}.scn";
-        if (!ResourceLoader.Exists(p1Path))
-            return null;
-
-        var p1Scene = GD.Load<PackedScene>(p1Path);
+        var p1Scene = LocalAssets.Scene(p1Path);
         if (p1Scene == null)
             return null;
 
@@ -47,17 +44,14 @@ public partial class BossModel3D : Node3D
         holder._phase1 = p1Node;
 
         string p2Path = $"{ModelDir}/{modelName}_P2.scn";
-        if (ResourceLoader.Exists(p2Path))
+        var p2Scene = LocalAssets.Scene(p2Path);
+        if (p2Scene != null)
         {
-            var p2Scene = GD.Load<PackedScene>(p2Path);
-            if (p2Scene != null)
-            {
-                var p2Node = p2Scene.Instantiate<Node3D>();
-                p2Node.Name = "Phase2";
-                p2Node.Visible = false;
-                holder.AddChild(p2Node);
-                holder._phase2 = p2Node;
-            }
+            var p2Node = p2Scene.Instantiate<Node3D>();
+            p2Node.Name = "Phase2";
+            p2Node.Visible = false;
+            holder.AddChild(p2Node);
+            holder._phase2 = p2Node;
         }
 
         if (modelName == "Pumpking")
@@ -100,8 +94,7 @@ public partial class BossModel3D : Node3D
     public static Node3D? AttachPartModel(Node3D parent, string modelName, float scale = 1f)
     {
         string path = $"{ModelDir}/{modelName}.scn";
-        if (!ResourceLoader.Exists(path)) return null;
-        var scene = GD.Load<PackedScene>(path);
+        var scene = LocalAssets.Scene(path);
         if (scene == null) return null;
         var node = scene.Instantiate<Node3D>();
         node.Name = "Model3D";

@@ -7,7 +7,7 @@ namespace Terraria3D.Tests;
 
 /// <summary>
 /// FIX-WEARSLOTS-DEFAULT-FALLBACK: GetWearSlots must return -1 sentinel fields (new WearSlots())
-/// for uncatalogued item ids instead of default(WearSlots) zeros, otherwise ArmorSlot treats
+/// for uncataloged item ids instead of default(WearSlots) zeros, otherwise ArmorSlot treats
 /// every unknown item as head slot 0 and Equipment.ArmorRow fallbacks never run.
 /// </summary>
 [TestSuite]
@@ -45,12 +45,12 @@ public partial class WearSlotFallbackTests
             AssertNoWearSlots(PlayerAppearance.GetWearSlots(id), id);
             if (id != "NotARealWearItem")
                 AssertBool(PlayerAppearance.ArmorSlot(id) < 0)
-                    .OverrideFailureMessage($"Uncatalogued armor {id} should not report a catalog armor slot").IsTrue();
+                    .OverrideFailureMessage($"Uncataloged armor {id} should not report a catalog armor slot").IsTrue();
         }
         AssertNoWearSlots(PlayerAppearance.GetWearSlots(null), "null");
         AssertNoWearSlots(PlayerAppearance.GetWearSlots(""), "empty");
 
-        // Equipment.ArmorRow explicit fallbacks now work for uncatalogued armor pieces.
+        // Equipment.ArmorRow explicit fallbacks now work for uncataloged armor pieces.
         AssertInt(Equipment.ArmorRow("UpgradedMiningHead")).IsEqual(0);
         AssertInt(Equipment.ArmorRow("UpgradedFishingHead")).IsEqual(0);
         AssertInt(Equipment.ArmorRow("UpgradedMiningBody")).IsEqual(1);

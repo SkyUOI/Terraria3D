@@ -27,6 +27,9 @@ public partial class BoneHelmShadowHand : Node3D
 
     private readonly HashSet<ulong> _hitIds = new();
     private Node3D? _ghostPivot;
+    private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
+    private readonly SphereShape3D _sphereShape = new();
+    private readonly Godot.Collections.Array<Rid> _excludeRids = new();
     private float _age;
     private Color _ghostColor = new(0.50f, 0.27f, 0.90f, 0.34f);
 
@@ -141,18 +144,13 @@ public partial class BoneHelmShadowHand : Node3D
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
-            var sphere = new SphereShape3D { Radius = Radius };
-            var exclude = OwnerPlayer != null
-                ? new Godot.Collections.Array<Rid> { OwnerPlayer.GetRid() }
-                : new Godot.Collections.Array<Rid>();
-            var query = new PhysicsShapeQueryParameters3D
-            {
-                Shape = sphere,
-                Transform = new Transform3D(Basis.Identity, next),
-                CollisionMask = 1,
-                Exclude = exclude,
-            };
-            foreach (var hit in space.IntersectShape(query))
+            _sphereShape.Radius = Radius;
+            _excludeRids.Clear();
+            if (OwnerPlayer != null) _excludeRids.Add(OwnerPlayer.GetRid());
+            _shapeQuery.Shape = _sphereShape;
+            _shapeQuery.Transform = new Transform3D(Basis.Identity, next);
+            _shapeQuery.Exclude = _excludeRids;
+            foreach (var hit in space.IntersectShape(_shapeQuery))
             {
                 var collider = hit["collider"].As<Node>();
                 if (collider == OwnerPlayer || collider is entities.npcs.Npc ||

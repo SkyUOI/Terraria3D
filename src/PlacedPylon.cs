@@ -94,11 +94,40 @@ public partial class PlacedPylon : Node3D
 
     private Node3D? _crystal;
 
+    /// <summary>
+    /// Host/local reclaim of a placed pylon; clients submit a host-authoritative
+    /// remove request and wait for the broadcast before freeing their mirror.
+    /// </summary>
+    internal bool TakePylon(Main main)
+    {
+        if (IsQueuedForDeletion()) return false;
+        main.MiningSystem?.ClearFurnitureDamage(VoxelPos, ItemId);
+        var net = main.Network;
+        if (net is { SessionActive: true, IsClient: true })
+            return net.RequestPylonRemove(VoxelPos);
+        if (main.SpawnManager.SpawnDroppedItem(ItemId, 1,
+                GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.5f)) == null)
+            return false;
+        if (net is { SessionActive: true, IsHosting: true })
+            net.NotifyHostPylonRemoved(VoxelPos);
+        QueueFree();
+        return true;
+    }
+
     public override void _Ready()
     {
         base._Ready();
         AddToGroup("placed_pylon");
+        if (GetParent() is Main pylonMain)
+            pylonMain.SpatialIndex.RegisterPylon(this);
         BuildModel();
+    }
+
+    public override void _ExitTree()
+    {
+        if (GetParent() is Main pylonMain)
+            pylonMain.SpatialIndex.UnregisterPylon(this);
+        base._ExitTree();
     }
 
     private StandardMaterial3D? _facets;
@@ -107,7 +136,7 @@ public partial class PlacedPylon : Node3D
 
     private static Node3D LoadPart(string name, StandardMaterial3D material)
     {
-        var part = GD.Load<PackedScene>($"res://src/pylons/{name}.glb").Instantiate<Node3D>();
+        var part = LocalAssets.Scene($"res://src/pylons/{name}.glb")!.Instantiate<Node3D>();
         // Each Blender export contains a single mesh under its glTF root.
         part.GetChild<MeshInstance3D>(0).MaterialOverride = material;
         return part;

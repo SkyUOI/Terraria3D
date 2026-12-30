@@ -133,16 +133,16 @@ func test_sky_islands_sky_lakes_living_tree_and_dungeon() -> void:
 	var lake_water_pos: Vector3 = world.Terrain.to_global(Vector3(float(lake_site.x) + 0.5, lake_top - 1.5, float(lake_site.y) + 0.5))
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(lake_water_pos))).is_equal(1)
 
-	# 3. Living Tree: giant Trunk + Leaves + LivingWoodPlatform root shaft + underground LivingTree chest.
+	# 3. Living Tree: LivingWood (TileID 191) trunk/chamber + Leaves + LivingWoodPlatform root shaft + chest.
 	var lt_site: Vector2i = progress.LivingTreeSite
 	var lt_top: int = int(world.LivingTreeSurfaceY)
 	var lt_canopy := _assert_deterministic_overlap(world, Vector3i(lt_site.x - 8, lt_top + 1, lt_site.y - 8), Vector3i(17, 32, 17), "LivingTreeCanopy")
 	var lt_counts := _count_ids(progress, lt_canopy)
-	assert_int(int(lt_counts.get("Trunk", 0))).is_greater(120)
+	assert_int(int(lt_counts.get("LivingWood", 0))).is_greater(120)
 	assert_int(int(lt_counts.get("Leaves", 0))).is_greater(150)
 	var lt_room := _gen(world, Vector3i(lt_site.x - 5, lt_top - 26, lt_site.y - 5), Vector3i(11, 8, 11))
 	var lt_room_counts := _count_ids(progress, lt_room)
-	assert_int(int(lt_room_counts.get("Wood", 0))).is_greater(30)
+	assert_int(int(lt_room_counts.get("LivingWood", 0))).is_greater(30)
 	_assert_chest_grounded_with_any(world, chests, "LivingTree", ["LivingWoodWand"])
 
 	# 4. Expanded 3-Wing Dungeon: Blue/Pink/Green catacombs + 3 Gold Chests.

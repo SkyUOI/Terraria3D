@@ -36,20 +36,16 @@ SculptMode = Literal["side_3d", "front_3d", "revolve_y", "worm_tube"]
 @lru_cache(maxsize=1)
 def load_vanilla_frame_counts() -> dict[int, int]:
     """Parse exact Main.npcFrameCount[0..696] from decompiled vanilla 1.4.5.8 Main.cs."""
-    for rel in (
-        "vanilla-source/decompiled/Terraria/Main.cs",
-        "vanilla-source/Terraria/Terraria/Main.cs",
-    ):
-        path = ROOT / rel
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        m = re.search(
-            r"npcFrameCount\s*=\s*new\s+int\[\d+\]\s*\{([^}]+)\}", text, re.DOTALL
-        )
-        if m:
-            nums = [int(x) for x in re.findall(r"\d+", m.group(1))]
-            return dict(enumerate(nums))
+    path = ROOT / "vanilla-source/decompiled/Terraria/Main.cs"
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    m = re.search(
+        r"npcFrameCount\s*=\s*new\s+int\[\d+\]\s*\{([^}]+)\}", text, re.DOTALL
+    )
+    if m:
+        nums = [int(x) for x in re.findall(r"\d+", m.group(1))]
+        return dict(enumerate(nums))
     return {}
 
 

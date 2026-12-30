@@ -37,6 +37,7 @@ public partial class Boss : Entity
     {
         base._Ready();
         AddToGroup("boss");
+        MainScene?.SpatialIndex.RegisterBoss(this);
 
         // Sort phases by threshold descending so we match highest threshold first
         System.Array.Sort(Phases, (a, b) => b.HealthThreshold.CompareTo(a.HealthThreshold));
@@ -743,6 +744,7 @@ public partial class Boss : Entity
 
     public override void _ExitTree()
     {
+        MainScene?.SpatialIndex.UnregisterBoss(this);
         ResetDeerclopsShakeCamera();
         CleanupPreHardmodeBoss();
         CleanupMidHardmodeBoss();
@@ -988,13 +990,7 @@ public partial class Boss : Entity
     {
         var main = MainScene;
         if (main == null || main.Network?.IsClient == true) return;
-        float difficultyScale = main.WorldDifficulty switch
-        {
-            "Expert" => 2f,
-            "Master" or "Legendary" => 3f,
-            "Journey" => 0.5f,
-            _ => 1f,
-        };
+        float difficultyScale = BossCatalog.ClassicDamageMultiplier(main.WorldDifficulty);
         int scaledDamage = System.Math.Max(1, (int)System.Math.Round(damage * difficultyScale));
         if (main.SpawnManager != null)
             main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaledDamage, radius, life, Player);
@@ -1050,94 +1046,10 @@ public partial class Boss : Entity
             return;
         }
 
-        if (TypeId == "EyeOfCthulhu")
-        {
-            if (_dashTimer > 0f)
-            {
-                _dashTimer -= dt;
-                Velocity = _dashVelocity;
-                return;
-            }
-
-            // Hover & track player altitude gently
-            float desiredY = Player.GlobalPosition.Y + (CurrentPhaseIndex == 0 ? 4.0f : 2.2f);
-            float dy = desiredY - GlobalPosition.Y;
-            Velocity = new Vector3(Velocity.X, Mathf.Clamp(dy * 2.4f, -4f, 4f), Velocity.Z);
-
-            if (CurrentPhaseIndex == 0 && _specialTimer >= 5.5f)
-            {
-                _specialTimer = 0f;
-                var main = GetTree()?.CurrentScene as Main;
-                main?.SpawnManager?.SpawnMinion("DemonEye", GlobalPosition + Vector3.Down * 0.8f);
-            }
-            else if (CurrentPhaseIndex >= 1 && _specialTimer >= 2.6f)
-            {
-                // Phase 2 enraged lunge dash toward player!
-                _specialTimer = 0f;
-                _dashTimer = 0.55f;
-                Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.6f - GlobalPosition).Normalized();
-                _dashVelocity = dir * (MoveSpeed * 2.4f);
-            }
-        }
-        else if (TypeId == "KingSlime")
-        {
-            // Vanilla King Slime: high jumps toward the player, teleports when far away,
-            // and spawns slimes while fighting.
-            float distance = GlobalPosition.DistanceTo(Player.GlobalPosition);
-            if (distance > 24f && _specialTimer >= 2.2f)
-            {
-                _specialTimer = 0f;
-                TeleportNearPlayer(3.0f, 7.0f);
-            }
-            else if (IsOnFloor() && _specialTimer >= 2.8f)
-            {
-                _specialTimer = 0f;
-                Vector3 toPlayer = (Player.GlobalPosition - GlobalPosition);
-                toPlayer.Y = 0;
-                if (toPlayer.LengthSquared() > 0.01f)
-                    toPlayer = toPlayer.Normalized();
-                Velocity = toPlayer * (MoveSpeed * 1.9f) + Vector3.Up * 9.5f;
-            }
-            _hazardTimer += dt;
-            if (_hazardTimer >= 4.5f)
-            {
-                _hazardTimer = 0f;
-                MainScene?.SpawnManager?.SpawnMinion("BlueSlime", GlobalPosition + new Vector3((float)GD.RandRange(-1.5, 1.5), 1.0f, (float)GD.RandRange(-1.5, 1.5)));
-            }
-        }
-        else if (TypeId == "Skeletron")
-        {
-            float desiredY = Player.GlobalPosition.Y + (CurrentPhaseIndex == 0 ? 4.2f : 1.6f);
-            float dy = desiredY - GlobalPosition.Y;
-            Velocity = new Vector3(Velocity.X, Mathf.Clamp(dy * 2.6f, -5f, 5f), Velocity.Z);
-            if (CurrentPhaseIndex >= 1)
-            {
-                // Phase 2 iconic spinning skull rotation + fast rush + homing skull barrage.
-                var model = GetNodeOrNull<Node3D>("Model");
-                if (model != null) model.RotateZ(dt * 9.0f);
-                _hazardTimer += dt;
-                if (_hazardTimer >= 1.6f)
-                {
-                    _hazardTimer = 0f;
-                    SpawnSpreadHazard(new Color(0.72f, 0.78f, 0.95f), 3, 9.5f, 25, 0.38f, 0.24f);
-                }
-            }
-        }
-        else if (TypeId == "WallOfFlesh")
-        {
-            Vector3 target = Player.GlobalPosition + new Vector3(0f, 1.2f, 0f);
-            Vector3 toTarget = target - GlobalPosition;
-            float speed = MoveSpeed * (CurrentPhaseIndex > 0 ? 1.35f : 1f);
-            Velocity = toTarget.LengthSquared() > 0.01f ? toTarget.Normalized() * speed : Vector3.Zero;
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 1.05f : 1.8f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(1f, 0.24f, 0.28f), CurrentPhaseIndex > 0 ? 4 : 2, 10f, 30, 0.4f, 0.22f);
-            }
-        }
-        else if (TypeId == "MoonLord")
+        // Note: Pre-Hardmode bosses (EyeOfCthulhu, KingSlime, EaterOfWorlds, BrainOfCthulhu,
+        // WallOfFlesh, Skeletron, QueenBee, DungeonGuardian) and Mid-Hardmode bosses (Retinazer,
+        // Spazmatism, TheDestroyer, SkeletronPrime, Plantera, Golem) return early above.
+        if (TypeId == "MoonLord")
         {
             // NPC 398 follows the player with a +130 px vertical offset; direct 3D
             // position smoothing lets the core hover on all axes (Entity._PhysicsProcess
@@ -1188,192 +1100,6 @@ public partial class Boss : Entity
         else if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3")
         {
             TickOldOnesArmyBoss(dt);
-        }
-        else if (TypeId == "BrainOfCthulhu")
-        {
-            int frame = CurrentPhaseIndex == 0 ? (int)(_specialTimer * 5f) % 4 : 4 + (int)(_specialTimer * 7f) % 4;
-            MainSprite?.ShowFrame(frame);
-            Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 1.3f) * 4.8f, 3.1f + Mathf.Sin(_specialTimer * 2.0f) * 1.2f, Mathf.Cos(_specialTimer * 1.3f) * 4.8f);
-            if (CurrentPhaseIndex == 0)
-            {
-                Vector3 toHover = hover - GlobalPosition;
-                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed, toHover.Length() * 2f) : Vector3.Zero;
-                if (_specialTimer >= 4.2f)
-                {
-                    _specialTimer = 0f;
-                    TeleportNearPlayer(4.2f, 5.5f);
-                }
-            }
-            else if (_dashTimer > 0f)
-            {
-                _dashTimer -= dt;
-                Velocity = _dashVelocity;
-            }
-            else if (_specialTimer % 1.7f < 0.05f)
-            {
-                Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition).Normalized();
-                _dashVelocity = dir * (MoveSpeed * 2.4f);
-                _dashTimer = 0.45f;
-            }
-            else
-            {
-                Vector3 toHover = hover - GlobalPosition;
-                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * (MoveSpeed * 1.4f) : Vector3.Zero;
-            }
-        }
-        else if (TypeId == "QueenBee")
-        {
-            MainSprite?.ShowFrame((int)(_specialTimer * 10f) % 12);
-            if (_dashTimer > 0f)
-            {
-                _dashTimer -= dt;
-                Velocity = _dashVelocity;
-            }
-            else
-            {
-                Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 1.2f) * 5.2f, 4.0f + Mathf.Sin(_specialTimer * 2.2f) * 1.3f, Mathf.Cos(_specialTimer * 1.2f) * 5.2f);
-                Vector3 toHover = hover - GlobalPosition;
-                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.5f, toHover.Length() * 2.5f) : Vector3.Zero;
-                float chargeInterval = CurrentPhaseIndex > 0 ? 2.0f : 3.0f;
-                if (_specialTimer >= chargeInterval)
-                {
-                    _specialTimer = 0f;
-                    Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition).Normalized();
-                    _dashVelocity = dir * (MoveSpeed * 2.5f);
-                    _dashTimer = 0.55f;
-                }
-            }
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 1.1f : 1.8f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(1f, 0.78f, 0.18f), CurrentPhaseIndex > 0 ? 5 : 3, 8.5f, 22, 0.28f, 0.22f);
-            }
-        }
-        else if (TypeId == "Retinazer")
-        {
-            MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
-            Vector3 hover = Player.GlobalPosition + new Vector3(4.4f + Mathf.Sin(_specialTimer * 1.4f) * 1.1f, 4.3f + Mathf.Sin(_specialTimer * 1.9f) * 1.2f, -1.4f + Mathf.Cos(_specialTimer * 1.1f) * 2.2f);
-            Vector3 toHover = hover - GlobalPosition;
-            Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.6f, toHover.Length() * 3.0f) : Vector3.Zero;
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 1.15f : 2.2f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(1f, 0.25f, 0.35f), CurrentPhaseIndex > 0 ? 3 : 1, 13f, 26, 0.32f, 0.16f);
-            }
-        }
-        else if (TypeId == "Spazmatism")
-        {
-            MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
-            if (_dashTimer > 0f)
-            {
-                _dashTimer -= dt;
-                Velocity = _dashVelocity;
-            }
-            else
-            {
-                Vector3 hover = Player.GlobalPosition + new Vector3(-4.4f + Mathf.Sin(_specialTimer * 1.3f) * 1.1f, 3.8f + Mathf.Sin(_specialTimer * 1.8f) * 1.3f, -1.4f + Mathf.Cos(_specialTimer * 1.2f) * 2.2f);
-                Vector3 toHover = hover - GlobalPosition;
-                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.5f, toHover.Length() * 3.0f) : Vector3.Zero;
-                if (CurrentPhaseIndex > 0 && _specialTimer >= 2.4f)
-                {
-                    _specialTimer = 0f;
-                    Vector3 dir = (Player.GlobalPosition + Vector3.Up * 0.7f - GlobalPosition).Normalized();
-                    _dashVelocity = dir * (MoveSpeed * 2.6f);
-                    _dashTimer = 0.55f;
-                }
-            }
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 1.35f : 2.4f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(0.35f, 0.95f, 0.3f), CurrentPhaseIndex > 0 ? 3 : 1, 11f, 28, 0.42f, 0.2f);
-            }
-        }
-        else if (TypeId == "TheDestroyer")
-        {
-            Vector3 target = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 1.8f) * 4.0f, 1.2f + Mathf.Sin(_specialTimer * 2.5f) * 1.2f, Mathf.Cos(_specialTimer * 1.5f) * 4.0f);
-            Vector3 dir = target - GlobalPosition;
-            Vector3 desired = dir.LengthSquared() > 0.01f ? dir.Normalized() * MoveSpeed : Vector3.Zero;
-            Velocity = Velocity.Lerp(desired, 1f - Mathf.Exp(-dt * 2.4f));
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 0.75f : 1.6f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(1f, 0.46f, 0.16f), CurrentPhaseIndex > 0 ? 3 : 1, 13f, 24, 0.34f, 0.18f);
-            }
-        }
-        else if (TypeId == "SkeletronPrime")
-        {
-            MainSprite?.ShowFrame((int)(_specialTimer * 8f) % 6);
-            Vector3 hover = Player.GlobalPosition + new Vector3(Mathf.Sin(_specialTimer * 0.9f) * 5.0f, 4.6f + Mathf.Sin(_specialTimer * 1.7f) * 1.4f, Mathf.Cos(_specialTimer * 0.9f) * 5.0f);
-            if (_dashTimer > 0f)
-            {
-                _dashTimer -= dt;
-                Velocity = _dashVelocity;
-            }
-            else
-            {
-                Vector3 toHover = hover - GlobalPosition;
-                Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.4f, toHover.Length() * 2.5f) : Vector3.Zero;
-            }
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 1.1f : 1.9f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(0.95f, 0.55f, 0.25f), CurrentPhaseIndex > 0 ? 4 : 2, 10.5f, 25, 0.4f, 0.24f);
-            }
-        }
-        else if (TypeId == "Plantera")
-        {
-            MainSprite?.ShowFrame(CurrentPhaseIndex == 0 ? (int)(_specialTimer * 6f) % 4 : 4 + (int)(_specialTimer * 7f) % 4);
-            Vector3 hover;
-            if (TryGetPlanteraHookCenter(out Vector3 hookCenter))
-            {
-                hover = hookCenter + new Vector3(
-                    Mathf.Cos(_specialTimer * 1.0f) * 1.1f,
-                    1.8f + Mathf.Sin(_specialTimer * 2.0f) * 0.6f,
-                    Mathf.Sin(_specialTimer * 1.0f) * 1.1f);
-            }
-            else
-            {
-                hover = Player.GlobalPosition + new Vector3(Mathf.Cos(_specialTimer * 1.0f) * 5.2f, 2.8f + Mathf.Sin(_specialTimer * 2.0f) * 1.0f, Mathf.Sin(_specialTimer * 1.0f) * 5.2f);
-            }
-            Vector3 toHover = hover - GlobalPosition;
-            float speed = MoveSpeed * (CurrentPhaseIndex > 0 ? 1.5f : 1.0f);
-            Velocity = toHover.LengthSquared() > 0.01f ? toHover.Normalized() * Mathf.Min(speed * 1.4f, toHover.Length() * 2.2f) : Vector3.Zero;
-            _hazardTimer += dt;
-            float shootInterval = CurrentPhaseIndex > 0 ? 0.8f : 1.5f;
-            if (_hazardTimer >= shootInterval)
-            {
-                _hazardTimer = 0f;
-                SpawnSpreadHazard(new Color(0.35f, 0.85f, 0.22f), CurrentPhaseIndex > 0 ? 4 : 2, 9.5f, 22, 0.36f, 0.3f);
-            }
-        }
-        else if (TypeId == "Golem")
-        {
-            MainSprite?.ShowFrame(CurrentPhaseIndex == 0 ? 0 : 2);
-            if (IsOnFloor())
-            {
-                if (_specialTimer >= (CurrentPhaseIndex > 0 ? 2.0f : 3.0f))
-                {
-                    _specialTimer = 0f;
-                    Vector3 flat = Player.GlobalPosition - GlobalPosition;
-                    flat.Y = 0f;
-                    if (flat.LengthSquared() > 0.01f) flat = flat.Normalized();
-                    Velocity = flat * (MoveSpeed * 1.6f) + Vector3.Up * (CurrentPhaseIndex > 0 ? 10.5f : 8.8f);
-                }
-                else
-                {
-                    Velocity = new Vector3(Velocity.X * 0.85f, Velocity.Y, Velocity.Z * 0.85f);
-                }
-            }
         }
         else if (TypeId == "LunaticCultist")
         {
@@ -1685,13 +1411,7 @@ public partial class Boss : Entity
     {
         var main = MainScene;
         if (main?.SpawnManager == null || main.Network?.IsClient == true) return null;
-        float difficultyScale = main.WorldDifficulty switch
-        {
-            "Expert" => 2f,
-            "Master" or "Legendary" => 3f,
-            "Journey" => 0.5f,
-            _ => 1f,
-        };
+        float difficultyScale = BossCatalog.ClassicDamageMultiplier(main.WorldDifficulty);
         int scaledDamage = System.Math.Max(1, (int)System.Math.Round(damage * difficultyScale));
         return main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaledDamage, radius, life,
             Player, spriteName, spriteFrames, pixel, fps, true);

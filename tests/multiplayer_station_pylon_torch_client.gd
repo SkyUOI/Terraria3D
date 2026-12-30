@@ -171,17 +171,26 @@ func run_client():
 			"Host did not reject invalid torch state request."):
 		return
 
-	# Client smashes host DemonAltar with Pwnhammer: host validates Hardmode/hammer,
-	# generates hardmode ore veins and broadcasts removal; invalid request rejected.
+	# Client smashes host DemonAltar with Pwnhammer: vanilla tile 26 needs 100
+	# hammer damage (Pwnhammer 80 -> two hits); host validates Hardmode/hammer,
+	# generates hardmode ore veins on the second hit and broadcasts removal.
 	player.ClearMainInventory()
 	player.GiveItem("Pwnhammer", 1)
 	player.SelectItemById("Pwnhammer")
 	if not player.HammerVoxelAt(anchors["altar"]):
-		return fail("Client failed to send DemonAltar hammer request.")
+		return fail("Client failed to send first DemonAltar hammer request.")
 	if not await _wait_until(func(): return net.AltarHammerRequestsSent >= 1 \
-			and net.AltarHammerAcceptedReceived >= 1 \
+			and net.AltarHammerAcceptedReceived >= 1, 15.0,
+			"Client first DemonAltar hammer hit was not accepted by host."):
+		return
+	if _station_at(anchors["altar"], "DemonAltar") == null:
+		return fail("DemonAltar smashed on the first 80-damage Pwnhammer hit.")
+	if not player.HammerVoxelAt(anchors["altar"]):
+		return fail("Client failed to send second DemonAltar hammer request.")
+	if not await _wait_until(func(): return net.AltarHammerRequestsSent >= 2 \
+			and net.AltarHammerAcceptedReceived >= 2 \
 			and _station_at(anchors["altar"], "DemonAltar") == null, 15.0,
-			"Client DemonAltar hammer was not accepted by host."):
+			"Client second DemonAltar hammer hit was not accepted/removed by host."):
 		return
 	net.rpc_id(1, "ServerRequestAltarHammer", Vector3i(9999, 9999, 9999), "Pwnhammer")
 	if not await _wait_until(func(): return net.AltarHammerRejectionsReceived >= 1, 10.0,

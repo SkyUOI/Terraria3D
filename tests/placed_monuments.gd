@@ -76,6 +76,10 @@ func run():
 	for node in get_nodes_in_group("placed_furniture"):
 		if node.FurnitureId in ids:
 			restored += 1
+	# CrimsonAltar now persists/restores through the PlacedStation tile 26 path.
+	for node in get_nodes_in_group("placed_station"):
+		if is_instance_valid(node) and str(node.StationId) in ids:
+			restored += 1
 	print("Monuments passed: restored=", restored)
 	world.queue_free()
 	await create_timer(0.4).timeout

@@ -139,7 +139,7 @@ public partial class Boss
         (MainScene?.WorldDifficulty ?? "Classic") is "Expert" or "Master" or "Legendary";
 
     internal bool PreHardMasterMode =>
-        (MainScene?.WorldDifficulty ?? "Classic") is "Master" or "Legendary";
+        BossCatalog.IsMasterOrHigher(MainScene?.WorldDifficulty);
 
     private static bool IsPreHardmodeVanillaBossType(string? typeId) =>
         typeId is "EyeOfCthulhu" or "KingSlime" or "EaterOfWorlds" or "BrainOfCthulhu" or
@@ -149,20 +149,8 @@ public partial class Boss
 
     private static float PreHardTickDelta(float dt) => Mathf.Min(dt * 60f, 4f);
 
-    private float PreHardClassicDamageMultiplier
-    {
-        get
-        {
-            string diff = MainScene?.WorldDifficulty ?? "Classic";
-            return diff switch
-            {
-                "Expert" => 2f,
-                "Master" or "Legendary" => 3f,
-                "Journey" => 0.5f,
-                _ => 1f,
-            };
-        }
-    }
+    private float PreHardClassicDamageMultiplier =>
+        BossCatalog.ClassicDamageMultiplier(MainScene?.WorldDifficulty);
 
     private int PreHardScaledDamage(float classic, float expertBase = -1f)
     {

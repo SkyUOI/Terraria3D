@@ -100,7 +100,7 @@ typos
 
 ## Contributing & Vanilla Reference
 
-- See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contributor guidelines, verification checklists, and how to generate the local `vanilla-source/` (Terraria 1.4.5.8) reference directory via [tModLoader](https://github.com/tModLoader/tModLoader).
+- See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contributor guidelines, verification checklists, and how to generate the local `vanilla-source/` (Terraria 1.4.5.8) reference directory via [terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool).
 - See **[AGENTS.md](AGENTS.md)** for coding, scene, UI, i18n, and visual verification rules.
 
 ## Disclaimer

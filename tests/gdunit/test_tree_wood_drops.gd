@@ -38,6 +38,25 @@ func _surface_cell(world: Node, x: int, z: int) -> Vector3i:
 	var progress = world.get_node("WorldProgress")
 	return Vector3i(x, int(progress.GetSurfaceHeightAt(x, z)), z)
 
+func _ground_for_trunk(trunk_id: String) -> String:
+	match trunk_id:
+		"BorealTrunk":
+			return "Snow"
+		"MahoganyTrunk":
+			return "JungleGrass"
+		"PalmTrunk":
+			return "Sand"
+		"EbonwoodTrunk":
+			return "CorruptGrass"
+		"ShadewoodTrunk":
+			return "CrimsonGrass"
+		"AshTrunk":
+			return "AshGrass"
+		"PearlwoodTrunk":
+			return "HallowedGrass"
+		_:
+			return "Grass"
+
 
 func _place_test_tree(world: Node, base: Vector3i, trunk_id: String, leaf_id: String, height: int) -> Vector3i:
 	var tool = world.Terrain.get_voxel_tool()
@@ -50,6 +69,9 @@ func _place_test_tree(world: Node, base: Vector3i, trunk_id: String, leaf_id: St
 		for dx in range(-2, 3):
 			for dz in range(-2, 3):
 				tool.set_voxel(base + Vector3i(dx, dy, dz), 0)
+	var ground_id := _ground_for_trunk(trunk_id)
+	tool.set_voxel(base + Vector3i(0, -1, 0), int(world.GetBlockModel("Stone")))
+	tool.set_voxel(base, int(world.GetBlockModel(ground_id)))
 	for dy in range(0, height):
 		tool.set_voxel(start + Vector3i(0, dy, 0), trunk_model)
 	# Connect one canopy block to the top trunk cell.
@@ -67,6 +89,10 @@ func test_biome_tree_trunks_drop_matching_wood_and_clear_foliage() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("CopperAxe", 1)
 	player.SelectItemById("CopperAxe")
+	# Deterministic KillTile_GetTreeDrops rolls: baseline 1 wood per cell, no bonus/acorn.
+	player.TreeBonusWoodRoll35ForTest = 34
+	player.TreeBonusWoodRoll3ForTest = 1
+	player.TreeAcornRollForTest = 1
 
 	var variants := [
 		["Trunk", "Leaves", "Wood"],

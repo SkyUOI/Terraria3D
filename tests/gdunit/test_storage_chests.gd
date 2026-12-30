@@ -99,7 +99,15 @@ func test_storage_chests():
 			actions.get_child(0).pressed.emit()
 			assert_int(player.CountInventoryItem("CopperPickaxe")).is_equal(41)
 			ui.SetPlayerInventoryOpen(false)
-		assert_bool(player.HitVoxelWithTool(anchor + Vector3i.ONE, "CopperPickaxe")).is_true()
+		# Vanilla chests need 100 pickaxe damage (CopperPickaxe 35 x 3 hits; a prior
+		# failed hit on the occupied chest may already have contributed partial damage).
+		var broke_chest := false
+		for _i in range(3):
+			broke_chest = player.HitVoxelWithTool(anchor + Vector3i.ONE, "CopperPickaxe")
+			if broke_chest:
+				break
+		assert_bool(broke_chest).override_failure_message(
+			"CopperPickaxe should break emptied " + id).is_true()
 		assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).is_equal(id)
 		count += 1
 	assert_int(count).is_equal(79)

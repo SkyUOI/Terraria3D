@@ -234,12 +234,11 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         }
     }
 
-    public override void _PhysicsProcess(double delta)
+    protected bool TickEntityBaseStatus(float delta)
     {
-        base._PhysicsProcess(delta);
-        if (IsDead) return;
-        UpdateDebuffs((float)delta);
-        if (IsDead) return;
+        if (IsDead) return false;
+        UpdateDebuffs(delta);
+        if (IsDead) return false;
 
         // Statue spawns consume zero natural spawn slots but share the normal despawn range.
         if (SpawnedFromStatue && Player?.MainScene is { } world &&
@@ -247,15 +246,23 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             world.Network?.NotifyEntityDied(this);
             QueueFree();
-            return;
+            return false;
         }
 
         if (_hitFlashTimer > 0f)
         {
-            _hitFlashTimer -= (float)delta;
+            _hitFlashTimer -= delta;
             if (_hitFlashTimer <= 0f)
                 SetHitTint(Colors.White);
         }
+
+        return true;
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        base._PhysicsProcess(delta);
+        if (!TickEntityBaseStatus((float)delta)) return;
 
         // Apply gravity unless flying
         if (!IsFlying && !IsOnFloor())
@@ -440,7 +447,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             var lootList = new System.Collections.Generic.List<components.LootEntry>(Loot.LootTable);
             modding.hooks.HookManager.Fire("ModifyLoot", this, lootList);
 
-            var drops = Loot.Roll();
+            var drops = Loot.Roll(lootList);
             foreach (var (itemId, amount) in drops)
             {
                 if (!ItemRegistry.Exists(itemId)) continue;

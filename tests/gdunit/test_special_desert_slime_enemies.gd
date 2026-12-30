@@ -23,7 +23,7 @@ const ENEMIES := {
 	"DemonTaxCollector": {"npc": 534, "frames": 8, "hp": 400, "def": 20, "dmg": 14, "kb": 0.70, "flying": false},
 	"SlimeSpiked": {"npc": 535, "frames": 2, "hp": 50, "def": 5, "dmg": 14, "kb": 0.00, "flying": false},
 	"SandSlime": {"npc": 537, "frames": 3, "hp": 50, "def": 5, "dmg": 15, "kb": 0.30, "flying": false},
-	"SandElemental": {"npc": 541, "frames": 13, "hp": 5000, "def": 30, "dmg": 40, "kb": 0.95, "flying": false},
+	"SandElemental": {"npc": 541, "frames": 13, "hp": 5000, "def": 30, "dmg": 40, "kb": 0.95, "flying": true},
 	"SandShark": {"npc": 542, "frames": 4, "hp": 360, "def": 20, "dmg": 50, "kb": 0.10, "flying": true},
 	"SandsharkCorrupt": {"npc": 543, "frames": 4, "hp": 380, "def": 24, "dmg": 60, "kb": 0.20, "flying": true},
 	"SandsharkCrimson": {"npc": 544, "frames": 4, "hp": 400, "def": 22, "dmg": 64, "kb": 0.20, "flying": true},

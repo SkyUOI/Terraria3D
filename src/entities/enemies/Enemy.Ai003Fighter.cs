@@ -85,6 +85,7 @@ public partial class Enemy
         public bool HasMedusa;
         public bool HasButcher;
         public bool HasVampire;
+        public bool HasGnome;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public float BaseMaxSpeedPx;
@@ -123,6 +124,7 @@ public partial class Enemy
         public bool MedusaGazeApplied;
         public int MedusaGazeDurationTicks;
         public bool VampireBatTransformTriggered;
+        public bool GnomePetrifyTriggered;
     }
 
     public struct Ai003FighterContext
@@ -179,6 +181,11 @@ public partial class Enemy
         public bool PlayerFacingMedusa;
         public bool TargetHasStoned;
         public bool TargetCreativeGodMode;
+        public bool RemixWorld;
+        public bool GnomeShouldTurnToStone;
+        public bool GnomeGroundSolid;
+        public bool GnomeFurnitureFits;
+        public bool GnomeObstacleCeilingBlocked;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -371,6 +378,15 @@ public partial class Enemy
     public const float Ai003FighterVampireCounterDrag = 0.95f;
     public const float Ai003FighterVampireReversalDrag = 0.99f;
     public const float Ai003FighterVampireTransformDistancePx = 300f;
+    // Gnome 624 AI_003 specifics (NPC.cs 47275-47323, 48543-48558, 49236, 50672-50680).
+    public const float Ai003FighterGnomeMaxSpeedPx = 2.5f;
+    public const float Ai003FighterGnomeNoLosDistancePx = 500f;
+    public const float Ai003FighterGnomeNoLosDrag = 0.95f;
+    public const float Ai003FighterGnomeNoLosStopPx = 0.1f;
+    public const float Ai003FighterGnomePlayerResetUpPx = 128f;
+    public const float Ai003FighterGnomeJumpPx = 8f;
+    public const float Ai003FighterGnomeRedirectSpeedPx = 3f;
+    public const int Ai003FighterGnomeCeilingCheckUpVoxels = 8;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -422,6 +438,7 @@ public partial class Enemy
     private int _ai003FighterLihzahrdTransforms;
     private int _ai003FighterChaosTeleports;
     private int _ai003FighterVampireBatTransforms;
+    private bool _ai003FighterGnomePetrified;
 
     public bool IsAi003Fighter => _ai003FighterActive;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
@@ -460,6 +477,8 @@ public partial class Enemy
     public bool Ai003HasChaosElemental => _ai003FighterProfile.HasChaosElemental;
     public bool Ai003HasMedusa => _ai003FighterProfile.HasMedusa;
     public bool Ai003HasVampire => _ai003FighterProfile.HasVampire;
+    public bool Ai003HasGnome => _ai003FighterProfile.HasGnome;
+    public bool Ai003GnomePetrified => _ai003FighterGnomePetrified;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
     public int Ai003VampireBatTransforms => _ai003FighterVampireBatTransforms;
@@ -511,7 +530,7 @@ public partial class Enemy
             bool frankenstein = false, bool faceMonster = false,
             bool lihzahrd = false, bool lihzahrdCrawler = false,
             bool chaosElemental = false, bool medusa = false,
-            bool butcher = false, bool vampire = false,
+            bool butcher = false, bool vampire = false, bool gnome = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -545,6 +564,7 @@ public partial class Enemy
                 HasMedusa = medusa,
                 HasButcher = butcher,
                 HasVampire = vampire,
+                HasGnome = gnome,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -710,6 +730,12 @@ public partial class Enemy
             "Vampire" => P(Ai003FighterVampireMaxSpeedPx, vampire: true,
                 drag: Ai003FighterVampireGroundDrag),
 
+            // Gnome 624: speed 2.5, accel .07, drag .8, flag8=false (no door),
+            // day-discouraged but exempt from EncourageDespawn; turns to a
+            // placed GardenGnome in wind/day or no-LOS stall/jump exceptions.
+            "Gnome" => P(Ai003FighterGnomeMaxSpeedPx, doorPushAllowed: false,
+                gnome: true),
+
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
             // drag 0.7, rising boost x1.3/x1.1, forced door break (flag29).
@@ -805,6 +831,10 @@ public partial class Enemy
     public static bool Ai003IsMedusaLowLife(int life, int lifeMax) =>
         lifeMax > 0 && life < lifeMax / 3;
 
+    public static bool ShouldAi003GnomeTurnToStone(bool remixWorld,
+        bool dayTime, bool remixDeepBand, bool inPlaceWithWind) =>
+        remixWorld ? remixDeepBand : dayTime && inPlaceWithWind;
+
     private static bool Ai003PlayerFacesPosition(Player player, Vector3 position)
     {
         Vector3 toTarget = Horizontal3(position - player.GlobalPosition);
@@ -882,7 +912,17 @@ public partial class Enemy
         state.MedusaGazeApplied = false;
         state.MedusaGazeDurationTicks = 0;
         state.VampireBatTransformTriggered = false;
+        state.GnomePetrifyTriggered = false;
         if (!profile.Valid) return state;
+
+        if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
+            ctx.GnomeGroundSolid && ctx.GnomeFurnitureFits)
+        {
+            // NPC.cs 47292-47323: turn into tile 567 GardenGnome and remove.
+            state.GnomePetrifyTriggered = true;
+            state.DespawnEncouraged = false;
+            return state;
+        }
 
         Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
         bool justHit = ctx.JustHit;
@@ -1374,6 +1414,46 @@ public partial class Enemy
             }
         }
 
+        if (profile.HasGnome && ctx.TargetValid)
+        {
+            // NPC.cs 48543-48558: without line of sight in non-remix worlds
+            // Gnome marks itself stuck and faces up; beyond 500 px while not
+            // due to petrify it only decelerates x0.95 (clamp <0.1 to 0) and
+            // returns from this AI tick (gravity/collision still apply).
+            if (!ctx.RemixWorld && !ctx.AttackLineOfSight)
+            {
+                state.Ai3 = stuckThreshold;
+                if (!ctx.GnomeShouldTurnToStone &&
+                    ctx.TargetCenterDistancePx >
+                        Ai003FighterGnomeNoLosDistancePx)
+                {
+                    Vector3 slowed = Horizontal3(state.VelocityPx) *
+                        Ai003FighterGnomeNoLosDrag;
+                    if (slowed.Length() < Ai003FighterGnomeNoLosStopPx)
+                        slowed = Vector3.Zero;
+                    state.VelocityPx.X = slowed.X;
+                    state.VelocityPx.Z = slowed.Z;
+                    if (!grounded)
+                    {
+                        state.VelocityPx.Y -= Ai003FighterGravityPx;
+                        if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                            state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                    }
+                    else
+                    {
+                        state.VelocityPx.Y = 0f;
+                    }
+                    state.DespawnEncouraged = false;
+                    return state;
+                }
+            }
+            else if (ctx.VerticalCenterDeltaPx <
+                Ai003FighterGnomePlayerResetUpPx)
+            {
+                state.Ai3 = 0f;
+            }
+        }
+
         // NotDiscouraged branch (NPC.cs 48570-48620).
         bool targetBranch = state.Ai3 < stuckThreshold && !ctx.Discouraged;
         if (targetBranch)
@@ -1383,7 +1463,7 @@ public partial class Enemy
         }
         else
         {
-            if (ctx.DayAboveSurface)
+            if (ctx.DayAboveSurface && !profile.HasGnome)
                 state.DespawnEncouraged = true;
 
             Vector3 idleHorizontal = Horizontal3(state.VelocityPx);
@@ -1838,8 +1918,28 @@ public partial class Enemy
                     }
                     else if (ctx.AheadTorsoBlocked)
                     {
-                        state.VelocityPx.Y = Ai003FighterJumpOneBlockPx;
+                        // Gnome 624 (NPC.cs 50672-50680): a high one-block
+                        // obstacle launches at 8 px/tick; a solid ceiling 8
+                        // tiles above the floor reverses direction and sets
+                        // horizontal speed to 3 px/tick toward the new facing.
+                        state.VelocityPx.Y = profile.HasGnome
+                            ? Ai003FighterGnomeJumpPx
+                            : Ai003FighterJumpOneBlockPx;
                         state.JumpedThisTick = true;
+                        if (profile.HasGnome &&
+                            ctx.GnomeObstacleCeilingBlocked)
+                        {
+                            FlipAi003Heading(ref state);
+                            heading = Normalize3Heading(state.Heading);
+                            if (heading.LengthSquared() < 0.000001f)
+                                heading = Vector3.Left;
+                            horizontal = heading *
+                                Ai003FighterGnomeRedirectSpeedPx;
+                            lateral = Vector3.Zero;
+                            along = Ai003FighterGnomeRedirectSpeedPx;
+                            state.VelocityPx.X = horizontal.X;
+                            state.VelocityPx.Z = horizontal.Z;
+                        }
                     }
                     else if (ctx.TinyStepOffset && ctx.AheadFootSolid)
                     {
@@ -2022,6 +2122,7 @@ public partial class Enemy
         _ai003FighterLihzahrdTransforms = 0;
         _ai003FighterChaosTeleports = 0;
         _ai003FighterVampireBatTransforms = 0;
+        _ai003FighterGnomePetrified = false;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = false;
     }
@@ -2152,6 +2253,169 @@ public partial class Enemy
         if (HitCollider?.Shape is SphereShape3D sphere)
             return sphere.Radius * Mathf.Max(Mathf.Abs(HitCollider.Scale.X), Mathf.Abs(HitCollider.Scale.Z));
         return 0.45f;
+    }
+
+    private static bool Ai003WallAllowsWind(string wallId)
+    {
+        if (string.IsNullOrEmpty(wallId)) return true;
+        return WallCatalog.TryGetWallId(wallId, out int wallType) &&
+            wallType is 150 or 138 or 145 or 107 or 152 or 140 or 139 or 141
+                or 106 or 245 or 315 or 317;
+    }
+
+    private bool Ai003GnomeInPlaceWithWind(Main main, float halfHeight,
+        float radius)
+    {
+        var terrain = main.Terrain;
+        if (terrain == null) return false;
+        Vector3 localTop = terrain.ToLocal(
+            GlobalPosition + Vector3.Up * halfHeight);
+        int topX = Mathf.FloorToInt(localTop.X);
+        int topY = Mathf.FloorToInt(localTop.Y);
+        int topZ = Mathf.FloorToInt(localTop.Z);
+        // WorldGen.DoesWindBlowAtThisHeight in normal worlds: above surface.
+        if (topY <= BiomeDetector.GetSurfaceHeight(topX, topZ))
+            return false;
+
+        Vector3 localMin = terrain.ToLocal(GlobalPosition -
+            new Vector3(radius, halfHeight, radius));
+        Vector3 localMax = terrain.ToLocal(GlobalPosition +
+            new Vector3(radius, halfHeight, radius));
+        int minX = Mathf.FloorToInt(localMin.X);
+        int maxX = Mathf.FloorToInt(localMax.X);
+        int minY = Mathf.FloorToInt(localMin.Y);
+        int maxY = Mathf.FloorToInt(localMax.Y);
+        int minZ = Mathf.FloorToInt(localMin.Z);
+        int maxZ = Mathf.FloorToInt(localMax.Z);
+        var fluids = main.FluidSystem;
+        var walls = main.Walls;
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    Vector3I cell = new(x, y, z);
+                    if (fluids != null)
+                    {
+                        Vector3 worldCenter = terrain.ToGlobal(
+                            new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
+                        if (fluids.GetFluidAt(worldCenter) != FluidType.None)
+                            return false;
+                    }
+                    if (walls == null) continue;
+                    foreach (Vector3I normal in Ai003WallNormals)
+                    {
+                        Vector3I solidCell = cell - normal;
+                        if (!walls.HasWall(solidCell, normal)) continue;
+                        if (!Ai003WallAllowsWind(
+                                walls.GetWallId(solidCell, normal)))
+                            return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private bool Ai003GnomeShouldTurnToStone(float halfHeight, float radius)
+    {
+        var main = Player?.MainScene;
+        var terrain = main?.Terrain;
+        if (main == null || terrain == null) return false;
+        Vector3 localTop = terrain.ToLocal(
+            GlobalPosition + Vector3.Up * halfHeight);
+        if (WorldPlan.RemixTerrainActive)
+        {
+            // NPC.cs 47277-47278: Don't Dig Up gnomes petrify in the deepest
+            // 350-tile band instead of the daytime wind rule.
+            return localTop.Y < WorldPlan.MinWorldY + 350f;
+        }
+        bool night = main.DayCycleNode?.IsNight == true;
+        if (night) return false;
+        return Ai003GnomeInPlaceWithWind(main, halfHeight, radius);
+    }
+
+    private bool TryGetAi003GnomePetrifyOrigin(out Vector3I origin,
+        out bool furnitureFits)
+    {
+        origin = default;
+        furnitureFits = false;
+        var main = Player?.MainScene;
+        var terrain = main?.Terrain;
+        if (main == null || terrain == null) return false;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return false;
+        Vector3 localFeet = terrain.ToLocal(GlobalPosition -
+            Vector3.Up * Ai003ColliderHalfHeight());
+        int cellX = Mathf.FloorToInt(localFeet.X);
+        int cellZ = Mathf.FloorToInt(localFeet.Z);
+        int floorY = Mathf.FloorToInt(localFeet.Y - 0.05f);
+        var floorCell = new Vector3I(cellX, floorY, cellZ);
+        if (!Blocks.IsSolidModel((int)tool.GetVoxel(floorCell)))
+            return false;
+        origin = floorCell + Vector3I.Up;
+        Vector2I size = PlacedHouseItem.FloorSize("GardenGnome");
+        furnitureFits = size != Vector2I.Zero &&
+            PlacedHouseItem.FloorFits(main, origin, size);
+        return true;
+    }
+
+    private bool Ai003GnomeCeilingBlocked(Main? main, float halfHeight)
+    {
+        var terrain = main?.Terrain;
+        if (terrain == null) return false;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return false;
+        Vector3 localFeet = terrain.ToLocal(GlobalPosition -
+            Vector3.Up * halfHeight);
+        int cellX = Mathf.FloorToInt(localFeet.X);
+        int cellZ = Mathf.FloorToInt(localFeet.Z);
+        int floorY = Mathf.FloorToInt(localFeet.Y - 0.05f);
+        var ceilingCell = new Vector3I(
+            cellX, floorY + Ai003FighterGnomeCeilingCheckUpVoxels, cellZ);
+        return Blocks.IsSolidModel((int)tool.GetVoxel(ceilingCell));
+    }
+
+    private void SpawnAi003GnomeDust(Main? main, int count)
+    {
+        if (main == null || count <= 0) return;
+        VanillaDustBurst.Spawn(main,
+            GlobalPosition + Vector3.Up * 0.2f, 43, count,
+            0.25f, 0.5f, 0.45f, 0.5f, "gore_gnome");
+    }
+
+    private void ApplyAi003GnomePetrify(Vector3I origin)
+    {
+        if (TypeId != "Gnome" || !_ai003FighterProfile.HasGnome)
+            return;
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return;
+        Vector2I size = PlacedHouseItem.FloorSize("GardenGnome");
+        if (size == Vector2I.Zero ||
+            !PlacedHouseItem.FloorFits(main, origin, size))
+            return;
+        var furniture = PlacedHouseItem.SpawnSyncedFurniture(
+            main, "GardenGnome", origin, isNetworkProxy: false);
+        if (furniture == null) return;
+        main.Network?.NotifyFurniturePlaced(furniture);
+        SpawnAi003GnomeDust(main, 5);
+
+        // Vanilla sets life=0/active=false directly after placing tile 567 and
+        // still tallies the kill/banner without running the normal loot path.
+        _ai003FighterGnomePetrified = true;
+        _ai003FighterActive = false;
+        _ai003FighterDisplayVelocity = Vector3.Zero;
+        Velocity = Vector3.Zero;
+        if (Health != null)
+            Health.CurrentHealth = 0;
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            Player.CreditBannerKill(TypeId);
+        main.WorldEvents?.RecordEnemyKill(TypeId);
+        main.Network?.NotifyEntityDied(this);
+        Terraria3D.modding.hooks.HookManager.Fire("OnPreKill", this);
+        Terraria3D.modding.hooks.HookManager.Fire("OnKill", this);
+        QueueFree();
     }
 
     private bool ProbeAi003Grounded()
@@ -2587,7 +2851,8 @@ public partial class Enemy
         if (_ai003FighterProfile.HasEyezor ||
             _ai003FighterProfile.HasIceGolem ||
             _ai003FighterProfile.HasSwampThing ||
-            _ai003FighterProfile.HasMedusa)
+            _ai003FighterProfile.HasMedusa ||
+            _ai003FighterProfile.HasGnome)
         {
             if (targetValid && target != null)
             {
@@ -2676,6 +2941,24 @@ public partial class Enemy
             }
         }
 
+        bool gnomeShouldTurnToStone = false;
+        bool gnomeGroundSolid = false;
+        bool gnomeFurnitureFits = false;
+        bool gnomeCeilingBlocked = false;
+        Vector3I gnomeOrigin = default;
+        if (_ai003FighterProfile.HasGnome)
+        {
+            gnomeShouldTurnToStone =
+                Ai003GnomeShouldTurnToStone(halfHeight, radius);
+            if (gnomeShouldTurnToStone)
+            {
+                gnomeGroundSolid = TryGetAi003GnomePetrifyOrigin(
+                    out gnomeOrigin, out gnomeFurnitureFits);
+                SpawnAi003GnomeDust(main, 1);
+            }
+            gnomeCeilingBlocked = Ai003GnomeCeilingBlocked(main, halfHeight);
+        }
+
         var ctx = new Ai003FighterContext
         {
             TargetHeading = targetHeading,
@@ -2730,12 +3013,22 @@ public partial class Enemy
             PlayerFacingMedusa = playerFacingMedusa,
             TargetHasStoned = targetHasStoned,
             TargetCreativeGodMode = targetCreativeGodMode,
+            RemixWorld = WorldPlan.RemixTerrainActive,
+            GnomeShouldTurnToStone = gnomeShouldTurnToStone,
+            GnomeGroundSolid = gnomeGroundSolid,
+            GnomeFurnitureFits = gnomeFurnitureFits,
+            GnomeObstacleCeilingBlocked = gnomeCeilingBlocked,
         };
         bool graniteGolemStoneTick = _ai003FighterProfile.HasGraniteGolem &&
             _ai003FighterState.Ai2 < 0f;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.GnomePetrifyTriggered)
+        {
+            ApplyAi003GnomePetrify(gnomeOrigin);
+            return;
+        }
         if (_ai003FighterState.VampireBatTransformTriggered)
         {
             ApplyAi003VampireBatTransform();

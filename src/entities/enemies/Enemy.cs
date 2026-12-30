@@ -176,6 +176,8 @@ public partial class Enemy : Entity
             ConfigureDungeonHazards();
         if (TypeId == "Dandelion")
             ConfigureAi119Dandelion();
+        if (TypeId == "Antlion")
+            ConfigureAntlion();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -1329,6 +1331,28 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             base._PhysicsProcess(delta);
             _model3d?.Update((float)delta);
+            return;
+        }
+        if (_antlionActive && !IsDead)
+        {
+            // Vanilla AI_019 Antlion upward sand-ball aim, 200 tick cooldown and sand hover.
+            TickAi019Antlion((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update((float)delta);
+            if (_antlionHovering)
+            {
+                Velocity = Vector3.Zero;
+                bool wasFlying = IsFlying;
+                IsFlying = true; // noGravity + noTileCollide while overlapping sand
+                base._PhysicsProcess(delta);
+                IsFlying = wasFlying;
+            }
+            else
+            {
+                Velocity = new Vector3(
+                    _antlionState.VelocityXPx * (AntlionPixel * 60f), Velocity.Y, 0f);
+                base._PhysicsProcess(delta);
+            }
             return;
         }
         if (_swordProjectileActive && !IsDead)

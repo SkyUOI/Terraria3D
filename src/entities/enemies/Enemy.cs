@@ -172,6 +172,8 @@ public partial class Enemy : Entity
         if (TypeId is "DesertGhoul" or "DesertGhoulCorruption" or
             "DesertGhoulCrimson" or "DesertGhoulHallow")
             ConfigureAi003Ghoul();
+        if (TypeId is "SpikeBall" or "BlazingWheel")
+            ConfigureDungeonHazards();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -1288,6 +1290,33 @@ public partial class Enemy : Entity
             _ai003GhoulLastPos = GlobalPosition;
             _ai003GhoulHasLastPos = true;
             _ai003GhoulState.VelocityPx = Velocity / (Ai003GhoulPixel * 60f);
+            return;
+        }
+        if (_spikeBallActive && !IsDead)
+        {
+            // Vanilla AI_020 Spike Ball looping noTileCollide hazard trajectory.
+            TickSpikeBall((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity + noTileCollide
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            return;
+        }
+        if (_blazingWheelActive && !IsDead)
+        {
+            // Vanilla AI_021 Blazing Wheel diagonal bounce with constant 6 px/tick speed.
+            TickBlazingWheel((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = _blazingWheelState.VelocityPx * (DungeonHazardPixel * 60f);
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
             return;
         }
         if (_swordProjectileActive && !IsDead)

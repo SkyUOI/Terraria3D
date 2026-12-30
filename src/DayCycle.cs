@@ -86,6 +86,8 @@ public partial class DayCycle : Node
     public float CurrentSunEnergy => _light?.LightEnergy ?? 0f;
     public Color SkyTopColorForTest => _sky?.SkyTopColor ?? Colors.Black;
     public Color SkyHorizonColorForTest => _sky?.SkyHorizonColor ?? Colors.Black;
+    /// <summary>Vanilla Main.ColorOfTheSkies for current time/biome/weather (surface tint).</summary>
+    public Color ColorOfTheSkies { get; private set; } = Colors.White;
     public TerrariaSkyBackdrop? SkyBackdrop => _backdrop;
     public string ActiveVisualBiome => _currentVisualBiome;
 
@@ -206,6 +208,130 @@ public partial class DayCycle : Node
 
     private static Color ScaleRgb(Color c, float factor) =>
         new(c.R * factor, c.G * factor, c.B * factor, c.A);
+
+    /// <summary>
+    /// Vanilla Main.SetBackColor -> Main.ColorOfTheSkies (day/night gradient, cloudAlpha
+    /// darkening, biome influences, moon-phase minimal light, blood moon, eclipse, Remix
+    /// override and lightning flash), used by SandstormSky/BlizzardSky overlays.
+    /// </summary>
+    private Color ComputeColorOfTheSkies(float cloudAlpha, float rainAtmo, float eclipse)
+    {
+        bool dayTime = !IsNight;
+        double vt = dayTime
+            ? (Minutes - 270.0) * 60.0
+            : (Minutes >= 1170.0 ? Minutes - 1170.0 : Minutes + 270.0) * 60.0;
+        Color c = Colors.White;
+        if (dayTime)
+        {
+            if (vt < 13500.0)
+            {
+                float n = (float)(vt / 13500.0);
+                c = new Color((n * 230f + 25f) / 255f, (n * 220f + 35f) / 255f,
+                    (n * 220f + 35f) / 255f, 1f);
+            }
+            if (vt > 45900.0)
+            {
+                float n = (float)(1.0 - (vt / 54000.0 - 0.85) * 6.666666666666667);
+                c = new Color((n * 200f + 35f) / 255f, (n * 85f + 35f) / 255f,
+                    (n * 135f + 35f) / 255f, 1f);
+            }
+            else if (vt > 37800.0)
+            {
+                float n = (float)(1.0 - (vt / 54000.0 - 0.7) * 6.666666666666667);
+                c = new Color((n * 20f + 235f) / 255f, (n * 135f + 120f) / 255f,
+                    (n * 85f + 170f) / 255f, 1f);
+            }
+        }
+        else if (BloodMoonActive)
+        {
+            float n = vt < 16200.0
+                ? (float)(1.0 - vt / 16200.0)
+                : (float)((vt / 32400.0 - 0.5) * 2.0);
+            c = new Color((40f - n * 40f + 35f) / 255f, (n * 20f + 15f) / 255f,
+                (n * 20f + 15f) / 255f, 1f);
+        }
+        else if (vt < 16200.0)
+        {
+            float n = (float)(1.0 - vt / 16200.0);
+            float g = (n * 30f + 5f) / 255f;
+            c = new Color(g, g, g, 1f);
+        }
+        else
+        {
+            float n = (float)((vt / 32400.0 - 0.5) * 2.0);
+            c = new Color((n * 20f + 5f) / 255f, (n * 30f + 5f) / 255f,
+                (n * 30f + 5f) / 255f, 1f);
+        }
+
+        if (cloudAlpha > 0f)
+        {
+            float f = Mathf.Clamp(1f - cloudAlpha * 0.9f * rainAtmo, 0f, 1f);
+            c = ScaleRgb(c, f);
+        }
+        float graveyard = GetParent() is Main { Graveyard: { } graveyardSystem }
+            ? graveyardSystem.VisualIntensity
+            : 0f;
+        if (graveyard > 0f)
+            c = ScaleRgb(c, 1f - graveyard * 0.6f);
+
+        const float floor = 15f / 255f;
+        float evil = _influence.X, blood = _influence.Y, jungle = _influence.Z;
+        if (evil > 0f)
+        {
+            c = new Color(
+                Mathf.Max(floor, c.R - 90f * evil * c.R / 255f),
+                Mathf.Max(floor, c.G - 140f * evil * c.G / 255f),
+                Mathf.Max(floor, c.B - 70f * evil * c.B / 255f), 1f);
+        }
+        if (blood > 0f)
+        {
+            c = new Color(
+                Mathf.Max(floor, c.R - 40f * blood * c.G / 255f),
+                Mathf.Max(floor, c.G - 110f * blood * c.G / 255f),
+                Mathf.Max(floor, c.B - 140f * blood * c.B / 255f), 1f);
+        }
+        if (jungle > 0f)
+        {
+            c = new Color(
+                Mathf.Max(floor, c.R - 40f * jungle * c.R / 255f),
+                Mathf.Clamp(c.G, floor, 1f),
+                Mathf.Max(floor, c.B - 70f * jungle * c.B / 255f), 1f);
+        }
+
+        // Vanilla MoonPhase enum: 0 Full=19, 1/7 ThreeQuarters=17, 2/6 Half=15, 3/5 Quarter=13, 4 Empty=11.
+        float minimalLight = MoonPhase switch
+        {
+            0 => 19f,
+            1 or 7 => 17f,
+            2 or 6 => 15f,
+            3 or 5 => 13f,
+            _ => 11f,
+        } / 255f;
+        c = new Color(Mathf.Max(c.R, minimalLight), Mathf.Max(c.G, minimalLight),
+            Mathf.Max(c.B, minimalLight), 1f);
+        if (BloodMoonActive)
+        {
+            const float bloodFloor = 25f / 255f;
+            c = new Color(Mathf.Max(c.R, bloodFloor), Mathf.Max(c.G, bloodFloor),
+                Mathf.Max(c.B, bloodFloor), 1f);
+        }
+        if (eclipse > 0.001f)
+        {
+            c = new Color(
+                Mathf.Max(c.R * (1f - 0.925f * eclipse), 20f / 255f),
+                Mathf.Max(c.G * (1f - 0.96f * eclipse), 10f / 255f),
+                Mathf.Max(c.B * (1f - 1f * eclipse), 0f), 1f);
+        }
+        if (WorldPlan.RemixTerrainActive)
+            c = new Color(1f / 255f, 1f / 255f, 1f / 255f, 1f);
+        float lightning = GetParent() is Main { WorldEvents: { } events }
+            ? Mathf.Clamp(events.LightningFlash, 0f, 1f)
+            : 0f;
+        if (lightning > 0f)
+            c = new Color(Mathf.Lerp(c.R, 1f, lightning), Mathf.Lerp(c.G, 1f, lightning),
+                Mathf.Lerp(c.B, 1f, lightning), 1f);
+        return c;
+    }
 
     // Main.cs background RGB reductions at full influence, in normalized color space.
     private Color BiomeSky(Color c)
@@ -511,6 +637,7 @@ public partial class DayCycle : Node
             : (RainActive ? 1f : 0f);
         float rainAtmo = CurrentDepth == DepthLayer.Surface ? 1f : 0.15f;
         float rainDim = Mathf.Clamp(1f - cloudAlpha * 0.9f * rainAtmo, 0f, 1f);
+        ColorOfTheSkies = ComputeColorOfTheSkies(cloudAlpha, rainAtmo, eclipse);
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
         _light.LightEnergy = altitude *
             (IsNight ? 0.085f : Mathf.Lerp(1.08f, 0.78f, cloudAlpha)) * depthDim *

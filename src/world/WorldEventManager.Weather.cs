@@ -110,6 +110,12 @@ public partial class WorldEventManager
     public float BlizzardInsideVolume { get; private set; }
     /// <summary>SceneState blizzard visual intensity: min(1, cloudAlpha*2) * outsideWeatherEffectIntensity.</summary>
     public float BlizzardOverlayStrength => _weatherOverlay?.BlizzardOverlayStrength ?? 0f;
+    /// <summary>Vanilla BlizzardSky opacity (0..1, fades in/out at 1 per second while active).</summary>
+    public float BlizzardSkyOpacity => _weatherOverlay?.BlizzardSkyOpacity ?? 0f;
+    /// <summary>Vanilla SandstormSky opacity (0..1, fades in/out at 1 per second while active).</summary>
+    public float SandstormSkyOpacity => _weatherOverlay?.SandstormSkyOpacity ?? 0f;
+    /// <summary>Vanilla SceneState Sandstorm filter opacity min(1, severity*1.5).</summary>
+    public float SandstormOverlayStrength => _weatherOverlay?.SandstormOverlayStrength ?? 0f;
     private AudioStreamPlayer? _blizzardStrong;
     private AudioStreamPlayer? _blizzardInside;
     private float _blizzardSoundVolume;
@@ -955,6 +961,9 @@ public partial class WorldEventManager
         UpdateBlizzardState(0f);
     }
 
+    /// <summary>Deterministic overlay Tick step for sky opacity fade tests.</summary>
+    public void AdvanceWeatherOverlayForTest(float seconds) => _weatherOverlay?.Tick(seconds);
+
     public void SetSandstormZoneForTest(bool inZone)
     {
         _sandstormZoneForcedForTest = inZone;
@@ -1581,6 +1590,9 @@ public partial class WeatherOverlay : Control
     public float BloodMoonOverlayAlpha { get; private set; }
     public float BlackoutOverlayAlpha { get; private set; }
     public float BlizzardOverlayStrength { get; private set; }
+    public float BlizzardSkyOpacity { get; private set; }
+    public float SandstormSkyOpacity { get; private set; }
+    public float SandstormOverlayStrength { get; private set; }
     public bool HasBlackoutPostProcess => BlackoutOverlayAlpha > 0.001f;
 
     private sealed class WeatherParticle
@@ -1772,8 +1784,16 @@ public partial class WeatherOverlay : Control
         BlizzardOverlayStrength = blizzard
             ? Mathf.Clamp(Manager.CloudAlpha * 2f, 0f, 1f)
             : 0f;
-        bool sandstorm = stormEffects && !blizzard && Manager.SandstormZoneVisible &&
-            (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
+        // Vanilla Sandstorm.ShowSandstormVisuals requires Happening && ZoneSandstorm.
+        bool sandstorm = stormEffects && !blizzard && Manager.SandstormHappening &&
+            Manager.SandstormZoneVisible;
+        SandstormOverlayStrength = sandstorm
+            ? Mathf.Clamp(Manager.SandstormSeverity * 1.5f, 0f, 1f)
+            : 0f;
+        // Vanilla BlizzardSky/SandstormSky CustomSky.Update opacity fades 1 per second.
+        float skyStep = Mathf.Max(0f, dt);
+        BlizzardSkyOpacity = Mathf.MoveToward(BlizzardSkyOpacity, blizzard ? 1f : 0f, skyStep);
+        SandstormSkyOpacity = Mathf.MoveToward(SandstormSkyOpacity, sandstorm ? 1f : 0f, skyStep);
         bool windy = stormEffects && !blizzard && Manager.IsWindyDay && !sandstorm;
         bool slimeRain = Manager.IsSlimeRain;
         bool eclipse = Manager.IsSolarEclipse || Manager.EclipseLight > 0.001f;
@@ -1842,6 +1862,7 @@ public partial class WeatherOverlay : Control
             if (remove) _particles.RemoveAt(i);
         }
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
+            BlizzardSkyOpacity > 0.001f || SandstormSkyOpacity > 0.001f ||
             BloodMoonOverlayAlpha > 0.001f || BlackoutOverlayAlpha > 0.001f ||
             _skySlimes.Count > 0 || _partyBalloons.Count > 0 ||
             Manager.LightningFlash > 0.001f || _particles.Count > 0;
@@ -1957,15 +1978,27 @@ public partial class WeatherOverlay : Control
             }
         }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
-        if (GameSettings.StormEffects && Manager.BlizzardActive && BlizzardOverlayStrength > 0.001f)
+        Color skies = Manager.MainScene?.DayCycleNode?.ColorOfTheSkies ?? Colors.White;
+        // Vanilla BlizzardSky.Draw: ColorOfTheSkies * opacity * 0.7 * min(1, cloudAlpha*2).
+        float blizzardSkyStrength = Mathf.Clamp(Manager.CloudAlpha * 2f, 0f, 1f);
+        if (BlizzardSkyOpacity > 0.001f && blizzardSkyStrength > 0.001f)
         {
+            float t = BlizzardSkyOpacity * 0.7f * blizzardSkyStrength;
             DrawRect(new Rect2(Vector2.Zero, viewport),
-                new Color(0.68f, 0.8f, 0.96f, 0.22f * BlizzardOverlayStrength));
+                new Color(skies.R, skies.G, skies.B, 1f) * t);
         }
-        else if (GameSettings.StormEffects && severity > 0.001f && Manager.SandstormZoneVisible)
+        // Vanilla SandstormSky.Draw: (0.85,0.66,0.33)*0.8*ColorOfTheSkies * opacity * min(1, severity*1.5).
+        float sandstormSkyStrength = Mathf.Min(1f, severity * 1.5f);
+        if (GameSettings.StormEffects && Manager.SandstormZoneVisible &&
+            SandstormSkyOpacity > 0.001f && sandstormSkyStrength > 0.001f)
         {
-            DrawRect(new Rect2(Vector2.Zero, viewport),
-                new Color(0.78f, 0.63f, 0.4f, severity * 0.38f));
+            float t = SandstormSkyOpacity * sandstormSkyStrength;
+            var sandColor = new Color(
+                0.85f * 0.8f * skies.R,
+                0.66f * 0.8f * skies.G,
+                0.33f * 0.8f * skies.B,
+                0.8f);
+            DrawRect(new Rect2(Vector2.Zero, viewport), sandColor * t);
         }
         if (_dust != null && GameSettings.StormEffects)
         {

@@ -1038,3 +1038,91 @@ func test_cloud_background_surface_gate_and_blizzard_strength_scaling() -> void:
 	events.StopRain(true)
 	events.CoinRainLuckRollOverrideForTest = -1
 	await Helper.dispose_world(self, world)
+
+
+func test_color_of_the_skies_and_storm_sky_opacity_fades() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	events.set_process(false)
+	cycle.TimeFrozen = true
+	cycle.ForceVisualBiomeForTest("Forest")
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetLightningFlashForTest(0.0, false)
+	cycle.SolarEclipseLight = 0.0
+	if bool(events.IsBloodMoon):
+		events.EndBloodMoon()
+
+	# Main.SetBackColor ColorOfTheSkies: noon/day is white (255,255,255).
+	cycle.SetMoonPhaseForTest(0)
+	cycle.SetMinutes(600.0)
+	assert_float(float(cycle.ColorOfTheSkies.r)).is_equal_approx(1.0, 0.001)
+	assert_float(float(cycle.ColorOfTheSkies.g)).is_equal_approx(1.0, 0.001)
+	assert_float(float(cycle.ColorOfTheSkies.b)).is_equal_approx(1.0, 0.001)
+	# Midnight minimal light from GetMoonPhase: phase 0 Full=19, phase 4 Empty=11.
+	cycle.SetMinutes(0.0)
+	assert_float(float(cycle.ColorOfTheSkies.r)).override_failure_message(
+		"Full moon minimalLight 19/255").is_equal_approx(19.0 / 255.0, 0.002)
+	cycle.SetMoonPhaseForTest(4)
+	cycle.SetMinutes(0.0)
+	assert_float(float(cycle.ColorOfTheSkies.r)).override_failure_message(
+		"Empty moon minimalLight 11/255").is_equal_approx(11.0 / 255.0, 0.002)
+	# Cloud alpha darkening at surface: 1 - cloudAlpha*0.9*atmo.
+	cycle.SetMoonPhaseForTest(0)
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.StartRain(true, 0.5)
+	cycle.SetMinutes(600.0)
+	assert_float(float(cycle.ColorOfTheSkies.r)).override_failure_message(
+		"cloudAlpha 0.5 must darken ColorOfTheSkies to 0.55").is_equal_approx(0.55, 0.01)
+	# Eclipse: R/G/B * (1-0.925/0.96/1.0) with 20/255 and 10/255 floors.
+	events.StopRain(true)
+	cycle.SetMinutes(600.0)
+	cycle.SolarEclipseLight = 1.0
+	cycle.SetMinutes(600.0)
+	assert_float(float(cycle.ColorOfTheSkies.r)).is_equal_approx(20.0 / 255.0, 0.005)
+	assert_float(float(cycle.ColorOfTheSkies.g)).is_equal_approx(10.0 / 255.0, 0.005)
+	assert_float(float(cycle.ColorOfTheSkies.b)).is_equal_approx(0.0, 0.005)
+	cycle.SolarEclipseLight = 0.0
+	cycle.SetMinutes(600.0)
+
+	# BlizzardSky opacity fades at 1 per second; output strength is min(1, cloudAlpha*2).
+	events.StartRain(true, 0.5)
+	events.SetBlizzardForTest(true)
+	events.AdvanceWeatherOverlayForTest(0.25)
+	assert_float(float(events.BlizzardSkyOpacity)).override_failure_message(
+		"BlizzardSky opacity must fade in at 1/s").is_equal_approx(0.25, 0.01)
+	assert_float(float(events.BlizzardOverlayStrength)).is_equal_approx(1.0, 0.001)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_float(float(events.BlizzardSkyOpacity)).is_equal_approx(1.0, 0.001)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.AdvanceWeatherOverlayForTest(0.4)
+	assert_float(float(events.BlizzardSkyOpacity)).override_failure_message(
+		"BlizzardSky opacity must fade out at 1/s").is_equal_approx(0.6, 0.01)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_float(float(events.BlizzardSkyOpacity)).is_equal_approx(0.0, 0.001)
+
+	# SandstormSky opacity fades at 1/s; SceneState filter opacity = min(1, severity*1.5).
+	events.SetWindForTest(0.7, 0.7)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(2.0)
+	events.AdvanceWeatherOverlayForTest(0.5)
+	assert_float(float(events.SandstormSkyOpacity)).override_failure_message(
+		"SandstormSky opacity must fade in at 1/s").is_equal_approx(0.5, 0.01)
+	assert_float(float(events.SandstormOverlayStrength)).is_equal_approx(
+		minf(1.0, float(events.SandstormSeverity) * 1.5), 0.001)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.AdvanceWeatherOverlayForTest(0.25)
+	assert_float(float(events.SandstormSkyOpacity)).override_failure_message(
+		"SandstormSky opacity must fade out at 1/s").is_equal_approx(0.25, 0.01)
+	events.AdvanceWeatherOverlayForTest(0.5)
+	assert_float(float(events.SandstormSkyOpacity)).is_equal_approx(0.0, 0.001)
+	events.CoinRainLuckRollOverrideForTest = -1
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)

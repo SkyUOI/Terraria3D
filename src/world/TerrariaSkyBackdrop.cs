@@ -22,6 +22,12 @@ public partial class TerrariaSkyBackdrop : Node3D
     public const float OvercastReferenceScreenWidth = 1920f;
     /// <summary>Reference horizontal FOV; 360 degrees = 4 screens at 90 degrees.</summary>
     public const float OvercastReferenceHorizontalFovDegrees = 90f;
+    /// <summary>Vanilla Main.maxScreenH reference height for DrawSurfaceBG pixel placement.</summary>
+    public const float OvercastReferenceScreenHeight = 1200f;
+    /// <summary>Surface-view DrawSurfaceBG num3 = -(screenPosition.Y - 300)/(worldSurface*16) ~= -0.8.</summary>
+    public const float OvercastReferenceNum3 = -0.8f;
+    public const float OvercastFarTopPixels = OvercastReferenceNum3 * 900f + 600f;
+    public const float OvercastNearTopPixels = OvercastReferenceNum3 * 1100f + 750f;
     private static readonly string[] SupportedBiomes =
     [
         "Forest", "Corruption", "Crimson", "Desert", "Snow", "Ocean", "Jungle", "Hallow", "Underworld"
@@ -55,6 +61,17 @@ public partial class TerrariaSkyBackdrop : Node3D
     public float OvercastNearRepeats { get; private set; } =
         (360f / OvercastReferenceHorizontalFovDegrees) * OvercastReferenceScreenWidth /
         (1024f * OvercastNearBgScale);
+    // Vanilla DrawSurfaceBG screen-space placement on the 1920x1200 reference canvas.
+    public float OvercastFarScreenRepeats { get; private set; } =
+        OvercastReferenceScreenWidth / (2048f * OvercastFarBgScale);
+    public float OvercastNearScreenRepeats { get; private set; } =
+        OvercastReferenceScreenWidth / (1024f * OvercastNearBgScale);
+    public float OvercastFarHeightFraction { get; private set; } =
+        434f * OvercastFarBgScale / OvercastReferenceScreenHeight;
+    public float OvercastNearHeightFraction { get; private set; } =
+        550f * OvercastNearBgScale / OvercastReferenceScreenHeight;
+    public float OvercastFarTop => OvercastFarTopPixels / OvercastReferenceScreenHeight;
+    public float OvercastNearTop => OvercastNearTopPixels / OvercastReferenceScreenHeight;
     public bool HasOvercastTextures { get; private set; }
 
     public override void _Ready()
@@ -95,15 +112,31 @@ public partial class TerrariaSkyBackdrop : Node3D
             OvercastFarRepeats = (360f / OvercastReferenceHorizontalFovDegrees) *
                 OvercastReferenceScreenWidth /
                 (Mathf.Max(1, overcastFar.GetWidth()) * OvercastFarBgScale);
+            OvercastFarScreenRepeats = OvercastReferenceScreenWidth /
+                (Mathf.Max(1, overcastFar.GetWidth()) * OvercastFarBgScale);
+            OvercastFarHeightFraction =
+                Mathf.Max(1, overcastFar.GetHeight()) * OvercastFarBgScale /
+                OvercastReferenceScreenHeight;
         }
         if (overcastNear != null)
         {
             OvercastNearRepeats = (360f / OvercastReferenceHorizontalFovDegrees) *
                 OvercastReferenceScreenWidth /
                 (Mathf.Max(1, overcastNear.GetWidth()) * OvercastNearBgScale);
+            OvercastNearScreenRepeats = OvercastReferenceScreenWidth /
+                (Mathf.Max(1, overcastNear.GetWidth()) * OvercastNearBgScale);
+            OvercastNearHeightFraction =
+                Mathf.Max(1, overcastNear.GetHeight()) * OvercastNearBgScale /
+                OvercastReferenceScreenHeight;
         }
         mat.SetShaderParameter("overcast_far_repeat", OvercastFarRepeats);
         mat.SetShaderParameter("overcast_near_repeat", OvercastNearRepeats);
+        mat.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
+        mat.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
+        mat.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
+        mat.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
+        mat.SetShaderParameter("overcast_far_top", OvercastFarTop);
+        mat.SetShaderParameter("overcast_near_top", OvercastNearTop);
         HasOvercastTextures = overcastFar != null && overcastNear != null;
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);

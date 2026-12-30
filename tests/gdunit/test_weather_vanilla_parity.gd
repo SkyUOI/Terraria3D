@@ -883,6 +883,24 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 		assert_float(float(backdrop.OvercastNearRepeats)).override_failure_message(
 			"cloudBG[1] 1024px*1.85 vs 1920px/90deg reference density").is_equal_approx(
 				4.0 * 1920.0 / (1024.0 * 1.85), 0.001)
+		# DrawSurfaceBG screen-space mapping on the 1920x1200 reference canvas.
+		assert_float(float(backdrop.OvercastFarScreenRepeats)).override_failure_message(
+			"cloudBG[0] screen repeats = 1920/(2048*1.65)").is_equal_approx(
+				1920.0 / (2048.0 * 1.65), 0.001)
+		assert_float(float(backdrop.OvercastNearScreenRepeats)).override_failure_message(
+			"cloudBG[1] screen repeats = 1920/(1024*1.85)").is_equal_approx(
+				1920.0 / (1024.0 * 1.85), 0.001)
+		assert_float(float(backdrop.OvercastFarHeightFraction)).override_failure_message(
+			"cloudBG[0] height fraction = 434*1.65/1200").is_equal_approx(
+				434.0 * 1.65 / 1200.0, 0.001)
+		assert_float(float(backdrop.OvercastNearHeightFraction)).override_failure_message(
+			"cloudBG[1] height fraction = 550*1.85/1200").is_equal_approx(
+				550.0 * 1.85 / 1200.0, 0.001)
+		assert_float(float(backdrop.OvercastFarTop)).override_failure_message(
+			"cloudBG[0] top = (num3*900+600)/1200 at num3=-0.8").is_equal_approx(-0.1, 0.001)
+		assert_float(float(backdrop.OvercastNearTop)).override_failure_message(
+			"cloudBG[1] top = (num3*1100+750)/1200 at num3=-0.8").is_equal_approx(
+				-130.0 / 1200.0, 0.001)
 		var far_before := float(backdrop.OvercastScrollFar)
 		var near_before := float(backdrop.OvercastScrollNear)
 		events.SetWindForTest(0.8, 0.8)

@@ -20,6 +20,15 @@ uniform float overcast_scroll_near = 0.0;
 // Vanilla DrawSurfaceBG horizontal layer density: backgroundWidth * bgScale vs 1920px screen.
 uniform float overcast_far_repeat = 2.2727273;
 uniform float overcast_near_repeat = 4.0540543;
+// Vanilla 2D screen-space placement on the 1920x1200 reference canvas:
+// screen repeats = 1920/(textureWidth*bgScale), height fraction = textureHeight*bgScale/1200,
+// top = (num3*900+600)/1200 for cloudBG[0] and (num3*1100+750)/1200 for cloudBG[1].
+uniform float overcast_far_screen_repeat = 0.5681818;
+uniform float overcast_near_screen_repeat = 1.0135135;
+uniform float overcast_far_height = 0.59675;
+uniform float overcast_near_height = 0.8479167;
+uniform float overcast_far_top = -0.1;
+uniform float overcast_near_top = -0.1083333;
 uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
 
 uniform float pano_blend = 0.0;
@@ -150,23 +159,25 @@ void fragment() {
 	}
 
 	// 4b. Vanilla overcast cloud background (Main.DrawSurfaceBG cloudBG[0]=112 at
-	// bgScale 1.65, cloudBG[1]=113 at bgScale 1.85): horizontal density is mapped from
-	// scaled texture width against the 1920px reference screen, vertical bands follow
-	// each sheet's 2048x434 / 1024x550 aspect, alpha uses cloudBGAlpha / *1.5 and
-	// scroll uniforms advance at vanilla bgParallax(.09/.12)*9*windSpeedCurrent pixels.
+	// bgScale 1.65, cloudBG[1]=113 at bgScale 1.85): placed in 2D screen space on the
+	// 1920x1200 reference canvas; the textures are drawn as horizontal strips once per
+	// layer (no vertical tiling; rows outside 0..1 are skipped), with the same
+	// cloudBGAlpha / *1.5 alpha and bgParallax(.09/.12)*9*windSpeedCurrent scroll.
 	if (!is_underworld && overcast_opacity > 0.005 && underground_dim < 0.95) {
 		float ov_fade = 1.0 - underground_dim;
-		float v_far = clamp((0.92 - dir.y) / 0.70, 0.0, 1.0);
-		float far_mask = smoothstep(-0.04, 0.05, dir.y) * smoothstep(0.96, 0.54, dir.y);
-		vec4 of = texture(overcast_far,
-			vec2(fract(az * overcast_far_repeat + overcast_scroll_far), v_far));
-		col = mix(col, of.rgb * overcast_tint, of.a * overcast_opacity * far_mask * ov_fade);
-		float v_near = clamp((0.66 - dir.y) / 0.70, 0.0, 1.0);
-		float near_mask = smoothstep(-0.08, 0.02, dir.y) * smoothstep(0.68, 0.42, dir.y);
-		vec4 on = texture(overcast_near,
-			vec2(fract(az * overcast_near_repeat + overcast_scroll_near), v_near));
-		col = mix(col, on.rgb * overcast_tint,
-			on.a * min(1.0, overcast_opacity * 1.5) * near_mask * ov_fade);
+		float v_far = (SCREEN_UV.y - overcast_far_top) / max(overcast_far_height, 0.0001);
+		if (v_far >= 0.0 && v_far <= 1.0) {
+			float u_far = SCREEN_UV.x * overcast_far_screen_repeat + overcast_scroll_far;
+			vec4 of = texture(overcast_far, vec2(fract(u_far), v_far));
+			col = mix(col, of.rgb * overcast_tint, of.a * overcast_opacity * ov_fade);
+		}
+		float v_near = (SCREEN_UV.y - overcast_near_top) / max(overcast_near_height, 0.0001);
+		if (v_near >= 0.0 && v_near <= 1.0) {
+			float u_near = SCREEN_UV.x * overcast_near_screen_repeat + overcast_scroll_near;
+			vec4 on = texture(overcast_near, vec2(fract(u_near), v_near));
+			col = mix(col, on.rgb * overcast_tint,
+				on.a * min(1.0, overcast_opacity * 1.5) * ov_fade);
+		}
 	}
 
 	// 5. 360-degree layered vanilla biome horizon panorama (Background_*.png)

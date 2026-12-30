@@ -424,6 +424,13 @@ public partial class TerrariaSkyBackdrop : Node3D
     public int ComputePushTopHackForTest(bool drunkWorld, bool vampireSeed, bool notTheBeesWorld) =>
         ResolveOvercastPushTopHack(drunkWorld, vampireSeed, notTheBeesWorld);
 
+    private static readonly System.Reflection.PropertyInfo? VampireWorldProperty =
+        typeof(WorldPlan).GetProperty("VampireWorld",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+
+    private static bool IsVampireWorldRuntime() =>
+        VampireWorldProperty?.GetValue(null) is true;
+
     private float ResolveOvercastSurfaceTiles()
     {
         int seed = WorldPlan.Seed;
@@ -496,7 +503,7 @@ public partial class TerrariaSkyBackdrop : Node3D
                 ? adj * -300f
                 : adj * -150f;
         OvercastPushTopHack = ResolveOvercastPushTopHack(
-            WorldPlan.DrunkWorld, WorldPlan.VampireWorld, WorldPlan.NotTheBeesWorld);
+            WorldPlan.DrunkWorld, IsVampireWorldRuntime(), WorldPlan.NotTheBeesWorld);
         OvercastFarTop = (num3 * 900f + 600f + OvercastScAdj + OvercastPushTopHack) /
             OvercastReferenceScreenHeight;
         OvercastNearTop = (num3 * 1100f + 750f + OvercastScAdj + OvercastPushTopHack) /

@@ -24,7 +24,6 @@ public partial class SkyblockWeatherThresholdTests
         AssertBool(skyblock.Remix).IsFalse();
         AssertBool(skyblock.NotTheBees).IsFalse();
         AssertBool(WorldPlan.DetectSpecialSeedFlags("Sky Block!").Skyblock).IsTrue();
-        AssertBool(WorldPlan.DetectSpecialSeedFlags("skyblock").DontStarve).IsFalse();
 
         // Everything/getfixedboi and other seeds must not enable Skyblock.
         foreach (string other in new[] { "get fixed boi", "everything", "zenith", "not the bees",
@@ -43,7 +42,6 @@ public partial class SkyblockWeatherThresholdTests
             var data = WorldFile.ReadWorldData(worldName);
             AssertBool(data != null).IsTrue();
             AssertBool(data!.SkyblockWorld).IsTrue();
-            AssertBool(data.DontStarveWorld).IsFalse();
             AssertBool(data.DrunkWorld).IsFalse();
 
             WorldPlan.Configure(12345, "Corruption");

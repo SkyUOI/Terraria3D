@@ -193,6 +193,8 @@ public partial class Enemy : Entity
         if (TypeId is "SandShark" or "SandsharkCorrupt" or "SandsharkCrimson" or
             "SandsharkHallow")
             ConfigureAi103SandShark();
+        if (TypeId == "SolarGoop")
+            ConfigureAi099SolarGoop();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -496,6 +498,12 @@ public partial class Enemy : Entity
         {
             float scale = Ai103Pixel * 60f;
             _ai103SandSharkState.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai099SolarGoopActive)
+        {
+            float scale = Ai099Pixel * 60f;
+            _ai099State.VelocityPx += Velocity / scale;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1466,6 +1474,19 @@ public partial class Enemy : Entity
             Velocity = Vector3.Zero;
             bool wasFlying = IsFlying;
             IsFlying = true;
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai099SolarGoopActive && !IsDead)
+        {
+            // Vanilla AI_099 Solar Goop falling arc and 5-tick settle expiry.
+            TickAi099SolarGoop((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // noGravity; AI_099 applies its own 0.2 gravity
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);

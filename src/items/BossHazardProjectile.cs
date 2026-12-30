@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.world;
 
 namespace Terraria3D.items;
 
@@ -9,6 +10,8 @@ namespace Terraria3D.items;
 /// Plantera seeds, Golem fireballs, Cultist phantasmal bolts, Moon Lord projectiles).
 /// Damages the target player once and bursts on terrain contact. When <see cref="SpriteName"/>
 /// is set it renders the authentic vertical-sheet vanilla projectile sprite instead of a sphere.
+/// SpriteName "Projectile_658"/"Projectile_657" also selects the vanilla AI_128 Sandnado
+/// marker and AI_127 vertical Sandnado column state machines from Sand Elemental AI_102.
 /// </summary>
 public partial class BossHazardProjectile : Node3D
 {
@@ -202,6 +205,38 @@ public partial class BossHazardProjectile : Node3D
     internal static Vector3 ApplySpeedGrowthForFrame(Vector3 velocity, float factorPerTick, float dt) =>
         factorPerTick == 1f ? velocity : velocity * Mathf.Pow(factorPerTick, dt * 60f);
 
+    private bool _sandnadoMarker;
+    private bool _sandnadoColumn;
+    private SandnadoProjectileState.MarkerState _sandnadoMarkerState;
+    private SandnadoProjectileState.SandnadoState _sandnadoColumnState;
+    private float _sandnadoAccumulator;
+    private bool _sandnadoMarkerSnapped;
+    private bool _sandnadoColumnLayoutReady;
+    private float _sandnadoColumnMinY;
+    private float _sandnadoColumnMaxY;
+    private float _sandnadoColumnWidthWorld;
+    private float _sandnadoColumnHeightWorld;
+    private float _sandnadoVisualPhase;
+    private readonly List<SandnadoLayerVisual> _sandnadoLayers = new();
+
+    private sealed class SandnadoLayerVisual
+    {
+        public required MeshInstance3D Mesh;
+        public required StandardMaterial3D Material;
+        public float VerticalT;
+    }
+
+    public bool IsSandnadoMarker => _sandnadoMarker;
+    public bool IsSandnadoColumn => _sandnadoColumn;
+    public int SandnadoMarkerTicks => _sandnadoMarkerState.Ticks;
+    public int SandnadoColumnTicks => _sandnadoColumnState.Ticks;
+    public int SandnadoColumnDamage => Damage;
+    public float SandnadoColumnWidthWorld => _sandnadoColumnWidthWorld;
+    public float SandnadoColumnHeightWorld => _sandnadoColumnHeightWorld;
+    public float SandnadoColumnMinY => _sandnadoColumnMinY;
+    public float SandnadoColumnMaxY => _sandnadoColumnMaxY;
+    public bool SandnadoColumnLayoutReady => _sandnadoColumnLayoutReady;
+
     private float _age;
     private float _vanilla538Accumulator;
     private float _vanilla538Ai0;
@@ -261,6 +296,315 @@ public partial class BossHazardProjectile : Node3D
             ShadowEnabled = false,
         };
         AddChild(_light);
+        if (SpriteName == "Projectile_658")
+            ConfigureSandnadoMarker();
+        else if (SpriteName == "Projectile_657")
+            ConfigureSandnadoColumn();
+    }
+
+    private void ConfigureSandnadoMarker()
+    {
+        _sandnadoMarker = true;
+        _sandnadoColumn = false;
+        _sandnadoMarkerState = default;
+        _sandnadoAccumulator = 0f;
+        _sandnadoMarkerSnapped = false;
+        Armed = false;
+        DisableTerrainCollision = true;
+        Velocity = Vector3.Zero;
+        Damage = 0;
+        LifeSeconds = SandnadoProjectileState.MarkerDurationSeconds;
+        BoltColor = new Color(0.96f, 0.82f, 0.43f);
+        if (_sprite != null)
+        {
+            _sprite.Visible = false;
+        }
+        if (_light != null)
+        {
+            _light.LightColor = BoltColor;
+            _light.LightEnergy = 0f;
+            _light.OmniRange = 4.5f;
+        }
+    }
+
+    private void ConfigureSandnadoColumn()
+    {
+        _sandnadoMarker = false;
+        _sandnadoColumn = true;
+        _sandnadoColumnState = default;
+        _sandnadoAccumulator = 0f;
+        _sandnadoColumnLayoutReady = false;
+        Armed = false;
+        DisableTerrainCollision = true;
+        Velocity = Vector3.Zero;
+        LifeSeconds = SandnadoProjectileState.SandnadoDurationSeconds;
+        BoltColor = new Color(0.84f, 0.72f, 0.39f);
+        if (_sprite != null)
+            _sprite.Visible = false;
+        if (_light != null)
+        {
+            _light.LightColor = BoltColor;
+            _light.LightEnergy = 1.2f;
+            _light.OmniRange = 9f;
+        }
+    }
+
+    private void SnapSandnadoMarkerToCellCenter()
+    {
+        Vector3I cell = FluidSystem.WorldToCell(GlobalPosition);
+        float cellSize = FluidSystem.CellSize;
+        GlobalPosition = new Vector3(
+            (cell.X + 0.5f) * cellSize,
+            (cell.Y + 0.5f) * cellSize,
+            (cell.Z + 0.5f) * cellSize);
+    }
+
+    private bool SandnadoCellSolid(VoxelTool tool, int cellX, int row, int cellZ)
+    {
+        int model = (int)tool.GetVoxel(new Vector3I(cellX, -row, cellZ));
+        return model > 0 && Blocks.IsSolidModel(model);
+    }
+
+    private void SandnadoExpandVertically(VoxelTool tool, int cellX, int cellZ,
+        int startRow, int maxExpandUp, int maxExpandDown,
+        out int topRow, out int bottomRow)
+    {
+        topRow = startRow;
+        bottomRow = startRow;
+        for (int i = 0; i < maxExpandUp; i++)
+        {
+            if (SandnadoCellSolid(tool, cellX, topRow, cellZ))
+                break;
+            topRow--;
+        }
+        for (int i = 0; i < maxExpandDown; i++)
+        {
+            if (SandnadoCellSolid(tool, cellX, bottomRow, cellZ))
+                break;
+            bottomRow++;
+        }
+    }
+
+    private void InitializeSandnadoColumnLayout()
+    {
+        _sandnadoColumnLayoutReady = true;
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        float cellSize = FluidSystem.CellSize;
+        Vector3I centerCell = FluidSystem.WorldToCell(GlobalPosition);
+        int topRow;
+        int bottomRow;
+        if (main?.Terrain != null)
+        {
+            using var tool = main.Terrain.GetVoxelTool();
+            int centerRow = -centerCell.Y;
+            SandnadoExpandVertically(tool, centerCell.X, centerCell.Z,
+                centerRow, 15, 15, out topRow, out bottomRow);
+        }
+        else
+        {
+            int centerRow = -centerCell.Y;
+            topRow = centerRow - 15;
+            bottomRow = centerRow + 15;
+        }
+        topRow++;
+        bottomRow--;
+        if (bottomRow <= topRow)
+            bottomRow = topRow + 1;
+        float topWorldY = (-topRow + 0.5f) * cellSize;
+        float bottomWorldY = (-bottomRow + 0.5f) * cellSize;
+        _sandnadoColumnMinY = Mathf.Min(topWorldY, bottomWorldY);
+        _sandnadoColumnMaxY = Mathf.Max(topWorldY, bottomWorldY);
+        _sandnadoColumnHeightWorld = _sandnadoColumnMaxY - _sandnadoColumnMinY;
+        _sandnadoColumnWidthWorld = _sandnadoColumnHeightWorld * 0.13f;
+        float centerY = (_sandnadoColumnMinY + _sandnadoColumnMaxY) * 0.5f;
+        GlobalPosition = new Vector3(
+            (centerCell.X + 0.5f) * cellSize,
+            centerY,
+            (centerCell.Z + 0.5f) * cellSize);
+        _sandnadoColumnMinY = centerY - _sandnadoColumnHeightWorld * 0.5f;
+        _sandnadoColumnMaxY = centerY + _sandnadoColumnHeightWorld * 0.5f;
+        BuildSandnadoColumnVisuals();
+    }
+
+    private void BuildSandnadoColumnVisuals()
+    {
+        foreach (var old in _sandnadoLayers)
+        {
+            if (GodotObject.IsInstanceValid(old.Mesh))
+                old.Mesh.QueueFree();
+        }
+        _sandnadoLayers.Clear();
+        if (_light != null)
+            _light.OmniRange = Mathf.Max(5f, _sandnadoColumnHeightWorld * 0.65f);
+        int layers = Mathf.Clamp(
+            Mathf.CeilToInt(_sandnadoColumnHeightWorld / 0.42f), 6, 32);
+        const float layerPixel = 0.03125f;
+        float spriteWorldSize = 60f * layerPixel;
+        Texture2D? tornadoTexture = LocalAssets.Image("Projectile_657");
+        for (int i = 0; i < layers; i++)
+        {
+            float t = (i + 0.5f) / layers;
+            float y = -_sandnadoColumnHeightWorld * 0.5f +
+                t * _sandnadoColumnHeightWorld;
+            var material = new StandardMaterial3D
+            {
+                AlbedoTexture = tornadoTexture,
+                AlbedoColor = new Color(1.0f, 0.76f, 0.30f, 0f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+            var mesh = new MeshInstance3D
+            {
+                Name = $"SandnadoLayer_{i}",
+                Mesh = new QuadMesh { Size = new Vector2(spriteWorldSize, spriteWorldSize) },
+                MaterialOverride = material,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = new Vector3(0f, y, 0f),
+                Scale = Vector3.One * 0.85f,
+                Visible = false,
+            };
+            AddChild(mesh);
+            _sandnadoLayers.Add(new SandnadoLayerVisual
+            {
+                Mesh = mesh,
+                Material = material,
+                VerticalT = t,
+            });
+        }
+    }
+
+    private void StepSandnadoMarkerTick()
+    {
+        if (!_sandnadoMarkerSnapped)
+        {
+            _sandnadoMarkerSnapped = true;
+            SnapSandnadoMarkerToCellCenter();
+        }
+        _sandnadoMarkerState = SandnadoProjectileState.StepMarker(
+            _sandnadoMarkerState);
+        float opacity = SandnadoProjectileState.MarkerOpacity(
+            _sandnadoMarkerState.Ticks);
+        if (_sprite != null && GodotObject.IsInstanceValid(_sprite))
+        {
+            _sprite.Visible = opacity > 0.015f && !_sandnadoMarkerState.Finished;
+            _sprite.Scale = Vector3.One * (0.85f + opacity * 0.25f);
+        }
+        if (_light != null && GodotObject.IsInstanceValid(_light))
+        {
+            _light.LightEnergy = opacity * 1.8f;
+            _light.OmniRange = 3.5f;
+        }
+        if (_sandnadoMarkerState.SpawnColumn)
+            SpawnSandnadoColumnChild();
+        if (_sandnadoMarkerState.Finished)
+        {
+            RecordImpact(GlobalPosition, false);
+            QueueFree();
+        }
+    }
+
+    private void SpawnSandnadoColumnChild()
+    {
+        if (IsNetworkProxy) return;
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        var spawner = main?.SpawnManager;
+        if (main == null || spawner == null || main.Network?.IsClient == true)
+            return;
+        int columnDamage = SandnadoProjectileState.ColumnDamage(
+            main.IsExpertOrMaster);
+        spawner.SpawnHostileProjectile(
+            GlobalPosition, Vector3.Zero, BoltColor, columnDamage,
+            Mathf.Max(0.75f, _sandnadoColumnWidthWorld * 0.5f),
+            SandnadoProjectileState.SandnadoDurationSeconds,
+            TargetPlayer, "Projectile_657", 1,
+            SandnadoProjectileState.SnapPixelSize, 1f, true,
+            BannerSource, this);
+    }
+
+    private void StepSandnadoColumnTick()
+    {
+        if (!_sandnadoColumnLayoutReady)
+            InitializeSandnadoColumnLayout();
+        _sandnadoColumnState = SandnadoProjectileState.StepSandnado(
+            _sandnadoColumnState);
+        float opacity = SandnadoProjectileState.SandnadoOpacity(
+            _sandnadoColumnState.Ticks);
+        UpdateSandnadoColumnVisuals(opacity);
+        ApplySandnadoColumnDamage();
+        if (_sandnadoColumnState.Finished)
+        {
+            RecordImpact(GlobalPosition, false);
+            QueueFree();
+        }
+    }
+
+    private void UpdateSandnadoColumnVisuals(float opacity)
+    {
+        _sandnadoVisualPhase += 0.17f;
+        float radius = _sandnadoColumnWidthWorld * 0.16f + 0.05f;
+        int count = _sandnadoLayers.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var layer = _sandnadoLayers[i];
+            if (!GodotObject.IsInstanceValid(layer.Mesh)) continue;
+            float t = layer.VerticalT;
+            float y = -_sandnadoColumnHeightWorld * 0.5f +
+                t * _sandnadoColumnHeightWorld;
+            float angle = _sandnadoVisualPhase + i * 0.85f;
+            float taper = 1f - Mathf.Abs(t - 0.5f) * 0.55f;
+            layer.Mesh.Position = new Vector3(
+                Mathf.Cos(angle) * radius * taper, y,
+                Mathf.Sin(angle) * radius * taper);
+            float profile = t <= 0.5f ? t * 2f : 2f - t * 2f;
+            float scale = 0.85f + (t - 0.15f) * 0.4f;
+            layer.Mesh.Scale = Vector3.One * Mathf.Clamp(scale, 0.75f, 1.25f);
+            float layerOpacity = (0.35f + 0.65f * profile) * opacity;
+            layer.Material.AlbedoColor = new Color(
+                1.0f, 0.76f, 0.30f, layerOpacity);
+            layer.Mesh.Visible = opacity > 0.02f;
+        }
+        if (_light != null && GodotObject.IsInstanceValid(_light))
+            _light.LightEnergy = 1.3f * opacity;
+    }
+
+    private void ApplySandnadoColumnDamage()
+    {
+        if (IsNetworkProxy || Damage <= 0 || TargetPlayer == null ||
+            !GodotObject.IsInstanceValid(TargetPlayer) || TargetPlayer.IsDead)
+            return;
+        Vector3 playerCenter = TargetPlayer.GlobalPosition + Vector3.Up * 0.8f;
+        if (playerCenter.Y < _sandnadoColumnMinY ||
+            playerCenter.Y > _sandnadoColumnMaxY)
+            return;
+        Vector2 horizontal = new(
+            playerCenter.X - GlobalPosition.X,
+            playerCenter.Z - GlobalPosition.Z);
+        float hitRadius = _sandnadoColumnWidthWorld * 0.5f + 0.35f;
+        if (horizontal.LengthSquared() > hitRadius * hitRadius) return;
+        Vector3 knockback = horizontal.LengthSquared() > 0.0001f
+            ? new Vector3(horizontal.X, 0f, horizontal.Y).Normalized()
+            : Vector3.Right;
+        TargetPlayer.TakeDamage(
+            TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
+            knockback, SandnadoProjectileState.Knockback, DamageType.Contact);
+    }
+
+    /// <summary>Deterministic test hook: advance AI_127/128 ticks directly.</summary>
+    public void AdvanceSandnadoForTest(int ticks)
+    {
+        for (int i = 0; i < Mathf.Max(0, ticks); i++)
+        {
+            if (!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            if (_sandnadoMarker)
+                StepSandnadoMarkerTick();
+            else if (_sandnadoColumn)
+                StepSandnadoColumnTick();
+            else
+                return;
+        }
     }
 
     /// <summary>Resolve the banner family from a vanilla-style parent source: child projectiles
@@ -298,6 +642,24 @@ public partial class BossHazardProjectile : Node3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        if (_sandnadoMarker || _sandnadoColumn)
+        {
+            _sandnadoAccumulator += dt * 60f;
+            int steps = (int)_sandnadoAccumulator;
+            if (steps <= 0) return;
+            _sandnadoAccumulator -= steps;
+            if (steps > 10) steps = 10;
+            for (int i = 0; i < steps; i++)
+            {
+                if (!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion())
+                    return;
+                if (_sandnadoMarker)
+                    StepSandnadoMarkerTick();
+                else if (_sandnadoColumn)
+                    StepSandnadoColumnTick();
+            }
+            return;
+        }
         _age += dt;
         if (_age >= LifeSeconds)
         {

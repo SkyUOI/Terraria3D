@@ -199,6 +199,8 @@ public partial class Enemy : Entity
             ConfigureAi103SandShark();
         if (TypeId == "SolarGoop")
             ConfigureAi099SolarGoop();
+        if (TypeId == "SandElemental")
+            ConfigureAi102SandElemental();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -519,6 +521,13 @@ public partial class Enemy : Entity
         {
             float scale = Ai099Pixel * 60f;
             _ai099State.VelocityPx += Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
+        if (_ai102SandElementalActive)
+        {
+            float scale = Ai102Pixel * 60f;
+            _ai102State.VelocityPx += Velocity / scale;
+            _ai102JustHit = true;
             Velocity = Vector3.Zero;
         }
         if (TypeId == "TargetDummy")
@@ -1457,6 +1466,16 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_103 Sand Shark sand swimming, leap and land slide.
             TickAi103SandShark((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            TickEntityBaseStatus((float)delta);
+            _model3d?.Update((float)delta);
+            return;
+        }
+        if (_ai102SandElementalActive && !IsDead)
+        {
+            // Vanilla AI_102 Sand Elemental cast cycle and Sandnado spawning.
+            TickAi102SandElemental((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             TickEntityBaseStatus((float)delta);

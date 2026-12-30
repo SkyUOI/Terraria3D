@@ -28,6 +28,7 @@ public partial class Enemy
         IcyMerman,
         CultistArcher,
         DrManFly,
+        Paladin,
     }
 
     public readonly record struct FighterRangedSpec(
@@ -60,6 +61,17 @@ public partial class Enemy
         public float LeadFactorMin => LeadRollMin * LeadRollScale;
         public float LeadFactorMax => LeadRollMax * LeadRollScale;
         public bool DelayedArrowGravity => DelayedGravityPxPerTickSq > 0f;
+        /// <summary>GetAttackDamage_ForProjectiles expert damage multiplier.</summary>
+        public float ExpertDamageFactor { get; init; } = 1f;
+
+        /// <summary>
+        /// Vanilla GetAttackDamage_ForProjectiles(normal, expert): Classic/Journey
+        /// use normal, Expert and above use expert (Utils.Remap clamped).
+        /// </summary>
+        public int ResolveDamage(string? difficulty) =>
+            difficulty is "Expert" or "Master" or "Legendary"
+                ? (int)(Damage * ExpertDamageFactor)
+                : Damage;
     }
 
     public const float FighterRangedPixel = 0.03125f;
@@ -155,6 +167,13 @@ public partial class Enemy
             "DrManFly", 70, 35, 50, 7.5f, "Projectile_501", 1, 0.05f,
             0.25f, 60f, 20f, 400f, 10, 49, 0.01f, 1f, 0.2f, 18, 0.995f, 18,
             1f, 1, 0f, 1f, 0f),
+        FighterRangedArchetype.Paladin => new(
+            "Paladin", 30, 15, 60, 9f, "Projectile_300", 1, 0.033f,
+            0.59375f, 60f, 41f, 700f, 10, 10, 0.01f, 1f, 0.2f, 60,
+            0.99f, 60, 1f, 1, 0f, 1f, 0f)
+        {
+            ExpertDamageFactor = 0.75f,
+        },
         _ => default,
     };
 
@@ -176,6 +195,7 @@ public partial class Enemy
             "IcyMerman" => FighterRangedArchetype.IcyMerman,
             "CultistArcherBlue" or "CultistArcherWhite" => FighterRangedArchetype.CultistArcher,
             "DrManFly" => FighterRangedArchetype.DrManFly,
+            "Paladin" => FighterRangedArchetype.Paladin,
             _ => FighterRangedArchetype.None,
         };
         _fighterRangedActive = _fighterRangedKind != FighterRangedArchetype.None;
@@ -393,8 +413,10 @@ public partial class Enemy
             "Projectile_303" => new Color(1f, 0.45f, 0.22f),
             "Projectile_177" => new Color(0.55f, 0.85f, 1f),
             "Projectile_501" => new Color(0.60f, 0.88f, 0.30f),
+            "Projectile_300" => new Color(0.92f, 0.92f, 0.96f),
             _ => new Color(0.86f, 0.82f, 0.72f),
         };
+        int shotDamage = spec.ResolveDamage(Player?.MainScene?.WorldDifficulty);
         int shotCount = spec.VolleyProjectileCount > 1 ? spec.VolleyProjectileCount : 1;
         for (int shot = 0; shot < shotCount; shot++)
         {
@@ -415,7 +437,7 @@ public partial class Enemy
                 origin,
                 velocityPx * (FighterRangedPixel * 60f * speedMultiplier),
                 color,
-                spec.Damage,
+                shotDamage,
                 spec.ProjectileRadius,
                 spec.ProjectileLifeSeconds,
                 target,
@@ -449,8 +471,13 @@ public partial class Enemy
                 projectile.DragPerSecond = -60f * Mathf.Log(spec.DelayedDragPerTick);
                 projectile.DragStartSeconds = spec.DelayedDragStartTick / 60f;
             }
+            if (spec.ProjectileSprite == "Projectile_300")
+            {
+                // Projectile 300: ignoreWater, tileCollide=false, 38px hitbox.
+                projectile.DisableTerrainCollision = true;
+            }
             FighterRangedShotsFired++;
-            FighterRangedLastShotDamage = spec.Damage;
+            FighterRangedLastShotDamage = shotDamage;
             FighterRangedLastShotSprite = spec.ProjectileSprite;
             FighterRangedLastShotVelocityPxPerTick = velocityPx;
         }

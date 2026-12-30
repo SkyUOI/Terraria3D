@@ -172,6 +172,33 @@ public partial class FighterRangedAiTests
         AssertFloat(manfly.DelayedDragPerTick).IsEqual(0.995f);
         AssertInt(manfly.DelayedDragStartTick).IsEqual(18);
 
+        var paladin = Enemy.GetFighterRangedSpec(Enemy.FighterRangedArchetype.Paladin);
+        AssertString(paladin.TypeId).IsEqual("Paladin");
+        AssertInt(paladin.AttackCycleTicks).IsEqual(30);
+        AssertInt(paladin.FireTick).IsEqual(15);
+        AssertInt(paladin.Damage).IsEqual(60);
+        AssertFloat(paladin.SpeedPxPerTick).IsEqual(9f);
+        AssertString(paladin.ProjectileSprite).IsEqual("Projectile_300");
+        AssertInt(paladin.ProjectileFrames).IsEqual(1);
+        AssertFloat(paladin.ProjectilePixelSize).IsEqual(0.033f);
+        AssertFloat(paladin.ProjectileRadius).IsEqual(0.59375f);
+        AssertFloat(paladin.ProjectileLifeSeconds).IsEqual(60f);
+        AssertFloat(paladin.CenterHeightPx).IsEqual(41f); // height/2 31 + 10px up
+        AssertFloat(paladin.MaxRangePx).IsEqual(700f);
+        AssertFloat(paladin.LeadFactorMin).IsEqualApprox(0.10f, 0.00001f);
+        AssertFloat(paladin.LeadFactorMax).IsEqualApprox(0.10f, 0.00001f);
+        AssertFloat(paladin.JitterMultiplier).IsEqual(1f);
+        AssertFloat(paladin.DelayedGravityPxPerTickSq).IsEqual(0.2f);
+        AssertInt(paladin.DelayedGravityStartTick).IsEqual(60);
+        AssertFloat(paladin.DelayedDragPerTick).IsEqual(0.99f);
+        AssertInt(paladin.DelayedDragStartTick).IsEqual(60);
+        AssertFloat(paladin.ExpertDamageFactor).IsEqual(0.75f);
+        AssertInt(paladin.ResolveDamage("Journey")).IsEqual(60);
+        AssertInt(paladin.ResolveDamage("Classic")).IsEqual(60);
+        AssertInt(paladin.ResolveDamage("Expert")).IsEqual(45);
+        AssertInt(paladin.ResolveDamage("Master")).IsEqual(45);
+        AssertInt(paladin.ResolveDamage("Legendary")).IsEqual(45);
+
         AssertFloat(Enemy.FighterRangedMoveAccelPxPerTick).IsEqual(0.07f);
         AssertFloat(Enemy.FighterRangedMoveMaxSpeedPxPerTick).IsEqual(1f);
         AssertFloat(Enemy.FighterRangedAttackDrag).IsEqual(0.9f);

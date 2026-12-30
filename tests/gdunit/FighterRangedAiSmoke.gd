@@ -96,6 +96,13 @@ const ROSTER := [
 		"gravity_px": 0.2, "gravity_delay": 18, "drag": 0.995, "drag_delay": 18, "range": 400.0,
 		"move_while_attacking": true,
 	},
+	{
+		"id": "Paladin", "sprite": "NPC_290", "frames": 12, "kind": 12,
+		"hp": 5000, "def": 50, "contact": 100,
+		"cycle": 30, "fire": 15, "damage": 60, "speed": 9.0,
+		"projectile": "Projectile_300", "speed_mult": 1.0, "volley": 1, "volley_speed": 0.0, "proj_frames": 1, "life": 60.0,
+		"gravity_px": 0.2, "gravity_delay": 60, "drag": 0.99, "drag_delay": 60, "range": 700.0,
+	},
 ]
 
 func _find_enemy(type_id: String) -> Node:
@@ -237,6 +244,8 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 					float(entry["drag_delay"]) / 60.0, 0.001)
 			else:
 				assert_float(float(arrow.DragPerSecond)).is_equal_approx(0.0, 0.0001)
+			if str(entry["projectile"]) == "Projectile_300":
+				assert_bool(bool(arrow.DisableTerrainCollision)).is_true()
 
 		# Vanilla stops while attacking except DrManFly outside Solar Eclipse (flag17).
 		player.global_position = archer.global_position + Vector3(2.5, 0.0, 0.0)
@@ -278,4 +287,27 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 		assert_int(int(archer.FighterRangedAttackCooldown)).override_failure_message(
 			"%s hit must set ai[1] = 30" % type_id).is_equal(30)
 
+	# Paladin Expert projectile damage uses GetAttackDamage_ForProjectiles(60, 45).
+	await _clear_entities()
+	world.SetWorldDifficulty("Expert")
+	world.SpawnManager.SpawnMinion("Paladin", player.global_position + Vector3(0.0, 60.0, 0.0))
+	var expert_paladin: Node = _find_enemy("Paladin")
+	assert_object(expert_paladin).is_not_null()
+	if expert_paladin != null:
+		expert_paladin.set_physics_process(false)
+		expert_paladin.global_position = player.global_position + Vector3(0.0, 60.0, 0.0)
+		player.global_position = expert_paladin.global_position + Vector3(3.0, 0.0, 0.0)
+		player.velocity = Vector3.ZERO
+		expert_paladin.ForceFighterRangedGroundedForTest(true)
+		expert_paladin.SetFighterRangedJitterForTest(0.0, 0.0, 0.0)
+		expert_paladin.ResetFighterRangedStateForTest()
+		expert_paladin.AdvanceFighterRangedForTest(16)
+		assert_int(int(expert_paladin.FighterRangedShotsFired)).is_equal(1)
+		assert_int(int(expert_paladin.FighterRangedLastShotDamage)).is_equal(45)
+		var expert_projectiles := get_tree().get_nodes_in_group("boss_projectile")
+		assert_int(expert_projectiles.size()).is_equal(1)
+		if expert_projectiles.size() == 1:
+			assert_int(int(expert_projectiles[0].Damage)).is_equal(45)
+	world.SetWorldDifficulty("Classic")
+	await _clear_entities()
 	await Helper.dispose_world(self, world)

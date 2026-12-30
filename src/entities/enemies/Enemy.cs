@@ -143,7 +143,7 @@ public partial class Enemy : Entity
             "GreekSkeleton" or "Salamander" or "Salamander2" or "Salamander3" or "Salamander4" or
             "Salamander5" or "Salamander6" or "Salamander7" or "Salamander8" or "Salamander9" or
             "SkeletonSniper" or "TacticalSkeleton" or "SkeletonCommando" or "IcyMerman" or
-            "CultistArcherBlue" or "CultistArcherWhite" or "DrManFly")
+            "CultistArcherBlue" or "CultistArcherWhite" or "DrManFly" or "Paladin")
             ConfigureFighterRanged();
         if (TypeId is "Mimic" or "IceMimic")
             ConfigureMimic();

@@ -81,11 +81,15 @@ func _scan_house_walls(world: Node, cx: int, cz: int, top: int) -> Dictionary:
 	return {"counts": counts, "entries": entries}
 
 func _all_islands_walls(world: Node) -> Dictionary:
+	var progress = world.get_node("WorldProgress")
+	var s1: Vector2i = progress.SkyIslandSite
+	var s2: Vector2i = progress.SkyIsland2Site
+	var s3: Vector2i = progress.SkyIsland3Site
 	var counts := {}
 	for site in [
-		[96, -96, int(world.SkyIslandTopY)],
-		[-112, 92, int(world.SkyIsland2TopY)],
-		[108, 104, int(world.SkyIsland3TopY)],
+		[s1.x, s1.y, int(world.SkyIslandTopY)],
+		[s2.x, s2.y, int(world.SkyIsland2TopY)],
+		[s3.x, s3.y, int(world.SkyIsland3TopY)],
 	]:
 		var scan := _scan_house_walls(world, int(site[0]), int(site[1]), int(site[2]))
 		for wall_id in scan["counts"]:
@@ -104,7 +108,9 @@ func test_natural_sky_walls_generate_and_persist_once() -> void:
 		"Sky island houses must generate vanilla DiscWall interior walls, got %s" % str(counts)).is_greater(50)
 	assert_int(counts.size()).override_failure_message(
 		"Normal world natural sky walls must all be DiscWall, got %s" % str(counts)).is_equal(1)
-	var first_scan := _scan_house_walls(world, 96, -96, int(world.SkyIslandTopY))
+	var progress = world.get_node("WorldProgress")
+	var s1: Vector2i = progress.SkyIslandSite
+	var first_scan := _scan_house_walls(world, s1.x, s1.y, int(world.SkyIslandTopY))
 	var entries: Array = first_scan["entries"]
 	assert_bool(entries.size() > 0).is_true()
 	var sample: Array = entries[0]
@@ -147,7 +153,9 @@ func test_remix_converts_cloud_and_disc_walls_to_evil() -> void:
 	assert_int(int(counts.get("DiscWall", 0))).override_failure_message(
 		"Remix must remove original DiscWall").is_equal(0)
 	assert_int(int(counts.get("FleshBlockWall", 0))).is_equal(0)
-	var first_scan := _scan_house_walls(world, 96, -96, int(world.SkyIslandTopY))
+	var progress = world.get_node("WorldProgress")
+	var s1: Vector2i = progress.SkyIslandSite
+	var first_scan := _scan_house_walls(world, s1.x, s1.y, int(world.SkyIslandTopY))
 	var entries: Array = first_scan["entries"]
 	var sample: Array = entries[0]
 	assert_str(str(world.Walls.GetWallTexturePathForTest(sample[0], sample[1]))).ends_with("Wall_233.png")
@@ -172,17 +180,20 @@ func test_drunk_remix_splits_sky_wall_conversion_by_world_x() -> void:
 	var world: Node = holder[0]
 	assert_bool(bool(world.DrunkWorldActiveForTest)).is_true()
 	assert_bool(bool(world.RemixWallConversionSeededForTest)).is_true()
-	var id_pos := str(world.RemixFinishWallIdForXForTest(96))
-	var id_neg := str(world.RemixFinishWallIdForXForTest(-112))
+	var progress = world.get_node("WorldProgress")
+	var s1: Vector2i = progress.SkyIslandSite
+	var s2: Vector2i = progress.SkyIsland2Site
+	var id_pos := str(world.RemixFinishWallIdForXForTest(s1.x))
+	var id_neg := str(world.RemixFinishWallIdForXForTest(s2.x))
 	assert_bool(id_pos != id_neg).override_failure_message(
 		"Drunk+Remix must split Crimson FleshBlockWall and Corruption LesionBlockWall by X side").is_true()
-	var pos_scan := _scan_house_walls(world, 96, -96, int(world.SkyIslandTopY))
+	var pos_scan := _scan_house_walls(world, s1.x, s1.y, int(world.SkyIslandTopY))
 	var pos_counts: Dictionary = pos_scan["counts"]
 	assert_int(int(pos_counts.get(id_pos, 0))).override_failure_message(
-		"Positive-X sky island must use %s, got %s" % [id_pos, str(pos_counts)]).is_greater(20)
+		"Sky island 1 must use %s, got %s" % [id_pos, str(pos_counts)]).is_greater(20)
 	var other_pos := "FleshBlockWall" if id_pos == "LesionBlockWall" else "LesionBlockWall"
 	assert_int(int(pos_counts.get(other_pos, 0))).is_equal(0)
-	var neg_scan := _scan_house_walls(world, -112, 92, int(world.SkyIsland2TopY))
+	var neg_scan := _scan_house_walls(world, s2.x, s2.y, int(world.SkyIsland2TopY))
 	var neg_counts: Dictionary = neg_scan["counts"]
 	assert_int(int(neg_counts.get(id_neg, 0))).override_failure_message(
 		"Negative-X sky island must use %s, got %s" % [id_neg, str(neg_counts)]).is_greater(20)

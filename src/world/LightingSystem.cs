@@ -659,7 +659,7 @@ public partial class LightingSystem : Node
             {
                 int wx = originX + tx * BiomeTintCellScale + 1;
                 byte r = 0, g = 0, b = 0, a = 0;
-                if (Math.Abs(wx) >= WorldPlan.OceanStartX - 3 && Math.Abs(wz) <= WorldPlan.MacroHalfZ + 22)
+                if (WorldPlan.IsInOceanBeachStrip(wx, wz))
                 {
                     // Sea.png tropical palm frond green
                     r = 124; g = 204; b = 46; a = 220;

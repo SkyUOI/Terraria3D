@@ -90,11 +90,9 @@ func _open_dresser(world: Node, player: CharacterBody3D, ui: Control) -> Array:
 	return [opened, camera]
 
 func _open_hair_window(world: Node, player: CharacterBody3D, ui: Control) -> bool:
-	var stylist: Node = null
+	var stylist: Node = Helper.ensure_town_npc(get_tree(), "Stylist", world)
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and str(npc.TypeId) == "Stylist":
-			stylist = npc
-		elif is_instance_valid(npc):
+		if is_instance_valid(npc) and npc != stylist:
 			npc.global_position = player.global_position + Vector3(80.0, 0.0, 0.0)
 	if stylist == null:
 		return false

@@ -44,8 +44,35 @@ public static class WorldPlan
     public static int OceanWaterStartX { get; private set; } = 167;
     public const int OceanWaterLevelY = 44;
     public const int OceanSeabedFloorY = 20;
-    public static bool IsInOceanBandVoxelX(float voxelX) =>
-        voxelX <= -OceanStartX || voxelX >= OceanStartX;
+
+    /// <summary>
+    /// Outer X limit of the core Region (0,0) coastal Ocean strait.
+    /// Bounded worlds end at <see cref="BoundHalfX"/>; Infinite worlds cross the core
+    /// Ocean strait (<see cref="OceanStartX"/>..<c>MacroHalfX + 84</c>) onto endless outer continents.
+    /// </summary>
+    public static int OceanOuterEndX => IsBounded ? BoundHalfX : MacroHalfX + 84;
+
+    public static bool IsInOceanBandVoxelX(float voxelX)
+    {
+        float absX = MathF.Abs(voxelX);
+        return IsBounded
+            ? absX >= OceanStartX
+            : absX >= OceanStartX && absX <= OceanOuterEndX + 12;
+    }
+
+    public static bool IsInOceanBeachStrip(int worldX, int worldZ)
+    {
+        int absX = Math.Abs(worldX);
+        int outerLimit = IsBounded ? int.MaxValue : OceanOuterEndX + 14;
+        return absX >= OceanStartX - 3 && absX <= outerLimit && Math.Abs(worldZ) <= MacroHalfZ + 18;
+    }
+
+    public static bool IsInOceanWaterStrip(int worldX, int worldZ)
+    {
+        int absX = Math.Abs(worldX);
+        int outerLimit = IsBounded ? int.MaxValue : OceanOuterEndX + 2;
+        return absX >= OceanWaterStartX - 1 && absX <= outerLimit && Math.Abs(worldZ) <= MacroHalfZ + 22;
+    }
 
     public static bool IsWithinHorizontalBounds(int worldX, int worldZ) =>
         !IsBounded || (worldX >= -BoundHalfX && worldX <= BoundHalfX && worldZ >= -BoundHalfZ && worldZ <= BoundHalfZ);
@@ -696,7 +723,7 @@ public static class WorldPlan
         GraniteZ = ClampMacroZ(nf * ScaleZ(58 + SeedJitter(seed, 0xA016u, 8)), 28);
         SpiderX = ClampInlandX(ds * ScaleX(48 + SeedJitter(seed, 0xA017u, 10)), 28);
         SpiderZ = ClampMacroZ(nf * ScaleZ(92 + SeedJitter(seed, 0xA018u, 10)), 22);
-        HellFortX = ClampInlandX(ds * ScaleX(18 + SeedJitter(seed, 0xA019u, 10)), 44);
+        HellFortX = ClampInlandX(ds * Math.Max(20, ScaleX(24 + SeedJitter(seed, 0xA019u, 6))), 44);
         HellFortZ = SeedJitter(seed, 0xA01Au, 8);
 
         // Seed-placed Forest meadow pond near spawn (18..26 blocks away, never fixed at one spot).
@@ -826,6 +853,7 @@ public static class WorldPlan
             AetherZ = z;
             break;
         }
+        world.WorldSiteRegistry.Reset();
     }
 
     public static uint HashSeed(int seed, uint salt)

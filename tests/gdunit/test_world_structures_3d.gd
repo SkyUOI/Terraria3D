@@ -105,11 +105,12 @@ func test_sky_islands_sky_lakes_living_tree_and_dungeon() -> void:
 	var chests := _find_chests()
 
 	# 1. Three Floating Sky Islands (clear of spawn, vanilla altitude 180..235, 1 primary per chest, no boss drops).
+	var sky_site: Vector2i = progress.SkyIslandSite
 	var sky_top: int = int(world.SkyIslandTopY)
-	var sky_surf: int = int(progress.GetSurfaceHeightAt(96, -96))
+	var sky_surf: int = int(progress.GetSurfaceHeightAt(sky_site.x, sky_site.y))
 	assert_int(sky_top - sky_surf).override_failure_message(
 		"Sky island altitude above surface must match vanilla sky layer (180..235), got %d" % (sky_top - sky_surf)).is_between(180, 235)
-	var sky := _assert_deterministic_overlap(world, Vector3i(82, sky_top - 9, -108), Vector3i(28, 17, 24), "SkyIsland")
+	var sky := _assert_deterministic_overlap(world, Vector3i(sky_site.x - 14, sky_top - 9, sky_site.y - 12), Vector3i(28, 17, 24), "SkyIsland")
 	var sky_counts := _count_ids(progress, sky)
 	assert_int(int(sky_counts.get("Cloud", 0))).is_greater(80)
 	assert_int(int(sky_counts.get("SunplateBlock", 0))).is_greater(40)
@@ -121,31 +122,34 @@ func test_sky_islands_sky_lakes_living_tree_and_dungeon() -> void:
 		"Vanilla Skyware chest must not contain King Slime boss drop SlimySaddle").is_equal(0)
 
 	# 2. Floating Sky Lakes (x2, vanilla sky fishing altitude >= 180 above surface).
+	var lake_site: Vector2i = progress.SkyLakeSite
 	var lake_top: int = int(world.SkyLakeTopY)
-	var lake_surf: int = int(progress.GetSurfaceHeightAt(-104, -24))
+	var lake_surf: int = int(progress.GetSurfaceHeightAt(lake_site.x, lake_site.y))
 	assert_int(lake_top - lake_surf).override_failure_message(
 		"Sky lake altitude above surface must be in vanilla sky fishing layer (180..235), got %d" % (lake_top - lake_surf)).is_between(180, 235)
-	var lake := _assert_deterministic_overlap(world, Vector3i(-117, lake_top - 9, -35), Vector3i(26, 11, 22), "SkyLake")
+	var lake := _assert_deterministic_overlap(world, Vector3i(lake_site.x - 13, lake_top - 9, lake_site.y - 11), Vector3i(26, 11, 22), "SkyLake")
 	var lake_counts := _count_ids(progress, lake)
 	assert_int(int(lake_counts.get("Cloud", 0))).is_greater(80)
-	var lake_water_pos: Vector3 = world.Terrain.to_global(Vector3(-103.5, lake_top - 1.5, -23.5))
+	var lake_water_pos: Vector3 = world.Terrain.to_global(Vector3(float(lake_site.x) + 0.5, lake_top - 1.5, float(lake_site.y) + 0.5))
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(lake_water_pos))).is_equal(1)
 
-	# 3. Living Tree (-42, 18): giant Trunk + Leaves + LivingWoodPlatform root shaft + underground LivingTree chest.
+	# 3. Living Tree: giant Trunk + Leaves + LivingWoodPlatform root shaft + underground LivingTree chest.
+	var lt_site: Vector2i = progress.LivingTreeSite
 	var lt_top: int = int(world.LivingTreeSurfaceY)
-	var lt_canopy := _assert_deterministic_overlap(world, Vector3i(-50, lt_top + 1, 10), Vector3i(17, 32, 17), "LivingTreeCanopy")
+	var lt_canopy := _assert_deterministic_overlap(world, Vector3i(lt_site.x - 8, lt_top + 1, lt_site.y - 8), Vector3i(17, 32, 17), "LivingTreeCanopy")
 	var lt_counts := _count_ids(progress, lt_canopy)
 	assert_int(int(lt_counts.get("Trunk", 0))).is_greater(120)
 	assert_int(int(lt_counts.get("Leaves", 0))).is_greater(150)
-	var lt_room := _gen(world, Vector3i(-47, lt_top - 26, 13), Vector3i(11, 8, 11))
+	var lt_room := _gen(world, Vector3i(lt_site.x - 5, lt_top - 26, lt_site.y - 5), Vector3i(11, 8, 11))
 	var lt_room_counts := _count_ids(progress, lt_room)
 	assert_int(int(lt_room_counts.get("Wood", 0))).is_greater(30)
 	_assert_chest_grounded_with_any(world, chests, "LivingTree", ["LivingWoodWand"])
 
-	# 4. Expanded 3-Wing Dungeon (118, -26): Blue/Pink/Green catacombs + 3 Gold Chests.
+	# 4. Expanded 3-Wing Dungeon: Blue/Pink/Green catacombs + 3 Gold Chests.
+	var d_site: Vector2i = progress.DungeonSite
 	var d_top: int = int(world.DungeonSurfaceY)
-	var d_pink := _gen(world, Vector3i(102, d_top - 40, -28), Vector3i(18, 10, 18))
-	var d_green := _gen(world, Vector3i(118, d_top - 62, -40), Vector3i(18, 10, 18))
+	var d_pink := _gen(world, Vector3i(d_site.x - 16, d_top - 40, d_site.y - 2), Vector3i(18, 10, 18))
+	var d_green := _gen(world, Vector3i(d_site.x, d_top - 62, d_site.y - 14), Vector3i(18, 10, 18))
 	assert_int(int(_count_ids(progress, d_pink).get("PinkDungeonBrick", 0))).is_greater(40)
 	assert_int(int(_count_ids(progress, d_green).get("GreenDungeonBrick", 0))).is_greater(40)
 	_assert_chest_grounded_with_any(world, chests, "Dungeon", ["Muramasa", "CobaltShield", "AquaScepter"])
@@ -162,72 +166,80 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	var chests := _find_chests()
 
 	# 5. Subterranean Jungle Temple: buried deep underground (ZERO surface LihzahrdBrick!), Golem Altar Hall.
-	var t_surf: int = int(progress.GetSurfaceHeightAt(-90, -70))
-	var t_surface_check := _gen(world, Vector3i(-100, t_surf - 2, -80), Vector3i(20, 12, 20))
+	var t_site: Vector2i = progress.TempleSite
+	var t_surf: int = int(progress.GetSurfaceHeightAt(t_site.x, t_site.y))
+	var t_surface_check := _gen(world, Vector3i(t_site.x - 10, t_surf - 2, t_site.y - 10), Vector3i(20, 12, 20))
 	assert_int(int(_count_ids(progress, t_surface_check).get("LihzahrdBrick", 0))).override_failure_message(
 		"Vanilla Jungle Temple must be buried underground, not protruding on the surface").is_equal(0)
 	var t_top: int = int(world.TempleTopY)
 	assert_int(t_surf - t_top).is_greater_equal(60)
-	var altar_hall := _assert_deterministic_overlap(world, Vector3i(-99, t_top - 31, -79), Vector3i(19, 13, 19), "TempleAltarHall")
+	var altar_hall := _assert_deterministic_overlap(world, Vector3i(t_site.x - 9, t_top - 31, t_site.y - 9), Vector3i(19, 13, 19), "TempleAltarHall")
 	var altar_counts := _count_ids(progress, altar_hall)
 	assert_int(int(altar_counts.get("LihzahrdBrick", 0))).is_greater(120)
 	assert_int(int(altar_counts.get("LihzahrdPlatform", 0))).is_greater(5)
 	_assert_chest_grounded_with_any(world, chests, "JungleTemple", ["LihzahrdPowerCell"])
 	_assert_chest_grounded_with_any(world, chests, "LihzahrdAltar", ["SolarTablet"])
 
-	# 6. Desert Pyramid (-74, 82) + Underground Desert Antlion Cavern (HardenedSand/Amber).
+	# 6. Desert Pyramid + Underground Desert Antlion Cavern (HardenedSand/Amber).
+	var py_site: Vector2i = progress.PyramidSite
 	var py_top: int = int(world.PyramidSurfaceY)
-	var pyramid := _assert_deterministic_overlap(world, Vector3i(-86, py_top - 13, 70), Vector3i(24, 22, 24), "DesertPyramid")
+	var pyramid := _assert_deterministic_overlap(world, Vector3i(py_site.x - 12, py_top - 13, py_site.y - 12), Vector3i(24, 22, 24), "DesertPyramid")
 	assert_int(int(_count_ids(progress, pyramid).get("SandstoneBrick", 0))).is_greater(150)
 	_assert_chest_grounded_with_any(world, chests, "Pyramid", ["SandstorminaBottle", "FlyingCarpet", "PharaohsMask"])
-	var ant_nest := _gen(world, Vector3i(-90, py_top - 102, 66), Vector3i(32, 32, 32))
+	var ant_nest := _gen(world, Vector3i(py_site.x - 16, py_top - 102, py_site.y - 16), Vector3i(32, 32, 32))
 	var ant_counts := _count_ids(progress, ant_nest)
 	assert_int(int(ant_counts.get("HardenedSand", 0))).is_greater(50)
 	assert_int(int(ant_counts.get("Sandstone", 0))).is_greater(100)
 	assert_int(int(ant_counts.get("AmberStoneBlock", 0))).is_greater(5)
 	_assert_chest_grounded_with_any(world, chests, "UndergroundDesert", ["Extractinator", "MagicMirror", "SandstorminaBottle"])
 
-	# 7. Enchanted Sword Shrine (64, 34): vertical discovery shaft + flower grotto + EnchantedSword/Terragrim.
+	# 7. Enchanted Sword Shrine: vertical discovery shaft + flower grotto + EnchantedSword/Terragrim.
+	var sw_site: Vector2i = progress.SwordShrineSite
 	var sw_top: int = int(world.SwordShrineSurfaceY)
-	var shrine := _assert_deterministic_overlap(world, Vector3i(56, sw_top - 39, 26), Vector3i(17, 14, 17), "SwordShrine")
+	var shrine := _assert_deterministic_overlap(world, Vector3i(sw_site.x - 8, sw_top - 39, sw_site.y - 8), Vector3i(17, 14, 17), "SwordShrine")
 	assert_int(int(_count_ids(progress, shrine).get("Grass", 0))).is_greater(10)
 	_assert_chest_grounded_with_any(world, chests, "SwordShrine", ["EnchantedSword", "Terragrim"])
 
-	# 8. Underground Glowing Mushroom Biome (32, 72): MushroomGrass + GlowingMushroomBlock + MushroomCave chest.
+	# 8. Underground Glowing Mushroom Biome: MushroomGrass + GlowingMushroomBlock + MushroomCave chest.
+	var mu_site: Vector2i = progress.MushroomSite
 	var mu_cy: int = int(world.MushroomCenterY)
-	var mush := _assert_deterministic_overlap(world, Vector3i(18, mu_cy - 8, 59), Vector3i(28, 16, 26), "MushroomBiome")
+	var mush := _assert_deterministic_overlap(world, Vector3i(mu_site.x - 14, mu_cy - 8, mu_site.y - 13), Vector3i(28, 16, 26), "MushroomBiome")
 	var mush_counts := _count_ids(progress, mush)
 	assert_int(int(mush_counts.get("MushroomGrass", 0))).is_greater(60)
 	assert_int(int(mush_counts.get("GlowingMushroomBlock", 0))).is_greater(20)
 	_assert_chest_grounded_with_any(world, chests, "MushroomCave", ["CloudInABottle", "BandOfRegeneration", "ShoeSpikes"])
 
-	# 9. Underground Beehive (-74, -40): authentic HiveBlock shell + HoneyBlock + Honey pool + Beehive chest.
+	# 9. Underground Beehive: authentic HiveBlock shell + HoneyBlock + Honey pool + Beehive chest.
+	var h_site: Vector2i = progress.HiveSite
 	var hcy: int = int(world.HiveCenterY)
-	var hive := _assert_deterministic_overlap(world, Vector3i(-85, hcy - 9, -51), Vector3i(23, 19, 23), "Beehive")
+	var hive := _assert_deterministic_overlap(world, Vector3i(h_site.x - 11, hcy - 9, h_site.y - 11), Vector3i(23, 19, 23), "Beehive")
 	var hive_counts := _count_ids(progress, hive)
 	assert_int(int(hive_counts.get("HiveBlock", 0))).is_greater(150)
 	assert_int(int(hive_counts.get("HoneyBlock", 0))).is_greater(20)
-	var honey_pos: Vector3 = world.Terrain.to_global(Vector3(-73.5, hcy - 5.2, -39.5))
+	var honey_pos: Vector3 = world.Terrain.to_global(Vector3(float(h_site.x) + 0.5, hcy - 5.2, float(h_site.y) + 0.5))
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(honey_pos))).is_equal(3)
 	_assert_chest_grounded_with_any(world, chests, "Beehive", ["AnkletoftheWind", "FeralClaws", "Boomstick", "StaffofRegrowth", "FiberglassFishingPole"])
 
 	# 10. Marble Cave, Granite Cave, Spider Cave (CobwebBlock webs).
+	var m_site: Vector2i = progress.MarbleSite
 	var mcy: int = int(world.MarbleCenterY)
-	var marble := _assert_deterministic_overlap(world, Vector3i(40, mcy - 7, -55), Vector3i(29, 15, 23), "MarbleCave")
+	var marble := _assert_deterministic_overlap(world, Vector3i(m_site.x - 14, mcy - 7, m_site.y - 11), Vector3i(29, 15, 23), "MarbleCave")
 	var marble_counts := _count_ids(progress, marble)
 	assert_int(int(marble_counts.get("Marble", 0))).is_greater(100)
 	assert_int(int(marble_counts.get("MarbleBlock", 0))).is_greater(50)
 	_assert_chest_grounded_with_any(world, chests, "MarbleCave", ["MagicMirror", "BandOfRegeneration", "FlareGun"])
 
+	var g_site: Vector2i = progress.GraniteSite
 	var gcy: int = int(world.GraniteCenterY)
-	var granite := _assert_deterministic_overlap(world, Vector3i(-67, gcy - 8, 50), Vector3i(27, 17, 25), "GraniteCave")
+	var granite := _assert_deterministic_overlap(world, Vector3i(g_site.x - 13, gcy - 8, g_site.y - 12), Vector3i(27, 17, 25), "GraniteCave")
 	var granite_counts := _count_ids(progress, granite)
 	assert_int(int(granite_counts.get("Granite", 0))).is_greater(100)
 	assert_int(int(granite_counts.get("GraniteBlock", 0))).is_greater(30)
 	_assert_chest_grounded_with_any(world, chests, "GraniteCave", ["HermesBoots", "CloudInABottle", "ShoeSpikes"])
 
+	var s_site: Vector2i = progress.SpiderSite
 	var scy: int = int(world.SpiderCenterY)
-	var spider := _assert_deterministic_overlap(world, Vector3i(38, scy - 7, 82), Vector3i(21, 15, 21), "SpiderCave")
+	var spider := _assert_deterministic_overlap(world, Vector3i(s_site.x - 10, scy - 7, s_site.y - 10), Vector3i(21, 15, 21), "SpiderCave")
 	var spider_counts := _count_ids(progress, spider)
 	assert_int(int(spider_counts.get("SpiderBlock", 0))).is_greater(80)
 	assert_int(int(spider_counts.get("CobwebBlock", 0))).override_failure_message(
@@ -239,13 +251,14 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	_assert_chest_grounded_with_any(world, chests, "OceanEast", ["WaterWalkingBoots", "Flipper", "BreathingReed", "Trident"])
 
 	# 12. Underworld Ruined Obsidian Fortress + Hellforge station + Lava Sea + ShadowHell chest.
+	var hf_site: Vector2i = progress.HellFortSite
 	var hf_floor: int = int(world.HellFortFloorY)
-	var hell := _assert_deterministic_overlap(world, Vector3i(11, hf_floor - 2, -7), Vector3i(15, 18, 15), "HellFort")
+	var hell := _assert_deterministic_overlap(world, Vector3i(hf_site.x - 7, hf_floor - 2, hf_site.y - 7), Vector3i(15, 18, 15), "HellFort")
 	var hell_counts := _count_ids(progress, hell)
 	assert_int(int(hell_counts.get("ObsidianBrick", 0))).is_greater(120)
 	assert_int(int(hell_counts.get("HellstoneBrick", 0))).is_greater(20)
 	assert_int(int(hell_counts.get("ObsidianPlatform", 0))).is_greater(20)
-	var lava_pos: Vector3 = world.Terrain.to_global(Vector3(34.5, hf_floor - 5.5, 0.5))
+	var lava_pos: Vector3 = world.Terrain.to_global(Vector3(float(hf_site.x) + 16.5, hf_floor - 5.5, float(hf_site.y) + 0.5))
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(lava_pos))).is_equal(2)
 	_assert_chest_grounded_with_any(world, chests, "ShadowHell", ["Sunfury", "FlowerofFire", "Flamelash", "DarkLance", "HellwingBow"])
 	var has_hellforge := false

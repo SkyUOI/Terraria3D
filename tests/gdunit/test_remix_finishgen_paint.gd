@@ -13,8 +13,6 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Compressed 3D mapping: world x<0 is left, x>0 right, x=0 center; all temple bricks,
 # including hidden interior bricks, are painted (not only air-exposed ones).
 
-const CX := 118
-const CZ := -26
 const BRICK_IDS := [
 	"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
 	"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
@@ -91,8 +89,9 @@ func _count_ids(world: Node, progress: Node, origin: Vector3i, size: Vector3i) -
 	return counts
 
 func _scan_dungeon(world: Node, progress: Node) -> Dictionary:
+	var ds: Vector2i = progress.DungeonSite
 	var dtop := int(world.DungeonTopY)
-	var origin := Vector3i(CX - 16, dtop - 72, CZ - 16)
+	var origin := Vector3i(ds.x - 16, dtop - 72, ds.y - 16)
 	var size := Vector3i(33, 83, 33)
 	var buf := _gen(world, origin, size)
 	var cells: Array[Vector3i] = []
@@ -158,21 +157,24 @@ func _assert_all_painted(player: CharacterBody3D, cells: Array[Vector3i],
 		"%s: %d cells differ from color %d, first at %s" % [label, mismatches, color, str(first_bad)]
 		).is_equal(0)
 
-func _sky_island_origin(world: Node) -> Array:
+func _sky_island_origin(world: Node, progress: Node) -> Array:
+	var s: Vector2i = progress.SkyIslandSite
 	var top := int(world.SkyIslandTopY)
-	return [Vector3i(96 - 13, top - 9, -96 - 11), Vector3i(27, 17, 23)]
+	return [Vector3i(s.x - 13, top - 9, s.y - 11), Vector3i(27, 17, 23)]
 
-func _sky_lake_origin(world: Node) -> Array:
+func _sky_lake_origin(world: Node, progress: Node) -> Array:
+	var s: Vector2i = progress.SkyLakeSite
 	var top := int(world.SkyLakeTopY)
-	return [Vector3i(-104 - 13, top - 9, -24 - 11), Vector3i(27, 12, 23)]
+	return [Vector3i(s.x - 13, top - 9, s.y - 11), Vector3i(27, 12, 23)]
 
 func _assert_sky_evil_blocks(world: Node, progress: Node) -> void:
-	var island_id := str(world.RemixEvilCloudBlockIdForXForTest(96))
+	var sky_site: Vector2i = progress.SkyIslandSite
+	var island_id := str(world.RemixEvilCloudBlockIdForXForTest(sky_site.x))
 	var island_other := "LesionBlock" if island_id == "FleshBlock" else "FleshBlock"
-	var island_crimson := int(world.RemixFinishPaintColorForXForTest(96)) == 13
+	var island_crimson := int(world.RemixFinishPaintColorForXForTest(sky_site.x)) == 13
 	var island_grass := "CrimsonGrass" if island_crimson else "CorruptGrass"
 	var island_stone := "Crimstone" if island_crimson else "Ebonstone"
-	var island: Array = _sky_island_origin(world)
+	var island: Array = _sky_island_origin(world, progress)
 	var ic := _count_ids(world, progress, island[0], island[1])
 	assert_int(int(ic.get(island_id, 0))).override_failure_message(
 		"Remix sky island must convert Cloud/Sunplate to %s" % island_id).is_greater(100)
@@ -194,10 +196,11 @@ func _assert_sky_evil_blocks(world: Node, progress: Node) -> void:
 	assert_int(int(ic.get(island_stone, 0))).override_failure_message(
 		"Remix sky island must contain %s" % island_stone).is_greater(0)
 
-	var lake_id := str(world.RemixEvilCloudBlockIdForXForTest(-104))
-	var lake_crimson := int(world.RemixFinishPaintColorForXForTest(-104)) == 13
+	var lake_site: Vector2i = progress.SkyLakeSite
+	var lake_id := str(world.RemixEvilCloudBlockIdForXForTest(lake_site.x))
+	var lake_crimson := int(world.RemixFinishPaintColorForXForTest(lake_site.x)) == 13
 	var lake_grass := "CrimsonGrass" if lake_crimson else "CorruptGrass"
-	var lake: Array = _sky_lake_origin(world)
+	var lake: Array = _sky_lake_origin(world, progress)
 	var lc := _count_ids(world, progress, lake[0], lake[1])
 	assert_int(int(lc.get(lake_id, 0))).override_failure_message(
 		"Remix sky lake must convert Cloud to %s" % lake_id).is_greater(100)
@@ -312,15 +315,19 @@ func test_remix_drunk_split_and_getgood_override() -> void:
 	var progress = world.get_node("WorldProgress")
 	assert_bool(bool(world.DrunkWorldActiveForTest)).is_true()
 	assert_bool(bool(world.RemixTerrainActiveForTest)).is_true()
-	var dungeon_color := int(world.RemixFinishPaintColorForXForTest(CX))
-	var temple_color := int(world.RemixFinishPaintColorForXForTest(-90))
+	var ds_site: Vector2i = progress.DungeonSite
+	var tm_site: Vector2i = progress.TempleSite
+	var sky_site: Vector2i = progress.SkyIslandSite
+	var dungeon_color := int(world.RemixFinishPaintColorForXForTest(ds_site.x))
+	var temple_color := int(world.RemixFinishPaintColorForXForTest(tm_site.x))
 	assert_bool(dungeon_color != temple_color).override_failure_message(
 		"Drunk+Remix split halves must differ (dungeon %d vs temple %d)" % [dungeon_color, temple_color]).is_true()
 	assert_bool(dungeon_color == 13 or dungeon_color == 22).is_true()
 	assert_int(int(world.RemixFinishPaintColorForXForTest(0))).override_failure_message(
 		"Center column stays non-crimson color 22").is_equal(22)
-	var expected_sky_id := str(world.RemixEvilCloudBlockIdForXForTest(96))
-	assert_str(expected_sky_id).is_equal("FleshBlock" if dungeon_color == 13 else "LesionBlock")
+	var sky_color := int(world.RemixFinishPaintColorForXForTest(sky_site.x))
+	var expected_sky_id := str(world.RemixEvilCloudBlockIdForXForTest(sky_site.x))
+	assert_str(expected_sky_id).is_equal("FleshBlock" if sky_color == 13 else "LesionBlock")
 
 	var dungeon := _scan_dungeon(world, progress)
 	var brick_cells: Array[Vector3i] = dungeon["cells"]

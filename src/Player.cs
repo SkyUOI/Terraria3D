@@ -2904,6 +2904,7 @@ public partial class Player : CharacterBody3D, IDamageable
         RemoveTerrainCell(tool, voxelPos);
         Vector3 cutCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
         SoundManager.PlayDig("Grass", cutCenter);
+        ProcessTileBreakBait(blockId, model, voxelPos, cutCenter);
         if (blockId == "LongMoss" && Blocks.TryGetLongMossVariant(model, out var longMossVariant))
             MiningDust.Spawn(_main, cutCenter, BlockPalette.LongMossTileId, true, "LongMoss", longMossVariant.Style);
         if (dropSeed)

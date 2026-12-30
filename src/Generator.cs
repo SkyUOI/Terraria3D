@@ -274,8 +274,7 @@ partial class Generator : VoxelGeneratorScript
                 if (height < origin.Y) continue;
 
                 // Vanilla OceanSand: sandy beach topsoil & ocean floor inside the coastal strip.
-                bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
-                    Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
+                bool inOceanBeach = WorldPlan.IsInOceanBeachStrip(worldX, worldZ) && sandModel != 0;
 
                 // Measure depth from the real surface, never from the top of this buffer.
                 int end = Math.Min(size.Y, (height - origin.Y) / step + 1);
@@ -344,8 +343,7 @@ partial class Generator : VoxelGeneratorScript
                 string biomeName = BiomeDetector.GetGenerationBiome(worldX, worldZ);
                 var biome = BiomeRegistry.Data[biomeName];
                 int normalTop = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
-                bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
-                    Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
+                bool inOceanBeach = WorldPlan.IsInOceanBeachStrip(worldX, worldZ) && sandModel != 0;
                 ushort rock = inOceanBeach && sandstoneModel != 0
                     ? sandstoneModel
                     : (ushort)Blocks.Model(biome.UndergroundBlock);

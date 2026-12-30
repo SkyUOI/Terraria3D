@@ -16,9 +16,11 @@ public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
-    private readonly Dictionary<string, (bool MovedIn, bool ShimmerVariant, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
+    private readonly Dictionary<string, (string TypeId, string BoundSiteKey, bool MovedIn, bool ShimmerVariant, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
+    /// <summary>Dungeon site keys (<c>"Dungeon:0,0"</c>, <c>"Dungeon:1,-2"</c>, etc.) whose Skeletron curse has been lifted.</summary>
+    public HashSet<string> ClearedDungeonSites { get; } = new(StringComparer.Ordinal);
     public HashSet<string> BrokenPlanteraBulbs { get; } = new();
     public HashSet<string> BrokenDemonAltars { get; } = new();
     public HashSet<string> HarvestedCoralSites { get; } = new(StringComparer.Ordinal);
@@ -196,6 +198,7 @@ public sealed class WorldPersistence
         _pendingNpcStates.Clear();
         _pendingFluidCells.Clear();
         DefeatedBosses.Clear();
+        ClearedDungeonSites.Clear();
         BrokenPlanteraBulbs.Clear();
         BrokenDemonAltars.Clear();
         HarvestedCoralSites.Clear();
@@ -298,6 +301,11 @@ public sealed class WorldPersistence
             {
                 foreach (var b in state.DefeatedBosses)
                     if (!string.IsNullOrEmpty(b)) DefeatedBosses.Add(b);
+            }
+            if (state.ClearedDungeonSites != null)
+            {
+                foreach (var ds in state.ClearedDungeonSites)
+                    if (!string.IsNullOrEmpty(ds)) ClearedDungeonSites.Add(ds);
             }
             if (state.BrokenPlanteraBulbs != null)
             {
@@ -576,10 +584,17 @@ public sealed class WorldPersistence
             if (state.NpcStates != null)
             {
                 foreach (var n in state.NpcStates)
-                    if (!string.IsNullOrEmpty(n.NpcId))
-                        _pendingNpcStates[n.NpcId] = (
-                            n.HasMovedIn, n.ShimmerVariant,
-                            new Vector3(n.HomeX, n.HomeY, n.HomeZ), n.HasHome);
+                {
+                    if (string.IsNullOrEmpty(n.NpcId)) continue;
+                    string typeId = !string.IsNullOrEmpty(n.TypeId)
+                        ? n.TypeId
+                        : entities.npcs.TownRosterPolicy.ExtractBaseTypeId(n.NpcId);
+                    string boundSite = n.BoundSiteKey ?? string.Empty;
+                    _pendingNpcStates[n.NpcId] = (
+                        typeId, boundSite,
+                        n.HasMovedIn, n.ShimmerVariant,
+                        new Vector3(n.HomeX, n.HomeY, n.HomeZ), n.HasHome);
+                }
             }
             EchoVisibility.Refresh(main);
         }
@@ -654,43 +669,48 @@ public sealed class WorldPersistence
                 }
             }
 
-            // Respawn previously present town NPCs saved in this world (e.g. Merchant, Nurse,
-            // rescued bound NPCs) that do not spawn automatically in a fresh vanilla world.
+            // Respawn previously present town NPCs saved in this world (including multiple
+            // instances in Infinite worlds such as "Merchant#2" or outer-dungeon OldMan).
             int respawnIndex = 0;
             foreach (var (key, state) in _pendingNpcStates)
             {
                 if (present.Contains(key) || string.IsNullOrEmpty(key)) continue;
-                if (key == "OldMan" && main.IsBossDefeated("Skeletron")) continue;
-                if (entities.npcs.BoundTownNpcSystem.IsBoundType(key)) continue;
-                if (key is "UnconsciousMan" or "BartenderUnconscious" or "TravellingMerchant" or "SkeletonMerchant") continue;
+                string typeId = string.IsNullOrEmpty(state.TypeId)
+                    ? entities.npcs.TownRosterPolicy.ExtractBaseTypeId(key)
+                    : state.TypeId;
+                if (typeId == "OldMan")
+                {
+                    string siteKey = string.IsNullOrEmpty(state.BoundSiteKey)
+                        ? WorldSiteRegistry.PrimaryDungeonSiteKey
+                        : state.BoundSiteKey;
+                    if (main.IsDungeonCleared(siteKey)) continue;
+                }
+                if (entities.npcs.BoundTownNpcSystem.IsBoundType(typeId)) continue;
+                if (typeId is "UnconsciousMan" or "BartenderUnconscious" or "TravellingMerchant" or "SkeletonMerchant") continue;
                 if (main.SpawnManager == null) continue;
+                Vector3 spawnPos;
                 if (state.HasHome)
                 {
-                    var spawned = main.SpawnManager.SpawnTownNpcAtPosition(key, state.HomePosition);
-                    if (spawned != null)
-                    {
-                        spawned.HasMovedIn = state.MovedIn;
-                        spawned.HomePosition = state.HomePosition;
-                        spawned.ShimmerVariant = state.ShimmerVariant;
-                        spawned.ApplyVisualForType();
-                    }
+                    spawnPos = state.HomePosition;
                 }
                 else
                 {
                     int ox = ((respawnIndex % 5) - 2) * 4 + 6;
                     int oz = ((respawnIndex / 5) - 1) * 4 - 4;
                     respawnIndex++;
-                    main.SpawnManager.SpawnNpcNearSpawn(key, ox, oz);
-                    foreach (var node in tree.GetNodesInGroup("npc"))
-                    {
-                        if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
-                        string nkey = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
-                        if (nkey != key) continue;
-                        npc.HasMovedIn = state.MovedIn;
-                        npc.ShimmerVariant = state.ShimmerVariant;
-                        npc.ApplyVisualForType();
-                        break;
-                    }
+                    int surf = WorldFeatures.GetPlayableSurfaceY(ox, oz);
+                    spawnPos = main.Terrain != null
+                        ? main.Terrain.ToGlobal(new Vector3(ox + 0.5f, surf + 1, oz + 0.5f)) + Vector3.Up * 1.1f
+                        : Vector3.Zero;
+                }
+                var spawned = main.SpawnManager.SpawnTownNpcAtPosition(
+                    typeId, spawnPos, explicitNpcId: key, boundSiteKey: state.BoundSiteKey);
+                if (spawned != null)
+                {
+                    spawned.HasMovedIn = state.MovedIn;
+                    if (state.HasHome) spawned.HomePosition = state.HomePosition;
+                    spawned.ShimmerVariant = state.ShimmerVariant;
+                    spawned.ApplyVisualForType();
                 }
             }
         }
@@ -710,6 +730,7 @@ public sealed class WorldPersistence
             IsHardmode = IsHardmode,
             MoonPhase = MoonPhase,
             DefeatedBosses = [.. DefeatedBosses],
+            ClearedDungeonSites = [.. ClearedDungeonSites],
             BrokenPlanteraBulbs = [.. BrokenPlanteraBulbs],
             BrokenDemonAltars = [.. BrokenDemonAltars],
             HarvestedCoralSites = [.. HarvestedCoralSites],
@@ -1005,6 +1026,8 @@ public sealed class WorldPersistence
                     dto.NpcStates.Add(new NpcStateDto
                     {
                         NpcId = key,
+                        TypeId = npc.TypeId,
+                        BoundSiteKey = npc.BoundSiteKey,
                         HasMovedIn = npc.HasMovedIn,
                         ShimmerVariant = npc.ShimmerVariant,
                         HasHome = home != Vector3.Zero,
@@ -1032,6 +1055,7 @@ public sealed class WorldPersistence
         public bool IsHardmode { get; set; }
         public int MoonPhase { get; set; }
         public List<string> DefeatedBosses { get; set; } = new();
+        public List<string> ClearedDungeonSites { get; set; } = new();
         public List<string> BrokenPlanteraBulbs { get; set; } = new();
         public List<string> BrokenDemonAltars { get; set; } = new();
         public List<string> HarvestedCoralSites { get; set; } = new();
@@ -1242,6 +1266,8 @@ public sealed class WorldPersistence
     private sealed class NpcStateDto
     {
         public string NpcId { get; set; } = "";
+        public string TypeId { get; set; } = "";
+        public string BoundSiteKey { get; set; } = "";
         public bool HasMovedIn { get; set; }
         public bool ShimmerVariant { get; set; }
         public bool HasHome { get; set; }

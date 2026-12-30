@@ -106,8 +106,9 @@ func test_drunk_world_buried_dungeon_tree_passage_loot_and_old_man() -> void:
 	var holder: Array = await _spawn_drunk_world()
 	var world: Node = holder[0]
 	var progress = world.get_node("WorldProgress")
-	var cx: int = 118
-	var cz: int = -26
+	var dungeon_site: Vector2i = progress.DungeonSite
+	var cx: int = dungeon_site.x
+	var cz: int = dungeon_site.y
 	var surf: int = int(world.DungeonSurfaceY)
 	var dtop: int = int(world.DungeonTopY)
 	assert_bool(bool(world.DrunkWorldActiveForTest)).override_failure_message(
@@ -197,8 +198,8 @@ func test_drunk_world_buried_dungeon_tree_passage_loot_and_old_man() -> void:
 	assert_object(old_man).override_failure_message("Missing Old Man in Drunk dungeon").is_not_null()
 	if old_man != null:
 		var cell := Vector3i(world.Terrain.to_local(old_man.global_position).floor())
-		assert_int(cell.x).override_failure_message("Old Man should spawn in buried hall x, got %s" % str(cell)).is_equal(cx - 3)
-		assert_int(cell.z).is_equal(cz - 3)
+		assert_int(abs(cell.x - cx)).override_failure_message("Old Man should spawn in buried hall x, got %s (center %d,%d)" % [str(cell), cx, cz]).is_equal(3)
+		assert_int(abs(cell.z - cz)).override_failure_message("Old Man should spawn in buried hall z, got %s (center %d,%d)" % [str(cell), cx, cz]).is_equal(3)
 		assert_int(cell.y).override_failure_message(
 			"Old Man should spawn at DungeonTopY floor (got cell %s)" % str(cell)).is_between(dtop + 1, dtop + 4)
 

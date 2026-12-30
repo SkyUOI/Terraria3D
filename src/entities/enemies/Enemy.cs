@@ -12,6 +12,7 @@ namespace Terraria3D.entities.enemies;
 public partial class Enemy : Entity
 {
     private EnemyModel3D? _model3d;
+    private StandardMaterial3D? _rainbowSlimeGelMat;
     private int _targetDummyHitDirection = 1;
     private float _targetDummyRecoilTicks;
     public int TargetDummyHitCount { get; private set; }
@@ -174,6 +175,8 @@ public partial class Enemy : Entity
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
+        if (TypeId == "RainbowSlime")
+            BindRainbowSlimeGelMaterial();
         SetProcess(TypeId == "TargetDummy" || _palDistressed || TypeId == "RainbowSlime");
     }
 
@@ -466,16 +469,13 @@ public partial class Enemy : Entity
     private void ApplyEnemySprite()
     {
         var hd = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
-        if (hd == null)
-        {
-            // Enemies not listed in SpawnManager's goblin-template override fall back to
-            // green_slime.tscn (no Hd2dSprite child). Create the billboard node so fallback
-            // spawns (e.g. Harpy) still use their authentic NPC sheet and 3D model baseY.
-            hd = new Hd2dSprite { Name = "Hd2dSprite" };
-            AddChild(hd);
-        }
         if (TypeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed")
         {
+            if (hd == null)
+            {
+                hd = new Hd2dSprite { Name = "Hd2dSprite" };
+                AddChild(hd);
+            }
             bool fox = TypeId == "PalworldFoxsparksDistressed";
             float pixel = fox ? 0.028f : 0.030f;
             hd.SpriteName = fox ? "NPC_696_Distressed" : "NPC_695";
@@ -860,6 +860,14 @@ public partial class Enemy : Entity
             _ => goblin ? ("NPC_26", 16, 0.041f, -0.95f) : null,
         };
         if (visual is not { } v) return;
+        if (hd == null)
+        {
+            // Enemies not listed in SpawnManager's goblin-template override fall back to
+            // green_slime.tscn (no Hd2dSprite child). Only create the fallback billboard when
+            // this enemy actually has a mapped NPC sprite (never on 3D SlimeModel variants).
+            hd = new Hd2dSprite { Name = "Hd2dSprite" };
+            AddChild(hd);
+        }
         hd.SpriteName = v.sprite;
         if (TypeId == "WindyBalloon")
         {
@@ -903,12 +911,19 @@ public partial class Enemy : Entity
             return;
         }
         // NPC 244 Rainbow Slime uses AI_001_SetRainbowSlimeColor / Main.DiscoRGB
-        // instead of a pre-coloured sheet; tint the HD-2D material to match.
-        if (TypeId == "RainbowSlime" && !IsDead &&
-            BodyMesh?.MaterialOverride is StandardMaterial3D mat)
+        // instead of a pre-coloured sheet; tint the 3D gel (or fallback sprite) to match.
+        if (TypeId == "RainbowSlime" && !IsDead)
         {
             float hue = (float)(Time.GetTicksMsec() / 1000.0 * 0.35 % 1.0);
-            mat.AlbedoColor = Color.FromHsv(hue, 0.78f, 1f);
+            if (_rainbowSlimeGelMat != null)
+            {
+                Color disco = Color.FromHsv(hue, 0.72f, 1.0f);
+                _rainbowSlimeGelMat.AlbedoColor = new Color(disco.R, disco.G, disco.B, 0.82f);
+            }
+            else if (BodyMesh?.MaterialOverride is StandardMaterial3D mat)
+            {
+                mat.AlbedoColor = Color.FromHsv(hue, 0.78f, 1f);
+            }
         }
     }
 
@@ -1184,30 +1199,71 @@ public partial class Enemy : Entity
         base._PhysicsProcess(delta);
     }
 
+    private void BindRainbowSlimeGelMaterial()
+    {
+        var model3d = GetNodeOrNull<Node3D>("Enemy3dModel");
+        if (model3d == null) return;
+        foreach (var child in model3d.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (child is not MeshInstance3D mi) continue;
+            var mat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.94f, 0.48f, 0.98f, 0.82f),
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.22f,
+                SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+                CullMode = BaseMaterial3D.CullModeEnum.Back,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,
+            };
+            mi.MaterialOverride = mat;
+            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            _rainbowSlimeGelMat = mat;
+            BodyMesh = mi;
+            break;
+        }
+    }
+
     private void ApplySlimeTint()
     {
         Color? tint = TypeId switch
         {
-            "GreenSlime" => new Color(0.18f, 0.84f, 0.25f, 0.82f),
-            "BlueSlime" => new Color(0.16f, 0.56f, 0.96f, 0.82f),
+            // Authentic vanilla NPC.SetDefaults_ForNetId colors mapped over unified NPC_1 voxel shading:
+            "GreenSlime" => new Color(0.14f, 0.88f, 0.26f, 0.82f),
+            "BlueSlime" => new Color(0.16f, 0.56f, 0.98f, 0.82f),
             // Vanilla NPC.SetDefaults(-4): color = new Color(250, 30, 90, 90), scale 0.6.
             "Pinky" => new Color(250f / 255f, 30f / 255f, 90f / 255f, 0.82f),
-            "PurpleSlime" => new Color(0.68f, 0.24f, 0.90f, 0.82f),
-            "RedSlime" => new Color(0.92f, 0.20f, 0.20f, 0.82f),
-            "YellowSlime" => new Color(0.95f, 0.85f, 0.20f, 0.82f),
-            "BlackSlime" => new Color(0.16f, 0.16f, 0.20f, 0.88f),
+            "PurpleSlime" => new Color(0.74f, 0.24f, 0.96f, 0.82f),
+            "RedSlime" => new Color(0.95f, 0.20f, 0.18f, 0.82f),
+            "YellowSlime" => new Color(0.98f, 0.90f, 0.18f, 0.82f),
+            "BlackSlime" => new Color(0.24f, 0.24f, 0.28f, 0.88f),
+            "JungleSlime" => new Color(143f / 255f, 215f / 255f, 93f / 255f, 0.82f),
+            "BabySlime" => new Color(0.26f, 0.26f, 0.30f, 0.84f),
             _ => null
         };
         if (tint == null) return;
 
         var model = GetNodeOrNull<Node3D>("SlimeModel");
         if (model == null) return;
-        if (TypeId == "Pinky")
+        float? slimeScale = TypeId switch
         {
-            // Vanilla SetDefaults_ForNetId(-4) / NPCSpawnParams.WithScale(0.6f).
-            model.Scale = new Vector3(0.6f, 0.6f, 0.6f);
-            if (GetNodeOrNull<CollisionShape3D>("HitCollider") is { } collider)
-                collider.Scale = new Vector3(0.6f, 0.6f, 0.6f);
+            "GreenSlime" => 0.9f,
+            "Pinky" => 0.6f,
+            "BabySlime" => 0.9f,
+            "BlackSlime" => 1.05f,
+            "PurpleSlime" => 1.2f,
+            "RedSlime" => 1.025f,
+            "YellowSlime" => 1.2f,
+            "JungleSlime" => 1.1f,
+            _ => null,
+        };
+        if (slimeScale.HasValue)
+        {
+            float s = slimeScale.Value;
+            model.Scale = new Vector3(s, s, s);
+            if (TypeId == "Pinky" && GetNodeOrNull<CollisionShape3D>("HitCollider") is { } collider)
+                collider.Scale = new Vector3(s, s, s);
+            else
+                model.Position = new Vector3(0f, -0.4f * (1f - s), 0f);
         }
         foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
         {
@@ -1215,10 +1271,14 @@ public partial class Enemy : Entity
             var mat = new StandardMaterial3D
             {
                 AlbedoColor = tint.Value,
-                Roughness = 0.18f,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.24f,
+                SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+                CullMode = BaseMaterial3D.CullModeEnum.Back,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,
             };
             meshInstance.MaterialOverride = mat;
+            meshInstance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             BodyMesh ??= meshInstance;
         }
     }

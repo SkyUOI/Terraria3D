@@ -130,6 +130,7 @@ public partial class Main : Node3D
     public net.MultiplayerManager Network { get; private set; } = null!;
     public VoxelTerrainMultiplayerSynchronizer? VoxelSync { get; private set; }
     public WorldPersistence Persistence { get; } = new();
+    public WorldSiteStreamer SiteStreamer { get; } = new();
     public float WorldTime => (float)_cycle.Minutes;
     public bool IsNight => _cycle.IsNight;
     public string FormattedTime => _cycle.FormattedClock;
@@ -141,7 +142,9 @@ public partial class Main : Node3D
         // Register block models and seed the noise before the terrain requests chunks.
         ModLoader.Initialize();
         EnsureRegistriesWired();
-        string targetWorld = string.IsNullOrEmpty(SelectedWorldName) ? _worldPath : SelectedWorldName;
+        string targetWorld = !string.IsNullOrEmpty(SelectedWorldName)
+            ? SelectedWorldName
+            : (!string.IsNullOrEmpty(WorldName) ? WorldName : _worldPath);
         SelectedWorldName = string.Empty;
         WorldFile.LoadOrCreate(targetWorld, this);
         Generator.PinSharedInstance(Terrain.Generator);
@@ -250,6 +253,8 @@ public partial class Main : Node3D
         // Vanilla Main.cs townNPC spawn condition: NPC.downedFrost && Main.xMas.
         TrySpawnSantaClausIfEligible();
         Persistence.ApplyNpcStates(this);
+        SiteStreamer.Reset();
+        SiteStreamer.MarkCoreRegionMaterialized();
         if (!string.IsNullOrEmpty(WorldName) &&
             Network is not { IsClient: true } &&
             !File.Exists(WorldPersistence.GetStatePath(WorldName)))
@@ -395,6 +400,8 @@ public partial class Main : Node3D
     /// <summary>Toggle Party Girl's Otherworld music swap for regression tests.</summary>
     public bool TogglePartyGirlMusicSwapForTest() => PartyGirlMusicSwap.Toggle(this);
 
+    internal static FluidType NotTheBeesWaterTypeInternal(int centerX) => NotTheBeesWaterType(centerX);
+
     private static FluidType NotTheBeesWaterType(int centerX)
     {
         if (!WorldPlan.NotTheBeesWorld) return FluidType.Water;
@@ -484,8 +491,11 @@ public partial class Main : Node3D
                 Terrain.ToGlobal(new Vector3((minLocalX + maxLocalX) * 0.5f, hfFloor - 5.5f, hfz + 0.5f)),
                 new Vector3(widthBlocks * Constants.BlockSize, 5f * Constants.BlockSize, 64f * Constants.BlockSize));
         }
-        float lavaMinX = hfx + 0.5f - 36f;
-        float lavaMaxX = hfx + 0.5f + 36f;
+        float lavaHalfSpan = WorldPlan.IsBounded
+            ? Math.Max(56f, WorldPlan.BoundHalfX - 12f)
+            : 96f;
+        float lavaMinX = Math.Min(hfx + 0.5f - 36f, -lavaHalfSpan);
+        float lavaMaxX = Math.Max(hfx + 0.5f + 36f, lavaHalfSpan);
         if (!WorldPlan.RemixTerrainActive)
         {
             AddUnderworldLava("UnderworldLava", lavaMinX, lavaMaxX);
@@ -1940,8 +1950,70 @@ public partial class Main : Node3D
     /// Spawn Plantera's Bulbs in the Underground Jungle once all three mechanical bosses
     /// have been defeated. Broken bulb ids persist in world_state.json so they do not respawn.
     /// </summary>
-    public void MarkBossDefeated(string bossId) => Persistence.MarkBossDefeated(bossId);
+    public void MarkBossDefeated(string bossId)
+    {
+        Persistence.MarkBossDefeated(bossId);
+        if (bossId == "Skeletron")
+            Persistence.ClearedDungeonSites.Add(WorldSiteRegistry.PrimaryDungeonSiteKey);
+    }
+
     public bool IsBossDefeated(string bossId) => Persistence.DefeatedBosses.Contains(bossId);
+
+    /// <summary>
+    /// Unified per-dungeon curse check:
+    /// - Bounded worlds: single Dungeon clears whenever its key or global Skeletron is defeated.
+    /// - Infinite worlds: each Dungeon site tracks its own curse independently in <c>ClearedDungeonSites</c>.
+    /// </summary>
+    public bool IsDungeonCleared(string? siteKey)
+    {
+        string key = string.IsNullOrEmpty(siteKey) ? WorldSiteRegistry.PrimaryDungeonSiteKey : siteKey;
+        if (Persistence.ClearedDungeonSites.Contains(key))
+            return true;
+        return WorldPlan.IsBounded && IsBossDefeated("Skeletron");
+    }
+
+    /// <summary>Check whether the Dungeon governing voxel column <c>(voxelX, voxelZ)</c> has lifted its curse.</summary>
+    public bool IsDungeonAtVoxelCleared(int voxelX, int voxelZ)
+    {
+        var site = WorldSiteRegistry.FindContainingDungeon(voxelX, voxelZ);
+        return IsDungeonCleared(site?.SiteKey ?? WorldSiteRegistry.PrimaryDungeonSiteKey);
+    }
+
+    /// <summary>
+    /// Lift a specific Dungeon's Skeletron curse, vanish ONLY that Dungeon's Old Man,
+    /// and record global Skeletron progression (unlocking Clothier / Mechanic / recipes).
+    /// </summary>
+    public void MarkDungeonCleared(string? siteKey)
+    {
+        string key = siteKey ?? string.Empty;
+        if (string.IsNullOrEmpty(key) && Terrain != null && Player != null && GodotObject.IsInstanceValid(Player))
+        {
+            var local = (Vector3I)Terrain.ToLocal(Player.GlobalPosition).Floor();
+            key = WorldSiteRegistry.FindContainingDungeon(local.X, local.Z)?.SiteKey ?? string.Empty;
+        }
+        if (string.IsNullOrEmpty(key))
+            key = WorldSiteRegistry.PrimaryDungeonSiteKey;
+
+        Persistence.ClearedDungeonSites.Add(key);
+        Persistence.MarkBossDefeated("Skeletron");
+
+        var tree = GetTree();
+        if (tree != null)
+        {
+            foreach (Node node in tree.GetNodesInGroup("npc"))
+            {
+                if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) || npc.TypeId != "OldMan")
+                    continue;
+                string npcSite = string.IsNullOrEmpty(npc.BoundSiteKey)
+                    ? WorldSiteRegistry.PrimaryDungeonSiteKey
+                    : npc.BoundSiteKey;
+                if (npcSite == key)
+                    npc.QueueFree();
+            }
+        }
+        if (!string.IsNullOrEmpty(WorldName))
+            Persistence.Save(WorldName, this);
+    }
     public bool IsPlanteraBulbBroken(string bulbId) => Persistence.IsPlanteraBulbBroken(bulbId);
     public void MarkDD2InvasionDefeated(int tier) => Persistence.MarkDD2InvasionDefeated(tier);
     public bool IsDD2InvasionDefeated(int tier) => Persistence.IsDD2InvasionDefeated(tier);
@@ -2904,6 +2976,9 @@ public partial class Main : Node3D
         GD.Print("[World] The celestial pillars have fallen. Impending doom approaches...");
     }
 
+    internal void AddStructureChestInternal(string chestKey, Vector3I voxelPos, params (string ItemId, int Amount)[] items) =>
+        AddStructureChest(chestKey, voxelPos, items);
+
     private void AddStructureChest(string chestKey, Vector3I voxelPos, params (string ItemId, int Amount)[] items)
     {
         var chest = new PlacedChest
@@ -3004,6 +3079,9 @@ public partial class Main : Node3D
         PlacedMoonBossTrophy.SpawnWall(this, site.ItemId, solid, normal, 0, false);
     }
 
+    internal void AddStructureStationIfMissingInternal(string stationId, Vector3I voxelPos) =>
+        AddStructureStationIfMissing(stationId, voxelPos);
+
     private void AddStructureStationIfMissing(string stationId, Vector3I voxelPos)
     {
         if (Terrain == null) return;
@@ -3021,6 +3099,8 @@ public partial class Main : Node3D
             Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
         });
     }
+
+    internal void AddStructureTorchInternal(Vector3I voxelPos) => AddStructureTorch(voxelPos);
 
     private void AddStructureTorch(Vector3I voxelPos)
     {
@@ -3072,7 +3152,7 @@ public partial class Main : Node3D
         }
         else if (WorldPlan.RemixTerrainActive)
         {
-            SpawnStarter("TaxCollector", 0, 0);
+            SpawnStarter("TaxCollector", 3, -3);
         }
         else if (WorldPlan.NotTheBeesWorld)
         {
@@ -3091,20 +3171,31 @@ public partial class Main : Node3D
             SpawnStarter("Guide", 6, -6);
         }
 
-        // Dungeon Old Man guards the Dungeon entrance until Skeletron is defeated.
-        if (!IsBossDefeated("Skeletron"))
+        // Primary Dungeon Old Man guards the core Dungeon entrance until its curse is lifted.
+        var primaryDungeon = WorldSiteRegistry.FindByKey(WorldSiteRegistry.PrimaryDungeonSiteKey);
+        if (primaryDungeon != null)
+            EnsureDungeonOldMan(primaryDungeon);
+    }
+
+    /// <summary>
+    /// Ensure a specific Dungeon site has its guarding Old Man spawned if that Dungeon's curse
+    /// is still active. Used identically for Region (0,0) and outer Infinite-world Dungeons.
+    /// </summary>
+    internal entities.npcs.Npc? EnsureDungeonOldMan(WorldSite site)
+    {
+        if (SpawnManager == null || site.Kind != WorldSiteKind.Dungeon) return null;
+        if (IsDungeonCleared(site.SiteKey)) return null;
+        if (entities.npcs.TownRosterPolicy.HasSiteNpc(GetTree(), "OldMan", site.SiteKey)) return null;
+        if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
         {
-            int inlandOffset = -WorldPlan.DungeonSide * 8;
-            if (WorldPlan.DrunkWorld && !WorldPlan.RemixTerrainActive)
-                SpawnManager.SpawnNpcAtVoxel("OldMan",
-                    WorldFeatures.DungeonCenterX - WorldPlan.DungeonSide * 3,
-                    WorldFeatures.DungeonTopY + 1,
-                    WorldFeatures.DungeonCenterZ - 3);
-            else
-                SpawnManager.SpawnNpcNearSpawn("OldMan",
-                    WorldFeatures.DungeonCenterX + inlandOffset,
-                    WorldFeatures.DungeonCenterZ);
+            return SpawnManager.SpawnSiteNpcAtVoxel("OldMan",
+                site.X - WorldPlan.DungeonSide * 3,
+                site.AnchorY + 1,
+                site.Z - 3,
+                site.SiteKey);
         }
+        // Stand on the West Dungeon archway brick porch (cx - 7, top + 1, cz).
+        return SpawnManager.SpawnSiteNpcAtVoxel("OldMan", site.X - 7, site.AnchorY + 1, site.Z, site.SiteKey);
     }
 
     private double _townArrivalTimer;
@@ -3225,7 +3316,67 @@ public partial class Main : Node3D
         if (!HasNpc("Tavernkeep") && BartenderRescued)
         {
             SpawnManager.SpawnNpcNearSpawn("Tavernkeep", -10, -10);
+            return;
         }
+
+        // In Infinite worlds, players building distant settlements (> 72m from existing instances)
+        // with valid vacant housing can attract additional instances of unlocked town NPCs.
+        if (!WorldPlan.IsBounded && hasPlayer && CheckHousingNear(Player!.GlobalPosition, 10f))
+        {
+            string[] infiniteCandidates =
+            [
+                "Guide", "Merchant", "Nurse", "Demolitionist", "ArmsDealer", "Dryad",
+                "Clothier", "WitchDoctor", "Steampunker", "Pirate", "Cyborg",
+                "GoblinTinkerer", "Mechanic", "Wizard", "Stylist", "Angler", "Golfer", "Tavernkeep",
+            ];
+            foreach (string candidate in infiniteCandidates)
+            {
+                if (!IsTownNpcUnlocked(candidate)) continue;
+                if (!entities.npcs.TownRosterPolicy.CanSpawnInstance(GetTree(), candidate)) continue;
+                if (!entities.npcs.TownRosterPolicy.IsFarFromExistingInstances(GetTree(), candidate, Player.GlobalPosition))
+                    continue;
+                var spawned = SpawnManager.SpawnTownNpcInstance(candidate, Player.GlobalPosition + new Vector3(2f, 0.5f, -2f));
+                if (spawned != null)
+                {
+                    HousingSystem.TryMoveIn(this, spawned, Player.GlobalPosition, 10f);
+                    return;
+                }
+            }
+        }
+    }
+
+    private bool IsTownNpcUnlocked(string typeId)
+    {
+        bool hasPlayer = Player != null && GodotObject.IsInstanceValid(Player);
+        bool hasMerchant = FindTownNpcByType("Merchant") != null;
+        return typeId switch
+        {
+            "Guide" => !WorldPlan.RemixTerrainActive,
+            "Merchant" => hasPlayer && Player!.Inventory.GetTotalCopperValue() >= 5000,
+            "Nurse" => hasMerchant && hasPlayer && Player!.EffectiveMaxHealth > 100,
+            "Demolitionist" => hasMerchant && hasPlayer &&
+                (Player!.Inventory.CountItem("Bomb") > 0 || Player.Inventory.CountItem("Grenade") > 0 ||
+                 Player.Inventory.CountItem("Dynamite") > 0),
+            "ArmsDealer" => hasPlayer &&
+                (Player!.Inventory.CountItem("MusketBall") > 0 || Player.Inventory.CountItem("SilverBullet") > 0 ||
+                 Player.Inventory.CountItem("Musket") > 0 || Player.Inventory.CountItem("TheUndertaker") > 0 ||
+                 Player.Inventory.CountItem("FlintlockPistol") > 0),
+            "Dryad" => IsBossDefeated("EyeOfCthulhu") || IsBossDefeated("EaterOfWorlds") ||
+                IsBossDefeated("BrainOfCthulhu") || IsBossDefeated("Skeletron"),
+            "Clothier" => IsBossDefeated("Skeletron"),
+            "WitchDoctor" => IsBossDefeated("QueenBee"),
+            "Steampunker" => IsBossDefeated("TheDestroyer") || IsBossDefeated("TheTwins") || IsBossDefeated("SkeletronPrime"),
+            "Pirate" => Persistence.DownedPirates,
+            "Cyborg" => IsBossDefeated("Plantera"),
+            "GoblinTinkerer" => Persistence.SavedGoblin,
+            "Mechanic" => Persistence.SavedMech,
+            "Wizard" => Persistence.SavedWizard,
+            "Stylist" => Persistence.SavedStylist,
+            "Angler" => Persistence.SavedAngler,
+            "Golfer" => Persistence.SavedGolfer,
+            "Tavernkeep" => BartenderRescued,
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -3331,6 +3482,7 @@ public partial class Main : Node3D
         UpdateBoundTownNpcEncounters((float)delta);
         UpdateSeasonalTownNpcs((float)delta);
         UpdateTownNpcArrivals(delta);
+        SiteStreamer.Tick(this, delta);
         AnglerQuestSystem.Tick(this);
         if (!DayCycleNode.TimeFrozen)
             TaxCollectorSystem.Tick(this, delta * DayCycleNode.TimeSpeedMultiplier);
@@ -3450,17 +3602,94 @@ public partial class Main : Node3D
     internal HousingCheckResult CheckHousingDetailed(Vector3 center, float radius = 8.0f,
         entities.npcs.Npc? ignoreNpc = null) => HousingSystem.Check(this, center, radius, ignoreNpc);
 
-    private entities.npcs.Npc? FindTownNpcByType(string? typeId)
+    private entities.npcs.Npc? FindTownNpcByType(string? idOrType)
     {
-        if (string.IsNullOrEmpty(typeId)) return null;
+        if (string.IsNullOrEmpty(idOrType)) return null;
         var tree = GetTree();
         if (tree == null) return null;
+        entities.npcs.Npc? typeMatch = null;
         foreach (Node node in tree.GetNodesInGroup("npc"))
-            if (node is entities.npcs.Npc npc && GodotObject.IsInstanceValid(npc) &&
-                !npc.IsDead && !npc.IsBoundTownNpc && npc.TypeId == typeId)
-                return npc;
-        return null;
+        {
+            if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) ||
+                npc.IsDead || npc.IsBoundTownNpc)
+                continue;
+            string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+            if (key == idOrType) return npc;
+            if (typeMatch == null && npc.TypeId == idOrType) typeMatch = npc;
+        }
+        return typeMatch;
     }
+
+    /// <summary>Spawn an additional town NPC or site NPC instance honoring <see cref="entities.npcs.TownRosterPolicy"/>.</summary>
+    public entities.npcs.Npc? SpawnTownNpcInstanceForTest(string typeId, Vector3 worldPos) =>
+        SpawnTownNpcInstanceForTest(typeId, worldPos, string.Empty);
+
+    public entities.npcs.Npc? SpawnTownNpcInstanceForTest(string typeId, Vector3 worldPos, string boundSiteKey) =>
+        SpawnManager?.SpawnTownNpcInstance(typeId, worldPos, explicitNpcId: null,
+            boundSiteKey: string.IsNullOrEmpty(boundSiteKey) ? null : boundSiteKey);
+
+    /// <summary>Stream all world sites within <paramref name="radiusVoxels"/> of the player immediately.</summary>
+    public int StreamWorldSitesAroundPlayerNow() =>
+        StreamWorldSitesAroundPlayerNow(WorldSiteStreamer.DefaultStreamRadiusVoxels);
+
+    public int StreamWorldSitesAroundPlayerNow(int radiusVoxels)
+    {
+        if (Terrain == null || Player == null) return 0;
+        Vector3 local = Terrain.ToLocal(Player.GlobalPosition);
+        return SiteStreamer.StreamAround(this, Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Z), radiusVoxels);
+    }
+
+    /// <summary>Materialize every site in macro region <c>(rx, rz)</c> (returns count materialized; 0 for outer regions in Bounded worlds).</summary>
+    public int MaterializeRegionSitesForTest(int rx, int rz)
+    {
+        var sites = WorldSiteRegistry.GetRegionSites(rx, rz);
+        int count = 0;
+        for (int i = 0; i < sites.Length; i++)
+            if (SiteStreamer.MaterializeSite(this, sites[i]))
+                count++;
+        return count;
+    }
+
+    /// <summary>Query the deterministic Dungeon site in macro region <c>(rx, rz)</c> (empty dictionary if none / bounded outer region).</summary>
+    public Godot.Collections.Dictionary GetRegionDungeonSiteForTest(int rx, int rz)
+    {
+        foreach (var s in WorldSiteRegistry.GetRegionSites(rx, rz))
+        {
+            if (s.Kind != WorldSiteKind.Dungeon) continue;
+            return new Godot.Collections.Dictionary
+            {
+                ["site_key"] = s.SiteKey,
+                ["x"] = s.X,
+                ["z"] = s.Z,
+                ["surface_y"] = s.SurfaceY,
+                ["anchor_y"] = s.AnchorY,
+                ["cleared"] = IsDungeonCleared(s.SiteKey),
+            };
+        }
+        return new Godot.Collections.Dictionary();
+    }
+
+    /// <summary>Total deterministic structure sites registered in macro region <c>(rx, rz)</c>.</summary>
+    public int GetRegionSiteCountForTest(int rx, int rz) => WorldSiteRegistry.GetRegionSites(rx, rz).Length;
+
+    /// <summary>List all site kinds and keys in macro region <c>(rx, rz)</c> for integration verification.</summary>
+    public Godot.Collections.Array GetRegionSitesSummaryForTest(int rx, int rz)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (var s in WorldSiteRegistry.GetRegionSites(rx, rz))
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                ["site_key"] = s.SiteKey,
+                ["kind"] = s.Kind.ToString(),
+                ["x"] = s.X,
+                ["z"] = s.Z,
+                ["surface_y"] = s.SurfaceY,
+                ["anchor_y"] = s.AnchorY,
+            });
+        return arr;
+    }
+
+    public int MaterializedOuterSiteCountForTest => SiteStreamer.MaterializedOuterSiteCount;
 
     private static Godot.Collections.Dictionary HousingInfoToDictionary(HousingCheckResult result) => new()
     {

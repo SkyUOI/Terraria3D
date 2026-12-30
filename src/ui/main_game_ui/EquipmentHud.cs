@@ -232,8 +232,9 @@ public partial class MainGameUi
             int head = HousingSystem.HeadIndexForType(npc.TypeId);
             if (head <= 0) continue;
             var captured = npc;
+            string instanceId = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
             string label = npc.GivenName + (npc.HasMovedIn ? "  [" + Tr("Main.Terraria3D.Housing.Housed") + "]" : "");
-            var entry = AddHousingEntry(index++, $"Housing_{npc.TypeId}", head,
+            var entry = AddHousingEntry(index++, $"Housing_{instanceId}", head,
                 () => BeginHousingAssignment(captured),
                 label, label, captured);
             entry.GuiInput += ev =>
@@ -241,7 +242,7 @@ public partial class MainGameUi
                 if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } &&
                     GodotObject.IsInstanceValid(captured))
                 {
-                    EvictHousingNpc(captured.TypeId);
+                    EvictHousingNpc(string.IsNullOrEmpty(captured.NpcId) ? captured.TypeId : captured.NpcId);
                     entry.AcceptEvent();
                 }
             };
@@ -282,9 +283,9 @@ public partial class MainGameUi
         SetHousingStatus(Tr("Main.Terraria3D.Housing.QueryPrompt"));
     }
 
-    public bool BeginHousingAssignment(string npcTypeId)
+    public bool BeginHousingAssignment(string npcIdOrType)
     {
-        var npc = FindHousingNpc(npcTypeId);
+        var npc = FindHousingNpc(npcIdOrType);
         if (npc == null) return false;
         _housingSelectedNpc = npc;
         _housingQueryActive = false;
@@ -292,7 +293,8 @@ public partial class MainGameUi
         return true;
     }
 
-    private void BeginHousingAssignment(Npc npc) => BeginHousingAssignment(npc.TypeId);
+    private void BeginHousingAssignment(Npc npc) =>
+        BeginHousingAssignment(string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId);
 
     public void ClearHousingSelection()
     {
@@ -313,13 +315,18 @@ public partial class MainGameUi
             _housingStatus.Text = text;
     }
 
-    private Npc? FindHousingNpc(string typeId)
+    private Npc? FindHousingNpc(string idOrType)
     {
+        Npc? typeMatch = null;
         foreach (Node node in GetTree().GetNodesInGroup("npc"))
-            if (node is Npc npc && GodotObject.IsInstanceValid(npc) && !npc.IsDead &&
-                !npc.IsBoundTownNpc && npc.TypeId == typeId)
-                return npc;
-        return null;
+        {
+            if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead || npc.IsBoundTownNpc)
+                continue;
+            string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+            if (key == idOrType) return npc;
+            if (typeMatch == null && npc.TypeId == idOrType) typeMatch = npc;
+        }
+        return typeMatch;
     }
 
     public bool HousingQueryAtWorld(Vector3 worldPoint)
@@ -385,7 +392,9 @@ public partial class MainGameUi
         if (_housingQueryActive) return HousingQueryAtWorld(center);
         return _housingSelectedNpc != null &&
             GodotObject.IsInstanceValid(_housingSelectedNpc) &&
-            AssignHousingAt(_housingSelectedNpc.TypeId, center);
+            AssignHousingAt(
+                string.IsNullOrEmpty(_housingSelectedNpc.NpcId) ? _housingSelectedNpc.TypeId : _housingSelectedNpc.NpcId,
+                center);
     }
 
     private Label _housingStatus = null!;

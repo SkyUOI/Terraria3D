@@ -40,10 +40,7 @@ func _spawn_world() -> Array:
 	return [world, player]
 
 func _find_npc(type_id: String) -> Node:
-	for node in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.TypeId) == type_id:
-			return node
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func test_initial_guide_uses_andrew_name_and_drops_greencap() -> void:
 	var holder: Array = await _spawn_world()

@@ -8,7 +8,7 @@ const STATE_PATH := "user://Worlds/Test/world_state.json"
 # Vanilla WorldGen.NotTheBees converts natural terrain to JungleGrass/Mud/HiveBlock
 # and MushroomGrass/CrispyHoneyBlock in the lava-adjacent band, keeps protected
 # ores/structures/underworld, converts non-central water to honey, and
-# SpawnStarterNPCs replaces the Guide starter with Angler in non-Remix Not the Bees.
+# SpawnStarterNPCs replaces the Guide starter with Merchant (NPC 17) in non-Remix Not the Bees.
 
 func _write_world(not_the_bees: bool) -> void:
 	var wld_path := ProjectSettings.globalize_path(WLD_PATH)
@@ -93,10 +93,10 @@ func test_not_the_bees_generated_world_terrain_lake_and_starter() -> void:
 	var world: Node = holder[0]
 	var progress = world.get_node("WorldProgress")
 	assert_bool(bool(world.NotTheBeesWorldActiveForTest)).is_true()
-	assert_int(_npc_type_count("Angler")).override_failure_message(
-		"Not the Bees starter must be Angler (single spawn)").is_equal(1)
+	assert_int(_npc_type_count("Merchant")).override_failure_message(
+		"Not the Bees starter must be Merchant (vanilla NPC 17, single spawn)").is_equal(1)
 	assert_int(_npc_type_count("Guide")).override_failure_message(
-		"Not the Bees spawns Angler instead of Guide").is_equal(0)
+		"Not the Bees spawns Merchant instead of Guide").is_equal(0)
 	var fluids = world.FluidSystem
 	assert_int(int(fluids.FluidVolumeType("SkyLake"))).override_failure_message(
 		"Non-central SkyLake water must convert to Honey (type 3)").is_equal(3)
@@ -136,7 +136,8 @@ func test_not_the_bees_generated_world_terrain_lake_and_starter() -> void:
 	assert_int(int(lava_counts.get("Stone", 0))).is_equal(0)
 
 	# Underworld floor remains normal Ash/Hellstone territory (no Hive/Crispy conversion).
-	var under_counts := _scan_counts(world, Vector3i(8, int(world.HellFortFloorY) - 2, -8), Vector3i(21, 12, 17))
+	var hf: Vector2i = progress.HellFortSite
+	var under_counts := _scan_counts(world, Vector3i(hf.x - 10, int(world.HellFortFloorY) - 2, hf.y - 8), Vector3i(21, 12, 17))
 	assert_int(int(under_counts.get("HiveBlock", 0)) + int(under_counts.get("CrispyHoneyBlock", 0))).override_failure_message(
 		"Underworld region should not receive Not the Bees terrain conversion, got %s" % str(under_counts)).is_equal(0)
 	assert_int(int(under_counts.get("AshBlock", 0)) + int(under_counts.get("AshGrass", 0)) +
@@ -152,8 +153,8 @@ func test_normal_world_keeps_original_terrain_guide_and_water() -> void:
 	var progress = world.get_node("WorldProgress")
 	assert_bool(bool(world.NotTheBeesWorldActiveForTest)).is_false()
 	assert_int(_npc_type_count("Guide")).is_equal(1)
-	assert_int(_npc_type_count("Angler")).override_failure_message(
-		"Normal world keeps original Angler town spawn").is_equal(1)
+	assert_int(_npc_type_count("Merchant")).override_failure_message(
+		"Normal vanilla world starts with Guide only, not Merchant").is_equal(0)
 	assert_int(int(world.FluidSystem.FluidVolumeType("SkyLake"))).is_equal(1)
 
 	var surf := int(progress.GetSurfaceHeightAt(-20, 30))

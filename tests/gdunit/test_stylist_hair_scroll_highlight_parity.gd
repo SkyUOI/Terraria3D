@@ -44,10 +44,7 @@ func _spawn_world() -> Array:
 	return [world, player, ui]
 
 func _find_npc(type_id: String) -> Node:
-	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and str(npc.TypeId) == type_id:
-			return npc
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func _open_hair_window(ui: Control, player: CharacterBody3D) -> bool:
 	var stylist := _find_npc("Stylist")

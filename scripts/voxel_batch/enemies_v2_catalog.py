@@ -43,7 +43,6 @@ SLIMES_REVOLVE = {
     "QueenSlimeMinionPink",
     "GoldenSlime",
     "ShimmerSlime",
-    "BoundTownSlimeOld",
     "BoundTownSlimePurple",
 }
 

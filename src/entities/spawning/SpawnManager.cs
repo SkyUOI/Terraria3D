@@ -991,6 +991,9 @@ public partial class SpawnManager : Node3D
         {
             var entity = _activeEntities[i];
             if (!IsInstanceValid(entity)) continue;
+            // Town NPCs (Guide, Old Man, housed merchants, etc.) are permanent world
+            // residents and must never be distance-despawned when the player explores.
+            if (entity is npcs.Npc) continue;
 
             float dist = entity.GlobalPosition.DistanceTo(Target.GlobalPosition);
             if (dist > DespawnRange)
@@ -1168,9 +1171,10 @@ public partial class SpawnManager : Node3D
         LastSpawnWasFriendlyCritter = false;
         LastAttemptSpawnTypeId = string.Empty;
 
-        // Vanilla NPC.SpawnAnNPC dungeon branch: while Skeletron is undefeated, every
-        // Dungeon spawn attempt is replaced by NPC 68 Dungeon Guardian (spawnRate = 10).
-        if (biome == "Dungeon" && Main?.IsBossDefeated("Skeletron") != true && !eclipseSpawn && !bloodMoonSpawn &&
+        // Vanilla NPC.SpawnAnNPC dungeon branch: while THIS Dungeon's Skeletron curse is active,
+        // every Dungeon spawn attempt is replaced by NPC 68 Dungeon Guardian (spawnRate = 10).
+        // In Bounded worlds there is 1 Dungeon; in Infinite worlds each Dungeon tracks its own curse.
+        if (biome == "Dungeon" && Main?.IsDungeonAtVoxelCleared(voxel.X, voxel.Z) != true && !eclipseSpawn && !bloodMoonSpawn &&
             Main?.Network?.IsClient != true)
         {
             if (TrySpawnDungeonGuardianForDungeon(tool))
@@ -1420,6 +1424,9 @@ public partial class SpawnManager : Node3D
         if (!EntityRegistry.Exists(typeId)) return false;
 
         var data = EntityRegistry.Get(typeId);
+        if (data.Category == EntityCategory.Npc && !npcs.BoundTownNpcSystem.IsBoundType(typeId))
+            return npcs.TownRosterPolicy.CanSpawnInstance(GetTree(), typeId);
+
         int count = 0;
         foreach (var entity in _activeEntities)
         {
@@ -1985,6 +1992,14 @@ public partial class SpawnManager : Node3D
         }
         var instance = GD.Load<PackedScene>(path).Instantiate<Entity>();
         instance.TypeId = typeId;
+        if (instance is entities.npcs.Npc npcInst)
+        {
+            if (!string.IsNullOrEmpty(_pendingBoundSiteKey))
+                npcInst.BoundSiteKey = _pendingBoundSiteKey;
+            npcInst.NpcId = !string.IsNullOrEmpty(_pendingExplicitNpcId)
+                ? _pendingExplicitNpcId
+                : npcs.TownRosterPolicy.AllocateNpcId(GetTree(), typeId, npcInst.BoundSiteKey);
+        }
         instance.Position = Main.Entities.ToLocal(position);
         instance.Rotation = new Vector3(0, (float)GD.RandRange(0, Mathf.Tau), 0);
 
@@ -2080,6 +2095,37 @@ public partial class SpawnManager : Node3D
         return npc;
     }
 
+    private string _pendingExplicitNpcId = string.Empty;
+    private string _pendingBoundSiteKey = string.Empty;
+
+    /// <summary>
+    /// Spawn a friendly town NPC or site-bound guardian (e.g. OldMan for a specific Dungeon site)
+    /// honoring <see cref="npcs.TownRosterPolicy"/> across both bounded and infinite worlds.
+    /// </summary>
+    public entities.npcs.Npc? SpawnTownNpcInstance(string typeId, Vector3 worldPos,
+        string? explicitNpcId = null, string? boundSiteKey = null)
+    {
+        if (EntitiesContainer == null || Terrain == null || !EntityRegistry.Exists(typeId))
+            return null;
+        if (!npcs.TownRosterPolicy.CanSpawnInstance(GetTree(), typeId, boundSiteKey))
+            return null;
+        int before = _activeEntities.Count;
+        _pendingExplicitNpcId = explicitNpcId ?? string.Empty;
+        _pendingBoundSiteKey = boundSiteKey ?? string.Empty;
+        try
+        {
+            SpawnEntity(typeId, worldPos);
+        }
+        finally
+        {
+            _pendingExplicitNpcId = string.Empty;
+            _pendingBoundSiteKey = string.Empty;
+        }
+        if (_activeEntities.Count > before)
+            return _activeEntities[^1] as entities.npcs.Npc;
+        return null;
+    }
+
     /// <summary>Spawn a friendly town NPC (e.g. Guide, Merchant, Nurse) near the world spawn surface.</summary>
     public void SpawnNpcNearSpawn(string typeId, int voxelOffsetX = 6, int voxelOffsetZ = -6)
     {
@@ -2087,7 +2133,7 @@ public partial class SpawnManager : Node3D
             return;
         int surface = WorldFeatures.GetPlayableSurfaceY(voxelOffsetX, voxelOffsetZ);
         Vector3 worldPos = Terrain.ToGlobal(new Vector3(voxelOffsetX + 0.5f, surface + 1, voxelOffsetZ + 0.5f)) + Vector3.Up * 1.1f;
-        SpawnEntity(typeId, worldPos);
+        SpawnTownNpcInstance(typeId, worldPos);
     }
 
     /// <summary>Spawn a friendly town NPC at an explicit voxel air cell (e.g. Old Man
@@ -2097,20 +2143,22 @@ public partial class SpawnManager : Node3D
         if (EntitiesContainer == null || Terrain == null || !CanSpawnType(typeId))
             return;
         Vector3 worldPos = Terrain.ToGlobal(new Vector3(x + 0.5f, y, z + 0.5f)) + Vector3.Up * 1.1f;
-        SpawnEntity(typeId, worldPos);
+        SpawnTownNpcInstance(typeId, worldPos);
+    }
+
+    /// <summary>Spawn a site-bound town NPC (e.g. OldMan for a Dungeon site) at an explicit voxel air cell.</summary>
+    public entities.npcs.Npc? SpawnSiteNpcAtVoxel(string typeId, int x, int y, int z, string boundSiteKey)
+    {
+        if (EntitiesContainer == null || Terrain == null)
+            return null;
+        Vector3 worldPos = Terrain.ToGlobal(new Vector3(x + 0.5f, y, z + 0.5f)) + Vector3.Up * 1.1f;
+        return SpawnTownNpcInstance(typeId, worldPos, explicitNpcId: null, boundSiteKey: boundSiteKey);
     }
 
     /// <summary>Respawn a persisted town NPC at its saved world position.</summary>
-    public entities.npcs.Npc? SpawnTownNpcAtPosition(string typeId, Vector3 worldPos)
-    {
-        if (EntitiesContainer == null || Terrain == null || !CanSpawnType(typeId))
-            return null;
-        int before = _activeEntities.Count;
-        SpawnEntity(typeId, worldPos);
-        if (_activeEntities.Count > before)
-            return _activeEntities[^1] as entities.npcs.Npc;
-        return null;
-    }
+    public entities.npcs.Npc? SpawnTownNpcAtPosition(string typeId, Vector3 worldPos,
+        string? explicitNpcId = null, string? boundSiteKey = null) =>
+        SpawnTownNpcInstance(typeId, worldPos, explicitNpcId, boundSiteKey);
 
     /// <summary>Create and network-track a hostile boss projectile.</summary>
     public BossHazardProjectile SpawnHostileProjectile(Vector3 origin, Vector3 velocity, Color color,

@@ -127,12 +127,13 @@ func test_get_good_ash_lava_pockets_seeded_persisted_and_reloaded() -> void:
 	var terrain: Node = world.Terrain
 	var fluids: Node = world.FluidSystem
 	var progress = world.get_node("WorldProgress")
-	var region_origin := Vector3i(18 - 28, int(world.HellFortFloorY) - 24, 0 - 24)
+	var hf_site: Vector2i = progress.HellFortSite
+	var region_origin := Vector3i(hf_site.x - 28, int(world.HellFortFloorY) - 24, hf_site.y - 24)
 	var region_size := Vector3i(57, 49, 49)
 	var region_buf := _gen(world, region_origin, region_size)
 	for raw in cells:
 		var cell: Vector3i = raw
-		assert_bool(abs(cell.x - 18) <= 28 and abs(cell.z) <= 24).override_failure_message(
+		assert_bool(abs(cell.x - hf_site.x) <= 28 and abs(cell.z - hf_site.y) <= 24).override_failure_message(
 			"Pocket %s must stay in the bounded Hell Fortress region" % str(cell)).is_true()
 		var local := cell - region_origin
 		assert_int(int(region_buf.get_voxel(local.x, local.y, local.z, 0))).override_failure_message(
@@ -194,14 +195,16 @@ func test_normal_and_remix_worlds_skip_lava_pockets_and_get_good_cleans_sky_flor
 	assert_int(int(world.FluidSystem.SimulationCellCount)).override_failure_message(
 		"Normal world must not seed FinishGetGoodWorld lava simulation cells").is_equal(0)
 	var progress = world.get_node("WorldProgress")
+	var sky_site: Vector2i = progress.SkyIslandSite
+	var lake_site: Vector2i = progress.SkyLakeSite
 	var sky_top := int(world.SkyIslandTopY)
-	var sky := _gen(world, Vector3i(96 - 10, sky_top - 1, -96 - 9), Vector3i(21, 9, 19))
+	var sky := _gen(world, Vector3i(sky_site.x - 10, sky_top - 1, sky_site.y - 9), Vector3i(21, 9, 19))
 	assert_int(_count_id(progress, sky, "Grass")).override_failure_message(
 		"Normal sky island must keep normal Grass").is_greater(20)
 	assert_int(_count_plants(progress, sky)).override_failure_message(
 		"Normal sky island must keep vanilla-style flora").is_greater(0)
 	var lake_top := int(world.SkyLakeTopY)
-	var lake := _gen(world, Vector3i(-104 - 10, lake_top - 1, -24 - 8), Vector3i(21, 7, 17))
+	var lake := _gen(world, Vector3i(lake_site.x - 10, lake_top - 1, lake_site.y - 8), Vector3i(21, 7, 17))
 	assert_int(_count_id(progress, lake, "Grass")).override_failure_message(
 		"Normal sky lake rim must keep normal Grass").is_greater(0)
 	assert_int(_count_plants(progress, lake)).override_failure_message(
@@ -212,15 +215,17 @@ func test_normal_and_remix_worlds_skip_lava_pockets_and_get_good_cleans_sky_flor
 	var get_good: Array = await _spawn_world(true, true, false)
 	var world2: Node = get_good[0]
 	var progress2 = world2.get_node("WorldProgress")
+	var sky_site2: Vector2i = progress2.SkyIslandSite
+	var lake_site2: Vector2i = progress2.SkyLakeSite
 	var sky_top2 := int(world2.SkyIslandTopY)
-	var sky2 := _gen(world2, Vector3i(96 - 10, sky_top2 - 1, -96 - 9), Vector3i(21, 9, 19))
+	var sky2 := _gen(world2, Vector3i(sky_site2.x - 10, sky_top2 - 1, sky_site2.y - 9), Vector3i(21, 9, 19))
 	assert_int(_count_id(progress2, sky2, "Grass")).override_failure_message(
 		"GetGood sky island Grass must convert to evil grass").is_equal(0)
 	assert_int(_count_id(progress2, sky2, "CorruptGrass")).is_greater(20)
 	assert_int(_count_plants(progress2, sky2)).override_failure_message(
 		"FinishGetGoodWorld must clean sky island plants above converted grass").is_equal(0)
 	var lake_top2 := int(world2.SkyLakeTopY)
-	var lake2 := _gen(world2, Vector3i(-104 - 10, lake_top2 - 1, -24 - 8), Vector3i(21, 7, 17))
+	var lake2 := _gen(world2, Vector3i(lake_site2.x - 10, lake_top2 - 1, lake_site2.y - 8), Vector3i(21, 7, 17))
 	assert_int(_count_id(progress2, lake2, "Grass")).override_failure_message(
 		"GetGood sky lake rim Grass must convert to evil grass").is_equal(0)
 	assert_int(_count_id(progress2, lake2, "CorruptGrass")).is_greater(0)

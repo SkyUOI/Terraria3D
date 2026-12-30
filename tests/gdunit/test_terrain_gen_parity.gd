@@ -107,11 +107,15 @@ func test_smooth_surface_elevation_and_macro_biomes() -> void:
 		assert_int(int(biome_counts.get(expected, 0))).override_failure_message(
 			"Macro world missing biome %s (counts=%s)" % [expected, str(biome_counts)]).is_greater(40)
 
-	# Jungle Temple & Beehive inside Jungle; Snow on +X/-Z; Desert on -X/+Z.
-	assert_str(str(clock.GetSurfaceBiome(Vector2i(-90, -70)))).is_equal("Jungle")
-	assert_str(str(clock.GetSurfaceBiome(Vector2i(-74, -40)))).is_equal("Jungle")
-	assert_str(str(clock.GetSurfaceBiome(Vector2i(76, -72)))).is_equal("Snow")
-	assert_str(str(clock.GetSurfaceBiome(Vector2i(-74, 82)))).is_equal("Desert")
+	# Jungle Temple & Beehive inside Jungle; Snow on DungeonSide; Desert on opposite side.
+	var temple_site: Vector2i = progress.TempleSite
+	var hive_site: Vector2i = progress.HiveSite
+	var snow_sector: Vector2i = progress.SnowSectorSite
+	var desert_sector: Vector2i = progress.DesertSectorSite
+	assert_str(str(clock.GetSurfaceBiome(temple_site))).is_equal("Jungle")
+	assert_str(str(clock.GetSurfaceBiome(hive_site))).is_equal("Jungle")
+	assert_str(str(clock.GetSurfaceBiome(snow_sector))).is_equal("Snow")
+	assert_str(str(clock.GetSurfaceBiome(desert_sector))).is_equal("Desert")
 
 	# Deep Ocean sandy shore vs 24-block-deep seabed + FluidSystem water volumes.
 	var shore_h: int = int(progress.GetSurfaceHeightAt(158, 0))
@@ -173,7 +177,8 @@ func test_underground_layers_ores_gems_caves_underworld_and_flora() -> void:
 	assert_int(gem_total).override_failure_message("Cavern sample missing vanilla Gemstone pockets").is_greater(0)
 
 	# Snow underground SlushBlock pockets.
-	var snow_under := _gen(world, Vector3i(60, -30, -88), Vector3i(32, 32, 32))
+	var snow_sector: Vector2i = progress.SnowSectorSite
+	var snow_under := _gen(world, Vector3i(snow_sector.x - 16, -30, snow_sector.y - 16), Vector3i(32, 32, 32))
 	var snow_under_counts := _count_ids(progress, snow_under)
 	assert_int(int(snow_under_counts.get("Ice", 0))).is_greater(100)
 	assert_int(int(snow_under_counts.get("SlushBlock", 0))).override_failure_message(
@@ -198,8 +203,9 @@ func test_underground_layers_ores_gems_caves_underworld_and_flora() -> void:
 		"Outer Underworld Ash Forest must generate AshTrunk Ash Trees").is_greater(5)
 
 	# 3. Biome-specific surfaces & flora: JungleGrass + MahoganyTrunk, BorealTrunk + PineTreeBlock, CactusBlock.
-	var jungle_h: int = int(progress.GetSurfaceHeightAt(-74, -40))
-	var jungle_buf := _gen(world, Vector3i(-94, jungle_h - 6, -60), Vector3i(40, 28, 40))
+	var jungle_sector: Vector2i = progress.JungleSectorSite
+	var jungle_h: int = int(progress.GetSurfaceHeightAt(jungle_sector.x, jungle_sector.y))
+	var jungle_buf := _gen(world, Vector3i(jungle_sector.x - 20, jungle_h - 6, jungle_sector.y - 20), Vector3i(40, 28, 40))
 	var jungle_counts := _count_ids(progress, jungle_buf)
 	assert_int(int(jungle_counts.get("JungleGrass", 0))).override_failure_message(
 		"Jungle surface must use vanilla JungleGrass").is_greater(50)
@@ -207,8 +213,8 @@ func test_underground_layers_ores_gems_caves_underworld_and_flora() -> void:
 	assert_int(int(jungle_counts.get("MahoganyTrunk", 0))).override_failure_message(
 		"Jungle must grow Rich Mahogany trees (MahoganyTrunk)").is_greater(5)
 
-	var snow_h: int = int(progress.GetSurfaceHeightAt(76, -72))
-	var snow_buf := _gen(world, Vector3i(56, snow_h - 4, -92), Vector3i(40, 28, 40))
+	var snow_h: int = int(progress.GetSurfaceHeightAt(snow_sector.x, snow_sector.y))
+	var snow_buf := _gen(world, Vector3i(snow_sector.x - 20, snow_h - 4, snow_sector.y - 20), Vector3i(40, 28, 40))
 	var snow_counts := _count_ids(progress, snow_buf)
 	assert_int(int(snow_counts.get("Snow", 0))).is_greater(100)
 	assert_int(int(snow_counts.get("BorealTrunk", 0))).override_failure_message(
@@ -216,8 +222,9 @@ func test_underground_layers_ores_gems_caves_underworld_and_flora() -> void:
 	assert_int(int(snow_counts.get("PineTreeBlock", 0))).override_failure_message(
 		"Snow biome should generate Boreal Pine foliage (PineTreeBlock)").is_greater(10)
 
-	var desert_h: int = int(progress.GetSurfaceHeightAt(-74, 82))
-	var desert_buf := _gen(world, Vector3i(-110, desert_h - 4, 54), Vector3i(32, 18, 32))
+	var desert_sector: Vector2i = progress.DesertSectorSite
+	var desert_h: int = int(progress.GetSurfaceHeightAt(desert_sector.x, desert_sector.y))
+	var desert_buf := _gen(world, Vector3i(desert_sector.x - 20, desert_h - 4, desert_sector.y - 20), Vector3i(40, 22, 40))
 	var desert_counts := _count_ids(progress, desert_buf)
 	assert_int(int(desert_counts.get("Sand", 0))).is_greater(100)
 	assert_int(int(desert_counts.get("CactusBlock", 0))).override_failure_message(

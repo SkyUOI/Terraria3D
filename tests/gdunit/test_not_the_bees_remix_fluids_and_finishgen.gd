@@ -19,7 +19,7 @@ func _write_world(get_good: bool, remix: bool, not_the_bees: bool) -> void:
 	f.store_string(JSON.stringify({
 		"WorldName": "Test",
 		"Seed": 2026,
-		"WorldSize": "Medium",
+		"WorldSize": "Infinite",
 		"Difficulty": "Classic",
 		"WorldEvil": "Corruption",
 		"DrunkWorld": false,
@@ -103,32 +103,38 @@ func test_remix_not_bees_central_fluid_conversion_and_strip_preservation() -> vo
 func test_for_the_worthy_hellstone_brick_finish_and_evil_grass_near_chasms() -> void:
 	var holder: Array = await _spawn_world(true, false, true)
 	var world: Node = holder[0]
+	var progress = world.get_node("WorldProgress")
+	var ds_sign: int = int(progress.PlanDungeonSide)
+	var dungeon_ocean := "EastOcean" if ds_sign >= 0 else "WestOcean"
+	var opposite_ocean := "WestOcean" if ds_sign >= 0 else "EastOcean"
 	var fluids = world.FluidSystem
-	assert_int(int(fluids.FluidVolumeType("WestOcean"))).is_equal(3)
-	assert_int(int(fluids.FluidVolumeType("EastOcean"))).is_equal(1)
+	assert_int(int(fluids.FluidVolumeType(opposite_ocean))).is_equal(3)
+	assert_int(int(fluids.FluidVolumeType(dungeon_ocean))).is_equal(1)
 	assert_int(int(fluids.FluidVolumeType("SkyLake"))).is_equal(3)
 	assert_int(int(fluids.FluidVolumeType("SkyLake2"))).is_equal(1)
 
 	# Vanilla FinishNotTheBees: TileID 76 HellstoneBrick -> 230 CrispyHoneyBlock for FTW.
+	var hf: Vector2i = progress.HellFortSite
 	var floor_y := int(world.HellFortFloorY)
-	var fort_counts := _scan_counts(world, Vector3i(18 - 7, floor_y + 4, -7), Vector3i(15, 9, 15))
+	var fort_counts := _scan_counts(world, Vector3i(hf.x - 7, floor_y + 4, hf.y - 7), Vector3i(15, 9, 15))
 	assert_int(int(fort_counts.get("CrispyHoneyBlock", 0))).override_failure_message(
 		"FTW+NotBees HellstoneBrick must convert to CrispyHoneyBlock, got %s" % str(fort_counts)).is_greater(20)
 	assert_int(int(fort_counts.get("HellstoneBrick", 0))).override_failure_message(
 		"FTW+NotBees must remove HellstoneBrick in Underworld houses").is_equal(0)
 
 	# FinishNotTheBees evil jungle grass within 20 tiles of Corruption/Crimson chasms.
+	var corr_site: Vector2i = progress.CorruptionSite
 	var corrupt_top := int(world.CorruptionSurfaceY)
-	var corrupt_counts := _scan_counts(world, Vector3i(122, corrupt_top - 8, 30), Vector3i(22, 12, 21))
+	var corrupt_counts := _scan_counts(world, Vector3i(corr_site.x - 10, corrupt_top - 8, corr_site.y - 10), Vector3i(22, 12, 21))
 	assert_int(int(corrupt_counts.get("CorruptJungleGrass", 0))).override_failure_message(
 		"JungleGrass near Corruption chasm must become CorruptJungleGrass, got %s" % str(corrupt_counts)).is_greater(0)
+	var crim_site: Vector2i = progress.CrimsonSite
 	var crimson_top := int(world.CrimsonSurfaceY)
-	var crimson_counts := _scan_counts(world, Vector3i(-143, crimson_top - 8, 30), Vector3i(22, 12, 21))
+	var crimson_counts := _scan_counts(world, Vector3i(crim_site.x - 10, crimson_top - 8, crim_site.y - 10), Vector3i(22, 12, 21))
 	assert_int(int(crimson_counts.get("CrimsonJungleGrass", 0))).override_failure_message(
 		"JungleGrass near Crimson chasm must become CrimsonJungleGrass, got %s" % str(crimson_counts)).is_greater(0)
 
 	# Spawn-area surface stays JungleGrass/Mud (not evil), exposed cave mud grows grass.
-	var progress = world.get_node("WorldProgress")
 	var surf := int(progress.GetSurfaceHeightAt(-20, 30))
 	var spawn_surface := _scan_counts(world, Vector3i(-30, surf - 12, 20), Vector3i(21, 15, 21))
 	assert_int(int(spawn_surface.get("JungleGrass", 0))).is_greater(10)
@@ -143,8 +149,10 @@ func test_for_the_worthy_hellstone_brick_finish_and_evil_grass_near_chasms() -> 
 func test_normal_not_the_bees_keeps_hellstone_brick() -> void:
 	var holder: Array = await _spawn_world(false, false, true)
 	var world: Node = holder[0]
+	var progress = world.get_node("WorldProgress")
+	var hf: Vector2i = progress.HellFortSite
 	var floor_y := int(world.HellFortFloorY)
-	var fort_counts := _scan_counts(world, Vector3i(18 - 7, floor_y + 4, -7), Vector3i(15, 9, 15))
+	var fort_counts := _scan_counts(world, Vector3i(hf.x - 7, floor_y + 4, hf.y - 7), Vector3i(15, 9, 15))
 	assert_int(int(fort_counts.get("HellstoneBrick", 0))).override_failure_message(
 		"Non-FTW Not the Bees must keep HellstoneBrick, got %s" % str(fort_counts)).is_greater(0)
 	assert_int(int(fort_counts.get("CrispyHoneyBlock", 0))).is_equal(0)

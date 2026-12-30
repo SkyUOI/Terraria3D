@@ -92,7 +92,9 @@ func test_not_the_bees_mushroom_mud_and_hive_wall_layers() -> void:
 	var world: Node = holder[0]
 	assert_bool(bool(world.NotTheBeesMushroomWallsSeededForTest)).override_failure_message(
 		"Not the Bees must mark NotTheBeesMushroomWallsSeeded").is_true()
-	var scan := _scan_mushroom_walls(world, 32, int(world.MushroomCenterY), 72)
+	var progress = world.get_node("WorldProgress")
+	var mu: Vector2i = progress.MushroomSite
+	var scan := _scan_mushroom_walls(world, mu.x, int(world.MushroomCenterY), mu.y)
 	var counts: Dictionary = scan["counts"]
 	var samples: Dictionary = scan["samples"]
 	assert_int(int(counts.get("MudWallUnsafe", 0))).override_failure_message(
@@ -130,7 +132,9 @@ func test_normal_world_skips_not_the_bees_mushroom_walls() -> void:
 	var holder: Array = await _spawn_world(false)
 	var world: Node = holder[0]
 	assert_bool(bool(world.NotTheBeesMushroomWallsSeededForTest)).is_false()
-	var scan := _scan_mushroom_walls(world, 32, int(world.MushroomCenterY), 72)
+	var progress = world.get_node("WorldProgress")
+	var mu: Vector2i = progress.MushroomSite
+	var scan := _scan_mushroom_walls(world, mu.x, int(world.MushroomCenterY), mu.y)
 	assert_int(int(scan["counts"].size())).is_equal(0)
 	await Helper.dispose_world(self, world)
 	_cleanup_world_files()

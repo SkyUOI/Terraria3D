@@ -28,10 +28,7 @@ func _spawn_world(difficulty: String = "Classic") -> Array:
 	return [world, player, ui]
 
 func _find_npc(type_id: String) -> Node:
-	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and str(npc.TypeId) == type_id:
-			return npc
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func _find_air_above_solid(world: Node, player: CharacterBody3D, need_arena: bool = false) -> Vector3i:
 	var base := Vector3i((player.global_position / 0.5).floor())
@@ -397,7 +394,8 @@ func test_dd2_tower_combat_aura_ballista_flameburst_and_trap() -> void:
 	var player: CharacterBody3D = holder[1]
 	var events = world.WorldEvents
 	var base: Vector3 = player.global_position
-	var tower_pos := base + Vector3(0.0, 0.2, 0.0)
+	# Elevate above natural spawn hills and forest tree canopies so sentry projectiles have unobstructed line-of-sight.
+	var tower_pos := base + Vector3(0.0, 14.0, 0.0)
 
 	# Lightning Aura T1: 4 damage, 100% defense penetration (Goblin defense 14 -> 4 HP).
 	var enemy1 = events.SpawnDd2EnemyForTest(552, tower_pos + Vector3(1.5, 0.0, 0.0))

@@ -46,15 +46,12 @@ func _close_ui(ui: Control) -> void:
 func _open_clothier_shop(ui: Control, player: CharacterBody3D) -> bool:
 	await _close_ui(ui)
 	var far := player.global_position + Vector3(220.0, 0.0, 0.0)
-	var clothier: Node = null
+	var clothier: Node = Helper.ensure_town_npc(get_tree(), "Clothier")
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc):
-			if str(npc.TypeId) == "Clothier":
-				clothier = npc
-			else:
-				npc.global_position = far
-				npc.HomePosition = far
-				npc.HasMovedIn = false
+		if is_instance_valid(npc) and npc != clothier:
+			npc.global_position = far
+			npc.HomePosition = far
+			npc.HasMovedIn = false
 	if clothier == null:
 		return false
 	clothier.velocity = Vector3.ZERO

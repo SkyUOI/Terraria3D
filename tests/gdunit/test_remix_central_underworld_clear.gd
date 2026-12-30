@@ -153,14 +153,16 @@ func test_remix_central_underworld_clear_blocks_liquids_and_seams() -> void:
 			wet_spawn_cells += 1
 	assert_int(wet_spawn_cells).override_failure_message(
 		"FinishRemixWorld clearing loop leaves every spawn-column cell dry").is_equal(0)
+	var hf_site: Vector2i = progress.HellFortSite
 	var central_lava := int(world.FluidSystem.GetFluidTypeAt(
-		terrain.to_global(Vector3(34.5, fort_floor - 5.5, 0.5))))
+		terrain.to_global(Vector3(float(hf_site.x) + 0.5, fort_floor - 5.5, float(hf_site.y) + 0.5))))
 	assert_int(central_lava).override_failure_message(
 		"Central Underworld lava sea must be drained").is_equal(0)
+	var outside_x: float = (50.5 if hf_site.x >= 0 else -50.5)
 	var east_lava := int(world.FluidSystem.GetFluidTypeAt(
-		terrain.to_global(Vector3(50.5, fort_floor - 5.5, 0.5))))
+		terrain.to_global(Vector3(outside_x, fort_floor - 5.5, float(hf_site.y) + 0.5))))
 	assert_int(east_lava).override_failure_message(
-		"UnderworldLava right of central cleared X band must remain Lava").is_equal(2)
+		"UnderworldLava outside central cleared X band must remain Lava").is_equal(2)
 	var deep_lava := int(world.FluidSystem.GetFluidTypeAt(
 		terrain.to_global(Vector3(34.5, floor_y - 25.5, 0.5))))
 	assert_int(deep_lava).override_failure_message(
@@ -190,8 +192,9 @@ func test_remix_central_underworld_clear_blocks_liquids_and_seams() -> void:
 	var normal_hellstone := _count_region(normal_progress, normal_buf, origin, size, "HellstoneOre", all_true)
 	assert_int(normal_hellstone).override_failure_message(
 		"Normal worlds must keep Underworld HellstoneOre").is_greater(20)
+	var normal_hf: Vector2i = normal_progress.HellFortSite
 	var normal_lava := int(normal_world.FluidSystem.GetFluidTypeAt(
-		normal_terrain.to_global(Vector3(34.5, int(normal_world.HellFortFloorY) - 5.5, 0.5))))
+		normal_terrain.to_global(Vector3(float(normal_hf.x) + 0.5, int(normal_world.HellFortFloorY) - 5.5, float(normal_hf.y) + 0.5))))
 	assert_int(normal_lava).override_failure_message(
 		"Normal worlds keep full UnderworldLava volume").is_equal(2)
 	print("Remix central clear normal baseline: normal_hellstone=%d normal_lava=%d" % [

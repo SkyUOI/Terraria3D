@@ -71,5 +71,7 @@ func _prepare_tree(node: Node, owner_root: Node):
 			var mat: Material = node.mesh.surface_get_material(s)
 			if mat is BaseMaterial3D:
 				mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in node.get_children():
 		_prepare_tree(c, owner_root)

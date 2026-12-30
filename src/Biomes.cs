@@ -620,17 +620,25 @@ public static class BiomeDetector
         float shoreBlendEnd = WorldPlan.OceanStartX + 5f;
         float waterStart = WorldPlan.OceanWaterStartX - 1f;
         float basinEnd = WorldPlan.MacroHalfX + 16f;
-        if (absX > shoreStart && Mathf.Abs(worldZ) <= WorldPlan.MacroHalfZ + 24)
+        float oceanEndFade = 1f;
+        if (!WorldPlan.IsBounded)
         {
-            float shoreBlend = Mathf.SmoothStep(shoreStart, shoreBlendEnd, absX);
+            float farRiseStart = WorldPlan.OceanOuterEndX - 12f;
+            float farRiseEnd = WorldPlan.OceanOuterEndX + 20f;
+            oceanEndFade = 1f - Mathf.SmoothStep(farRiseStart, farRiseEnd, absX);
+        }
+        if (absX > shoreStart && oceanEndFade > 0.0001f && Mathf.Abs(worldZ) <= WorldPlan.MacroHalfZ + 24)
+        {
+            float shoreBlend = Mathf.SmoothStep(shoreStart, shoreBlendEnd, absX) * oceanEndFade;
             float shoreTarget = Mathf.Lerp(47f, 45f, Mathf.SmoothStep(WorldPlan.OceanStartX - 1f, waterStart, absX));
-            raw = Mathf.Lerp(raw, shoreTarget, shoreBlend);
+            float oceanHeight = Mathf.Lerp(raw, shoreTarget, shoreBlend);
             if (absX > waterStart)
             {
                 float basinT = Mathf.SmoothStep(waterStart, basinEnd, absX);
                 float basinFloor = Mathf.Lerp(44.5f, WorldPlan.OceanSeabedFloorY, basinT);
-                raw = Mathf.Min(raw, basinFloor);
+                oceanHeight = Mathf.Lerp(raw, Mathf.Min(oceanHeight, basinFloor), oceanEndFade);
             }
+            raw = oceanHeight;
         }
 
         return Mathf.RoundToInt(raw);

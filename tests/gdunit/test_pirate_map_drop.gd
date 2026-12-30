@@ -54,10 +54,7 @@ func _find_dropped(item_id: String) -> Node:
 	return null
 
 func _find_npc(type_id: String) -> Node:
-	for node in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(node) and str(node.TypeId) == type_id:
-			return node
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func _ocean_world_position(world: Node, progress: Node, x_offset: int, z: int, y_offset: float) -> Vector3:
 	var x: int = int(progress.OceanStartX) + x_offset

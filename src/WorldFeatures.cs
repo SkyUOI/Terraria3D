@@ -234,6 +234,7 @@ internal static class WorldFeatures
         WorldPlan.AetherCenterY = GetPlayableSurfaceY(WorldPlan.AetherX, WorldPlan.AetherZ)
             - WorldPlan.AetherSurfaceDepth;
         AetherFloorY = WorldPlan.AetherCenterY - WorldPlan.AetherRadiusY / 2;
+        WorldSiteRegistry.Reset();
     }
 
     private static void RefreshBlockCache()
@@ -626,30 +627,62 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla 1.4.8.5 structures & micro-biomes in 3D:
-    /// Expanded Dungeon catacombs, Subterranean Jungle Temple, Corruption & Crimson chasms,
-    /// Jungle-side Aether/Shimmer cavern, Living Tree, Desert Pyramid + Underground Desert,
-    /// Enchanted Sword Shrine, Glowing Mushroom Biome, Underground Beehive, Marble/Granite/Spider
-    /// caves, Underworld Ruined Houses + Outer Ash Forests, and natural Life Crystals.
+    /// Vanilla 1.4.8.5 structures & micro-biomes in 3D, unified across bounded and infinite worlds
+    /// via <see cref="WorldSiteRegistry"/> (Region (0,0) only for Small/Medium/Large; deterministic
+    /// 384-voxel macro regions for Infinite worlds).
     /// </summary>
     public static void GenerateStructures(Span<ushort> data, Vector3I origin, Vector3I size)
     {
         PlaceNaturalLifeCrystals(data, origin, size);
-        GenerateDungeon(data, origin, size);
-        GenerateJungleTemple(data, origin, size);
-        if (WorldPlan.HasCorruption)
-            GenerateCorruptionChasm(data, origin, size);
-        if (WorldPlan.HasCrimson)
-            GenerateCrimsonChasm(data, origin, size);
-        GenerateAether(data, origin, size);
-        GenerateLivingTree(data, origin, size);
-        GenerateDesertPyramidAndAntlionNest(data, origin, size);
-        GenerateSwordShrine(data, origin, size);
-        GenerateGlowingMushroomBiome(data, origin, size);
-        GenerateBeehive(data, origin, size);
-        GenerateMarbleCave(data, origin, size);
-        GenerateGraniteCave(data, origin, size);
-        GenerateSpiderCave(data, origin, size);
+        var sites = WorldSiteRegistry.GetSitesOverlapping(origin, size);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            var site = sites[i];
+            switch (site.Kind)
+            {
+                case WorldSiteKind.Dungeon:
+                    GenerateDungeonAt(data, origin, size, site.X, site.Z, site.AnchorY, site.SurfaceY);
+                    break;
+                case WorldSiteKind.JungleTemple:
+                    GenerateJungleTempleAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+                case WorldSiteKind.CorruptionChasm:
+                    if (WorldPlan.HasCorruption)
+                        GenerateCorruptionChasmAt(data, origin, size, site.X, site.Z, site.SurfaceY);
+                    break;
+                case WorldSiteKind.CrimsonChasm:
+                    if (WorldPlan.HasCrimson)
+                        GenerateCrimsonChasmAt(data, origin, size, site.X, site.Z, site.SurfaceY);
+                    break;
+                case WorldSiteKind.Aether:
+                    GenerateAetherAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+                case WorldSiteKind.LivingTree:
+                    GenerateLivingTreeAt(data, origin, size, site.X, site.Z, site.SurfaceY);
+                    break;
+                case WorldSiteKind.DesertPyramid:
+                    GenerateDesertPyramidAndAntlionNestAt(data, origin, size, site.X, site.Z, site.SurfaceY);
+                    break;
+                case WorldSiteKind.SwordShrine:
+                    GenerateSwordShrineAt(data, origin, size, site.X, site.Z, site.SurfaceY);
+                    break;
+                case WorldSiteKind.GlowingMushroom:
+                    GenerateGlowingMushroomBiomeAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+                case WorldSiteKind.Beehive:
+                    GenerateBeehiveAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+                case WorldSiteKind.MarbleCave:
+                    GenerateMarbleCaveAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+                case WorldSiteKind.GraniteCave:
+                    GenerateGraniteCaveAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+                case WorldSiteKind.SpiderCave:
+                    GenerateSpiderCaveAt(data, origin, size, site.X, site.Z, site.AnchorY);
+                    break;
+            }
+        }
         GenerateUnderworldHousesAndAshForest(data, origin, size);
         ApplyRemixCentralUnderworldClear(data, origin, size);
         PlantAshPlants(data, origin, size);
@@ -849,8 +882,7 @@ internal static class WorldFeatures
         int height = BiomeDetector.GetSurfaceHeight(worldX, worldZ, biome);
         int depth = height - worldY;
         if (depth < 0) return 0;
-        bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
-            Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && _sandModel != 0;
+        bool inOceanBeach = WorldPlan.IsInOceanBeachStrip(worldX, worldZ) && _sandModel != 0;
         ushort rock = inOceanBeach && _sandstoneModel != 0
             ? _sandstoneModel
             : (ushort)Blocks.Model(biome.UndergroundBlock);
@@ -1144,11 +1176,10 @@ internal static class WorldFeatures
     /// openings along +/-X (ShimmerMakeBiomeOpening), and a walkable Pearlstone floor.
     /// FluidSystem adds the matching "AetherShimmer" static Shimmer volume at the same cells.
     /// </summary>
-    private static void GenerateAether(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateAetherAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int cy)
     {
-        int cx = WorldPlan.AetherX, cz = WorldPlan.AetherZ, cy = WorldPlan.AetherCenterY;
         int rx = WorldPlan.AetherRadiusXZ, ry = WorldPlan.AetherRadiusY;
-        int floorY = AetherFloorY;
+        int floorY = cy - ry / 2;
         int poolSolidY = floorY - AetherPoolDepth;
         int tunnelHalfZ = 2;
         int tunnelReach = rx + 18;
@@ -1257,10 +1288,9 @@ internal static class WorldFeatures
     /// Drunk worlds bury the entrance (WorldGen.cs:12328 worldSurface+70) and grow a
     /// giant dungeon tree whose hollow trunk passage leads down into the entrance hall.
     /// </summary>
-    private static void GenerateDungeon(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateDungeonAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top, int dungeonSurfaceY)
     {
-        int cx = DungeonCenterX, cz = DungeonCenterZ, top = DungeonTopY;
-        int maxY = WorldPlan.DrunkWorld ? DungeonSurfaceY + 32 : top + 12;
+        int maxY = WorldPlan.DrunkWorld ? dungeonSurfaceY + 32 : top + 12;
         if (origin.X + size.X <= cx - 16 || origin.X > cx + 16 ||
             origin.Z + size.Z <= cz - 16 || origin.Z > cz + 16 ||
             origin.Y + size.Y <= top - 72 || origin.Y > maxY) return;
@@ -1290,8 +1320,10 @@ internal static class WorldFeatures
                 SetIfInBounds(data, origin, size, cx - 5, top + 9, cz + k, blue);
                 SetIfInBounds(data, origin, size, cx + 5, top + 9, cz + k, blue);
             }
-            // West archway entrance
-            FillBox(data, origin, size, cx - 9, cx - 5, top + 1, top + 4, cz - 1, cz + 1, 0);
+            // West archway entrance + brick landing porch so Old Man stands on flat masonry even on steep hills.
+            FillBox(data, origin, size, cx - 9, cx - 6, top - 3, top, cz - 2, cz + 2, blue);
+            FillBox(data, origin, size, cx - 9, cx - 6, top + 1, top + 6, cz - 2, cz + 2, 0);
+            FillBox(data, origin, size, cx - 6, cx - 5, top + 1, top + 4, cz - 1, cz + 1, 0);
         }
         // Open descending floor pit
         FillBox(data, origin, size, cx - 1, cx + 1, top - 3, top, cz - 1, cz + 1, 0);
@@ -1353,7 +1385,7 @@ internal static class WorldFeatures
         }
 
         if (WorldPlan.DrunkWorld)
-            GenerateDrunkDungeonEntranceTree(data, origin, size, cx, cz, top);
+            GenerateDrunkDungeonEntranceTree(data, origin, size, cx, cz, top, dungeonSurfaceY);
     }
 
     /// <summary>
@@ -1363,9 +1395,8 @@ internal static class WorldFeatures
     /// LivingWoodPlatform ledges, and an open passage into the buried Dungeon roof.
     /// </summary>
     private static void GenerateDrunkDungeonEntranceTree(Span<ushort> data, Vector3I origin, Vector3I size,
-        int cx, int cz, int dungeonTop)
+        int cx, int cz, int dungeonTop, int surface)
     {
-        int surface = DungeonSurfaceY;
         const int canopyR = 8;
         int trunkTop = surface + 24;
         if (origin.X + size.X <= cx - canopyR - 1 || origin.X > cx + canopyR + 1 ||
@@ -1440,9 +1471,8 @@ internal static class WorldFeatures
     /// (top = TempleTopY = surface - 72), featuring a west vestibule, descending LihzahrdPlatform
     /// trap gallery, upper treasury, and grand vaulted Golem Altar Chamber.
     /// </summary>
-    private static void GenerateJungleTemple(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateJungleTempleAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
-        int cx = TempleCenterX, cz = TempleCenterZ, top = TempleTopY;
         if (origin.X + size.X <= cx - 14 || origin.X > cx + 14 ||
             origin.Z + size.Z <= cz - 14 || origin.Z > cz + 14 ||
             origin.Y + size.Y <= top - 34 || origin.Y > top + 6) return;
@@ -1488,9 +1518,8 @@ internal static class WorldFeatures
         FillBox(data, origin, size, cx - 1, cx + 1, top - 30, top - 30, cz - 1, cz + 1, brick);
     }
 
-    private static void GenerateCorruptionChasm(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateCorruptionChasmAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
-        int cx = CorruptionCenterX, cz = CorruptionCenterZ, top = CorruptionSurfaceY;
         if (origin.X + size.X <= cx - 8 || origin.X > cx + 8 ||
             origin.Z + size.Z <= cz - 8 || origin.Z > cz + 8 ||
             origin.Y + size.Y <= top - 38 || origin.Y > top + 3) return;
@@ -1531,9 +1560,8 @@ internal static class WorldFeatures
             }
     }
 
-    private static void GenerateCrimsonChasm(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateCrimsonChasmAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
-        int cx = CrimsonCenterX, cz = CrimsonCenterZ, top = CrimsonSurfaceY;
         if (origin.X + size.X <= cx - 10 || origin.X > cx + 10 ||
             origin.Z + size.Z <= cz - 10 || origin.Z > cz + 10 ||
             origin.Y + size.Y <= top - 32 || origin.Y > top + 4) return;
@@ -1580,9 +1608,8 @@ internal static class WorldFeatures
     /// (DesertBiome.cs): Sandstone pyramid half-buried in Desert dunes with a descending
     /// interior passage into a Pharaoh Treasure Room, over a HardenedSand/Sandstone cavern.
     /// </summary>
-    private static void GenerateDesertPyramidAndAntlionNest(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateDesertPyramidAndAntlionNestAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
-        int cx = PyramidCenterX, cz = PyramidCenterZ, top = PyramidSurfaceY;
         if (origin.X + size.X <= cx - 18 || origin.X > cx + 18 ||
             origin.Z + size.Z <= cz - 18 || origin.Z > cz + 18 ||
             origin.Y + size.Y <= top - 118 || origin.Y > top + 12)
@@ -1643,9 +1670,8 @@ internal static class WorldFeatures
     /// Vanilla Enchanted Sword Shrine (EnchantedSwordBiome.cs): narrow 1-block shaft descending
     /// from a Forest hill into a flower-lined subterranean grotto with an Enchanted Sword pedestal.
     /// </summary>
-    private static void GenerateSwordShrine(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateSwordShrineAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
-        int cx = SwordShrineCenterX, cz = SwordShrineCenterZ, top = SwordShrineSurfaceY;
         int cy = top - 34;
         if (origin.X + size.X <= cx - 9 || origin.X > cx + 9 ||
             origin.Z + size.Z <= cz - 9 || origin.Z > cz + 9 ||
@@ -1689,9 +1715,8 @@ internal static class WorldFeatures
     /// Subterranean Mud cavern carpeted in glowing blue MushroomGrass with towering
     /// GlowingMushroomBlock giant mushrooms and a Mushroom Chest.
     /// </summary>
-    private static void GenerateGlowingMushroomBiome(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateGlowingMushroomBiomeAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int cy)
     {
-        int cx = MushroomCenterX, cz = MushroomCenterZ, cy = MushroomCenterY;
         const int rx = 15, ry = 8, rz = 13;
         if (origin.X + size.X <= cx - rx - 1 || origin.X > cx + rx + 1 ||
             origin.Z + size.Z <= cz - rz - 1 || origin.Z > cz + rz + 1 ||
@@ -1764,9 +1789,8 @@ internal static class WorldFeatures
     /// flared gnarled roots, lush canopy, hollow LivingWoodPlatform descending shaft, and
     /// an underground Living Wood treasure chamber.
     /// </summary>
-    private static void GenerateLivingTree(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateLivingTreeAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int top)
     {
-        int cx = LivingTreeCenterX, cz = LivingTreeCenterZ, top = LivingTreeSurfaceY;
         const int canopyR = 8;
         const int trunkTopOffset = 26;
         const int roomBottomOffset = -26;
@@ -1839,9 +1863,8 @@ internal static class WorldFeatures
     /// Vanilla Underground Beehive (HiveBiome.cs): authentic HiveBlock (Tile 225) + HoneyBlock /
     /// CrispyHoneyBlock multi-lobed dome deep inside Underground Jungle with honey pool & Larva stand.
     /// </summary>
-    private static void GenerateBeehive(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateBeehiveAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int cy)
     {
-        int cx = HiveCenterX, cz = HiveCenterZ, cy = HiveCenterY;
         const int rx = 11, ry = 9, rz = 11;
         if (origin.X + size.X <= cx - rx - 1 || origin.X > cx + rx + 1 ||
             origin.Z + size.Z <= cz - rz - 1 || origin.Z > cz + rz + 1 ||
@@ -1896,9 +1919,8 @@ internal static class WorldFeatures
             SetIfInBounds(data, origin, size, cx + 4, cy + 2, cz, larvaBlock);
     }
 
-    private static void GenerateMarbleCave(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateMarbleCaveAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int cy)
     {
-        int cx = MarbleCenterX, cz = MarbleCenterZ, cy = MarbleCenterY;
         const int rx = 14, ry = 7, rz = 11;
         if (origin.X + size.X <= cx - rx || origin.X > cx + rx ||
             origin.Z + size.Z <= cz - rz || origin.Z > cz + rz ||
@@ -1942,9 +1964,8 @@ internal static class WorldFeatures
             FillBox(data, origin, size, cx - 4, cx + 4, cy, cy, cz - 3, cz - 3, plat);
     }
 
-    private static void GenerateGraniteCave(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateGraniteCaveAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int cy)
     {
-        int cx = GraniteCenterX, cz = GraniteCenterZ, cy = GraniteCenterY;
         const int rx = 13, ry = 8, rz = 12;
         if (origin.X + size.X <= cx - rx || origin.X > cx + rx ||
             origin.Z + size.Z <= cz - rz || origin.Z > cz + rz ||
@@ -1983,9 +2004,8 @@ internal static class WorldFeatures
             FillBox(data, origin, size, cx - 5, cx + 5, cy - 1, cy - 1, cz, cz, plat);
     }
 
-    private static void GenerateSpiderCave(Span<ushort> data, Vector3I origin, Vector3I size)
+    private static void GenerateSpiderCaveAt(Span<ushort> data, Vector3I origin, Vector3I size, int cx, int cz, int cy)
     {
-        int cx = SpiderCenterX, cz = SpiderCenterZ, cy = SpiderCenterY;
         const int rx = 10, ry = 7, rz = 10;
         if (origin.X + size.X <= cx - rx || origin.X > cx + rx ||
             origin.Z + size.Z <= cz - rz || origin.Z > cz + rz ||
@@ -2054,9 +2074,15 @@ internal static class WorldFeatures
         if (WorldPlan.RemixTerrainActive)
             GenerateRemixStartingMound(data, origin, size, ash, ashLeaves, ashTrunk, ashLeaves);
 
-        // 1. Primary Ruined Obsidian Fortress near (HellFortCenterX, HellFortCenterZ)
-        StampHellHouse(data, origin, size, HellFortCenterX, HellFortCenterZ, HellFortFloorY,
-            obsBrick, hellBrick, obsPlat, ash, useHellstonePrimary: false);
+        // 1. Primary & infinite-region Ruined Obsidian Fortresses via WorldSiteRegistry.
+        var hellSites = WorldSiteRegistry.GetSitesOverlapping(origin, size);
+        for (int i = 0; i < hellSites.Count; i++)
+        {
+            var site = hellSites[i];
+            if (site.Kind == WorldSiteKind.HellFort)
+                StampHellHouse(data, origin, size, site.X, site.Z, site.AnchorY,
+                    obsBrick, hellBrick, obsPlat, ash, useHellstonePrimary: false);
+        }
 
         static int FloorDiv(int value, int divisor) =>
             value >= 0 ? value / divisor : (value - divisor + 1) / divisor;
@@ -2351,45 +2377,19 @@ internal static class WorldFeatures
     }
 
     /// <summary>
-    /// Vanilla Floating Sky Islands (WorldGen.CloudIsland + IslandHouse):
-    /// 3 macro Sky Islands well clear of spawn + procedural infinite-world Sky Islands
-    /// at authentic vanilla high-sky altitude (+185..+225 blocks above surface).
+    /// Vanilla Floating Sky Islands (WorldGen.CloudIsland + IslandHouse) unified via
+    /// <see cref="WorldSiteRegistry"/> (core islands in Region (0,0) + infinite regional islands).
     /// </summary>
     public static void GenerateSkyIslands(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        if (origin.Y + size.Y < 190 || origin.Y > 340) return;
-
-        StampSkyIsland(data, origin, size, SkyIslandCenterX, SkyIslandCenterZ, SkyIslandTopY);
-        StampSkyIsland(data, origin, size, WorldPlan.SkyIsland2X, WorldPlan.SkyIsland2Z, SkyIsland2TopY);
-        StampSkyIsland(data, origin, size, WorldPlan.SkyIsland3X, WorldPlan.SkyIsland3Z, SkyIsland3TopY);
-
-        var extraIslands = WorldPlan.ExtraSkyIslands;
-        for (int i = 0; i < extraIslands.Count && i < _extraSkyIslandTopYs.Length; i++)
+        if (origin.Y + size.Y < 190 || origin.Y > 360) return;
+        var sites = WorldSiteRegistry.GetSitesOverlapping(origin, size);
+        for (int i = 0; i < sites.Count; i++)
         {
-            var site = extraIslands[i];
-            StampSkyIsland(data, origin, size, site.X, site.Z, _extraSkyIslandTopYs[i]);
+            var site = sites[i];
+            if (site.Kind == WorldSiteKind.SkyIsland)
+                StampSkyIsland(data, origin, size, site.X, site.Z, site.AnchorY);
         }
-
-        // Infinite-world procedural Floating Islands outside macro bounds (spacing ~260 blocks).
-        // Bounded Small/Medium/Large worlds only generate their finite size-scaled island count.
-        if (WorldPlan.IsBounded) return;
-        static int FloorDiv(int value, int divisor) =>
-            value >= 0 ? value / divisor : (value - divisor + 1) / divisor;
-        const int cell = 260;
-        int minGx = FloorDiv(origin.X - 18, cell), maxGx = FloorDiv(origin.X + size.X + 18, cell);
-        int minGz = FloorDiv(origin.Z - 18, cell), maxGz = FloorDiv(origin.Z + size.Z + 18, cell);
-        for (int gz = minGz; gz <= maxGz; gz++)
-            for (int gx = minGx; gx <= maxGx; gx++)
-            {
-                if (gx == 0 && gz == 0) continue;
-                uint h = Hash(gx, 5151, gz);
-                if ((h & 1u) != 0) continue;
-                int isleX = gx * cell + 30 + (int)((h >> 4) % 180);
-                int isleZ = gz * cell + 30 + (int)((h >> 12) % 180);
-                if (isleX * isleX + isleZ * isleZ < 190 * 190) continue;
-                int top = BiomeDetector.GetSurfaceHeight(isleX, isleZ) + 185 + (int)((h >> 20) % 38);
-                StampSkyIsland(data, origin, size, isleX, isleZ, top);
-            }
     }
 
     /// <summary>Vanilla FinishRemixWorld converts Cloud/RainCloud (TileID 189/196) and
@@ -2529,13 +2529,12 @@ internal static class WorldFeatures
     public static void GenerateSkyLakes(Span<ushort> data, Vector3I origin, Vector3I size)
     {
         if (origin.Y + size.Y < 190 || origin.Y > 360) return;
-        StampSkyLake(data, origin, size, SkyLakeCenterX, SkyLakeCenterZ, SkyLakeTopY);
-        StampSkyLake(data, origin, size, WorldPlan.SkyLake2X, WorldPlan.SkyLake2Z, SkyLake2TopY);
-        var extraLakes = WorldPlan.ExtraSkyLakes;
-        for (int i = 0; i < extraLakes.Count && i < _extraSkyLakeTopYs.Length; i++)
+        var sites = WorldSiteRegistry.GetSitesOverlapping(origin, size);
+        for (int i = 0; i < sites.Count; i++)
         {
-            var site = extraLakes[i];
-            StampSkyLake(data, origin, size, site.X, site.Z, _extraSkyLakeTopYs[i]);
+            var site = sites[i];
+            if (site.Kind == WorldSiteKind.SkyLake)
+                StampSkyLake(data, origin, size, site.X, site.Z, site.AnchorY);
         }
     }
 
@@ -2658,8 +2657,7 @@ internal static class WorldFeatures
     /// </summary>
     private static int NaturalJungleGrassSurfaceY(int x, int z)
     {
-        if (Math.Abs(x) >= WorldPlan.OceanStartX - 3 &&
-            Math.Abs(z) <= WorldPlan.MacroHalfZ + 18) return -2;
+        if (WorldPlan.IsInOceanBeachStrip(x, z)) return -2;
         if (BiomeDetector.GetGenerationBiome(x, z) != "Jungle") return -2;
         int ny = BiomeDetector.GetSurfaceHeight(x, z);
         if (IsSurfaceCaveOpening(x, ny, z, 0)) return -2;
@@ -2793,14 +2791,13 @@ internal static class WorldFeatures
     {
         if (depth > 28) return false;
         if (x * x + z * z < 26 * 26) return false;
-        if (Math.Abs(x) >= WorldPlan.OceanStartX - 8) return false;
+        if (WorldPlan.IsBounded
+                ? Math.Abs(x) >= WorldPlan.OceanStartX - 8
+                : (Math.Abs(x) >= WorldPlan.OceanStartX - 8 && Math.Abs(x) <= WorldPlan.OceanOuterEndX + 18 &&
+                   Math.Abs(z) <= WorldPlan.MacroHalfZ + 22))
+            return false;
         if (Math.Abs(x - PondCenterX) <= 8 && Math.Abs(z - PondCenterZ) <= 8) return false;
-        if (Math.Abs(x - DungeonCenterX) <= 12 && Math.Abs(z - DungeonCenterZ) <= 12) return false;
-        if (Math.Abs(x - LivingTreeCenterX) <= 9 && Math.Abs(z - LivingTreeCenterZ) <= 9) return false;
-        if (Math.Abs(x - PyramidCenterX) <= 15 && Math.Abs(z - PyramidCenterZ) <= 15) return false;
-        if (Math.Abs(x - SwordShrineCenterX) <= 6 && Math.Abs(z - SwordShrineCenterZ) <= 6) return false;
-        if (Math.Abs(x - CorruptionCenterX) <= 10 && Math.Abs(z - CorruptionCenterZ) <= 10) return false;
-        if (Math.Abs(x - CrimsonCenterX) <= 12 && Math.Abs(z - CrimsonCenterZ) <= 12) return false;
+        if (WorldSiteRegistry.IsInsideSurfaceStructureExclusion(x, z)) return false;
 
         float sx = x + depth * 0.45f;
         float sz = z - depth * 0.30f;
@@ -2857,8 +2854,7 @@ internal static class WorldFeatures
         int depthNormal = normalTop - worldY;
         if (depthNormal < 0) return 0;
         ushort Finish(ushort block) => RemixFinishConvertBlock(block, worldX, worldY);
-        bool inOceanBeach = Math.Abs(worldX) >= WorldPlan.OceanStartX - 3 &&
-            Math.Abs(worldZ) <= WorldPlan.MacroHalfZ + 18 && sandModel != 0;
+        bool inOceanBeach = WorldPlan.IsInOceanBeachStrip(worldX, worldZ) && sandModel != 0;
         ushort rock = inOceanBeach && sandstoneModel != 0
             ? sandstoneModel
             : (ushort)Blocks.Model(biome.UndergroundBlock);
@@ -3452,8 +3448,7 @@ internal static class WorldFeatures
                     ushort above = y + 1 < size.Y ? data[idx + 1] : BaseBlock(wx, wy + 1, wz);
                     if (above != 0) continue;
                     // Vanilla AlchemyHerbs pass never places submerged ocean flora.
-                    if (Math.Abs(wx) >= WorldPlan.OceanWaterStartX - 1 &&
-                        Math.Abs(wz) <= WorldPlan.MacroHalfZ + 24 &&
+                    if (WorldPlan.IsInOceanWaterStrip(wx, wz) &&
                         wy <= WorldPlan.OceanWaterLevelY)
                         continue;
                     uint h = Hash(wx, 0x48B2, wz) ^
@@ -3494,51 +3489,83 @@ internal static class WorldFeatures
     /// </summary>
     public static void ClearReservedStructureAir(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        // Floating island Skyware chests.
-        ClearReservedCell(data, origin, size, SkyIslandCenterX, SkyIslandTopY + 1, SkyIslandCenterZ);
-        ClearReservedCell(data, origin, size, WorldPlan.SkyIsland2X, SkyIsland2TopY + 1, WorldPlan.SkyIsland2Z);
-        ClearReservedCell(data, origin, size, WorldPlan.SkyIsland3X, SkyIsland3TopY + 1, WorldPlan.SkyIsland3Z);
+        // Structure chests & vault cells across all overlapping sites (core + infinite outer regions).
+        var sites = WorldSiteRegistry.GetSitesOverlapping(origin, size);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            var s = sites[i];
+            switch (s.Kind)
+            {
+                case WorldSiteKind.SkyIsland:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY + 1, s.Z);
+                    break;
+                case WorldSiteKind.Dungeon:
+                    ClearReservedCell(data, origin, size, s.X + 3, s.AnchorY - 17, s.Z + 2);
+                    ClearReservedCell(data, origin, size, s.X - 8, s.AnchorY - 37, s.Z + 6);
+                    ClearReservedCell(data, origin, size, s.X + 8, s.AnchorY - 59, s.Z - 6);
+                    if (s.IsPrimaryCore)
+                    {
+                        ClearReservedCell(data, origin, size, s.X - 5, s.AnchorY - 17, s.Z + 3);
+                        ClearReservedCell(data, origin, size, s.X - 2, s.AnchorY - 17, s.Z - 4);
+                        ClearReservedCell(data, origin, size, s.X - 12, s.AnchorY - 37, s.Z + 9);
+                        ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 59, s.Z - 9);
+                        ClearReservedCell(data, origin, size, s.X + 11, s.AnchorY - 59, s.Z - 9);
+                    }
+                    break;
+                case WorldSiteKind.JungleTemple:
+                    ClearReservedCell(data, origin, size, s.X + 3, s.AnchorY - 10, s.Z + 2);
+                    ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 30, s.Z + 3);
+                    break;
+                case WorldSiteKind.CorruptionChasm:
+                    if (WorldPlan.HasCorruption)
+                        ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 36, s.Z);
+                    break;
+                case WorldSiteKind.CrimsonChasm:
+                    if (WorldPlan.HasCrimson)
+                        ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 30, s.Z);
+                    break;
+                case WorldSiteKind.LivingTree:
+                    ClearReservedCell(data, origin, size, s.X + 2, s.SurfaceY - 24, s.Z + 2);
+                    break;
+                case WorldSiteKind.DesertPyramid:
+                    ClearReservedCell(data, origin, size, s.X - 2, s.SurfaceY - 11, s.Z);
+                    if (s.IsPrimaryCore)
+                    {
+                        var deadMansChest = WorldSpecialRules.DeadMansChestSite;
+                        ClearReservedCell(data, origin, size, deadMansChest.X, deadMansChest.Y, deadMansChest.Z);
+                    }
+                    ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 87, s.Z);
+                    break;
+                case WorldSiteKind.SwordShrine:
+                    ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 35, s.Z);
+                    break;
+                case WorldSiteKind.GlowingMushroom:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
+                    break;
+                case WorldSiteKind.Beehive:
+                    ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 3, s.Z);
+                    break;
+                case WorldSiteKind.MarbleCave:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 3, s.Z);
+                    break;
+                case WorldSiteKind.GraniteCave:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
+                    break;
+                case WorldSiteKind.SpiderCave:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 3, s.Z);
+                    break;
+                case WorldSiteKind.HellFort:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY + 1, s.Z);
+                    break;
+            }
+        }
 
-        // Shallow surface wooden chests.
+        // Shallow surface wooden chests and Underwater Ocean chests.
         foreach (var (_, scx, scz) in GetSurfaceChestSites())
             ClearReservedCell(data, origin, size, scx, GetPlayableSurfaceY(scx, scz) + 1, scz);
-
-        // Dungeon Gold chests + all five Dungeon biome chest vault sites.
-        int dTop = DungeonTopY;
-        int dcx = DungeonCenterX, dcz = DungeonCenterZ;
-        ClearReservedCell(data, origin, size, dcx + 3, dTop - 17, dcz + 2);
-        ClearReservedCell(data, origin, size, dcx - 8, dTop - 37, dcz + 6);
-        ClearReservedCell(data, origin, size, dcx + 8, dTop - 59, dcz - 6);
-        ClearReservedCell(data, origin, size, dcx - 5, dTop - 17, dcz + 3);
-        ClearReservedCell(data, origin, size, dcx - 2, dTop - 17, dcz - 4);
-        ClearReservedCell(data, origin, size, dcx - 12, dTop - 37, dcz + 9);
-        ClearReservedCell(data, origin, size, dcx + 4, dTop - 59, dcz - 9);
-        ClearReservedCell(data, origin, size, dcx + 11, dTop - 59, dcz - 9);
-
-        // Jungle Temple, Corruption/Crimson chasm, Living Tree, Desert, Shrine and caves.
-        ClearReservedCell(data, origin, size, TempleCenterX + 3, TempleTopY - 10, TempleCenterZ + 2);
-        ClearReservedCell(data, origin, size, TempleCenterX + 4, TempleTopY - 30, TempleCenterZ + 3);
-        if (WorldPlan.HasCorruption)
-            ClearReservedCell(data, origin, size, CorruptionCenterX, CorruptionSurfaceY - 36, CorruptionCenterZ);
-        if (WorldPlan.HasCrimson)
-            ClearReservedCell(data, origin, size, CrimsonCenterX, CrimsonSurfaceY - 30, CrimsonCenterZ);
-        ClearReservedCell(data, origin, size, LivingTreeCenterX + 2, LivingTreeSurfaceY - 24, LivingTreeCenterZ + 2);
-        ClearReservedCell(data, origin, size, PyramidCenterX - 2, PyramidSurfaceY - 11, PyramidCenterZ);
-        var deadMansChest = WorldSpecialRules.DeadMansChestSite;
-        ClearReservedCell(data, origin, size, deadMansChest.X, deadMansChest.Y, deadMansChest.Z);
-        ClearReservedCell(data, origin, size, PyramidCenterX, PyramidSurfaceY - 87, PyramidCenterZ);
-        ClearReservedCell(data, origin, size, SwordShrineCenterX, SwordShrineSurfaceY - 35, SwordShrineCenterZ);
-        ClearReservedCell(data, origin, size, MushroomCenterX, MushroomCenterY - 4, MushroomCenterZ);
-        ClearReservedCell(data, origin, size, HiveCenterX + 4, HiveCenterY - 3, HiveCenterZ);
-        ClearReservedCell(data, origin, size, MarbleCenterX, MarbleCenterY - 3, MarbleCenterZ);
-        ClearReservedCell(data, origin, size, GraniteCenterX, GraniteCenterY - 4, GraniteCenterZ);
-        ClearReservedCell(data, origin, size, SpiderCenterX, SpiderCenterY - 3, SpiderCenterZ);
-
-        // Underwater Ocean chests and Underworld Ruined Fortress Shadow Chest.
         int oceanChestX = OceanChestAbsX;
         ClearReservedCell(data, origin, size, -oceanChestX, GetPlayableSurfaceY(-oceanChestX, 0) + 1, 0);
         ClearReservedCell(data, origin, size, oceanChestX, GetPlayableSurfaceY(oceanChestX, 0) + 1, 0);
-        ClearReservedCell(data, origin, size, HellFortCenterX, HellFortFloorY + 1, HellFortCenterZ);
 
         // Hanging banners are skipped in Remix worlds (see Main.EnsureStructureDecorations).
         if (!WorldPlan.RemixTerrainActive)
@@ -3594,7 +3621,7 @@ internal static class WorldFeatures
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
             for (int x = origin.X; x < origin.X + size.X; x++)
             {
-                if (Math.Abs(x) >= WorldPlan.OceanStartX - 3) continue;
+                if (WorldPlan.IsInOceanBeachStrip(x, z)) continue;
                 uint h = Hash(x, 733, z);
                 string biomeName = BiomeDetector.GetGenerationBiome(x, z);
                 // Vanilla GrassPlantsEvilPlantsAndPumpkinsOnSurface places TileID 24
@@ -3689,16 +3716,11 @@ internal static class WorldFeatures
                 int z = cz * cellSize + (int)((h >> 4) % (cellSize - 2)) + 1;
                 if (Math.Abs(x) < 7 && Math.Abs(z) < 7) continue;
                 if (Math.Abs(x - PondCenterX) <= PondHalfX + 3 && Math.Abs(z - PondCenterZ) <= PondHalfZ + 3) continue;
-                if (Math.Abs(x - DungeonCenterX) <= 10 && Math.Abs(z - DungeonCenterZ) <= 10) continue;
-                if (Math.Abs(x - LivingTreeCenterX) <= 10 && Math.Abs(z - LivingTreeCenterZ) <= 10) continue;
-                if (Math.Abs(x - PyramidCenterX) <= 14 && Math.Abs(z - PyramidCenterZ) <= 14) continue;
-                if (Math.Abs(x - SwordShrineCenterX) <= 4 && Math.Abs(z - SwordShrineCenterZ) <= 4) continue;
-                if (Math.Abs(x - CorruptionCenterX) <= 9 && Math.Abs(z - CorruptionCenterZ) <= 9) continue;
-                if (Math.Abs(x - CrimsonCenterX) <= 10 && Math.Abs(z - CrimsonCenterZ) <= 10) continue;
+                if (WorldSiteRegistry.IsInsideSurfaceStructureExclusion(x, z)) continue;
                 if (IsSurfaceCaveOpening(x, 0, z, 0)) continue;
 
                 int ground = GetPlayableSurfaceY(x, z);
-                if (Math.Abs(x) >= WorldPlan.OceanWaterStartX - 2 && Math.Abs(z) <= WorldPlan.MacroHalfZ + 22) continue;
+                if (WorldPlan.IsInOceanWaterStrip(x, z)) continue;
 
                 // Ocean Beach Palm Trees (PalmTrunk -> drops PalmWood)
                 bool onOceanBeach = Math.Abs(x) >= WorldPlan.OceanStartX - 2 &&

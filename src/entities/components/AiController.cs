@@ -145,6 +145,13 @@ public partial class AiController : Node
                 break;
 
             case AiState.Wander:
+                if (Entity is npcs.Npc { TypeId: "OldMan" } oldMan && oldMan.HomePosition != Vector3.Zero)
+                {
+                    Vector3 toHome = oldMan.HomePosition - oldMan.GlobalPosition;
+                    toHome.Y = 0f;
+                    if (toHome.LengthSquared() > 1.8f * 1.8f)
+                        _wanderDirection = toHome.Normalized();
+                }
                 Entity.MoveInDirection(_wanderDirection, delta);
                 if (_stateTimer < 0.5f && Entity.Velocity.Length() < 0.1f)
                     PickNewWanderDirection();

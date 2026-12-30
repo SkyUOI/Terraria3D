@@ -104,6 +104,8 @@ func test_town_npcs_3d_models_attached_and_articulated() -> void:
 	var world = Helper.spawn_world(self)
 	var player = world.Player
 	await Helper.wait_for_player_floor(self, player)
+	# Populate the full town NPC roster explicitly (normal vanilla worlds start with only Guide + OldMan).
+	Helper.populate_town_npcs_for_test(world)
 	# Santa Claus arrives only after the Frost Legion is defeated during the Christmas season.
 	world.XMasSeasonOverrideForTest = 1
 	world.MarkFrostLegionDefeated()

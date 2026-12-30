@@ -115,8 +115,9 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		assert_bool(paint_color in [13, 14, 23, 24]).is_true()
 
 	# 1. All generated Dungeon bricks are painted one FinishGetGoodWorld color.
-	var cx: int = 118
-	var cz: int = -26
+	var dungeon_site: Vector2i = progress.DungeonSite
+	var cx: int = dungeon_site.x
+	var cz: int = dungeon_site.y
 	var dtop := int(world.DungeonTopY)
 	var d_origin := Vector3i(cx - 16, dtop - 72, cz - 16)
 	var d_buf := _gen(world, d_origin, Vector3i(33, 83, 33))
@@ -210,8 +211,9 @@ func test_for_the_worthy_dungeon_temple_paint_evil_sky_islands_and_redpotion() -
 		).is_equal(dungeon_bricks + temple_bricks)
 
 	# 3. Floating island grass becomes evil grass; surface spawn grass stays normal.
+	var sky_site: Vector2i = progress.SkyIslandSite
 	var sky_top := int(world.SkyIslandTopY)
-	var sky := _gen(world, Vector3i(96 - 9, sky_top - 1, -96 - 7), Vector3i(19, 4, 15))
+	var sky := _gen(world, Vector3i(sky_site.x - 9, sky_top - 1, sky_site.y - 7), Vector3i(19, 4, 15))
 	assert_int(_count_id(progress, sky, "Grass")).override_failure_message(
 		"GetGoodWorld floating island grass must become evil grass").is_equal(0)
 	assert_int(_count_id(progress, sky, "CorruptGrass")).override_failure_message(

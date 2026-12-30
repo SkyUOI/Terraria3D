@@ -503,7 +503,12 @@ public partial class MainGameUi
     private void CurseOldMan()
     {
         if (_talkingTo?.TypeId != "OldMan" || Player.MainScene?.IsNight != true) return;
-        Player.MainScene.SpawnManager?.SpawnBossNearPlayer("Skeletron");
+        string dungeonSiteKey = string.IsNullOrEmpty(_talkingTo.BoundSiteKey)
+            ? world.WorldSiteRegistry.PrimaryDungeonSiteKey
+            : _talkingTo.BoundSiteKey;
+        var boss = Player.MainScene.SpawnManager?.SpawnBossNearPlayer("Skeletron");
+        if (boss != null)
+            boss.SourceDungeonSiteKey = dungeonSiteKey;
         CloseConversation();
     }
 

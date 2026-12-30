@@ -932,6 +932,11 @@ def _build_mystic_frog(p: VoxelPart) -> None:
 
 
 def build_critter_c1(name: str) -> CharacterRig:
+    if name == "BunnySlimed":
+        from slimes_unified import build_unified_slime
+
+        slime_rig, _, _ = build_unified_slime("BunnySlimed")
+        return slime_rig
     rig = CharacterRig(name)
     part = rig.add_part("Body", (0.0, 4.0, 0.0))
 

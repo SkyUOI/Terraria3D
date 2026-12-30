@@ -108,7 +108,9 @@ func test_not_the_bees_dungeon_and_temple_wall_layers() -> void:
 		"Not the Bees must mark NotTheBeesStructureWallsSeeded").is_true()
 
 	# Dungeon: all three wing wall sheets seeded on air-facing brick faces and painted 14.
-	var dex := _scan_wall_faces(world, Vector3i(118 - 16, int(world.DungeonTopY) - 72, -26 - 16), Vector3i(33, 83, 33),
+	var progress = world.get_node("WorldProgress")
+	var ds_site: Vector2i = progress.DungeonSite
+	var dex := _scan_wall_faces(world, Vector3i(ds_site.x - 16, int(world.DungeonTopY) - 72, ds_site.y - 16), Vector3i(33, 83, 33),
 		["BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
 			"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick"])
 	var dc: Dictionary = dex["counts"]

@@ -128,6 +128,20 @@ public static class CritterCatalog
             day: true, weight: 10),
     ];
 
+    /// <summary>
+    /// WorldGen.KillTile_DropBait-only critters (Worm and gold variants plus
+    /// HellButterfly/Lavafly). Kept out of All so natural ambient spawn pools,
+    /// catalog counts and biome selection remain unchanged.
+    /// </summary>
+    internal static readonly CritterInfo[] BaitCritters =
+    [
+        C("Worm", "Worm", 357, 2, 10, 4, false, [], []),
+        C("GoldWorm", "GoldWorm", 448, 2, 10, 4, false, [], []),
+        C("GoldGrasshopper", "GoldGrasshopper", 446, 2, 14, 10, false, [], []),
+        C("HellButterfly", "HellButterfly", 653, 3, 10, 10, true, [], []),
+        C("Lavafly", "Lavafly", 654, 4, 10, 10, true, [], []),
+    ];
+
     public static readonly string[] AllItemIds =
         [.. All.Where(c => !string.IsNullOrEmpty(c.ItemId)).Select(c => c.ItemId).Distinct(StringComparer.Ordinal)];
 
@@ -135,6 +149,8 @@ public static class CritterCatalog
         All.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> AlternateByType =
         AlternateForms.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
+    private static readonly Dictionary<string, CritterInfo> BaitByType =
+        BaitCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> ByItem = BuildByItem();
 
     /// <summary>
@@ -181,7 +197,8 @@ public static class CritterCatalog
     public static bool TryGetByType(string? typeId, out CritterInfo info)
     {
         if (!string.IsNullOrEmpty(typeId) &&
-            (ByType.TryGetValue(typeId, out info) || AlternateByType.TryGetValue(typeId, out info)))
+            (ByType.TryGetValue(typeId, out info) || AlternateByType.TryGetValue(typeId, out info) ||
+             BaitByType.TryGetValue(typeId, out info)))
             return true;
         info = default;
         return false;

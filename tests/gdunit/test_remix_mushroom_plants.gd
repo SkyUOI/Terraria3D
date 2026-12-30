@@ -129,7 +129,8 @@ func test_mushroom_plants_generate_on_band_patches_biome_and_seams() -> void:
 
 	# Fixed Glowing Mushroom biome also grows MushroomPlants (Remix).
 	var mucy := int(world.MushroomCenterY)
-	var biome_origin := Vector3i(18, mucy - 8, 59)
+	var mu_site: Vector2i = progress.MushroomSite
+	var biome_origin := Vector3i(mu_site.x - 14, mucy - 8, mu_site.y - 13)
 	var biome_size := Vector3i(28, 16, 26)
 	var biome_plants := _count(world, progress, biome_origin, biome_size, "MushroomPlants")
 	assert_int(biome_plants).override_failure_message(
@@ -141,7 +142,8 @@ func test_mushroom_plants_generate_on_band_patches_biome_and_seams() -> void:
 	var normal_world: Node = normal_holder[0]
 	var normal_progress = normal_world.get_node("WorldProgress")
 	mucy = int(normal_world.MushroomCenterY)
-	var normal_plants := _count(normal_world, normal_progress, Vector3i(18, mucy - 8, 59), biome_size, "MushroomPlants")
+	var normal_mu: Vector2i = normal_progress.MushroomSite
+	var normal_plants := _count(normal_world, normal_progress, Vector3i(normal_mu.x - 14, mucy - 8, normal_mu.y - 13), biome_size, "MushroomPlants")
 	assert_int(normal_plants).override_failure_message(
 		"Normal world fixed Glowing Mushroom biome must generate MushroomPlants").is_greater(5)
 	print("MushroomPlants worldgen: patch_plants=%d biome_plants=%d normal_biome_plants=%d seam_mismatch=%d" % [

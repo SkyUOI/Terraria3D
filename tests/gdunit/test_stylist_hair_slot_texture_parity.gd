@@ -51,11 +51,7 @@ func _park_all_npcs_far(player: CharacterBody3D) -> void:
 			npc.HasMovedIn = false
 
 func _talk_to(ui: Control, player: CharacterBody3D, type_id: String) -> Node:
-	var npc: Node = null
-	for candidate in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(candidate) and str(candidate.TypeId) == type_id:
-			npc = candidate
-			break
+	var npc: Node = Helper.ensure_town_npc(get_tree(), type_id)
 	if npc == null:
 		return null
 	for other in get_tree().get_nodes_in_group("npc"):

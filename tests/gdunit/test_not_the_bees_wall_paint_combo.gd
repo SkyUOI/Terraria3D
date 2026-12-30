@@ -90,8 +90,10 @@ func _find_wall_sample(world: Node, origin: Vector3i, size: Vector3i, solid_ids:
 	return []
 
 func _dungeon_sample(world: Node) -> Array:
+	var progress = world.get_node("WorldProgress")
+	var ds: Vector2i = progress.DungeonSite
 	return _find_wall_sample(world,
-		Vector3i(118 - 16, int(world.DungeonTopY) - 72, -26 - 16), Vector3i(33, 83, 33),
+		Vector3i(ds.x - 16, int(world.DungeonTopY) - 72, ds.y - 16), Vector3i(33, 83, 33),
 		["BlueDungeonBrick", "CrackedBlueBrick"], "BlueBrickWallUnsafe")
 
 func _temple_sample(world: Node) -> Array:

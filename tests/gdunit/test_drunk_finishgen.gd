@@ -101,13 +101,14 @@ func test_drunk_finishgen_dungeon_paint_persistence_and_redpotion_chest() -> voi
 	assert_int(paint_color).override_failure_message("actual Drunk color %d style %s" % [paint_color, final_style]).is_equal(18) # seed 5162020 deterministic scan
 
 	# Generate the full dungeon bounds and verify every brick style is painted.
-	var cx: int = 118
-	var cz: int = -26
+	var progress = world.get_node("WorldProgress")
+	var dungeon_site: Vector2i = progress.DungeonSite
+	var cx: int = dungeon_site.x
+	var cz: int = dungeon_site.y
 	var dtop := int(world.DungeonTopY)
 	var origin := Vector3i(cx - 16, dtop - 72, cz - 16)
 	var size := Vector3i(33, 83, 33)
 	var buf := _gen(world, origin, size)
-	var progress = world.get_node("WorldProgress")
 	var brick_cells := 0
 	var main_brick_cells := 0
 	var sample_by_style := {}

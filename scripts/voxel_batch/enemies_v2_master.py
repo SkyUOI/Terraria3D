@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from enemies_v2_catalog import load_all_487_enemy_specs
 from PIL import Image, ImageDraw
+from slimes_unified import UNIFIED_ENEMY_SLIMES, build_unified_slime
 from sprite_sculpt3d import (
     compute_world_voxel_size,
     load_logical_sprite,
@@ -36,6 +37,9 @@ OUT = ROOT / ".godot/enemies-v2-all"
 
 def build_enemy_v2(spec: dict[str, Any]) -> tuple[CharacterRig, float]:
     name = spec["name"]
+    if name in UNIFIED_ENEMY_SLIMES:
+        rig, vox, _ = build_unified_slime(name)
+        return rig, vox
     npc_id = spec["id"]
     mode = spec["mode"]
     frame = spec.get("frame", 0)

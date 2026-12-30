@@ -28,6 +28,18 @@ func _spawn_world() -> Array:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
 	if FileAccess.file_exists(state_path):
 		DirAccess.remove_absolute(state_path)
+	var wld_path := ProjectSettings.globalize_path("user://Worlds/Test.wld")
+	DirAccess.make_dir_recursive_absolute(wld_path.get_base_dir())
+	var f := FileAccess.open(wld_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({
+		"WorldName": "Test",
+		"Seed": 12345,
+		"WorldSize": "Infinite",
+		"Difficulty": "Classic",
+		"WorldEvil": "Corruption",
+		"CreatedAt": "2026-01-01",
+	}))
+	f.close()
 	var world: Node = Helper.spawn_world(self)
 	get_tree().current_scene = world
 	var player: CharacterBody3D = world.get_node("Player")
@@ -161,19 +173,22 @@ func test_natural_herbs_generate_on_vanish_biome_supports() -> void:
 		"Crimson surface must generate Deathweed at %s: %s" % [str(crim), str(crim_scan)]).is_greater(0)
 
 	# Snow / Desert / Jungle macro-biome points -> Shiverthorn / Waterleaf / Moonglow.
-	var snow := _find_generation_biome(gen, "Snow", 76, -72)
+	var snow_sector: Vector2i = progress.SnowSectorSite
+	var snow := _find_generation_biome(gen, "Snow", snow_sector.x, snow_sector.y)
 	var snow_h: int = progress.GetSurfaceHeightAt(snow.x, snow.y)
 	var snow_scan := _scan_herbs(world, _gen(world,
 		Vector3i(snow.x - 16, snow_h - 12, snow.y - 16), Vector3i(32, 24, 32)))
 	assert_int(int(snow_scan["counts"][6])).override_failure_message(
 		"Snow surface must generate Shiverthorn at %s: %s" % [str(snow), str(snow_scan)]).is_greater(0)
-	var desert := _find_generation_biome(gen, "Desert", -74, 82)
+	var desert_sector: Vector2i = progress.DesertSectorSite
+	var desert := _find_generation_biome(gen, "Desert", desert_sector.x, desert_sector.y)
 	var desert_h: int = progress.GetSurfaceHeightAt(desert.x, desert.y)
 	var desert_scan := _scan_herbs(world, _gen(world,
 		Vector3i(desert.x - 16, desert_h - 12, desert.y - 16), Vector3i(32, 24, 32)))
 	assert_int(int(desert_scan["counts"][4])).override_failure_message(
 		"Desert surface must generate Waterleaf at %s: %s" % [str(desert), str(desert_scan)]).is_greater(0)
-	var jungle := _find_generation_biome(gen, "Jungle", -86, -66)
+	var jungle_sector: Vector2i = progress.JungleSectorSite
+	var jungle := _find_generation_biome(gen, "Jungle", jungle_sector.x, jungle_sector.y)
 	var jungle_h: int = progress.GetSurfaceHeightAt(jungle.x, jungle.y)
 	var jungle_scan := _scan_herbs(world, _gen(world,
 		Vector3i(jungle.x - 16, jungle_h - 12, jungle.y - 16), Vector3i(32, 24, 32)))

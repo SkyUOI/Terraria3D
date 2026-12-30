@@ -50,7 +50,9 @@ def load_boss_frame(npc_id, cols, rows, col_idx, row_idx, max_dim):
         im = im.convert("RGBA")
         fw = im.width // cols
         fh = im.height // rows
-        f = im.crop((col_idx * fw, row_idx * fh, (col_idx + 1) * fw, (row_idx + 1) * fh))
+        f = im.crop(
+            (col_idx * fw, row_idx * fh, (col_idx + 1) * fw, (row_idx + 1) * fh)
+        )
     bbox = f.getbbox()
     if bbox:
         f = f.crop(bbox)
@@ -87,7 +89,17 @@ def build_boss(rig, spec):
     import bmesh
     import bpy
 
-    name, npc_id, cols, rows, col_idx, row_idx, max_dim, mode, voxel_scale, back_rgb = spec
+    name, npc_id, cols, rows, col_idx, row_idx, max_dim, mode, voxel_scale, back_rgb = (
+        spec
+    )
+    if mode == "queen_slime":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from slimes_unified import build_unified_slime
+
+        slime_rig, vox, y_off = build_unified_slime("QueenSlime")
+        slime_rig.export_blender(OUT, voxel_size=vox, save_blend=True, y_offset_m=y_off)
+        print(f"Exported Boss 3D (unified slime): {name}", flush=True)
+        return
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     for mesh in list(bpy.data.meshes):
@@ -124,9 +136,13 @@ def build_boss(rig, spec):
                     occ[(dx, y, z)] = px_c[:3]
     elif mode == "jaw_eye":
         # Plantera Phase 2: round bulb + single gaping toothed mouth (no overhanging double-mouth)
-        solid_counts = [sum(1 for x in range(w) if q.getpixel((x, y))[3] > 128) for y in range(h)]
+        solid_counts = [
+            sum(1 for x in range(w) if q.getpixel((x, y))[3] > 128) for y in range(h)
+        ]
         max_solid = max(solid_counts)
-        dome_y0 = next(y for y, cnt in enumerate(solid_counts) if cnt >= max_solid * 0.55)
+        dome_y0 = next(
+            y for y, cnt in enumerate(solid_counts) if cnt >= max_solid * 0.55
+        )
         for y in range(h):
             row_px = [q.getpixel((x, y)) for x in range(w)]
             wy = h - 1 - y - cy
@@ -141,7 +157,9 @@ def build_boss(rig, spec):
                         b += 1
                     span = b - a + 1
                     norm = (2 * x - a - b) / max(1, span)
-                    half = max(1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * span / 2.0))
+                    half = max(
+                        1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * span / 2.0)
+                    )
                     wx = x - cx
                     for dz in range(-half, half + 1):
                         occ[(wx, wy, dz)] = c[:3]
@@ -162,7 +180,9 @@ def build_boss(rig, spec):
                     b += 1
                 fill = _row_fill(row_px, a, b, x)
                 norm = max(-1.0, min(1.0, (x - rcx) / outer_r))
-                sphere_half = max(1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * outer_r))
+                sphere_half = max(
+                    1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * outer_r)
+                )
                 if has_gap and min(x - min_x, max_x - x) > 5:
                     half = min(sphere_half, max(1, (b - a + 1) // 2))
                 else:
@@ -214,11 +234,24 @@ def build_boss(rig, spec):
                         continue
                     if dy >= 3:
                         ang = math.atan2(dz, dx)
-                        if abs(((ang + math.pi) % (math.pi / 3.0)) - math.pi / 6.0) > 0.24:
+                        if (
+                            abs(((ang + math.pi) % (math.pi / 3.0)) - math.pi / 6.0)
+                            > 0.24
+                        ):
                             continue
-                    c_out = gem_pink if (dy == 1 and abs(dx) <= 1 and dz >= 4) else (gold if dy >= 1 else gold_dark)
+                    c_out = (
+                        gem_pink
+                        if (dy == 1 and abs(dx) <= 1 and dz >= 4)
+                        else (gold if dy >= 1 else gold_dark)
+                    )
                     occ[(dx, crown_y0 + dy, dz)] = c_out
-    elif mode in ("tube", "front_round", "front_body", "front_golem_head", "front_wings"):
+    elif mode in (
+        "tube",
+        "front_round",
+        "front_body",
+        "front_golem_head",
+        "front_wings",
+    ):
         # 360-degree revolution ("tube"/"front_round") or plump 3D sculpted torso/wings
         # with front-only face protection (dz == half) for faced bosses.
         for y in range(h):
@@ -313,14 +346,19 @@ def build_boss(rig, spec):
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / f"{name}.blend"))
     bpy.ops.export_scene.gltf(filepath=str(OUT / f"{name}.glb"), export_format="GLB")
-    print(f"Exported Boss Batch 2: {name} ({len(occ)} voxels, {len(mesh.polygons)} quads)", flush=True)
+    print(
+        f"Exported Boss Batch 2: {name} ({len(occ)} voxels, {len(mesh.polygons)} quads)",
+        flush=True,
+    )
 
 
 def render_preview():
     import os
 
     names = [s[0] for s in BOSSES]
-    (OUT / "project.godot").write_text('config_version=5\n[application]\nconfig/name="bosses-batch2"\n')
+    (OUT / "project.godot").write_text(
+        'config_version=5\n[application]\nconfig/name="bosses-batch2"\n'
+    )
     (OUT / "manifest.json").write_text(json.dumps(names))
     (OUT / "render_bosses.gd").write_text("""extends SceneTree
 func _initialize():
@@ -400,7 +438,11 @@ func _meshes(n):
         env=env,
         check=True,
     )
-    print("Rendered Boss Batch 2 party.png, front.png, side.png, back.png in", OUT, flush=True)
+    print(
+        "Rendered Boss Batch 2 party.png, front.png, side.png, back.png in",
+        OUT,
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

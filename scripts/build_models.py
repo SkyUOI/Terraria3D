@@ -77,51 +77,24 @@ def add_empty(name, location=(0, 0, 0), parent=None):
 
 
 def build_slime():
-    """Build a classic Terraria gel-dome slime (flat base, plump rounded top)."""
-    clear_scene()
+    """Build the unified voxel Terraria NPC_1 gel-dome slime (`slime.blend` + `slime.glb`)."""
+    import sys
+    from pathlib import Path
 
-    mesh = bpy.data.meshes.new("SlimeMesh")
-    obj = bpy.data.objects.new("SlimeBody", mesh)
-    bpy.context.collection.objects.link(obj)
+    vb_dir = str(Path(__file__).resolve().parent / "voxel_batch")
+    if vb_dir not in sys.path:
+        sys.path.insert(0, vb_dir)
+    from slimes_unified import build_unified_slime
 
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=0.45)
-
-    for v in bm.verts:
-        x, y, z = v.co.x, v.co.y, v.co.z
-        if z < 0.0:
-            z = z * 0.22
-            scale_xy = 1.0 + 0.12 * (1.0 - abs(v.co.z) / 0.45)
-            x *= scale_xy
-            y *= scale_xy
-        else:
-            t = z / 0.45
-            plump = 1.0 + 0.14 * math.sin(t * math.pi)
-            x *= plump
-            y *= plump
-            z = z * 1.05
-        v.co = Vector((x, y, z))
-
-    min_z = min(v.co.z for v in bm.verts)
-    for v in bm.verts:
-        v.co.z += -0.4 - min_z
-
-    bm.to_mesh(mesh)
-    bm.free()
-
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-
-    mat = make_material("SlimeGel", (0.22, 0.82, 0.28), roughness=0.18, alpha=0.82)
-    obj.data.materials.append(mat)
-
-    blend_path = os.path.join(OUT_DIR, "slime.blend")
-    glb_path = os.path.join(OUT_DIR, "slime.glb")
-    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    bpy.ops.export_scene.gltf(
-        filepath=glb_path, export_format="GLB", use_selection=False
+    rig, vox, y_off = build_unified_slime("BaseSlime")
+    rig.export_blender(
+        Path(OUT_DIR),
+        voxel_size=vox,
+        save_blend=True,
+        y_offset_m=y_off,
+        filename_stem="slime",
     )
-    print(f"Exported {blend_path} and {glb_path}")
+    print(f"Exported unified voxel slime to {OUT_DIR}/slime.glb")
 
 
 def build_player():

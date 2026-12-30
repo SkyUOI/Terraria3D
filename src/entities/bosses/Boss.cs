@@ -52,6 +52,12 @@ public partial class Boss : Entity
         GD.Print($"[Boss] {TypeId} spawned with {Phases.Length} phases");
     }
 
+    /// <summary>
+    /// Dungeon site key (<c>"Dungeon:0,0"</c>, <c>"Dungeon:1,-2"</c>, etc.) when Skeletron
+    /// was summoned by cursing a specific Dungeon's Old Man. Empty for non-Skeletron bosses.
+    /// </summary>
+    public string SourceDungeonSiteKey { get; set; } = string.Empty;
+
     private float _specialTimer;
     private float _dashTimer;
     private Vector3 _dashVelocity;
@@ -2171,7 +2177,10 @@ public partial class Boss : Entity
             !main.Persistence.DefeatedBosses.Contains(TypeId);
         if (!isDungeonGuardian)
         {
-            main?.Persistence?.MarkBossDefeated(TypeId);
+            if (TypeId == "Skeletron")
+                main?.MarkDungeonCleared(SourceDungeonSiteKey);
+            else
+                main?.Persistence?.MarkBossDefeated(TypeId);
             main?.WorldEvents?.NotifyBossKilled(TypeId);
             if (firstLanternDefeat)
                 main?.WorldEvents?.NotifyFirstBossDefeat();

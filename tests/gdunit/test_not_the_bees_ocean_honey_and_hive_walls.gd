@@ -107,29 +107,35 @@ func _cleanup_world_files() -> void:
 func test_not_the_bees_dungeon_ocean_preserved_west_honey_and_hive_walls() -> void:
 	var holder: Array = await _spawn_world(true)
 	var world: Node = holder[0]
+	var progress = world.get_node("WorldProgress")
+	var ds_sign: int = int(progress.PlanDungeonSide)
+	var dungeon_ocean := "EastOcean" if ds_sign >= 0 else "WestOcean"
+	var opposite_ocean := "WestOcean" if ds_sign >= 0 else "EastOcean"
 	var fluids = world.FluidSystem
-	assert_int(int(fluids.FluidVolumeType("WestOcean"))).override_failure_message(
-		"Not the Bees opposite (West) ocean water must convert to Honey (type 3)").is_equal(3)
-	assert_int(int(fluids.FluidVolumeType("EastOcean"))).override_failure_message(
-		"Not the Bees Dungeon-side (East) ocean water must remain Water (type 1)").is_equal(1)
+	assert_int(int(fluids.FluidVolumeType(opposite_ocean))).override_failure_message(
+		"Not the Bees opposite (%s) ocean water must convert to Honey (type 3)" % opposite_ocean).is_equal(3)
+	assert_int(int(fluids.FluidVolumeType(dungeon_ocean))).override_failure_message(
+		"Not the Bees Dungeon-side (%s) ocean water must remain Water (type 1)" % dungeon_ocean).is_equal(1)
 	assert_int(int(fluids.FluidVolumeType("SkyLake"))).is_equal(3)
 	assert_int(int(fluids.FluidVolumeType("SkyLake2"))).is_equal(1)
 	assert_int(int(fluids.FluidVolumeType("ForestPond"))).is_equal(1)
 	assert_int(int(fluids.FluidVolumeType("JungleHiveHoney"))).is_equal(3)
 	assert_int(int(fluids.FluidVolumeType("UnderworldLava"))).is_equal(2)
 
-	# Opposite West ocean coast: Sand -> HoneyBlock; no raw Sand remains in the strip.
-	var west := _scan_counts(world, Vector3i(-164, 14, -16), Vector3i(16, 36, 33))
-	assert_int(int(west.get("HoneyBlock", 0))).override_failure_message(
-		"West ocean sand must convert to HoneyBlock, got %s" % str(west)).is_greater(40)
-	assert_int(int(west.get("Sand", 0))).is_equal(0)
-	# Dungeon-side East ocean coast is skipped entirely: normal Sand/Sandstone kept.
-	var east := _scan_counts(world, Vector3i(148, 14, -16), Vector3i(16, 36, 33))
-	assert_int(int(east.get("Sand", 0))).override_failure_message(
-		"East dungeon-side ocean must keep normal Sand, got %s" % str(east)).is_greater(40)
-	assert_int(int(east.get("HoneyBlock", 0))).is_equal(0)
-	assert_int(int(east.get("HiveBlock", 0))).override_failure_message(
-		"East dungeon-side ocean must not convert terrain to HiveBlock, got %s" % str(east)).is_equal(0)
+	# Opposite ocean coast: Sand -> HoneyBlock; no raw Sand remains in the strip.
+	var opp_origin_x: int = -164 if ds_sign >= 0 else 148
+	var dung_origin_x: int = 148 if ds_sign >= 0 else -164
+	var opp := _scan_counts(world, Vector3i(opp_origin_x, 14, -16), Vector3i(16, 36, 33))
+	assert_int(int(opp.get("HoneyBlock", 0))).override_failure_message(
+		"Opposite ocean sand must convert to HoneyBlock, got %s" % str(opp)).is_greater(40)
+	assert_int(int(opp.get("Sand", 0))).is_equal(0)
+	# Dungeon-side ocean coast is skipped entirely: normal Sand/Sandstone kept.
+	var dung := _scan_counts(world, Vector3i(dung_origin_x, 14, -16), Vector3i(16, 36, 33))
+	assert_int(int(dung.get("Sand", 0))).override_failure_message(
+		"Dungeon-side ocean must keep normal Sand, got %s" % str(dung)).is_greater(40)
+	assert_int(int(dung.get("HoneyBlock", 0))).is_equal(0)
+	assert_int(int(dung.get("HiveBlock", 0))).override_failure_message(
+		"Dungeon-side ocean must not convert terrain to HiveBlock, got %s" % str(dung)).is_equal(0)
 
 	# Vanilla WallID conversion rule (MudUnsafe/Jungle/Lihzahrd/Disc/Cloud/Glass/Dungeon kept).
 	assert_int(int(world.NotTheBeesConvertWallTypeForTest(15))).override_failure_message(
@@ -160,7 +166,8 @@ func test_not_the_bees_dungeon_ocean_preserved_west_honey_and_hive_walls() -> vo
 		"Not the Bees world must mark NotTheBeesHiveWallsSeeded").is_true()
 	assert_bool(bool(world.NaturalSkyWallsSeededForTest)).is_true()
 	var cy := int(world.HiveCenterY)
-	var scan := _scan_hive_walls(world, -74, cy, -40)
+	var hive: Vector2i = progress.HiveSite
+	var scan := _scan_hive_walls(world, hive.x, cy, hive.y)
 	var counts: Dictionary = scan["counts"]
 	var entries: Array = scan["entries"]
 	assert_int(int(counts.get("HiveWall", 0))).override_failure_message(
@@ -196,7 +203,9 @@ func test_normal_world_keeps_both_oceans_water_and_skips_notbees_hive_walls() ->
 	assert_int(int(fluids.FluidVolumeType("EastOcean"))).is_equal(1)
 	assert_int(int(fluids.FluidVolumeType("SkyLake"))).is_equal(1)
 	assert_bool(bool(world.NotTheBeesHiveWallsSeededForTest)).is_false()
-	var scan := _scan_hive_walls(world, -74, int(world.HiveCenterY), -40)
+	var progress = world.get_node("WorldProgress")
+	var hive: Vector2i = progress.HiveSite
+	var scan := _scan_hive_walls(world, hive.x, int(world.HiveCenterY), hive.y)
 	assert_int(int(scan["counts"].get("HiveWall", 0))).is_equal(0)
 	await Helper.dispose_world(self, world)
 	_cleanup_world_files()

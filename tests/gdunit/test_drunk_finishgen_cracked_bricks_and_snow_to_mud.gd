@@ -18,10 +18,40 @@ const BRICK_IDS := [
 	"BlueDungeonBrick", "GreenDungeonBrick", "PinkDungeonBrick",
 	"CrackedBlueBrick", "CrackedGreenBrick", "CrackedPinkBrick",
 ]
-const BORDER_ORIGIN := Vector3i(-160, 30, -95)
 const BORDER_SIZE := Vector3i(50, 40, 50)
-const SAMPLE_JUNGLE := Vector3i(-139, 52, -74)
-const SAMPLE_SNOW := Vector3i(-140, 51, -75)
+
+const TEST_SEED := 1001
+
+func _find_border_box(world: Node, progress: Node) -> Dictionary:
+	var clock = world.DayCycleNode
+	var dirs := [
+		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+		Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1),
+	]
+	var sectors: Array[Vector2i] = [progress.JungleSectorSite, progress.SnowSectorSite]
+	for center in sectors:
+		for z in range(center.y - 110, center.y + 111):
+			for x in range(center.x - 110, center.x + 111):
+				if abs(x) >= 143 and abs(z) <= 170:
+					continue
+				if str(clock.GetSurfaceBiome(Vector2i(x, z))) != "Jungle":
+					continue
+				for d in dirs:
+					var nx: int = x + d.x
+					var nz: int = z + d.y
+					if abs(nx) >= 143 and abs(nz) <= 170:
+						continue
+					if str(clock.GetSurfaceBiome(Vector2i(nx, nz))) == "Snow":
+						var jy: int = int(progress.GetSurfaceHeightAt(x, z))
+						var sy: int = int(progress.GetSurfaceHeightAt(nx, nz))
+						if abs(jy - sy) <= 1:
+							var origin := Vector3i(nx - 25, sy - 20, nz - 25)
+							return {
+								"origin": origin,
+								"jungle": Vector3i(x, jy, z),
+								"snow": Vector3i(nx, sy, nz),
+							}
+	return {}
 
 func _write_world_file(seed_value: int, drunk: bool) -> void:
 	var wld_path := ProjectSettings.globalize_path("user://Worlds/Test.wld")
@@ -30,7 +60,7 @@ func _write_world_file(seed_value: int, drunk: bool) -> void:
 	f.store_string(JSON.stringify({
 		"WorldName": "Test",
 		"Seed": seed_value,
-		"WorldSize": "Medium",
+		"WorldSize": "Infinite",
 		"Difficulty": "Classic",
 		"WorldEvil": "Corruption",
 		"DrunkWorld": drunk,
@@ -88,7 +118,7 @@ func _block_id(progress: Node, buf: VoxelBuffer, x: int, y: int, z: int) -> Stri
 
 
 func test_cracked_bricks_are_placeable_and_normal_world_border_baseline() -> void:
-	var holder: Array = await _spawn_world(true, 2026, false)
+	var holder: Array = await _spawn_world(true, TEST_SEED, false)
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var progress = world.get_node("WorldProgress")
@@ -138,24 +168,35 @@ func test_cracked_bricks_are_placeable_and_normal_world_border_baseline() -> voi
 		idx += 1
 
 	# Non-Drunk seed 2026 baseline: natural JungleGrass/Snow border keeps Snow.
-	var normal_buf := _gen(world, BORDER_ORIGIN, BORDER_SIZE)
-	var sample_local := SAMPLE_SNOW - BORDER_ORIGIN
-	var jungle_local := SAMPLE_JUNGLE - BORDER_ORIGIN
-	assert_str(_block_id(progress, normal_buf, sample_local.x, sample_local.y, sample_local.z)).override_failure_message(
-		"Normal world border sample must stay Snow").is_equal("Snow")
-	assert_str(_block_id(progress, normal_buf, jungle_local.x, jungle_local.y, jungle_local.z)).override_failure_message(
-		"Normal world border sample must be JungleGrass").is_equal("JungleGrass")
+	var border := _find_border_box(world, progress)
+	assert_bool(border.size() > 0).override_failure_message(
+		"Expected a natural Jungle/Snow border on seed 2026").is_true()
+	if border.size() > 0:
+		var border_origin: Vector3i = border["origin"]
+		var normal_buf := _gen(world, border_origin, BORDER_SIZE)
+		var sample_local: Vector3i = border["snow"] - border_origin
+		var jungle_local: Vector3i = border["jungle"] - border_origin
+		assert_str(_block_id(progress, normal_buf, sample_local.x, sample_local.y, sample_local.z)).override_failure_message(
+			"Normal world border sample must stay Snow").is_equal("Snow")
+		assert_str(_block_id(progress, normal_buf, jungle_local.x, jungle_local.y, jungle_local.z)).override_failure_message(
+			"Normal world border sample must be JungleGrass").is_equal("JungleGrass")
 	await Helper.dispose_world(self, world)
 
 
 func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage() -> void:
 	# Baseline normal world buffer for exact adjacency comparison.
-	var normal_holder: Array = await _spawn_world(true, 2026, false)
+	var normal_holder: Array = await _spawn_world(true, TEST_SEED, false)
 	var normal_world: Node = normal_holder[0]
-	var normal_buf := _gen(normal_world, BORDER_ORIGIN, BORDER_SIZE)
+	var normal_progress = normal_world.get_node("WorldProgress")
+	var border := _find_border_box(normal_world, normal_progress)
+	assert_bool(border.size() > 0).override_failure_message(
+		"Expected a natural Jungle/Snow border on Drunk seed %d" % TEST_SEED).is_true()
+	var border_origin: Vector3i = border["origin"]
+	var sample_snow: Vector3i = border["snow"]
+	var normal_buf := _gen(normal_world, border_origin, BORDER_SIZE)
 	await Helper.dispose_world(self, normal_world)
 
-	var holder: Array = await _spawn_world(true, 2026, true)
+	var holder: Array = await _spawn_world(true, TEST_SEED, true)
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var progress = world.get_node("WorldProgress")
@@ -183,11 +224,11 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 								expected_mud[Vector3i(nx, ny, nz)] = true
 	assert_int(expected_mud.size()).override_failure_message(
 		"Seed 2026 normal border must contain Snow/Ice adjacent to JungleGrass").is_greater(0)
-	var sample_local := SAMPLE_SNOW - BORDER_ORIGIN
+	var sample_local := sample_snow - border_origin
 	assert_bool(expected_mud.has(sample_local)).override_failure_message(
 		"Known seed 2026 border Snow cell must be in the expected conversion set").is_true()
 
-	var drunk_buf := _gen(world, BORDER_ORIGIN, BORDER_SIZE)
+	var drunk_buf := _gen(world, border_origin, BORDER_SIZE)
 	var converted := 0
 	var mismatches := 0
 	for z in range(1, BORDER_SIZE.z - 1):
@@ -212,8 +253,9 @@ func test_drunk_snow_near_jungle_grass_to_mud_and_cracked_brick_paint_coverage()
 		"Known border sample must become Mud").is_equal("Mud")
 
 	# Dungeon vault cracked-brick pit-trap strips exist in all three styles.
-	var cx := 118
-	var cz := -26
+	var dungeon_site: Vector2i = progress.DungeonSite
+	var cx: int = dungeon_site.x
+	var cz: int = dungeon_site.y
 	var dtop := int(world.DungeonTopY)
 	var d_origin := Vector3i(cx - 16, dtop - 72, cz - 16)
 	var d_size := Vector3i(33, 83, 33)

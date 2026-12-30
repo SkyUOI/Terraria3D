@@ -42,13 +42,9 @@ func test_initial_painter_uses_jim_name_and_drops_jimscap() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
-	var painter: Node = null
-	for node in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.TypeId) == "Painter":
-			painter = node
-			break
+	var painter: Node = Helper.ensure_town_npc(get_tree(), "Painter", world)
 	assert_object(painter).override_failure_message(
-		"Initial Painter NPC missing from spawn").is_not_null()
+		"Spawned Painter NPC missing").is_not_null()
 	if painter == null:
 		await Helper.dispose_world(self, world)
 		return

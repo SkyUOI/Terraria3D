@@ -98,6 +98,7 @@ func _spawn_world() -> Array:
 	var settled := await Helper.wait_for_player_floor(self, player)
 	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
 	world.get_node("SpawnManager/SpawnTimer").stop()
+	Helper.populate_town_npcs_for_test(world)
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if is_instance_valid(npc):
 			if npc.has_node("Ai"):
@@ -135,10 +136,7 @@ func _close_ui(ui: Control) -> void:
 	await get_tree().process_frame
 
 func _find_npc(type_id: String) -> Node:
-	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and str(npc.TypeId) == type_id:
-			return npc
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func _talk_to(ui: Control, player: CharacterBody3D, type_id: String) -> Node:
 	var npc := _find_npc(type_id)

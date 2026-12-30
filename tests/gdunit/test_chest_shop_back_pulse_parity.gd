@@ -68,15 +68,12 @@ func _open_merchant_shop(ui: Control, player: CharacterBody3D) -> bool:
 		ui.HandleEscape()
 	await get_tree().process_frame
 	var far := player.global_position + Vector3(220.0, 0.0, 0.0)
-	var merchant: Node = null
+	var merchant: Node = Helper.ensure_town_npc(get_tree(), "Merchant")
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc):
-			if str(npc.TypeId) == "Merchant":
-				merchant = npc
-			else:
-				npc.global_position = far
-				npc.HomePosition = far
-				npc.HasMovedIn = false
+		if is_instance_valid(npc) and npc != merchant:
+			npc.global_position = far
+			npc.HomePosition = far
+			npc.HasMovedIn = false
 	if merchant == null:
 		return false
 	merchant.velocity = Vector3.ZERO
@@ -109,15 +106,12 @@ func _open_goblin_reforge(ui: Control, player: CharacterBody3D) -> bool:
 		ui.HandleEscape()
 	await get_tree().process_frame
 	var far := player.global_position + Vector3(220.0, 0.0, 0.0)
-	var goblin: Node = null
+	var goblin: Node = Helper.ensure_town_npc(get_tree(), "GoblinTinkerer")
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc):
-			if str(npc.TypeId) == "GoblinTinkerer":
-				goblin = npc
-			else:
-				npc.global_position = far
-				npc.HomePosition = far
-				npc.HasMovedIn = false
+		if is_instance_valid(npc) and npc != goblin:
+			npc.global_position = far
+			npc.HomePosition = far
+			npc.HasMovedIn = false
 	if goblin == null:
 		return false
 	goblin.velocity = Vector3.ZERO

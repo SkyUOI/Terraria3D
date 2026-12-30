@@ -47,10 +47,7 @@ func _spawn_world() -> Array:
 	return [spawned, spawned_player, spawned_ui]
 
 func _find_npc(type_id: String) -> Node:
-	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and not npc.is_queued_for_deletion() and str(npc.TypeId) == type_id:
-			return npc
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func _close_ui() -> void:
 	if ui.PlayerInventoryOpen or ui.IsTalking or ui.ShopOpen:

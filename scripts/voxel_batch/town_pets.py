@@ -64,6 +64,14 @@ def build_pet_or_slime(rig, spec):
     import bpy
 
     name, npc_id, frames, kind = spec
+    if kind == "slime":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from slimes_unified import build_unified_slime
+
+        slime_rig, vox, y_off = build_unified_slime(name)
+        slime_rig.export_blender(OUT, voxel_size=vox, save_blend=True, y_offset_m=y_off)
+        print(f"Exported Town Slime 3D (unified): {name}", flush=True)
+        return
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     for mesh in list(bpy.data.meshes):
@@ -162,7 +170,9 @@ def render_preview():
         shutil.copy(guide_glb, OUT / "Guide_Ref.glb")
         names = ["Guide_Ref"] + names
 
-    (OUT / "project.godot").write_text('config_version=5\n[application]\nconfig/name="town-pets-study"\n')
+    (OUT / "project.godot").write_text(
+        'config_version=5\n[application]\nconfig/name="town-pets-study"\n'
+    )
     (OUT / "manifest.json").write_text(json.dumps(names))
     (OUT / "render_town_pets.gd").write_text("""extends SceneTree
 func _initialize():

@@ -12,9 +12,16 @@ namespace Terraria3D.entities.npcs;
 /// </summary>
 public partial class Npc : Entity
 {
-    /// <summary>Unique NPC ID for save/load (e.g. "Guide", "Merchant").</summary>
+    /// <summary>Unique NPC instance ID for save/load &amp; housing (e.g. "Guide", "Merchant#2", "OldMan@Dungeon:1,-2").</summary>
     [Export]
     public string NpcId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Optional <see cref="WorldSite.SiteKey"/> binding site-specific NPCs such as per-dungeon
+    /// <c>OldMan</c> guardians (<c>"Dungeon:0,0"</c>, <c>"Dungeon:1,-2"</c>, etc.).
+    /// </summary>
+    [Export]
+    public string BoundSiteKey { get; set; } = string.Empty;
 
     /// <summary>Whether this NPC has moved into the world permanently.</summary>
     public bool HasMovedIn { get; set; }
@@ -43,7 +50,62 @@ public partial class Npc : Entity
     private float _walkPhase;
     private string _loaded3dType = string.Empty;
 
-    public string GivenName => TypeId switch
+    private static readonly Dictionary<string, string[]> AlternateNameKeys = new()
+    {
+        ["Guide"] = ["Town.GuideNames.Andrew", "Town.GuideNames.Asher", "Town.GuideNames.Bradley", "Town.GuideNames.Brandon", "Town.GuideNames.Brett", "Town.GuideNames.Brian", "Town.GuideNames.Cody", "Town.GuideNames.Cole", "Town.GuideNames.Colin", "Town.GuideNames.Connor"],
+        ["Merchant"] = ["Town.MerchantNames.Alfred", "Town.MerchantNames.Barney", "Town.MerchantNames.Calvin", "Town.MerchantNames.Edmund", "Town.MerchantNames.Edwin", "Town.MerchantNames.Eugene", "Town.MerchantNames.Frank", "Town.MerchantNames.Frederick", "Town.MerchantNames.Gilbert", "Town.MerchantNames.Gus"],
+        ["Nurse"] = ["Town.NurseNames.Caitlin", "Town.NurseNames.Abigail", "Town.NurseNames.Allison", "Town.NurseNames.Amy", "Town.NurseNames.Cathy", "Town.NurseNames.Claire", "Town.NurseNames.Emily", "Town.NurseNames.Emma", "Town.NurseNames.Hannah", "Town.NurseNames.Heather"],
+        ["Demolitionist"] = ["Town.DemolitionistNames.Dolbere", "Town.DemolitionistNames.Bazdin", "Town.DemolitionistNames.Beldin", "Town.DemolitionistNames.Boften", "Town.DemolitionistNames.Darur", "Town.DemolitionistNames.Dias", "Town.DemolitionistNames.Dolgen", "Town.DemolitionistNames.Dolgrim"],
+        ["ArmsDealer"] = ["Town.ArmsDealerNames.DeShawn", "Town.ArmsDealerNames.Andre", "Town.ArmsDealerNames.Brimst", "Town.ArmsDealerNames.Dante", "Town.ArmsDealerNames.Darius", "Town.ArmsDealerNames.Darnell", "Town.ArmsDealerNames.Darryl", "Town.ArmsDealerNames.Dominique"],
+        ["Dryad"] = ["Town.DryadNames.Alalia", "Town.DryadNames.Alura", "Town.DryadNames.Ariella", "Town.DryadNames.Caelia", "Town.DryadNames.Calista", "Town.DryadNames.Celestia", "Town.DryadNames.Chryseis", "Town.DryadNames.Elysia"],
+        ["GoblinTinkerer"] = ["Town.GoblinTinkererNames.Grodax", "Town.GoblinTinkererNames.Arback", "Town.GoblinTinkererNames.Dalek", "Town.GoblinTinkererNames.Darz", "Town.GoblinTinkererNames.Durnok", "Town.GoblinTinkererNames.Fjell", "Town.GoblinTinkererNames.Gnudar", "Town.GoblinTinkererNames.Grod"],
+        ["Clothier"] = ["Town.ClothierNames.Sebastian", "Town.ClothierNames.Alfred", "Town.ClothierNames.Arthur", "Town.ClothierNames.Benjamin", "Town.ClothierNames.Cedric", "Town.ClothierNames.Cyril", "Town.ClothierNames.Edgar", "Town.ClothierNames.Edmund"],
+        ["Mechanic"] = ["Town.MechanicNames.Nancy", "Town.MechanicNames.Amy", "Town.MechanicNames.Autumn", "Town.MechanicNames.Brooke", "Town.MechanicNames.Dawn", "Town.MechanicNames.Ella", "Town.MechanicNames.Ginger", "Town.MechanicNames.Kayla"],
+        ["Wizard"] = ["Town.WizardNames.Dalamar", "Town.WizardNames.Albus", "Town.WizardNames.Arondon", "Town.WizardNames.Bertrand", "Town.WizardNames.Bram", "Town.WizardNames.Elric", "Town.WizardNames.Fizban", "Town.WizardNames.Gandalf"],
+        ["Steampunker"] = ["Town.SteampunkerNames.Whitney", "Town.SteampunkerNames.Ada", "Town.SteampunkerNames.Ayesha", "Town.SteampunkerNames.Cora", "Town.SteampunkerNames.Harriet", "Town.SteampunkerNames.Isabella", "Town.SteampunkerNames.Lydia", "Town.SteampunkerNames.Selene"],
+        ["Painter"] = ["Town.PainterNames.Jim", "Town.PainterNames.Bruno", "Town.PainterNames.Carlo", "Town.PainterNames.Darren", "Town.PainterNames.Enzo", "Town.PainterNames.Escher", "Town.PainterNames.Guido", "Town.PainterNames.Leonardo"],
+        ["PartyGirl"] = ["Town.PartyGirlNames.Candy", "Town.PartyGirlNames.Amanda", "Town.PartyGirlNames.Bailey", "Town.PartyGirlNames.Bambi", "Town.PartyGirlNames.Bunny", "Town.PartyGirlNames.Cherry", "Town.PartyGirlNames.Dazzle", "Town.PartyGirlNames.Fantasia"],
+        ["WitchDoctor"] = ["Town.WitchDoctorNames.Abibe", "Town.WitchDoctorNames.Izzy", "Town.WitchDoctorNames.Jamundi", "Town.WitchDoctorNames.Konah", "Town.WitchDoctorNames.Opobo", "Town.WitchDoctorNames.Uduak", "Town.WitchDoctorNames.Umanah", "Town.WitchDoctorNames.Zopah"],
+        ["Pirate"] = ["Town.PirateNames.David", "Town.PirateNames.Blackbeard", "Town.PirateNames.Captain", "Town.PirateNames.Douglas", "Town.PirateNames.Ezekiel", "Town.PirateNames.George", "Town.PirateNames.Henry", "Town.PirateNames.Morgan"],
+        ["Stylist"] = ["Town.StylistNames.Bri", "Town.StylistNames.Ann", "Town.StylistNames.Betsy", "Town.StylistNames.Charlotte", "Town.StylistNames.Chloe", "Town.StylistNames.Clara", "Town.StylistNames.Hazel", "Town.StylistNames.Iris"],
+        ["DyeTrader"] = ["Town.DyeTraderNames.Abdosir", "Town.DyeTraderNames.Aharon", "Town.DyeTraderNames.Ahi", "Town.DyeTraderNames.Ahmose", "Town.DyeTraderNames.Akbar", "Town.DyeTraderNames.Amun", "Town.DyeTraderNames.Anees", "Town.DyeTraderNames.Baraq"],
+        ["Angler"] = ["Town.AnglerNames.Bobby", "Town.AnglerNames.Bart", "Town.AnglerNames.Billy", "Town.AnglerNames.Charles", "Town.AnglerNames.Danny", "Town.AnglerNames.Grayson", "Town.AnglerNames.Ivan", "Town.AnglerNames.Jack"],
+        ["TaxCollector"] = ["Town.TaxCollectorNames.McKinly", "Town.TaxCollectorNames.Agnew", "Town.TaxCollectorNames.Blaine", "Town.TaxCollectorNames.Carroll", "Town.TaxCollectorNames.Cecil", "Town.TaxCollectorNames.Chester", "Town.TaxCollectorNames.Dwight", "Town.TaxCollectorNames.Ernest"],
+        ["Cyborg"] = ["Town.CyborgNames.Alpha", "Town.CyborgNames.Beta", "Town.CyborgNames.Delta", "Town.CyborgNames.Gamma", "Town.CyborgNames.Omega", "Town.CyborgNames.Sigma", "Town.CyborgNames.Theta", "Town.CyborgNames.Zeta"],
+        ["BestiaryGirl"] = ["Town.BestiaryGirlNames.Name_1", "Town.BestiaryGirlNames.Name_2", "Town.BestiaryGirlNames.Name_3", "Town.BestiaryGirlNames.Name_4", "Town.BestiaryGirlNames.Name_5", "Town.BestiaryGirlNames.Name_6"],
+        ["Golfer"] = ["Town.GolferNames.Name_1", "Town.GolferNames.Name_2", "Town.GolferNames.Name_3", "Town.GolferNames.Name_4", "Town.GolferNames.Name_5", "Town.GolferNames.Name_6"],
+        ["Tavernkeep"] = ["Town.BartenderNames.Name_1", "Town.BartenderNames.Name_2", "Town.BartenderNames.Name_3", "Town.BartenderNames.Name_4", "Town.BartenderNames.Name_5", "Town.BartenderNames.Name_6"],
+        ["Princess"] = ["Town.PrincessNames.Ai", "Town.PrincessNames.Alice", "Town.PrincessNames.Aurelia", "Town.PrincessNames.Belle", "Town.PrincessNames.Charlotte", "Town.PrincessNames.Eliza", "Town.PrincessNames.Faye", "Town.PrincessNames.Flora"],
+        ["Truffle"] = ["Town.TruffleNames.Reishi", "Town.TruffleNames.Agaric", "Town.TruffleNames.Amanita", "Town.TruffleNames.Chanterelle", "Town.TruffleNames.Cremini", "Town.TruffleNames.Enoki", "Town.TruffleNames.Maitake", "Town.TruffleNames.Morel"],
+    };
+
+    private int ParseInstanceOrdinal()
+    {
+        if (string.IsNullOrEmpty(NpcId)) return 1;
+        int hash = NpcId.IndexOf('#');
+        if (hash > 0 && int.TryParse(NpcId[(hash + 1)..], out int n) && n > 1)
+            return n;
+        return 1;
+    }
+
+    public string GivenName
+    {
+        get
+        {
+            int ordinal = ParseInstanceOrdinal();
+            if (ordinal > 1 && AlternateNameKeys.TryGetValue(TypeId, out var keys) && keys.Length > 1)
+            {
+                string key = keys[(ordinal - 1) % keys.Length];
+                string translated = Tr(key);
+                if (!string.IsNullOrEmpty(translated) && translated != key)
+                    return translated;
+            }
+            string baseName = DefaultGivenName;
+            return ordinal > 1 ? $"{baseName} #{ordinal}" : baseName;
+        }
+    }
+
+    private string DefaultGivenName => TypeId switch
     {
         "Guide" => Tr("Town.GuideNames.Andrew"),
         "Merchant" => Tr("Town.MerchantNames.Alfred"),
@@ -507,14 +569,54 @@ public partial class Npc : Entity
         ApplyVisualForType();
     }
 
+    private bool _terrainReady;
+
     public override void _PhysicsProcess(double delta)
     {
+        // Vanilla NPC 37 vanishes once its owning Dungeon's Skeletron curse has been lifted.
+        if (TypeId == "OldMan" && Player?.MainScene is { } main)
+        {
+            string siteKey = string.IsNullOrEmpty(BoundSiteKey)
+                ? WorldSiteRegistry.PrimaryDungeonSiteKey
+                : BoundSiteKey;
+            if (main.IsDungeonCleared(siteKey))
+            {
+                QueueFree();
+                return;
+            }
+        }
+
+        // Keep town NPCs from falling through unloaded voxel chunks during initial world
+        // entry or while far outside the player's collision bubble (mirrors Player.StartRunning).
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+        {
+            float dx = GlobalPosition.X - Player.GlobalPosition.X;
+            float dz = GlobalPosition.Z - Player.GlobalPosition.Z;
+            if (dx * dx + dz * dz > 32f * 32f)
+            {
+                _terrainReady = false;
+                Velocity = Vector3.Zero;
+                Update3dAnimation((float)delta);
+                return;
+            }
+        }
+        if (!_terrainReady)
+        {
+            if (IsOnFloor() || TestMove(GlobalTransform, Vector3.Down * 4f))
+            {
+                _terrainReady = true;
+            }
+            else
+            {
+                Velocity = Vector3.Zero;
+                Update3dAnimation((float)delta);
+                return;
+            }
+        }
+
         base._PhysicsProcess(delta);
         UpdateShimmer((float)delta);
         Update3dAnimation((float)delta);
-        // Vanilla NPC 37 vanishes once Skeletron (boss 3) has been defeated.
-        if (TypeId == "OldMan" && Player?.MainScene?.IsBossDefeated("Skeletron") == true)
-            QueueFree();
     }
 
     private float _shimmerProbeTimer;

@@ -248,7 +248,28 @@ public partial class Boss
                 _slimeScale = 1f;
                 _slimeFlatDir = FlatDirToPlayer();
                 var model = GetNodeOrNull<Node3D>("Model");
-                if (model != null) _slimeBaseModelScale = model.Scale;
+                if (model != null)
+                {
+                    _slimeBaseModelScale = model.Scale;
+                    // Keep King Slime's translucent outer gel from casting an opaque shadow
+                    // over the 3D Ninja floating inside it.
+                    foreach (var child in model.FindChildren("*", "MeshInstance3D", true, false))
+                    {
+                        if (child is MeshInstance3D mi && mi.Mesh != null)
+                        {
+                            for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                            {
+                                if (mi.Mesh.SurfaceGetMaterial(s) is BaseMaterial3D mat &&
+                                    mat.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
+                                {
+                                    mat.SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled;
+                                    mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
                 if (HitCollider?.Shape is SphereShape3D sphere) _slimeBaseColliderRadius = sphere.Radius;
                 break;
             }

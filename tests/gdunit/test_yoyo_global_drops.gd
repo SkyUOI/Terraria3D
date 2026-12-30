@@ -118,12 +118,13 @@ func test_global_yoyo_drop_conditions_and_rules() -> void:
 
 	# Amarok: hardmode + player ZoneSnow at surface.
 	world.SetHardmodeForTest(true)
-	player.global_position = _surface_pos(world, progress, 76, -72, 3.0)
+	var snow_sector: Vector2i = progress.SnowSectorSite
+	player.global_position = _surface_pos(world, progress, snow_sector.x, snow_sector.y, 3.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(player.GetPlayerBiome()).override_failure_message(
 		"Snow test column should resolve Snow biome").is_equal("Snow")
-	var snow_pos: Vector3 = _surface_pos(world, progress, 76, -72, 1.5)
+	var snow_pos: Vector3 = _surface_pos(world, progress, snow_sector.x, snow_sector.y, 1.5)
 	await _clear_group("dropped_item")
 	assert_bool(await _kill_spawn_at(world, "GreenSlime", snow_pos, 0)).is_true()
 	assert_int(_count_dropped("Amarok")).override_failure_message(
@@ -134,12 +135,13 @@ func test_global_yoyo_drop_conditions_and_rules() -> void:
 
 	# Yelets: hardmode + player ZoneJungle + any mechanical boss defeated.
 	world.MarkBossDefeated("TheDestroyer")
-	player.global_position = _surface_pos(world, progress, -74, -40, 3.0)
+	var jungle_sector: Vector2i = progress.JungleSectorSite
+	player.global_position = _surface_pos(world, progress, jungle_sector.x, jungle_sector.y, 3.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(player.GetPlayerBiome()).override_failure_message(
 		"Jungle test column should resolve Jungle biome").is_equal("Jungle")
-	var jungle_pos: Vector3 = _surface_pos(world, progress, -74, -40, 1.5)
+	var jungle_pos: Vector3 = _surface_pos(world, progress, jungle_sector.x, jungle_sector.y, 1.5)
 	await _clear_group("dropped_item")
 	assert_bool(await _kill_spawn_at(world, "GreenSlime", jungle_pos, 0)).is_true()
 	assert_int(_count_dropped("Yelets")).override_failure_message(

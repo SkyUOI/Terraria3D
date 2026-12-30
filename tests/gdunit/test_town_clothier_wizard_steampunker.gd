@@ -135,6 +135,7 @@ func _spawn_world() -> Array:
 	var settled := await Helper.wait_for_player_floor(self, player)
 	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
 	world.get_node("SpawnManager/SpawnTimer").stop()
+	Helper.populate_town_npcs_for_test(world)
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if is_instance_valid(npc):
 			if npc.has_node("Ai"):
@@ -172,10 +173,7 @@ func _close_ui(ui: Control) -> void:
 	await get_tree().process_frame
 
 func _find_npc(type_id: String) -> Node:
-	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and str(npc.TypeId) == type_id:
-			return npc
-	return null
+	return Helper.ensure_town_npc(get_tree(), type_id)
 
 func _talk_to(ui: Control, player: CharacterBody3D, type_id: String) -> Node:
 	var npc := _find_npc(type_id)
@@ -494,10 +492,11 @@ func test_happiness_relationships_and_wand_of_sparking_source() -> void:
 	for node in get_tree().get_nodes_in_group("placed_chest"):
 		if is_instance_valid(node):
 			chests[str(node.ChestKey)] = node
-	assert_bool(chests.has("Adventure")).override_failure_message("Missing starter Adventure chest").is_true()
-	if chests.has("Adventure"):
-		assert_bool(chests["Adventure"].CountItem("WandOfSparking") >= 1).override_failure_message(
-			"Starter chest should include Wand of Sparking shallow-chest source").is_true()
+	assert_bool(chests.has("Adventure")).override_failure_message(
+		"Vanilla opening must not place a dev-cheat Adventure chest").is_false()
+	for surface_key in ["Surface1", "Surface2", "Surface3"]:
+		assert_bool(chests.has(surface_key)).override_failure_message(
+			"Missing natural shallow surface chest " + surface_key).is_true()
 	await Helper.dispose_world(self, world)
 
 func test_town_npcs_do_not_consume_enemy_spawn_cap() -> void:

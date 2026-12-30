@@ -49,15 +49,12 @@ func _close_ui(ui: Control) -> void:
 func _talk_to(ui: Control, player: CharacterBody3D, type_id: String) -> Node:
 	await _close_ui(ui)
 	var far := player.global_position + Vector3(220.0, 0.0, 0.0)
-	var target: Node = null
+	var target: Node = Helper.ensure_town_npc(get_tree(), type_id)
 	for npc in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(npc):
-			if str(npc.TypeId) == type_id:
-				target = npc
-			else:
-				npc.global_position = far
-				npc.HomePosition = far
-				npc.HasMovedIn = false
+		if is_instance_valid(npc) and npc != target:
+			npc.global_position = far
+			npc.HomePosition = far
+			npc.HasMovedIn = false
 	if target == null:
 		return null
 	target.velocity = Vector3.ZERO

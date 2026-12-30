@@ -164,11 +164,12 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	assert_float(local.y).is_between(spawn_floor + 1.5, spawn_floor + 4.5)
 	assert_bool(player.HasBuff("OnFire")).override_failure_message(
 		"Remix Underworld starting mound spawn must not be treated as lava").is_false()
+	var hf_site: Vector2i = progress.HellFortSite
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(
-		world.Terrain.to_global(Vector3(34.5, world.HellFortFloorY - 5.5, 0.5))))).override_failure_message(
+		world.Terrain.to_global(Vector3(float(hf_site.x) + 0.5, world.HellFortFloorY - 5.5, float(hf_site.y) + 0.5))))).override_failure_message(
 		"FinishRemixWorld central Underworld clearing must drain lava near spawn").is_equal(0)
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(
-		world.Terrain.to_global(Vector3(50.5, world.HellFortFloorY - 5.5, 0.5))))).override_failure_message(
+		world.Terrain.to_global(Vector3(50.5, world.HellFortFloorY - 5.5, float(hf_site.y) + 0.5))))).override_failure_message(
 		"Remix Underworld lava sea outside the central cleared band must remain Lava").is_equal(2)
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(
 		world.Terrain.to_global(Vector3(34.5, world.RemixSpawnFloorY - 25.5, 0.5))))).override_failure_message(
@@ -193,9 +194,10 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	assert_bool(npcs.has("OldMan")).override_failure_message("Remix Dungeon must have OldMan").is_true()
 	if npcs.has("OldMan"):
 		var oloc: Vector3 = world.Terrain.to_local(npcs["OldMan"].global_position)
-		var dungeon_surface := int(progress.GetPlayableSurfaceHeightAt(118, -26))
+		var ds_site: Vector2i = progress.DungeonSite
+		var dungeon_surface := int(progress.GetPlayableSurfaceHeightAt(ds_site.x, ds_site.y))
 		assert_float(oloc.y).is_between(dungeon_surface - 2.0, dungeon_surface + 8.0)
-		assert_float(oloc.x).is_between(100.0, 130.0)
+		assert_float(oloc.x).is_between(float(ds_site.x - 16), float(ds_site.x + 16))
 
 	# 3. Underworld starting mound: solid Ash floor / open core / AshGrass rim / Ash trees.
 	var mound := _counts(world, Vector3i(-12, spawn_floor - 8, -12), Vector3i(25, 30, 25))
@@ -257,9 +259,10 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	assert_int(int(mush_band.get("Air", 0))).is_greater(300)
 	assert_int(int(mush_band.get("Stone", 0))).is_equal(0)
 	var mucy := int(world.MushroomCenterY)
+	var mu_site: Vector2i = progress.MushroomSite
 	assert_int(mucy).override_failure_message(
 		"Remix Glowing Mushroom biome must move into the compressed mushroom band").is_between(-345, -280)
-	var mush_cave := _counts(world, Vector3i(18, mucy - 8, 59), Vector3i(28, 16, 26))
+	var mush_cave := _counts(world, Vector3i(mu_site.x - 14, mucy - 8, mu_site.y - 13), Vector3i(28, 16, 26))
 	# Seam-accurate band bounds no longer convert the artificial top row of an arbitrary
 	# sub-buffer, so the fixed Glowing Mushroom biome region holds 390 MushroomGrass cells.
 	assert_int(int(mush_cave.get("MushroomGrass", 0))).is_greater(350)
@@ -268,25 +271,30 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	assert_int(int(mush_cave.get("Air", 0))).is_greater(1000)
 
 	# 7. Surface structures relocated into the Remix band, with grounded chests.
-	var dungeon_surf := int(progress.GetPlayableSurfaceHeightAt(118, -26))
+	var ds_site2: Vector2i = progress.DungeonSite
+	var dungeon_surf := int(progress.GetPlayableSurfaceHeightAt(ds_site2.x, ds_site2.y))
 	var dungeon_top := int(world.DungeonTopY)
 	assert_int(abs(dungeon_top - dungeon_surf)).is_less_equal(1)
-	var dungeon_counts := _counts(world, Vector3i(102, dungeon_top - 72, -42), Vector3i(33, 83, 33))
+	var dungeon_counts := _counts(world, Vector3i(ds_site2.x - 16, dungeon_top - 72, ds_site2.y - 16), Vector3i(33, 83, 33))
 	assert_int(int(dungeon_counts.get("BlueDungeonBrick", 0))).is_greater(500)
 	assert_int(int(dungeon_counts.get("PinkDungeonBrick", 0))).is_greater(500)
 	assert_int(int(dungeon_counts.get("GreenDungeonBrick", 0))).is_greater(500)
+	var tm_site: Vector2i = progress.TempleSite
 	var temple_top := int(world.TempleTopY)
-	var temple_counts := _counts(world, Vector3i(-105, temple_top - 34, -85), Vector3i(31, 40, 31))
+	var temple_counts := _counts(world, Vector3i(tm_site.x - 15, temple_top - 34, tm_site.y - 15), Vector3i(31, 40, 31))
 	assert_int(int(temple_counts.get("LihzahrdBrick", 0))).is_greater(5000)
 	assert_int(int(temple_counts.get("LihzahrdPlatform", 0))).is_greater(20)
+	var lt_site: Vector2i = progress.LivingTreeSite
 	var tree_top := int(world.LivingTreeSurfaceY)
-	var tree_counts := _counts(world, Vector3i(-51, tree_top - 26, 9), Vector3i(19, 56, 19))
+	var tree_counts := _counts(world, Vector3i(lt_site.x - 9, tree_top - 26, lt_site.y - 9), Vector3i(19, 56, 19))
 	assert_int(int(tree_counts.get("Trunk", 0))).is_greater(400)
 	assert_int(int(tree_counts.get("Leaves", 0))).is_greater(500)
 	assert_int(int(tree_counts.get("Wood", 0))).is_greater(100)
 
 	var chests := _find_chests()
-	for key in ["Adventure", "Surface1", "Surface2", "Surface3", "Dungeon", "JungleTemple",
+	assert_bool(chests.has("Adventure")).override_failure_message(
+		"Vanilla worldgen must not create dev-cheat Adventure chest").is_false()
+	for key in ["Surface1", "Surface2", "Surface3", "Dungeon", "JungleTemple",
 			"LihzahrdAltar", "LivingTree", "Pyramid", "SwordShrine", "MushroomCave",
 			"Beehive", "MarbleCave", "GraniteCave", "SpiderCave", "OceanWest", "OceanEast",
 			"ShadowHell"]:
@@ -295,8 +303,9 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 		assert_int(int(chests["Surface1"].VoxelPos.y)).override_failure_message(
 			"Surface chests must relocate to the Remix surface band").is_between(playable - 6, playable + 6)
 	if chests.has("OceanWest"):
-		var ocean_floor := int(progress.GetPlayableSurfaceHeightAt(-190, 0))
-		assert_int(int(chests["OceanWest"].VoxelPos.y)).is_equal(ocean_floor + 1)
+		var ow_pos: Vector3i = chests["OceanWest"].VoxelPos
+		var ocean_floor := int(progress.GetPlayableSurfaceHeightAt(ow_pos.x, ow_pos.z))
+		assert_int(int(ow_pos.y)).is_equal(ocean_floor + 1)
 		assert_int(int(chests["OceanWest"].CountItem("WaterWalkingBoots"))
 			+ int(chests["OceanWest"].CountItem("Flipper"))
 			+ int(chests["OceanWest"].CountItem("BreathingReed"))

@@ -72,6 +72,18 @@ func _fill_box(tool, from: Vector3i, to: Vector3i, value: int) -> void:
 			for z in range(from.z, to.z + 1):
 				tool.set_voxel(Vector3i(x, y, z), value)
 
+func _wait_for_ray_hit(world: Node, from: Vector3, to: Vector3, want_hit: bool,
+		max_ms: int = 20000) -> bool:
+	var deadline := Time.get_ticks_msec() + max_ms
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+		var space: PhysicsDirectSpaceState3D = (world as Node3D).get_world_3d().direct_space_state
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
+		if (hit.size() > 0) == want_hit:
+			return true
+		await get_tree().create_timer(0.05).timeout
+	return false
+
 func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
 	if FileAccess.file_exists(state_path):
@@ -172,6 +184,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["ZombieMerman", 1.5],
 		["CreatureFromTheDeep", 2.0],
 		["ThePossessed", 3.25],
+		["Eyezor", 1.0],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -202,6 +215,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "ThePossessed":
 				assert_bool(bool(enemy.Ai003HasThePossessed)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "Eyezor":
+				assert_bool(bool(enemy.Ai003HasEyezor)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
 			if str(row[0]) == "Butcher":
@@ -274,6 +291,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 	var step_z1 := cz + 1
 	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 3, fy + 1, step_z1), stone)
 	await _settle_voxels()
+	var step_top_world: Vector3 = terrain.to_global(Vector3(cx + 2.75, fy + 2.0, cz + 0.5))
+	assert_bool(await _wait_for_ray_hit(world,
+		step_top_world + Vector3.UP * 1.0, step_top_world - Vector3.UP * 0.2,
+		true)).override_failure_message("Voxel step collision mesh did not appear").is_true()
 	var stepper = _spawn_fighter(world, "Zombie", Vector3(base_x + 0.25, floor_y + 1.2, base_z))
 	assert_object(stepper).is_not_null()
 	if stepper != null:
@@ -289,6 +310,9 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		await _free_enemy(stepper)
 	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 3, fy + 1, step_z1), 0)
 	await _settle_voxels()
+	assert_bool(await _wait_for_ray_hit(world,
+		step_top_world + Vector3.UP * 1.0, step_top_world - Vector3.UP * 0.2,
+		false)).override_failure_message("Voxel step collision mesh did not clear").is_true()
 
 	# Three-voxel wall: head cell + clear above-head cell => vanilla -7 jump.
 	_fill_box(tool, Vector3i(cx + 2, fy + 1, step_z0), Vector3i(cx + 2, fy + 3, step_z1), stone)
@@ -720,6 +744,79 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		assert_int(int(possessed.Ai003Jumps)).is_equal(jumps_without_wall)
 		assert_float(float(possessed.Ai003VelocityPx.y)).is_equal_approx(0.0, 0.001)
 		await _free_enemy(possessed)
+
+	# Eyezor 251: life-scaled speed, 75-tick cooldown fire, Projectile 83 EyeLaser.
+	var eyezor = _spawn_fighter(world, "Eyezor",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(eyezor).is_not_null()
+	if eyezor != null:
+		assert_bool(bool(eyezor.Ai003HasEyezor)).is_true()
+		assert_bool(bool(eyezor.Ai003DoorPushAllowed)).is_false()
+		eyezor.Ai003AttackRollOverride = 60 # threshold 60*1 + 15 = 75 at full life
+		world.SetWorldDifficulty("Classic")
+		_place_fighter(eyezor, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = eyezor.global_position + Vector3(-4.0, 0.0, 0.0)
+		eyezor.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		var eyezor_start: Vector3 = eyezor.global_position
+		var before_eye_proj := {}
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				before_eye_proj[node.get_instance_id()] = true
+		eyezor.AdvanceAi003FighterForTest(1)
+		assert_float(float(eyezor.Ai003VelocityPx.x)).is_equal_approx(-0.28, 0.01)
+		eyezor.AdvanceAi003FighterForTest(74)
+		assert_int(int(eyezor.Ai003EyezorShotsFired)).override_failure_message(
+			"Eyezor should fire Projectile 83 on tick 75 at full life").is_equal(1)
+		assert_int(int(eyezor.Ai003EyezorLastShotDamage)).is_equal(30)
+		assert_float(float(eyezor.Ai003VelocityPx.x)).is_equal_approx(-1.0, 0.03)
+		assert_float(eyezor.global_position.x).is_less(eyezor_start.x - 1.0)
+		var eyezor_last_speed_px: float = eyezor.Ai003EyezorLastShotVelocityPx.length()
+		assert_float(eyezor_last_speed_px).is_equal_approx(15.0, 0.05)
+		var eye_shot := []
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node) and not before_eye_proj.has(node.get_instance_id()):
+				eye_shot.append(node)
+		assert_int(eye_shot.size()).is_equal(1)
+		if eye_shot.size() == 1:
+			var proj = eye_shot[0]
+			assert_str(str(proj.SpriteName)).is_equal("Projectile_83")
+			assert_int(int(proj.Damage)).is_equal(30)
+			assert_float(proj.Velocity.length()).is_equal_approx(45.0 * 0.03125 * 60.0, 0.5)
+			assert_float(float(proj.LifeSeconds)).is_equal_approx(600.0 / 180.0, 0.01)
+			assert_float(float(proj.Velocity.x)).is_less(0.0)
+			proj.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		# Expert/Master hostile projectile damage scaling: 30 -> 60 / 90.
+		world.SetWorldDifficulty("Expert")
+		_place_fighter(eyezor, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = eyezor.global_position + Vector3(-4.0, 0.0, 0.0)
+		eyezor.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		eyezor.AdvanceAi003FighterForTest(75)
+		assert_int(int(eyezor.Ai003EyezorShotsFired)).is_equal(1)
+		assert_int(int(eyezor.Ai003EyezorLastShotDamage)).is_equal(60)
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				node.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		world.SetWorldDifficulty("Master")
+		_place_fighter(eyezor, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = eyezor.global_position + Vector3(-4.0, 0.0, 0.0)
+		eyezor.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		eyezor.AdvanceAi003FighterForTest(75)
+		assert_int(int(eyezor.Ai003EyezorShotsFired)).is_equal(1)
+		assert_int(int(eyezor.Ai003EyezorLastShotDamage)).is_equal(90)
+		for node in get_tree().get_nodes_in_group("boss_projectile"):
+			if is_instance_valid(node):
+				node.queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		world.SetWorldDifficulty("Classic")
+		await _free_enemy(eyezor)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

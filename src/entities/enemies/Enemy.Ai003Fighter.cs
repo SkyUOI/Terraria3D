@@ -71,6 +71,7 @@ public partial class Enemy
         public bool HasZombieMerman;
         public bool HasCreatureFromTheDeep;
         public bool HasThePossessed;
+        public bool HasEyezor;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -140,6 +141,10 @@ public partial class Enemy
         public bool WetTargetCanHit;
         public bool NearWall;
         public bool DashLineOfSight;
+        public bool AttackLineOfSight;
+        public bool TargetFrozen;
+        public int AttackRoll;
+        public int AttackJustHitReduction;
         public float ZombieMermanJumpUpPx;
         public float LifeFraction;
     }
@@ -233,6 +238,22 @@ public partial class Enemy
     public const float Ai003FighterThePossessedDashBaseSpeedPx = 4.5f;
     public const float Ai003FighterThePossessedDashDistanceDivisorPx = 300f;
     public const float Ai003FighterThePossessedKnockbackResist = 0.45f;
+    public const float Ai003FighterEyezorBaseSpeedPx = 1f;
+    public const float Ai003FighterEyezorMissingLifeSpeedPx = 2f;
+    public const float Ai003FighterEyezorBaseAccelPx = 0.08f;
+    public const float Ai003FighterEyezorMissingLifeAccelPx = 0.2f;
+    public const float Ai003FighterEyezorOverSpeedDrag = 0.7f;
+    public const float Ai003FighterEyezorFiringHalfWidthPx = 910f;
+    public const float Ai003FighterEyezorFiringHalfHeightPx = 550f;
+    public const int Ai003FighterEyezorRollMin = 60;
+    public const int Ai003FighterEyezorRollMax = 1799;
+    public const float Ai003FighterEyezorBaseCooldownTicks = 15f;
+    public const int Ai003FighterEyezorProjectileId = 83;
+    public const int Ai003FighterEyezorProjectileDamage = 30;
+    public const float Ai003FighterEyezorProjectileSpeedPx = 15f;
+    public const int Ai003FighterEyezorProjectileExtraUpdates = 2;
+    public const int Ai003FighterEyezorProjectileLifeTicks = 600;
+    public const float Ai003FighterEyezorProjectileRadius = 0.34f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -269,6 +290,9 @@ public partial class Enemy
     private int _ai003FighterNailheadShotsFired;
     private int _ai003FighterNailheadLastShotDamage;
     private int _ai003FighterNailheadLastVolleyCount;
+    private int _ai003FighterEyezorShotsFired;
+    private int _ai003FighterEyezorLastShotDamage;
+    private Vector3 _ai003FighterEyezorLastShotVelocityPx;
     private int _ai003FighterJumps;
     private int _ai003FighterStepUps;
     private int _ai003FighterDoorInteractions;
@@ -294,6 +318,11 @@ public partial class Enemy
     public bool Ai003HasCreatureFromTheDeep => _ai003FighterProfile.HasCreatureFromTheDeep;
     public bool Ai003HasThePossessed => _ai003FighterProfile.HasThePossessed;
     public bool Ai003DashActive => _ai003FighterProfile.HasThePossessed && _ai003FighterState.Ai2 == 1f;
+    public bool Ai003HasEyezor => _ai003FighterProfile.HasEyezor;
+    public int Ai003EyezorShotsFired => _ai003FighterEyezorShotsFired;
+    public int Ai003EyezorLastShotDamage => _ai003FighterEyezorLastShotDamage;
+    public Vector3 Ai003EyezorLastShotVelocityPx => _ai003FighterEyezorLastShotVelocityPx;
+    public int Ai003AttackRollOverride { get; set; } = -1;
     public bool Ai003HasButcher => _ai003FighterProfile.HasButcher;
     public bool Ai003WasWet => _ai003FighterState.WasWet;
     public bool Ai003DoorBreakRequested => _ai003FighterState.DoorBreakRequested;
@@ -325,7 +354,7 @@ public partial class Enemy
             bool mushiJump = false, bool psychoStealth = false,
             bool nailheadVolley = false, bool zombieMerman = false,
             bool creatureFromTheDeep = false, bool thePossessed = false,
-            bool butcher = false,
+            bool eyezor = false, bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -345,6 +374,7 @@ public partial class Enemy
                 HasZombieMerman = zombieMerman,
                 HasCreatureFromTheDeep = creatureFromTheDeep,
                 HasThePossessed = thePossessed,
+                HasEyezor = eyezor,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -432,6 +462,13 @@ public partial class Enemy
             // bounce and no-gravity 3D center-seeking dash while near walls.
             "ThePossessed" => P(Ai003FighterThePossessedMaxSpeedPx,
                 doorPushAllowed: false, thePossessed: true),
+
+            // Eyezor 251: speed 1..3 and accel .08..0.28 scale with missing
+            // life; flag8=false; fires Projectile 83 after a random cooldown.
+            "Eyezor" => P(Ai003FighterEyezorBaseSpeedPx,
+                doorPushAllowed: false, eyezor: true,
+                accel: Ai003FighterEyezorBaseAccelPx,
+                drag: Ai003FighterEyezorOverSpeedDrag),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -865,6 +902,15 @@ public partial class Enemy
             maxSpeed = Ai003FighterButcherBaseSpeedPx +
                 (1f - lifeFraction) * Ai003FighterButcherMissingLifeSpeedPx;
         }
+        if (profile.HasEyezor)
+        {
+            // NPC.cs 49000-49014: 1 + missing life * 2, accel .08 + missing * .2.
+            float missingLife = 1f - lifeFraction;
+            maxSpeed = Ai003FighterEyezorBaseSpeedPx +
+                missingLife * Ai003FighterEyezorMissingLifeSpeedPx;
+            accel = Ai003FighterEyezorBaseAccelPx +
+                missingLife * Ai003FighterEyezorMissingLifeAccelPx;
+        }
 
         // Fritz 462 charger leap (NPC.cs 48519-48543): grounded, player center
         // within 150 px, moving toward target faster than 3 px/tick.
@@ -932,7 +978,7 @@ public partial class Enemy
                         accel *= Ai003FighterButcherAccelDecay;
                 }
             }
-            bool zeroVerticalDrag = profile.HasButcher
+            bool zeroVerticalDrag = profile.HasButcher || profile.HasEyezor
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -983,6 +1029,31 @@ public partial class Enemy
                 state.VelocityPx.Z = horizontal.Z;
                 along = horizontal.Dot(heading);
                 state.Ai2 = 1f;
+            }
+        }
+
+        if (profile.HasEyezor)
+        {
+            // Eyezor 251 (NPC.cs 49721-49766): attack timer ai[2].
+            if (ctx.JustHit)
+                state.Ai2 -= ctx.AttackJustHitReduction;
+            if (state.Ai2 < 0f)
+                state.Ai2 = 0f;
+            state.Ai2 += 1f;
+            float attackThreshold = ctx.AttackRoll * lifeFraction +
+                Ai003FighterEyezorBaseCooldownTicks;
+            if (state.Ai2 >= attackThreshold && state.VelocityPx.Y == 0f &&
+                ctx.TargetValid && !ctx.TargetFrozen)
+            {
+                bool facingTarget = ctx.HorizontalDistanceToTargetPx > 0.0001f &&
+                    targetHeading.LengthSquared() > 0.000001f &&
+                    state.Heading.Dot(targetHeading) > 0.0001f;
+                bool inFiringRect =
+                    ctx.HorizontalDistanceToTargetPx <= Ai003FighterEyezorFiringHalfWidthPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) <= Ai003FighterEyezorFiringHalfHeightPx;
+                if (facingTarget && inFiringRect && ctx.AttackLineOfSight)
+                    state.ShotTriggered = true;
+                state.Ai2 = 0f;
             }
         }
 
@@ -1256,6 +1327,9 @@ public partial class Enemy
         _ai003FighterNailheadShotsFired = 0;
         _ai003FighterNailheadLastShotDamage = 0;
         _ai003FighterNailheadLastVolleyCount = 0;
+        _ai003FighterEyezorShotsFired = 0;
+        _ai003FighterEyezorLastShotDamage = 0;
+        _ai003FighterEyezorLastShotVelocityPx = Vector3.Zero;
         _ai003FighterJumps = 0;
         _ai003FighterStepUps = 0;
         _ai003FighterDoorInteractions = 0;
@@ -1594,6 +1668,24 @@ public partial class Enemy
             }
         }
 
+        bool attackLineOfSight = false;
+        bool targetFrozen = false;
+        int attackRoll = 0;
+        int attackJustHitReduction = 0;
+        if (_ai003FighterProfile.HasEyezor)
+        {
+            if (targetValid && target != null)
+            {
+                targetFrozen = target.HasBuff("Frozen");
+                attackLineOfSight = Ai003WorldCanHit(target, 0f);
+            }
+            attackRoll = Ai003AttackRollOverride >= 0
+                ? Ai003AttackRollOverride
+                : GD.RandRange(Ai003FighterEyezorRollMin, Ai003FighterEyezorRollMax);
+            if (justHit)
+                attackJustHitReduction = GD.RandRange(0, 29);
+        }
+
         bool swipeLineOfSight = false;
         if (_ai003FighterProfile.HasSwipeAttack && _ai003FighterState.Ai2 == 0f &&
             onFloor && targetValid && target != null &&
@@ -1661,13 +1753,22 @@ public partial class Enemy
             WetTargetCanHit = wetTargetCanHit,
             NearWall = nearWall,
             DashLineOfSight = dashLineOfSight,
+            AttackLineOfSight = attackLineOfSight,
+            TargetFrozen = targetFrozen,
+            AttackRoll = attackRoll,
+            AttackJustHitReduction = attackJustHitReduction,
             ZombieMermanJumpUpPx = zombieMermanJumpUpPx,
             LifeFraction = lifeFraction,
         };
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
         ApplyAi003VisualAlpha();
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
-            SpawnAi003NailheadVolley(main);
+        {
+            if (_ai003FighterProfile.HasNailheadVolley)
+                SpawnAi003NailheadVolley(main);
+            else if (_ai003FighterProfile.HasEyezor)
+                SpawnAi003EyezorShot(main);
+        }
         if (_ai003FighterState.JumpedThisTick)
             _ai003FighterJumps++;
         if (_ai003FighterState.LungeThisTick)
@@ -1815,6 +1916,67 @@ public partial class Enemy
             _ => 1f,
         };
         return Mathf.Max(1, (int)(preShot * multiplier));
+    }
+
+    private static int Ai003EyezorShotDamage(string? difficulty)
+    {
+        // Raw Projectile 83 damage 30; hostile projectile difficulty scaling
+        // (Journey .5, Classic 1, Expert 2, Master/Legendary 3) applied at spawn.
+        float multiplier = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        return Mathf.Max(1, (int)(Ai003FighterEyezorProjectileDamage * multiplier));
+    }
+
+    private void SpawnAi003EyezorShot(Main main)
+    {
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        Player? target = Player;
+        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
+            return;
+        Vector3 heading = Normalize3Heading(_ai003FighterState.Heading);
+        Vector3 toTarget = target.GlobalPosition - GlobalPosition;
+        if (heading.LengthSquared() < 0.000001f)
+            heading = Normalize3Heading(toTarget);
+        if (heading.LengthSquared() < 0.000001f)
+            heading = Vector3.Right;
+        // Vanilla spawn: center X, top+12 (8px above center), +6*dir forward.
+        Vector3 origin = GlobalPosition +
+            heading * (6f * Ai003FighterPixel) +
+            Vector3.Up * (8f * Ai003FighterPixel);
+        Vector3 toTargetFromOrigin = target.GlobalPosition - origin;
+        Vector3 horizontal = Horizontal3(toTargetFromOrigin);
+        float horizontalDistance = horizontal.Length();
+        Vector3 horizontalDir = horizontalDistance > 0.00001f
+            ? horizontal / horizontalDistance : heading;
+        float jitterX = GD.RandRange(-40, 40);
+        float jitterY = GD.RandRange(-30, -1);
+        Vector3 aimPx = horizontalDir *
+                (horizontalDistance / Ai003FighterPixel + jitterX) +
+            Vector3.Up * (toTargetFromOrigin.Y / Ai003FighterPixel + jitterY);
+        if (aimPx.LengthSquared() < 0.000001f)
+            aimPx = horizontalDir;
+        Vector3 velocityPx = aimPx.Normalized() * Ai003FighterEyezorProjectileSpeedPx;
+        origin += velocityPx * (Ai003FighterPixel * 3f);
+        float updateScale = Ai003FighterEyezorProjectileExtraUpdates + 1;
+        Vector3 worldVelocity = velocityPx *
+            (Ai003FighterPixel * 60f * updateScale);
+        int damage = Ai003EyezorShotDamage(main.WorldDifficulty);
+        float lifeSeconds = Ai003FighterEyezorProjectileLifeTicks /
+            (60f * updateScale);
+        var projectile = spawner.SpawnHostileProjectile(origin, worldVelocity,
+            new Color(1f, 0.35f, 0.35f), damage,
+            Ai003FighterEyezorProjectileRadius, lifeSeconds, target,
+            "Projectile_83", 1, 0.03125f, 8f, false, TypeId, this);
+        if (projectile == null) return;
+        _ai003FighterEyezorShotsFired++;
+        _ai003FighterEyezorLastShotDamage = damage;
+        _ai003FighterEyezorLastShotVelocityPx = velocityPx;
     }
 
     private void SpawnAi003NailheadVolley(Main main)

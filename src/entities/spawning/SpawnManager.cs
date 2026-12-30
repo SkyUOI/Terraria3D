@@ -127,10 +127,16 @@ public partial class SpawnManager : Node3D
     private int _butterflyChance;
     private int _stinkBugChance;
     private bool _fireFlyChancesInitialized;
+    private bool _fireFlyTransitionObserved;
     private bool _lastFireFlyNight;
+    private RandomNumberGenerator? _fireFlyGenRand;
+    private RandomNumberGenerator? _fireFlyMainRand;
     public int ButterflyChanceForTest => _butterflyChance;
     public int StinkBugChanceForTest => _stinkBugChance;
     public int FireFlyChanceForTest => _fireFlyChance;
+    public int FireFlyFriendlyForTest => _fireFlyFriendly;
+    public int FireFlyMultipleForTest => _fireFlyMultiple;
+    public int FireFlyChanceRollCount { get; private set; }
     public int AmbientCritterCount
     {
         get
@@ -175,6 +181,17 @@ public partial class SpawnManager : Node3D
     public override void _Process(double delta)
     {
         base._Process(delta);
+        bool night = Main?.IsNight == true;
+        if (!_fireFlyTransitionObserved)
+        {
+            _fireFlyTransitionObserved = true;
+            _lastFireFlyNight = night;
+        }
+        else if (night != _lastFireFlyNight)
+        {
+            _lastFireFlyNight = night;
+            RollFireFlyChances();
+        }
         if (string.IsNullOrEmpty(_pendingBossType)) return;
         _pendingBossDelay -= (float)delta;
         if (_pendingBossDelay > 0f) return;
@@ -1110,18 +1127,42 @@ public partial class SpawnManager : Node3D
         RollFireFlyChances();
         _lastFireFlyNight = night;
         _fireFlyChancesInitialized = true;
+        _fireFlyTransitionObserved = true;
     }
 
-    /// <summary>Vanilla NPC.setFireFlyChance called on Main.UpdateTime_StartNight/day transitions.</summary>
+    private void EnsureFireFlyRng()
+    {
+        if (_fireFlyGenRand != null && _fireFlyMainRand != null) return;
+        _fireFlyGenRand = new RandomNumberGenerator
+        {
+            Seed = (ulong)WorldPlan.HashSeed(WorldPlan.Seed, 0xF17E),
+        };
+        _fireFlyMainRand = new RandomNumberGenerator
+        {
+            Seed = (ulong)WorldPlan.HashSeed(WorldPlan.Seed, 0x5A17),
+        };
+    }
+
+    private static int RangeInclusive(RandomNumberGenerator rng, int from, int to) =>
+        (int)rng.RandiRange(from, to);
+
+    /// <summary>
+    /// Vanilla NPC.setFireFlyChance (Main.UpdateTime_StartNight): WorldGen.genRand drives
+    /// the firefly branch gates while Main.rand drives fireFlyChance/friendly/multiple
+    /// and the mutually exclusive stinkbug/butterfly chance branches.
+    /// </summary>
     private void RollFireFlyChances()
     {
-        if (GD.RandRange(0, 8) == 0)
+        EnsureFireFlyRng();
+        var genRand = _fireFlyGenRand!;
+        var mainRand = _fireFlyMainRand!;
+        if (RangeInclusive(genRand, 0, 8) == 0)
         {
-            _fireFlyChance = GD.RandRange(5, 9);
-            _fireFlyFriendly = GD.RandRange(1, 3);
-            _fireFlyMultiple = GD.RandRange(3, 7);
+            _fireFlyChance = RangeInclusive(mainRand, 5, 9);
+            _fireFlyFriendly = RangeInclusive(mainRand, 1, 3);
+            _fireFlyMultiple = RangeInclusive(mainRand, 3, 7);
         }
-        else if (GD.RandRange(0, 2) == 0)
+        else if (RangeInclusive(genRand, 0, 2) == 0)
         {
             _fireFlyChance = 999999;
             _fireFlyFriendly = 999999;
@@ -1129,22 +1170,22 @@ public partial class SpawnManager : Node3D
         }
         else
         {
-            _fireFlyChance = GD.RandRange(10, 59);
-            _fireFlyFriendly = GD.RandRange(2, 14);
-            _fireFlyMultiple = GD.RandRange(6, 29);
+            _fireFlyChance = RangeInclusive(mainRand, 10, 59);
+            _fireFlyFriendly = RangeInclusive(mainRand, 2, 14);
+            _fireFlyMultiple = RangeInclusive(mainRand, 6, 29);
         }
-        if (GD.RandRange(0, 2) == 0)
+        if (RangeInclusive(mainRand, 0, 2) == 0)
         {
             _butterflyChance = 999999;
-            _stinkBugChance = GD.RandRange(1, 13);
-            if (GD.RandRange(0, 4) == 0)
+            _stinkBugChance = RangeInclusive(mainRand, 1, 13);
+            if (RangeInclusive(genRand, 0, 4) == 0)
                 _stinkBugChance = 999999;
         }
         else
         {
             _stinkBugChance = 999999;
-            _butterflyChance = GD.RandRange(1, 20);
-            if (GD.RandRange(0, 4) == 0)
+            _butterflyChance = RangeInclusive(mainRand, 1, 20);
+            if (RangeInclusive(genRand, 0, 4) == 0)
                 _butterflyChance = 999999;
         }
         if (WorldPlan.TenthAnniversaryWorld)
@@ -1152,6 +1193,7 @@ public partial class SpawnManager : Node3D
             _fireFlyChance = System.Math.Max(1, (int)(_fireFlyChance * 0.5f));
             _butterflyChance = System.Math.Max(1, (int)(_butterflyChance * 0.5f));
         }
+        FireFlyChanceRollCount++;
     }
 
     private static bool RollOneIn(int chance)
@@ -1273,6 +1315,22 @@ public partial class SpawnManager : Node3D
     /// Next(fireFlyFriendly)==0 spawns one Firefly (LightningBug on Hallow), then
     /// 4 independent Next(fireFlyMultiple)==0 rolls spawn extra individuals.
     /// </summary>
+    private bool TryFindCritterGround(VoxelTool tool, out Vector3 ground)
+    {
+        ground = Vector3.Zero;
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+            float distance = (float)GD.RandRange(6.0, 16.0);
+            var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            if (hit == null) continue;
+            ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
+            return true;
+        }
+        return false;
+    }
+
     private bool TrySpawnNightFireFlies(VoxelTool tool, string biome, bool night,
         DepthLayer depth, bool raining, float windAbs)
     {
@@ -1289,32 +1347,31 @@ public partial class SpawnManager : Node3D
         int multiple = FireFlyMultipleOverrideForTest >= 0
             ? FireFlyMultipleOverrideForTest
             : _fireFlyMultiple;
-        int count = 1;
-        for (int i = 0; i < 4; i++)
-            if (RollOneIn(multiple)) count++;
-        int maxSpawn = Mathf.Max(1, 6 - AmbientCritterCount);
-        count = Mathf.Min(count, maxSpawn);
+        if (!TryFindCritterGround(tool, out var baseGround)) return false;
         string typeId = biome == "Hallow" ? "LightningBug" : "Firefly";
-        int spawned = 0;
-        for (int i = 0; i < count; i++)
-            if (TrySpawnCritterOnGround(tool, typeId)) spawned++;
-        return spawned > 0;
+        if (SpawnAmbientCritter(typeId, baseGround) == null) return false;
+        // Vanilla extra spawns at +-16 px (one tile = Constants.BlockSize world units)
+        // in x and y (mapped to x/z ground plane in 3D).
+        Vector3[] offsets =
+        [
+            new Vector3(-Constants.BlockSize, 0f, 0f),
+            new Vector3(Constants.BlockSize, 0f, 0f),
+            new Vector3(0f, 0f, -Constants.BlockSize),
+            new Vector3(0f, 0f, Constants.BlockSize),
+        ];
+        int extraIndex = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            if (!RollOneIn(multiple)) continue;
+            if (AmbientCritterCount >= 6) break;
+            var extraPos = baseGround + offsets[extraIndex++ % offsets.Length];
+            SpawnAmbientCritter(typeId, extraPos);
+        }
+        return true;
     }
 
-    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0)
-    {
-        for (int attempt = 0; attempt < 16; attempt++)
-        {
-            float angle = (float)GD.RandRange(0.0, Mathf.Tau);
-            float distance = (float)GD.RandRange(6.0, 16.0);
-            var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
-            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
-            if (hit == null) continue;
-            var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
-            if (SpawnAmbientCritter(typeId, ground, style) != null) return true;
-        }
-        return false;
-    }
+    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0) =>
+        TryFindCritterGround(tool, out var ground) && SpawnAmbientCritter(typeId, ground, style) != null;
 
     private bool TrySpawnWindyDayLadyBugs(VoxelTool tool, string biome, bool night,
         DepthLayer depth, bool raining, float windAbs)

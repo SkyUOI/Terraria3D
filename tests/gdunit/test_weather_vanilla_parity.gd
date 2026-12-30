@@ -529,17 +529,23 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	assert_int(saved_coin_rain).is_greater(0)
 	events.SaveWeatherState()
 	world.SaveAllState()
+	assert_bool(FileAccess.file_exists(state_abs)).override_failure_message(
+		"world_state.json was not written").is_true()
 	assert_bool(FileAccess.file_exists(weather_abs)).override_failure_message(
-		"world_weather.json was not written").is_true()
+		"weather must be embedded in world_state.json rather than writing world_weather.json").is_false()
 	assert_int(int(events.WeatherSaveWriteCount)).is_greater(0)
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(weather_abs))
-	assert_object(parsed).is_not_null()
-	if parsed is Dictionary:
-		assert_bool(bool(parsed.get("Raining", false))).is_true()
-		assert_float(float(parsed.get("MaxRaining", 0.0))).is_equal_approx(0.7, 0.0001)
-		assert_int(int(parsed.get("RainTime", 0))).is_equal(int(round(saved_rain_time)))
-		assert_int(int(parsed.get("NumClouds", 0))).is_equal(140)
-		assert_int(int(parsed.get("CoinRain", 0))).is_equal(saved_coin_rain)
+	var parsed_state = JSON.parse_string(FileAccess.get_file_as_string(state_abs))
+	assert_object(parsed_state).is_not_null()
+	if parsed_state is Dictionary:
+		var weather = parsed_state.get("Weather")
+		assert_object(weather).override_failure_message(
+			"world_state.json must contain embedded Weather state").is_not_null()
+		if weather is Dictionary:
+			assert_bool(bool(weather.get("Raining", false))).is_true()
+			assert_float(float(weather.get("MaxRaining", 0.0))).is_equal_approx(0.7, 0.0001)
+			assert_int(int(weather.get("RainTime", 0))).is_equal(int(round(saved_rain_time)))
+			assert_int(int(weather.get("NumClouds", 0))).is_equal(140)
+			assert_int(int(weather.get("CoinRain", 0))).is_equal(saved_coin_rain)
 	await Helper.dispose_world(self, world)
 
 	# Boot 2 without cleaning state: vanilla WorldFile weather fields restore.
@@ -574,7 +580,17 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	assert_int(int(events.WeatherSaveLoadCount)).is_greater(0)
 	await Helper.dispose_world(self, world)
 
-	# Fresh world (no world_state.json) ignores stale weather file and uses vanilla seeded defaults.
+	# Fresh world (no world_state.json) ignores stale legacy weather file and uses vanilla defaults.
+	var stale_legacy := FileAccess.open(weather_abs, FileAccess.WRITE)
+	if stale_legacy != null:
+		stale_legacy.store_string(JSON.stringify({
+			"Raining": true, "RainTime": 20000, "MaxRaining": 0.7, "NumClouds": 140,
+			"WindSpeedTarget": 0.5, "CloudBgActiveTicks": 0.0, "SandstormHappening": false,
+			"SandstormTimeLeft": 0, "SandstormSeverity": 0.0, "SandstormIntendedSeverity": 0.0,
+			"CoinRain": 4321, "SlimeRainActive": false, "SlimeRainTimeLeft": 0.0,
+			"SlimeRainCooldown": 0.0,
+		}))
+		stale_legacy.close()
 	assert_bool(FileAccess.file_exists(weather_abs)).is_true()
 	if FileAccess.file_exists(state_abs):
 		DirAccess.remove_absolute(state_abs)
@@ -591,6 +607,64 @@ func test_weather_state_persists_and_restores_vanilla_fields() -> void:
 	var initial_wind := absf(float(events.WindSpeedTarget))
 	assert_bool(initial_wind > 0.0 and initial_wind <= 0.351).override_failure_message(
 		"RandomizeWeather initial wind should be non-zero within +-0.35, got %.4f" % initial_wind).is_true()
+	assert_bool(FileAccess.file_exists(weather_abs)).override_failure_message(
+		"Fresh world should discard stale legacy world_weather.json").is_false()
+	await Helper.dispose_world(self, world)
+	for p in [state_abs, weather_abs]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+	# Legacy save compatibility: world_state.json without Weather + world_weather.json
+	# restores weather, then SaveAllState migrates it into world_state.json.
+	var state_file := FileAccess.open(state_abs, FileAccess.WRITE)
+	if state_file != null:
+		state_file.store_string('{"IsHardmode":false}')
+		state_file.close()
+	var legacy_file := FileAccess.open(weather_abs, FileAccess.WRITE)
+	if legacy_file != null:
+		legacy_file.store_string(JSON.stringify({
+			"Raining": true, "RainTime": 20000, "MaxRaining": 0.6, "NumClouds": 140,
+			"WindSpeedTarget": 0.2, "CloudBgActiveTicks": 0.0, "SandstormHappening": false,
+			"SandstormTimeLeft": 0, "SandstormSeverity": 0.0, "SandstormIntendedSeverity": 0.0,
+			"CoinRain": 20000, "SlimeRainActive": false, "SlimeRainTimeLeft": 0.0,
+			"SlimeRainCooldown": 0.0,
+		}))
+		legacy_file.close()
+	world = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	player = world.get_node("Player")
+	await _settle_world(world, player)
+	events = world.WorldEvents
+	events.AutoWeatherEnabled = false
+	assert_bool(bool(events.IsRaining)).override_failure_message(
+		"Legacy world_weather.json must still restore raining").is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.6, 0.001)
+	assert_int(int(events.CoinRain)).override_failure_message(
+		"Legacy save must restore coinRain").is_greater(0)
+	assert_int(int(events.CoinRain)).is_less_equal(20000)
+	assert_int(int(events.WeatherSaveLoadCount)).is_greater(0)
+	world.SaveAllState()
+	assert_bool(FileAccess.file_exists(weather_abs)).override_failure_message(
+		"Legacy world_weather.json should be removed after embedded save").is_false()
+	var migrated = JSON.parse_string(FileAccess.get_file_as_string(state_abs))
+	assert_object(migrated).is_not_null()
+	if migrated is Dictionary:
+		assert_object(migrated.get("Weather")).override_failure_message(
+			"Migrated world_state.json must include Weather").is_not_null()
+	await Helper.dispose_world(self, world)
+
+	# Next boot restores from embedded world_state.json without any legacy file.
+	world = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	player = world.get_node("Player")
+	await _settle_world(world, player)
+	events = world.WorldEvents
+	events.AutoWeatherEnabled = false
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_int(int(events.CoinRain)).override_failure_message(
+		"Embedded Weather must restore coinRain").is_greater(0)
+	assert_int(int(events.CoinRain)).is_less_equal(20000)
+	assert_int(int(events.WeatherSaveLoadCount)).is_greater(0)
 	await Helper.dispose_world(self, world)
 	for p in [state_abs, weather_abs]:
 		if FileAccess.file_exists(p):

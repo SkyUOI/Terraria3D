@@ -112,9 +112,14 @@ func test_all_40_critters_spawn_and_follow_vanilla_bug_net_rules() -> void:
 			await get_tree().process_frame
 			continue
 		var before := _count_drops(item_id)
+		var before_inv := int(player.CountInventoryItem(item_id))
 		player.UseSelectedItem()
 		await get_tree().process_frame
-		assert_int(_count_drops(item_id) - before).override_failure_message(
+		# Under heavy load a frame delta can exceed DroppedItem.PickupDelay (0.15s),
+		# so the catch drop may already be auto-picked into the inventory; count both.
+		var gained := (_count_drops(item_id) - before) + \
+			(int(player.CountInventoryItem(item_id)) - before_inv)
+		assert_int(gained).override_failure_message(
 			"Bug Net did not catch %s -> %s" % [type_name, item_id]).is_equal(1)
 		assert_bool(not is_instance_valid(critter) or critter.is_queued_for_deletion()).override_failure_message(
 			"Caught critter %s should be removed" % type_name).is_true()
@@ -142,8 +147,11 @@ func test_all_40_critters_spawn_and_follow_vanilla_bug_net_rules() -> void:
 			player.GiveItem("GoldenBugNet", 1)
 			assert_bool(player.SelectItemById("GoldenBugNet")).is_true()
 			var before := _count_drops(expected_item)
+			var before_inv := int(player.CountInventoryItem(expected_item))
 			player.UseSelectedItem()
 			await get_tree().process_frame
-			assert_int(_count_drops(expected_item) - before).override_failure_message(
+			var gained := (_count_drops(expected_item) - before) + \
+				(int(player.CountInventoryItem(expected_item)) - before_inv)
+			assert_int(gained).override_failure_message(
 				"Golden Bug Net did not catch %s -> %s" % [natural_type, expected_item]).is_equal(1)
 	await Helper.dispose_world(self, world)

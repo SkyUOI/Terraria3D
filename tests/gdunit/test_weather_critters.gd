@@ -477,6 +477,10 @@ func test_butterfly_eight_styles_and_exact_firefly_chance_gates() -> void:
 		assert_bool(stink == 999999 or butterfly == 999999).override_failure_message(
 			"Stinkbug and butterfly branches are mutually exclusive in vanilla").is_true()
 		assert_bool(fly == 999999 or (fly >= 5 and fly <= 9) or (fly >= 10 and fly <= 59)).is_true()
+		var friendly := int(spawner.FireFlyFriendlyForTest)
+		var multiple := int(spawner.FireFlyMultipleForTest)
+		assert_bool(friendly == 999999 or (friendly >= 1 and friendly <= 14)).is_true()
+		assert_bool(multiple == 999999 or (multiple >= 3 and multiple <= 29)).is_true()
 
 	# All 8 Butterfly styles select the matching 3-frame subrange and catch item.
 	var items := [
@@ -512,8 +516,12 @@ func test_night_fireflies_use_firefly_friendly_and_multiple_gate() -> void:
 	var events = world.WorldEvents
 	var spawner = world.SpawnManager
 	var cycle = world.DayCycleNode
+	var rolls_before := int(spawner.FireFlyChanceRollCount)
 	cycle.SetMinutes(1320.0)
+	await get_tree().process_frame
 	assert_bool(bool(cycle.IsNight)).is_true()
+	assert_int(int(spawner.FireFlyChanceRollCount)).override_failure_message(
+		"Day/night transition must reroll setFireFlyChance").is_greater(rolls_before)
 	events.SetWindForTest(0.2, 0.2)
 	events.SetRain(false)
 	spawner.CalmDayCritterGateRollOverrideForTest = 999
@@ -527,6 +535,13 @@ func test_night_fireflies_use_firefly_friendly_and_multiple_gate() -> void:
 	assert_int(_critter_count("Firefly")).override_failure_message(
 		"friendly=1, multiple=1 should spawn 1 base + 4 extras Fireflies").is_equal(5)
 	assert_int(_critter_count("LightningBug")).is_equal(0)
+	var firefly_positions: Array = []
+	for node in get_tree().get_nodes_in_group("ambient_critters"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion() and str(node.TypeId) == "Firefly":
+			firefly_positions.append(node.global_position)
+	for pos in firefly_positions:
+		assert_bool((pos as Vector3).distance_to(firefly_positions[0]) <= 0.75).override_failure_message(
+			"Firefly extras must stay within +-16px offsets around the base spawn").is_true()
 	await _clear_critters()
 
 	# Gate failure: fireflies are excluded from the generic pool so none spawn.

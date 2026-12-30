@@ -614,6 +614,11 @@ public sealed class WorldPersistence
                 main.WorldEvents.RestorePirateInvasionSave(state.PirateInvasion, main);
             if (state.FrostLegion != null && main.WorldEvents != null)
                 main.WorldEvents.RestoreFrostLegionSave(state.FrostLegion, main);
+            if (state.Weather != null && main.WorldEvents != null)
+            {
+                main.WorldEvents.RestoreWeatherSave(state.Weather);
+                main.WorldEvents.OnWeatherLoaded();
+            }
             main.WorldEvents?.RestoreLanternNightState(LanternNightNextNight, LanternNightCooldown);
 
             if (state.NpcStates != null)
@@ -822,6 +827,8 @@ public sealed class WorldPersistence
         dto.MartianMadness = main.WorldEvents?.CaptureMartianMadnessSave();
         dto.PirateInvasion = main.WorldEvents?.CapturePirateInvasionSave();
         dto.FrostLegion = main.WorldEvents?.CaptureFrostLegionSave();
+        dto.Weather = main.WorldEvents?.CaptureWeatherSave();
+        main.WorldEvents?.OnWeatherPersisted();
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
@@ -1188,6 +1195,7 @@ public sealed class WorldPersistence
         public MartianMadnessSaveData? MartianMadness { get; set; }
         public PirateInvasionSaveData? PirateInvasion { get; set; }
         public FrostLegionSaveData? FrostLegion { get; set; }
+        public WeatherSaveData? Weather { get; set; }
     }
 
     private sealed class PortalDto

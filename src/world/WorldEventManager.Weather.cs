@@ -150,7 +150,6 @@ public partial class WorldEventManager
     private CanvasLayer _weatherCanvas = null!;
     private WeatherOverlay _weatherOverlay = null!;
     private bool _weatherSaveDirty;
-    private float _weatherSaveFlushTimer;
     public int WeatherSaveWriteCount { get; private set; }
     public int WeatherSaveLoadCount { get; private set; }
     private readonly List<MeshInstance3D> _rainSplashes = new();
@@ -256,10 +255,9 @@ public partial class WorldEventManager
     private void MarkWeatherSaveDirty() => _weatherSaveDirty = true;
 
     /// <summary>
-    /// Persists the vanilla WorldFile weather fields (rain/rainTime/maxRaining,
-    /// wind target, numClouds, cloudBGActive, sandstorm, slime rain) next to the
-    /// world state JSON. A missing world_state.json means a brand-new/reset world
-    /// so stale weather files are discarded for test isolation.
+    /// Persists weather inside world_state.json (vanilla WorldFile fields: rain/rainTime/
+    /// maxRaining, wind target, numClouds, cloudBGActive, sandstorm, slime rain).
+    /// WorldPersistence.Save captures CaptureWeatherSave() through its Weather DTO field.
     /// </summary>
     public void SaveWeatherState()
     {
@@ -270,12 +268,7 @@ public partial class WorldEventManager
         if (string.IsNullOrEmpty(worldName)) return;
         try
         {
-            string dir = WorldFile.GetWorldDataPath(worldName);
-            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            SaveFiles.Write(WeatherStatePath(worldName), CaptureWeatherSave());
-            _weatherSaveDirty = false;
-            _weatherSaveFlushTimer = 0f;
-            WeatherSaveWriteCount++;
+            main.Persistence?.Save(worldName, main);
         }
         catch (Exception ex)
         {
@@ -283,6 +276,28 @@ public partial class WorldEventManager
         }
     }
 
+    internal void OnWeatherPersisted()
+    {
+        WeatherSaveWriteCount++;
+        _weatherSaveDirty = false;
+        var main = MainScene;
+        if (main == null || !GodotObject.IsInstanceValid(main) ||
+            string.IsNullOrEmpty(main.WorldName)) return;
+        string legacy = WeatherStatePath(main.WorldName);
+        if (File.Exists(legacy))
+        {
+            try { File.Delete(legacy); } catch { /* best effort legacy cleanup */ }
+        }
+    }
+
+    internal void OnWeatherLoaded() => WeatherSaveLoadCount++;
+
+    /// <summary>
+    /// Backward-compatible legacy read of world_weather.json from pre-merge saves.
+    /// Embedded world_state.json Weather data is restored by WorldPersistence.Load.
+    /// A missing world_state.json means a brand-new/reset world so stale legacy files
+    /// are discarded for test isolation.
+    /// </summary>
     public void LoadWeatherState()
     {
         var main = MainScene;
@@ -292,17 +307,25 @@ public partial class WorldEventManager
         if (string.IsNullOrEmpty(worldName)) return;
         string path = WeatherStatePath(worldName);
         if (!File.Exists(path)) return;
-        if (!File.Exists(WorldPersistence.GetStatePath(worldName)))
+        string statePath = WorldPersistence.GetStatePath(worldName);
+        if (!File.Exists(statePath))
         {
             try { File.Delete(path); } catch { /* best effort cleanup */ }
             return;
         }
         try
         {
+            using (var stateDoc = JsonDocument.Parse(File.ReadAllText(statePath)))
+            {
+                if (stateDoc.RootElement.ValueKind == JsonValueKind.Object &&
+                    stateDoc.RootElement.TryGetProperty("Weather", out var weather) &&
+                    weather.ValueKind != JsonValueKind.Null)
+                    return;
+            }
             var data = JsonSerializer.Deserialize<WeatherSaveData>(File.ReadAllText(path));
             if (data == null) return;
             RestoreWeatherSave(data);
-            WeatherSaveLoadCount++;
+            OnWeatherLoaded();
         }
         catch (Exception ex)
         {
@@ -312,14 +335,7 @@ public partial class WorldEventManager
 
     public override void _ExitTree()
     {
-        var main = MainScene;
-        if (main != null && GodotObject.IsInstanceValid(main) &&
-            main.Network is not { IsClient: true } &&
-            !string.IsNullOrEmpty(main.WorldName) &&
-            File.Exists(WorldPersistence.GetStatePath(main.WorldName)))
-        {
-            SaveWeatherState();
-        }
+        _weatherSaveDirty = true;
         base._ExitTree();
     }
 
@@ -598,25 +614,30 @@ public partial class WorldEventManager
         }
     }
 
+    // Vanilla SceneMetrics.SnowTileNormalThreshold and ZoneScanSize ~= 169x124.
+    private const int SnowTileNormalThreshold = 1500;
+
     private float ComputeSnowCoverage(Node3D player)
     {
         var terrain = MainScene?.Terrain;
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return 0f;
         Vector3 local = terrain.ToLocal(player.GlobalPosition);
-        int cx = Mathf.RoundToInt(local.X);
-        int cz = Mathf.RoundToInt(local.Z);
-        const int radius = 12;
-        int snow = 0;
-        int total = 0;
-        for (int dx = -radius; dx <= radius; dx += 2)
-        {
-            for (int dz = -radius; dz <= radius; dz += 2)
-            {
-                total++;
-                if (BiomeDetector.GetGenerationBiome(cx + dx, cz + dz) == "Snow") snow++;
-            }
-        }
-        return total > 0 ? snow / (float)total : 0f;
+        var center = new Vector3I(
+            Mathf.RoundToInt(local.X), Mathf.RoundToInt(local.Y), Mathf.RoundToInt(local.Z));
+        // 33 x 19 x 33 = 20691 voxels, matching vanilla ZoneScanSize tile area (169x124=20956).
+        const int radiusXZ = 16;
+        const int radiusY = 9;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return 0f;
+        tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+        var size = new Vector3I(radiusXZ * 2 + 1, radiusY * 2 + 1, radiusXZ * 2 + 1);
+        var origin = center - new Vector3I(radiusXZ, radiusY, radiusXZ);
+        using var buffer = new VoxelBuffer();
+        buffer.Create(size.X, size.Y, size.Z);
+        tool.Copy(origin, buffer, 1, withMetadata: false);
+        var counts = BiomeDetector.CountZoneBlocks(buffer);
+        int snowTiles = counts.GetValueOrDefault("Snow", 0);
+        return Mathf.Clamp(snowTiles / (float)SnowTileNormalThreshold, 0f, 1f);
     }
 
     /// <summary>
@@ -1458,12 +1479,6 @@ public partial class WorldEventManager
     private void UpdateWeatherVisuals(float dt)
     {
         if (_weatherOverlay == null) return;
-        _weatherSaveFlushTimer += dt;
-        if ((_weatherSaveDirty && _weatherSaveFlushTimer >= 0.5f) ||
-            _weatherSaveFlushTimer >= 5f)
-        {
-            SaveWeatherState();
-        }
         UpdateBlizzardState(dt);
         UpdateWindyDayState();
         UpdateBlizzardAudio(dt);

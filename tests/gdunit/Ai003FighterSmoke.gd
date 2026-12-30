@@ -188,6 +188,7 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["IceGolem", 1.0],
 		["GraniteGolem", 1.5],
 		["Clown", 2.0],
+		["Crab", 0.5],
 		["Butcher", 3.0],
 	]
 	for row in roster:
@@ -236,6 +237,10 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 				assert_bool(bool(enemy.Ai003HasClown)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
 				assert_bool(bool(enemy.Ai003DoorNeedsBloodMoon)).is_false()
+			if str(row[0]) == "Crab":
+				assert_bool(bool(enemy.Ai003HasCrab)).is_true()
+				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_false()
+				assert_bool(bool(enemy.Ai003DayDiscouragedImmune)).is_true()
 			if str(row[0]) == "Butcher":
 				assert_bool(bool(enemy.Ai003HasButcher)).is_true()
 				assert_bool(bool(enemy.Ai003DoorPushAllowed)).is_true()
@@ -1083,6 +1088,29 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		if teeth != null and is_instance_valid(teeth):
 			await _free_enemy(teeth)
 		await _free_enemy(clown)
+
+	# Crab 67: slow .5 speed, day-immune chase, flag8=false.
+	var crab = _spawn_fighter(world, "Crab",
+		Vector3(base_x - 1.5, floor_y + 1.2, base_z))
+	assert_object(crab).is_not_null()
+	if crab != null:
+		assert_bool(bool(crab.Ai003HasCrab)).is_true()
+		assert_bool(bool(crab.Ai003DoorPushAllowed)).is_false()
+		world.DayCycleNode.SetMinutes(600.0)
+		_place_fighter(crab, base_x - 1.5, base_z, floor_y, Vector3.LEFT)
+		player.global_position = crab.global_position + Vector3(-3.0, 0.0, 0.0)
+		crab.SetAi003FighterStateForTest(0.0, 0.0, 0.0, 0.0,
+			Vector3(-0.2, 0.0, 0.0), Vector3.LEFT)
+		var crab_start: Vector3 = crab.global_position
+		crab.AdvanceAi003FighterForTest(1)
+		assert_float(float(crab.Ai003VelocityPx.x)).is_equal_approx(-0.23, 0.01)
+		crab.AdvanceAi003FighterForTest(39)
+		assert_float(absf(float(crab.Ai003VelocityPx.x))).is_equal_approx(0.5, 0.02)
+		assert_float(crab.global_position.x).is_less(crab_start.x - 0.25)
+		assert_bool(bool(crab.Ai003DespawnEncouraged)).override_failure_message(
+			"Crab is NotDiscouraged during daytime").is_false()
+		world.DayCycleNode.SetMinutes(0.0)
+		await _free_enemy(crab)
 
 	# Nailhead 463: justHit + roll -> 3..5 Projectile 498 nails with 30-tick cooldown.
 	var nailhead = _spawn_fighter(world, "Nailhead", Vector3(base_x - 2.0, floor_y + 1.2, base_z))

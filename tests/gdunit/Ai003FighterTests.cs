@@ -511,6 +511,19 @@ public partial class Ai003FighterTests
         AssertBool(clown.CanLunge).IsFalse();
         AssertBool(clown.HasSwipeAttack).IsFalse();
 
+        // Crab 67: slow .5/.03/.7, day immune, flag8=false, no ledge jump.
+        var crab = Enemy.ResolveAi003FighterProfile("Crab");
+        AssertBool(crab.Valid).IsTrue();
+        AssertFloat(crab.BaseMaxSpeedPx).IsEqual(0.5f);
+        AssertFloat(crab.AccelPx).IsEqual(0.03f);
+        AssertFloat(crab.Drag).IsEqual(0.7f);
+        AssertBool(crab.HasCrab).IsTrue();
+        AssertBool(crab.DayDiscouragedImmune).IsTrue();
+        AssertBool(crab.DoorPushAllowed).IsFalse();
+        AssertBool(crab.DoorNeedsBloodMoon).IsFalse();
+        AssertBool(crab.CanLunge).IsFalse();
+        AssertBool(crab.HasSwipeAttack).IsFalse();
+
         AssertBool(Enemy.ResolveAi003FighterProfile("SkeletonArcher").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("BoneThrowingSkeleton").Valid).IsFalse();
         AssertBool(Enemy.ResolveAi003FighterProfile("DesertGhoul").Valid).IsFalse();
@@ -1759,6 +1772,56 @@ public partial class Ai003FighterTests
         // flag8=false door not pushed.
         var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
         door = Enemy.StepAi003FighterState(door, clown,
+            Ctx(doorAhead: true, targetValid: false));
+        AssertFloat(door.Ai1).IsEqual(5f);
+        AssertBool(door.DoorInteractRequested).IsFalse();
+        AssertBool(door.DoorBreakRequested).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void CrabSlowSpeedLedgeJumpExclusionAndDayImmunity()
+    {
+        var crab = Enemy.ResolveAi003FighterProfile("Crab");
+
+        // .5 max, .03 accel, .7 over-speed drag at Y==0.
+        var first = State();
+        first = Enemy.StepAi003FighterState(first, crab, Ctx());
+        AssertFloat(first.VelocityPx.X).IsEqualApprox(0.03f, 0.001f);
+        var cruise = State();
+        for (int i = 0; i < 40; i++)
+            cruise = Enemy.StepAi003FighterState(cruise, crab, Ctx());
+        AssertFloat(cruise.VelocityPx.X).IsEqualApprox(0.5f, 0.001f);
+        var over = State(velocity: new Vector3(1f, 0f, 0f));
+        over = Enemy.StepAi003FighterState(over, crab, Ctx());
+        AssertFloat(over.VelocityPx.X).IsEqualApprox(0.7f, 0.001f); // 1*.7
+        // Airborne over-speed Y!=0 -> no drag (vanilla velocity.Y==0 gate).
+        var airOver = State(velocity: new Vector3(1f, 0.5f, 0f));
+        airOver = Enemy.StepAi003FighterState(airOver, crab,
+            Ctx(onFloor: false));
+        AssertFloat(airOver.VelocityPx.X).IsEqualApprox(1f, 0.001f);
+        AssertFloat(airOver.VelocityPx.Y).IsEqualApprox(0.2f, 0.001f);
+
+        // Ledge jump excluded for Crab (type != 67 condition in NPC.cs 50691).
+        var crabLedge = State(velocity: new Vector3(0.5f, 0f, 0f));
+        crabLedge = Enemy.StepAi003FighterState(crabLedge, crab,
+            Ctx(targetAtOrAbove: true, ledge: true));
+        AssertBool(crabLedge.JumpedThisTick).IsFalse();
+        AssertFloat(crabLedge.VelocityPx.Y).IsEqual(0f);
+        AssertFloat(crabLedge.VelocityPx.X).IsEqualApprox(0.5f, 0.001f);
+
+        // Control: Zombie still performs the same ledge jump (+8, along*1.5).
+        var zombie = Enemy.ResolveAi003FighterProfile("Zombie");
+        var zombieLedge = State(velocity: new Vector3(0.5f, 0f, 0f));
+        zombieLedge = Enemy.StepAi003FighterState(zombieLedge, zombie,
+            Ctx(targetAtOrAbove: true, ledge: true));
+        AssertBool(zombieLedge.JumpedThisTick).IsTrue();
+        AssertFloat(zombieLedge.VelocityPx.Y).IsEqualApprox(7.7f, 0.001f);
+        AssertFloat(zombieLedge.VelocityPx.X).IsEqualApprox(0.855f, 0.001f);
+
+        // flag8=false: never pushes/opens doors.
+        var door = State(ai1: 5f, velocity: new Vector3(0.5f, 0f, 0f));
+        door = Enemy.StepAi003FighterState(door, crab,
             Ctx(doorAhead: true, targetValid: false));
         AssertFloat(door.Ai1).IsEqual(5f);
         AssertBool(door.DoorInteractRequested).IsFalse();

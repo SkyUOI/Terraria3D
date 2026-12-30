@@ -75,6 +75,7 @@ public partial class Enemy
         public bool HasIceGolem;
         public bool HasGraniteGolem;
         public bool HasClown;
+        public bool HasCrab;
         public bool HasButcher;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -300,6 +301,9 @@ public partial class Enemy
     public const int Ai003FighterClownHappyBombFuseTicks = 300;
     public const int Ai003FighterClownProjectileId = 75;
     public const float Ai003FighterClownTeethPenaltyTicks = -120f;
+    public const float Ai003FighterCrabMaxSpeedPx = 0.5f;
+    public const float Ai003FighterCrabAccelPx = 0.03f;
+    public const float Ai003FighterCrabDrag = 0.7f;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -377,6 +381,7 @@ public partial class Enemy
     public bool Ai003HasIceGolem => _ai003FighterProfile.HasIceGolem;
     public bool Ai003HasGraniteGolem => _ai003FighterProfile.HasGraniteGolem;
     public bool Ai003HasClown => _ai003FighterProfile.HasClown;
+    public bool Ai003HasCrab => _ai003FighterProfile.HasCrab;
     public int Ai003ClownBombsThrown => _ai003FighterClownBombsThrown;
     public int Ai003ClownTeethSpawned => _ai003FighterClownTeethSpawned;
     public int Ai003ClownAttackRollOverride { get; set; } = -1;
@@ -415,7 +420,7 @@ public partial class Enemy
             bool nailheadVolley = false, bool zombieMerman = false,
             bool creatureFromTheDeep = false, bool thePossessed = false,
             bool eyezor = false, bool iceGolem = false, bool graniteGolem = false,
-            bool clown = false, bool butcher = false,
+            bool clown = false, bool crab = false, bool butcher = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
             new()
@@ -439,6 +444,7 @@ public partial class Enemy
                 HasIceGolem = iceGolem,
                 HasGraniteGolem = graniteGolem,
                 HasClown = clown,
+                HasCrab = crab,
                 HasButcher = butcher,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
@@ -552,6 +558,12 @@ public partial class Enemy
                 doorPushAllowed: false, clown: true,
                 accel: Ai003FighterClownAccelPx,
                 drag: Ai003FighterClownOverSpeedDrag),
+
+            // Crab 67: slow speed branch .5/.03/.7, flag8=false, NotDiscouraged
+            // (day immune), excluded from the 2-tile-gap ledge jump (type != 67).
+            "Crab" => P(Ai003FighterCrabMaxSpeedPx, dayImmune: true,
+                doorPushAllowed: false, accel: Ai003FighterCrabAccelPx,
+                drag: Ai003FighterCrabDrag, crab: true),
 
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
@@ -1135,7 +1147,7 @@ public partial class Enemy
             }
             bool zeroVerticalDrag =
                 profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
-                profile.HasClown
+                profile.HasClown || profile.HasCrab
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1395,7 +1407,8 @@ public partial class Enemy
                         state.VelocityPx.Y = Ai003FighterJumpTinyStepPx;
                         state.JumpedThisTick = true;
                     }
-                    else if (ctx.TargetAtOrAboveBottom && ctx.LedgeAheadNoFloor)
+                    else if (!profile.HasCrab && ctx.TargetAtOrAboveBottom &&
+                        ctx.LedgeAheadNoFloor)
                     {
                         state.VelocityPx.Y = Ai003FighterJumpLedgePx;
                         along *= Ai003FighterLedgeSpeedMultiplier;

@@ -222,6 +222,16 @@ public partial class WeatherCritterParityTests
         var windyLightningBug = CritterCatalog.PickNext("Hallow", true, DepthLayer.Surface, _ => 0,
             requiredType: "LightningBug", windAbs: 0.6f);
         AssertBool(windyLightningBug.HasValue).IsFalse();
+
+        // SpawnManager handles fireflies via the fireFlyFriendly/multiple branch;
+        // the generic pool excludes them to avoid duplicate spawns.
+        var excludedFirefly = CritterCatalog.PickNext("Forest", true, DepthLayer.Surface, _ => 0,
+            requiredType: "Firefly", windAbs: 0.2f, excludeFireFlies: true);
+        AssertBool(excludedFirefly.HasValue).OverrideFailureMessage(
+            "Generic pool must exclude Firefly when night branch handles it").IsFalse();
+        var excludedLightning = CritterCatalog.PickNext("Hallow", true, DepthLayer.Surface, _ => 0,
+            requiredType: "LightningBug", windAbs: 0.2f, excludeFireFlies: true);
+        AssertBool(excludedLightning.HasValue).IsFalse();
     }
 
     [TestCase]

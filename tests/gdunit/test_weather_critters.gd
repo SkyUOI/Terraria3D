@@ -504,3 +504,54 @@ func test_butterfly_eight_styles_and_exact_firefly_chance_gates() -> void:
 			assert_int(int(sprite.IdleFrame)).is_equal(start)
 			assert_int(int(sprite.WalkFrameCount)).is_equal(3)
 	await Helper.dispose_world(self, world)
+
+
+func test_night_fireflies_use_firefly_friendly_and_multiple_gate() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var spawner = world.SpawnManager
+	var cycle = world.DayCycleNode
+	cycle.SetMinutes(1320.0)
+	assert_bool(bool(cycle.IsNight)).is_true()
+	events.SetWindForTest(0.2, 0.2)
+	events.SetRain(false)
+	spawner.CalmDayCritterGateRollOverrideForTest = 999
+	spawner.WindyDayCritterGateRollOverrideForTest = 999
+	spawner.FireFlyGateRollOverrideForTest = 0
+	spawner.FireFlyMultipleOverrideForTest = 1
+
+	# 1 base + 4 Next(1)==0 extras = 5 fireflies (cap 6).
+	assert_bool(spawner.AttemptAmbientCritterSpawnForTest()).override_failure_message(
+		"Night calm forest should spawn fireflies when friendly gate passes").is_true()
+	assert_int(_critter_count("Firefly")).override_failure_message(
+		"friendly=1, multiple=1 should spawn 1 base + 4 extras Fireflies").is_equal(5)
+	assert_int(_critter_count("LightningBug")).is_equal(0)
+	await _clear_critters()
+
+	# Gate failure: fireflies are excluded from the generic pool so none spawn.
+	spawner.FireFlyGateRollOverrideForTest = 1
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Firefly")).is_equal(0)
+	assert_int(_critter_count("LightningBug")).is_equal(0)
+	await _clear_critters()
+
+	# Multiple 999999 -> only the base firefly (4 extra rolls effectively fail).
+	spawner.FireFlyGateRollOverrideForTest = 0
+	spawner.FireFlyMultipleOverrideForTest = 999999
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Firefly")).is_equal(1)
+	await _clear_critters()
+
+	# Too windy or raining blocks the firefly branch.
+	spawner.FireFlyMultipleOverrideForTest = 1
+	events.SetWindForTest(0.45, 0.45)
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Firefly")).is_equal(0)
+	await _clear_critters()
+	events.SetWindForTest(0.2, 0.2)
+	events.SetRain(true)
+	spawner.AttemptAmbientCritterSpawnForTest()
+	assert_int(_critter_count("Firefly")).is_equal(0)
+	events.SetRain(false)
+	await Helper.dispose_world(self, world)

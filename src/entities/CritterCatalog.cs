@@ -304,12 +304,14 @@ public static class CritterCatalog
     }
 
     public static CritterInfo? PickNext(string biome, bool night, DepthLayer depth, Func<int, int> next,
-        string? requiredType = null, bool raining = false, float windAbs = 0f)
+        string? requiredType = null, bool raining = false, float windAbs = 0f,
+        bool excludeFireFlies = false)
     {
         List<CritterInfo> pool = [];
         foreach (var info in All)
         {
             if (requiredType != null && info.TypeId != requiredType) continue;
+            if (excludeFireFlies && info.TypeId is "Firefly" or "LightningBug") continue;
             if (info.Matches(biome, night, depth, raining, windAbs)) pool.Add(info);
         }
         if (pool.Count == 0) return null;

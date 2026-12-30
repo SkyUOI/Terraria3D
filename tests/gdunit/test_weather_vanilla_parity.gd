@@ -894,3 +894,30 @@ func test_blizzard_hides_slanted_rain_streaks_while_snow_overlay_shows() -> void
 	events.SetRain(false)
 	events.SetBlizzardForTest(false)
 	await Helper.dispose_world(self, world)
+
+
+func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	events.SetBlizzardForTest(false)
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.StartRain(true, 1.0)
+	await get_tree().create_timer(0.15).timeout
+	events.SnowCoverageOverrideForTest = 0.0
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Snow coverage 0 must show the full 160-drop rain pool").is_equal(160)
+	# Vanilla Rain.NewRain: count *= (1 - coverage^2); 0.5 -> 160 * 0.75 = 120.
+	events.SnowCoverageOverrideForTest = 0.5
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Snow coverage 0.5 must scale rain drops to 120").is_equal(120)
+	events.SnowCoverageOverrideForTest = 1.0
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Full snow coverage must hide all slanted rain drops").is_equal(0)
+	events.SnowCoverageOverrideForTest = 0.0
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_greater(0)
+	await Helper.dispose_world(self, world)

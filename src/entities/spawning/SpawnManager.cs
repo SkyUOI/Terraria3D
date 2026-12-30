@@ -116,6 +116,11 @@ public partial class SpawnManager : Node3D
     public int CalmDayCritterExtraRollsForTest { get; set; } = -1;
     /// <summary>Force Butterfly style 1..8 (ai[2]); -1 = vanilla AI_065 distribution.</summary>
     public int ButterflyStyleOverrideForTest { get; set; } = -1;
+    /// <summary>Night firefly branch gate override: 0 = pass, 1 = fail, -1 = Next(fireFlyFriendly).</summary>
+    public int FireFlyGateRollOverrideForTest { get; set; } = -1;
+    /// <summary>Night firefly friendly/multiple overrides; -1 = setFireFlyChance values.</summary>
+    public int FireFlyFriendlyOverrideForTest { get; set; } = -1;
+    public int FireFlyMultipleOverrideForTest { get; set; } = -1;
     private int _fireFlyChance;
     private int _fireFlyFriendly;
     private int _fireFlyMultiple;
@@ -1253,11 +1258,47 @@ public partial class SpawnManager : Node3D
             return true;
         if (TrySpawnWindyDayLadyBugs(tool, biome, night, depth, raining, windAbs))
             return true;
+        if (TrySpawnNightFireFlies(tool, biome, night, depth, raining, windAbs))
+            return true;
         var picked = CritterCatalog.PickNext(biome, night, depth,
-            max => GD.RandRange(0, System.Math.Max(1, max) - 1), raining: raining, windAbs: windAbs);
+            max => GD.RandRange(0, System.Math.Max(1, max) - 1), raining: raining,
+            windAbs: windAbs, excludeFireFlies: true);
         if (picked == null) return false;
         var info = picked.Value;
         return TrySpawnCritterOnGround(tool, info.TypeId);
+    }
+
+    /// <summary>
+    /// Vanilla NPC.SpawnAnNPC night grass branch: !tooWindy &amp;&amp; !raining &amp;&amp; night,
+    /// Next(fireFlyFriendly)==0 spawns one Firefly (LightningBug on Hallow), then
+    /// 4 independent Next(fireFlyMultiple)==0 rolls spawn extra individuals.
+    /// </summary>
+    private bool TrySpawnNightFireFlies(VoxelTool tool, string biome, bool night,
+        DepthLayer depth, bool raining, float windAbs)
+    {
+        if (!night || raining || depth != DepthLayer.Surface) return false;
+        if (biome is not ("Forest" or "Jungle" or "Hallow")) return false;
+        if (windAbs >= CritterCatalog.TooWindyForButterfliesThreshold) return false;
+        EnsureFireFlyChances();
+        bool gateOpen = FireFlyGateRollOverrideForTest >= 0
+            ? FireFlyGateRollOverrideForTest == 0
+            : RollOneIn(FireFlyFriendlyOverrideForTest >= 0
+                ? FireFlyFriendlyOverrideForTest
+                : _fireFlyFriendly);
+        if (!gateOpen) return false;
+        int multiple = FireFlyMultipleOverrideForTest >= 0
+            ? FireFlyMultipleOverrideForTest
+            : _fireFlyMultiple;
+        int count = 1;
+        for (int i = 0; i < 4; i++)
+            if (RollOneIn(multiple)) count++;
+        int maxSpawn = Mathf.Max(1, 6 - AmbientCritterCount);
+        count = Mathf.Min(count, maxSpawn);
+        string typeId = biome == "Hallow" ? "LightningBug" : "Firefly";
+        int spawned = 0;
+        for (int i = 0; i < count; i++)
+            if (TrySpawnCritterOnGround(tool, typeId)) spawned++;
+        return spawned > 0;
     }
 
     private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0)

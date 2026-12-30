@@ -157,6 +157,11 @@ public partial class WorldEventManager
     private readonly List<float> _rainSplashLife = new();
     private float[] _rainGroundY = [];
     private int _rainSplashCursor;
+    private float _rainSnowCoverage;
+    private float _rainSnowScanTimer;
+    /// <summary>Vanilla Rain.NewRain snow coverage fraction (0..1) around the player.</summary>
+    public float RainSnowCoverage => _rainSnowCoverage;
+    public float SnowCoverageOverrideForTest { get; set; } = -1f;
 
     private static int RollInt(int maxExclusive) =>
         GD.RandRange(0, Math.Max(0, maxExclusive - 1));
@@ -593,22 +598,59 @@ public partial class WorldEventManager
         }
     }
 
+    private float ComputeSnowCoverage(Node3D player)
+    {
+        var terrain = MainScene?.Terrain;
+        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return 0f;
+        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+        int cx = Mathf.RoundToInt(local.X);
+        int cz = Mathf.RoundToInt(local.Z);
+        const int radius = 12;
+        int snow = 0;
+        int total = 0;
+        for (int dx = -radius; dx <= radius; dx += 2)
+        {
+            for (int dz = -radius; dz <= radius; dz += 2)
+            {
+                total++;
+                if (BiomeDetector.GetGenerationBiome(cx + dx, cz + dz) == "Snow") snow++;
+            }
+        }
+        return total > 0 ? snow / (float)total : 0f;
+    }
+
     /// <summary>
-    /// Vanilla Rain.cs adaptation: drop count scales with cloudAlpha, fall vector
-    /// (windSpeedCurrent * 18, 14) per tick -> slanted 3D streaks around the player.
-    /// Drops collide with the terrain surface column and emit Dust water splashes
-    /// (Rain.Update Collision.SolidCollision/WetCollision + Dust.dustWater splash).
+    /// Vanilla Rain.cs adaptation: drop count scales with cloudAlpha and
+    /// (1 - snowCoverage^2) (Rain.NewRain), fall vector (windSpeedCurrent * 18, 14)
+    /// per tick -> slanted 3D streaks around the player. Drops collide with the terrain
+    /// surface column and emit Dust water splashes.
     /// </summary>
     private void UpdateRainVisuals(float dt, Node3D player)
     {
         if (_rainContainer == null) return;
         UpdateRainSplashes(dt);
+        _rainSnowScanTimer -= dt;
+        if (_rainSnowScanTimer <= 0f || dt <= 0f)
+        {
+            _rainSnowScanTimer = 0.25f;
+            _rainSnowCoverage = ComputeSnowCoverage(player);
+        }
         // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain; underground/cavern rain
         // is blocked by the ceiling/solid tiles above so it never reaches the camera.
         bool surface = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
-        // Vanilla Rain.NewRain scales rain drops down by snow coverage^2 while the
-        // blizzard overlay draws the snow layer, so hide slanted rain streaks in blizzards.
-        bool active = CloudAlpha > 0.001f && surface && !BlizzardActive &&
+        float snowCoverage = SnowCoverageOverrideForTest >= 0f
+            ? Mathf.Clamp(SnowCoverageOverrideForTest, 0f, 1f)
+            : _rainSnowCoverage;
+        // SetBlizzardForTest forces a full snow-biome blizzard for showcases/tests.
+        if (_blizzardForcedForTest) snowCoverage = 1f;
+        // Vanilla Rain.NewRain: num5 = clamp(SnowTileCount / SnowTileThreshold)^2;
+        // num2 *= (1 - num5). In 3D, sample snow-biome columns around the player.
+        float snowFactor = snowCoverage * snowCoverage;
+        int activeCount = Mathf.Clamp(
+            Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f) *
+                (1f - snowFactor)),
+            0, RainDropPoolSize);
+        bool active = CloudAlpha > 0.001f && surface && activeCount > 0 &&
             !(SandstormHappening && SandstormZoneVisible);
         _rainContainer.Visible = active;
         if (!active)
@@ -618,9 +660,6 @@ public partial class WorldEventManager
             return;
         }
         _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
-        int activeCount = Mathf.Clamp(
-            Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f)),
-            4, RainDropPoolSize);
         float fallSpeed = 24f;
         float horizontalSpeed = WindSpeedCurrent * 18f / 14f * fallSpeed;
         float tilt = Mathf.Atan2(horizontalSpeed, fallSpeed);
@@ -1044,14 +1083,24 @@ public partial class WorldEventManager
         int skyBand = Mathf.Max(1, Mathf.RoundToInt(worldSpanY * 0.05f));
         int voxelY = WorldPlan.SkyCeilingY - RollRange(0, skyBand);
         // Vanilla WorldGen.UpdateWorld skips the spawn when Collision.SolidCollision(
-        // position4, 32, 32) is true. 32 px = 2 tiles; check the 3x3 surface columns
-        // around the target against the sky-band altitude.
-        for (int dx = -1; dx <= 1; dx++)
+        // position4, 32, 32) is true. 32 px = 2 tiles; in 3D map that 2D 2x2 tile
+        // collision box to the 2x2x2 voxel block at the spawn point.
+        using (var tool = terrain.GetVoxelTool())
         {
-            for (int dz = -1; dz <= 1; dz++)
+            if (tool != null)
             {
-                if (BiomeDetector.GetPlayableSurfaceHeight(vx + dx, vz + dz) + 1 >= voxelY)
-                    return;
+                tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+                for (int dx = 0; dx <= 1; dx++)
+                {
+                    for (int dy = 0; dy <= 1; dy++)
+                    {
+                        for (int dz = 0; dz <= 1; dz++)
+                        {
+                            if ((int)tool.GetVoxel(new Vector3I(vx + dx, voxelY + dy, vz + dz)) != 0)
+                                return;
+                        }
+                    }
+                }
             }
         }
         Vector3 pos = terrain.ToGlobal(new Vector3(vx + 0.5f, voxelY, vz + 0.5f));

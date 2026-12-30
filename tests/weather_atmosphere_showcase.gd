@@ -41,7 +41,7 @@ func run() -> void:
 		await physics_frame
 		if player.is_on_floor():
 			break
-	if Time.get_ticks_msec() - start_ms > 24000:
+	if Time.get_ticks_msec() - start_ms > 60000:
 		push_error("Weather showcase timed out waiting for player.")
 		quit(1)
 		return

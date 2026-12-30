@@ -877,6 +877,12 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 	if backdrop != null:
 		assert_float(float(backdrop.OvercastOpacity)).override_failure_message(
 			"DayCycle must forward CloudBackgroundAlpha to the sky dome").is_equal_approx(0.8, 0.05)
+		assert_float(float(backdrop.OvercastFarRepeats)).override_failure_message(
+			"cloudBG[0] 2048px*1.65 vs 1920px/90deg reference density").is_equal_approx(
+				4.0 * 1920.0 / (2048.0 * 1.65), 0.001)
+		assert_float(float(backdrop.OvercastNearRepeats)).override_failure_message(
+			"cloudBG[1] 1024px*1.85 vs 1920px/90deg reference density").is_equal_approx(
+				4.0 * 1920.0 / (1024.0 * 1.85), 0.001)
 		var far_before := float(backdrop.OvercastScrollFar)
 		var near_before := float(backdrop.OvercastScrollNear)
 		events.SetWindForTest(0.8, 0.8)
@@ -994,4 +1000,41 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.SnowCoverageOverrideForTest = 0.0
 	await get_tree().create_timer(0.1).timeout
 	assert_int(int(events.ActiveVisibleRainDropCount)).is_greater(0)
+	await Helper.dispose_world(self, world)
+
+
+func test_cloud_background_surface_gate_and_blizzard_strength_scaling() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.StartRain(true, 0.5)
+	events.SetCloudBackgroundForTest(1000.0, 0.0)
+	cycle.CurrentDepth = 2 # Cavern
+	events.AdvanceWeatherAtmosphere(10.0)
+	assert_float(float(events.CloudBackgroundActiveTicks)).is_equal_approx(800.0, 0.01)
+	assert_float(float(events.CloudBackgroundAlpha)).override_failure_message(
+		"DrawSurfaceBG only eases cloudBGAlpha while surface background is visible").is_equal(0.0)
+	cycle.CurrentDepth = 0 # Surface
+	events.AdvanceWeatherAtmosphere(10.0)
+	assert_float(float(events.CloudBackgroundActiveTicks)).is_equal_approx(600.0, 0.01)
+	assert_float(float(events.CloudBackgroundAlpha)).is_equal_approx(0.3, 0.002)
+
+	# SceneState blizzard visual strength: min(1, cloudAlpha*2)*outsideWeatherEffectIntensity.
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	events.StopRain(true)
+	events.StartRain(true, 0.25)
+	events.SetBlizzardForTest(true)
+	await get_tree().create_timer(0.12).timeout
+	assert_bool(bool(events.BlizzardActive)).is_true()
+	assert_float(float(events.BlizzardOverlayStrength)).override_failure_message(
+		"cloudAlpha 0.25 -> blizzard overlay strength 0.5").is_equal_approx(0.5, 0.02)
+	events.StartRain(true, 0.7)
+	await get_tree().create_timer(0.12).timeout
+	assert_float(float(events.BlizzardOverlayStrength)).override_failure_message(
+		"cloudAlpha >= 0.5 -> blizzard overlay strength clamps to 1").is_equal_approx(1.0, 0.02)
+	events.SetBlizzardForTest(false)
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = -1
 	await Helper.dispose_world(self, world)

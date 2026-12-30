@@ -14,6 +14,14 @@ namespace Terraria3D.world;
 public partial class TerrariaSkyBackdrop : Node3D
 {
     private const float DefaultDomeRadius = 500f;
+    /// <summary>Vanilla Main.DrawSurfaceBG cloudBG[0]=112 bgScale = 1.65f.</summary>
+    public const float OvercastFarBgScale = 1.65f;
+    /// <summary>Vanilla Main.DrawSurfaceBG cloudBG[1]=113 bgScale = 1.85f.</summary>
+    public const float OvercastNearBgScale = 1.85f;
+    /// <summary>Vanilla SceneMetrics.AssumedConstantScreenSize.X for DrawSurfaceBG layer density.</summary>
+    public const float OvercastReferenceScreenWidth = 1920f;
+    /// <summary>Reference horizontal FOV; 360 degrees = 4 screens at 90 degrees.</summary>
+    public const float OvercastReferenceHorizontalFovDegrees = 90f;
     private static readonly string[] SupportedBiomes =
     [
         "Forest", "Corruption", "Crimson", "Desert", "Snow", "Ocean", "Jungle", "Hallow", "Underworld"
@@ -39,6 +47,14 @@ public partial class TerrariaSkyBackdrop : Node3D
     public float OvercastOpacity { get; private set; }
     public float OvercastScrollFar => _overcastScrollFar;
     public float OvercastScrollNear => _overcastScrollNear;
+    /// <summary>Horizontal repeats around the 360-degree sky for cloudBG[0]/[1], derived from vanilla
+    /// DrawSurfaceBG scaled texture width (backgroundWidth * bgScale) vs reference screen width.</summary>
+    public float OvercastFarRepeats { get; private set; } =
+        (360f / OvercastReferenceHorizontalFovDegrees) * OvercastReferenceScreenWidth /
+        (2048f * OvercastFarBgScale);
+    public float OvercastNearRepeats { get; private set; } =
+        (360f / OvercastReferenceHorizontalFovDegrees) * OvercastReferenceScreenWidth /
+        (1024f * OvercastNearBgScale);
     public bool HasOvercastTextures { get; private set; }
 
     public override void _Ready()
@@ -74,6 +90,20 @@ public partial class TerrariaSkyBackdrop : Node3D
         var overcastNear = LoadStyleTex("overcast_near");
         if (overcastFar != null) mat.SetShaderParameter("overcast_far", overcastFar);
         if (overcastNear != null) mat.SetShaderParameter("overcast_near", overcastNear);
+        if (overcastFar != null)
+        {
+            OvercastFarRepeats = (360f / OvercastReferenceHorizontalFovDegrees) *
+                OvercastReferenceScreenWidth /
+                (Mathf.Max(1, overcastFar.GetWidth()) * OvercastFarBgScale);
+        }
+        if (overcastNear != null)
+        {
+            OvercastNearRepeats = (360f / OvercastReferenceHorizontalFovDegrees) *
+                OvercastReferenceScreenWidth /
+                (Mathf.Max(1, overcastNear.GetWidth()) * OvercastNearBgScale);
+        }
+        mat.SetShaderParameter("overcast_far_repeat", OvercastFarRepeats);
+        mat.SetShaderParameter("overcast_near_repeat", OvercastNearRepeats);
         HasOvercastTextures = overcastFar != null && overcastNear != null;
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);

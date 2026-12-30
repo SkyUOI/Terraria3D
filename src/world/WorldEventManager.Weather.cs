@@ -108,6 +108,8 @@ public partial class WorldEventManager
     public bool BlizzardSoundActive => BlizzardStrongVolume > 0.0005f || BlizzardInsideVolume > 0.0005f;
     public float BlizzardStrongVolume { get; private set; }
     public float BlizzardInsideVolume { get; private set; }
+    /// <summary>SceneState blizzard visual intensity: min(1, cloudAlpha*2) * outsideWeatherEffectIntensity.</summary>
+    public float BlizzardOverlayStrength => _weatherOverlay?.BlizzardOverlayStrength ?? 0f;
     private AudioStreamPlayer? _blizzardStrong;
     private AudioStreamPlayer? _blizzardInside;
     private float _blizzardSoundVolume;
@@ -1185,6 +1187,10 @@ public partial class WorldEventManager
     private void UpdateCloudBackground(float ticks)
     {
         if (ticks <= 0f) return;
+        // Vanilla Main.DrawSurfaceBG only eases cloudBGAlpha while the surface background
+        // is drawn (surface visible and not DrunkWorld); cloudBGActive still advances.
+        bool updateAlpha = !WorldPlan.DrunkWorld &&
+            (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface);
         // Vanilla Main.updateCloudLayer: num3 = Math.Max(1f, 1f + 4f * cloudAlpha).
         float factor = Mathf.Max(1f, 1f + 4f * CloudAlpha);
         if (_cloudBgActiveTicks > 0f)
@@ -1195,7 +1201,8 @@ public partial class WorldEventManager
                 _cloudBgActiveTicks = 1f;
             if (_cloudBgActiveTicks <= 1f && GD.Randf() < ticks / (7200f * factor))
                 _cloudBgActiveTicks = -GD.RandRange(CloudBgHourTicks * 4, CloudBgDayTicks * 4);
-            CloudBackgroundAlpha = Mathf.Clamp(CloudBackgroundAlpha + 0.0005f * ticks, 0f, 1f);
+            if (updateAlpha)
+                CloudBackgroundAlpha = Mathf.Clamp(CloudBackgroundAlpha + 0.0005f * ticks, 0f, 1f);
             return;
         }
         if (_cloudBgActiveTicks < 0f)
@@ -1212,7 +1219,8 @@ public partial class WorldEventManager
             else if (IsThunderstorm)
                 _cloudBgActiveTicks = GD.RandRange(CloudBgHourTicks, CloudBgHourTicks * 4);
         }
-        CloudBackgroundAlpha = Mathf.Clamp(CloudBackgroundAlpha - 0.0005f * ticks, 0f, 1f);
+        if (updateAlpha)
+            CloudBackgroundAlpha = Mathf.Clamp(CloudBackgroundAlpha - 0.0005f * ticks, 0f, 1f);
     }
 
     /// <summary>Deterministic test/showcase hook for cloudBGActive and cloudBGAlpha.</summary>
@@ -1553,6 +1561,7 @@ public partial class WeatherOverlay : Control
     public float EclipseOverlayAlpha { get; private set; }
     public float BloodMoonOverlayAlpha { get; private set; }
     public float BlackoutOverlayAlpha { get; private set; }
+    public float BlizzardOverlayStrength { get; private set; }
     public bool HasBlackoutPostProcess => BlackoutOverlayAlpha > 0.001f;
 
     private sealed class WeatherParticle
@@ -1739,6 +1748,11 @@ public partial class WeatherOverlay : Control
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
         bool stormEffects = GameSettings.StormEffects;
         bool blizzard = stormEffects && Manager.BlizzardActive;
+        // Vanilla SceneState.Update blizzard visual intensity: min(1, cloudAlpha*2) *
+        // outsideWeatherEffectIntensity (1 outside buildings in our 3D mapping).
+        BlizzardOverlayStrength = blizzard
+            ? Mathf.Clamp(Manager.CloudAlpha * 2f, 0f, 1f)
+            : 0f;
         bool sandstorm = stormEffects && !blizzard && Manager.SandstormZoneVisible &&
             (Manager.SandstormHappening || Manager.SandstormSeverity > 0.01f);
         bool windy = stormEffects && !blizzard && Manager.IsWindyDay && !sandstorm;
@@ -1753,7 +1767,7 @@ public partial class WeatherOverlay : Control
             ? Mathf.RoundToInt(Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f) * 190f)
             : 0;
         int targetWind = windy ? 72 : 0;
-        int targetSnow = blizzard ? 170 : 0;
+        int targetSnow = blizzard ? Mathf.RoundToInt(170f * BlizzardOverlayStrength) : 0;
         int currentSand = 0, currentWind = 0, currentSnow = 0;
         foreach (var p in _particles)
         {
@@ -1924,10 +1938,10 @@ public partial class WeatherOverlay : Control
             }
         }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
-        if (GameSettings.StormEffects && Manager.BlizzardActive)
+        if (GameSettings.StormEffects && Manager.BlizzardActive && BlizzardOverlayStrength > 0.001f)
         {
             DrawRect(new Rect2(Vector2.Zero, viewport),
-                new Color(0.68f, 0.8f, 0.96f, 0.22f));
+                new Color(0.68f, 0.8f, 0.96f, 0.22f * BlizzardOverlayStrength));
         }
         else if (GameSettings.StormEffects && severity > 0.001f && Manager.SandstormZoneVisible)
         {

@@ -165,6 +165,8 @@ public partial class Enemy : Entity
             ConfigureAngryNimbus();
         if (TypeId is "Sharkron" or "Sharkron2")
             ConfigureSharkron();
+        if (TypeId == "LostGirl")
+            ConfigureLostGirl();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -1240,6 +1242,19 @@ public partial class Enemy : Entity
             IsFlying = true; // AI_071 handles its own gravity while flying
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
+            return;
+        }
+        if (_lostGirlActive && !IsDead)
+        {
+            // Vanilla AI_042 Lost Girl stands still, then transforms into Nymph after 21 ticks.
+            TickLostGirl((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // AI_042 has no self-movement; keep stationary during trigger wait
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
+            _model3d?.Update((float)delta);
             return;
         }
         if (_swordProjectileActive && !IsDead)

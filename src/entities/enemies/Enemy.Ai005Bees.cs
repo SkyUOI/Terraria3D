@@ -34,6 +34,7 @@ public partial class Enemy
         HornetFatty,
         MossHornet,
         Bee,
+        Corruptor,
     }
 
     public readonly record struct Ai005BeeSpec(
@@ -41,10 +42,14 @@ public partial class Enemy
         float AccelPx,
         bool Flag5ExtraAccel,
         bool WetLift,
+        float WetLiftPx,
+        float WetMaxRisePx,
+        bool CloseBoost,
         bool AboveSurfaceDamp,
         bool BeeRamp,
         bool DoubleTimerRoll,
-        int StingerDamage);
+        int StingerDamage,
+        bool SpawnsVileSpit);
 
     public struct Ai005BeeState
     {
@@ -55,6 +60,7 @@ public partial class Enemy
         public int SpriteDirection;
         public float Rotation;
         public bool SpawnProjectile;
+        public bool SpawnVileSpit;
         public bool RefireSound;
         public bool AttackTimerReset;
     }
@@ -69,6 +75,7 @@ public partial class Enemy
         public bool AboveSurface;
         public bool CanHitForShot;
         public bool ResetHornetTimer;
+        public bool JustHit;
         public int TimerRoll1;
         public int TimerRoll2;
     }
@@ -98,6 +105,11 @@ public partial class Enemy
     public const float Ai005HornetTimerRefireValue = 101f;
     public const float Ai005FiringHalfWidthPx = 910f;  // 1920/2 - 50
     public const float Ai005FiringHalfHeightPx = 550f; // 1200/2 - 50
+    public const float Ai005CorruptorCloseBoostFactor = 0.007f;
+    public const float Ai005CorruptorCloseRangePx = 150f;
+    public const float Ai005CorruptorSpitPeriodTicks = 180f;
+    public const float Ai005CorruptorWaterLiftPx = 0.3f;
+    public const float Ai005CorruptorWaterMaxRisePx = 2f;
 
     private bool _ai005BeesActive;
     private Ai005BeeKind _ai005BeeKind;
@@ -105,12 +117,14 @@ public partial class Enemy
     private Ai005BeeState _ai005BeeState;
     private float _ai005BeeTickAccumulator;
     private bool _ai005BeeCapturedInitialVelocity;
+    private bool _ai005BeeJustHit;
 
     public bool IsAi005BeesActive => _ai005BeesActive;
     public bool IsAi005Hornet => _ai005BeeKind is Ai005BeeKind.Hornet or
         Ai005BeeKind.HornetFatty or Ai005BeeKind.MossHornet;
     public bool IsAi005MossHornet => _ai005BeeKind == Ai005BeeKind.MossHornet;
     public bool IsAi005Bee => _ai005BeeKind == Ai005BeeKind.Bee;
+    public bool IsAi005Corruptor => _ai005BeeKind == Ai005BeeKind.Corruptor;
     public Ai005BeeKind Ai005BeeKindValue => _ai005BeeKind;
     public float Ai005BeePhase => _ai005BeeState.Phase;
     public float Ai005BeeTimer => _ai005BeeState.Timer;
@@ -119,13 +133,21 @@ public partial class Enemy
     public float Ai005BeeRotationRadians => _ai005BeeState.Rotation;
     public int Ai005HornetStingersFired { get; private set; }
     public int Ai005HornetRefireSounds { get; private set; }
+    public int Ai005VileSpitsSpawned { get; private set; }
 
     public static Ai005BeeSpec GetAi005BeeSpec(Ai005BeeKind kind) => kind switch
     {
-        Ai005BeeKind.Hornet => new(3.5f, 0.021f, false, true, true, false, false, 10),
-        Ai005BeeKind.HornetFatty => new(3f, 0.017f, false, true, true, false, false, 10),
-        Ai005BeeKind.MossHornet => new(4f, 0.017f, true, true, false, false, true, 30),
-        Ai005BeeKind.Bee => new(Ai005BeeMaxSpeedPx, Ai005BeeAccelPx, true, false, false, true, false, 0),
+        Ai005BeeKind.Hornet => new(3.5f, 0.021f, false, true, 0.5f, 4f, false, true,
+            false, false, 10, false),
+        Ai005BeeKind.HornetFatty => new(3f, 0.017f, false, true, 0.5f, 4f, false, true,
+            false, false, 10, false),
+        Ai005BeeKind.MossHornet => new(4f, 0.017f, true, true, 0.5f, 4f, false, false,
+            false, true, 30, false),
+        Ai005BeeKind.Bee => new(Ai005BeeMaxSpeedPx, Ai005BeeAccelPx, true, false, 0f, 0f,
+            false, false, true, false, 0, false),
+        Ai005BeeKind.Corruptor => new(4.2f, 0.022f, false, true,
+            Ai005CorruptorWaterLiftPx, Ai005CorruptorWaterMaxRisePx, true, false,
+            false, false, 0, true),
         _ => default,
     };
 
@@ -138,6 +160,7 @@ public partial class Enemy
             "HornetFatty" => Ai005BeeKind.HornetFatty,
             "MossHornet" => Ai005BeeKind.MossHornet,
             "Bee" or "BeeSmall" => Ai005BeeKind.Bee,
+            "Corruptor" => Ai005BeeKind.Corruptor,
             _ => Ai005BeeKind.None,
         };
         _ai005BeesActive = _ai005BeeKind != Ai005BeeKind.None;
@@ -146,8 +169,10 @@ public partial class Enemy
         _ai005BeeState = new Ai005BeeState { FacingSign = 1, SpriteDirection = 1 };
         _ai005BeeTickAccumulator = 0f;
         _ai005BeeCapturedInitialVelocity = false;
+        _ai005BeeJustHit = false;
         Ai005HornetStingersFired = 0;
         Ai005HornetRefireSounds = 0;
+        Ai005VileSpitsSpawned = 0;
         IsFlying = true;
         if (Ai != null)
         {
@@ -186,6 +211,7 @@ public partial class Enemy
         Ai005BeeStepContext ctx)
     {
         state.SpawnProjectile = false;
+        state.SpawnVileSpit = false;
         state.RefireSound = false;
         state.AttackTimerReset = false;
         if (kind == Ai005BeeKind.None) return state;
@@ -260,6 +286,10 @@ public partial class Enemy
         if (state.Phase > Ai005BeeWobblePhaseLimit)
             state.Phase = -Ai005BeeWobblePhaseLimit;
 
+        if (spec.CloseBoost && ctx.TargetAvailable && !ctx.TargetDead &&
+            distance < Ai005CorruptorCloseRangePx)
+            state.VelocityPx += desired * Ai005CorruptorCloseBoostFactor;
+
         state.VelocityPx.X = Ai005SteerComponent(state.VelocityPx.X, desired.X, accel,
             spec.Flag5ExtraAccel);
         state.VelocityPx.Y = Ai005SteerComponent(state.VelocityPx.Y, desired.Y, accel,
@@ -272,6 +302,11 @@ public partial class Enemy
             state.SpriteDirection = state.VelocityPx.X > 0f ? 1 : -1;
             state.Rotation = state.VelocityPx.X * 0.1f;
         }
+        else if (kind == Ai005BeeKind.Corruptor)
+        {
+            state.SpriteDirection = state.FacingSign;
+            state.Rotation = Mathf.Atan2(-desired.Y, desired.X) - Mathf.Pi * 0.5f;
+        }
         else
         {
             state.SpriteDirection = state.FacingSign;
@@ -283,9 +318,9 @@ public partial class Enemy
         {
             if (state.VelocityPx.Y < 0f)
                 state.VelocityPx.Y *= Ai005BeeWaterDamp;
-            state.VelocityPx.Y += Ai005BeeWaterLiftPx;
-            if (state.VelocityPx.Y > Ai005BeeWaterMaxRisePx)
-                state.VelocityPx.Y = Ai005BeeWaterMaxRisePx;
+            state.VelocityPx.Y += spec.WetLiftPx;
+            if (state.VelocityPx.Y > spec.WetMaxRisePx)
+                state.VelocityPx.Y = spec.WetMaxRisePx;
         }
 
         if (spec.StingerDamage > 0)
@@ -319,6 +354,21 @@ public partial class Enemy
                 {
                     state.Timer = 0f;
                 }
+            }
+        }
+        else if (spec.SpawnsVileSpit && !ctx.TargetDead)
+        {
+            if (ctx.JustHit)
+            {
+                state.Timer = 0f;
+                state.AttackTimerReset = true;
+            }
+            state.Timer += 1f;
+            if (Mathf.Abs(state.Timer - Ai005CorruptorSpitPeriodTicks) < 0.0001f)
+            {
+                state.Timer = 0f;
+                if (ctx.TargetAvailable && ctx.CanHitForShot)
+                    state.SpawnVileSpit = true;
             }
         }
         return state;
@@ -415,14 +465,16 @@ public partial class Enemy
         if (steps <= 0) return;
         _ai005BeeTickAccumulator -= steps;
         if (steps > 8) steps = 8;
+        bool justHit = _ai005BeeJustHit;
+        _ai005BeeJustHit = false;
         for (int i = 0; i < steps; i++)
         {
             if (IsDead) return;
-            StepAi005BeeRuntimeTick(target);
+            StepAi005BeeRuntimeTick(target, justHit && i == 0);
         }
     }
 
-    private void StepAi005BeeRuntimeTick(Player target)
+    private void StepAi005BeeRuntimeTick(Player target, bool justHit)
     {
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 selfCenter = GlobalPosition;
@@ -443,6 +495,7 @@ public partial class Enemy
             AboveSurface = aboveSurface,
             CanHitForShot = canHit,
             ResetHornetTimer = resetHornetTimer,
+            JustHit = justHit,
             TimerRoll1 = GD.RandRange(5, 19),
             TimerRoll2 = GD.RandRange(5, 19),
         };
@@ -451,6 +504,8 @@ public partial class Enemy
             Ai005HornetRefireSounds++;
         if (_ai005BeeState.SpawnProjectile)
             SpawnAi005HornetStinger(target);
+        if (_ai005BeeState.SpawnVileSpit)
+            SpawnAi005CorruptorVileSpit();
         Vector3 motion = _ai005BeeState.VelocityPx * Ai005BeePixel;
         if (motion.LengthSquared() <= 0.0000000001f) return;
         var collision = MoveAndCollide(motion);
@@ -461,6 +516,15 @@ public partial class Enemy
             _ai005BeeState = BounceAi005BeeState(_ai005BeeState, preCollision,
                 collision.GetNormal());
         }
+    }
+
+    private void SpawnAi005CorruptorVileSpit()
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null) return;
+        Vector3 spawnPos = GlobalPosition + _ai005BeeState.VelocityPx * Ai005BeePixel;
+        spawner.SpawnMinion("VileSpit", spawnPos);
+        Ai005VileSpitsSpawned++;
     }
 
     private void SpawnAi005HornetStinger(Player target)
@@ -500,8 +564,10 @@ public partial class Enemy
         _ai005BeeState = new Ai005BeeState { FacingSign = 1, SpriteDirection = 1 };
         _ai005BeeTickAccumulator = 0f;
         _ai005BeeCapturedInitialVelocity = true;
+        _ai005BeeJustHit = false;
         Ai005HornetStingersFired = 0;
         Ai005HornetRefireSounds = 0;
+        Ai005VileSpitsSpawned = 0;
     }
 
     public void SetAi005BeeStateForTest(float phase, float timer, Vector3 velocityPx,
@@ -517,6 +583,7 @@ public partial class Enemy
         };
         _ai005BeeTickAccumulator = 0f;
         _ai005BeeCapturedInitialVelocity = true;
+        _ai005BeeJustHit = false;
     }
 
     public void AdvanceAi005BeesForTest(int ticks)
@@ -524,10 +591,12 @@ public partial class Enemy
         if (!_ai005BeesActive) return;
         Player? target = Player;
         if (target == null || !GodotObject.IsInstanceValid(target)) return;
+        bool justHit = _ai005BeeJustHit;
+        _ai005BeeJustHit = false;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
             if (IsDead) return;
-            StepAi005BeeRuntimeTick(target);
+            StepAi005BeeRuntimeTick(target, justHit && i == 0);
         }
     }
 }

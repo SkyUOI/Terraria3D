@@ -150,7 +150,8 @@ public partial class Enemy : Entity
         if (TypeId is "EaterOfSouls" or "Crimera" or "Moth" or "MeteorHead" or "ServantofCthulhu")
             ConfigureEaterOfSouls();
         if (TypeId is "Hornet" or "HornetFatty" or "HornetHoney" or "HornetLeafy" or
-            "HornetSpikey" or "HornetStingy" or "MossHornet" or "Bee" or "BeeSmall")
+            "HornetSpikey" or "HornetStingy" or "MossHornet" or "Bee" or "BeeSmall" or
+            "Corruptor")
             ConfigureAi005Bees();
         if (TypeId is "GiantTortoise" or "IceTortoise" or "GiantShelly" or "GiantShelly2")
             ConfigureTortoise();
@@ -213,6 +214,8 @@ public partial class Enemy : Entity
             ConfigureCaster();
         if (TypeId is "BurningSphere" or "WaterSphere" or "ChaosBall" or "ChaosBallTim")
             ConfigureHomingShot();
+        if (TypeId is "VileSpit" or "VileSpitEaterOfWorlds")
+            ConfigureAi009VileSpit();
         if (TypeId is "FungiSpore" or "Spore")
             ConfigureFungalSpore();
         if (TypeId is "Demon" or "VoodooDemon" or "Harpy" or "RedDevil" or "CaveBat" or
@@ -428,6 +431,7 @@ public partial class Enemy : Entity
         {
             float scale = Ai005BeePixel * 60f;
             _ai005BeeState.VelocityPx += Velocity / scale;
+            _ai005BeeJustHit = true;
             Velocity = Vector3.Zero;
         }
         if (_tortoiseActive)
@@ -1551,6 +1555,16 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_009 straight-line sphere flight (Burning/Water/Chaos Ball).
             TickHomingShot((float)delta);
+            Velocity = Vector3.Zero;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
+        if (_vileSpitActive && !IsDead)
+        {
+            // Vanilla AI_009 Vile Spit straight-line launch and solid-tile death.
+            TickAi009VileSpit((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
             base._PhysicsProcess(delta);

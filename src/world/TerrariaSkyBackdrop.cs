@@ -409,20 +409,29 @@ public partial class TerrariaSkyBackdrop : Node3D
     {
         "Small" => 1200f,
         "Large" => 2400f,
-        "Infinite" => 2400f,
         _ => 1800f,
     };
 
+    public float ComputeMaxTilesYForTest(string worldSize) => ResolveOvercastMaxTilesY(worldSize);
+
     /// <summary>Vanilla DrawSurfaceBG pushBGTopHack (gameMenu num8=0 in gameplay).</summary>
-    public static int ResolveOvercastPushTopHack(bool drunkWorld, bool vampireSeed, bool notTheBeesWorld)
+    public static int ResolveOvercastPushTopHack(
+        bool drunkWorld, bool tenthAnniversaryWorld, bool remixWorld,
+        bool vampireSeed, bool notTheBeesWorld)
     {
         if (!drunkWorld) return OvercastPushTopHackNormal;
+        // Main.onlyShimmerOceanWorldsGeneration: drunk && tenth && !remix && !everything && !notTheBees.
+        if (tenthAnniversaryWorld && !remixWorld && !notTheBeesWorld)
+            return OvercastPushTopHackShimmerOcean;
         if (vampireSeed) return OvercastPushTopHackVampire;
         return notTheBeesWorld ? OvercastPushTopHackNormal : OvercastPushTopHackDrunk;
     }
 
-    public int ComputePushTopHackForTest(bool drunkWorld, bool vampireSeed, bool notTheBeesWorld) =>
-        ResolveOvercastPushTopHack(drunkWorld, vampireSeed, notTheBeesWorld);
+    public int ComputePushTopHackForTest(
+        bool drunkWorld, bool tenthAnniversaryWorld, bool remixWorld,
+        bool vampireSeed, bool notTheBeesWorld) =>
+        ResolveOvercastPushTopHack(
+            drunkWorld, tenthAnniversaryWorld, remixWorld, vampireSeed, notTheBeesWorld);
 
     private static readonly System.Reflection.PropertyInfo? VampireWorldProperty =
         typeof(WorldPlan).GetProperty("VampireWorld",
@@ -503,7 +512,8 @@ public partial class TerrariaSkyBackdrop : Node3D
                 ? adj * -300f
                 : adj * -150f;
         OvercastPushTopHack = ResolveOvercastPushTopHack(
-            WorldPlan.DrunkWorld, IsVampireWorldRuntime(), WorldPlan.NotTheBeesWorld);
+            WorldPlan.DrunkWorld, WorldPlan.TenthAnniversaryWorld, WorldPlan.RemixWorld,
+            IsVampireWorldRuntime(), WorldPlan.NotTheBeesWorld);
         OvercastFarTop = (num3 * 900f + 600f + OvercastScAdj + OvercastPushTopHack) /
             OvercastReferenceScreenHeight;
         OvercastNearTop = (num3 * 1100f + 750f + OvercastScAdj + OvercastPushTopHack) /

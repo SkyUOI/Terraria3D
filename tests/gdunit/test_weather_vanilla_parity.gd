@@ -916,13 +916,26 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 			).is_equal_approx(sc_adj_expected, 0.5)
 		assert_int(int(backdrop.OvercastPushTopHack)).override_failure_message(
 			"pushBGTopHack normal = 30").is_equal(30)
-		assert_int(int(backdrop.ComputePushTopHackForTest(false, false, false))).is_equal(30)
-		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, false))).override_failure_message(
+		assert_int(int(backdrop.ComputePushTopHackForTest(false, false, false, false, false))).is_equal(30)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, false, false, false))).override_failure_message(
 			"Drunk World pushBGTopHack = -180").is_equal(-180)
-		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, true))).override_failure_message(
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, false, false, true))).override_failure_message(
 			"Drunk + NotTheBees keeps normal 30").is_equal(30)
-		assert_int(int(backdrop.ComputePushTopHackForTest(true, true, false))).override_failure_message(
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, false, false, true, false))).override_failure_message(
 			"Drunk + Vampire seed pushBGTopHack = -100").is_equal(-100)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, true, false, false, false))).override_failure_message(
+			"onlyShimmerOceanWorldsGeneration pushBGTopHack = -240").is_equal(-240)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, true, false, true, false))).override_failure_message(
+			"onlyShimmerOceanWorlds overrides Vampire -100 with -240").is_equal(-240)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, true, true, false, false))).override_failure_message(
+			"Drunk + Tenth + Remix is not shimmer-only -> -180").is_equal(-180)
+		assert_int(int(backdrop.ComputePushTopHackForTest(true, true, false, false, true))).override_failure_message(
+			"Drunk + Tenth + NotTheBees is not shimmer-only -> 30").is_equal(30)
+		assert_float(float(backdrop.ComputeMaxTilesYForTest("Small"))).is_equal(1200.0)
+		assert_float(float(backdrop.ComputeMaxTilesYForTest("Medium"))).is_equal(1800.0)
+		assert_float(float(backdrop.ComputeMaxTilesYForTest("Large"))).is_equal(2400.0)
+		assert_float(float(backdrop.ComputeMaxTilesYForTest("Infinite"))).override_failure_message(
+			"Infinite maxTilesY fallback aligned to Medium 1800").is_equal(1800.0)
 		assert_float(float(backdrop.OvercastFarTop)).override_failure_message(
 			"cloudBG[0] top = (num3*900+600+scAdj+push)/1200").is_equal_approx(
 				(num3_c * 900.0 + 600.0 + sc_adj_expected + 30.0) / 1200.0, 0.001)

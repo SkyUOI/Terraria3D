@@ -163,6 +163,8 @@ public partial class Enemy : Entity
             ConfigureAi022();
         if (TypeId == "AngryNimbus")
             ConfigureAngryNimbus();
+        if (TypeId is "Sharkron" or "Sharkron2")
+            ConfigureSharkron();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -187,6 +189,8 @@ public partial class Enemy : Entity
         ApplySlimeTint();
         ApplyEnemySprite();
         _model3d = EnemyModel3D.TryAttach(this);
+        if (_sharkronActive)
+            ApplySharkronVisualAlpha();
         if (TypeId == "RainbowSlime")
             BindRainbowSlimeGelMaterial();
         SetProcess(TypeId == "TargetDummy" || _palDistressed || TypeId == "RainbowSlime");
@@ -459,6 +463,13 @@ public partial class Enemy : Entity
             // Vanilla body/tail segments have realLife pointing at the head, so they
             // never roll loot or global kill credit; they only propagate the chain death.
             _wormChain?.OnMemberDied(this);
+            QueueFree();
+            return;
+        }
+        if (_sharkronActive && _sharkronCrashDeath)
+        {
+            // Vanilla AI_071 crash: HitEffect + active=false without normal loot/kill credit.
+            (GetTree()?.CurrentScene as Main)?.Network?.NotifyEntityDied(this);
             QueueFree();
             return;
         }
@@ -1215,6 +1226,20 @@ public partial class Enemy : Entity
             base._PhysicsProcess(delta);
             IsFlying = wasFlying;
             _model3d?.Update((float)delta);
+            return;
+        }
+        if (_sharkronActive && !IsDead)
+        {
+            // Vanilla AI_071 Sharkron / Sharkron2 emerge, launch and 16 px/tick charge.
+            TickSharkron((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = _sharkronState.VelocityPx * SharkronPixel * 60f;
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
+            bool wasFlying = IsFlying;
+            IsFlying = true; // AI_071 handles its own gravity while flying
+            base._PhysicsProcess(delta);
+            IsFlying = wasFlying;
             return;
         }
         if (_swordProjectileActive && !IsDead)

@@ -259,6 +259,21 @@ public sealed class EnemyModel3D
         _root.Rotation = new Vector3(0f, _root.Rotation.Y, tiltRadians);
     }
 
+    /// <summary>Per-instance opacity (0 invisible .. 1 opaque) for vanilla NPC alpha fades.</summary>
+    public void SetOpacity(float opacity)
+    {
+        if (!GodotObject.IsInstanceValid(_root)) return;
+        ApplyTransparencyRecursive(_root, Mathf.Clamp(1f - opacity, 0f, 1f));
+    }
+
+    private static void ApplyTransparencyRecursive(Node node, float transparency)
+    {
+        if (node is GeometryInstance3D geometry)
+            geometry.Transparency = transparency;
+        foreach (Node child in node.GetChildren())
+            ApplyTransparencyRecursive(child, transparency);
+    }
+
     public void Update(float dt)
     {
         if (!GodotObject.IsInstanceValid(_root)) return;

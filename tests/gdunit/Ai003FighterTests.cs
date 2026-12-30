@@ -188,6 +188,35 @@ public partial class Ai003FighterTests
         AssertBool(armor.DoorPushAllowed).IsTrue();
         AssertBool(armor.DoorNeedsBloodMoon).IsFalse();
 
+        // Dungeon armored bones 269-280: vanilla speed table, generic doors.
+        var dungeonRows = new (string Id, float Speed)[]
+        {
+            ("RustyArmoredBonesAxe", 2f),
+            ("RustyArmoredBonesFlail", 1f),
+            ("RustyArmoredBonesSword", 1.5f),
+            ("RustyArmoredBonesSwordNoArmor", 3f),
+            ("BlueArmoredBones", 1.25f),
+            ("BlueArmoredBonesMace", 3f),
+            ("BlueArmoredBonesNoPants", 3.25f),
+            ("BlueArmoredBonesSword", 2f),
+            ("HellArmoredBones", 2.75f),
+            ("HellArmoredBonesSpikeShield", 1.8f),
+            ("HellArmoredBonesMace", 1.3f),
+            ("HellArmoredBonesSword", 2.5f),
+        };
+        foreach (var row in dungeonRows)
+        {
+            var p = Enemy.ResolveAi003FighterProfile(row.Id);
+            AssertBool(p.Valid).OverrideFailureMessage(row.Id + " valid").IsTrue();
+            AssertFloat(p.BaseMaxSpeedPx).OverrideFailureMessage(row.Id + " speed").IsEqual(row.Speed);
+            AssertFloat(p.AccelPx).IsEqual(0.07f);
+            AssertBool(p.HasSwipeAttack).IsFalse();
+            AssertBool(p.CanLunge).IsFalse();
+            AssertBool(p.DayDiscouragedImmune).IsFalse();
+            AssertBool(p.DoorPushAllowed).IsTrue();
+            AssertBool(p.DoorNeedsBloodMoon).IsFalse();
+        }
+
         // Angry Bones family: skeleton branch overrides + lunge + NotDiscouraged.
         var angryRows = new (string Id, float Speed)[]
         {
@@ -560,6 +589,55 @@ public partial class Ai003FighterTests
             Ctx(dayAbove: true, targetCenterDist: 10f, swipeAllowed: false, swipeLos: false));
         AssertBool(day.SwipeActive).IsTrue();
         AssertFloat(day.Ai2).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void DungeonArmoredBonesReachVanillaSpeedsAndDragOverSpeed()
+    {
+        var rows = new (string Id, float Speed)[]
+        {
+            ("RustyArmoredBonesAxe", 2f),
+            ("RustyArmoredBonesFlail", 1f),
+            ("RustyArmoredBonesSword", 1.5f),
+            ("RustyArmoredBonesSwordNoArmor", 3f),
+            ("BlueArmoredBones", 1.25f),
+            ("BlueArmoredBonesMace", 3f),
+            ("BlueArmoredBonesNoPants", 3.25f),
+            ("BlueArmoredBonesSword", 2f),
+            ("HellArmoredBones", 2.75f),
+            ("HellArmoredBonesSpikeShield", 1.8f),
+            ("HellArmoredBonesMace", 1.3f),
+            ("HellArmoredBonesSword", 2.5f),
+        };
+        foreach (var row in rows)
+        {
+            var profile = Enemy.ResolveAi003FighterProfile(row.Id);
+            var state = State();
+            for (int i = 0; i < 80; i++)
+                state = Enemy.StepAi003FighterState(state, profile, Ctx());
+            AssertFloat(state.VelocityPx.X).OverrideFailureMessage(row.Id + " max speed")
+                .IsEqualApprox(row.Speed, 0.001f);
+
+            // Over-speed on floor multiplies horizontal velocity by 0.8.
+            var over = State(velocity: new Vector3(row.Speed + 1f, 0f, 0f));
+            over = Enemy.StepAi003FighterState(over, profile, Ctx());
+            AssertFloat(over.VelocityPx.X).OverrideFailureMessage(row.Id + " over-speed drag")
+                .IsEqualApprox((row.Speed + 1f) * 0.8f, 0.001f);
+
+            // Not flag25: generic doors accumulate 5+5 on a normal night.
+            var door = State(ai1: 5f, ai2: 59f, velocity: new Vector3(0.5f, 0f, 0f));
+            door = Enemy.StepAi003FighterState(door, profile, Ctx(doorAhead: true));
+            AssertFloat(door.Ai1).OverrideFailureMessage(row.Id + " door").IsEqual(10f);
+            AssertBool(door.DoorInteractRequested).IsTrue();
+
+            // Generic day-surface discouragement still applies.
+            var day = State(heading: Vector3.Left, velocity: new Vector3(-0.5f, 0f, 0f));
+            day = Enemy.StepAi003FighterState(day, profile,
+                Ctx(targetHeading: Vector3.Right, discouraged: true, dayAbove: true, moved: false));
+            AssertBool(day.DespawnEncouraged).OverrideFailureMessage(row.Id + " day despawn").IsTrue();
+            AssertFloat(day.Heading.X).OverrideFailureMessage(row.Id + " skip target").IsEqual(-1f);
+        }
     }
 
     [TestCase]

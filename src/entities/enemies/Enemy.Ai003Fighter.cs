@@ -20,7 +20,8 @@ namespace Terraria3D.entities.enemies;
 ///   .9, Swamp 1.2, Twiggy .8, Female .87, Raincoat 1.05, Maggot .8, Moss .85),
 ///   skeleton branch 1.5 (Headache 1.1, Misassembled .9, Pantless 1.2,
 ///   ZombieMushroom 254 and SporeSkeleton 635), generic undead 1, armored 2,
-///   mummies 1/accel .05 (2/.1 below half life, Dark/Blood x1.5, drag .7).
+///   dungeon armored bones 1.25-3.25 (NPC 269-280 table), and mummies
+///   1/accel .05 (2/.1 below half life, Dark/Blood x1.5, drag .7).
 ///   Non-mummy accel .07; over-speed on floor multiplies horizontal velocity
 ///   by .8.
 /// - ai[3] stuck counter: increment when not moved, >= 60, or moving opposite
@@ -252,6 +253,22 @@ public partial class Enemy
             // discouraged during daytime.
             "ArmoredSkeleton" => P(2f, canLunge: true, dayImmune: true),
             "ArmoredViking" => P(2f),
+
+            // Dungeon armored bones (NPC.cs 48821-48870, types 269-280): max
+            // speed table with generic accel 0.07, floor over-speed drag 0.8,
+            // generic flag8 doors (not flag25), no lunge/swipe branch.
+            "RustyArmoredBonesAxe" => P(2f),           // 269
+            "RustyArmoredBonesFlail" => P(1f),         // 270
+            "RustyArmoredBonesSword" => P(1.5f),       // 271
+            "RustyArmoredBonesSwordNoArmor" => P(3f),  // 272
+            "BlueArmoredBones" => P(1.25f),            // 273
+            "BlueArmoredBonesMace" => P(3f),           // 274
+            "BlueArmoredBonesNoPants" => P(3.25f),     // 275
+            "BlueArmoredBonesSword" => P(2f),          // 276
+            "HellArmoredBones" => P(2.75f),            // 277
+            "HellArmoredBonesSpikeShield" => P(1.8f),  // 278
+            "HellArmoredBonesMace" => P(1.3f),         // 279
+            "HellArmoredBonesSword" => P(2.5f),        // 280
 
             // Mummies (NPC.cs 48936-48957): base 1 -> 2 below half life;
             // all mummies skip daytime discouragement.

@@ -136,6 +136,18 @@ func test_ai003_fighter_runtime_chase_day_step_wall_ledge_door_and_hit() -> void
 		["AngryBonesBig", 2.0],
 		["AngryBonesBigMuscle", 1.75],
 		["AngryBonesBigHelmet", 1.25],
+		["RustyArmoredBonesAxe", 2.0],
+		["RustyArmoredBonesFlail", 1.0],
+		["RustyArmoredBonesSword", 1.5],
+		["RustyArmoredBonesSwordNoArmor", 3.0],
+		["BlueArmoredBones", 1.25],
+		["BlueArmoredBonesMace", 3.0],
+		["BlueArmoredBonesNoPants", 3.25],
+		["BlueArmoredBonesSword", 2.0],
+		["HellArmoredBones", 2.75],
+		["HellArmoredBonesSpikeShield", 1.8],
+		["HellArmoredBonesMace", 1.3],
+		["HellArmoredBonesSword", 2.5],
 	]
 	for row in roster:
 		var enemy = _spawn_fighter(world, str(row[0]), Vector3(base_x, floor_y + 1.2, base_z))

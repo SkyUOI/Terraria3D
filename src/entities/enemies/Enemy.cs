@@ -169,6 +169,9 @@ public partial class Enemy : Entity
             ConfigureLostGirl();
         if (TypeId is "Unicorn" or "Wolf" or "Tumbleweed")
             ConfigureAi026();
+        if (TypeId is "DesertGhoul" or "DesertGhoulCorruption" or
+            "DesertGhoulCrimson" or "DesertGhoulHallow")
+            ConfigureAi003Ghoul();
         if (TypeId is "CursedHammer" or "EnchantedSword" or "CrimsonAxe")
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
@@ -347,6 +350,8 @@ public partial class Enemy : Entity
             PlayPalDistressedSound("pain");
         if (_ai026Kind != Ai026Kind.None)
             _ai026JustHit = true;
+        if (_ai003GhoulActive)
+            _ai003GhoulJustHit = true;
         if (_giantCursedSkull)
         {
             // Vanilla NPC.cs AI_010 type 289: justHit clears ai[2] and ai[3].
@@ -1271,6 +1276,18 @@ public partial class Enemy : Entity
             _ai026LastPos = GlobalPosition;
             _ai026HasLastPos = true;
             _ai026State.VelocityPx = Velocity / (Ai026Pixel * 60f);
+            return;
+        }
+        if (_ai003GhoulActive && !IsDead)
+        {
+            // Vanilla AI_003 Desert Ghoul family ground chase, obstacle hop and lunge.
+            TickAi003Ghoul((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            _ai003GhoulLastPos = GlobalPosition;
+            _ai003GhoulHasLastPos = true;
+            _ai003GhoulState.VelocityPx = Velocity / (Ai003GhoulPixel * 60f);
             return;
         }
         if (_swordProjectileActive && !IsDead)

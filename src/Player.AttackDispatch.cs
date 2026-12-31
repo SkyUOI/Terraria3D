@@ -286,7 +286,7 @@ public partial class Player
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);
         int weaponCritBonus = SelectedItemCriticalBonus;
-        int weaponArmorPenetration = selectedPrefix?.ArmorPenetration ?? 0;
+        int weaponArmorPenetration = SelectedItemPrefixArmorPenetration;
 
         if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
         {

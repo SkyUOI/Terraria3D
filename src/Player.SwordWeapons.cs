@@ -33,7 +33,7 @@ public partial class Player
         int itemBaseDamage = ItemPrefix.ApplyWeaponDamage(def.BaseDamage, selected?.PrefixId ?? 0);
         int critChance = SelectedWeaponCritChance(def.CritChanceBonus);
         bool critical = RollCritical(critChance);
-        int armorPenetration = prefix?.ArmorPenetration ?? 0;
+        int armorPenetration = (prefix?.ArmorPenetration ?? 0) + Equipment.AccessoryArmorPenetration;
         int swingDamage = ComputeMeleeDamage(itemBaseDamage);
         int projectileDamage = ComputeMeleeDamage(itemBaseDamage);
 

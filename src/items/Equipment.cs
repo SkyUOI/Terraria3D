@@ -260,6 +260,23 @@ public class Equipment
     public bool HasHiveBackpack => HasAccessory("HiveBackpack");
 
     /// <summary>
+    /// Vanilla accPoisonBarb sources: Poison Barb (6165), Sweet Barb (6184),
+    /// Catalyst Band (6185). Arrow hits apply Poisoned for 90 ticks.
+    /// </summary>
+    public bool HasPoisonBarb => HasAccessory("PoisonBarb") || HasAccessory("SweetBarb") ||
+        HasAccessory("CatalystBand");
+
+    /// <summary>Vanilla accHoneyedBarb: Sweet Barb (6184) arrow hits can spawn bees.</summary>
+    public bool HasHoneyedBarb => HasAccessory("SweetBarb");
+
+    /// <summary>
+    /// Vanilla Player.armorPenetration accessory contributions: Stinger Necklace (4007)
+    /// and Shark Tooth Necklace (3212) each add +5 and stack additively.
+    /// </summary>
+    public int AccessoryArmorPenetration =>
+        (HasAccessory("SharkToothNecklace") ? 5 : 0) + (HasAccessory("StingerNecklace") ? 5 : 0);
+
+    /// <summary>
     /// Vanilla Player.Hurt starCloakItem override order: Star Veil 725, Bee Cloak 724,
     /// Mana Cloak 723, Druidic Serpent Cloak 1133; the last matching override wins.
     /// Default Star Cloak projectile is 726.

@@ -18,8 +18,10 @@ public partial class Player
     public int SelectedItemCriticalBonus =>
         (Inventory.SelectedItem?.Type?.CritBonus ?? 0) + SelectedItemPrefixCritBonus;
 
+    /// <summary>Vanilla Player.GetArmorPenetration: weapon prefix + accessory armorPenetration.</summary>
     public int SelectedItemPrefixArmorPenetration =>
-        ItemPrefix.Get(Inventory.SelectedItem?.PrefixId ?? 0)?.ArmorPenetration ?? 0;
+        (ItemPrefix.Get(Inventory.SelectedItem?.PrefixId ?? 0)?.ArmorPenetration ?? 0) +
+        Equipment.AccessoryArmorPenetration;
 
     /// <summary>Vanilla Item.knockBack multiplier from the selected weapon's prefix.</summary>
     public float SelectedItemPrefixKnockbackMult =>

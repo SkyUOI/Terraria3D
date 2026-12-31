@@ -75,6 +75,7 @@ public partial class ArcSurgeLightning : Node3D
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             entity.TakeDamage(Damage, kb, Knockback, DamageType.Magic, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             HitCount++;
+            OwnerPlayer?.TrySpawnManaCloakStarProc(center);
         }
     }
 

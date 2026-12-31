@@ -111,8 +111,12 @@ public partial class ArrowProjectile : Node3D
                 // Legacy bow arrows (Tsunami/Eventide outer/DD2 bows) are vanilla
                 // arrow=true projectiles and trigger Phantasm 631 echoes on hit.
                 if (collider is Entity hitEntity)
+                {
+                    OwnerPlayer?.ApplyArrowAccessoryOnHit(hitEntity, Damage,
+                        hitEntity.GlobalPosition + Vector3.Up * 0.7f);
                     OwnerPlayer?.SpawnPhantasmEchoesForLegacyArrowHit(Damage,
                         ArmorPenetration, hitEntity, Velocity);
+                }
             }
             QueueFree();
             return;

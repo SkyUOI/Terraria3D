@@ -579,6 +579,9 @@ public partial class SpecialArrowProjectile : Node3D
         }
         _lastEntityHitId = target.GetInstanceId();
         ApplyOnHitBuffs(target);
+        if (IsVanillaArrowProjectile && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.ApplyArrowAccessoryOnHit(target, Damage,
+                target.GlobalPosition + Vector3.Up * 0.7f);
         if (IsVanillaArrowProjectile)
         {
             // Projectile.Damage_PVE_Inner arrow branch: any aiStyle-1 arrow hit

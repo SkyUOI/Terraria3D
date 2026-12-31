@@ -134,6 +134,7 @@ public partial class LunarFlareProjectile : Node3D
             {
                 HitCount++;
                 OwnerPlayer?.OnMagicProjectileHit(center);
+                OwnerPlayer?.TrySpawnManaCloakStarProc(center);
             }
         }
     }

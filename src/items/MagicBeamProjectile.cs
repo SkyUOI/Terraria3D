@@ -175,7 +175,11 @@ public partial class MagicBeamProjectile : Node3D
                 HitCount++;
             }
             if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            {
                 OwnerPlayer.OnMagicProjectileHit(probe);
+                if (Kind == DamageType.Magic)
+                    OwnerPlayer.TrySpawnManaCloakStarProc(probe);
+            }
             if (HitCount > 0 && main != null)
             {
                 entities.bosses.DeerclopsDustBurst.Spawn(main, probe, 3,

@@ -49,7 +49,7 @@ public partial class Player
             Damage = damage,
             CritChance = critChance,
             ApplyDamageVariance = true,
-            ArmorPenetration = prefix?.ArmorPenetration ?? 0,
+            ArmorPenetration = (prefix?.ArmorPenetration ?? 0) + Equipment.AccessoryArmorPenetration,
             Knockback = ApplySelectedPrefixKnockback(def.Knockback),
             InitialDirection = direction,
             ThrowSpeedWorld = FlailWeaponCatalog.ThrowSpeedWorld(def),

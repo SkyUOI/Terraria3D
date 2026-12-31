@@ -31,7 +31,7 @@ public partial class Player
             Damage = damage,
             CritChance = critChance,
             ApplyDamageVariance = true,
-            ArmorPenetration = prefix?.ArmorPenetration ?? 0,
+            ArmorPenetration = (prefix?.ArmorPenetration ?? 0) + Equipment.AccessoryArmorPenetration,
             Kind = DamageType.Melee,
             Knockback = ApplySelectedPrefixKnockback(def.Knockback),
             Color = def.Color,

@@ -1002,6 +1002,9 @@ public partial class MagicProjectile : Node3D
                 }
                 if (appliedDamage > 0 && target is Entity statusVictim)
                     ApplyHitStatus(statusVictim);
+                if (TriggersPhantasmEcho && target is Entity arrowVictim &&
+                    OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                    OwnerPlayer.ApplyArrowAccessoryOnHit(arrowVictim, Damage, nextPos);
                 if (HarpyCharmEligible)
                 {
                     HarpyCharmed = true;
@@ -1024,6 +1027,8 @@ public partial class MagicProjectile : Node3D
                 {
                     Vector3 hitPos = collider is Node3D node ? node.GlobalPosition + Vector3.Up * 0.8f : nextPos;
                     OwnerPlayer.OnMagicProjectileHit(hitPos);
+                    if (target is Entity && appliedDamage > 0)
+                        OwnerPlayer.TrySpawnManaCloakStarProc(hitPos);
                 }
                 if (ImpactDustCount > 0 && GetTree()?.CurrentScene is Main impactMain)
                 {

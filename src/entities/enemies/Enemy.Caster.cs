@@ -7,24 +7,34 @@ using Terraria3D.world;
 namespace Terraria3D.entities.enemies;
 
 /// <summary>
-/// Vanilla NPC 24 Fire Imp, NPC 32 Dark Caster and NPC 45 Tim AI_008
-/// (NPC.cs 17741-18380 with AI_AttemptToFindTeleportSpot 16191-16252).
+/// Vanilla AI_008 casters (NPC.cs 17741-18380 with AI_AttemptToFindTeleportSpot
+/// 16191-16252): NPC 24 Fire Imp, 29 Goblin Sorcerer, 32 Dark Caster, 45 Tim,
+/// 172 Rune Wizard, 281/282 Ragged Caster, 283/284 Necromancer, 285/286
+/// Diabolist and 533 Desert Djinn.
 /// The 2D screen pixel state (X right, Y down) maps to world +X / -Y with a
 /// fixed spawn Z plane; gravity/tile collision remain on the engine body.
 /// Per tick: TargetClosest direction, velocity.X *= 0.93 (stop dead-zone
 /// 0.1), ai[0] default 500, pending teleport ai[2..3] executes at the start
-/// of the next tick, ai[0]++ with GetGoodWorld Fire Imp even-step and Red Hat
-/// Dark Caster even-step adjustments, firing check against 910x550 px around
-/// target center, cast trigger at ai[0] 100/200/300 sets ai[1]=30, teleport
-/// trigger at ai[0]>=650 sets ai[0]=1 and searches a valid ground spot around
-/// the player (20 tiles; 5 for Fire Imp) with ai[1]=20 (5 Fire Imp).
-/// ai[1] decrements every tick; at 10 Fire Imp spawns NPC 25 Burning Sphere;
-/// at 25 Dark Caster spawns NPC 33 Water Sphere and Tim spawns NPC 665 Chaos
-/// Ball Tim (Item8 sound).
+/// of the next tick, StrikeNPC_Inner timer resets (172 -> 450; 283/284 50%
+/// -> 390; 533 2/3 -> 181; others -> 400), ai[0]++ with per-type cast
+/// schedules, AI_GlobalFiringDistanceCheck 910x550 px around target center,
+/// per-type teleport clamps (283/284 >=450 -> 700, 281/282 >=540 -> 700,
+/// 285/286 >400 -> 650, 533 >=360 -> 650), teleport trigger at ai[0]>=650
+/// sets ai[0]=1 and searches a valid ground spot around the player (20 tiles;
+/// 5 for Fire Imp; dungeon wall required for 32/281-286 unless AnyNPCs(35)),
+/// ai[1] decrements every tick, then the type-specific spawn: Fire Imp at 10
+/// spawns NPC 25 Burning Sphere; 29/32/45 at 25 spawn NPC 30 Chaos Ball /
+/// 33 Water Sphere / 665 Chaos Ball Tim; 172 fires Projectile 129; 281-286
+/// fire Projectiles 293/290/291; 533 fires Projectile 596 waves every 30
+/// ticks while ai1/30 < 5.
 /// 3D mapping/deviation notes: the 2D tile above the floor maps to the same
 /// voxel column; the dungeon-wall test uses the player's active Dungeon biome
-/// while inside the 3D wall-face world; the 50-per-burst teleport dust and
-/// ambient light/particles are approximated with VanillaDustBurst puffs.
+/// while inside the 3D wall-face world; teleport dust uses 50-puff
+/// VanillaDustBurst approximations (ids 6/27/172/106/173/174/175) and ambient
+/// dust/lighting is omitted; hostile projectiles use BossHazardProjectile with
+/// vanilla spawn position/velocity/damage/lifetime while projectile-specific
+/// AIs (290 extraUpdates beam, 291 stop-at-target, 596 end-of-life burst/alpha)
+/// are approximated; type 693 LibrarianSkeleton is not ported yet.
 /// </summary>
 public partial class Enemy
 {
@@ -34,6 +44,15 @@ public partial class Enemy
         DarkCaster,
         Tim,
         FireImp,
+        GoblinSorcerer,
+        RuneWizard,
+        RaggedCaster,
+        RaggedCasterOpenCoat,
+        Necromancer,
+        NecromancerArmored,
+        DiabolistRed,
+        DiabolistWhite,
+        DesertDjinn,
     }
 
     public const float CasterPixel = 0.03125f;
@@ -67,6 +86,40 @@ public partial class Enemy
     public const int FireImpSummonHorizontalOffsetPx = 8;
     public const int FireImpSummonCenterUpPx = 8;
     public const int SummonCenterUpPx = 36;
+    public const int GoblinSorcererHeightPx = 38;
+    public const int DesertDjinnWidthPx = 28;
+    public const int DesertDjinnHeightPx = 62;
+    public const int RuneWizardCastFirstTick = 75;
+    public const int RuneWizardCastStep = 75;
+    public const int RuneWizardProjectileDamage = 40;
+    public const float RuneWizardProjectileSpeedPxPerTick = 10f;
+    public const int RuneWizardProjectileLifeTicks = 300;
+    public const int NecromancerFirstAttackTick = 100;
+    public const int NecromancerAttackStep = 50;
+    public const int NecromancerLastAttackTick = 300;
+    public const int NecromancerTeleportClampTick = 450;
+    public const int NecromancerTeleportClampTo = 700;
+    public const int RaggedCasterTeleportClampTick = 540;
+    public const int RaggedCasterTeleportClampTo = 700;
+    public const int DiabolistTeleportOverTick = 400;
+    public const int DesertDjinnCastTick = 180;
+    public const int DesertDjinnCastWindup = 181;
+    public const int DesertDjinnTeleportClampTick = 360;
+    public const int DesertDjinnWaveStep = 30;
+    public const int DesertDjinnWaveCount = 5;
+    public const int DesertDjinnSearchRange = 6;
+    public const int DesertDjinnSolidCheckRadius = 2;
+    public const int DesertDjinnMaxAttempts = 50;
+    public const float DesertDjinnMaxDistancePx = 2000f;
+    public const int DesertDjinnProjectileLifeTicks = 180;
+    public const int ShadowBeamProjectileLifeTicks = 100;
+    public const int InfernoBoltProjectileLifeTicks = 600;
+    public const int LostSoulProjectileLifeTicks = 600;
+    public const float NecromancerProjectileSpeedPxPerTick = 6f;
+    public const float RaggedCasterProjectileSpeedPxPerTick = 4f;
+    public const float DiabolistProjectileSpeedPxPerTick = 8f;
+    public const int NecromancerAimJitterPx = 30;
+    public const float NecromancerPlayerVelocityLeadTicks = 10f;
 
     public struct CasterAi008State
     {
@@ -78,7 +131,11 @@ public partial class Enemy
         public float Ai1;
         public float Ai2;
         public float Ai3;
+        public float LocalAi0;
+        public float LocalAi1;
+        public float LocalAi2;
         public float LocalAi3;
+        public float Alpha;
     }
 
     public struct CasterAi008PlayerRect
@@ -96,6 +153,10 @@ public partial class Enemy
         public bool TargetValid;
         public float PlayerCenterXPx;
         public float PlayerCenterYPx;
+        public float PlayerVelocityXPx;
+        public float PlayerVelocityYPx;
+        public string? Difficulty;
+        public bool JustHitThisTick;
         public bool AnyNpc35RedHat;
         public bool RedHatSkeletronAdjustments;
         public bool GoodWorldAndNpc113;
@@ -118,6 +179,14 @@ public partial class Enemy
         public string SummonTypeId = string.Empty;
         public float SummonCenterXPx;
         public float SummonCenterYPx;
+        public bool SpawnProjectile;
+        public int SpawnProjectileId;
+        public float SpawnProjectileXPx;
+        public float SpawnProjectileYPx;
+        public float SpawnProjectileVelocityXPxPerTick;
+        public float SpawnProjectileVelocityYPxPerTick;
+        public int SpawnProjectileDamage;
+        public int SpawnProjectileLifeTicks;
 
         public void Reset()
         {
@@ -130,6 +199,14 @@ public partial class Enemy
             SummonTypeId = string.Empty;
             SummonCenterXPx = 0f;
             SummonCenterYPx = 0f;
+            SpawnProjectile = false;
+            SpawnProjectileId = 0;
+            SpawnProjectileXPx = 0f;
+            SpawnProjectileYPx = 0f;
+            SpawnProjectileVelocityXPxPerTick = 0f;
+            SpawnProjectileVelocityYPxPerTick = 0f;
+            SpawnProjectileDamage = 0;
+            SpawnProjectileLifeTicks = 0;
         }
     }
 
@@ -144,6 +221,8 @@ public partial class Enemy
     private bool _casterSkipBasePhysicsThisTick;
     private bool _casterTestDestinationPending;
     private Vector3 _casterTestDestination;
+    private bool _casterHitResetPending;
+    private bool _casterJustHit;
 
     public bool IsCaster => _casterActive;
     public CasterAiKind CasterKind => _casterKind;
@@ -165,7 +244,88 @@ public partial class Enemy
     public int CasterTeleportDustCount { get; private set; }
     public int CasterCastSoundCount { get; private set; }
     public int CasterTicksProcessed { get; private set; }
+    public int CasterProjectilesSpawned { get; private set; }
+    public int CasterLastProjectileId { get; private set; }
+    public float CasterLastProjectileXPx { get; private set; }
+    public float CasterLastProjectileYPx { get; private set; }
+    public float CasterAlpha => _casterState.Alpha;
+    public float CasterLocalAi0 => _casterState.LocalAi0;
     public float CasterLocalAi3 => _casterState.LocalAi3;
+
+    public static int GetAi008HeightPx(CasterAiKind kind) => kind switch
+    {
+        CasterAiKind.GoblinSorcerer => GoblinSorcererHeightPx,
+        CasterAiKind.DesertDjinn => DesertDjinnHeightPx,
+        _ => CasterHeightPx,
+    };
+
+    public static int GetAi008WidthPx(CasterAiKind kind) =>
+        kind == CasterAiKind.DesertDjinn ? DesertDjinnWidthPx : CasterWidthPx;
+
+    public static bool Ai008RequiresDungeonWall(CasterAiKind kind) =>
+        kind is CasterAiKind.DarkCaster or CasterAiKind.RaggedCaster or
+            CasterAiKind.RaggedCasterOpenCoat or CasterAiKind.Necromancer or
+            CasterAiKind.NecromancerArmored or CasterAiKind.DiabolistRed or
+            CasterAiKind.DiabolistWhite;
+
+    public static int CasterTeleportDustId(CasterAiKind kind) => kind switch
+    {
+        CasterAiKind.DarkCaster => 172,
+        CasterAiKind.Tim or CasterAiKind.GoblinSorcerer or CasterAiKind.DesertDjinn => 27,
+        CasterAiKind.FireImp => 6,
+        CasterAiKind.RuneWizard => 106,
+        CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat => 175,
+        CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored => 173,
+        CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite => 174,
+        _ => 6,
+    };
+
+    public static float CasterTeleportDustScale(CasterAiKind kind) => kind switch
+    {
+        CasterAiKind.DarkCaster => 1.5f,
+        CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored => 1.4f,
+        CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite => 1.5f,
+        CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat => 1.5f,
+        _ => 2.5f,
+    };
+
+    public static int ResolveCasterProjectileDamage(CasterAiKind kind, string? difficulty)
+    {
+        bool expertPlus = difficulty is "Expert" or "Master" or "Legendary";
+        return kind switch
+        {
+            CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored =>
+                expertPlus ? 24 : 30,
+            CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat or
+                CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite =>
+                expertPlus ? 32 : 40,
+            CasterAiKind.RuneWizard => RuneWizardProjectileDamage,
+            _ => 0,
+        };
+    }
+
+    public static void ApplyAi008OnHitReset(ref CasterAi008State state,
+        CasterAiKind kind, CasterAi008NextInt nextInt)
+    {
+        switch (kind)
+        {
+            case CasterAiKind.RuneWizard:
+                state.Ai0 = 450f;
+                break;
+            case CasterAiKind.Necromancer:
+            case CasterAiKind.NecromancerArmored:
+                if (nextInt(0, 2) == 0)
+                    state.Ai0 = 390f;
+                break;
+            case CasterAiKind.DesertDjinn:
+                if (nextInt(0, 3) != 0)
+                    state.Ai0 = 181f;
+                break;
+            default:
+                state.Ai0 = 400f;
+                break;
+        }
+    }
 
     public static bool IsCasterAttackTick(int attackTimer) =>
         attackTimer == CasterFirstAttackTick ||
@@ -177,6 +337,7 @@ public partial class Enemy
         CasterAiKind.DarkCaster when castTimer == CasterSummonTick => "WaterSphere",
         CasterAiKind.Tim when castTimer == CasterSummonTick => "ChaosBallTim",
         CasterAiKind.FireImp when castTimer == FireImpSummonTick => "BurningSphere",
+        CasterAiKind.GoblinSorcerer when castTimer == CasterSummonTick => "ChaosBall",
         _ => null,
     };
 
@@ -230,7 +391,7 @@ public partial class Enemy
                 if (nearSelf || !isActiveTile(tileX, tileY))
                     continue;
                 bool valid = true;
-                if (kind == CasterAiKind.DarkCaster &&
+                if (Ai008RequiresDungeonWall(kind) &&
                     !isDungeonWallTile(tileX, tileY - 1))
                 {
                     if (!anyNpc35)
@@ -320,49 +481,111 @@ public partial class Enemy
         if (state.Ai0 == 0f)
             state.Ai0 = CasterDefaultTicket;
 
+        if (kind == CasterAiKind.RuneWizard)
+        {
+            if (state.Alpha < 255f)
+                state.Alpha += 1f;
+            if (ctx.JustHitThisTick)
+                state.Alpha = 0f;
+        }
+
         if (state.Ai2 != 0f && state.Ai3 != 0f)
         {
             events.TeleportSoundCount += 2;
             events.TeleportDustBursts += 2;
             events.Teleported = true;
+            if (kind == CasterAiKind.RuneWizard)
+                state.Alpha = 255f;
             state.CenterXPx = state.Ai2 * 16f + 8f;
-            state.CenterYPx = state.Ai3 * 16f - 20f;
+            state.CenterYPx = state.Ai3 * 16f - GetAi008HeightPx(kind) * 0.5f;
             state.VelocityXPx = 0f;
             state.Ai2 = 0f;
             state.Ai3 = 0f;
         }
 
         state.Ai0 += 1f;
-        if (kind == CasterAiKind.FireImp && ctx.GoodWorldAndNpc113)
-        {
-            state.Ai0 += 1f;
-            if (state.Ai0 % 2f == 1f)
-                state.Ai0 -= 1f;
-        }
-        if (flag4)
-        {
-            state.Ai0 += 1f;
-            if (state.Ai0 % 2f == 1f)
-                state.Ai0 -= 1f;
-        }
 
         bool flag5 = Ai008InFiringDistance(state.CenterXPx, state.CenterYPx,
             ctx.PlayerCenterXPx, ctx.PlayerCenterYPx);
-        if (kind is CasterAiKind.DarkCaster or CasterAiKind.Tim or CasterAiKind.FireImp)
+        if (kind == CasterAiKind.GoblinSorcerer)
+            flag5 = true;
+
+        if (kind is CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored)
         {
-            if (flag5 && (state.Ai0 == CasterFirstAttackTick ||
-                state.Ai0 == CasterFirstAttackTick + CasterAttackStep ||
-                state.Ai0 == CasterLastAttackTick))
+            if (flag5 && (state.Ai0 == NecromancerFirstAttackTick ||
+                state.Ai0 == 150f || state.Ai0 == 200f ||
+                state.Ai0 == 250f || state.Ai0 == NecromancerLastAttackTick))
+            {
+                state.Ai1 = CasterCastWindupTicks;
+                events.NetUpdate = true;
+            }
+            if (state.Ai0 >= NecromancerTeleportClampTick)
+                state.Ai0 = NecromancerTeleportClampTo;
+        }
+        else if (kind == CasterAiKind.RuneWizard)
+        {
+            if (flag5 && (state.Ai0 == RuneWizardCastFirstTick ||
+                state.Ai0 == 150f || state.Ai0 == 225f ||
+                state.Ai0 == 300f || state.Ai0 == 375f || state.Ai0 == 450f))
+            {
+                state.Ai1 = CasterCastWindupTicks;
+                events.NetUpdate = true;
+            }
+        }
+        else if (kind == CasterAiKind.DesertDjinn)
+        {
+            if (flag5 && state.Ai0 == DesertDjinnCastTick)
+            {
+                state.Ai1 = DesertDjinnCastWindup;
+                events.NetUpdate = true;
+            }
+        }
+        else if (kind is CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat)
+        {
+            if (flag5 && (state.Ai0 == 100f || state.Ai0 == 120f ||
+                state.Ai0 == 140f || state.Ai0 == 200f ||
+                state.Ai0 == 220f || state.Ai0 == 240f ||
+                state.Ai0 == 300f || state.Ai0 == 320f || state.Ai0 == 340f))
+            {
+                state.Ai1 = CasterCastWindupTicks;
+                events.NetUpdate = true;
+            }
+            if (state.Ai0 >= RaggedCasterTeleportClampTick)
+                state.Ai0 = RaggedCasterTeleportClampTo;
+        }
+        else
+        {
+            if (kind == CasterAiKind.FireImp && ctx.GoodWorldAndNpc113)
+            {
+                state.Ai0 += 1f;
+                if (state.Ai0 % 2f == 1f)
+                    state.Ai0 -= 1f;
+            }
+            if (flag4)
+            {
+                state.Ai0 += 1f;
+                if (state.Ai0 % 2f == 1f)
+                    state.Ai0 -= 1f;
+            }
+            if (flag5 && (state.Ai0 == 100f || state.Ai0 == 200f ||
+                state.Ai0 == 300f))
             {
                 state.Ai1 = CasterCastWindupTicks;
                 events.NetUpdate = true;
             }
         }
 
+        if (kind is CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite &&
+            state.Ai0 > DiabolistTeleportOverTick)
+            state.Ai0 = CasterTeleportTick;
+        if (kind == CasterAiKind.DesertDjinn &&
+            state.Ai0 >= DesertDjinnTeleportClampTick)
+            state.Ai0 = CasterTeleportTick;
+
         if (state.Ai0 >= CasterTeleportTick && ctx.HostAiEnabled)
         {
             state.Ai0 = CasterTeleportResetTicket;
-            int fireImpDelay = kind == CasterAiKind.FireImp
+            int delay = kind == CasterAiKind.FireImp
                 ? FireImpTeleportRange : CasterTeleportDelayTicks;
             bool found = false;
             int destX = 0;
@@ -380,7 +603,7 @@ public partial class Enemy
             }
             if (found)
             {
-                state.Ai1 = fireImpDelay;
+                state.Ai1 = delay;
                 state.Ai2 = destX;
                 state.Ai3 = destY;
             }
@@ -390,38 +613,218 @@ public partial class Enemy
         if (state.Ai1 > 0f)
         {
             state.Ai1 -= 1f;
-            if (kind == CasterAiKind.FireImp)
+            if (kind == CasterAiKind.DesertDjinn)
+            {
+                if (state.Ai1 % DesertDjinnWaveStep == 0f &&
+                    state.Ai1 / DesertDjinnWaveStep < DesertDjinnWaveCount)
+                {
+                    events.CastSoundCount++;
+                    if (ctx.HostAiEnabled &&
+                        ctx.IsActiveTile != null && ctx.IsSolidTile != null &&
+                        ctx.IsLavaTile != null)
+                    {
+                        TryPlanDesertDjinnCurse(ref state, in ctx, nextInt, events);
+                    }
+                }
+            }
+            else if (kind == CasterAiKind.FireImp)
             {
                 if (state.Ai1 == FireImpSummonTick)
                 {
                     events.CastSoundCount++;
-                    events.SpawnSummon = true;
-                    events.SummonTypeId = "BurningSphere";
-                    events.SummonCenterXPx = state.CenterXPx +
-                        state.Direction * FireImpSummonHorizontalOffsetPx;
-                    events.SummonCenterYPx = state.CenterYPx -
-                        FireImpSummonCenterUpPx;
+                    if (ctx.HostAiEnabled)
+                    {
+                        events.SpawnSummon = true;
+                        events.SummonTypeId = "BurningSphere";
+                        events.SummonCenterXPx = state.CenterXPx +
+                            state.Direction * FireImpSummonHorizontalOffsetPx;
+                        events.SummonCenterYPx = state.CenterYPx -
+                            GetAi008HeightPx(kind) * 0.5f + 20f - 8f;
+                    }
                 }
             }
             else if (state.Ai1 == CasterSummonTick)
             {
-                events.CastSoundCount++;
-                events.SpawnSummon = true;
-                if (kind == CasterAiKind.DarkCaster)
+                if (kind == CasterAiKind.RuneWizard)
                 {
-                    events.SummonTypeId = "WaterSphere";
-                    events.SummonCenterXPx = state.CenterXPx;
-                    events.SummonCenterYPx = state.CenterYPx - SummonCenterUpPx;
+                    if (ctx.HostAiEnabled)
+                        PlanRuneWizardBlast(ref state, in ctx, nextInt, events);
                 }
-                else if (kind == CasterAiKind.Tim)
+                else
                 {
-                    events.SummonTypeId = "ChaosBallTim";
-                    events.SummonCenterXPx = state.CenterXPx;
-                    events.SummonCenterYPx = state.CenterYPx - SummonCenterUpPx;
+                    events.CastSoundCount++;
+                    if (ctx.HostAiEnabled)
+                    {
+                        if (kind is CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored or
+                            CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat or
+                            CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite)
+                        {
+                            PlanDungeonCasterBolt(ref state, kind, in ctx, nextInt, events);
+                        }
+                        else if (kind == CasterAiKind.GoblinSorcerer)
+                        {
+                            events.SpawnSummon = true;
+                            events.SummonTypeId = "ChaosBall";
+                            events.SummonCenterXPx = state.CenterXPx;
+                            events.SummonCenterYPx = state.CenterYPx -
+                                GetAi008HeightPx(kind) * 0.5f - 16f;
+                        }
+                        else if (kind == CasterAiKind.DarkCaster)
+                        {
+                            events.SpawnSummon = true;
+                            events.SummonTypeId = "WaterSphere";
+                            events.SummonCenterXPx = state.CenterXPx;
+                            events.SummonCenterYPx = state.CenterYPx -
+                                SummonCenterUpPx;
+                        }
+                        else if (kind == CasterAiKind.Tim)
+                        {
+                            events.SpawnSummon = true;
+                            events.SummonTypeId = "ChaosBallTim";
+                            events.SummonCenterXPx = state.CenterXPx;
+                            events.SummonCenterYPx = state.CenterYPx -
+                                SummonCenterUpPx;
+                        }
+                    }
                 }
             }
         }
         return state;
+    }
+
+    private static void PlanRuneWizardBlast(ref CasterAi008State state,
+        in CasterAi008Context ctx, CasterAi008NextInt nextInt,
+        CasterAi008Events events)
+    {
+        // Vanilla type 172: spawn at base center, aim at player center with
+        // +/-10 px jitter, speed 10 px/tick, damage 40, timeLeft 300.
+        float dx = ctx.PlayerCenterXPx - state.CenterXPx + nextInt(-10, 11);
+        float dy = ctx.PlayerCenterYPx - state.CenterYPx + nextInt(-10, 11);
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        float scale = len > 0f ? RuneWizardProjectileSpeedPxPerTick / len : 0f;
+        state.LocalAi0 = 0f;
+        events.SpawnProjectile = true;
+        events.SpawnProjectileId = 129;
+        events.SpawnProjectileXPx = state.CenterXPx;
+        events.SpawnProjectileYPx = state.CenterYPx;
+        events.SpawnProjectileVelocityXPxPerTick = dx * scale;
+        events.SpawnProjectileVelocityYPxPerTick = dy * scale;
+        events.SpawnProjectileDamage = RuneWizardProjectileDamage;
+        events.SpawnProjectileLifeTicks = RuneWizardProjectileLifeTicks;
+    }
+
+    private static void PlanDungeonCasterBolt(ref CasterAi008State state,
+        CasterAiKind kind, in CasterAi008Context ctx,
+        CasterAi008NextInt nextInt, CasterAi008Events events)
+    {
+        // Vanilla 281-286: spawn at (position.X + width/2, position.Y) i.e.
+        // top-center in our center-origin state. 283/284 add +/-30 jitter and
+        // subtract player velocity * 10 px; the rest aim straight at center.
+        float spawnX = state.CenterXPx;
+        float spawnY = state.CenterYPx - GetAi008HeightPx(kind) * 0.5f;
+        float dx = ctx.PlayerCenterXPx - spawnX;
+        float dy = ctx.PlayerCenterYPx - spawnY;
+        float speed;
+        int projectileId;
+        int lifeTicks;
+        if (kind is CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored)
+        {
+            dx += nextInt(-NecromancerAimJitterPx, NecromancerAimJitterPx + 1);
+            dy += nextInt(-NecromancerAimJitterPx, NecromancerAimJitterPx + 1);
+            dx -= ctx.PlayerVelocityXPx * NecromancerPlayerVelocityLeadTicks;
+            dy -= ctx.PlayerVelocityYPx * NecromancerPlayerVelocityLeadTicks;
+            speed = NecromancerProjectileSpeedPxPerTick;
+            projectileId = 290;
+            lifeTicks = ShadowBeamProjectileLifeTicks;
+        }
+        else if (kind is CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat)
+        {
+            speed = RaggedCasterProjectileSpeedPxPerTick;
+            projectileId = 293;
+            lifeTicks = LostSoulProjectileLifeTicks;
+        }
+        else
+        {
+            speed = DiabolistProjectileSpeedPxPerTick;
+            projectileId = 291;
+            lifeTicks = InfernoBoltProjectileLifeTicks;
+        }
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        float scale = len > 0f ? speed / len : 0f;
+        state.LocalAi0 = 0f;
+        events.SpawnProjectile = true;
+        events.SpawnProjectileId = projectileId;
+        events.SpawnProjectileXPx = spawnX;
+        events.SpawnProjectileYPx = spawnY;
+        events.SpawnProjectileVelocityXPxPerTick = dx * scale;
+        events.SpawnProjectileVelocityYPxPerTick = dy * scale;
+        events.SpawnProjectileDamage = ResolveCasterProjectileDamage(kind, ctx.Difficulty);
+        events.SpawnProjectileLifeTicks = lifeTicks;
+    }
+
+    private static void TryPlanDesertDjinnCurse(ref CasterAi008State state,
+        in CasterAi008Context ctx, CasterAi008NextInt nextInt,
+        CasterAi008Events events)
+    {
+        // Vanilla type 533: skip entirely when farther than 2000 px from the
+        // player; otherwise up to 50 random tiles in a +/-6 tile box around the
+        // player, excluding the player's own tile and the 6-tile box around the
+        // caster, non-active, non-lava, no solid tiles within +/-2 tiles.
+        float ddx = ctx.PlayerCenterXPx - state.CenterXPx;
+        float ddy = ctx.PlayerCenterYPx - state.CenterYPx;
+        if (ddx * ddx + ddy * ddy > DesertDjinnMaxDistancePx * DesertDjinnMaxDistancePx)
+            return;
+        int selfTileX = (int)state.CenterXPx / 16;
+        int selfTileY = (int)state.CenterYPx / 16;
+        int targetTileX = (int)ctx.PlayerCenterXPx / 16;
+        int targetTileY = (int)ctx.PlayerCenterYPx / 16;
+        var isActive = ctx.IsActiveTile!;
+        var isSolid = ctx.IsSolidTile!;
+        var isLava = ctx.IsLavaTile!;
+        for (int attempt = 0; attempt < DesertDjinnMaxAttempts; attempt++)
+        {
+            int tx = nextInt(targetTileX - DesertDjinnSearchRange,
+                targetTileX + DesertDjinnSearchRange + 1);
+            int ty = nextInt(targetTileY - DesertDjinnSearchRange,
+                targetTileY + DesertDjinnSearchRange + 1);
+            bool outsidePlayerTile = ty < targetTileY || ty > targetTileY ||
+                tx < targetTileX || tx > targetTileX;
+            bool outsideSelfBox = ty < selfTileY - DesertDjinnSearchRange ||
+                ty > selfTileY + DesertDjinnSearchRange ||
+                tx < selfTileX - DesertDjinnSearchRange ||
+                tx > selfTileX + DesertDjinnSearchRange;
+            if (!outsidePlayerTile || !outsideSelfBox)
+                continue;
+            if (isActive(tx, ty))
+                continue;
+            if (isLava(tx, ty))
+                continue;
+            bool solidNear = false;
+            for (int yy = ty - DesertDjinnSolidCheckRadius;
+                 yy <= ty + DesertDjinnSolidCheckRadius && !solidNear; yy++)
+            {
+                for (int xx = tx - DesertDjinnSolidCheckRadius;
+                     xx <= tx + DesertDjinnSolidCheckRadius; xx++)
+                {
+                    if (isSolid(xx, yy))
+                    {
+                        solidNear = true;
+                        break;
+                    }
+                }
+            }
+            if (solidNear)
+                continue;
+            events.SpawnProjectile = true;
+            events.SpawnProjectileId = 596;
+            events.SpawnProjectileXPx = tx * 16f + 8f;
+            events.SpawnProjectileYPx = ty * 16f + 8f;
+            events.SpawnProjectileVelocityXPxPerTick = 0f;
+            events.SpawnProjectileVelocityYPxPerTick = 0f;
+            events.SpawnProjectileDamage = 0;
+            events.SpawnProjectileLifeTicks = DesertDjinnProjectileLifeTicks;
+            return;
+        }
     }
 
     private void ConfigureCaster()
@@ -432,6 +835,15 @@ public partial class Enemy
             "DarkCaster" => CasterAiKind.DarkCaster,
             "Tim" => CasterAiKind.Tim,
             "FireImp" => CasterAiKind.FireImp,
+            "GoblinSorcerer" => CasterAiKind.GoblinSorcerer,
+            "RuneWizard" => CasterAiKind.RuneWizard,
+            "RaggedCaster" => CasterAiKind.RaggedCaster,
+            "RaggedCasterOpenCoat" => CasterAiKind.RaggedCasterOpenCoat,
+            "Necromancer" => CasterAiKind.Necromancer,
+            "NecromancerArmored" => CasterAiKind.NecromancerArmored,
+            "DiabolistRed" => CasterAiKind.DiabolistRed,
+            "DiabolistWhite" => CasterAiKind.DiabolistWhite,
+            "DesertDjinn" => CasterAiKind.DesertDjinn,
             _ => CasterAiKind.None,
         };
         _casterState = default;
@@ -441,7 +853,10 @@ public partial class Enemy
         _casterSkipBasePhysicsThisTick = false;
         _casterTestDestinationPending = false;
         _casterTestDestination = Vector3.Zero;
+        _casterHitResetPending = false;
+        _casterJustHit = false;
         ResetCasterTelemetry();
+        ApplyCasterVisualAlpha();
         IsFlying = false;
         if (Ai != null)
         {
@@ -458,6 +873,10 @@ public partial class Enemy
         CasterTeleportDustCount = 0;
         CasterCastSoundCount = 0;
         CasterTicksProcessed = 0;
+        CasterProjectilesSpawned = 0;
+        CasterLastProjectileId = 0;
+        CasterLastProjectileXPx = 0f;
+        CasterLastProjectileYPx = 0f;
     }
 
     private void TickCaster(float dt)
@@ -581,11 +1000,22 @@ public partial class Enemy
         }
         bool dungeonWallCell(int tileX, int tileY) => dungeonWall;
 
+        if (_casterHitResetPending)
+        {
+            _casterHitResetPending = false;
+            ApplyAi008OnHitReset(ref _casterState, _casterKind, NextCasterInt);
+            _casterJustHit = true;
+        }
+
         var ctx = new CasterAi008Context
         {
             TargetValid = true,
             PlayerCenterXPx = playerXPx,
             PlayerCenterYPx = playerYPx,
+            PlayerVelocityXPx = playerVelXPx,
+            PlayerVelocityYPx = playerVelYPx,
+            Difficulty = main?.WorldDifficulty,
+            JustHitThisTick = _casterJustHit,
             AnyNpc35RedHat = anyNpc35RedHat,
             RedHatSkeletronAdjustments = redHatAdjustments,
             GoodWorldAndNpc113 = goodWorldAndNpc113,
@@ -598,6 +1028,7 @@ public partial class Enemy
         };
         _casterState = StepAi008State(_casterState, _casterKind, ctx,
             NextCasterInt, _casterEvents);
+        _casterJustHit = false;
         CasterTicksProcessed++;
         if (_casterEvents.TeleportSoundCount > 0)
         {
@@ -610,16 +1041,14 @@ public partial class Enemy
             CasterTeleportDustCount += _casterEvents.TeleportDustBursts;
             if (main != null && main.Network?.IsClient != true)
             {
-                int dustId = _casterKind switch
-                {
-                    CasterAiKind.DarkCaster => 172,
-                    CasterAiKind.Tim => 27,
-                    _ => 6,
-                };
-                float dustScale = _casterKind == CasterAiKind.DarkCaster ? 1.5f : 2.5f;
+                int dustId = CasterTeleportDustId(_casterKind);
+                float dustScale = CasterTeleportDustScale(_casterKind);
+                bool dustNoGravity = _casterKind is not
+                    (CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored);
                 for (int i = 0; i < _casterEvents.TeleportDustBursts; i++)
                     VanillaDustBurst.Spawn(main, GlobalPosition, dustId, 50,
-                        1.6f, 0.6f, 0.45f, dustScale, "caster_dust", true);
+                        1.6f, 0.6f, 0.45f, dustScale, "caster_dust",
+                        dustNoGravity);
             }
         }
         if (_casterEvents.Teleported)
@@ -641,6 +1070,95 @@ public partial class Enemy
         if (_casterEvents.SpawnSummon)
             SpawnCasterSummonAt(_casterEvents.SummonTypeId,
                 _casterEvents.SummonCenterXPx, _casterEvents.SummonCenterYPx);
+        if (_casterEvents.SpawnProjectile)
+            SpawnCasterProjectileFromEvent(target);
+        ApplyCasterVisualAlpha();
+    }
+
+    private void SpawnCasterProjectileFromEvent(Player target)
+    {
+        CasterProjectilesSpawned++;
+        CasterLastProjectileId = _casterEvents.SpawnProjectileId;
+        CasterLastProjectileXPx = _casterEvents.SpawnProjectileXPx;
+        CasterLastProjectileYPx = _casterEvents.SpawnProjectileYPx;
+        var main = Player?.MainScene;
+        if (main == null || main.Network?.IsClient == true) return;
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        Vector3 origin = new(
+            _casterEvents.SpawnProjectileXPx * CasterPixel,
+            -_casterEvents.SpawnProjectileYPx * CasterPixel,
+            _casterAnchorZ);
+        Vector3 velocity = new(
+            _casterEvents.SpawnProjectileVelocityXPxPerTick * CasterPixel * 60f,
+            -_casterEvents.SpawnProjectileVelocityYPxPerTick * CasterPixel * 60f,
+            0f);
+        string sprite = string.Empty;
+        int frames = 1;
+        float pixelSize = CasterPixel;
+        Color color;
+        float radius;
+        bool disableTerrain;
+        switch (_casterEvents.SpawnProjectileId)
+        {
+            case 129:
+                sprite = "Projectile_129";
+                color = new Color(0.62f, 0.32f, 0.95f);
+                radius = 0.22f;
+                disableTerrain = true;
+                break;
+            case 290:
+                color = new Color(0.60f, 0.25f, 0.85f);
+                radius = 0.15f;
+                disableTerrain = false;
+                break;
+            case 291:
+                color = new Color(1.0f, 0.38f, 0.15f);
+                radius = 0.20f;
+                disableTerrain = true;
+                break;
+            case 293:
+                color = new Color(0.55f, 0.85f, 0.55f);
+                radius = 0.18f;
+                disableTerrain = true;
+                break;
+            case 596:
+                sprite = "Projectile_596";
+                frames = 4;
+                color = new Color(1.0f, 0.4f, 0.65f);
+                radius = 0.25f;
+                disableTerrain = true;
+                break;
+            default:
+                color = new Color(0.8f, 0.4f, 0.8f);
+                radius = 0.2f;
+                disableTerrain = false;
+                break;
+        }
+        float lifeSeconds = Mathf.Max(0.05f,
+            _casterEvents.SpawnProjectileLifeTicks / 60f);
+        var proj = spawner.SpawnHostileProjectile(origin, velocity, color,
+            _casterEvents.SpawnProjectileDamage, radius, lifeSeconds, target,
+            sprite, frames, pixelSize, 8f, disableTerrain, TypeId, this);
+        if (_casterEvents.SpawnProjectileId == 293)
+        {
+            // Vanilla AI_51 LostSoulHostile blends toward the player at speed 3
+            // px/tick with weight 1/101 per tick; approximate via linear homing.
+            proj.HomingDelaySeconds = 0f;
+            proj.HomingTurnRatePerSecond = 60f / 101f;
+            proj.HomingTargetSpeed = 3f * CasterPixel * 60f;
+        }
+    }
+
+    private void ApplyCasterVisualAlpha()
+    {
+        if (_casterKind != CasterAiKind.RuneWizard) return;
+        float opacity = Mathf.Clamp(1f - _casterState.Alpha / 255f, 0f, 1f);
+        _model3d?.SetOpacity(opacity);
+        var quad = GetNodeOrNull<Hd2dSprite>("Hd2dSprite")?
+            .GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (quad != null)
+            quad.Transparency = 1f - opacity;
     }
 
     private int NextCasterInt(int minInclusive, int maxExclusive) =>
@@ -671,6 +1189,19 @@ public partial class Enemy
         CasterTeleportDustCount = 0;
         CasterCastSoundCount = 0;
         CasterTicksProcessed = 0;
+        CasterProjectilesSpawned = 0;
+        CasterLastProjectileId = 0;
+        CasterLastProjectileXPx = 0f;
+        CasterLastProjectileYPx = 0f;
+        _casterHitResetPending = false;
+        _casterJustHit = false;
+        ApplyCasterVisualAlpha();
+    }
+
+    public void NotifyCasterHitForTest()
+    {
+        if (_casterActive)
+            _casterHitResetPending = true;
     }
 
     public void SetCasterStateForTest(int attackTimer, int castTimer)

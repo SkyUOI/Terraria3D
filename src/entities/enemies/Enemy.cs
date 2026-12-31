@@ -221,7 +221,10 @@ public partial class Enemy : Entity
             ConfigureJellyfish();
         if (TypeId == "Drippler")
             ConfigureDrippler();
-        if (TypeId is "DarkCaster" or "Tim" or "FireImp")
+        if (TypeId is "DarkCaster" or "Tim" or "FireImp" or "GoblinSorcerer" or
+            "RuneWizard" or "RaggedCaster" or "RaggedCasterOpenCoat" or
+            "Necromancer" or "NecromancerArmored" or "DiabolistRed" or
+            "DiabolistWhite" or "DesertDjinn")
             ConfigureCaster();
         if (TypeId is "BurningSphere" or "WaterSphere" or "ChaosBall" or "ChaosBallTim")
             ConfigureHomingShot();
@@ -392,6 +395,8 @@ public partial class Enemy : Entity
     {
         if (_palGuardTarget != null)
             ReleasePalworldGuard();
+        if (_casterActive)
+            _casterHitResetPending = true;
         if (_palDistressed)
             PlayPalDistressedSound("pain");
         if (_ai026Kind != Ai026Kind.None)

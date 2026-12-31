@@ -483,7 +483,7 @@ public partial class OldOnesArmyEnemy
         if (_ai111Events.SpawnSound)
         {
             Ai111SpawnSoundCount++;
-            PlayProfileSound("spawn", -4f);
+            PlayProfileSound("spawn");
         }
         if (_ai111Events.FireProjectile)
             SpawnAi111Projectile(main);
@@ -548,7 +548,7 @@ public partial class OldOnesArmyEnemy
         AttacksPerformed++;
         AttackSoundCount++;
         Ai111ZapSoundCount++;
-        PlayProfileSound("attack", -5f);
+        PlayProfileSound("attack");
     }
 
     public void PlaceAi111ForTest(Vector3 worldPos, int direction = 1,

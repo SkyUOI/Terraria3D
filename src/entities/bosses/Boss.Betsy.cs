@@ -86,7 +86,7 @@ public partial class Boss
                     _betsyDashDirection = dashVec.Normalized();
                     _betsyFacing = FlatDirection(_betsyDashDirection);
                     _betsyVelocity = _betsyDashDirection * (23f * BetsyPxPerTickToMetersPerSecond);
-                    PlayDd2BossSound("dd2_betsy_wind_attack", 3, -4f);
+                    PlayDd2BossSound("dd2_betsy_wind_attack");
                     Dd2BossAttackSoundCount++;
                     SpawnDd2Dust(GlobalPosition, 5, new Color(1f, 0.42f, 0.22f), 1.6f);
                     break;
@@ -99,7 +99,7 @@ public partial class Boss
                     _betsyFacing = FlatDirection(playerCenter + new Vector3(-side3 * 18.75f, 7.8125f, 0f) - GlobalPosition);
                     _betsyBreathDirection = _betsyFacing;
                     _betsyVelocity = new Vector3(_betsyFacing.X, 0f, _betsyFacing.Z) * -3.75f;
-                    PlayDd2BossSound("dd2_betsy_scream", 1, -3f);
+                    PlayDd2BossSound("dd2_betsy_scream");
                     Dd2BossAttackSoundCount++;
                     break;
                 }
@@ -115,14 +115,14 @@ public partial class Boss
                     Vector3 flatToPlayer = FlatDirection(toPlayer);
                     _betsyVelocity = flatToPlayer * (32f * BetsyPxPerTickToMetersPerSecond);
                     _betsyFacing = flatToPlayer;
-                    PlayDd2BossSound("dd2_betsy_flying_circle_attack", 1, -4f);
+                    PlayDd2BossSound("dd2_betsy_flying_circle_attack");
                     Dd2BossAttackSoundCount++;
                     SpawnDd2Dust(GlobalPosition, 4, new Color(1f, 0.42f, 0.22f), 1.4f);
                     break;
                 }
             case 6:
                 EnterBetsyState(6, "SummonWyverns");
-                PlayDd2BossSound("dd2_betsy_summon", 3, -3f);
+                PlayDd2BossSound("dd2_betsy_summon");
                 Dd2BossAttackSoundCount++;
                 break;
         }
@@ -214,14 +214,9 @@ public partial class Boss
         return projectile;
     }
 
-    private void PlayDd2BossSound(string prefix, int variants, float volumeDb)
+    private void PlayDd2BossSound(string baseSoundName)
     {
-        string sound = variants <= 1 ? prefix : $"{prefix}_{GD.RandRange(0, variants - 1)}";
-        if (LocalAssets.Sound(sound) == null && variants > 1)
-            sound = $"{prefix}_0";
-        if (LocalAssets.Sound(prefix) != null && LocalAssets.Sound(sound) == null)
-            sound = prefix;
-        SoundManager.Play(sound, volumeDb, 0.04f);
+        SoundManager.PlayTrackedSoundBySoundName(baseSoundName, GlobalPosition);
     }
 
     private void SpawnDd2Dust(Vector3 worldPos, int count, Color color, float speed = 1.8f)
@@ -237,19 +232,19 @@ public partial class Boss
         if (IsDead) return;
         if (TypeId is "DarkMage" or "DarkMageT3")
         {
-            PlayDd2BossSound("dd2_dark_mage_hurt", 3, -8f);
+            PlayDd2BossSound("dd2_dark_mage_hurt");
             Dd2BossHurtSoundCount++;
             SpawnDd2Dust(GlobalPosition + Vector3.Up * 0.3f, 3, new Color(0.65f, 0.36f, 1f), 1.1f);
         }
         else if (TypeId is "Ogre" or "OgreT3")
         {
-            PlayDd2BossSound("dd2_ogre_hurt", 3, -8f);
+            PlayDd2BossSound("dd2_ogre_hurt");
             Dd2BossHurtSoundCount++;
             SpawnDd2Dust(GlobalPosition + Vector3.Up * 0.3f, 4, new Color(1f, 0.56f, 0.28f), 1.2f);
         }
         else if (TypeId == "Betsy")
         {
-            PlayDd2BossSound("dd2_betsy_hurt", 3, -7f);
+            PlayDd2BossSound("dd2_betsy_hurt");
             Dd2BossHurtSoundCount++;
             SpawnDd2Dust(GlobalPosition, 3, new Color(1f, 0.42f, 0.22f), 1.3f);
         }
@@ -259,19 +254,19 @@ public partial class Boss
     {
         if (TypeId is "DarkMage" or "DarkMageT3")
         {
-            PlayDd2BossSound("dd2_dark_mage_death", 3, -3f);
+            PlayDd2BossSound("dd2_dark_mage_death");
             Dd2BossDeathSoundCount++;
             SpawnDd2Dust(GlobalPosition, 12, new Color(0.68f, 0.38f, 1f), 2.4f);
         }
         else if (TypeId is "Ogre" or "OgreT3")
         {
-            PlayDd2BossSound("dd2_ogre_death", 3, -2f);
+            PlayDd2BossSound("dd2_ogre_death");
             Dd2BossDeathSoundCount++;
             SpawnDd2Dust(GlobalPosition, 14, new Color(1f, 0.56f, 0.28f), 2.6f);
         }
         else if (TypeId == "Betsy")
         {
-            PlayDd2BossSound("dd2_betsy_death", 3, -1f);
+            PlayDd2BossSound("dd2_betsy_death");
             Dd2BossDeathSoundCount++;
             SpawnDd2Dust(GlobalPosition, 18, new Color(1f, 0.42f, 0.22f), 3.0f);
         }
@@ -336,7 +331,7 @@ public partial class Boss
             {
                 case 0:
                     LastDd2BossAttack = "DarkMageBolt";
-                    PlayDd2BossSound("dd2_dark_mage_attack", 3, -4f);
+                    PlayDd2BossSound("dd2_dark_mage_attack");
                     Dd2BossAttackSoundCount++;
                     SpawnDd2Projectile("DarkMageBolt", "Projectile_675", origin,
                         aim * 11f, BetsyHazardDamage(40), 4.5f, 0.4f);
@@ -345,7 +340,7 @@ public partial class Boss
                 case 1:
                     {
                         LastDd2BossAttack = "DarkMageHeal";
-                        PlayDd2BossSound("dd2_dark_mage_cast_heal", 3, -4f);
+                        PlayDd2BossSound("dd2_dark_mage_cast_heal");
                         Dd2BossAttackSoundCount++;
                         if (Health != null && !Health.IsDead)
                         {
@@ -364,7 +359,7 @@ public partial class Boss
                 default:
                     {
                         LastDd2BossAttack = "DarkMageSummon";
-                        PlayDd2BossSound("dd2_dark_mage_summon_skeleton", 3, -4f);
+                        PlayDd2BossSound("dd2_dark_mage_summon_skeleton");
                         Dd2BossAttackSoundCount++;
                         var main = MainScene;
                         if (main != null)
@@ -394,7 +389,7 @@ public partial class Boss
                 case 0:
                     {
                         LastDd2BossAttack = "OgreGroundPound";
-                        PlayDd2BossSound("dd2_ogre_ground_pound", 1, -3f);
+                        PlayDd2BossSound("dd2_ogre_ground_pound");
                         Dd2BossAttackSoundCount++;
                         for (int i = -1; i <= 1; i++)
                         {
@@ -409,7 +404,7 @@ public partial class Boss
                     }
                 default:
                     LastDd2BossAttack = "OgreRockSpit";
-                    PlayDd2BossSound("dd2_ogre_spit", 1, -3f);
+                    PlayDd2BossSound("dd2_ogre_spit");
                     Dd2BossAttackSoundCount++;
                     SpawnDd2Projectile("OgreRock", "Projectile_676", origin, aim.Normalized() * 11f,
                         BetsyHazardDamage(40), 4.5f, 0.6f);
@@ -429,7 +424,7 @@ public partial class Boss
         if (projectile != null)
         {
             BetsyFireballsSpawned++;
-            PlayDd2BossSound("dd2_betsy_fireball_shot", 3, -6f);
+            PlayDd2BossSound("dd2_betsy_fireball_shot");
             Dd2BossAttackSoundCount++;
             SpawnDd2Dust(origin, 3, new Color(1f, 0.5f, 0.22f), 1.2f);
         }
@@ -444,7 +439,7 @@ public partial class Boss
         if (projectile != null)
         {
             BetsyFlameBreathsSpawned++;
-            PlayDd2BossSound("dd2_betsy_flame_breath", 1, -3f);
+            PlayDd2BossSound("dd2_betsy_flame_breath");
             Dd2BossAttackSoundCount++;
             SpawnDd2Dust(origin, 6, new Color(1f, 0.5f, 0.22f), 1.8f);
         }

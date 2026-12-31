@@ -1054,5 +1054,20 @@ public partial class AudioReferenceParityTests
         }
         AssertInt(nextStyle).IsEqual(VanillaLegacySoundCatalog.TrackableCount);
         AssertInt(nextStyle).IsEqual(337);
+
+        AssertBool(VanillaSoundIdStyles.TryFindTrackableBySoundName(
+            "dd2_goblin_hurt", out var goblinHurt)).IsTrue();
+        AssertString(goblinHurt.Field).IsEqual("DD2_GoblinHurt");
+        AssertInt(goblinHurt.Variations).IsEqual(6);
+        AssertInt(goblinHurt.MaxInstances).IsEqual(0);
+        AssertBool(VanillaSoundIdStyles.TryFindTrackableBySoundName(
+            "dd2_flameburst_tower_shot", out var flameburstLookup)).IsTrue();
+        AssertString(flameburstLookup.Field).IsEqual("DD2_FlameburstTowerShot");
+        AssertInt(flameburstLookup.MaxInstances).IsEqual(6);
+        // Ambiguous base name (BalloonHurt vs BalloonDeath) is not mapped.
+        AssertBool(VanillaSoundIdStyles.TryFindTrackableBySoundName(
+            "player_hit_balloon", out _)).IsFalse();
+        AssertBool(VanillaSoundIdStyles.TryFindTrackableBySoundName(
+            "NPC_Hit_18", out _)).IsFalse();
     }
 }

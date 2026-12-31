@@ -109,7 +109,7 @@ public partial class BetsyWyvern : Entity
                 _diving = true;
                 _diveTimer = 0.55f;
                 DiveCount++;
-                SoundManager.Play($"dd2_wyvern_dive_down_{GD.RandRange(0, 2)}", -8f, 0.04f);
+                SoundManager.PlayTrackedSoundBySoundName("dd2_wyvern_dive_down", GlobalPosition);
                 DiveSoundCount++;
             }
         }
@@ -127,13 +127,13 @@ public partial class BetsyWyvern : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        SoundManager.Play($"dd2_wyvern_hurt_{GD.RandRange(0, 2)}", -10f, 0.04f);
+        SoundManager.PlayTrackedSoundBySoundName("dd2_wyvern_hurt", GlobalPosition);
         HurtSoundCount++;
     }
 
     public override void OnDeath()
     {
-        SoundManager.Play($"dd2_wyvern_death_{GD.RandRange(0, 2)}", -6f, 0.04f);
+        SoundManager.PlayTrackedSoundBySoundName("dd2_wyvern_death", GlobalPosition);
         DeathSoundCount++;
         var main = GetTree()?.CurrentScene as Main;
         if (main != null && main.Network?.IsClient != true)

@@ -360,8 +360,7 @@ public partial class MagicProjectile : Node3D
             if (TrailColor.A <= 0f)
                 TrailColor = new Color(1f, 0.86f, 0.9f, 0.9f);
             TrailIntervalSeconds = 0.08f;
-            string slashSound = $"dd2_sonic_boom_blade_slash_{GD.RandRange(0, 2)}";
-            SoundManager.Play(slashSound, -8f, 0.05f);
+            SoundManager.PlayTrackedSoundIdStyle("DD2_SonicBoomBladeSlash");
             SpawnSoundPlayed = true;
         }
         else if (SpriteName == "Projectile_710")

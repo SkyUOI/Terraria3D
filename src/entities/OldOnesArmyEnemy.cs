@@ -179,7 +179,7 @@ public partial class OldOnesArmyEnemy : Entity
     private void PlaySpawnEffect(Main? main)
     {
         if (main == null || NpcId == 578) return;
-        PlayProfileSound("spawn", -12f);
+        PlayProfileSound("spawn");
         if (main.Network?.IsClient == true) return;
         DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, 6, FactionDustColor,
             1.1f, 0.45f, 0.38f, 0.1f, "dd2_enemy_dust");
@@ -302,7 +302,7 @@ public partial class OldOnesArmyEnemy : Entity
                 if (_witherAuraTimer <= 0f)
                 {
                     _witherAuraTimer = 2.4f;
-                    PlayProfileSound("attack", -12f);
+                    PlayProfileSound("attack");
                     AttackSoundCount++;
                     LastAttackName = "WitherAura";
                     AttacksPerformed++;
@@ -345,7 +345,7 @@ public partial class OldOnesArmyEnemy : Entity
             AttackSoundCount++;
             LastAttackName = "Ignite";
             AttacksPerformed++;
-            PlayProfileSound("ignite", -5f);
+            PlayProfileSound("ignite");
             SpawnEnemyDust(5, 1.0f);
         }
     }
@@ -356,7 +356,7 @@ public partial class OldOnesArmyEnemy : Entity
         _exploded = true;
         ExplosionCount++;
         LastAttackName = "KoboldExplosion";
-        PlayProfileSound("explode", -3f);
+        PlayProfileSound("explode");
         var main = GetTree()?.CurrentScene as Main;
         if (main != null && main.Network?.IsClient != true)
         {
@@ -412,7 +412,7 @@ public partial class OldOnesArmyEnemy : Entity
                 if (!_diveSoundPlayed)
                 {
                     _diveSoundPlayed = true;
-                    PlayProfileSound("dive", -5f);
+                    PlayProfileSound("dive");
                     AttackSoundCount++;
                 }
                 if (_diveStateTimer <= 0f)
@@ -465,7 +465,7 @@ public partial class OldOnesArmyEnemy : Entity
             LastAttackName = "BombeThrow";
             AttackSoundCount++;
             AttacksPerformed++;
-            PlayProfileSound("attack", -6f);
+            PlayProfileSound("attack");
             // Lob Projectile 681 with arc gravity toward the target (AI_107 ai[1] = 18).
             Vector3 aimPoint = _target?.GlobalPosition ?? targetCenter;
             float travel = 0.95f;
@@ -483,7 +483,7 @@ public partial class OldOnesArmyEnemy : Entity
             LastAttackName = "JavelinThrow";
             AttackSoundCount++;
             AttacksPerformed++;
-            PlayProfileSound("attack", -5f);
+            PlayProfileSound("attack");
             float speed = NpcId == 561 ? 24.4f : 25.5f;
             SpawnBolt(aim * speed, false, 0f, 1);
             return;
@@ -495,7 +495,7 @@ public partial class OldOnesArmyEnemy : Entity
             LastAttackName = "DrakinBreathShot";
             AttackSoundCount++;
             AttacksPerformed++;
-            PlayProfileSound("attack", -5f);
+            PlayProfileSound("attack");
             float speed = 13f * 0.03125f * 60f;
             int shots = NpcId == 571 ? 3 : 1;
             for (int i = 0; i < shots; i++)
@@ -509,7 +509,7 @@ public partial class OldOnesArmyEnemy : Entity
         LastAttackName = "RangedBolt";
         AttackSoundCount++;
         AttacksPerformed++;
-        PlayProfileSound("attack", -6f);
+        PlayProfileSound("attack");
         SpawnBolt(aim * 12.5f, false, 0f, 1);
     }
 
@@ -564,92 +564,67 @@ public partial class OldOnesArmyEnemy : Entity
         SpawnEnemyDust(2, 0.7f);
     }
 
-    private void PlayProfileSound(string kind, float volumeDb)
+    private void PlayProfileSound(string kind)
     {
-        string prefix;
-        int variants;
-        switch (kind)
+        string sound = kind switch
         {
-            case "hurt":
-                (prefix, variants) = HurtProfile();
-                break;
-            case "death":
-                (prefix, variants) = DeathProfile();
-                break;
-            case "attack":
-                (prefix, variants) = AttackProfile();
-                break;
-            case "dive":
-                prefix = NpcId is 558 or 559 or 560 ? "dd2_wyvern_dive_down" : "dd2_kobold_flyer_charge_scream";
-                variants = 3;
-                break;
-            case "ignite":
-                prefix = "dd2_kobold_ignite";
-                variants = 1;
-                break;
-            case "explode":
-                prefix = "dd2_kobold_explosion";
-                variants = 3;
-                break;
-            case "spawn":
-                prefix = IsSkeleton ? "dd2_skeleton_summoned" : "dd2_etherian_portal_spawn_enemy";
-                variants = IsSkeleton ? 1 : 3;
-                break;
-            default:
-                return;
-        }
-        if (string.IsNullOrEmpty(prefix)) return;
-        string sound = variants <= 1 ? prefix : $"{prefix}_{GD.RandRange(0, variants - 1)}";
-        if (LocalAssets.Sound(sound) == null && variants > 1)
-            sound = $"{prefix}_0";
-        if (LocalAssets.Sound(prefix) != null && LocalAssets.Sound(sound) == null)
-            sound = prefix;
-        SoundManager.Play(sound, volumeDb, 0.04f);
+            "hurt" => HurtProfile(),
+            "death" => DeathProfile(),
+            "attack" => AttackProfile(),
+            "dive" => NpcId is 558 or 559 or 560
+                ? "dd2_wyvern_dive_down" : "dd2_kobold_flyer_charge_scream",
+            "ignite" => "dd2_kobold_ignite",
+            "explode" => "dd2_kobold_explosion",
+            "spawn" => IsSkeleton ? "dd2_skeleton_summoned" : "dd2_etherian_portal_spawn_enemy",
+            _ => string.Empty,
+        };
+        if (string.IsNullOrEmpty(sound)) return;
+        SoundManager.PlayTrackedSoundBySoundName(sound, GlobalPosition);
     }
 
-    private (string Prefix, int Variants) HurtProfile() => NpcId switch
+    private string HurtProfile() => NpcId switch
     {
-        552 or 553 or 554 => ("dd2_goblin_hurt", 6),
-        555 or 556 or 557 => ("dd2_goblin_bomber_hurt", 3),
-        561 or 562 or 563 => ("dd2_javelin_throwers_hurt", 3),
-        558 or 559 or 560 => ("dd2_wyvern_hurt", 3),
-        566 or 567 => ("dd2_skeleton_hurt", 3),
-        570 or 571 => ("dd2_drakin_hurt", 3),
-        572 or 573 => ("dd2_kobold_hurt", 3),
-        574 or 575 => ("dd2_kobold_flyer_hurt", 3),
-        568 or 569 => ("dd2_wither_beast_hurt", 3),
-        578 => ("dd2_lightning_bug_hurt", 3),
-        _ => ("", 0),
+        552 or 553 or 554 => "dd2_goblin_hurt",
+        555 or 556 or 557 => "dd2_goblin_bomber_hurt",
+        561 or 562 or 563 => "dd2_javelin_throwers_hurt",
+        558 or 559 or 560 => "dd2_wyvern_hurt",
+        566 or 567 => "dd2_skeleton_hurt",
+        570 or 571 => "dd2_drakin_hurt",
+        572 or 573 => "dd2_kobold_hurt",
+        574 or 575 => "dd2_kobold_flyer_hurt",
+        568 or 569 => "dd2_wither_beast_hurt",
+        578 => "dd2_lightning_bug_hurt",
+        _ => string.Empty,
     };
 
-    private (string Prefix, int Variants) DeathProfile() => NpcId switch
+    private string DeathProfile() => NpcId switch
     {
-        552 or 553 or 554 => ("dd2_goblin_death", 3),
-        555 or 556 or 557 => ("dd2_goblin_bomber_death", 3),
-        561 or 562 or 563 => ("dd2_javelin_throwers_death", 3),
-        558 or 559 or 560 => ("dd2_wyvern_death", 3),
-        566 or 567 => ("dd2_skeleton_death", 3),
-        570 or 571 => ("dd2_drakin_death", 3),
-        572 or 573 => ("dd2_kobold_death", 3),
-        574 or 575 => ("dd2_kobold_flyer_death", 3),
-        568 or 569 => ("dd2_wither_beast_death", 3),
-        578 => ("dd2_lightning_bug_death", 3),
-        _ => ("", 0),
+        552 or 553 or 554 => "dd2_goblin_death",
+        555 or 556 or 557 => "dd2_goblin_bomber_death",
+        561 or 562 or 563 => "dd2_javelin_throwers_death",
+        558 or 559 or 560 => "dd2_wyvern_death",
+        566 or 567 => "dd2_skeleton_death",
+        570 or 571 => "dd2_drakin_death",
+        572 or 573 => "dd2_kobold_death",
+        574 or 575 => "dd2_kobold_flyer_death",
+        568 or 569 => "dd2_wither_beast_death",
+        578 => "dd2_lightning_bug_death",
+        _ => string.Empty,
     };
 
-    private (string Prefix, int Variants) AttackProfile() => NpcId switch
+    private string AttackProfile() => NpcId switch
     {
-        552 or 553 or 554 => ("dd2_goblin_scream", 3),
-        555 or 556 or 557 => ("dd2_goblin_bomber_throw", 3),
-        561 or 562 or 563 => ("dd2_javelin_throwers_attack", 3),
-        558 or 559 or 560 => ("dd2_wyvern_scream", 3),
-        566 or 567 => ("dd2_skeleton_hurt", 3),
-        570 or 571 => ("dd2_drakin_shot", 3),
-        572 or 573 => ("dd2_kobold_ignite", 1),
-        574 or 575 => ("dd2_kobold_flyer_charge_scream", 3),
-        568 or 569 => ("dd2_wither_beast_crystal_impact", 3),
-        578 => ("dd2_lightning_bug_zap", 3),
-        _ => ("", 0),
+        552 or 553 or 554 => "dd2_goblin_scream",
+        555 or 556 or 557 => "dd2_goblin_bomber_throw",
+        561 or 562 or 563 => "dd2_javelin_throwers_attack",
+        558 or 559 or 560 => "dd2_wyvern_scream",
+        566 or 567 => "dd2_skeleton_hurt",
+        570 or 571 => "dd2_drakin_shot",
+        572 or 573 => "dd2_kobold_ignite",
+        574 or 575 => "dd2_kobold_flyer_charge_scream",
+        568 or 569 => "dd2_wither_beast_crystal_impact",
+        578 => "dd2_lightning_bug_zap",
+        _ => string.Empty,
     };
 
     private void SpawnEnemyDust(int count, float speed)
@@ -665,7 +640,7 @@ public partial class OldOnesArmyEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead || _exploded) return;
-        PlayProfileSound("hurt", -8f);
+        PlayProfileSound("hurt");
         HurtSoundCount++;
         SpawnEnemyDust(3, 0.9f);
     }
@@ -674,7 +649,7 @@ public partial class OldOnesArmyEnemy : Entity
     {
         if (!_exploded)
         {
-            PlayProfileSound("death", -4f);
+            PlayProfileSound("death");
             DeathSoundCount++;
             SpawnEnemyDust(9, 1.8f);
         }

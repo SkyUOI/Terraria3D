@@ -84,6 +84,16 @@ public partial class SoundManager : Node
     private readonly Vector3[] _liquidPosition = new Vector3[2];
     private readonly string[] _liquidSound = new string[2];
 
+    private struct TrackedSoundLifetime
+    {
+        public string Field;
+        public float Remaining;
+    }
+
+    // Vanilla SoundEngine.PlayTrackedSound/SoundPlayer tracked ActiveSound
+    // lifetimes used for maxInstances suppression and active-count telemetry.
+    private readonly List<TrackedSoundLifetime> _trackedSoundLifetimes = new();
+
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
     private VanillaAmbientAudio? _ambientAudio;
     private int _musicActiveIndex;
@@ -126,9 +136,15 @@ public partial class SoundManager : Node
     public static float SoundVolumeScale => Mathf.Clamp(GameSettings.SoundVolume, 0f, 1f);
     public static float ApplySoundVolume(float volumeScale) =>
         Mathf.Min(1f, Mathf.Max(0f, volumeScale) * SoundVolumeScale);
+    public static float MusicVolumeScale => Mathf.Clamp(GameSettings.MusicVolume, 0f, 1f);
     public void SetSoundVolumeForTest(float volume)
     {
         GameSettings.SoundVolume = Mathf.Clamp(volume, 0f, 1f);
+        GameSettings.EnsureMusicBus();
+    }
+    public void SetAmbientVolumeForTest(float volume)
+    {
+        GameSettings.AmbientVolume = Mathf.Clamp(volume, 0f, 1f);
         GameSettings.EnsureMusicBus();
     }
     /// <summary>Vanilla Main.musicPitch: instrument pitch used by legacy item styles 26/35/47.</summary>
@@ -145,6 +161,17 @@ public partial class SoundManager : Node
     public int LiquidLoopStartCount { get; private set; }
     public int LiquidLoopUpdateCount { get; private set; }
     public int LiquidLoopStopCount { get; private set; }
+    public int TrackedSoundStartCount { get; private set; }
+    public int TrackedSoundSuppressedCount { get; private set; }
+    public int TrackedSoundActiveCount => _trackedSoundLifetimes.Count;
+    public int GetActiveTrackedSoundCount(string fieldName)
+    {
+        int count = 0;
+        for (int i = 0; i < _trackedSoundLifetimes.Count; i++)
+            if (string.Equals(_trackedSoundLifetimes[i].Field, fieldName, StringComparison.Ordinal))
+                count++;
+        return count;
+    }
     public bool IsLiquidLoopActive(int channel) =>
         channel is >= 0 and < 2 && _liquidActive[channel];
     public float GetLiquidLoopVolumeScale(int channel) =>
@@ -166,6 +193,7 @@ public partial class SoundManager : Node
     {
         AdvanceTimerMap(_singleInstanceRemaining, delta);
         AdvanceTimerMap(_restartRemaining, delta);
+        AdvanceTrackedSoundTimers(delta);
         if (delta <= 0f) return;
         for (int i = 0; i < _liquidActive.Length; i++)
         {
@@ -174,6 +202,18 @@ public partial class SoundManager : Node
             if (_liquidRemaining[i] > 0f) continue;
             _liquidRemaining[i] = 0f;
             _liquidActive[i] = false;
+        }
+    }
+
+    private void AdvanceTrackedSoundTimers(float delta)
+    {
+        if (delta <= 0f || _trackedSoundLifetimes.Count == 0) return;
+        for (int i = _trackedSoundLifetimes.Count - 1; i >= 0; i--)
+        {
+            var entry = _trackedSoundLifetimes[i];
+            entry.Remaining -= delta;
+            if (entry.Remaining <= 0f) _trackedSoundLifetimes.RemoveAt(i);
+            else _trackedSoundLifetimes[i] = entry;
         }
     }
 
@@ -405,6 +445,7 @@ public partial class SoundManager : Node
         _singleInstanceRemaining.Clear();
         _restartRemaining.Clear();
         _restartVoiceIndex.Clear();
+        _trackedSoundLifetimes.Clear();
         Array.Fill(_spatialChannelKeys, string.Empty);
         if (Instance == this) Instance = null;
         base._ExitTree();
@@ -1074,6 +1115,109 @@ public partial class SoundManager : Node
             0f,
             null);
         return played != null;
+    }
+
+    /// <summary>
+    /// Vanilla <c>SoundEngine.PlayTrackedSound(Style)</c> (no position, no maxInstances
+    /// gate) for a generated SoundID field. Trackable ActiveSound styles only.
+    /// </summary>
+    public static bool PlayTrackedSoundIdStyle(string fieldName) =>
+        PlayTrackedSoundIdStyleCore(fieldName, null, checkMaxInstances: false, 1f);
+
+    /// <summary>
+    /// Vanilla <c>SoundEngine.PlayTrackedSound(Style, position)</c>: enforces
+    /// <c>MaxTrackedInstances</c> against currently playing instances of the same
+    /// SoundID field, applies the style's SoundType volume (Sound/Ambient/Music),
+    /// style volume, and half-range PitchVariance.
+    /// </summary>
+    public static bool PlayTrackedSoundIdStyle(string fieldName, Vector3 position) =>
+        PlayTrackedSoundIdStyleCore(fieldName, position, checkMaxInstances: true, 1f);
+
+    public static bool PlayTrackedSoundIdStyle(string fieldName, Vector3 position,
+        float volumeScale) =>
+        PlayTrackedSoundIdStyleCore(fieldName, position, checkMaxInstances: true, volumeScale);
+
+    /// <summary>
+    /// Convenience lookup by unique trackable base asset name (for example
+    /// <c>dd2_goblin_hurt</c>). Ambiguous base names are intentionally rejected.
+    /// </summary>
+    public static bool PlayTrackedSoundBySoundName(string soundName, Vector3 position)
+    {
+        if (!VanillaSoundIdStyles.TryFindTrackableBySoundName(soundName, out var style))
+            return false;
+        return PlayTrackedSoundIdStyleCore(style.Field, position, checkMaxInstances: true, 1f);
+    }
+
+    public static bool PlayTrackedSoundBySoundName(string soundName)
+    {
+        if (!VanillaSoundIdStyles.TryFindTrackableBySoundName(soundName, out var style))
+            return false;
+        return PlayTrackedSoundIdStyleCore(style.Field, null, checkMaxInstances: false, 1f);
+    }
+
+    /// <summary>
+    /// Returns true when <paramref name="soundName"/> resolves to a unique trackable
+    /// style and was handled (even if maxInstances suppressed playback); false lets
+    /// legacy callers fall back to their one-shot resolution.
+    /// </summary>
+    public static bool TryPlayTrackedSoundBySoundName(string soundName, Vector3 position)
+    {
+        if (!VanillaSoundIdStyles.TryFindTrackableBySoundName(soundName, out var style))
+            return false;
+        PlayTrackedSoundIdStyleCore(style.Field, position, checkMaxInstances: true, 1f);
+        return true;
+    }
+
+    private static bool PlayTrackedSoundIdStyleCore(string fieldName, Vector3? position,
+        bool checkMaxInstances, float volumeScale)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return false;
+        if (!VanillaSoundIdStyles.TryGet(fieldName, out var style) || style.SoundId != 42)
+            return false;
+        if (checkMaxInstances && style.MaxInstances > 0 &&
+            inst.GetActiveTrackedSoundCount(fieldName) >= style.MaxInstances)
+        {
+            inst.TrackedSoundSuppressedCount++;
+            return false;
+        }
+        int styleIndex = style.BaseStyle;
+        if (style.Variations > 1)
+            styleIndex += GD.RandRange(0, style.Variations - 1);
+        string sound = VanillaLegacySoundCatalog.TrackableSoundName(styleIndex);
+        if (string.IsNullOrEmpty(sound)) return false;
+        float variance = Mathf.Max(0f, style.PitchVariance);
+        float randomPitch = variance > 0f
+            ? (float)GD.RandRange(-variance * 0.5f, variance * 0.5f)
+            : 0f;
+        float typeScale = style.SoundType switch
+        {
+            "Ambient" => AmbientVolumeScale,
+            "Music" => MusicVolumeScale,
+            _ => SoundVolumeScale,
+        };
+        float effectiveVolume = Mathf.Clamp(
+            style.Volume * volumeScale * typeScale, 0f, 1f);
+        var resolution = new LegacySoundResolution(sound, effectiveVolume);
+        bool played = inst.PlayResolution(
+            resolution,
+            position,
+            1f,
+            randomPitch,
+            0f,
+            ambient: style.SoundType == "Ambient");
+        if (!played) return false;
+        var stream = LocalAssets.Sound(sound);
+        float length = stream != null && stream.GetLength() > 0.0
+            ? (float)stream.GetLength()
+            : 0.01f;
+        inst._trackedSoundLifetimes.Add(new TrackedSoundLifetime
+        {
+            Field = fieldName,
+            Remaining = Mathf.Max(0.01f, length),
+        });
+        inst.TrackedSoundStartCount++;
+        return true;
     }
 
     // Vanilla WorldGen.KillTile_PlaySounds tile classification (1.4.6.2).

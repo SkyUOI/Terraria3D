@@ -287,6 +287,7 @@ public partial class BloodMoonFishingEnemy : Entity
     private void PlaySoundVariant(string sound, int variants, float volumeDb, float pitchJitter = 0.04f)
     {
         if (string.IsNullOrEmpty(sound)) return;
+        if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
         string chosen = variants > 1 ? $"{sound}_{GD.RandRange(0, variants - 1)}" : sound;
         SoundManager.Play(chosen, volumeDb, pitchJitter);
     }

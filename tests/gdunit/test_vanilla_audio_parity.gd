@@ -543,6 +543,55 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	assert_bool(sm.PlaySoundIdStyle("__missing_soundid__", pos)).is_false()
 	assert_int(int(sm.PlayedCount)).is_equal(style_played_before)
 
+	# SoundEngine.PlayTrackedSound/SoundPlayer ActiveSound wrapper: active style
+	# lifetimes, maxInstances suppression, SoundType scaling and metadata pitch.
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
+	var tracked_suppressed_before := int(sm.TrackedSoundSuppressedCount)
+	var tracked_start_before := int(sm.TrackedSoundStartCount)
+	# DD2_FlameburstTowerShot is the only vanilla trackable style with MaxTrackedInstances=6.
+	for i in range(6):
+		assert_bool(sm.PlayTrackedSoundIdStyle("DD2_FlameburstTowerShot", pos)).is_true()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_FlameburstTowerShot"))).is_equal(6)
+	assert_int(int(sm.TrackedSoundActiveCount)).is_equal(6)
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_FlameburstTowerShot", pos)).is_false()
+	assert_int(int(sm.TrackedSoundSuppressedCount)).is_equal(tracked_suppressed_before + 1)
+	assert_bool(sm.TryPlayTrackedSoundBySoundName("dd2_flameburst_tower_shot", pos)).is_true()
+	assert_int(int(sm.TrackedSoundSuppressedCount)).is_equal(tracked_suppressed_before + 2)
+	# Distinct trackable field identity is not blocked by another style's max count.
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_BallistaTowerShot", pos)).is_true()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_BallistaTowerShot"))).is_equal(1)
+	# Vanilla PlayTrackedSound(Style) global overload does not check maxInstances,
+	# but still registers an active tracked instance.
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_FlameburstTowerShot")).is_true()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_FlameburstTowerShot"))).is_equal(7)
+	assert_int(int(sm.TrackedSoundStartCount)).is_equal(tracked_start_before + 8)
+	# ActiveSound lifetimes expire after stream length.
+	sm.AdvanceSfxTimersForTest(120.0)
+	assert_int(int(sm.TrackedSoundActiveCount)).is_zero()
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_FlameburstTowerShot", pos)).is_true()
+	# Unique sound-base lookup rolls metadata variations; non-trackables return false.
+	assert_bool(sm.TryPlayTrackedSoundBySoundName("dd2_betsy_wind_attack", pos)).is_true()
+	assert_bool(str(sm.LastSpatialSound).begins_with("dd2_betsy_wind_attack_")).is_true()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_BetsyWindAttack"))).is_equal(1)
+	assert_bool(sm.TryPlayTrackedSoundBySoundName("NPC_Hit_18", pos)).is_false()
+	# SoundEngine.PlayTrackedSound applies style Volume * SoundType volume.
+	sm.SetSoundVolumeForTest(0.5)
+	sm.SetAmbientVolumeForTest(0.25)
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_BallistaTowerShot", pos)).is_true()
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.5, 0.0001)
+	assert_bool(sm.PlayTrackedSoundIdStyle("BlizzardStrongLoop", pos)).is_true()
+	assert_str(str(sm.LastSpatialSound)).is_equal("blizzard_strong_loop")
+	assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.125, 0.0001)
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
+	# DD2_SonicBoomBladeSlash: volume 0.5, PitchVariance 0.06 -> GetRandomPitch +/-0.03.
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_SonicBoomBladeSlash")).is_true()
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.5, 0.0001)
+	assert_bool(absf(float(sm.LastPlayedPitchOffset)) <= 0.03 + 0.0001).is_true()
+	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
+
 	assert_int(int(sm.SpatialMissingCount)).is_equal(missing_before)
 	await Helper.dispose_world(self, world)
 

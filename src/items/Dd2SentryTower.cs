@@ -241,12 +241,9 @@ public partial class Dd2SentryTower : Node3D
         return true;
     }
 
-    private void PlayTowerSound(string prefix, int variants, float volumeDb)
+    private void PlayTowerSound(string baseSoundName)
     {
-        string sound = variants <= 1 ? prefix : $"{prefix}_{GD.RandRange(0, variants - 1)}";
-        if (LocalAssets.Sound(sound) == null && variants > 1)
-            sound = $"{prefix}_0";
-        SoundManager.Play(sound, volumeDb, 0.04f);
+        SoundManager.PlayTrackedSoundBySoundName(baseSoundName, GlobalPosition);
         SoundCount++;
     }
 
@@ -366,7 +363,7 @@ public partial class Dd2SentryTower : Node3D
         };
         main.AddChild(shot);
         shot.GlobalPosition = origin;
-        PlayTowerSound("dd2_flameburst_tower_shot", 3, -6f);
+        PlayTowerSound("dd2_flameburst_tower_shot");
         SpawnTowerDust(origin, 4, new Color(1f, 0.62f, 0.25f));
         ProjectilesFired++;
         AttackCount++;
@@ -435,7 +432,7 @@ public partial class Dd2SentryTower : Node3D
         };
         main.AddChild(bolt);
         bolt.GlobalPosition = origin;
-        PlayTowerSound("dd2_ballista_tower_shot", 3, -6f);
+        PlayTowerSound("dd2_ballista_tower_shot");
         SpawnTowerDust(origin, 3, new Color(1f, 0.82f, 0.5f));
         ProjectilesFired++;
         AttackCount++;
@@ -478,7 +475,7 @@ public partial class Dd2SentryTower : Node3D
         }
         if (hitAny)
         {
-            PlayTowerSound("dd2_lightning_aura_zap", 4, -7f);
+            PlayTowerSound("dd2_lightning_aura_zap");
             AttackCount++;
         }
     }
@@ -520,7 +517,7 @@ public partial class Dd2SentryTower : Node3D
         };
         main.AddChild(explosion);
         explosion.GlobalPosition = GlobalPosition;
-        PlayTowerSound("dd2_explosive_trap_explode", 3, -5f);
+        PlayTowerSound("dd2_explosive_trap_explode");
         SpawnTowerDust(GlobalPosition + Vector3.Up * 0.3f, 8, new Color(1f, 0.68f, 0.24f));
         AttackCount++;
         ProjectilesFired++;

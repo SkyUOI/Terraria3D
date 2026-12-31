@@ -481,7 +481,7 @@ public partial class WorldEventManager
             InvasionEnemiesSpawned++;
             if (main.Network?.IsClient != true)
             {
-                SoundManager.Play($"dd2_etherian_portal_spawn_enemy_{GD.RandRange(0, 2)}", -11f, 0.05f);
+                SoundManager.PlayTrackedSoundBySoundName("dd2_etherian_portal_spawn_enemy", chosen.SpawnPoint);
                 DeerclopsDustBurst.Spawn(main, chosen.SpawnPoint, 4, new Color(0.64f, 0.34f, 1f),
                     1.4f, 0.5f, 0.35f, 0.1f, "dd2_enemy_dust");
                 Dd2PortalSpawnEffects++;

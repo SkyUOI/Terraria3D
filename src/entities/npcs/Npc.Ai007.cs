@@ -29,6 +29,7 @@ public partial class Npc
     private Terraria3D.PlacedHouseItem? _ai007DoorToClose;
     private Npc? _ai007SocialPartnerCandidate;
     private Terraria3D.PlacedHouseItem? _ai007SittingChair;
+    private Npc? _ai007HealTargetCandidate;
     private bool _ai007ShimmerImmuneActive;
 
     public bool IsAi007Active => _ai007Active;
@@ -52,6 +53,9 @@ public partial class Npc
     public int Ai007ShimmerTeleports { get; private set; }
     public int Ai007ShimmerTransforms { get; private set; }
     public float Ai007ShimmerTransparency => _ai007State.ShimmerTransparency;
+    public int Ai007HealProjectilesFired { get; private set; }
+    public bool Ai007HealProjectileRequested =>
+        _ai007State.HealProjectileRequested;
 
     private void ConfigureAi007()
     {
@@ -289,6 +293,7 @@ public partial class Npc
 
         _ai007SocialPartnerCandidate = null;
         _ai007SittingChair = null;
+        _ai007HealTargetCandidate = null;
         var ctx = new Ai007Town.Context
         {
             Flag = flag,
@@ -368,6 +373,21 @@ public partial class Npc
                 ctx.FacePlayerAvailable = true;
                 ctx.FacePlayerSlot = 0;
                 ctx.FacePlayerDirection = playerDir;
+            }
+        }
+        if (_ai007Profile.NpcId == 18)
+        {
+            // Vanilla breath > 0: 3D Npc has no breath meter yet, so any
+            // non-drowning state maps to positive breath.
+            ctx.NurseBreathPositive = !Ai007Drowning();
+            var injured = FindAi007InjuredTownNpc(main,
+                out int injuredDir);
+            if (injured != null)
+            {
+                _ai007HealTargetCandidate = injured;
+                ctx.NurseHealTargetAvailable = true;
+                ctx.NurseHealTargetSlot = 0;
+                ctx.NurseHealTargetDirection = injuredDir;
             }
         }
 
@@ -503,6 +523,10 @@ public partial class Npc
             Ai007WalkStarts++;
         if (_ai007State.Jumped)
             Ai007Jumps++;
+        if (_ai007State.HealProjectileRequested &&
+            _ai007HealTargetCandidate != null &&
+            GodotObject.IsInstanceValid(_ai007HealTargetCandidate))
+            SpawnAi007HealProjectile(main, _ai007HealTargetCandidate);
         if (_ai007State.SocialPartnerSignalRequested &&
             _ai007SocialPartnerCandidate != null &&
             GodotObject.IsInstanceValid(_ai007SocialPartnerCandidate))
@@ -816,6 +840,78 @@ public partial class Npc
             }
         }
         return best;
+    }
+
+    private Npc? FindAi007InjuredTownNpc(Main? main, out int direction)
+    {
+        direction = 1;
+        var tree = GetTree();
+        if (main == null || tree == null) return null;
+        Npc? best = null;
+        int bestMissing = 0;
+        float px = Ai007Town.Pixel;
+        foreach (Node node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is not Npc other ||
+                !GodotObject.IsInstanceValid(other) || other.IsQueuedForDeletion() ||
+                other.IsDead || !other._ai007Active || other.Health == null ||
+                other.Health.MaxHealth <= 0) continue;
+            int missing = other.Health.MaxHealth - other.Health.CurrentHealth;
+            if (missing <= 0) continue;
+            float distPx = other.GlobalPosition.DistanceTo(GlobalPosition) / px;
+            if (distPx >= 500f) continue;
+            if (!Ai007HasLineOfSight(main, other.GlobalPosition)) continue;
+            if (missing > bestMissing)
+            {
+                bestMissing = missing;
+                best = other;
+            }
+        }
+        if (best != null)
+            direction = best.GlobalPosition.X > GlobalPosition.X ? 1 : -1;
+        return best;
+    }
+
+    private void SpawnAi007HealProjectile(Main? main, Npc target)
+    {
+        if (main == null || !GodotObject.IsInstanceValid(target)) return;
+        float px = Ai007Town.Pixel;
+        int dir = _ai007State.Direction == 0 ? 1 : _ai007State.Direction;
+        float originX = GlobalPosition.X + dir * 16f * px;
+        float originY = GlobalPosition.Y + 2f * px;
+        Vector3 origin = new(originX, originY, _ai007ZLock);
+        // Screen +Y is down, so target.Center + (0,-20 screen) maps to
+        // world Y + 20px above the target center (GlobalPosition is center).
+        float sx = originX / px;
+        float sy = -originY / px;
+        float tx = target.GlobalPosition.X / px;
+        float ty = -target.GlobalPosition.Y / px - 20f;
+        float dx = tx - sx;
+        float dy = ty - sy;
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        float vx, vy;
+        if (len > 0.00001f)
+        {
+            vx = dx / len;
+            vy = dy / len;
+        }
+        else
+        {
+            vx = 0f;
+            vy = 0f;
+        }
+        if (float.IsNaN(vx) || float.IsNaN(vy) ||
+            MathF.Sign(vx) != dir || vx == 0f)
+        {
+            vx = dir;
+            vy = -1f;
+        }
+        vx *= 8f;
+        vy *= 8f;
+        var projectile = TownHealProjectile.Spawn(main, target, origin,
+            vx, vy);
+        if (projectile != null)
+            Ai007HealProjectilesFired++;
     }
 
     private void AdvanceAi007Runtime(float delta)

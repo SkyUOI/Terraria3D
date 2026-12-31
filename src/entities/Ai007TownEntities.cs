@@ -13,11 +13,11 @@ namespace Terraria3D.entities;
 /// mouse, town slime, frog, friendly low-life/drowning boost), walk prediction
 /// fall/drown checks, home leash ±25/±50 + 1/80 random turn, 1/2/3-tile jump
 /// probes, door open/turn, stuck 30-tick recovery, gravity 0.3 max 10
-/// (wet 0.2 max 7), states 0/1/2/11/3/4/5/8/9/16/17/20-23/6/7/18/19 and town
-/// pet idle animations. Not implemented here (documented deviations):
-/// attack/heal/shimmer states 10/12/13/14/15/25, combat danger scan flag16,
-/// town social random emotes, sitting furniture scan and town critter air
-/// state.
+/// (wet 0.2 max 7), states 0/1/2/11/3/4/5/8/9/13/16/17/20-23/6/7/18/19/25 and
+/// town pet idle animations, shimmer send/charge and Nurse heal trigger.
+/// Not implemented here (documented deviations): combat attack states
+/// 10/12/14/15, combat danger scan flag16, town social random emotes,
+/// sitting furniture scan and town critter air state.
 /// </summary>
 public static class Ai007Town
 {
@@ -97,6 +97,7 @@ public static class Ai007Town
         public bool DoorOpenRequested;
         public bool SittingForced;
         public bool SittingTriggered;
+        public bool HealProjectileRequested;
         public bool Jumped;
         public bool SocialPartnerSignalRequested;
         public int SocialPartnerSlot;
@@ -170,6 +171,10 @@ public static class Ai007Town
         public int FacePlayerDirection;
         public bool SittingSpotAtFeet;
         public int SittingDirection;
+        public bool NurseBreathPositive;
+        public bool NurseHealTargetAvailable;
+        public int NurseHealTargetSlot;
+        public int NurseHealTargetDirection;
     }
 
     public struct ShimmerContext
@@ -536,6 +541,7 @@ public static class Ai007Town
         state.DoorOpenRequested = false;
         state.SittingForced = false;
         state.SittingTriggered = false;
+        state.HealProjectileRequested = false;
         state.Jumped = false;
         state.SocialPartnerSignalRequested = false;
         state.SocialPartnerSlot = 0;
@@ -1087,6 +1093,22 @@ public static class Ai007Town
             }
         }
 
+        else if (state.Ai0 == 13f)
+        {
+            state.VelocityXPx *= StationaryDamp;
+            state.Ai1 -= 1f;
+            state.LocalAi3 += 1f;
+            if (state.LocalAi3 == 1f)
+                state.HealProjectileRequested = true;
+            if (state.Ai1 <= 0f)
+            {
+                state.Ai0 = 0f;
+                state.Ai1 = 10f + nextInt(0, 10);
+                state.Ai2 = 0f;
+                state.LocalAi3 = 5f + nextInt(0, 10);
+            }
+        }
+
         // ---- AI_007 town social branches (NPC.cs 46700-46910) ----
         if (ctx.SocialEnabled && profile.IsTownNpc &&
             (!ctx.Talking || ctx.ThreatNearby))
@@ -1204,6 +1226,18 @@ public static class Ai007Town
                     state.LocalAi3 = 0f;
                     state.SittingTriggered = true;
                 }
+            }
+
+            // Nurse heal (NPC.cs 46892-46908).
+            if (profile.NpcId == 18 && state.Ai0 < 2f &&
+                state.VelocityYPx == 0f && ctx.NurseBreathPositive &&
+                ctx.NurseHealTargetAvailable)
+            {
+                state.Ai0 = 13f;
+                state.Ai1 = 34f;
+                state.Ai2 = ctx.NurseHealTargetSlot;
+                state.LocalAi3 = 0f;
+                state.Direction = ctx.NurseHealTargetDirection;
             }
         }
 

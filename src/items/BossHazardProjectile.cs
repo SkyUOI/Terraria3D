@@ -375,6 +375,7 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_464" => "Item_120",
         "Projectile_465" => "Item_121",
         "Projectile_467" or "Projectile_468" => "Item_34",
+        "Projectile_450" => "Item_13",
         "Projectile_538" => "NPC_Killed_7",
         "Projectile_605" or "Projectile_920" or "Projectile_921" => "Item_154",
         "Projectile_814" => "Item_171",
@@ -383,9 +384,20 @@ public partial class BossHazardProjectile : Node3D
     };
 
     /// <summary>
+    /// Vanilla first-tick cue pool: 462 Phantasmal Bolt rolls 50/50 Item_124/Item_125;
+    /// every other mapped sprite resolves to a single cue.
+    /// </summary>
+    public static string[] ResolveFirstTickSpawnSoundChoices(string spriteName)
+    {
+        if (spriteName == "Projectile_462") return new[] { "Item_124", "Item_125" };
+        string cue = ResolveFirstTickSpawnSound(spriteName);
+        return string.IsNullOrEmpty(cue) ? Array.Empty<string>() : new[] { cue };
+    }
+
+    /// <summary>
     /// Vanilla Projectile.Kill_Inner cues for hostile projectiles: shared type branches
     /// (Item_10, Item_14, Item_27, Dig_0..2) plus legacy numeric cues such as
-    /// 452 Zombie_103 / 454 NPC_Killed_6 / 501 Shatter / 539 NPC_Killed_7.
+    /// 385 NPC_Killed_19 / 452 Zombie_103 / 454 NPC_Killed_6 / 501 Shatter / 539 NPC_Killed_7.
     /// </summary>
     public static string ResolveKillCue(string spriteName) => spriteName switch
     {
@@ -395,9 +407,10 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_44" or "Projectile_83" or "Projectile_84" or "Projectile_96" or
             "Projectile_100" or "Projectile_115" or "Projectile_180" or "Projectile_257" or
             "Projectile_259" or "Projectile_302" => "Item_10",
-        "Projectile_102" or "Projectile_240" or "Projectile_303" or "Projectile_467" or
-            "Projectile_468" or "Projectile_596" => "Item_14",
+        "Projectile_102" or "Projectile_240" or "Projectile_303" or "Projectile_448" or
+            "Projectile_467" or "Projectile_468" or "Projectile_596" => "Item_14",
         "Projectile_128" or "Projectile_346" or "Projectile_349" => "Item_27",
+        "Projectile_385" => "NPC_Killed_19",
         "Projectile_452" => "Zombie_103",
         "Projectile_454" => "NPC_Killed_6",
         "Projectile_501" => "Shatter",
@@ -409,7 +422,13 @@ public partial class BossHazardProjectile : Node3D
     {
         AddToGroup("boss_projectile");
         if (string.IsNullOrEmpty(SpawnSoundName))
-            SpawnSoundName = ResolveFirstTickSpawnSound(SpriteName);
+        {
+            string[] choices = ResolveFirstTickSpawnSoundChoices(SpriteName);
+            if (choices.Length == 1)
+                SpawnSoundName = choices[0];
+            else if (choices.Length > 1)
+                SpawnSoundName = choices[Random.Shared.Next(choices.Length)];
+        }
         if (string.IsNullOrEmpty(KillCueName))
             KillCueName = ResolveKillCue(SpriteName);
         if (!string.IsNullOrEmpty(SpriteName))

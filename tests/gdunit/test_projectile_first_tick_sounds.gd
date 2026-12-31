@@ -105,6 +105,9 @@ func test_classic_hostile_projectile_spawn_and_kill_cues() -> void:
 		["Projectile_350", "Item_42", ""],
 		["Projectile_351", "", ""],
 		["Projectile_352", "", ""],
+		["Projectile_385", "", "NPC_Killed_19"],
+		["Projectile_448", "", "Item_14"],
+		["Projectile_450", "Item_13", ""],
 		["Projectile_452", "", "Zombie_103"],
 		["Projectile_454", "", "NPC_Killed_6"],
 		["Projectile_464", "Item_120", ""],
@@ -136,6 +139,14 @@ func test_classic_hostile_projectile_spawn_and_kill_cues() -> void:
 			sprite + " kill cue resolver mismatch").is_equal(str(row[2]))
 		hazard.free()
 
+	# 462 Phantasmal Bolt rolls 50/50 Item_124/Item_125 on first tick and is silent on kill.
+	for _attempt in range(6):
+		var phantom = _spawn_hazard(world, "Projectile_462", pos)
+		assert_bool(str(phantom.SpawnSoundName) in ["Item_124", "Item_125"]).override_failure_message(
+			"Unexpected 462 spawn cue: " + str(phantom.SpawnSoundName)).is_true()
+		assert_str(str(phantom.KillCueName)).is_equal("")
+		phantom.free()
+
 	# Representative physical spawn playback for each unique modeled cue.
 	var spawn_cases := [
 		["Projectile_81", "Item_5", ["Item_5"], 0.06, 1.0],
@@ -150,6 +161,7 @@ func test_classic_hostile_projectile_spawn_and_kill_cues() -> void:
 		["Projectile_240", "Item_14", ["Item_14"], 0.06, 1.0],
 		["Projectile_300", "Item_1", ["Item_1", "Item_18", "Item_19"], 0.06, 1.0],
 		["Projectile_325", "Item_42", ["Item_42"], 0.06, 1.0],
+		["Projectile_450", "Item_13", ["Item_13"], 0.06, 1.0],
 		["Projectile_467", "Item_34", ["Item_34"], 0.06, 1.0],
 		["Projectile_464", "Item_120", ["Item_120"], 0.06, 1.0],
 		["Projectile_465", "Item_121", ["Item_121"], 0.06, 1.0],
@@ -185,6 +197,21 @@ func test_classic_hostile_projectile_spawn_and_kill_cues() -> void:
 		hazard.queue_free()
 		await get_tree().process_frame
 
+	# 462 Phantasmal Bolt first-tick random cue uses Item_124/Item_125 legacy volume 0.65.
+	var phantom = _spawn_hazard(world, "Projectile_462", pos)
+	var phantom_cue := str(phantom.SpawnSoundName)
+	assert_bool(phantom_cue in ["Item_124", "Item_125"]).is_true()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(bool(phantom.SpawnSoundPlayed)).is_true()
+	assert_str(str(sm.LastSpatialSound)).is_equal(phantom_cue)
+	assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(linear_to_db(0.65), 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.65, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.06, 0.0001)
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos))).is_true()
+	phantom.queue_free()
+	await get_tree().process_frame
+
 	# Silent first-tick variants (Moon Event projectiles 326/329/349/351/352).
 	for sprite in ["Projectile_326", "Projectile_329", "Projectile_349", "Projectile_351", "Projectile_352"]:
 		var silent_count := int(sm.SpatialPlayedCount)
@@ -205,6 +232,8 @@ func test_classic_hostile_projectile_spawn_and_kill_cues() -> void:
 		["Projectile_44", "Item_10", ["Item_10"], 0.06, 1.0, 1],
 		["Projectile_102", "Item_14", ["Item_14"], 0.06, 1.0, 1],
 		["Projectile_303", "Item_14", ["Item_14"], 0.06, 1.0, 0],
+		["Projectile_385", "NPC_Killed_19", ["NPC_Killed_19"], 0.10, 1.0, 0],
+		["Projectile_448", "Item_14", ["Item_14"], 0.06, 1.0, 0],
 		["Projectile_349", "Item_27", ["Item_27"], 0.06, 1.0, 0],
 		["Projectile_452", "Zombie_103", ["Zombie_103"], 0.10, 0.4, 0],
 		["Projectile_454", "NPC_Killed_6", ["NPC_Killed_6"], 0.10, 1.0, 0],

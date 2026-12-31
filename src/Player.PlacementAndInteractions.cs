@@ -683,10 +683,11 @@ public partial class Player
         var result = new HashSet<string>();
         var tree = GetTree();
         if (tree == null) return result;
+        float stationRange = maxDistance + PermanentCraftingStationRangeBonus;
         foreach (var node in tree.GetNodesInGroup("placed_station"))
         {
             if (node is PlacedStation st && GodotObject.IsInstanceValid(st)
-                && st.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
+                && st.GlobalPosition.DistanceTo(GlobalPosition) <= stationRange)
             {
                 result.Add(st.StationId);
                 // Vanilla tile 26 styles (Demon/Crimson Altar) both satisfy DemonAltar recipes.
@@ -696,7 +697,7 @@ public partial class Player
         // Tile 18 styles share the vanilla WorkBench recipe adjacency.
         foreach (var node in tree.GetNodesInGroup("placed_workbench"))
         {
-            if (node is PlacedHouseItem bench && bench.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
+            if (node is PlacedHouseItem bench && bench.GlobalPosition.DistanceTo(GlobalPosition) <= stationRange)
             {
                 result.Add("WorkBench");
                 break;

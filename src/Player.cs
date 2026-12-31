@@ -498,7 +498,8 @@ public partial class Player : CharacterBody3D, IDamageable
         Equipment.HasAccessory("DivingGear") ||
         Equipment.HasAccessory("JellyfishDivingGear") ||
         Equipment.HasAccessory("ArcticDivingGear");
-    public float TilePlacementSpeedMultiplier => Buffs.HasBuff("Builder") ? 1.25f : 1f;
+    public float TilePlacementSpeedMultiplier =>
+        1f + (Buffs.HasBuff("Builder") ? 0.25f : 0f) + PermanentTileSpeedBonus;
     public float PlacementCooldownSeconds => 0.12f / TilePlacementSpeedMultiplier;
     public bool HasWeaponImbueBuff =>
         Buffs.HasBuff("WeaponImbueVenom") || Buffs.HasBuff("WeaponImbueCursedFlames") ||
@@ -837,36 +838,7 @@ public partial class Player : CharacterBody3D, IDamageable
         // Band of Regeneration (+1 HP/s) & vanilla passive Mana regen
         if (Enable && !IsDead)
         {
-            if (Health < EffectiveMaxHealth)
-            {
-                float hpInterval = NaturalHealthRegenInterval;
-                _hpRegenTimer += dt;
-                if (_hpRegenTimer >= hpInterval)
-                {
-                    _hpRegenTimer = 0f;
-                    Health = Math.Min(EffectiveMaxHealth, Health + 1);
-                }
-            }
-            if (Health < EffectiveMaxHealth && Equipment.TotalLifeRegenBonus > 0f)
-            {
-                // Old One's Army armor lifeRegen stat: +1 HP per 2 lifeRegen points per second.
-                _armorLifeRegenAccumulator += dt * Equipment.TotalLifeRegenBonus * 0.5f;
-                int heal = (int)_armorLifeRegenAccumulator;
-                if (heal > 0)
-                {
-                    _armorLifeRegenAccumulator -= heal;
-                    Health = Math.Min(EffectiveMaxHealth, Health + heal);
-                }
-            }
-            if (Mana < EffectiveMaxMana)
-            {
-                _manaRegenTimer += dt;
-                if (_manaRegenTimer >= 0.45f)
-                {
-                    _manaRegenTimer = 0f;
-                    Mana = Math.Min(EffectiveMaxMana, Mana + 1);
-                }
-            }
+            TickNaturalHealthAndManaRegen(dt);
             UpdateVolatileGelatin(dt);
             UpdateBoneHelm(dt);
             UpdateMusicBoxRecording(dt);

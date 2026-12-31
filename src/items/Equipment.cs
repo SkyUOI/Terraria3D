@@ -192,6 +192,9 @@ public class Equipment
     public bool WerewolfVisual => _werewolfTransform && !HideWolfVisual;
     public bool MermanVisual => _mermanTransform && !HideMermanVisual;
 
+    /// <summary>Vanilla permanent Aegis Fruit +4 defense fed by Player.SyncPermanentBoosterStats.</summary>
+    public int PermanentDefenseBonus { get; set; }
+
     /// <summary>Total defense from all equipped armor and accessories.</summary>
     public int TotalDefense => ComputeDefense();
 
@@ -589,6 +592,7 @@ public class Equipment
             defense += 4;
         if (_werewolfTransform)
             defense += 3;
+        defense += PermanentDefenseBonus;
         return defense;
     }
 

@@ -98,7 +98,7 @@ public partial class Player
         // then +1 base +4 flag per tick; after 3000 ticks num5 += (time-3000)/300 capped 30.
         if (_shinyStoneRegenTime < 1800f)
             _shinyStoneRegenTime = 1800f;
-        _shinyStoneRegenTime += dt * 60f * 5f;
+        _shinyStoneRegenTime += dt * 60f * (5f + (UsedAegisCrystal ? 0.2f : 0f));
         float extraPoints = Mathf.Clamp((_shinyStoneRegenTime - 3000f) / 300f, 0f, 30f);
         float regenPoints = ShinyStoneStandingStillBaseRegenPoints + extraPoints;
         // num5 = points * 1.25 (still) * 1.1 (shinyStone) * (maxLife/400*0.85+0.15);

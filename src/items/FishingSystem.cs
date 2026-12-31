@@ -608,7 +608,8 @@ public partial class FishingSystem : Node3D
             FishingAccessorySkill(player) +
             (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
             (player.CanFloatInWater && wet ? 5 : 0) +
-            (player.IsSittingOnSeat ? 5 : 0);
+            (player.IsSittingOnSeat ? 5 : 0) +
+            player.PermanentFishingPowerBonus;
         bool cratePotion = player.HasBuff("Crate");
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
         bool cloudBackground = main?.WorldEvents?.CloudBackgroundActive == true;
@@ -916,7 +917,8 @@ public partial class FishingSystem : Node3D
             FishingAccessorySkill(player) +
             (player.Buffs.HasBuff("Tipsy") ? 5 : 0) +
             (player.CanFloatInWater && wet ? 5 : 0) +
-            (player.IsSittingOnSeat ? 5 : 0);
+            (player.IsSittingOnSeat ? 5 : 0) +
+            player.PermanentFishingPowerBonus;
         int moonPhase = main?.DayCycleNode?.MoonPhase ?? 2;
         bool cloudBackground = main?.WorldEvents?.CloudBackgroundActive == true;
         return FishingLoot.ComputeFishingLevel(polePower, baitPower, raining, minutes, bloodMoon, buffFishingSkill, moonPhase, cloudBackground);

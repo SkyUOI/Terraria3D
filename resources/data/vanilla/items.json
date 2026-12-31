@@ -339,16 +339,18 @@
     },
     "AegisCrystal": {
       "displayName": "Vital Crystal",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5337",
       "price": 75000,
       "useSound": "Item_92"
     },
     "AegisFruit": {
       "displayName": "Aegis Fruit",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5338",
       "price": 100000,
       "useSound": "Item_92"
@@ -892,8 +894,9 @@
     },
     "Ambrosia": {
       "displayName": "Ambrosia",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5342",
       "price": 25000,
       "useSound": "Item_92"
@@ -1822,8 +1825,9 @@
     },
     "ArcaneCrystal": {
       "displayName": "Arcane Crystal",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5339",
       "price": 12500,
       "useSound": "Item_92"
@@ -2009,8 +2013,9 @@
     },
     "ArtisanLoaf": {
       "displayName": "Artisan Loaf",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5326",
       "price": 100000,
       "useSound": "Item_2"
@@ -17037,8 +17042,9 @@
     },
     "GalaxyPearl": {
       "displayName": "Galaxy Pearl",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5340",
       "price": 750000,
       "useSound": "Item_92"
@@ -20355,8 +20361,9 @@
     },
     "GummyWorm": {
       "displayName": "Gummy Worm",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_5341",
       "price": 500000,
       "useSound": "Item_92"
@@ -24888,8 +24895,9 @@
     },
     "LifeFruit": {
       "displayName": "Life Fruit",
-      "category": "Material",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_1291",
       "price": 100000,
       "useSound": "Item_4"

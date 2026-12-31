@@ -104,6 +104,7 @@ public partial class Player
         if (string.IsNullOrEmpty(itemId)) return false;
         var main = _main;
         if (main == null) return false;
+        if (TryUsePermanentBoosterItem(selected)) return true;
         switch (itemId)
         {
             case "SlimeCrown":

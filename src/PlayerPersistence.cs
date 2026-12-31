@@ -58,6 +58,14 @@ public class PlrData(string name)
     // Vanilla Player save fields unlockedBiomeTorches / UsingBiomeTorches (Torch God's Favor).
     public bool UnlockedBiomeTorches { get; set; }
     public bool UsingBiomeTorches { get; set; }
+    // Vanilla Player save fields for permanent booster consumables.
+    public bool UsedAegisCrystal { get; set; }
+    public bool UsedAegisFruit { get; set; }
+    public bool UsedArcaneCrystal { get; set; }
+    public bool UsedGalaxyPearl { get; set; }
+    public bool UsedGummyWorm { get; set; }
+    public bool UsedAmbrosia { get; set; }
+    public bool AteArtisanBread { get; set; }
     // Vanilla Player.SpawnX/SpawnY bed spawn point (3D world-space coordinates).
     public bool HasBedSpawnPoint { get; set; }
     public float BedSpawnX { get; set; }
@@ -162,6 +170,13 @@ public class PlrFile
             Difficulty = player.Profile.Difficulty,
             UnlockedBiomeTorches = player.Profile.UnlockedBiomeTorches,
             UsingBiomeTorches = player.Profile.UsingBiomeTorches,
+            UsedAegisCrystal = player.UsedAegisCrystal,
+            UsedAegisFruit = player.UsedAegisFruit,
+            UsedArcaneCrystal = player.UsedArcaneCrystal,
+            UsedGalaxyPearl = player.UsedGalaxyPearl,
+            UsedGummyWorm = player.UsedGummyWorm,
+            UsedAmbrosia = player.UsedAmbrosia,
+            AteArtisanBread = player.AteArtisanBread,
             HasBedSpawnPoint = player.HasBedSpawnPoint,
             BedSpawnX = player.BedSpawnPosition.X,
             BedSpawnY = player.BedSpawnPosition.Y,
@@ -248,6 +263,9 @@ public class PlrFile
         player.PvpEnabled = data.PvpEnabled;
         player.HealthMax = Math.Max(1, data.HealthMax);
         player.ManaMax = Math.Max(0, data.ManaMax);
+        player.RestorePermanentBoosters(data.UsedAegisCrystal, data.UsedAegisFruit,
+            data.UsedArcaneCrystal, data.UsedGalaxyPearl, data.UsedGummyWorm,
+            data.UsedAmbrosia, data.AteArtisanBread);
         player.Health = Math.Clamp(data.Health, 1, player.HealthMax);
         player.Mana = Math.Clamp(data.Mana, 0, player.ManaMax);
         player.RestoreBedSpawnState(data.HasBedSpawnPoint,

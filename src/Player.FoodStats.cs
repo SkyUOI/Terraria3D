@@ -20,7 +20,8 @@ public partial class Player : CharacterBody3D, IDamageable
     /// accessories (Ancient Chisel / Hand Of Creation 0.25 once), clamped to a 0.3 minimum.
     /// </summary>
     public float PickSpeedMultiplier => Mathf.Max(0.3f,
-        1f - Buffs.GetCombinedEffects().PickSpeedReduction - Equipment.PickSpeedReduction);
+        1f - Buffs.GetCombinedEffects().PickSpeedReduction - Equipment.PickSpeedReduction -
+        PermanentPickSpeedReduction);
 
     public float EquipmentPickSpeedReduction => Equipment.PickSpeedReduction;
     public bool HasChiselSpeedEquipment => Equipment.HasChiselSpeed;

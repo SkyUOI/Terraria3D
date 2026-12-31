@@ -102,6 +102,8 @@ public partial class Enemy
         public bool HasWalkingAntlionSteering;
         public bool HasLarvaeAntlionSteering;
         public bool HasDesertScorpionWalk;
+        public bool HasScarecrowHop;
+        public bool HasSpinningNutcrackerSpeed;
     }
 
     public struct Ai003FighterState
@@ -605,7 +607,9 @@ public partial class Enemy
             bool lamiaSteering = false,
             bool walkingAntlionSteering = false,
             bool larvaeAntlionSteering = false,
-            bool desertScorpionWalk = false) =>
+            bool desertScorpionWalk = false,
+            bool scarecrowHop = false,
+            bool spinningNutcrackerSpeed = false) =>
             new()
             {
                 Valid = true,
@@ -653,6 +657,8 @@ public partial class Enemy
                 HasWalkingAntlionSteering = walkingAntlionSteering,
                 HasLarvaeAntlionSteering = larvaeAntlionSteering,
                 HasDesertScorpionWalk = desertScorpionWalk,
+                HasScarecrowHop = scarecrowHop,
+                HasSpinningNutcrackerSpeed = spinningNutcrackerSpeed,
             };
         Ai003FighterProfile profile = typeId switch
         {
@@ -929,6 +935,44 @@ public partial class Enemy
                 "GemSquirrelRuby" or "GemSquirrelDiamond" or
                 "GemSquirrelAmber" =>
                 P(1f, dayImmune: true, doorPushAllowed: false),
+            // Pumpkin / Frost Moon ground AI_003 roster (NPC.cs 48711-48960):
+            // Scarecrow 305-309 use the friction/short-hop branch (max speed
+            // 2/1.25/2.25/1.5/1, flag8=false, no door push); 310-314 use the
+            // standard speed branch with the same per-variant speed table.
+            "MoonEnemy_305" or "Scarecrow1" =>
+                P(2f, doorPushAllowed: false, scarecrowHop: true),
+            "MoonEnemy_306" or "Scarecrow2" =>
+                P(1.25f, doorPushAllowed: false, scarecrowHop: true),
+            "MoonEnemy_307" or "Scarecrow3" =>
+                P(2.25f, doorPushAllowed: false, scarecrowHop: true),
+            "MoonEnemy_308" or "Scarecrow4" =>
+                P(1.5f, doorPushAllowed: false, scarecrowHop: true),
+            "MoonEnemy_309" or "Scarecrow5" =>
+                P(1f, doorPushAllowed: false, scarecrowHop: true),
+            "MoonEnemy_310" or "Scarecrow6" => P(2f),
+            "MoonEnemy_311" or "Scarecrow7" => P(1.25f),
+            "MoonEnemy_312" or "Scarecrow8" => P(2.25f),
+            "MoonEnemy_313" or "Scarecrow9" => P(1.5f),
+            "MoonEnemy_314" or "Scarecrow10" => P(1f),
+
+            // Splinterling 326, Gingerbread Man 342, Yeti 343, Nutcracker 348
+            // and Krampus 351 use the speed-2 branch (accel .07, drag .8);
+            // Yeti/Nutcracker/Krampus are flag8=false (no door push).
+            "MoonEnemy_326" or "Splinterling" => P(2f),
+            "MoonEnemy_342" or "GingerbreadMan" => P(1.5f),
+            "MoonEnemy_343" or "Yeti" => P(2f, doorPushAllowed: false),
+            "MoonEnemy_348" or "Nutcracker" => P(2f, doorPushAllowed: false),
+
+            // Spinning Nutcracker 349: speed-6 branch with grounded x0.99
+            // counter-drag before accel .07 and x0.8 over-speed drag.
+            "MoonEnemy_349" or "NutcrackerSpinning" =>
+                P(6f, doorPushAllowed: false, spinningNutcrackerSpeed: true),
+
+            "MoonEnemy_338" or "ZombieElf" => P(1.75f),
+            "MoonEnemy_339" or "ZombieElfBeard" => P(1.25f),
+            "MoonEnemy_340" or "ZombieElfGirl" => P(2f),
+            "MoonEnemy_351" or "Krampus" => P(2f, doorPushAllowed: false),
+
             _ => default,
         };
         if (profile.Valid)

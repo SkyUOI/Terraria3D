@@ -4,6 +4,7 @@ using Godot;
 using Terraria3D.audio;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
+using Terraria3D.entities.enemies;
 using Terraria3D.entities.spawning;
 using Terraria3D.items;
 
@@ -304,6 +305,11 @@ public partial class MoonEventEnemy : Entity
             TickVanillaAi026(dt);
             return;
         }
+        if (IsMoonAi003GroundNpc(NpcId))
+        {
+            TickVanillaAi003(dt);
+            return;
+        }
 
         if (Data.Behavior == MoonBehavior.GroundRanged)
         {
@@ -498,6 +504,14 @@ public partial class MoonEventEnemy : Entity
         if (IsDead) return;
         if (NpcId is 315 or 329)
             _vanillaAi026JustHit = true;
+        if (IsMoonAi003GroundNpc(NpcId))
+        {
+            _moonAi003JustHit = true;
+            if (_moonAi003Active)
+                _moonAi003State.VelocityPx +=
+                    Velocity / (Enemy.Ai003FighterPixel * 60f);
+            Velocity = Vector3.Zero;
+        }
         PlayEnemySound(Data.HitSound, -8f, 0.04f);
         HurtSoundCount++;
         SpawnDust(2, FactionDustColor(NpcId), 1.0f, 0.075f);

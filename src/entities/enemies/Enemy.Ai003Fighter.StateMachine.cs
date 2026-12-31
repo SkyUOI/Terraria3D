@@ -884,6 +884,57 @@ public partial class Enemy
             state.VelocityPx.Z = horizontal.Z;
             along = horizontal.Dot(heading);
         }
+        else if (profile.HasScarecrowHop)
+        {
+            // NPC.cs 48875-48895: Scarecrow 305-309 replace the generic speed
+            // branch with ground friction 0.85; below |0.3| px/tick they hop
+            // at 7 px/tick with max-speed facing velocity, and in the air
+            // steer toward facing with (v*10 + maxSpeed)/11 each tick.
+            if (state.VelocityPx.Y == 0f)
+            {
+                along *= 0.85f;
+                lateral *= 0.85f;
+                if (Mathf.Abs(along) < 0.3f)
+                {
+                    state.VelocityPx.Y = 7f;
+                    along = maxSpeed;
+                    lateral = Vector3.Zero;
+                    state.JumpedThisTick = true;
+                }
+            }
+            else
+            {
+                along = (along * 10f + maxSpeed) / 11f;
+            }
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
+        else if (profile.HasSpinningNutcrackerSpeed)
+        {
+            // NPC.cs 48610-48634 (type 349): speed-6 branch with grounded 0.99
+            // counter-drag before +0.07 acceleration and 0.8 floor drag >6.
+            bool groundedVelocity = state.VelocityPx.Y == 0f;
+            if (Mathf.Abs(along) > 6f)
+            {
+                if (groundedVelocity)
+                {
+                    along *= 0.8f;
+                    lateral *= 0.8f;
+                }
+            }
+            else if (along < 6f)
+            {
+                if (groundedVelocity && along < 0f)
+                    along *= 0.99f;
+                along = Mathf.Min(6f, along + 0.07f);
+            }
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
         else
         {
             if (profile.HasButcher)

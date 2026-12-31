@@ -487,8 +487,6 @@ public partial class Main
             if (PlacedHouseItem.SpawnPot(this, new Vector3I(x, y, z), "Pot") != null) placed++;
         }
 
-        GD.Print($"[WorldPostProcess] pots: {cabinSites.Count} cabin sites, {placed} placed");
-
         // 2. Cave scatter (vanilla WorldGen.cs:50696 stamps PlacePot styles Next(4)
         // during cave carving; compressed biomes take their vanilla pot families).
         int underworldLimit = WorldPlan.UnderworldBaseDepth - 56;

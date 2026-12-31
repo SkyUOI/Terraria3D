@@ -42,7 +42,7 @@ func pots() -> Array:
 	return result
 
 func drop_count() -> int:
-	var container: Node = world.get_node_or_null("EntitiesContainer")
+	var container: Node = world.get_node_or_null("Entities")
 	if container == null:
 		return 0
 	var count := 0
@@ -116,12 +116,15 @@ func run() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("CopperPickaxe", 1)
 	var shattered: bool = player.HitVoxelWithTool(cell, "CopperPickaxe")
+	print("POTS_HIT: shattered=", shattered,
+		" still_valid=", is_instance_valid(target),
+		" pots_before=", pots().size())
 	check(shattered, "pickaxe strike did not shatter the pot")
+	for _i in range(6):
+		await physics_frame
 	check(not is_instance_valid(target) or target.is_queued_for_deletion(),
 		"pot node survived the shattering strike")
 	check(world.PotSiteBrokenForTest(cell), "BrokenPots is missing the shattered site")
-	for _i in range(10):
-		await physics_frame
 	check(drop_count() > before, "no loot drops spawned from the shattered pot")
 	print("POTS_DROPS: ", drop_count() - before)
 

@@ -299,6 +299,11 @@ public partial class MoonEventEnemy : Entity
             TickPresentMimic(dt);
             return;
         }
+        if (NpcId == 329)
+        {
+            TickVanillaAi026(dt);
+            return;
+        }
 
         if (Data.Behavior == MoonBehavior.GroundRanged)
         {
@@ -309,10 +314,6 @@ public partial class MoonEventEnemy : Entity
             else
                 Velocity = new Vector3(0f, Velocity.Y, 0f);
             TickElfArcher(dt, dist, targetCenter, moveDir);
-        }
-        else if (NpcId == 329)
-        {
-            TickHellhound(dt, moveDir, dist, targetCenter);
         }
         else
         {
@@ -347,44 +348,7 @@ public partial class MoonEventEnemy : Entity
         TickVanillaPresentMimic(dt);
     }
 
-    private void TickHellhound(float dt, Vector3 moveDir, float dist, Vector3 targetCenter)
-    {
-        _chargeCooldown = Mathf.Max(0f, _chargeCooldown - dt);
-        if (_state == 1)
-        {
-            _stateTimer -= dt;
-            Velocity = new Vector3(_dashVelocity.X, Velocity.Y, _dashVelocity.Z);
-            if (_stateTimer <= 0f)
-            {
-                _state = 0;
-                _chargeCooldown = 3.4f;
-            }
-        }
-        else
-        {
-            Velocity = new Vector3(moveDir.X * MoveSpeed, Velocity.Y, moveDir.Z * MoveSpeed);
-            if (dist < 10f && _chargeCooldown <= 0f && IsOnFloor())
-            {
-                Vector3 flatDir = targetCenter - GlobalPosition;
-                flatDir.Y = 0f;
-                if (flatDir.LengthSquared() > 0.001f) flatDir = flatDir.Normalized();
-                _state = 1;
-                _stateTimer = 0.38f;
-                _dashVelocity = flatDir * (MoveSpeed * 2.1f);
-                Velocity = _dashVelocity + Vector3.Up * 4.6f; // vanilla 4 px/tick leap
-                AttackCount++;
-                AttackSoundCount++;
-                LastAttackName = "HellhoundLeap";
-                PlayEnemySound("Roar_0", -12f, 0.05f);
-                SpawnDust(5, FactionDustColor(NpcId), 1.6f, 0.09f);
-            }
-        }
-        if (!IsOnFloor())
-            Velocity += GetGravity() * dt;
-        else if (_state != 1 && Velocity.Y < 0f)
-            Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
-        MoveAndSlide();
-    }
+
 
     private void TickElfArcher(float dt, float dist, Vector3 targetCenter, Vector3 moveDir)
     {
@@ -404,7 +368,7 @@ public partial class MoonEventEnemy : Entity
         }
         if (NpcId == 315)
         {
-            TickHeadlessHorseman(dt, targetCenter, to, dist);
+            TickVanillaAi026(dt);
             return;
         }
         if (NpcId == 347)
@@ -430,53 +394,7 @@ public partial class MoonEventEnemy : Entity
         TickVanillaPoltergeist(dt);
     }
 
-    private void TickHeadlessHorseman(float dt, Vector3 targetCenter, Vector3 to, float dist)
-    {
-        _chargeCooldown = Mathf.Max(0f, _chargeCooldown - dt);
-        if (_state == 1)
-        {
-            _stateTimer -= dt;
-            Velocity = _dashVelocity;
-            if (_stateTimer <= 0f)
-            {
-                _state = 0;
-                _chargeCooldown = 4.2f;
-            }
-        }
-        else
-        {
-            Vector3 hover = targetCenter + new Vector3(
-                Mathf.Sin(_stateTimer * 0.7f + 1.2f) * 4.2f, 1.8f + Mathf.Sin(_stateTimer * 1.6f) * 0.4f,
-                Mathf.Cos(_stateTimer * 0.7f + 1.2f) * 3.2f);
-            Vector3 desiredDir = hover - GlobalPosition;
-            if (desiredDir.LengthSquared() > 0.0004f)
-                desiredDir = desiredDir.Normalized();
-            Velocity = Velocity.Lerp(desiredDir * MoveSpeed, 1f - Mathf.Exp(-dt * 2.2f));
-            _stateTimer += dt;
-            if (dist < 14f && _chargeCooldown <= 0f)
-            {
-                _state = 1;
-                _stateTimer = 0.85f;
-                Vector3 flatTarget = targetCenter - GlobalPosition;
-                if (flatTarget.LengthSquared() < 0.001f) flatTarget = Vector3.Forward;
-                _dashVelocity = flatTarget.Normalized() * (MoveSpeed * 2.15f);
-                Velocity = _dashVelocity;
-                _trailTimer = 0.16f;
-                AttackCount++;
-                AttackSoundCount++;
-                LastAttackName = "HorsemanCharge";
-                PlayEnemySound("Roar_0", -10f, 0.05f);
-                SpawnDust(8, FactionDustColor(NpcId), 2.2f, 0.11f);
-            }
-        }
-        _trailTimer -= dt;
-        if (_state == 1 && _trailTimer <= 0f)
-        {
-            _trailTimer = 0.18f;
-            SpawnDust(2, FactionDustColor(NpcId), 1.4f, 0.08f);
-        }
-        MoveAndSlide();
-    }
+
 
     private void TickElfCopter(float dt, Vector3 targetCenter, Vector3 to, float dist)
     {
@@ -578,6 +496,8 @@ public partial class MoonEventEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
+        if (NpcId is 315 or 329)
+            _vanillaAi026JustHit = true;
         PlayEnemySound(Data.HitSound, -8f, 0.04f);
         HurtSoundCount++;
         SpawnDust(2, FactionDustColor(NpcId), 1.0f, 0.075f);

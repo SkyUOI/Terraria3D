@@ -4,6 +4,7 @@ using Terraria3D.audio;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.enemies;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D.entities;
 
@@ -689,5 +690,187 @@ public partial class MoonEventEnemy
             PlayEnemySound("Roar_0", -14f, 0.07f);
             SpawnDust(4, FactionDustColor(NpcId), 1.4f, 0.075f);
         }
+    }
+
+    // ===== Vanilla AI_026 Hellhound (329) / Headless Horseman (315) runtime =====
+    private bool _vanillaAi026Initialized;
+    private Enemy.Ai026Kind _vanillaAi026Kind;
+    private Enemy.Ai026State _vanillaAi026State;
+    private float _vanillaAi026Accumulator;
+    private bool _vanillaAi026HasLastPos;
+    private Vector3 _vanillaAi026LastPos;
+    private bool _vanillaAi026JustHit;
+
+    public Vector3 Ai026VelocityPx => _vanillaAi026State.VelocityPx;
+    public float Ai026LocalAi0 => _vanillaAi026State.LocalAi0;
+    public float Ai026StuckCounter => _vanillaAi026State.Ai3;
+    public bool Ai026DespawnEncouraged => _vanillaAi026State.DespawnEncouraged;
+    public int HorsemanPumpkinsSpawned { get; private set; }
+    public int LastHorsemanPumpkinDamage { get; private set; }
+    public float LastHorsemanPumpkinSpeed { get; private set; }
+
+    private float NextVanillaFloat() => GD.Randf();
+
+    private void EnsureVanillaAi026Initialized(Player target)
+    {
+        if (_vanillaAi026Initialized) return;
+        _vanillaAi026Initialized = true;
+        _vanillaAi026Kind = NpcId == 329 ? Enemy.Ai026Kind.Hellhound
+            : Enemy.Ai026Kind.HeadlessHorseman;
+        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.85f;
+        Vector3 delta = targetCenter - GlobalPosition;
+        Vector3 flat = new(delta.X, 0f, delta.Z);
+        Vector3 heading = flat.LengthSquared() > 0.0001f
+            ? flat.Normalized()
+            : new Vector3(1f, 0f, 0f);
+        _vanillaAi026State = new Enemy.Ai026State
+        {
+            Heading = heading,
+            Direction = heading.X >= 0f ? 1f : -1f,
+            SpriteDirection = heading.X >= 0f ? 1f : -1f,
+            VelocityPx = Velocity / (Enemy.Ai026Pixel * 60f),
+            LocalAi0 = 0f,
+        };
+        _vanillaAi026LastPos = GlobalPosition;
+        _vanillaAi026HasLastPos = false;
+        _vanillaAi026JustHit = false;
+        HorsemanPumpkinsSpawned = 0;
+        LastHorsemanPumpkinDamage = 0;
+        LastHorsemanPumpkinSpeed = 0f;
+        _vanillaAi026Accumulator = 0f;
+    }
+
+    private void TickVanillaAi026(float dt)
+    {
+        if (IsDead || dt <= 0f) return;
+        var target = ResolveVanillaAiPlayer();
+        if (target == null) return;
+        EnsureVanillaAi026Initialized(target);
+        _vanillaAi026Accumulator += dt * 60f;
+        int steps = Mathf.Min(8, (int)_vanillaAi026Accumulator);
+        if (steps <= 0) return;
+        _vanillaAi026Accumulator -= steps;
+        bool justHit = _vanillaAi026JustHit;
+        _vanillaAi026JustHit = false;
+        bool leaped = false;
+        for (int i = 0; i < steps; i++)
+        {
+            if (IsDead) return;
+            Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.85f;
+            Vector3 toPlayerPx = (targetCenter - GlobalPosition) / Enemy.Ai026Pixel;
+            bool targetValid = GodotObject.IsInstanceValid(target) && !target.IsDead;
+            var main = MainScene;
+            var fluid = main?.FluidSystem?.GetFluidAt(GlobalPosition) ?? FluidType.None;
+            bool wet = fluid != FluidType.None;
+            bool onFloor = IsOnFloor();
+            bool moved = _vanillaAi026HasLastPos &&
+                new Vector2(GlobalPosition.X - _vanillaAi026LastPos.X,
+                    GlobalPosition.Z - _vanillaAi026LastPos.Z).LengthSquared() > 0.000004f;
+            if (!onFloor)
+            {
+                _vanillaAi026State.VelocityPx.Y -= 0.3f;
+                if (_vanillaAi026State.VelocityPx.Y < -10f)
+                    _vanillaAi026State.VelocityPx.Y = -10f;
+            }
+            else if (_vanillaAi026State.VelocityPx.Y < 0f)
+            {
+                _vanillaAi026State.VelocityPx.Y = 0f;
+            }
+            float obstacleJump = onFloor ? ProbeVanillaAi026ObstacleJump() : 0f;
+            _vanillaAi026State = Enemy.StepAi026State(
+                _vanillaAi026State, _vanillaAi026Kind, toPlayerPx, targetValid,
+                onFloor, wet, moved, justHit && i == 0, obstacleJump,
+                windSpeedTarget: 0f, desertZone: true, separationPx: Vector3.Zero,
+                pumpkinMoonActive: VanillaAiPumpkinMoonActive,
+                nextFloat: NextVanillaFloat);
+            if (_vanillaAi026State.CloseJump && NpcId == 329)
+                leaped = true;
+            if (_vanillaAi026State.FireHorsemanPumpkin)
+                SpawnHorsemanPumpkinFromState(_vanillaAi026State);
+        }
+        Velocity = _vanillaAi026State.VelocityPx * (Enemy.Ai026Pixel * 60f);
+        MoveAndSlide();
+        _vanillaAi026State.VelocityPx = Velocity / (Enemy.Ai026Pixel * 60f);
+        _vanillaAi026LastPos = GlobalPosition;
+        _vanillaAi026HasLastPos = true;
+        if (leaped)
+        {
+            AttackCount++;
+            AttackSoundCount++;
+            LastAttackName = "HellhoundLeap";
+            PlayEnemySound("Roar_0", -12f, 0.05f);
+            SpawnDust(5, FactionDustColor(NpcId), 1.6f, 0.09f);
+        }
+    }
+
+    private float ProbeVanillaAi026ObstacleJump()
+    {
+        var main = MainScene;
+        if (main?.Terrain == null) return 0f;
+        Vector3 heading = _vanillaAi026State.Heading;
+        if (heading.LengthSquared() < 0.0001f) return 0f;
+        float speedPx = Mathf.Abs(new Vector3(_vanillaAi026State.VelocityPx.X, 0f,
+            _vanillaAi026State.VelocityPx.Z).Dot(heading));
+        if (speedPx < 0.05f) return 0f;
+        float widthPx = NpcId == 329 ? Enemy.Ai026HellhoundWidthPx : Enemy.Ai026HorsemanWidthPx;
+        float heightPx = NpcId == 329 ? Enemy.Ai026HellhoundHeightPx : Enemy.Ai026HorsemanHeightPx;
+        float aheadPx = widthPx * 0.5f + 2f + speedPx * 5f;
+        Vector3 feet = GlobalPosition - Vector3.Up * (heightPx * Enemy.Ai026Pixel * 0.5f);
+        Vector3 probe = feet + heading * (aheadPx * Enemy.Ai026Pixel);
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return 0f;
+        bool Solid(float up)
+        {
+            Vector3I cell = FluidSystem.WorldToCell(probe + Vector3.Up * up);
+            return Blocks.IsSolidModel((int)tool.GetVoxel(cell));
+        }
+        if (Solid(1.0f))
+            return Solid(1.5f) ? 8.5f : 7.5f;
+        if (Solid(0.5f))
+            return 7f;
+        if (Solid(0.05f))
+            return 6f;
+        return 0f;
+    }
+
+    private int ResolveHorsemanPumpkinDamage()
+    {
+        string diff = MainScene?.WorldDifficulty ?? "Classic";
+        bool expertTier = diff is "Expert" or "Master" or "Legendary";
+        float baseDamage = expertTier
+            ? Enemy.Ai026HorsemanPumpkinExpertBaseDamage
+            : Enemy.Ai026HorsemanPumpkinClassicDamage;
+        float mult = diff switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        return Math.Max(1, (int)Math.Round(baseDamage * mult));
+    }
+
+    private void SpawnHorsemanPumpkinFromState(Enemy.Ai026State state)
+    {
+        const float px = Enemy.Ai026Pixel;
+        Vector3 origin = GlobalPosition + new Vector3(
+            state.PumpkinOffsetXPx * px, -state.PumpkinOffsetYPx * px, 0f);
+        Vector3 velocity = new(
+            state.PumpkinVelocityScreenXPx * px * 60f,
+            -state.PumpkinVelocityScreenYPx * px * 60f, 0f);
+        int damage = ResolveHorsemanPumpkinDamage();
+        var projectile = SpawnVanillaMoonEnemyHazard(origin, velocity, damage, 0.42f,
+            6f, "Projectile_1001", 0.03125f, disableTerrainCollision: true);
+        if (projectile == null) return;
+        projectile.VanillaProjectile1001 = true;
+        projectile.SpriteFps = 1f;
+        HorsemanPumpkinsSpawned++;
+        LastHorsemanPumpkinDamage = damage;
+        LastHorsemanPumpkinSpeed = velocity.Length();
+        AttackCount++;
+        AttackSoundCount++;
+        LastAttackName = "HorsemanPumpkin";
+        PlayEnemySound("Roar_0", -10f, 0.05f);
+        SpawnDust(4, FactionDustColor(NpcId), 1.6f, 0.09f);
     }
 }

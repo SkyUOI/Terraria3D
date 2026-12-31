@@ -19,6 +19,8 @@ public partial class Enemy
         Unicorn,
         Wolf,
         Tumbleweed,
+        Hellhound,
+        HeadlessHorseman,
     }
 
     public const float Ai026Pixel = 0.03125f;
@@ -34,6 +36,15 @@ public partial class Enemy
     public const float Ai026WolfHeightPx = 30f;
     public const float Ai026TumbleweedWidthPx = 30f;
     public const float Ai026TumbleweedHeightPx = 30f;
+    public const float Ai026HellhoundWidthPx = 46f;
+    public const float Ai026HellhoundHeightPx = 30f;
+    public const float Ai026HorsemanWidthPx = 74f;
+    public const float Ai026HorsemanHeightPx = 70f;
+    public const float Ai026HorsemanPumpkinIntervalTicks = 480f;
+    public const float Ai026HorsemanPumpkinCirclePx = 40f;
+    public const float Ai026HorsemanPumpkinVerticalJitterPx = 3f;
+    public const float Ai026HorsemanPumpkinClassicDamage = 40f;
+    public const float Ai026HorsemanPumpkinExpertBaseDamage = 30f;
 
     public struct Ai026State
     {
@@ -46,6 +57,13 @@ public partial class Enemy
         public Vector3 VelocityPx;
         public bool JumpSound;
         public bool DespawnEncouraged;
+        public float LocalAi0; // vanilla localAI[0], Horseman 480-tick pumpkin timer
+        public bool FireHorsemanPumpkin;
+        public float PumpkinOffsetXPx;
+        public float PumpkinOffsetYPx;
+        public float PumpkinVelocityScreenXPx;
+        public float PumpkinVelocityScreenYPx;
+        public bool CloseJump;
     }
 
     private Ai026Kind _ai026Kind;
@@ -73,6 +91,8 @@ public partial class Enemy
             "Unicorn" => Ai026Kind.Unicorn,
             "Wolf" => Ai026Kind.Wolf,
             "Tumbleweed" => Ai026Kind.Tumbleweed,
+            "Hellhound" => Ai026Kind.Hellhound,
+            "HeadlessHorseman" => Ai026Kind.HeadlessHorseman,
             _ => Ai026Kind.None,
         };
         if (_ai026Kind == Ai026Kind.None) return;
@@ -98,15 +118,47 @@ public partial class Enemy
     public static Ai026State StepAi026State(Ai026State state, Ai026Kind kind,
         Vector3 toPlayerPx, bool targetValid, bool onFloor, bool wet, bool moved,
         bool justHit, float obstacleJumpPx, float windSpeedTarget, bool desertZone,
-        Vector3 separationPx = default)
+        Vector3 separationPx = default, bool pumpkinMoonActive = true,
+        System.Func<float>? nextFloat = null)
     {
         state.JumpSound = false;
         state.DespawnEncouraged = false;
+        state.FireHorsemanPumpkin = false;
+        state.CloseJump = false;
         if (kind == Ai026Kind.None) return state;
         if (state.Heading.LengthSquared() < 0.0001f)
             state.Heading = new Vector3(1f, 0f, 0f);
         if (state.Direction == 0f)
             state.Direction = 1f;
+
+        // Vanilla AI_026: Headless Horseman localAI[0]++ >= 480 spawns a
+        // homing Projectile 1001 Horseman's Pumpkin around its center.
+        if (kind == Ai026Kind.HeadlessHorseman)
+        {
+            float previous = state.LocalAi0;
+            state.LocalAi0 += 1f;
+            if (previous >= Ai026HorsemanPumpkinIntervalTicks)
+            {
+                state.LocalAi0 = 0f;
+                if (targetValid)
+                {
+                    state.FireHorsemanPumpkin = true;
+                    float rx = 0f, ry = 0f;
+                    var rng = nextFloat ?? (() => 0f);
+                    for (int attempt = 0; attempt < 64; attempt++)
+                    {
+                        rx = rng() * 2f - 1f;
+                        ry = rng() * 2f - 1f;
+                        if (rx * rx + ry * ry <= 1f) break;
+                    }
+                    state.PumpkinOffsetXPx = rx * Ai026HorsemanPumpkinCirclePx;
+                    state.PumpkinOffsetYPx = ry * Ai026HorsemanPumpkinCirclePx;
+                    state.PumpkinVelocityScreenXPx = state.VelocityPx.X;
+                    state.PumpkinVelocityScreenYPx = (rng() * 2f - 1f) *
+                        Ai026HorsemanPumpkinVerticalJitterPx;
+                }
+            }
+        }
 
         float dist = toPlayerPx.Length();
         Vector3 flat = new(toPlayerPx.X, 0f, toPlayerPx.Z);
@@ -148,7 +200,15 @@ public partial class Enemy
 
         if (state.Ai3 < Ai026StuckLimit)
         {
-            if (targetValid && flatLength > 0.0001f)
+            bool moonEventDespawn = kind is Ai026Kind.Hellhound or Ai026Kind.HeadlessHorseman &&
+                !pumpkinMoonActive;
+            if (moonEventDespawn)
+            {
+                // Vanilla: inside ai[3] < 30, 329/315 call EncourageDespawn(10)
+                // instead of TargetClosest while not in Pumpkin Moon.
+                state.DespawnEncouraged = true;
+            }
+            else if (targetValid && flatLength > 0.0001f)
             {
                 state.Heading = targetHeading;
                 state.Direction = targetHeading.X >= 0f ? 1f : -1f;
@@ -182,41 +242,81 @@ public partial class Enemy
             state.Heading = state.Heading.Normalized();
 
         Vector3 horiz = new(state.VelocityPx.X, 0f, state.VelocityPx.Z);
-        float speedAlong = horiz.Dot(state.Heading);
-        if (kind is Ai026Kind.Wolf or Ai026Kind.Tumbleweed && speedAlong < 0f)
+        float preSpeedAlong = horiz.Dot(targetHeading);
+        if (kind is Ai026Kind.Wolf or Ai026Kind.Tumbleweed or Ai026Kind.Hellhound &&
+            onFloor && state.VelocityPx.Y == 0f && dist < Ai026CloseJumpDistancePx &&
+            preSpeedAlong > Ai026CloseJumpSpeedPx)
         {
-            float damping = kind == Ai026Kind.Wolf ? 0.95f : 0.92f;
-            horiz *= damping;
-        }
-
-        if (kind is Ai026Kind.Wolf or Ai026Kind.Tumbleweed &&
-            onFloor && dist < Ai026CloseJumpDistancePx &&
-            horiz.Dot(targetHeading) > Ai026CloseJumpSpeedPx)
-        {
+            // Vanilla type 155/329 close leap: velocity.Y -= 4 screen => +4 Godot Y.
+            state.CloseJump = true;
             state.VelocityPx.Y += Ai026CloseJumpVelocityPx;
             if (kind == Ai026Kind.Tumbleweed)
                 state.JumpSound = true;
         }
 
-        float maxSpeed = Ai026MaxSpeedPx;
-        float accel = Ai026AccelPx;
-        if (kind == Ai026Kind.Tumbleweed)
-        {
-            maxSpeed = 4f;
-            accel = 0.05f;
-            if (windSpeedTarget != 0f)
-            {
-                float windTerm = Mathf.Lerp(0.6f, 1f, Mathf.Abs(windSpeedTarget)) *
-                    Mathf.Sign(windSpeedTarget);
-                maxSpeed = 4f + windTerm * state.Direction * 3f;
-            }
-        }
-
         bool allowAccel = onFloor || wet || horiz.Dot(state.Heading) >= 0f;
         if (allowAccel)
         {
-            float signedSpeed = horiz.Dot(state.Heading);
-            if (signedSpeed > maxSpeed || signedSpeed < -maxSpeed)
+            float maxSpeed = Ai026MaxSpeedPx;
+            float accel = Ai026AccelPx;
+            if (kind == Ai026Kind.Tumbleweed)
+            {
+                maxSpeed = 4f;
+                accel = 0.05f;
+                if (windSpeedTarget != 0f)
+                {
+                    float windTerm = Mathf.Lerp(0.6f, 1f, Mathf.Abs(windSpeedTarget)) *
+                        Mathf.Sign(windSpeedTarget);
+                    maxSpeed = 4f + windTerm * state.Direction * 3f;
+                }
+            }
+
+            // Vanilla type-specific pre-acceleration branches run inside the same
+            // velocity.Y==0 || wet || facing-forward guard, before the generic
+            // num11/num12 acceleration block (which also runs afterward).
+            float speedAlong = horiz.Dot(state.Heading);
+            if (kind == Ai026Kind.Wolf)
+            {
+                if (speedAlong < 0f)
+                    horiz *= 0.95f;
+            }
+            else if (kind == Ai026Kind.Tumbleweed)
+            {
+                if (speedAlong < 0f)
+                    horiz *= 0.92f;
+            }
+            else if (kind == Ai026Kind.Hellhound)
+            {
+                if (speedAlong < 0f)
+                    horiz *= 0.9f;
+                speedAlong = horiz.Dot(state.Heading);
+                if (speedAlong < 3f)
+                    horiz += state.Heading * 0.1f;
+            }
+            else if (kind == Ai026Kind.HeadlessHorseman)
+            {
+                if (speedAlong < 0f)
+                    horiz *= 0.95f;
+                speedAlong = horiz.Dot(state.Heading);
+                if (speedAlong > maxSpeed || speedAlong < -maxSpeed)
+                {
+                    if (onFloor)
+                    {
+                        horiz *= 0.8f;
+                        state.VelocityPx.Y *= 0.8f;
+                    }
+                }
+                else
+                {
+                    horiz += state.Heading * accel;
+                    float updated = horiz.Dot(state.Heading);
+                    if (updated > maxSpeed)
+                        horiz -= state.Heading * (updated - maxSpeed);
+                }
+            }
+
+            speedAlong = horiz.Dot(state.Heading);
+            if (speedAlong > maxSpeed || speedAlong < -maxSpeed)
             {
                 if (onFloor)
                 {
@@ -224,12 +324,12 @@ public partial class Enemy
                     state.VelocityPx.Y *= 0.8f;
                 }
             }
-            else if (signedSpeed < maxSpeed)
+            else
             {
                 horiz += state.Heading * accel;
-                float newSpeed = horiz.Dot(state.Heading);
-                if (newSpeed > maxSpeed)
-                    horiz -= state.Heading * (newSpeed - maxSpeed);
+                float updated = horiz.Dot(state.Heading);
+                if (updated > maxSpeed)
+                    horiz -= state.Heading * (updated - maxSpeed);
             }
         }
 
@@ -256,6 +356,8 @@ public partial class Enemy
         Ai026Kind.Unicorn => Ai026UnicornWidthPx,
         Ai026Kind.Wolf => Ai026WolfWidthPx,
         Ai026Kind.Tumbleweed => Ai026TumbleweedWidthPx,
+        Ai026Kind.Hellhound => Ai026HellhoundWidthPx,
+        Ai026Kind.HeadlessHorseman => Ai026HorsemanWidthPx,
         _ => 0f,
     };
 
@@ -264,6 +366,8 @@ public partial class Enemy
         Ai026Kind.Unicorn => Ai026UnicornHeightPx,
         Ai026Kind.Wolf => Ai026WolfHeightPx,
         Ai026Kind.Tumbleweed => Ai026TumbleweedHeightPx,
+        Ai026Kind.Hellhound => Ai026HellhoundHeightPx,
+        Ai026Kind.HeadlessHorseman => Ai026HorsemanHeightPx,
         _ => 0f,
     };
 

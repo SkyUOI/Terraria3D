@@ -258,20 +258,30 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 		flocko.queue_free()
 		await get_tree().process_frame
 
-	# Headless Horseman AI_026 charge dash with roar/dust.
+	# Headless Horseman AI_026 ground chase and 480-tick Projectile 1001 pumpkin.
 	var horseman = events.SpawnMoonEventEnemyForTest(315, base + Vector3(6.0, 2.4, -4.0))
 	assert_object(horseman).is_not_null()
 	if horseman != null:
-		for _i in range(200):
+		for _i in range(560):
 			await get_tree().physics_frame
 			if int(horseman.AttackCount) >= 1:
 				break
 		assert_str(str(horseman.LastAttackName)).override_failure_message(
-			"Headless Horseman should charge target").is_equal("HorsemanCharge")
+			"Headless Horseman should fire its AI_026 Horseman Pumpkin").is_equal("HorsemanPumpkin")
 		assert_int(int(horseman.AttackSoundCount)).is_greater_equal(1)
 		assert_bool(int(horseman.DustBurstsSpawned) >= 1).is_true()
+		assert_int(int(horseman.HorsemanPumpkinsSpawned)).is_equal(1)
+		assert_int(int(horseman.LastHorsemanPumpkinDamage)).is_equal(40)
+		var pumpkin_found := false
+		for proj in get_tree().get_nodes_in_group("moon_projectile"):
+			if is_instance_valid(proj) and str(proj.SpriteName) == "Projectile_1001":
+				assert_bool(bool(proj.VanillaProjectile1001)).is_true()
+				pumpkin_found = true
+		assert_bool(pumpkin_found).override_failure_message(
+			"Headless Horseman should spawn Projectile_1001 Horseman Pumpkin").is_true()
 		horseman.queue_free()
 		await get_tree().process_frame
+		await _clear_groups(["moon_projectile"])
 
 	await Helper.dispose_world(self, world)
 

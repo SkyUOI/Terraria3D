@@ -114,6 +114,55 @@ public partial class BossHazardProjectile : Node3D
     public bool VanillaProjectile538 { get; set; }
     public float Vanilla538Ai0 => _vanilla538Ai0;
     public float Vanilla538Alpha => _vanilla538Alpha;
+    /// <summary>Headless Horseman Projectile 1001 AI_194 component-wise homing pumpkin.</summary>
+    public bool VanillaProjectile1001 { get; set; }
+    public float Vanilla1001Rotation =>
+        _vanilla1001Initialized ? _horsemanPumpkinState.Rotation : 0f;
+    public float Vanilla1001Opacity =>
+        _vanilla1001Initialized ? _horsemanPumpkinState.Opacity : 0f;
+    public int Vanilla1001TimeLeftTicks => _vanilla1001Initialized
+        ? _horsemanPumpkinState.TimeLeftTicks
+        : Math.Max(1, (int)Math.Round(LifeSeconds * 60f));
+    public HorsemanPumpkinState Vanilla1001Snapshot => _vanilla1001Initialized
+        ? _horsemanPumpkinState
+        : new HorsemanPumpkinState
+        {
+            VelocityXPx = Velocity.X / ((SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f) * 60f),
+            VelocityYPx = -Velocity.Y / ((SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f) * 60f),
+            TimeLeftTicks = Math.Max(1, (int)Math.Round(LifeSeconds * 60f)),
+            Opacity = 0f,
+        };
+
+    public struct HorsemanPumpkinState
+    {
+        public float VelocityXPx;
+        public float VelocityYPx; // screen Y-down pixels/tick
+        public float Rotation;
+        public float Opacity;
+        public int TimeLeftTicks;
+    }
+
+    /// <summary>One fixed 60 Hz tick of vanilla Projectile.AI_194_HorsemanPumpkin.</summary>
+    public static HorsemanPumpkinState StepHorsemanPumpkinState(HorsemanPumpkinState state,
+        float toTargetXPx, float toTargetScreenYPx)
+    {
+        if (toTargetScreenYPx >= 30f || toTargetScreenYPx <= -30f)
+        {
+            state.VelocityYPx = Math.Clamp(
+                state.VelocityYPx + Math.Sign(toTargetScreenYPx) * 0.4f, -5f, 5f);
+        }
+        state.VelocityXPx = Math.Clamp(
+            state.VelocityXPx + Math.Sign(toTargetXPx) * 0.4f, -4f, 4f);
+        state.Rotation = (float)Math.Atan2(state.VelocityYPx, state.VelocityXPx);
+        if (state.TimeLeftTicks < 6)
+            state.Opacity -= 0.1f;
+        else
+            state.Opacity += 1f / 30f;
+        state.Opacity = Math.Clamp(state.Opacity, 0f, 1f);
+        if (state.TimeLeftTicks > 0)
+            state.TimeLeftTicks--;
+        return state;
+    }
     /// <summary>Optional downward acceleration in units/s^2 (Flying Dutchman cannonballs).</summary>
     public float ArcGravity { get; set; }
     /// <summary>Seconds before ArcGravity starts (Wooden Arrow Hostile after 20 ticks).</summary>
@@ -287,6 +336,9 @@ public partial class BossHazardProjectile : Node3D
     private float _vanilla538Accumulator;
     private float _vanilla538Ai0;
     private float _vanilla538Alpha = 255f;
+    private bool _vanilla1001Initialized;
+    private float _vanilla1001Accumulator;
+    private HorsemanPumpkinState _horsemanPumpkinState;
     private OmniLight3D? _light;
     private Hd2dSprite? _sprite;
     private Node3D? _model3d;
@@ -746,6 +798,8 @@ public partial class BossHazardProjectile : Node3D
                 StepDukeTornadoRuntimeTicks(steps);
             }
         }
+        if (VanillaProjectile1001)
+            StepVanillaProjectile1001(dt);
         if (VanillaProjectile538 && !StepVanillaProjectile538(dt))
             return;
         if (ArcGravity > 0f && _age >= ArcGravityDelaySeconds)
@@ -1220,6 +1274,41 @@ public partial class BossHazardProjectile : Node3D
     }
 
     /// <summary>Vanilla Projectile 538 AI_014 branch: tick-based grow/fade and gravity.</summary>
+    private void StepVanillaProjectile1001(float dt)
+    {
+        float pixel = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        if (!_vanilla1001Initialized)
+        {
+            _vanilla1001Initialized = true;
+            _horsemanPumpkinState = new HorsemanPumpkinState
+            {
+                VelocityXPx = Velocity.X / (pixel * 60f),
+                VelocityYPx = -Velocity.Y / (pixel * 60f),
+                TimeLeftTicks = Math.Max(1, (int)Math.Round(LifeSeconds * 60f)),
+                Opacity = 0f,
+            };
+        }
+        _vanilla1001Accumulator += dt * 60f;
+        int steps = (int)_vanilla1001Accumulator;
+        if (steps <= 0) return;
+        _vanilla1001Accumulator -= steps;
+        if (steps > 8) steps = 8;
+        for (int i = 0; i < steps; i++)
+        {
+            Vector3 target = TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) &&
+                !TargetPlayer.IsDead
+                ? TargetPlayer.GlobalPosition + Vector3.Up * 0.75f
+                : GlobalPosition;
+            float dxPx = (target.X - GlobalPosition.X) / pixel;
+            float dyScreenPx = -(target.Y - GlobalPosition.Y) / pixel;
+            _horsemanPumpkinState = StepHorsemanPumpkinState(
+                _horsemanPumpkinState, dxPx, dyScreenPx);
+            Velocity = new Vector3(
+                _horsemanPumpkinState.VelocityXPx * pixel * 60f,
+                -_horsemanPumpkinState.VelocityYPx * pixel * 60f, 0f);
+        }
+    }
+
     private bool StepVanillaProjectile538(float dt)
     {
         _vanilla538Accumulator += dt * 60f;

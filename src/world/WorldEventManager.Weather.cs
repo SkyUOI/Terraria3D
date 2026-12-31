@@ -211,6 +211,140 @@ public partial class WorldEventManager
     public bool SurfaceAtmospherics => Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
     public int RainAnyDangerOverrideForTest { get; set; } = -1;
     public float RainViewportWidthOverrideForTest { get; set; } = -1f;
+    public int WaterStyleFountainOverrideForTest { get; set; } = -1;
+    public int CurrentWaterStyle { get; private set; }
+
+    private static readonly Dictionary<string, int> FountainColors = new()
+    {
+        ["PureWaterFountain"] = 0,
+        ["DesertWaterFountain"] = 12,
+        ["JungleWaterFountain"] = 3,
+        ["IcyWaterFountain"] = 5,
+        ["CorruptWaterFountain"] = 2,
+        ["CrimsonWaterFountain"] = 10,
+        ["HallowedWaterFountain"] = 4,
+        ["BloodWaterFountain"] = 9,
+        ["CavernFountain"] = 8,
+        ["OasisFountain"] = 6,
+    };
+
+    /// <summary>Vanilla SceneMetrics.ActiveFountainColor within the 169x124 planar scan.</summary>
+    public int FindActiveFountainColor()
+    {
+        if (WaterStyleFountainOverrideForTest >= 0) return WaterStyleFountainOverrideForTest;
+        var tree = GetTree();
+        var main = MainScene;
+        if (tree == null || main == null) return -1;
+        Vector3? origin = null;
+        if (main.Terrain != null && main.Player != null &&
+            GodotObject.IsInstanceValid(main.Player))
+            origin = main.Terrain.ToLocal(main.Player.GlobalPosition);
+        foreach (Node node in tree.GetNodesInGroup("switchable_furniture"))
+        {
+            if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
+                item.IsQueuedForDeletion() || item.LightOff) continue;
+            if (!FountainColors.TryGetValue(item.FurnitureId, out int color)) continue;
+            if (origin is Vector3 local && main.Terrain != null)
+            {
+                Vector3 itemLocal = main.Terrain.ToLocal(item.GlobalPosition);
+                if (Mathf.Abs(itemLocal.X - local.X) > 84.5f ||
+                    Mathf.Abs(itemLocal.Y - local.Y) > 62.5f ||
+                    Mathf.Abs(itemLocal.Z - local.Z) > 1f) continue;
+            }
+            return color;
+        }
+        return -1;
+    }
+
+    private bool IsBelowSurfaceForWaterStyle()
+    {
+        var main = MainScene;
+        if (main?.Terrain == null || main.Player == null ||
+            !GodotObject.IsInstanceValid(main.Player)) return false;
+        Vector3 local = main.Terrain.ToLocal(main.Player.GlobalPosition);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Z));
+        return local.Y < surface;
+    }
+
+    /// <summary>Vanilla Main.CalculateWaterStyle 3D biome/depth mapping.</summary>
+    public int CalculateWaterStyle()
+    {
+        int fountain = FindActiveFountainColor();
+        if (fountain >= 0) return fountain;
+        if (IsBloodMoon && Cycle?.IsNight == true) return 9;
+        string biome = Cycle?.ActiveVisualBiome ?? "Forest";
+        int bgStyle = biome switch
+        {
+            "Ocean" or "Beach" => 4,
+            "Desert" => 2,
+            "Jungle" => 3,
+            "Snow" or "Tundra" or "Ice" => 7,
+            "Corruption" => 1,
+            "Crimson" => 8,
+            "Hallow" => 6,
+            "GlowingMushroom" or "Mushroom" or "Glowshroom" => 9,
+            _ => 0,
+        };
+        switch (bgStyle)
+        {
+            case 1:
+            case 5:
+                return 2;
+            case 3:
+                return 3;
+            case 8:
+            case 14:
+                return 10;
+            case 6:
+            case 13:
+                return 4;
+            case 7:
+                return 5;
+            case 2:
+                if (WorldPlan.RemixTerrainActive) return 6;
+                return IsBelowSurfaceForWaterStyle() ? 12 : 6;
+            case 4:
+                return 13;
+        }
+        if (WorldPlan.RemixTerrainActive)
+        {
+            var main = MainScene;
+            if (main?.Terrain != null && main.Player != null &&
+                GodotObject.IsInstanceValid(main.Player))
+            {
+                Vector3 local = main.Terrain.ToLocal(main.Player.GlobalPosition);
+                int vx = Mathf.FloorToInt(local.X), vz = Mathf.FloorToInt(local.Z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+                int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
+                if (local.Y < surface - rockDepth) return 7;
+                if (local.Y < surface) return 8;
+                return 0;
+            }
+            return 0;
+        }
+        if (IsBelowSurfaceForWaterStyle())
+        {
+            bool deep = false;
+            var main = MainScene;
+            if (main?.Terrain != null && main.Player != null &&
+                GodotObject.IsInstanceValid(main.Player))
+            {
+                Vector3 local = main.Terrain.ToLocal(main.Player.GlobalPosition);
+                int vx = Mathf.FloorToInt(local.X), vz = Mathf.FloorToInt(local.Z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+                int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
+                deep = local.Y < surface - rockDepth - 40f;
+            }
+            if (deep)
+                return biome is "GlowingMushroom" or "Mushroom" or "Glowshroom" ? 7 : 8;
+            return 7;
+        }
+        return 0;
+    }
+
+    public int CalculateWaterStyleForTest() => CalculateWaterStyle();
+    public int CurrentWaterStyleForTest => CurrentWaterStyle;
     public float SandstormSeverityRollOverrideForTest { get; set; } = -1f;
     public int DeerclopsSnowOverrideForTest { get; set; } = -1;
     public int SnowTileBlockingOverrideForTest { get; set; } = -1;
@@ -756,14 +890,13 @@ public partial class WorldEventManager
         float top = (float)GD.RandRange(12f, 18f);
         if (top < groundY + 8f) top = Mathf.Min(30f, groundY + 8f + (float)GD.RandRange(0f, 4f));
         drop.Position = new Vector3(x, top, z);
-        // Vanilla Rain.NewRain/NewRainForced: 3D equivalent per-drop scale
-        // 1 + rand(-20,21)*0.01 (0.80..1.20) and frame type 0..2
-        // (Main.waterStyle * 3 + rand.Next(3); 3D maps waterStyle to 0).
+        // Vanilla Rain.NewRain/NewRainForced: per-drop scale 1 + rand(-20,21)*0.01
+        // and type = Main.waterStyle * 3 + rand.Next(3) (Rain.png frames 0..41).
         if (index >= 0 && index < _rainDropScale.Length)
         {
             _rainDropScale[index] = 1f + RollRange(-20, 21) * 0.01f;
-            _rainDropType[index] = RollRange(0, 3);
-            if (_rainDropMaterials.Length > _rainDropType[index])
+            _rainDropType[index] = Mathf.Clamp(CurrentWaterStyle, 0, 13) * 3 + RollRange(0, 3);
+            if (_rainDropType[index] < _rainDropMaterials.Length)
                 drop.MaterialOverride = _rainDropMaterials[_rainDropType[index]];
         }
     }
@@ -1000,6 +1133,7 @@ public partial class WorldEventManager
     {
         if (_rainContainer == null) return;
         UpdateRainSplashes(dt);
+        CurrentWaterStyle = Mathf.Clamp(CalculateWaterStyle(), 0, 13);
         // Vanilla SceneMetrics: ZoneRain = Main.raining && SurfaceAtmospherics;
         // ZoneSandstorm clears ZoneRain; Rain.MakeRain also returns while
         // Main.shimmerAlpha > 0.
@@ -1908,35 +2042,27 @@ public partial class WorldEventManager
     /// altitude where Main.UpdateAtmosphereTransparencyToSkyColor reaches 1.
     /// </summary>
     /// <summary>
-    /// Vanilla UpdateAtmosphereTransparencyToSkyColor fraction: atmo reaches 1 at
-    /// 65 + 10*num + worldSurface/5 tiles from the top; mapped as a fraction of the
-    /// vanilla worldSurface sky above the local 3D column surface.
+    /// Vanilla UpdateAtmosphereTransparencyToSkyColor: atmo reaches 1 when the tile row
+    /// from the sky top reaches 65 + 10*num + worldSurface/5. 3D maps each column's
+    /// actual surface row as (SkyCeilingY - local surface height).
     /// </summary>
-    private static float VanillaAtmoOneSkyFraction()
+    private static float VanillaAtmoNum()
     {
-        float vanillaMaxTilesY = WorldPlan.WorldSize switch
-        {
-            "Small" => 1200f,
-            "Large" => 2400f,
-            _ => 1800f,
-        };
         float vanillaMaxTilesX = WorldPlan.WorldSize switch
         {
             "Small" => 4200f,
             "Large" => 8400f,
             _ => 6400f,
         };
-        float worldSurface = vanillaMaxTilesY * 0.3f * 0.5f + 25f;
         float num = vanillaMaxTilesX / 4200f;
-        num *= num;
-        float atmoThreshold = 65f + 10f * num + worldSurface / 5f;
-        return Mathf.Clamp((worldSurface - atmoThreshold) / worldSurface, 0f, 1f);
+        return num * num;
     }
 
     private static float BackgroundLightningMaxLocalYForSurface(int surface)
     {
-        float skyHeight = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
-        return surface + VanillaAtmoOneSkyFraction() * skyHeight;
+        float surfaceRow = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
+        float thresholdRow = 65f + 10f * VanillaAtmoNum() + surfaceRow / 5f;
+        return WorldPlan.SkyCeilingY - thresholdRow;
     }
 
     public bool CanScheduleBackgroundLightningAtPlayer()
@@ -1954,14 +2080,17 @@ public partial class WorldEventManager
         // TileCenter.Y < rockLayer -> localY above the rock-layer boundary.
         int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
         if (local.Y <= surface - rockDepth) return false;
-        // atmo == 1f mapped per column using local surface + 3D sky height.
+        // atmo == 1f mapped per column via actual 3D surface row from SkyCeilingY.
         return local.Y <= BackgroundLightningMaxLocalYForSurface(surface);
     }
 
     public bool CanScheduleBackgroundLightningForTest() =>
         CanScheduleBackgroundLightningAtPlayer();
     public int SkyCeilingYForTest => WorldPlan.SkyCeilingY;
-    public float BackgroundLightningSkyFractionForTest() => VanillaAtmoOneSkyFraction();
+    public float BackgroundLightningAtmoNumForTest() => VanillaAtmoNum();
+    public float BackgroundLightningThresholdRowForTest(int surface) =>
+        65f + 10f * VanillaAtmoNum() +
+        Mathf.Max(1f, WorldPlan.SkyCeilingY - surface) / 5f;
     public int SurfaceHeightAtColumnForTest(int x, int z) =>
         BiomeDetector.GetPlayableSurfaceHeight(x, z);
     public float BackgroundLightningMaxLocalYAtColumnForTest(int x, int z) =>

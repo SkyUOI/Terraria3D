@@ -17,7 +17,7 @@ Status values:
 | Background thunder delay / distance / decay / speed + instant values | `Main.NewLightning`, `Main.UpdateWeather` | Ported | Round 27/29; `TriggerLightning`, `UpdateWeatherVisuals`. |
 | Thunder cue X offset `thunderDistance * 15 px * rand sign` and Y clamp `worldSurface * 16 - 500` | `Main.UpdateWeather` | Ported | Round 47/48; `UpdateWeatherVisuals` uses local X offset and `max(localY, surface + 31.25)`. |
 | `FlashyEffectsWorld && !(shimmerAlpha > 0)` gate | `Main.NewLightning` | Ported | Covered by parity shimmer assertion. |
-| Lightning scheduling `TileCenter.Y < rockLayer && atmo == 1 && !remixWorld` | `Main.UpdateWeather` | Mapped | Rounds 49-51; `CanScheduleBackgroundLightningAtPlayer` checks per-column 3D `GetRockLayerDepth` and computes the `atmo == 1` boundary per column as `surface + skyFraction*(SkyCeilingY - surface)` using `GetPlayableSurfaceHeight`; skyFraction derives from vanilla world-size worldSurface/maxTilesY constants. |
+| Lightning scheduling `TileCenter.Y < rockLayer && atmo == 1 && !remixWorld` | `Main.UpdateWeather` | Mapped | Rounds 49-52; `CanScheduleBackgroundLightningAtPlayer` checks per-column 3D `GetRockLayerDepth` and computes vanilla row threshold `65 + 10*num + surfaceRow/5` using each column's actual 3D surface row `SkyCeilingY - GetPlayableSurfaceHeight(x,z)`; `num` uses WorldSize's vanilla maxTilesX. |
 | Lightning interval `600..1600` scaled by `maxRaining` and `|windSpeedTarget|` | `Main.UpdateWeather` | Ported | `ComputeLightningRollInterval`; uses `maxRaining` not `cloudAlpha`. |
 | Lightning chance `num5 *= (1 - maxRaining + 1)/2 * (1 - windSpeedTarget + 1)/2` | `Main.UpdateWeather` | Ported | `ComputeLightningChanceDenominator`. |
 | Graveyard visual intensity `>= 0.9` lightning `rand.Next(120) == 0` | `Main.UpdateWeather` | Ported | `TryScheduleLightning`. |
@@ -43,8 +43,8 @@ Status values:
 | `Rain.GetRainFallVelocity` = `(windSpeedCurrent * 18, 14)` px/tick | `Rain.GetRainFallVelocity` | Ported | Round 48; mapped through `PlayerMovementRules.PxPerTickToWorldPerSec` (26.25 / 33.75*world/s). |
 | `Rain.NewRain`: count = `maxRain * cloudAlpha`, `(1 - snowCoverage^2)`, `atmo^9`, `atmo < 0.4 => 0` | `Rain.NewRain` | Mapped | 3D pool of 160 drops scales by `CloudAlpha * (1 - snowCoverage^2)`; underground hides pool (`atmo` mapped to surface layer). |
 | `Rain.Update` collision/wet -> water splash Dust | `Rain.Update` | Mapped | 3D surface-column hit -> `SpawnRainSplash` Dust water; splash lifetime 0.22s custom 3D effect. |
-| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Rounds 49-51; density exponent, integer `num4`, gfx cap, dry/raining velocity branches, scale/cloud multipliers, player falling Y spawn offset, Deerclops modifiers (`num /= 20`, `num4 /= 3`, `scale -= 0.5`) are ported. Round 51 maps the screen overlay at 16 px = 1 voxel on a camera-facing player plane; spawn tile lookup snaps the containing 16x16 px cell and tests its projected voxel for active tile/wall. |
-| Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain`, `Main.DrawRain` | Mapped | Round 51; per-drop scale 0.80..1.20 applied to speed and billboard length; rain drops are camera-facing quads using vanilla `weather/Rain.png` 2x40 source rects at `x = type*4`; 3D has no world waterStyle so frames 0..2 (waterStyle 0) are used. |
+| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Rounds 49-52; density exponent, integer `num4`, gfx cap, dry/raining velocity branches, scale/cloud multipliers, player falling Y spawn offset, Deerclops modifiers (`num /= 20`, `num4 /= 3`, `scale -= 0.5`) are ported. Overlay maps 16 px = 1 voxel on the fixed local X/Y plane at the player's Z slice; spawn tile lookup snaps the containing 16x16 px cell to the corresponding voxel for active tile/wall checks. |
+| Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain`, `Main.CalculateWaterStyle`, `Main.DrawRain` | Mapped | Rounds 51-52; `CalculateWaterStyle` maps active fountains, blood moon night, DayCycle visual biome and depth to waterStyle 0..13; `type = waterStyle*3 + rand(3)` selects all 42 vanilla `weather/Rain.png` 2x40 frames at `x = type*4` on camera-facing quads. |
 
 ## SceneMetrics / SceneState / Blizzard / Sandstorm
 
@@ -66,7 +66,7 @@ Status values:
 | `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
 | `Sandstorm.EmitDust` wind gate (`|wind| < 0.01`), palette weights, density target `1100 * screenWidth/1920` | `Sandstorm.EmitDust` | Mapped | `WeatherOverlay` screen-space particles; palette from 169x124 scan counts, target at gfxQuality=1; wall check not modeled. |
 | `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, Y sine `0.004398` | `Dust.cs` | Mapped | Overlay applies vanilla per-tick constants scaled by 60Hz dt. |
-| `Dust 76` scale `+0.009`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-51; overlay applies `scale += 0.009/tick`, falling-player velocity lerp (0.04) and position shift (0.2*velocity.Y), solid collision damping (`scale*=0.9`, `velocity*=0.25`), per-tick velocity integration and bottom removal. Round 51 samples a 3x3 grid across the vanilla `position-(5,5)` 10x10 px box at 16 px = 1 voxel on the camera-facing plane. |
+| `Dust 76` scale `+0.009`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-52; overlay applies `scale += 0.009/tick`, falling-player velocity lerp (0.04) and position shift (0.2*velocity.Y), solid collision damping (`scale*=0.9`, `velocity*=0.25`), per-tick velocity integration and bottom removal. Round 52 converts the exact 10x10 px box `position-(5,5)` at 16 px = 1 voxel to the overlapping local X/Y voxel cells. |
 
 ## Player / Storm Lightning
 
@@ -81,12 +81,16 @@ Status values:
 
 ## Remaining mapped approximations / gaps
 
-1. `Main.snowing`/Dust 76 tile plane is a camera-facing plane through the player with
-   16 screen px = 1 voxel and 3x3 sampling of the 10x10 px box; vanilla operates on the 2D
-   side-view tile plane. Wall checks map any wall face on the projected cell.
-2. Rain `waterStyle` is fixed to 0 (Rain.png frames 0..2) because the 3D world has no saved
-   waterStyle field; other water-style frames 3..41 are not selected. Rain drops reuse the
-   160-streak 3D pool while spawn attempts follow vanilla MakeRain numbers.
-3. Background lightning `atmo == 1` uses per-column 3D surface/sky height but derives its
-   vertical sky fraction (0.43..0.53 by world size) from vanilla worldSurface/maxTilesY
-   constants rather than a direct vanilla per-column surface row.
+1. `Main.snowing`/Dust 76 tile plane is the fixed local X/Y plane through the player's Z
+   slice with 16 px = 1 voxel (the 3D mapping of the 2D side-view tile plane); exact 10x10 px
+   box overlap maps to that plane's voxel cells. Wall checks map any wall face on the cell.
+2. Rain `CalculateWaterStyle` uses the simplified 3D mapping (visual biome + placed active
+   fountains + blood moon + depth); blended tile-count background styles / tree-line forest
+   variants 10..12 are not selected. Rain drops reuse the 160-streak 3D pool while spawn
+   attempts follow vanilla MakeRain numbers.
+3. Background lightning `atmo == 1` maps each column's `SkyCeilingY - surface` as its world
+   surface row and uses WorldSize's vanilla maxTilesX for `num`; this is not the exact 2D
+   worldSurface/maxTilesY row coordinate system.
+4. `Sandstorm.EmitDust` still runs as a screen-space target-count spawner; its per-pixel
+   wall/InWorld rejection and 20*Severity attempt probability are approximated, and Dust
+   268 solid-collision bounce scale/velocity reduction is not modeled.

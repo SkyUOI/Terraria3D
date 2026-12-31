@@ -63,8 +63,8 @@ public partial class WeatherOverlay : Control
         get
         {
             var main = Manager?.MainScene;
-            var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
-            return main?.Terrain != null && cam != null && GodotObject.IsInstanceValid(cam);
+            return main?.Terrain != null && main.Player != null &&
+                GodotObject.IsInstanceValid(main.Player);
         }
     }
     public void ClearWeatherParticlesForTest() => _particles.Clear();
@@ -836,20 +836,17 @@ public partial class WeatherOverlay : Control
     }
 
     /// <summary>
-    /// Vanilla pixel/tile mapping for the screen-space weather overlay: 16 overlay pixels
-    /// equal one tile / one voxel (PlayerMovementRules.PixelWorldSize), on a camera-facing
-    /// plane centered on the player. This lets Main.snowing's 16x16 px tile lookup and
-    /// Dust 76's 10x10 px collision box map to a small, faithful voxel footprint.
+    /// Vanilla 2D tile-plane mapping for the weather overlay: 16 overlay pixels equal one
+    /// tile / one voxel (PlayerMovementRules.PixelWorldSize) on a fixed local X/Y plane
+    /// through the player's Z slice (the 3D equivalent of Terraria's side-view tile plane).
     /// </summary>
-    private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
+    private bool TryProjectSnowLocal(Vector2 screenPoint, out Vector3 local)
     {
-        cell = default;
+        local = default;
         var main = Manager?.MainScene;
         var terrain = main?.Terrain;
-        var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
         var player = main?.Player;
-        if (terrain == null || cam == null || player == null ||
-            !GodotObject.IsInstanceValid(cam) || !GodotObject.IsInstanceValid(player))
+        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player))
             return false;
         Vector2 viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f)
@@ -857,12 +854,18 @@ public partial class WeatherOverlay : Control
             var vp = IsInsideTree() ? GetViewport() : null;
             viewport = vp != null ? vp.GetVisibleRect().Size : new Vector2(1920f, 1080f);
         }
-        Vector3 right = cam.GlobalBasis.X.Normalized();
-        Vector3 up = cam.GlobalBasis.Y.Normalized();
-        Vector3 world = player.GlobalPosition +
-            right * ((screenPoint.X - viewport.X * 0.5f) * PlayerMovementRules.PixelWorldSize) +
-            up * (-(screenPoint.Y - viewport.Y * 0.5f) * PlayerMovementRules.PixelWorldSize);
-        Vector3 local = terrain.ToLocal(world);
+        Vector3 p = terrain.ToLocal(player.GlobalPosition);
+        local = new Vector3(
+            p.X + (screenPoint.X - viewport.X * 0.5f) * PlayerMovementRules.PixelWorldSize,
+            p.Y - (screenPoint.Y - viewport.Y * 0.5f) * PlayerMovementRules.PixelWorldSize,
+            p.Z);
+        return true;
+    }
+
+    private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
+    {
+        cell = default;
+        if (!TryProjectSnowLocal(screenPoint, out Vector3 local)) return false;
         cell = new Vector3I(
             Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
         return true;
@@ -896,16 +899,22 @@ public partial class WeatherOverlay : Control
         if (overrideValue == 0) return false;
         if (overrideValue == 1) return true;
         if (tool == null) return false;
+        if (!TryProjectSnowLocal(screenPoint, out Vector3 local)) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): sample a 3x3
-        // grid across the 10x10 px box and test the projected voxel cells.
-        for (int dx = -1; dx <= 1; dx++)
+        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): exact overlap of
+        // the 10x10 px box converted to voxel cells at 16 px = 1 voxel.
+        float half = 5f * PlayerMovementRules.PixelWorldSize;
+        int minX = Mathf.FloorToInt(local.X - half);
+        int maxX = Mathf.FloorToInt(local.X + half);
+        int minY = Mathf.FloorToInt(local.Y - half);
+        int maxY = Mathf.FloorToInt(local.Y + half);
+        int z = Mathf.FloorToInt(local.Z);
+        for (int x = minX; x <= maxX; x++)
         {
-            for (int dy = -1; dy <= 1; dy++)
+            for (int y = minY; y <= maxY; y++)
             {
-                Vector2 sample = screenPoint + new Vector2(dx * 5f, dy * 5f);
-                if (!TryProjectSnowScreenPoint(sample, out Vector3I cell)) continue;
-                if (Blocks.IsSolidModel((int)tool.GetVoxel(cell))) return true;
+                if (Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, y, z))))
+                    return true;
             }
         }
         return false;

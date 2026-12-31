@@ -182,10 +182,9 @@ public partial class WorldEventManager : Node3D
 
         // Vanilla Main.DrawRain uses Rain.png source rect (rain.type * 4, 0, 2, 40);
         // Rain.png is 168x42 with 42 frames (waterStyle * 3 + rand.Next(3)).
-        // 3D maps frames 0..2 (waterStyle 0) onto camera-facing quads.
         var rainTexture = LocalAssets.Image("weather/Rain");
         var dropMesh = new QuadMesh { Size = new Vector2(0.03f, 0.60f) };
-        _rainDropMaterials = new StandardMaterial3D[3];
+        _rainDropMaterials = new StandardMaterial3D[42];
         for (int t = 0; t < _rainDropMaterials.Length; t++)
         {
             var material = new StandardMaterial3D

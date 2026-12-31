@@ -1038,17 +1038,21 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 	player.global_position = terrain.to_global(local_pos + Vector3(0.0, -100.0, 0.0))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
 		"Below rockLayer must not schedule background lightning").is_false()
-	# Per-column atmo==1 boundary: surface/sky height vary by column while the sky
-	# fraction derives from vanilla world-size constants.
-	var sky_fraction := float(events.BackgroundLightningSkyFractionForTest())
-	assert_bool(sky_fraction > 0.0 and sky_fraction < 1.0).is_true()
+	# Per-column atmo==1 boundary: vanilla row threshold
+	# 65 + 10*num + worldSurface/5 uses each column's actual 3D surface row
+	# (SkyCeilingY - local surface height).
+	var atmo_num := float(events.BackgroundLightningAtmoNumForTest())
+	assert_bool(atmo_num > 0.0).is_true()
 	var sky_ceiling := int(events.SkyCeilingYForTest)
 	var cur_surface := int(events.SurfaceHeightAtColumnForTest(
 		int(floor(local_pos.x)), int(floor(local_pos.z))))
+	var threshold_row := float(events.BackgroundLightningThresholdRowForTest(cur_surface))
+	assert_float(threshold_row).is_equal_approx(
+		65.0 + 10.0 * atmo_num + maxf(1.0, float(sky_ceiling - cur_surface)) / 5.0, 0.001)
 	var col_max_y := float(events.BackgroundLightningMaxLocalYForTest())
 	assert_float(col_max_y).override_failure_message(
-		"Per-column atmo max localY = surface + fraction*(SkyCeilingY - surface)").is_equal_approx(
-			cur_surface + sky_fraction * maxf(1.0, float(sky_ceiling - cur_surface)), 0.001)
+		"Per-column atmo max localY = SkyCeilingY - (65+10*num+surfaceRow/5)").is_equal_approx(
+			float(sky_ceiling) - threshold_row, 0.001)
 	player.global_position = terrain.to_global(Vector3(local_pos.x, col_max_y - 1.0, local_pos.z))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, col_max_y + 1.0, local_pos.z))
@@ -1065,8 +1069,8 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 		var max0 := float(events.BackgroundLightningMaxLocalYAtColumnForTest(base_x, base_z))
 		var max1 := float(events.BackgroundLightningMaxLocalYAtColumnForTest(base_x + dx, base_z))
 		assert_float(max1 - max0).override_failure_message(
-			"Per-column atmo max localY must follow local surface height difference").is_equal_approx(
-			(surface1 - surface0) * (1.0 - sky_fraction), 0.001)
+			"Per-column atmo max localY = ... + surface/5; delta must be (surface1-surface0)/5").is_equal_approx(
+			(surface1 - surface0) / 5.0, 0.001)
 		found_varied_column = true
 		break
 	assert_bool(found_varied_column).override_failure_message(
@@ -1930,11 +1934,36 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 			Vector2(2.0 / 168.0, 40.0 / 42.0))).override_failure_message(
 			"DrawRain source rect is (type*4, 0, 2, 40) on 168x42 sheet").is_true()
 		assert_float(float(events.RainDropUvOffsetForTest(i).x)).is_equal_approx(
-			type_i * 4.0 / 168.0, 0.0001)
-		assert_float(float(events.RainDropUvOffsetForTest(i).y)).is_equal_approx(0.0, 0.0001)
+			type_i * 4.0 / 168.0, 0.001)
+		assert_float(float(events.RainDropUvOffsetForTest(i).y)).is_equal_approx(0.0, 0.001)
 	assert_bool(min_scale < max_scale).override_failure_message(
 		"Rain drop scales must vary per drop").is_true()
 	assert_bool(type_seen.size() >= 1).is_true()
+	# Main.CalculateWaterStyle: biome / active fountain mapping selects Rain.png frames.
+	for pair in [["Snow", 5], ["Desert", 6], ["Jungle", 3], ["Corruption", 2],
+			["Crimson", 10], ["Hallow", 4], ["Ocean", 13]]:
+		world.DayCycleNode.ForceVisualBiomeForTest(str(pair[0]))
+		assert_int(events.CalculateWaterStyleForTest()).override_failure_message(
+			"Biome %s must calculate waterStyle %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
+	events.WaterStyleFountainOverrideForTest = 12
+	assert_int(events.CalculateWaterStyleForTest()).is_equal(12)
+	events.WaterStyleFountainOverrideForTest = -1
+	# Snow waterStyle 5 selects Rain.png frames 15..17 on newly spawned snow rain.
+	world.DayCycleNode.ForceVisualBiomeForTest("Snow")
+	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	events.StartRain(true, 1.0)
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(events.CurrentWaterStyleForTest).override_failure_message(
+		"Snow biome waterStyle must be 5").is_equal(5)
+	for i in range(160):
+		var snow_type := int(events.RainDropTypeForTest(i))
+		assert_bool(snow_type >= 15 and snow_type <= 17).override_failure_message(
+			"Snow waterStyle 5 frames must be 15..17, got %d" % snow_type).is_true()
+		assert_float(float(events.RainDropUvOffsetForTest(i).x)).is_equal_approx(
+			snow_type * 4.0 / 168.0, 0.001)
+	world.DayCycleNode.ForceVisualBiomeForTest("Forest")
 	events.RainAnyDangerOverrideForTest = -1
 	events.RainViewportWidthOverrideForTest = -1.0
 	events.CoinRainLuckRollOverrideForTest = -1

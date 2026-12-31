@@ -81,6 +81,8 @@ public partial class Enemy
         SlimeSpiked,
         Golden,
         Shimmer,
+        HoppinJack,
+        BoundTownSlimeOld,
     }
 
     public struct Ai001SlimeState
@@ -116,6 +118,9 @@ public partial class Enemy
         public float DistanceToTargetPx;
         public bool LineOfSight;
         public bool ExpandedLineOfSight;
+        /// <summary>Current health fraction for Hoppin Jack 304 charge bonus.</summary>
+        public float LifeFraction;
+        public Func<int, int>? NextInt;
     }
 
     public const float Ai001SlimePixel = 0.03125f;
@@ -211,6 +216,8 @@ public partial class Enemy
         "SlimeSpiked" => Ai001SlimeKind.SlimeSpiked,
         "GoldenSlime" => Ai001SlimeKind.Golden,
         "ShimmerSlime" => Ai001SlimeKind.Shimmer,
+        "HoppinJack" => Ai001SlimeKind.HoppinJack,
+        "BoundTownSlimeOld" => Ai001SlimeKind.BoundTownSlimeOld,
         _ => Ai001SlimeKind.None,
     };
 
@@ -219,7 +226,7 @@ public partial class Enemy
         kind is Ai001SlimeKind.Corrupt or Ai001SlimeKind.Crimslime or
             Ai001SlimeKind.Rainbow or Ai001SlimeKind.Golden or
             Ai001SlimeKind.SpikedIce or Ai001SlimeKind.SpikedJungle or
-            Ai001SlimeKind.SlimeSpiked;
+            Ai001SlimeKind.SlimeSpiked or Ai001SlimeKind.HoppinJack;
 
     /// <summary>Extra ai[0] charge per grounded tick on top of base 1 + chase 1.</summary>
     public static float Ai001GroundChargeBonus(Ai001SlimeKind kind) => kind switch
@@ -706,6 +713,9 @@ public partial class Enemy
             }
 
             float increment = 1f + (ctx.ChaseAllowed ? 1f : 0f) + Ai001GroundChargeBonus(kind);
+            // Hoppin Jack 304: ai[0] += (1 - life/lifeMax) * 10.
+            if (kind == Ai001SlimeKind.HoppinJack && ctx.LifeFraction > 0f)
+                increment += (1f - Mathf.Clamp(ctx.LifeFraction, 0f, 1f)) * 10f;
             if (state.Ai1 == 2f) increment += 9f;       // Dirt Slime
             if (state.Ai1 == 3347f) increment += 1f;    // Fossil Slime
             state.Ai0 += increment;
@@ -740,6 +750,18 @@ public partial class Enemy
                 {
                     state.VelocityPx.Y *= 1.3f;
                     horizontal *= 1.2f;
+                }
+                if (kind == Ai001SlimeKind.BoundTownSlimeOld)
+                {
+                    // NPC.cs 51950-51956: small gentle hops and 50% direction flip.
+                    state.VelocityPx.Y *= 0.5f;
+                    horizontal *= 0.2f;
+                    int flipRoll = ctx.NextInt != null ? ctx.NextInt(2) : 0;
+                    if (flipRoll == 0)
+                    {
+                        FlipAi001Heading(ref state);
+                        state.FlippedThisTick = false;
+                    }
                 }
                 state.VelocityPx.X = horizontal.X;
                 state.VelocityPx.Z = horizontal.Z;
@@ -1078,6 +1100,9 @@ public partial class Enemy
         return BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) != DepthLayer.Surface;
     }
 
+    private int NextAi001Int(int maxExclusive) =>
+        GD.RandRange(0, maxExclusive - 1);
+
     private bool Ai001IsWet()
     {
         var fluids = Player?.MainScene?.FluidSystem;
@@ -1146,6 +1171,10 @@ public partial class Enemy
             DistanceToTargetPx = distanceToTargetPx,
             LineOfSight = lineOfSight,
             ExpandedLineOfSight = expandedLineOfSight,
+            LifeFraction = Health != null && Health.MaxHealth > 0
+                ? Mathf.Clamp((float)Health.CurrentHealth / Health.MaxHealth, 0f, 1f)
+                : 1f,
+            NextInt = NextAi001Int,
         };
         _ai001State = StepAi001SlimeState(_ai001State, _ai001Kind, ctx);
         Ai001Ticks++;

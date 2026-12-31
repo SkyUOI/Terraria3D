@@ -285,7 +285,8 @@ func test_queen_spider_sentry_egg_spiderlings_and_venom() -> void:
 		assert_int(int(egg.Damage)).is_equal(26)
 		_close(egg.Velocity.length(), 9.0 * 1.875, "Queen Spider egg speed 9 px/tick")
 		_close(float(egg.LifeSeconds), 1.0, "Queen Spider egg timeLeft 60 ticks", 0.001)
-		assert_bool(bool(egg.IgnoreEntityHits)).is_true()
+		assert_bool(bool(egg.IgnoreEntityHits)).is_false()
+		assert_bool(bool(egg.KillOnEntityContact)).is_true()
 		assert_bool(bool(egg.BounceOnTerrain)).is_true()
 		assert_int(int(egg.MaxTerrainBounces)).is_equal(-1)
 		assert_float(float(egg.TerrainBounceDamping)).is_equal_approx(0.5, 0.001)
@@ -294,13 +295,21 @@ func test_queen_spider_sentry_egg_spiderlings_and_venom() -> void:
 		assert_float(float(egg.Knockback)).is_equal_approx(7.5, 0.001)
 		assert_int(int(egg.PierceRemaining)).is_equal(9999)
 
-	# Egg death spawns 2-4 Projectile 379 spiderlings with Venom 2-4s.
+	# Projectile 378 cannot deal damage; hostile contact kills it and spawns 2-4
+	# Projectile 379 spiderlings with Venom 2-4s (vanilla Damage_CanDealDamage
+	# excludes 378; AI_014 kills it on NPC overlap).
 	var hp_before := int(dummy.Health.CurrentHealth) if dummy != null else 0
-	if egg != null:
-		egg.FinishProjectile()
-	var spiderling_total := int(player.QueenSpiderlingsSpawnedForTest)
+	var spiderling_total := 0
+	for _i in range(90):
+		await get_tree().physics_frame
+		spiderling_total = int(player.QueenSpiderlingsSpawnedForTest)
+		if spiderling_total >= 2:
+			break
 	assert_bool(spiderling_total >= 2 and spiderling_total <= 4).override_failure_message(
-		"Queen Spider egg should spawn 2-4 spiderlings, got %d" % spiderling_total).is_true()
+		"Queen Spider egg should hit dummy and spawn 2-4 spiderlings, got %d" % spiderling_total).is_true()
+	if dummy != null:
+		assert_int(int(dummy.Health.CurrentHealth)).override_failure_message(
+			"Projectile 378 egg must not deal direct damage on contact").is_equal(hp_before)
 	var spiderlings := _projectiles_for("QueenSpiderling")
 	assert_int(spiderlings.size()).is_equal(spiderling_total)
 	for s in spiderlings:

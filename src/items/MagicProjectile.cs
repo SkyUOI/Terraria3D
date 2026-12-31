@@ -193,6 +193,8 @@ public partial class MagicProjectile : Node3D
     public float TerrainGroundFrictionPerTick { get; set; } = 1f;
     /// <summary>Bombs/grenades only damage via their fuse explosion, not entity contact.</summary>
     public bool IgnoreEntityHits { get; set; }
+    /// <summary>Queen Spider egg (Projectile 378): dies on hostile contact without dealing damage.</summary>
+    public bool KillOnEntityContact { get; set; }
     /// <summary>Bone Javelin (Projectile 598 AI_113): stick into a struck entity for a duration.</summary>
     public bool AttachOnHit { get; set; }
     public float AttachDurationSeconds { get; set; } = 15f;
@@ -995,6 +997,12 @@ public partial class MagicProjectile : Node3D
                 if (collider is entities.bosses.Boss reflectingBoss &&
                     reflectingBoss.TryReflectPlayerProjectile(this, nextPos))
                     return;
+                if (KillOnEntityContact)
+                {
+                    GlobalPosition = nextPos;
+                    FinishProjectile();
+                    return;
+                }
                 ulong id = collider.GetInstanceId();
                 bool localImmunity = UsesLocalNPCImmunity || RepeatHitCooldownSeconds > 0f;
                 bool repeatHit = false;

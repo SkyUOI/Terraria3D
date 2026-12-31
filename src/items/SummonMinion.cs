@@ -355,8 +355,12 @@ public partial class SummonMinion : Node3D
 
         float searchRange = MinionKind switch
         {
-            "DeadlySphere" => 32f,
-            "Spider" or "Flinx" => 25f,
+            // Deadly Sphere (Projectile 533 aiStyle 66): 2000 px target scan.
+            "DeadlySphere" => 2000f * 0.03125f,
+            // Spider (390-392 AI_026): 800 px + 40 px per minion slot.
+            "Spider" => (800f + 40f * Mathf.Max(0, SlotIndex)) * 0.03125f,
+            // Flinx (951 AI_067): num2 = 800 px.
+            "Flinx" => 800f * 0.03125f,
             _ => 16f,
         };
         Entity? target = FindNearestHostile(searchRange);

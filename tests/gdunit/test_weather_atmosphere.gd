@@ -99,6 +99,10 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	await get_tree().process_frame
 
 	# 2. Rain + wind >= 0.4 becomes Thunderstorm; lightning flash/sound work.
+	var sm = world.SoundManagerNode
+	sm.set_process(false)
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
 	events.SetWindForTest(0.5, 0.6)
 	events.SetRain(true)
 	await get_tree().process_frame
@@ -110,6 +114,14 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	# Deterministic visual tick: thunderDelay=1 tick must expire regardless of
 	# headless frame delta timing.
 	events.AdvanceWeatherVisualsForTest(1.0 / 60.0)
+	assert_bool(str(sm.LastSpatialSound).begins_with("Thunder_")).override_failure_message(
+		"Background thunder should resolve legacy type43 Thunder_0..5, got " +
+		str(sm.LastSpatialSound)).is_true()
+	assert_float(float(sm.LastSpatialVolumeDb)).override_failure_message(
+		"Background thunder must use vanilla unity volume (0 dB)").is_equal_approx(0.0, 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.1, 0.0001)
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(events.LastThunderCueWorldPosition))).is_true()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(float(events.LightningFlash) > 0.02).override_failure_message(

@@ -2638,7 +2638,7 @@ public partial class WorldEventManager
                             local.X + offsetCells, cueY, local.Z));
                     }
                     LastThunderCueWorldPosition = cueWorld;
-                    SoundManager.Instance?.PlayLegacyWithRoll(43, 1, cueWorld, 1f, 0f, -2f, null);
+                    SoundManager.Instance?.PlayLegacyWithRoll(43, 1, cueWorld, 1f, 0f, 0f, null);
                     ThunderSoundCueCount++;
                 }
                 _thunderSkipSound = false;

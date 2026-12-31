@@ -15,6 +15,7 @@ Status values:
 | Vanilla behavior | Source | Status | Notes |
 | --- | --- | --- | --- |
 | Background thunder delay / distance / decay / speed + instant values | `Main.NewLightning`, `Main.UpdateWeather` | Ported | Round 27/29; `TriggerLightning`, `UpdateWeatherVisuals`. |
+| Background thunder cue `SoundEngine.PlaySound(43, center)` | `Main.UpdateWeather`, `LegacySoundPlayer` case 43 | Ported | Legacy type 43 resolves `Thunder_0..5` with volume 1 (ambient volume scaled only), pitch jitter 0.10 and restart-previous; no extra dB attenuation. |
 | Thunder cue X offset `thunderDistance * 15 px * rand sign` and Y clamp `worldSurface * 16 - 500` | `Main.UpdateWeather` | Ported | Round 47/48; `UpdateWeatherVisuals` uses local X offset and `max(localY, surface + 31.25)`. |
 | `FlashyEffectsWorld && !(shimmerAlpha > 0)` gate | `Main.NewLightning` | Ported | Covered by parity shimmer assertion. |
 | Lightning scheduling `TileCenter.Y < rockLayer && atmo == 1 && !remixWorld` | `Main.UpdateWeather` | Mapped | Rounds 49-52; `CanScheduleBackgroundLightningAtPlayer` checks per-column 3D `GetRockLayerDepth` and computes vanilla row threshold `65 + 10*num + surfaceRow/5` using each column's actual 3D surface row `SkyCeilingY - GetPlayableSurfaceHeight(x,z)`; `num` uses WorldSize's vanilla maxTilesX. |

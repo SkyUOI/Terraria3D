@@ -142,6 +142,11 @@ func test_love_stink_shatter_aoe_buffs_icons_and_wet_removal() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var ui: Control = holder[2]
+	var sm = world.SoundManagerNode
+	sm.set_process(false)
+	sm.StopTrackedSounds()
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
 	player.ClearMainInventory()
 
 	var near_enemy: Node = await _spawn_enemy(world, player, "GreenSlime", Vector3(1.2, 0.2, 0.0))
@@ -159,11 +164,22 @@ func test_love_stink_shatter_aoe_buffs_icons_and_wet_removal() -> void:
 	var love_proj = player.ThrowAffectionPotionForTest("LovePotion", impact, Vector3.ZERO)
 	assert_object(love_proj).is_not_null()
 	if love_proj != null:
+		var love_center: Vector3 = love_proj.global_position
+		var love_spatial_before := int(sm.SpatialPlayedCount)
+		var love_played_before := int(sm.PlayedCount)
 		love_proj.ShatterStatusPotion()
 		assert_bool(love_proj.StatusPotionShattered).is_true()
 		assert_int(int(love_proj.StatusPotionBursts)).is_equal(1)
+		assert_int(int(sm.SpatialPlayedCount)).is_equal(love_spatial_before + 1)
+		assert_int(int(sm.PlayedCount)).is_equal(love_played_before + 1)
+		assert_str(str(sm.LastSpatialSound)).is_equal("Item_4")
+		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(love_center))).is_true()
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.06, 0.0001)
 		love_proj.ShatterStatusPotion()
 		assert_int(int(love_proj.StatusPotionBursts)).is_equal(1)
+		assert_int(int(sm.PlayedCount)).is_equal(love_played_before + 1)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(player.HasBuff("Lovestruck")).is_true()
@@ -190,9 +206,21 @@ func test_love_stink_shatter_aoe_buffs_icons_and_wet_removal() -> void:
 	var stink_proj = player.ThrowAffectionPotionForTest("StinkPotion", impact, Vector3.ZERO)
 	assert_object(stink_proj).is_not_null()
 	if stink_proj != null:
+		var stink_center: Vector3 = stink_proj.global_position
+		var stink_spatial_before := int(sm.SpatialPlayedCount)
+		var stink_played_before := int(sm.PlayedCount)
 		stink_proj.ShatterStatusPotion()
 		assert_bool(stink_proj.StatusPotionShattered).is_true()
 		assert_int(int(stink_proj.StatusPotionBursts)).is_equal(1)
+		assert_int(int(sm.SpatialPlayedCount)).is_equal(stink_spatial_before + 2)
+		assert_int(int(sm.PlayedCount)).is_equal(stink_played_before + 2)
+		assert_str(str(sm.PreviousSpatialSound)).is_equal("Shatter")
+		assert_str(str(sm.LastSpatialSound)).is_equal("Item_16")
+		assert_bool(bool(sm.PreviousSpatialPosition.is_equal_approx(stink_center))).is_true()
+		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(stink_center))).is_true()
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.06, 0.0001)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(player.HasBuff("Stinky")).is_true()
@@ -219,6 +247,30 @@ func test_love_stink_shatter_aoe_buffs_icons_and_wet_removal() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	player.ClearMainInventory()
+	await Helper.dispose_world(self, world)
+
+func test_projectile_named_finish_cue_is_positional() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var sm = world.SoundManagerNode
+	sm.set_process(false)
+	sm.StopTrackedSounds()
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
+	var projectile = load("res://src/items/MagicProjectile.cs").new()
+	projectile.FinishSoundName = "Item_4"
+	world.add_child(projectile)
+	var probe_pos: Vector3 = player.global_position + Vector3(4.5, 2.0, -3.5)
+	projectile.global_position = probe_pos
+	var spatial_before := int(sm.SpatialPlayedCount)
+	projectile.FinishProjectile()
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before + 1)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_4")
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(probe_pos))).override_failure_message(
+		"Projectile finish cue should play at the projectile, got %s vs %s" % [
+			str(sm.LastSpatialPosition), str(probe_pos)]).is_true()
+	await get_tree().process_frame
 	await Helper.dispose_world(self, world)
 
 func test_love_potion_real_terrain_impact_applies_buff() -> void:

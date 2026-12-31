@@ -879,7 +879,7 @@ public partial class MagicProjectile : Node3D
                         if (!string.IsNullOrEmpty(TerrainBounceSoundName) &&
                             impactMaxPx >= TerrainBounceSoundMinSpeedPx)
                         {
-                            SoundManager.PlayLegacyNamedCue(TerrainBounceSoundName);
+                            SoundManager.PlayLegacyNamedCue(TerrainBounceSoundName, hitWorld);
                             TerrainBounceSoundCount++;
                         }
                         if (TerrainBounceConsumesPierce)
@@ -1042,7 +1042,7 @@ public partial class MagicProjectile : Node3D
                         ImpactDustColor, 2.2f, 0.55f, 0.35f, 0.09f, DustGroupName);
                     if (!string.IsNullOrEmpty(ImpactSoundName))
                     {
-                        SoundManager.PlayLegacyNamedCue(ImpactSoundName);
+                        SoundManager.PlayLegacyNamedCue(ImpactSoundName, nextPos);
                         ImpactSoundCount++;
                     }
                 }
@@ -1185,7 +1185,7 @@ public partial class MagicProjectile : Node3D
                         if (!string.IsNullOrEmpty(TerrainBounceSoundName) &&
                             preImpactMaxPx >= TerrainBounceSoundMinSpeedPx)
                         {
-                            SoundManager.PlayLegacyNamedCue(TerrainBounceSoundName);
+                            SoundManager.PlayLegacyNamedCue(TerrainBounceSoundName, hitWorld);
                             TerrainBounceSoundCount++;
                         }
                         entities.bosses.DeerclopsDustBurst.Spawn(main, hitWorld, 5,
@@ -1652,7 +1652,7 @@ public partial class MagicProjectile : Node3D
                 1.5f, 0.6f, 0.55f, 1f, "magic_projectile_finish");
         }
         if (!string.IsNullOrEmpty(FinishSoundName))
-            SoundManager.PlayLegacyNamedCue(FinishSoundName);
+            SoundManager.PlayLegacyNamedCue(FinishSoundName, GlobalPosition);
         if (!string.IsNullOrEmpty(FinishDropItemId) && finishMain.Network?.IsClient != true)
             finishMain.SpawnManager?.SpawnDroppedItem(FinishDropItemId, 1, GlobalPosition);
     }
@@ -1872,9 +1872,17 @@ public partial class MagicProjectile : Node3D
                 love ? 2.2f : 1.8f, 0.75f, 0.55f, 0.07f,
                 love ? "love_potion_burst" : "stink_potion_burst");
         }
-        // Vanilla Projectile 370 uses SoundID.Item4 and 371 uses SoundID.Item16;
-        // Item_4.wav is not shipped in the project sound pack, so both reuse the shipped Item_16 chime.
-        SoundManager.PlayLegacyNamedCue("Item_16");
+        // Vanilla Projectile.Kill: 370 plays SoundID.Item4 at the shatter position;
+        // 371 plays legacy type 13 (Shatter) then SoundID.Item16 at the position.
+        if (love)
+        {
+            SoundManager.PlayLegacyNamedCue("Item_4", center);
+        }
+        else
+        {
+            SoundManager.PlayLegacyNamedCue("Shatter", center);
+            SoundManager.PlayLegacyNamedCue("Item_16", center);
+        }
         StatusPotionBursts++;
         QueueFree();
     }

@@ -2,14 +2,11 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for AUDIO-PROJECTILE-FIRST-TICK-SPAWN-SOUNDS:
-# Vanilla Projectile.AI plays these legacy sounds on the first active tick:
-# - Projectile 82 -> SoundID.Item5 (Item_5)
-# - Projectile 180 -> SoundID.Item11 (Item_11)
-# - Projectile 325 / 350 -> SoundID.Item42 (Item_42)
-# - Projectile 345 / 346 -> SoundID.Item1 (Item_1 rolls Item_1/18/19)
-# - Projectile 348 -> SoundID.Item8 (Item_8)
-# Other Moon Event projectiles (326/329/349/351/352) are silent on spawn.
+# Regression for hostile projectile spawn/kill legacy cues modeled on plain
+# BossHazardProjectile instances from vanilla Projectile.cs 1.4.6.2:
+# - AI first-tick cues across shared aiStyle branches and per-type blocks.
+# - Kill_Inner / bomb-explosion cues (Item_10/14/27, Dig_0..2, Shatter, NPC_Killed, Zombie_103).
+# - Exact legacy volume/jitter/position rules and silent projectile variants.
 
 func _spawn_world() -> Array:
 	var world: Node = Helper.spawn_world(self)
@@ -60,29 +57,113 @@ func _spawn_hazard(world: Node, sprite: String, pos: Vector3) -> Node:
 	hazard.global_position = pos
 	return hazard
 
-func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
+func test_classic_hostile_projectile_spawn_and_kill_cues() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var sm = holder[2]
 	var pos: Vector3 = player.global_position + Vector3(5.0, 4.0, -4.0)
 
-	var cases := [
-		["Projectile_82", "Item_5", ["Item_5"]],
-		["Projectile_180", "Item_11", ["Item_11"]],
-		["Projectile_240", "Item_14", ["Item_14"]],
-		["Projectile_325", "Item_42", ["Item_42"]],
-		["Projectile_350", "Item_42", ["Item_42"]],
-		["Projectile_345", "Item_1", ["Item_1", "Item_18", "Item_19"]],
-		["Projectile_346", "Item_1", ["Item_1", "Item_18", "Item_19"]],
-		["Projectile_348", "Item_8", ["Item_8"]],
-		["Projectile_811", "Item_17", ["Item_17"]],
-		["Projectile_814", "Item_171", ["Item_171"]],
+	# Exhaustive resolver table: spawn / kill cue names for all modeled sprite ids.
+	var resolutions := [
+		["Projectile_1", "", "Dig_0"],
+		["Projectile_31", "", "Dig_0"],
+		["Projectile_38", "", ""],
+		["Projectile_44", "Item_8", "Item_10"],
+		["Projectile_81", "Item_5", "Dig_0"],
+		["Projectile_82", "Item_5", "Dig_0"],
+		["Projectile_83", "Item_33", "Item_10"],
+		["Projectile_84", "Item_12", "Item_10"],
+		["Projectile_96", "Item_20", "Item_10"],
+		["Projectile_100", "Item_33", "Item_10"],
+		["Projectile_102", "Item_10", "Item_14"],
+		["Projectile_115", "Item_8", "Item_10"],
+		["Projectile_128", "Item_28", "Item_27"],
+		["Projectile_129", "Item_28", ""],
+		["Projectile_174", "Item_17", ""],
+		["Projectile_176", "Item_17", ""],
+		["Projectile_177", "Item_28", ""],
+		["Projectile_180", "Item_11", "Item_10"],
+		["Projectile_240", "Item_14", "Item_14"],
+		["Projectile_257", "Item_12", "Item_10"],
+		["Projectile_258", "Item_20", ""],
+		["Projectile_259", "Item_33", "Item_10"],
+		["Projectile_270", "Item_8", "Dig_0"],
+		["Projectile_275", "Item_17", "Dig_0"],
+		["Projectile_276", "Item_17", "Dig_0"],
+		["Projectile_288", "Item_17", ""],
+		["Projectile_300", "Item_1", ""],
+		["Projectile_302", "Item_11", "Item_10"],
+		["Projectile_303", "", "Item_14"],
+		["Projectile_325", "Item_42", ""],
+		["Projectile_326", "", ""],
+		["Projectile_329", "", ""],
+		["Projectile_345", "Item_1", ""],
+		["Projectile_346", "Item_1", "Item_27"],
+		["Projectile_348", "Item_8", ""],
+		["Projectile_349", "", "Item_27"],
+		["Projectile_350", "Item_42", ""],
+		["Projectile_351", "", ""],
+		["Projectile_352", "", ""],
+		["Projectile_452", "", "Zombie_103"],
+		["Projectile_454", "", "NPC_Killed_6"],
+		["Projectile_464", "Item_120", ""],
+		["Projectile_465", "Item_121", ""],
+		["Projectile_467", "Item_34", "Item_14"],
+		["Projectile_468", "Item_34", "Item_14"],
+		["Projectile_471", "", "Dig_0"],
+		["Projectile_472", "Item_17", ""],
+		["Projectile_498", "Item_17", ""],
+		["Projectile_501", "", "Shatter"],
+		["Projectile_508", "", "Dig_0"],
+		["Projectile_538", "NPC_Killed_7", ""],
+		["Projectile_539", "", "NPC_Killed_7"],
+		["Projectile_572", "Item_17", ""],
+		["Projectile_596", "", "Item_14"],
+		["Projectile_605", "Item_154", ""],
+		["Projectile_811", "Item_17", ""],
+		["Projectile_814", "Item_171", ""],
+		["Projectile_920", "Item_154", ""],
+		["Projectile_921", "Item_154", ""],
+		["Projectile_926", "Item_155", ""],
 	]
-	for row in cases:
+	for row in resolutions:
+		var sprite := str(row[0])
+		var hazard = _spawn_hazard(world, sprite, pos)
+		assert_str(str(hazard.SpawnSoundName)).override_failure_message(
+			sprite + " spawn cue resolver mismatch").is_equal(str(row[1]))
+		assert_str(str(hazard.KillCueName)).override_failure_message(
+			sprite + " kill cue resolver mismatch").is_equal(str(row[2]))
+		hazard.free()
+
+	# Representative physical spawn playback for each unique modeled cue.
+	var spawn_cases := [
+		["Projectile_81", "Item_5", ["Item_5"], 0.06, 1.0],
+		["Projectile_115", "Item_8", ["Item_8"], 0.06, 1.0],
+		["Projectile_83", "Item_33", ["Item_33"], 0.06, 1.0],
+		["Projectile_84", "Item_12", ["Item_12"], 0.06, 1.0],
+		["Projectile_96", "Item_20", ["Item_20"], 0.06, 1.0],
+		["Projectile_102", "Item_10", ["Item_10"], 0.06, 1.0],
+		["Projectile_128", "Item_28", ["Item_28"], 0.06, 1.0],
+		["Projectile_174", "Item_17", ["Item_17"], 0.06, 1.0],
+		["Projectile_180", "Item_11", ["Item_11"], 0.06, 1.0],
+		["Projectile_240", "Item_14", ["Item_14"], 0.06, 1.0],
+		["Projectile_300", "Item_1", ["Item_1", "Item_18", "Item_19"], 0.06, 1.0],
+		["Projectile_325", "Item_42", ["Item_42"], 0.06, 1.0],
+		["Projectile_467", "Item_34", ["Item_34"], 0.06, 1.0],
+		["Projectile_464", "Item_120", ["Item_120"], 0.06, 1.0],
+		["Projectile_465", "Item_121", ["Item_121"], 0.06, 1.0],
+		["Projectile_605", "Item_154", ["Item_154"], 0.06, 1.0],
+		["Projectile_926", "Item_155", ["Item_155"], 0.06, 1.0],
+		["Projectile_538", "NPC_Killed_7", ["NPC_Killed_7"], 0.10, 1.0],
+		["Projectile_814", "Item_171", ["Item_171"], 0.06, 1.0],
+	]
+	for row in spawn_cases:
 		var sprite := str(row[0])
 		var expected_name := str(row[1])
 		var allowed: Array = row[2]
+		var jitter := float(row[3])
+		var volume_scale := float(row[4])
 		var hazard = _spawn_hazard(world, sprite, pos)
 		assert_str(str(hazard.SpawnSoundName)).override_failure_message(
 			sprite + " should resolve vanilla first-tick cue").is_equal(expected_name)
@@ -95,15 +176,16 @@ func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
 		assert_bool(str(sm.LastSpatialSound) in allowed).override_failure_message(
 			"Unexpected cue %s for %s (expected %s)" % [
 				str(sm.LastSpatialSound), sprite, str(allowed)]).is_true()
-		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
-		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
-		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.06, 0.0001)
+		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(linear_to_db(volume_scale), 0.0001)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(volume_scale, 0.0001)
+		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(jitter, 0.0001)
 		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos))).override_failure_message(
 			sprite + " first-tick cue should use its spawn position").is_true()
 		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(hazard.SpawnSoundPosition))).is_true()
 		hazard.queue_free()
 		await get_tree().process_frame
 
+	# Silent first-tick variants (Moon Event projectiles 326/329/349/351/352).
 	for sprite in ["Projectile_326", "Projectile_329", "Projectile_349", "Projectile_351", "Projectile_352"]:
 		var silent_count := int(sm.SpatialPlayedCount)
 		var silent = _spawn_hazard(world, str(sprite), pos)
@@ -116,20 +198,26 @@ func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
 		silent.queue_free()
 		await get_tree().process_frame
 
-	# Vanilla Projectile.Kill_Inner cues: 82 Dig_0..2, 180 Item_10, 346/349 Item_27.
+	# Representative physical Kill_Inner / bomb-explosion cues.
+	# Row: sprite, expected cue name, allowed sounds, jitter, volume scale, spawn plays.
 	var kill_cases := [
-		["Projectile_82", "Dig_0", ["Dig_0", "Dig_1", "Dig_2"], 0.10, 1],
-		["Projectile_180", "Item_10", ["Item_10"], 0.06, 1],
-		["Projectile_240", "Item_14", ["Item_14"], 0.06, 1],
-		["Projectile_346", "Item_27", ["Item_27"], 0.06, 1],
-		["Projectile_349", "Item_27", ["Item_27"], 0.06, 0],
+		["Projectile_31", "Dig_0", ["Dig_0", "Dig_1", "Dig_2"], 0.10, 1.0, 0],
+		["Projectile_44", "Item_10", ["Item_10"], 0.06, 1.0, 1],
+		["Projectile_102", "Item_14", ["Item_14"], 0.06, 1.0, 1],
+		["Projectile_303", "Item_14", ["Item_14"], 0.06, 1.0, 0],
+		["Projectile_349", "Item_27", ["Item_27"], 0.06, 1.0, 0],
+		["Projectile_452", "Zombie_103", ["Zombie_103"], 0.10, 0.4, 0],
+		["Projectile_454", "NPC_Killed_6", ["NPC_Killed_6"], 0.10, 1.0, 0],
+		["Projectile_501", "Shatter", ["Shatter"], 0.0, 1.0, 0],
+		["Projectile_539", "NPC_Killed_7", ["NPC_Killed_7"], 0.10, 1.0, 0],
 	]
 	for row in kill_cases:
 		var sprite := str(row[0])
 		var kill_name := str(row[1])
 		var allowed: Array = row[2]
 		var jitter := float(row[3])
-		var spawn_plays := int(row[4])
+		var volume_scale := float(row[4])
+		var spawn_plays := int(row[5])
 		var expected_increment := spawn_plays + 1
 		var before := int(sm.SpatialPlayedCount)
 		var hazard = _spawn_hazard(world, sprite, pos)
@@ -147,8 +235,8 @@ func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
 		assert_bool(str(sm.LastSpatialSound) in allowed).override_failure_message(
 			"Unexpected kill cue %s for %s (expected %s)" % [
 				str(sm.LastSpatialSound), sprite, str(allowed)]).is_true()
-		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
-		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(linear_to_db(volume_scale), 0.0001)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(volume_scale, 0.0001)
 		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(jitter, 0.0001)
 		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos))).override_failure_message(
 			sprite + " kill cue should use expiry position").is_true()

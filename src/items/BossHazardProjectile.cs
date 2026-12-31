@@ -352,33 +352,56 @@ public partial class BossHazardProjectile : Node3D
     private Node3D? _model3d;
 
     /// <summary>
-    /// Vanilla Projectile.AI first-tick spawn cues for hostile projectiles:
-    /// 82 Item5, 180 Item11, 240 Item14, 325/350 Item42, 345/346 Item1,
-    /// 348 Item8, 811 Item17, 814 Item171.
+    /// Vanilla Projectile.AI first-tick spawn cues for hostile projectiles split across the
+    /// shared aiStyle setup and per-type first-tick blocks (Projectile.cs 1.4.6.2):
+    /// aiStyle 1/2/8/12/14/16/18/27/28/86/88 and Moon/Blood Moon/Queen Slime branches.
     /// </summary>
     public static string ResolveFirstTickSpawnSound(string spriteName) => spriteName switch
     {
-        "Projectile_82" => "Item_5",
-        "Projectile_180" => "Item_11",
+        "Projectile_44" or "Projectile_115" or "Projectile_270" or "Projectile_348" => "Item_8",
+        "Projectile_81" or "Projectile_82" => "Item_5",
+        "Projectile_83" or "Projectile_100" or "Projectile_259" => "Item_33",
+        "Projectile_84" or "Projectile_257" => "Item_12",
+        "Projectile_96" or "Projectile_258" => "Item_20",
+        "Projectile_102" => "Item_10",
+        "Projectile_128" or "Projectile_129" or "Projectile_177" => "Item_28",
+        "Projectile_174" or "Projectile_176" or "Projectile_275" or "Projectile_276" or
+            "Projectile_288" or "Projectile_472" or "Projectile_498" or "Projectile_572" or
+            "Projectile_811" => "Item_17",
+        "Projectile_180" or "Projectile_302" => "Item_11",
         "Projectile_240" => "Item_14",
+        "Projectile_300" or "Projectile_345" or "Projectile_346" => "Item_1",
         "Projectile_325" or "Projectile_350" => "Item_42",
-        "Projectile_345" or "Projectile_346" => "Item_1",
-        "Projectile_348" => "Item_8",
-        "Projectile_811" => "Item_17",
+        "Projectile_464" => "Item_120",
+        "Projectile_465" => "Item_121",
+        "Projectile_467" or "Projectile_468" => "Item_34",
+        "Projectile_538" => "NPC_Killed_7",
+        "Projectile_605" or "Projectile_920" or "Projectile_921" => "Item_154",
         "Projectile_814" => "Item_171",
+        "Projectile_926" => "Item_155",
         _ => string.Empty,
     };
 
     /// <summary>
-    /// Vanilla Projectile.Kill_Inner cues for hostile projectiles: 82 Dig_0..2,
-    /// 180 Item_10, 240 Item_14, 346/349 Item_27. Other Moon Event projectiles kill silently.
+    /// Vanilla Projectile.Kill_Inner cues for hostile projectiles: shared type branches
+    /// (Item_10, Item_14, Item_27, Dig_0..2) plus legacy numeric cues such as
+    /// 452 Zombie_103 / 454 NPC_Killed_6 / 501 Shatter / 539 NPC_Killed_7.
     /// </summary>
     public static string ResolveKillCue(string spriteName) => spriteName switch
     {
-        "Projectile_82" => "Dig_0",
-        "Projectile_180" => "Item_10",
-        "Projectile_240" => "Item_14",
-        "Projectile_346" or "Projectile_349" => "Item_27",
+        "Projectile_1" or "Projectile_31" or "Projectile_81" or "Projectile_82" or
+            "Projectile_270" or "Projectile_275" or "Projectile_276" or "Projectile_471" or
+            "Projectile_508" => "Dig_0",
+        "Projectile_44" or "Projectile_83" or "Projectile_84" or "Projectile_96" or
+            "Projectile_100" or "Projectile_115" or "Projectile_180" or "Projectile_257" or
+            "Projectile_259" or "Projectile_302" => "Item_10",
+        "Projectile_102" or "Projectile_240" or "Projectile_303" or "Projectile_467" or
+            "Projectile_468" or "Projectile_596" => "Item_14",
+        "Projectile_128" or "Projectile_346" or "Projectile_349" => "Item_27",
+        "Projectile_452" => "Zombie_103",
+        "Projectile_454" => "NPC_Killed_6",
+        "Projectile_501" => "Shatter",
+        "Projectile_539" => "NPC_Killed_7",
         _ => string.Empty,
     };
 

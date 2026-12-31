@@ -1912,6 +1912,13 @@ public partial class SoundManager : Node
             PlayLegacyNamedResolution(2, itemStyle, position);
             return true;
         }
+        if (soundName.StartsWith("Zombie_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(7), out int zombieStyle) &&
+            zombieStyle >= 0 && zombieStyle <= 130)
+        {
+            PlayLegacyNamedResolution(29, zombieStyle, position);
+            return true;
+        }
         if (soundName.StartsWith("Dig_", StringComparison.Ordinal))
         {
             PlayLegacyNamedResolution(0, 1, position);

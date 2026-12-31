@@ -152,6 +152,62 @@ func test_rain_state_machine_cloud_alpha_and_strength_ranges() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_raining_forever_vanilla_guards() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	assert_bool(bool(events.IsRainingForever)).is_false()
+	# WorldGen.SecretSeed.DoRainsForAYear sets rainTime = 1892160000 (>= 5184000).
+	events.ApplyNetworkWeatherSnapshot(true, 0.35, 0.35, 1892160000.0,
+		0.0, 0.0, false, 0, 0.0, 0.0, 0.0, 0.0, 0, 654321)
+	assert_bool(bool(events.IsRainingForever)).is_true()
+	assert_float(float(events.RainTime)).is_equal(1892160000.0)
+	var rain_time_before := float(events.RainTime)
+
+	# Main.StopRain returns before clearing any field while IsRainingForever.
+	events.StopRain()
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.RainTime)).is_equal(rain_time_before)
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.35, 0.0001)
+	assert_int(int(events.CoinRain)).is_equal(654321)
+	events.StopRain(true)
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.RainTime)).is_equal(rain_time_before)
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.35, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.35, 0.0001)
+	assert_int(int(events.CoinRain)).is_equal(654321)
+
+	# Main.StartRain does not overwrite rainTime while IsRainingForever, and
+	# Main.ChangeRain floors maxRaining at 0.1 even with a lower explicit override.
+	events.RainDurationOverrideForTest = 60
+	events.StartRain(true, 0.02)
+	assert_float(float(events.RainTime)).is_equal(rain_time_before)
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.1, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.1, 0.0001)
+	events.RainDurationOverrideForTest = -1
+
+	# Random ChangeRain ranges can roll as low as 0.05; IsRainingForever clamps to 0.1.
+	events.SetNumCloudsForTest(0, 0)
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	for _i in range(30):
+		events.ChangeRain(true)
+		assert_bool(float(events.MaxRaining) >= 0.1 - 0.0001).override_failure_message(
+			"IsRainingForever must floor ChangeRain maxRaining at 0.1, got %.4f" % float(events.MaxRaining)).is_true()
+		assert_bool(float(events.MaxRaining) <= 0.41 + 0.0001).is_true()
+
+	# Just below the vanilla threshold StopRain behaves normally again.
+	events.ApplyNetworkWeatherSnapshot(true, 0.35, 0.35, 5183999.0,
+		0.0, 0.0, false, 0, 0.0, 0.0, 0.0, 0.0, 0, 0)
+	assert_bool(bool(events.IsRainingForever)).is_false()
+	events.StopRain(true)
+	assert_bool(bool(events.IsRaining)).is_false()
+	assert_float(float(events.RainTime)).is_equal(0.0)
+	assert_float(float(events.MaxRaining)).is_equal(0.0)
+	assert_int(int(events.CoinRain)).is_equal(0)
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_rain_vanilla_rolls_and_gates() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

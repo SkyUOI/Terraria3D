@@ -539,7 +539,8 @@ public partial class WorldEventManager
             if (RollInt(5) == 0) multiplier += 0.2f;
             duration = (int)(duration * multiplier);
         }
-        RainTime = duration;
+        if (!IsRainingForever)
+            RainTime = duration;
         ChangeRain(instant, strengthOverride);
         IsRaining = true;
         SyncRainVisualState();
@@ -547,11 +548,17 @@ public partial class WorldEventManager
         MarkWeatherSaveDirty();
     }
 
-    /// <summary>Vanilla Main.StopRain (IsRainingForever secret seed not implemented).</summary>
+    /// <summary>Vanilla Main.rainTime >= 5184000 (WorldGen.SecretSeed.DoRainsForAYear sets 1892160000).</summary>
+    public const double RainingForeverThresholdTicks = 5184000.0;
+    public const double RainingForAYearTicks = 1892160000.0;
+    public bool IsRainingForever => RainTime >= RainingForeverThresholdTicks;
+
+    /// <summary>Vanilla Main.StopRain: no-op while IsRainingForever.</summary>
     public void StopRain() => StopRain(false);
 
     public void StopRain(bool instant)
     {
+        if (IsRainingForever) return;
         RainTime = 0;
         IsRaining = false;
         MaxRaining = 0f;
@@ -591,6 +598,8 @@ public partial class WorldEventManager
         {
             val = RollInt(3) != 0 ? RollRange(5, 31) * 0.01f : RollRange(5, 41) * 0.01f;
         }
+        if (IsRainingForever)
+            val = Mathf.Max(val, 0.1f);
         MaxRaining = val;
         if (instant)
             CloudAlpha = MaxRaining;

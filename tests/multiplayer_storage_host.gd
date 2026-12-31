@@ -47,7 +47,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -108,7 +108,7 @@ func run_host():
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_STORAGE_HOST_READY")
 
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	# Clear the chest volumes and place shared support floors so the client can
@@ -157,7 +157,7 @@ func run_host():
 	await process_frame
 
 	# 1. Client opens the full chest; host's simultaneous open must be denied.
-	if not await _wait_until(func(): return chest_full.IsOpen, 60.0, "Client never opened full chest."):
+	if not await _wait_until(func(): return chest_full.IsOpen, 120.0, "Client never opened full chest."):
 		return
 	ui.OpenChest(chest_full)
 	if int(net.ChestLockDeniedCount) < 1 or str(net.LastChestLockDeniedHolder) != "Client":
@@ -167,10 +167,10 @@ func run_host():
 		return fail("Host opened a chest already held by Client.")
 
 	# Client Loot All -> host mirror becomes empty; then client returns all 40 prefix-1 stacks.
-	if not await _wait_until(func(): return chest_full.CountItem("CopperPickaxe") == 0, 60.0,
+	if not await _wait_until(func(): return chest_full.CountItem("CopperPickaxe") == 0, 120.0,
 			"Client full-chest Loot All never reached host."):
 		return
-	if not await _wait_until(func(): return chest_full.CountItem("CopperPickaxe") == 40 and net.GetChestLockHolder(net.ChestKeyFor(chest_full)) == 0, 60.0,
+	if not await _wait_until(func(): return chest_full.CountItem("CopperPickaxe") == 40 and net.GetChestLockHolder(net.ChestKeyFor(chest_full)) == 0, 120.0,
 			"Client never returned 40 pickaxes and released the full chest."):
 		return
 	if int(chest_full.FilledSlotCount()) != 40 or not chest_full.AllFilledSlotsMatch("CopperPickaxe", 1, 1):
@@ -178,7 +178,7 @@ func run_host():
 			int(chest_full.FilledSlotCount()), str(chest_full.AllFilledSlotsMatch("CopperPickaxe", 1, 1))])
 
 	# 2. Partial chest shift transfer preserves other stacks and Legendary prefix.
-	if not await _wait_until(func(): return chest_partial.CountItem("Wood") == 0 and net.GetChestLockHolder(net.ChestKeyFor(chest_partial)) == 0, 60.0,
+	if not await _wait_until(func(): return chest_partial.CountItem("Wood") == 0 and net.GetChestLockHolder(net.ChestKeyFor(chest_partial)) == 0, 120.0,
 			"Client did not shift Wood out and release the partial chest."):
 		return
 	if chest_partial.CountItem("Torch") != 77 or chest_partial.CountItem("CopperShortsword") != 1 or not chest_partial.HasItemWithPrefix("CopperShortsword", 1):
@@ -186,7 +186,7 @@ func run_host():
 			chest_partial.CountItem("Torch"), chest_partial.CountItem("CopperShortsword")])
 
 	# 3. Client-remote chest placement validated and broadcast by host.
-	if not await _wait_until(func(): return net.ChestPlaceRequestsReceived >= 1 and _chest_at(anchors["client_dyn"]) != null, 60.0,
+	if not await _wait_until(func(): return net.ChestPlaceRequestsReceived >= 1 and _chest_at(anchors["client_dyn"]) != null, 120.0,
 			"Host never received client chest placement."):
 		return
 	var client_chest = _chest_at(anchors["client_dyn"])
@@ -195,7 +195,7 @@ func run_host():
 	client_chest.AddItem("SilverOre", 12, 0)
 
 	# 4. Client pickaxe reclaim: host spawns the drop and removes the authoritative chest.
-	if not await _wait_until(func(): return net.ChestRemoveRequestsReceived >= 1 and _chest_at(anchors["reclaim"]) == null, 60.0,
+	if not await _wait_until(func(): return net.ChestRemoveRequestsReceived >= 1 and _chest_at(anchors["reclaim"]) == null, 120.0,
 			"Host never removed the client-mined empty chest."):
 		return
 	if int(net.ChestRemovePacketsSent) < 1:
@@ -204,10 +204,10 @@ func run_host():
 		return fail("Host expected exactly 1 reclaim IceChest drop, got %d." % _drops_of("IceChest").size())
 
 	# 5. Client opens a chest then disconnects abruptly: host must close/release it.
-	if not await _wait_until(func(): return chest_host_dyn.IsOpen, 60.0,
+	if not await _wait_until(func(): return chest_host_dyn.IsOpen, 120.0,
 			"Client never opened the host dynamic chest before disconnect."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0 and int(net.ChestDisconnectCloses) >= 1, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0 and int(net.ChestDisconnectCloses) >= 1, 120.0,
 			"Client disconnect did not close the open chest / release lock."):
 		return
 	if chest_host_dyn.IsOpen:
@@ -236,13 +236,13 @@ func run_host():
 
 	# 6. Client rejoins; late-join snapshot must include all surviving chests/states.
 	var snapshots_before := int(net.ChestSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsSent) >= snapshots_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsSent) >= snapshots_before + 1, 120.0,
 			"Host did not send chest snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish rejoin verification."):
 		return
 

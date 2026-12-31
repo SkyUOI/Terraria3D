@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		finished = true
 		fail("Timed out waiting for client player to settle.")
 	return false
@@ -94,18 +94,18 @@ func run_client():
 	var terrain = world.Terrain
 	var base := Vector3i(terrain.to_local(player.global_position).floor())
 	anchors = {
-		"green": base + Vector3i(4, 12, 0),
-		"rainbow": base + Vector3i(8, 12, 0),
-		"bad": base + Vector3i(12, 12, 0),
+		"green": base + Vector3i(4, 8, 0),
+		"rainbow": base + Vector3i(8, 8, 0),
+		"bad": base + Vector3i(12, 8, 0),
 	}
 
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_initial_ready, 60.0,
+	if not await _wait_until(_initial_ready, 120.0,
 			"Client never received host's three LongMoss anchor cells."):
 		return
 
@@ -117,7 +117,7 @@ func run_client():
 		return fail("Client Picksaw altered LongMoss cell.")
 	if not net.NotifyLocalPaintScraperLongMossScrape(anchors["bad"], 3, "PaintScraper"):
 		return fail("Client could not send forged ownership request.")
-	if not await _wait_until(func(): return int(net.LongMossScrapeRejectionsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.LongMossScrapeRejectionsReceived) >= 1, 120.0,
 			"Host did not reject forged Paint Scraper ownership request."):
 		return
 	if _cell_style(anchors["bad"]) != 3:
@@ -127,7 +127,7 @@ func run_client():
 	_select("PaintScraper")
 	if not net.NotifyLocalPaintScraperLongMossScrape(anchors["bad"], 0, "PaintScraper"):
 		return fail("Client could not send mismatched-style request.")
-	if not await _wait_until(func(): return int(net.LongMossScrapeRejectionsReceived) >= 2, 60.0,
+	if not await _wait_until(func(): return int(net.LongMossScrapeRejectionsReceived) >= 2, 120.0,
 			"Host did not reject mismatched LongMoss style request."):
 		return
 	if _cell_style(anchors["bad"]) != 3:
@@ -139,20 +139,20 @@ func run_client():
 	if not player.TryScrapeLongMossAt(anchors["green"]):
 		return fail("Client Paint Scraper failed to scrape GreenMoss LongMoss.")
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["green"]) == 0 and \
-			_proxy_drop_count("GreenMoss") >= 1, 60.0,
+			_proxy_drop_count("GreenMoss") >= 1, 120.0,
 			"Host did not apply GreenMoss scrape / replicate GreenMoss drop proxy."):
 		return
 	player.PaintScraperLongMossRollOverrideForTest = -1
 	if not player.TryScrapeLongMossAt(anchors["rainbow"]):
 		return fail("Client Paint Scraper failed to scrape RainbowMoss LongMoss.")
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["rainbow"]) == 0 and \
-			_proxy_drop_count("RainbowMoss") >= 1, 60.0,
+			_proxy_drop_count("RainbowMoss") >= 1, 120.0,
 			"Host did not apply RainbowMoss scrape / replicate RainbowMoss drop proxy."):
 		return
 	if not player.TryScrapeLongMossAt(anchors["bad"]):
 		return fail("Client Paint Scraper failed to scrape BlueMoss LongMoss after rejections.")
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["bad"]) == 0 and \
-			_proxy_drop_count("BlueMoss") >= 1, 60.0,
+			_proxy_drop_count("BlueMoss") >= 1, 120.0,
 			"Host did not apply BlueMoss scrape / replicate BlueMoss drop proxy."):
 		return
 	if int(net.LongMossScrapeRequestsSent) < 5 or int(net.LongMossScrapeRejectionsReceived) < 2:

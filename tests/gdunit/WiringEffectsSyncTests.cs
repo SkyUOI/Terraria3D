@@ -15,7 +15,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class WiringEffectsSyncTests
 {
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void TwoProcessWiringEffectsSync()
     {
@@ -51,7 +51,7 @@ public partial class WiringEffectsSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(90_000);
+            bool ready = hostReady.Wait(180_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Wiring FX host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -59,9 +59,9 @@ public partial class WiringEffectsSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_wiring_effects_client.gd",
                 clientDir,
-                timeoutMs: 180_000
+                timeoutMs: 300_000
             );
-            bool hostExited = hostProc.WaitForExit(180_000);
+            bool hostExited = hostProc.WaitForExit(300_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

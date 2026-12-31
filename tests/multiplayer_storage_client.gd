@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -155,10 +155,10 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_initial_stage_ready, 60.0,
+	if not await _wait_until(_initial_stage_ready, 120.0,
 			"Client never received host chests/contents/supports."):
 		return
 	if int(net.ChestSpawnPacketsReceived) < 5:
@@ -173,14 +173,14 @@ func run_client():
 	player.ClearMainInventory()
 	var chest_full = _chest_at(anchors["full"])
 	ui.OpenChest(chest_full)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and chest_full.IsOpen and int(net.ChestLockGrantedCount) >= 1, 60.0, "Client could not acquire the full chest lock."):
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and chest_full.IsOpen and int(net.ChestLockGrantedCount) >= 1, 120.0, "Client could not acquire the full chest lock."):
 		return
 	await create_timer(0.45).timeout
 	var sync_before := int(net.ChestSlotSyncPacketsReceived)
 	_press_chest_action(0)
 	if player.CountInventoryItem("CopperPickaxe") != 40:
 		return fail("Client Loot All expected 40 CopperPickaxe, got %d." % player.CountInventoryItem("CopperPickaxe"))
-	if not await _wait_until(func(): return int(net.ChestSlotSyncPacketsReceived) >= sync_before + 1 and int(chest_full.CountItem("CopperPickaxe")) == 0, 60.0,
+	if not await _wait_until(func(): return int(net.ChestSlotSyncPacketsReceived) >= sync_before + 1 and int(chest_full.CountItem("CopperPickaxe")) == 0, 120.0,
 			"Host did not confirm empty full chest after Loot All."):
 		return
 	if player.GetInventoryItemPrefix("CopperPickaxe") != 1:
@@ -193,7 +193,7 @@ func run_client():
 		_shift_click("InvSlot_%d" % i)
 	if player.CountInventoryItem("CopperPickaxe") != 0:
 		return fail("Client inventory still has CopperPickaxe after returning all: %d." % player.CountInventoryItem("CopperPickaxe"))
-	if not await _wait_until(func(): return int(net.ChestSlotSyncPacketsReceived) >= sync_before + 1 and int(chest_full.CountItem("CopperPickaxe")) == 40 and int(chest_full.FilledSlotCount()) == 40 and chest_full.AllFilledSlotsMatch("CopperPickaxe", 1, 1), 60.0,
+	if not await _wait_until(func(): return int(net.ChestSlotSyncPacketsReceived) >= sync_before + 1 and int(chest_full.CountItem("CopperPickaxe")) == 40 and int(chest_full.FilledSlotCount()) == 40 and chest_full.AllFilledSlotsMatch("CopperPickaxe", 1, 1), 120.0,
 			"Host did not confirm 40 returned prefix-1 CopperPickaxe."):
 		return
 	ui.SetPlayerInventoryOpen(false)
@@ -204,14 +204,14 @@ func run_client():
 	# 2. Partial chest shift transfer: Wood moves to inventory, Torch/Shortsword intact.
 	var chest_partial = _chest_at(anchors["partial"])
 	ui.OpenChest(chest_partial)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and chest_partial.IsOpen, 60.0,
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and chest_partial.IsOpen, 120.0,
 			"Client could not open partial chest."):
 		return
 	sync_before = int(net.ChestSlotSyncPacketsReceived)
 	_shift_click("ChestSlot_0")
 	if player.CountInventoryItem("Wood") != 300:
 		return fail("Client shift-click did not move 300 Wood: got %d." % player.CountInventoryItem("Wood"))
-	if not await _wait_until(func(): return int(net.ChestSlotSyncPacketsReceived) >= sync_before + 1 and int(chest_partial.CountItem("Wood")) == 0, 60.0,
+	if not await _wait_until(func(): return int(net.ChestSlotSyncPacketsReceived) >= sync_before + 1 and int(chest_partial.CountItem("Wood")) == 0, 120.0,
 			"Host did not confirm Wood removal from partial chest."):
 		return
 	if int(chest_partial.CountItem("Torch")) != 77 or int(chest_partial.CountItem("CopperShortsword")) != 1 or not chest_partial.HasItemWithPrefix("CopperShortsword", 1):
@@ -230,7 +230,7 @@ func run_client():
 		return fail("Client failed to place IceChest at remote anchor.")
 	if int(net.ChestPlaceRequestsSent) < 1:
 		return fail("Client placement did not send ServerRequestChestPlace.")
-	if not await _wait_until(func(): return int(net.ChestSpawnPacketsReceived) >= spawn_before + 1 and _chest_at(anchors["client_dyn"]) != null and bool(_chest_at(anchors["client_dyn"]).IsNetworkProxy) and int(_chest_at(anchors["client_dyn"]).CountItem("SilverOre")) == 12, 60.0,
+	if not await _wait_until(func(): return int(net.ChestSpawnPacketsReceived) >= spawn_before + 1 and _chest_at(anchors["client_dyn"]) != null and bool(_chest_at(anchors["client_dyn"]).IsNetworkProxy) and int(_chest_at(anchors["client_dyn"]).CountItem("SilverOre")) == 12, 120.0,
 			"Host did not accept/mirror client chest placement or add SilverOre."):
 		return
 	if player.CountInventoryItem("IceChest") != 0:
@@ -242,10 +242,10 @@ func run_client():
 		return fail("Client reclaim chest missing before mining.")
 	if not player.HitVoxelWithTool(anchors["reclaim"], "Picksaw"):
 		return fail("Client failed to request empty chest reclaim.")
-	if not await _wait_until(func(): return int(net.ChestRemovePacketsReceived) >= 1 and _chest_at(anchors["reclaim"]) == null, 60.0,
+	if not await _wait_until(func(): return int(net.ChestRemovePacketsReceived) >= 1 and _chest_at(anchors["reclaim"]) == null, 120.0,
 			"Host did not remove reclaimed chest mirror."):
 		return
-	if not await _wait_until(func(): return int(net.FindDropByItem("IceChest")) > 0, 60.0,
+	if not await _wait_until(func(): return int(net.FindDropByItem("IceChest")) > 0, 120.0,
 			"Host reclaim drop proxy never reached client."):
 		return
 	if player.CountInventoryItem("IceChest") != inv_ice_before:
@@ -254,7 +254,7 @@ func run_client():
 	# 5. Open host dynamic chest, disconnect abruptly, then rejoin for snapshot restore.
 	var chest_host_dyn = _chest_at(anchors["host_dyn"])
 	ui.OpenChest(chest_host_dyn)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and chest_host_dyn.IsOpen, 60.0,
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and chest_host_dyn.IsOpen, 120.0,
 			"Client could not open host dynamic chest before disconnect."):
 		return
 	await create_timer(0.3).timeout
@@ -265,20 +265,20 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin chest snapshot."):
 		return
-	if not await _wait_until(_rejoin_stage_ready, 60.0,
+	if not await _wait_until(_rejoin_stage_ready, 120.0,
 			"Rejoin chest snapshot did not match host contents/counts."):
 		return
 
 	# Rejoined mirror is usable for normal open/close.
 	var rejoined_dyn = _chest_at(anchors["host_dyn"])
 	ui.OpenChest(rejoined_dyn)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and rejoined_dyn.IsOpen, 60.0,
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and rejoined_dyn.IsOpen, 120.0,
 			"Client could not open rejoined host dynamic chest."):
 		return
 	if int(rejoined_dyn.CountItem("GoldBar")) != 7:

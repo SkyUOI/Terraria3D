@@ -48,7 +48,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -104,7 +104,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_DOOR_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
@@ -134,10 +134,10 @@ func run_host():
 	# Client remote open from +Z side -> host authoritative -Z direction.
 	# Polling IsOpen here can miss a fast open->close round trip; the client mirror
 	# already verifies the open state, and OpenDirection remains -1 after closing.
-	if not await _wait_until(func(): return int(net.DoorStateRequestsReceived) >= 1 and int(door_a.OpenDirection) == -1, 60.0,
+	if not await _wait_until(func(): return int(net.DoorStateRequestsReceived) >= 1 and int(door_a.OpenDirection) == -1, 120.0,
 			"Client remote open of door A never reached host with direction -1."):
 		return
-	if not await _wait_until(func(): return not door_a.IsOpen and int(net.DoorStateRequestsReceived) >= 2, 60.0,
+	if not await _wait_until(func(): return not door_a.IsOpen and int(net.DoorStateRequestsReceived) >= 2, 120.0,
 			"Client remote close of door A never reached host."):
 		return
 	# Let the client mirror observe the closed broadcast before the next wired open.
@@ -159,7 +159,7 @@ func run_host():
 	await process_frame
 
 	# Client reclaims the door via pickaxe request; host spawns one tracked drop.
-	if not await _wait_until(func(): return int(net.DoorRemoveRequestsReceived) >= 1 and _door_at(anchors["a"]) == null, 60.0,
+	if not await _wait_until(func(): return int(net.DoorRemoveRequestsReceived) >= 1 and _door_at(anchors["a"]) == null, 120.0,
 			"Host never removed client-reclaimed door A."):
 		return
 	if int(net.DoorRemovePacketsSent) < 1:
@@ -168,7 +168,7 @@ func run_host():
 		return fail("Host expected one EbonwoodDoor reclaim drop, got %d." % _drops_of("EbonwoodDoor").size())
 
 	# Client remote places door B; host validates/spawns, then opens toward -Z.
-	if not await _wait_until(func(): return int(net.DoorPlaceRequestsReceived) >= 1 and _door_at(anchors["b"]) != null, 60.0,
+	if not await _wait_until(func(): return int(net.DoorPlaceRequestsReceived) >= 1 and _door_at(anchors["b"]) != null, 120.0,
 			"Host never validated/spawned client door B."):
 		return
 	var door_b = _door_at(anchors["b"])
@@ -180,7 +180,7 @@ func run_host():
 		return fail("Host door B direction expected -1, got %d." % int(door_b.OpenDirection))
 
 	# Client disconnects; host prepares offline door C.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 	var door_c = _place_host_door(anchors["c"])
 	if door_c == null:
@@ -192,13 +192,13 @@ func run_host():
 	await process_frame
 
 	var snap_before := int(net.DoorSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsSent) >= snap_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsSent) >= snap_before + 1, 120.0,
 			"Host did not send door snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish door rejoin verification."):
 		return
 

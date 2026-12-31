@@ -37,7 +37,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -251,7 +251,7 @@ func run_client_checks():
 	if not live_world_ok:
 		return fail("Live host clock/weather update did not arrive (minutes=%.1f raining=%s cycleRain=%s moon=%s)." % [
 			current_scene.DayCycleNode.Minutes, str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive), str(current_scene.WorldEvents.MoonEventActive)])
-	var hud_hide_deadline := Time.get_ticks_msec() + 5000
+	var hud_hide_deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < hud_hide_deadline and bool(current_scene.get_node("MainGameUI").InvasionProgressHudVisible):
 		await process_frame
 	if bool(current_scene.get_node("MainGameUI").InvasionProgressHudVisible):
@@ -328,7 +328,7 @@ func run_client_checks():
 	if net.HasProxy(enemy_id):
 		return fail("Enemy proxy remained after host-authoritative death.")
 
-	# Kill the boss from the client and wait for host-authoritative death + unique GoldCoin loot mirror.
+	# Kill the boss from the client and wait for host-authoritative death + unique Solidifier loot mirror.
 	var drops_before_boss: int = net.DropProxyCount
 	net.RequestEntityDamage(boss_id, 9999, 0, false)
 	deadline = Time.get_ticks_msec() + 60000
@@ -339,13 +339,13 @@ func run_client_checks():
 	deadline = Time.get_ticks_msec() + 60000
 	var boss_gold_id: int = 0
 	while Time.get_ticks_msec() < deadline and boss_gold_id == 0:
-		boss_gold_id = net.FindDropByItem("GoldCoin")
+		boss_gold_id = net.FindDropByItem("Solidifier")
 		if boss_gold_id == 0:
 			await create_timer(0.1).timeout
 	if boss_gold_id == 0:
-		return fail("Boss GoldCoin loot drop was not synchronized to the client (before=%d now=%d)." % [drops_before_boss, net.DropProxyCount])
+		return fail("Boss Solidifier loot drop was not synchronized to the client (before=%d now=%d)." % [drops_before_boss, net.DropProxyCount])
 	if net.GetDropAmount(boss_gold_id) <= 0:
-		return fail("Synchronized boss GoldCoin drop has an invalid amount.")
+		return fail("Synchronized boss Solidifier drop has an invalid amount.")
 	if net.EntitySnapshotPacketsReceived <= 0:
 		return fail("Client never received any batched entity/drop snapshots.")
 

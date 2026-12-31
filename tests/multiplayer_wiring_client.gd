@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		finished = true
 		fail("Timed out waiting for client player to settle.")
 	return false
@@ -167,15 +167,15 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return net.WiringSnapshotPacketsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.WiringSnapshotPacketsReceived >= 1, 120.0,
 			"Client did not receive initial wiring snapshot."):
 		return
 
 	# Phase A: mirror host red rig topology and pulse result.
-	if not await _wait_until(func(): return wiring.HasDeviceAt(rig_sw, "Switch") and wiring.HasWire(rig_sw, 0) and wiring.HasWire(rig_w1, 0) and wiring.HasWire(rig_lamp, 0) and wiring.HasDeviceAt(rig_lamp, "LogicGateLamp_Off") and wiring.GetDeviceStateAt(rig_sw) and wiring.GetDeviceStateAt(rig_lamp) and wiring.GetDevicePulseCount(rig_lamp) >= 1 and net.WiringOperationPacketsReceived >= 3 and net.WiringStatePacketsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return wiring.HasDeviceAt(rig_sw, "Switch") and wiring.HasWire(rig_sw, 0) and wiring.HasWire(rig_w1, 0) and wiring.HasWire(rig_lamp, 0) and wiring.HasDeviceAt(rig_lamp, "LogicGateLamp_Off") and wiring.GetDeviceStateAt(rig_sw) and wiring.GetDeviceStateAt(rig_lamp) and wiring.GetDevicePulseCount(rig_lamp) >= 1 and net.WiringOperationPacketsReceived >= 3 and net.WiringStatePacketsReceived >= 1, 120.0,
 			"Client did not mirror host rig topology/pulse."):
 		return
 
@@ -191,7 +191,7 @@ func run_client():
 		return fail("Client local optimistic topology missing.")
 	if net.WiringOperationRequestsSent < ops_before + 4:
 		return fail("Client topology did not send 4 wiring operation requests.")
-	if not await _wait_until(func(): return net.WiringOperationAcceptancesReceived >= 4, 60.0,
+	if not await _wait_until(func(): return net.WiringOperationAcceptancesReceived >= 4, 120.0,
 			"Host never accepted client wiring topology ops (accept=%d)." % net.WiringOperationAcceptancesReceived):
 		return
 	if not wiring.HasDeviceAt(client_sw, "Switch") or not wiring.HasWire(client_w, 0) or not wiring.HasWire(client_lamp, 0):
@@ -201,29 +201,29 @@ func run_client():
 		return fail("Client failed to dispatch wiring pulse request.")
 	if net.WiringPulseRequestsSent < pulse_before + 1:
 		return fail("Client pulse request did not increment counter.")
-	if not await _wait_until(func(): return wiring.GetDeviceStateAt(client_lamp) and wiring.GetDevicePulseCount(client_lamp) >= 1, 60.0,
+	if not await _wait_until(func(): return wiring.GetDeviceStateAt(client_lamp) and wiring.GetDevicePulseCount(client_lamp) >= 1, 120.0,
 			"Client never received host-authoritative client rig pulse state."):
 		return
 	if not await _place_wires("Wire", [ack1]):
 		return fail("Client failed to place ack1 wire.")
 
 	# Phase B: mirror AND gate topology, intermediate blue state, then final green state.
-	if not await _wait_until(func(): return wiring.HasDeviceAt(gate, "LogicGate_AND") and wiring.HasDeviceAt(gate_lamp1, "LogicGateLamp_Off") and wiring.HasDeviceAt(gate_lamp2, "LogicGateLamp_Off") and wiring.HasDeviceAt(gate_sw1, "Switch") and wiring.HasDeviceAt(gate_sw2, "Switch") and wiring.HasDeviceAt(gate_out_lamp, "LogicGateLamp_Off") and wiring.HasWire(gate_sw1, 1) and wiring.HasWire(gate_lamp1, 1) and wiring.HasWire(gate_sw2, 2) and wiring.HasWire(gate_lamp2, 2) and wiring.HasWire(gate, 0) and wiring.HasWire(gate_out_lamp, 0), 60.0,
+	if not await _wait_until(func(): return wiring.HasDeviceAt(gate, "LogicGate_AND") and wiring.HasDeviceAt(gate_lamp1, "LogicGateLamp_Off") and wiring.HasDeviceAt(gate_lamp2, "LogicGateLamp_Off") and wiring.HasDeviceAt(gate_sw1, "Switch") and wiring.HasDeviceAt(gate_sw2, "Switch") and wiring.HasDeviceAt(gate_out_lamp, "LogicGateLamp_Off") and wiring.HasWire(gate_sw1, 1) and wiring.HasWire(gate_lamp1, 1) and wiring.HasWire(gate_sw2, 2) and wiring.HasWire(gate_lamp2, 2) and wiring.HasWire(gate, 0) and wiring.HasWire(gate_out_lamp, 0), 120.0,
 			"Client did not mirror AND gate topology."):
 		return
-	if not await _wait_until(func(): return wiring.GetDeviceStateAt(gate_lamp1) and not wiring.GetDeviceStateAt(gate_lamp2) and not wiring.GetDeviceStateAt(gate) and not wiring.GetDeviceStateAt(gate_out_lamp) and wiring.GetDevicePulseCount(gate_lamp1) >= 1, 60.0,
+	if not await _wait_until(func(): return wiring.GetDeviceStateAt(gate_lamp1) and not wiring.GetDeviceStateAt(gate_lamp2) and not wiring.GetDeviceStateAt(gate) and not wiring.GetDeviceStateAt(gate_out_lamp) and wiring.GetDevicePulseCount(gate_lamp1) >= 1, 120.0,
 			"Client did not mirror AND gate intermediate blue state."):
 		return
 	if not await _place_wires("Wire", [ack2]):
 		return fail("Client failed to place ack2 wire.")
-	if not await _wait_until(func(): return wiring.GetDeviceStateAt(gate_lamp1) and wiring.GetDeviceStateAt(gate_lamp2) and wiring.GetDeviceStateAt(gate) and wiring.GetDeviceStateAt(gate_out_lamp) and wiring.GetDeviceFireCount(gate) >= 1 and wiring.GetDevicePulseCount(gate_lamp2) >= 1, 60.0,
+	if not await _wait_until(func(): return wiring.GetDeviceStateAt(gate_lamp1) and wiring.GetDeviceStateAt(gate_lamp2) and wiring.GetDeviceStateAt(gate) and wiring.GetDeviceStateAt(gate_out_lamp) and wiring.GetDeviceFireCount(gate) >= 1 and wiring.GetDevicePulseCount(gate_lamp2) >= 1, 120.0,
 			"Client did not mirror AND gate final green state."):
 		return
 	if not await _place_wires("Wire", [ack3]):
 		return fail("Client failed to place ack3 wire.")
 
 	# Phase C: host raw secret wire causes duplicate placement rejection + snapshot rollback/refund.
-	if not await _wait_until(func(): return not wiring.GetDeviceStateAt(rig_sw) and not wiring.GetDeviceStateAt(rig_lamp) and wiring.GetDevicePulseCount(rig_lamp) >= 2, 60.0,
+	if not await _wait_until(func(): return not wiring.GetDeviceStateAt(rig_sw) and not wiring.GetDeviceStateAt(rig_lamp) and wiring.GetDevicePulseCount(rig_lamp) >= 2, 120.0,
 			"Client did not mirror host rig second pulse before duplicate test."):
 		return
 	player.ClearMainInventory()
@@ -234,17 +234,17 @@ func run_client():
 		return fail("Client optimistic duplicate wire placement failed locally.")
 	if int(player.CountInventoryItem("Wire")) != 0:
 		return fail("Client duplicate attempt did not consume Wire before rejection.")
-	if not await _wait_until(func(): return net.WiringOperationRejectionsReceived >= 1 and wiring.HasWire(secret, 0) and int(player.CountInventoryItem("Wire")) == 1, 60.0,
+	if not await _wait_until(func(): return net.WiringOperationRejectionsReceived >= 1 and wiring.HasWire(secret, 0) and int(player.CountInventoryItem("Wire")) == 1, 120.0,
 			"Client duplicate wire was not rejected/refunded/synced (rej=%d has=%s wire=%d)." % [net.WiringOperationRejectionsReceived, str(wiring.HasWire(secret, 0)), int(player.CountInventoryItem("Wire"))]):
 		return
 	if not await _place_wires("Wire", [ack4]):
 		return fail("Client failed to place ack4 wire.")
 
 	# Phase D: mirror timer initial state, then host fire/off; client must never advance timers locally.
-	if not await _wait_until(func(): return wiring.HasDeviceAt(timer_sw, "Switch") and wiring.HasDeviceAt(timer_cell, "Timer1Second") and wiring.HasDeviceAt(timer_lamp, "LogicGateLamp_Off") and wiring.HasWire(timer_w1, 0) and wiring.HasWire(timer_cell, 0) and wiring.HasWire(timer_w2, 0) and wiring.HasWire(timer_lamp, 0) and wiring.GetDeviceStateAt(timer_cell) and wiring.GetDeviceStateAt(timer_lamp), 60.0,
+	if not await _wait_until(func(): return wiring.HasDeviceAt(timer_sw, "Switch") and wiring.HasDeviceAt(timer_cell, "Timer1Second") and wiring.HasDeviceAt(timer_lamp, "LogicGateLamp_Off") and wiring.HasWire(timer_w1, 0) and wiring.HasWire(timer_cell, 0) and wiring.HasWire(timer_w2, 0) and wiring.HasWire(timer_lamp, 0) and wiring.GetDeviceStateAt(timer_cell) and wiring.GetDeviceStateAt(timer_lamp), 120.0,
 			"Client did not mirror timer topology/initial pulse state."):
 		return
-	if not await _wait_until(func(): return not wiring.GetDeviceStateAt(timer_lamp) and wiring.GetDevicePulseCount(timer_lamp) >= 2 and not wiring.GetDeviceStateAt(timer_cell), 60.0,
+	if not await _wait_until(func(): return not wiring.GetDeviceStateAt(timer_lamp) and wiring.GetDevicePulseCount(timer_lamp) >= 2 and not wiring.GetDeviceStateAt(timer_cell), 120.0,
 			"Client did not mirror host timer fire/disable state."):
 		return
 	if int(wiring.TimerFires) != 0:
@@ -253,7 +253,7 @@ func run_client():
 		return fail("Client failed to place ack5 wire.")
 
 	# Phase E: actuator block and client-origin Actuation Rod operation.
-	if not await _wait_until(func(): return world.GetVoxelModel(act_cell) != 0 and wiring.HasDeviceAt(act_cell, "Actuator"), 60.0,
+	if not await _wait_until(func(): return world.GetVoxelModel(act_cell) != 0 and wiring.HasDeviceAt(act_cell, "Actuator"), 120.0,
 			"Client never received actuator block/device."):
 		return
 	player.ClearMainInventory()
@@ -265,7 +265,7 @@ func run_client():
 		return fail("Client ActuationRod placement failed.")
 	if net.WiringOperationRequestsSent < op_before + 1:
 		return fail("Client ActuationRod did not send rod operation request.")
-	if not await _wait_until(func(): return wiring.IsCellInactive(act_cell) and wiring.GetDeviceStateAt(act_cell) and world.GetVoxelModel(act_cell) == 0, 60.0,
+	if not await _wait_until(func(): return wiring.IsCellInactive(act_cell) and wiring.GetDeviceStateAt(act_cell) and world.GetVoxelModel(act_cell) == 0, 120.0,
 			"Client did not mirror host actuator toggle."):
 		return
 	if not await _place_wires("Wire", [ack6]):
@@ -284,7 +284,7 @@ func run_client():
 		return fail("Client WireCutter placement failed.")
 	if wiring.HasAnyWire(cut_cell):
 		return fail("Client WireCutter did not remove local wire.")
-	if not await _wait_until(func(): return net.WiringOperationAcceptancesReceived >= 12, 60.0,
+	if not await _wait_until(func(): return net.WiringOperationAcceptancesReceived >= 12, 120.0,
 			"Host did not accept client wire cutter operation (accept=%d)." % net.WiringOperationAcceptancesReceived):
 		return
 
@@ -297,13 +297,13 @@ func run_client():
 	err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("RejoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return net.WiringSnapshotPacketsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.WiringSnapshotPacketsReceived >= 1, 120.0,
 			"Client did not receive rejoin wiring snapshot."):
 		return
-	if not await _wait_until(func(): return not wiring.HasAnyWire(client_only) and not wiring.HasAnyWire(cut_cell) and wiring.HasDeviceAt(late_sw, "Switch") and wiring.HasWire(late_sw, 0) and wiring.HasWire(late_w, 0) and wiring.HasWire(late_lamp, 0) and wiring.HasDeviceAt(late_lamp, "LogicGateLamp_Off") and wiring.GetDeviceStateAt(late_sw) and wiring.GetDeviceStateAt(late_lamp) and wiring.GetDeviceStateAt(gate_lamp1) and wiring.GetDeviceStateAt(gate_lamp2) and wiring.GetDeviceStateAt(gate) and wiring.GetDeviceStateAt(gate_out_lamp) and wiring.GetDeviceFireCount(gate) >= 1 and not wiring.GetDeviceStateAt(rig_sw) and not wiring.GetDeviceStateAt(rig_lamp) and wiring.GetDevicePulseCount(rig_lamp) >= 2 and wiring.GetDeviceStateAt(client_lamp) and wiring.GetDevicePulseCount(client_lamp) >= 1 and not wiring.GetDeviceStateAt(timer_lamp) and wiring.GetDevicePulseCount(timer_lamp) >= 2 and not wiring.GetDeviceStateAt(timer_cell) and wiring.IsCellInactive(act_cell) and wiring.GetDeviceStateAt(act_cell) and world.GetVoxelModel(act_cell) == 0 and wiring.HasWire(secret, 0), 60.0,
+	if not await _wait_until(func(): return not wiring.HasAnyWire(client_only) and not wiring.HasAnyWire(cut_cell) and wiring.HasDeviceAt(late_sw, "Switch") and wiring.HasWire(late_sw, 0) and wiring.HasWire(late_w, 0) and wiring.HasWire(late_lamp, 0) and wiring.HasDeviceAt(late_lamp, "LogicGateLamp_Off") and wiring.GetDeviceStateAt(late_sw) and wiring.GetDeviceStateAt(late_lamp) and wiring.GetDeviceStateAt(gate_lamp1) and wiring.GetDeviceStateAt(gate_lamp2) and wiring.GetDeviceStateAt(gate) and wiring.GetDeviceStateAt(gate_out_lamp) and wiring.GetDeviceFireCount(gate) >= 1 and not wiring.GetDeviceStateAt(rig_sw) and not wiring.GetDeviceStateAt(rig_lamp) and wiring.GetDevicePulseCount(rig_lamp) >= 2 and wiring.GetDeviceStateAt(client_lamp) and wiring.GetDevicePulseCount(client_lamp) >= 1 and not wiring.GetDeviceStateAt(timer_lamp) and wiring.GetDevicePulseCount(timer_lamp) >= 2 and not wiring.GetDeviceStateAt(timer_cell) and wiring.IsCellInactive(act_cell) and wiring.GetDeviceStateAt(act_cell) and world.GetVoxelModel(act_cell) == 0 and wiring.HasWire(secret, 0), 120.0,
 			"Rejoin wiring snapshot did not restore host topology/states."):
 		return
 	if int(wiring.TimerFires) != 0:

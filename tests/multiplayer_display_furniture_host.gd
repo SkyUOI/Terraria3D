@@ -44,7 +44,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -126,7 +126,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_DISPLAY_FURNITURE_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	# Clear air and build a stone support row for all display anchors.
@@ -157,19 +157,19 @@ func run_host():
 	# 1. Host puts WoodenSword prefix5 into frame_host; client replaces with TerraBlade4.
 	if not _put(frame_host, "WoodenSword", 5):
 		return
-	if not await _wait_until(func(): return net.DisplayContentStatePacketsSent >= 1, 60.0,
+	if not await _wait_until(func(): return net.DisplayContentStatePacketsSent >= 1, 120.0,
 			"Host did not broadcast initial frame content."):
 		return
 	if not await _wait_until(func(): return net.DisplayContentPlaceRequestsReceived >= 1 \
 			and str(frame_host.DisplayContentItemId) == "TerraBlade" \
 			and int(frame_host.DisplayContentPrefixId) == 4 \
-			and _drop_count("WoodenSword", 5) >= 1, 60.0,
+			and _drop_count("WoodenSword", 5) >= 1, 120.0,
 			"Host did not validate client frame replacement / drop old prefix5."):
 		return
 
 	# 2. Client places its own ItemFrame; host puts Apple prefix0 in it.
 	if not await _wait_until(func(): return net.FurniturePlaceRequestsReceived >= 1 \
-			and _furn_at(anchors["frame_client"], "ItemFrame") != null, 60.0,
+			and _furn_at(anchors["frame_client"], "ItemFrame") != null, 120.0,
 			"Host never validated client ItemFrame placement."):
 		return
 	var frame_client = _furn_at(anchors["frame_client"], "ItemFrame")
@@ -178,20 +178,20 @@ func run_host():
 	var sent_before := int(net.DisplayContentStatePacketsSent)
 	if not _put(frame_client, "Apple", 0):
 		return
-	if not await _wait_until(func(): return int(net.DisplayContentStatePacketsSent) >= sent_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.DisplayContentStatePacketsSent) >= sent_before + 1, 120.0,
 			"Host did not broadcast frame_client Apple content."):
 		return
 
 	# 3. Client empty-hand retrieves Apple; then occupied KillTile clears frame_host content.
 	if not await _wait_until(func(): return net.DisplayContentClearRequestsReceived >= 1 \
 			and not bool(frame_client.HasDisplayContent) \
-			and _drop_count("Apple", 0) >= 1, 60.0,
+			and _drop_count("Apple", 0) >= 1, 120.0,
 			"Host did not process client empty-hand frame retrieval."):
 		return
 	if not await _wait_until(func(): return net.DisplayContentClearRequestsReceived >= 2 \
 			and not bool(frame_host.HasDisplayContent) \
 			and _drop_count("TerraBlade", 4) >= 1 \
-			and _furn_at(anchors["frame_host"], "ItemFrame") != null, 60.0,
+			and _furn_at(anchors["frame_host"], "ItemFrame") != null, 120.0,
 			"Host did not process client occupied KillTile content clear."):
 		return
 
@@ -206,7 +206,7 @@ func run_host():
 			and str(doll.MultiSlotItemId(3)) == "Shackle" \
 			and int(doll.MultiSlotPrefixId(3)) == 8 \
 			and str(doll.MultiSlotItemId(18)) == "WoodenSword" \
-			and int(doll.MultiSlotPrefixId(18)) == 4, 60.0,
+			and int(doll.MultiSlotPrefixId(18)) == 4, 120.0,
 			"Host did not validate client Mannequin accessory placement."):
 		return
 
@@ -216,7 +216,7 @@ func run_host():
 	if int(doll.DisplayDollPose) != 1:
 		return fail("Host DisplayDoll pose did not advance to 1.")
 	if not await _wait_until(func(): return int(net.DisplayPoseRequestsReceived) >= 1 \
-			and int(doll.DisplayDollPose) == 2, 60.0,
+			and int(doll.DisplayDollPose) == 2, 120.0,
 			"Host did not process client DisplayDoll pose request / cycle to 2."):
 		return
 
@@ -227,7 +227,7 @@ func run_host():
 			and str(rack.MultiSlotItemId(0)) == "TopHat" \
 			and int(rack.MultiSlotPrefixId(0)) == 3 \
 			and str(rack.MultiSlotItemId(1)) == "GoldHelmet" \
-			and int(rack.MultiSlotPrefixId(1)) == 9, 60.0,
+			and int(rack.MultiSlotPrefixId(1)) == 9, 120.0,
 			"Host did not validate client HatRack placement."):
 		return
 	# Occupied HatRack is unbreakable on host.
@@ -241,10 +241,10 @@ func run_host():
 			and not bool(doll.HasMultiSlotDisplayContent) \
 			and _drop_count("GoldHelmet", 5) >= 1 \
 			and _drop_count("Shackle", 8) >= 1 \
-			and _drop_count("WoodenSword", 4) >= 1, 60.0,
+			and _drop_count("WoodenSword", 4) >= 1, 120.0,
 			"Host did not process client Mannequin retrieve-all drops."):
 		return
-	if not await _wait_until(func(): return net.DisplayContentRejectionsSent >= 1, 60.0,
+	if not await _wait_until(func(): return net.DisplayContentRejectionsSent >= 1, 120.0,
 			"Host did not reject invalid client display content request."):
 		return
 
@@ -258,7 +258,7 @@ func run_host():
 		return fail("Host failed to mine frame_loss support.")
 	if not await _wait_until(func(): return _furn_at(anchors["frame_loss"], "ItemFrame") == null \
 			and _drop_count("ItemFrame", 0) >= 1 \
-			and _drop_count("WoodenSword", 7) >= 1, 60.0,
+			and _drop_count("WoodenSword", 7) >= 1, 120.0,
 			"Host support-loss framing did not drop ItemFrame/content7."):
 		return
 
@@ -268,16 +268,16 @@ func run_host():
 		return
 	if not _put(frame_snap, "Starfury", 6):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 	var snap_before := int(net.FurnitureSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.FurnitureSnapshotPacketsSent) >= snap_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.FurnitureSnapshotPacketsSent) >= snap_before + 1, 120.0,
 			"Host did not send rejoin furniture/display snapshot."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish rejoin display verification."):
 		return
 

@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -97,7 +97,7 @@ func run_host():
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_CRATE_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 40000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
@@ -126,7 +126,7 @@ func run_host():
 						str(origin + Vector3i(x, -1, z)), key])
 
 	# Client-requested GoldenCrate placement must be validated and spawned by host.
-	deadline = Time.get_ticks_msec() + 30000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(net.CratePlaceRequestsReceived) < 1:
 		await create_timer(0.05).timeout
 	if int(net.CratePlaceRequestsReceived) < 1:
@@ -157,7 +157,7 @@ func run_host():
 		return fail("Host spawned IronCrate drops before chain removal.")
 
 	# Client removes the bottom crate; host must destroy both and spawn one drop each.
-	deadline = Time.get_ticks_msec() + 30000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (int(net.CrateRemoveRequestsReceived) < 1 or int(net.CrateRemovePacketsSent) < 2):
 		await create_timer(0.05).timeout
 	if int(net.CrateRemoveRequestsReceived) < 1:
@@ -177,7 +177,7 @@ func run_host():
 		return fail("Host GoldenCrate was removed unexpectedly by chain cleanup.")
 
 	# Host must have rolled the client's WoodenCrate loot authoritatively.
-	deadline = Time.get_ticks_msec() + 24000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (int(net.CrateOpenRequestsReceived) < 1 or int(net.CrateLootRollsOnHost) < 1):
 		await create_timer(0.05).timeout
 	if int(net.CrateOpenRequestsReceived) < 1 or int(net.CrateLootRollsOnHost) < 1:

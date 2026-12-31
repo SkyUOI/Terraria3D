@@ -42,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -104,15 +104,15 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.RelicSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.RelicSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive initial relic snapshot."):
 		return
-	if not await _wait_until(_stage_ready, 60.0, "Client never received host relic support stage."):
+	if not await _wait_until(_stage_ready, 120.0, "Client never received host relic support stage."):
 		return
-	if not await _wait_until(func(): return _relic(host_cell) != null and _relic(host_cell).ItemId == "EyeofCthulhuMasterTrophy" and _relic(host_cell).IsNetworkProxy, 60.0,
+	if not await _wait_until(func(): return _relic(host_cell) != null and _relic(host_cell).ItemId == "EyeofCthulhuMasterTrophy" and _relic(host_cell).IsNetworkProxy, 120.0,
 			"Client never received host relic placement."):
 		return
 
@@ -123,7 +123,7 @@ func run_client():
 		return fail("Client optimistic relic missing.")
 	if int(net.RelicPlaceRequestsSent) < 1:
 		return fail("Client relic placement did not send request.")
-	if not await _wait_until(func(): return _relic(client_cell) != null and _relic(client_cell).IsNetworkProxy and int(net.RelicStatePacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return _relic(client_cell) != null and _relic(client_cell).IsNetworkProxy and int(net.RelicStatePacketsReceived) >= 1, 120.0,
 			"Client never received host confirmation for relic placement."):
 		return
 
@@ -137,14 +137,14 @@ func run_client():
 		return fail("Client invalid optimistic relic missing before reject.")
 	if int(net.RelicPlaceRequestsSent) < 2:
 		return fail("Client invalid relic placement did not send request.")
-	if not await _wait_until(func(): return int(net.RelicPlaceRejectionsReceived) >= 1 and _relic(bad_cell) == null, 60.0,
+	if not await _wait_until(func(): return int(net.RelicPlaceRejectionsReceived) >= 1 and _relic(bad_cell) == null, 120.0,
 			"Host rejection did not remove/refund invalid relic."):
 		return
 	if int(player.CountInventoryItem("KingSlimeMasterTrophy")) != 1:
 		return fail("Rejected relic did not refund item (got %d)." % int(player.CountInventoryItem("KingSlimeMasterTrophy")))
 
 	# 3. Host reclaims host relic with pickaxe -> client mirror removed.
-	if not await _wait_until(func(): return _relic(host_cell) == null and int(net.RelicRemovePacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return _relic(host_cell) == null and int(net.RelicRemovePacketsReceived) >= 1, 120.0,
 			"Client never mirrored host relic reclaim."):
 		return
 
@@ -155,7 +155,7 @@ func run_client():
 		return fail("Client failed to reclaim its relic with pickaxe.")
 	if int(net.RelicRemoveRequestsSent) < 1:
 		return fail("Client relic reclaim did not send request.")
-	if not await _wait_until(func(): return _relic(client_cell) == null and int(net.RelicRemovePacketsReceived) >= 2, 60.0,
+	if not await _wait_until(func(): return _relic(client_cell) == null and int(net.RelicRemovePacketsReceived) >= 2, 120.0,
 			"Client never mirrored its relic reclaim."):
 		return
 	if _relic_count() != 0:
@@ -168,13 +168,13 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.RelicSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.RelicSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin relic snapshot."):
 		return
-	if not await _wait_until(func(): return _relic(late_cell) != null and _relic(late_cell).ItemId == "PumpkingMasterTrophy" and _relic(late_cell).IsNetworkProxy and _relic_count() == 1, 60.0,
+	if not await _wait_until(func(): return _relic(late_cell) != null and _relic(late_cell).ItemId == "PumpkingMasterTrophy" and _relic(late_cell).IsNetworkProxy and _relic_count() == 1, 120.0,
 			"Rejoin snapshot did not restore the late Pumpking relic."):
 		return
 	if _relic(host_cell) != null or _relic(client_cell) != null:

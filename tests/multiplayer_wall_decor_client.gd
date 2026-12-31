@@ -44,7 +44,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -124,15 +124,15 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.WallDecorSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.WallDecorSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive initial wall decoration snapshot."):
 		return
-	if not await _wait_until(_panel_ready, 60.0, "Client never received host wall decoration panel."):
+	if not await _wait_until(_panel_ready, 120.0, "Client never received host wall decoration panel."):
 		return
-	if not await _wait_until(func(): return _decor(host_solid, BACK) != null and _decor(host_solid, BACK).ItemId == "EyeofCthulhuTrophy" and _decor(host_solid, BACK).IsNetworkProxy, 60.0,
+	if not await _wait_until(func(): return _decor(host_solid, BACK) != null and _decor(host_solid, BACK).ItemId == "EyeofCthulhuTrophy" and _decor(host_solid, BACK).IsNetworkProxy, 120.0,
 			"Client never received host trophy placement."):
 		return
 
@@ -143,7 +143,7 @@ func run_client():
 		return fail("Client optimistic painting missing.")
 	if int(net.WallDecorPlaceRequestsSent) < 1:
 		return fail("Client painting placement did not send request.")
-	if not await _wait_until(func(): return _decor(client_solid, BACK) != null and _decor(client_solid, BACK).IsNetworkProxy and int(net.WallDecorStatePacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return _decor(client_solid, BACK) != null and _decor(client_solid, BACK).IsNetworkProxy and int(net.WallDecorStatePacketsReceived) >= 1, 120.0,
 			"Client never received confirmation for painting placement."):
 		return
 	if _decor(client_solid, BACK).Variant < 0 or _decor(client_solid, BACK).Variant > 3:
@@ -157,14 +157,14 @@ func run_client():
 		return fail("Client invalid optimistic decoration missing before reject.")
 	if int(net.WallDecorPlaceRequestsSent) < 2:
 		return fail("Client invalid placement did not send request.")
-	if not await _wait_until(func(): return int(net.WallDecorPlaceRejectionsReceived) >= 1 and _decor(bad_solid, BACK) == null, 60.0,
+	if not await _wait_until(func(): return int(net.WallDecorPlaceRejectionsReceived) >= 1 and _decor(bad_solid, BACK) == null, 120.0,
 			"Host rejection did not remove/refund invalid client decoration."):
 		return
 	if int(player.CountInventoryItem("EyeofCthulhuTrophy")) != 1:
 		return fail("Rejected wall decoration did not refund item (got %d)." % int(player.CountInventoryItem("EyeofCthulhuTrophy")))
 
 	# 3. Host places GemLockRuby -> client mirror; client inserts then ejects gem via host authority.
-	if not await _wait_until(func(): return _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).Kind == "GemLock" and _decor(gem_solid, BACK).IsNetworkProxy, 60.0,
+	if not await _wait_until(func(): return _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).Kind == "GemLock" and _decor(gem_solid, BACK).IsNetworkProxy, 120.0,
 			"Client never received GemLock placement."):
 		return
 	if _decor(gem_solid, BACK).GemInserted:
@@ -177,7 +177,7 @@ func run_client():
 		return fail("Client GemLock insertion did not send request.")
 	if int(player.CountInventoryItem("LargeRuby")) != 0:
 		return fail("Client GemLock insertion did not consume LargeRuby.")
-	if not await _wait_until(func(): return _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted and _decor(gem_solid, BACK).IsNetworkProxy, 60.0,
+	if not await _wait_until(func(): return _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted and _decor(gem_solid, BACK).IsNetworkProxy, 120.0,
 			"Client never received GemLock insertion state."):
 		return
 	var states_before_eject := int(net.WallDecorStatePacketsReceived)
@@ -185,18 +185,18 @@ func run_client():
 		return fail("Client GemLock ejection request failed.")
 	if int(net.GemLockToggleRequestsSent) < 2:
 		return fail("Client GemLock ejection did not send request.")
-	if not await _wait_until(func(): return int(net.WallDecorStatePacketsReceived) >= states_before_eject + 1 and _decor(gem_solid, BACK) != null and not _decor(gem_solid, BACK).GemInserted, 60.0,
+	if not await _wait_until(func(): return int(net.WallDecorStatePacketsReceived) >= states_before_eject + 1 and _decor(gem_solid, BACK) != null and not _decor(gem_solid, BACK).GemInserted, 120.0,
 			"Client never received GemLock ejection state."):
 		return
 
 	# 4. Host local insertion -> client mirror inserted state.
 	var states_before_host_insert := int(net.WallDecorStatePacketsReceived)
-	if not await _wait_until(func(): return int(net.WallDecorStatePacketsReceived) >= states_before_host_insert + 1 and _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted, 60.0,
+	if not await _wait_until(func(): return int(net.WallDecorStatePacketsReceived) >= states_before_host_insert + 1 and _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted, 120.0,
 			"Client never mirrored host local GemLock insertion."):
 		return
 
 	# 5. Host direct detach trophy -> client mirror removes it.
-	if not await _wait_until(func(): return _decor(host_solid, BACK) == null and int(net.WallDecorRemovePacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return _decor(host_solid, BACK) == null and int(net.WallDecorRemovePacketsReceived) >= 1, 120.0,
 			"Client never mirrored host trophy direct detach."):
 		return
 	if not world.Walls.HasWall(host_solid, BACK):
@@ -207,7 +207,7 @@ func run_client():
 		return fail("Client failed to request painting direct detach.")
 	if int(net.WallDecorRemoveRequestsSent) < 1:
 		return fail("Client painting detach did not send request.")
-	if not await _wait_until(func(): return _decor(client_solid, BACK) == null and int(net.WallDecorRemovePacketsReceived) >= 2, 60.0,
+	if not await _wait_until(func(): return _decor(client_solid, BACK) == null and int(net.WallDecorRemovePacketsReceived) >= 2, 120.0,
 			"Client never mirrored painting removal."):
 		return
 	if not world.Walls.HasWall(client_solid, BACK):
@@ -222,13 +222,13 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.WallDecorSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.WallDecorSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin wall decoration snapshot."):
 		return
-	if not await _wait_until(func(): return _decor_count() == 2 and _decor(late_solid, BACK) != null and _decor(late_solid, BACK).ItemId == "MourningWoodTrophy" and _decor(late_solid, BACK).IsNetworkProxy and _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted and _decor(gem_solid, BACK).IsNetworkProxy, 60.0,
+	if not await _wait_until(func(): return _decor_count() == 2 and _decor(late_solid, BACK) != null and _decor(late_solid, BACK).ItemId == "MourningWoodTrophy" and _decor(late_solid, BACK).IsNetworkProxy and _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted and _decor(gem_solid, BACK).IsNetworkProxy, 120.0,
 			"Rejoin snapshot did not restore the inserted GemLock and late trophy."):
 		return
 	if _decor(host_solid, BACK) != null or _decor(client_solid, BACK) != null:

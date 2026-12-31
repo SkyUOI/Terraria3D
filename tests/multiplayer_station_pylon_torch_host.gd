@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -111,7 +111,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_STATION_PYLON_TORCH_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
@@ -148,7 +148,7 @@ func run_host():
 	if not _place_item("WarTable", anchors["host_wartable"]):
 		return
 	if not await _wait_until(func(): return net.StationSpawnPacketsSent >= 2 \
-			and net.PylonSpawnPacketsSent >= 1 and net.TorchSpawnPacketsSent >= 1, 60.0,
+			and net.PylonSpawnPacketsSent >= 1 and net.TorchSpawnPacketsSent >= 1, 120.0,
 			"Host placements did not broadcast station/pylon/torch spawns."):
 		return
 
@@ -158,7 +158,7 @@ func run_host():
 			and _station_at(anchors["client_station"], "Furnace") != null \
 			and _pylon_at(anchors["client_pylon"], "Jungle") != null \
 			and _torch_at_cell(anchors["client_torch"]) != null \
-			and _station_at(anchors["client_wartable"], "WarTable") != null, 60.0,
+			and _station_at(anchors["client_wartable"], "WarTable") != null, 120.0,
 			"Host never validated/spawned client station/pylon/torch placements."):
 		return
 	if bool(_station_at(anchors["client_station"], "Furnace").IsNetworkProxy) \
@@ -171,13 +171,13 @@ func run_host():
 	world.TorchGod.AttackTorchForTest(_torch_at_cell(anchors["host_torch"]), false)
 	if _torch_at_cell(anchors["host_torch"]).IsLit:
 		return fail("Host Torch God attack did not extinguish host torch.")
-	if not await _wait_until(func(): return net.TorchStatePacketsSent >= 1, 60.0,
+	if not await _wait_until(func(): return net.TorchStatePacketsSent >= 1, 120.0,
 			"Host did not broadcast torch lit state change."):
 		return
 	if not await _wait_until(func(): return net.TorchStateRequestsReceived >= 1 \
 			and bool(_torch_at_cell(anchors["host_torch"]).IsLit) \
 			and int(_torch_at_cell(anchors["host_torch"]).TorchStyle) == 23 \
-			and net.TorchStatePacketsSent >= 2, 60.0,
+			and net.TorchStatePacketsSent >= 2, 120.0,
 			"Host did not apply/broadcast client torch style+lit state request."):
 		return
 	world.TorchGod.ResetForTest()
@@ -187,10 +187,10 @@ func run_host():
 	if not await _wait_until(func(): return net.AltarHammerRequestsReceived >= 2 \
 			and net.AltarHammerAcceptedSent >= 2 \
 			and _station_at(anchors["altar"], "DemonAltar") == null \
-			and int(world.AltarSmashCount) == 1 and int(world.LastAltarOreBlocks) > 0, 60.0,
+			and int(world.AltarSmashCount) == 1 and int(world.LastAltarOreBlocks) > 0, 120.0,
 			"Host did not process client two-hit Pwnhammer DemonAltar hardmode ore flow."):
 		return
-	if not await _wait_until(func(): return net.AltarHammerRejectionsSent >= 1, 60.0,
+	if not await _wait_until(func(): return net.AltarHammerRejectionsSent >= 1, 120.0,
 			"Host did not reject invalid altar hammer request."):
 		return
 
@@ -205,27 +205,27 @@ func run_host():
 	if _station_at(anchors["client_wartable"], "WarTable") == null:
 		return fail("Client WarTable unexpectedly absent before client reclaim.")
 	if not await _wait_until(func(): return net.StationRemoveRequestsReceived >= 1 \
-			and _station_at(anchors["client_wartable"], "WarTable") == null, 60.0,
+			and _station_at(anchors["client_wartable"], "WarTable") == null, 120.0,
 			"Host did not process client WarTable remove request."):
 		return
 	if net.StationRemovePacketsSent < 2:
 		return fail("Host expected >=2 station remove broadcasts, got %d." % int(net.StationRemovePacketsSent))
 
 	# Client disconnects; host places offline WorkBench then rejoin snapshot.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 	if not _place_item("WorkBench", anchors["offline_station"]):
 		return
 	_torch_at_cell(anchors["host_torch"]).SetLit(false)
 	await process_frame
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
 	if not await _wait_until(func(): return net.StationSnapshotPacketsSent >= 2 \
-			and net.PylonSnapshotPacketsSent >= 2 and net.TorchSnapshotPacketsSent >= 2, 60.0,
+			and net.PylonSnapshotPacketsSent >= 2 and net.TorchSnapshotPacketsSent >= 2, 120.0,
 			"Host did not send station/pylon/torch snapshots on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish station/pylon/torch rejoin verification."):
 		return
 

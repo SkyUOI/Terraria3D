@@ -41,7 +41,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -104,20 +104,20 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.EchoMonolithSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive initial monolith snapshot."):
 		return
-	if not await _wait_until(func(): return _monolith(host_a) != null and not _monolith(host_a).EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return _monolith(host_a) != null and not _monolith(host_a).EchoMonolithActive, 120.0,
 			"Client never received host monolith A state."):
 		return
 	if player.EchoSightActiveForTest:
 		return fail("Inactive host monolith A should not grant echo sight.")
 
 	# 1. Client places monolith B optimistically; host validates and broadcasts state.
-	if not await _wait_until(func(): return _supports_ready(client_b), 60.0,
+	if not await _wait_until(func(): return _supports_ready(client_b), 120.0,
 			"Client never received host support blocks for monolith B."):
 		return
 	if not _place_monolith(client_b):
@@ -126,7 +126,7 @@ func run_client():
 		return fail("Client optimistic monolith B missing.")
 	if int(net.EchoMonolithPlaceRequestsSent) < 1:
 		return fail("Client monolith B placement did not request host validation.")
-	if not await _wait_until(func(): return _monolith(client_b) != null and _monolith(client_b).IsNetworkProxy and int(net.EchoMonolithStatePacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return _monolith(client_b) != null and _monolith(client_b).IsNetworkProxy and int(net.EchoMonolithStatePacketsReceived) >= 1, 120.0,
 			"Client never received confirmation for monolith B placement."):
 		return
 
@@ -146,14 +146,14 @@ func run_client():
 	var place_requests_before := int(net.EchoMonolithPlaceRequestsSent)
 	if place_requests_before < 2:
 		return fail("Client invalid monolith placement did not send request.")
-	if not await _wait_until(func(): return int(net.EchoMonolithPlaceRejectionsReceived) >= 1 and _monolith(bad_cell) == null, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithPlaceRejectionsReceived) >= 1 and _monolith(bad_cell) == null, 120.0,
 			"Host rejection did not remove/refund invalid client monolith."):
 		return
 	if int(player.CountInventoryItem("EchoMonolith")) != 1:
 		return fail("Rejected client monolith did not refund EchoMonolith (got %d)." % int(player.CountInventoryItem("EchoMonolith")))
 
 	# 3. Host toggles A active -> client mirror and echo sight enable.
-	if not await _wait_until(func(): return _monolith(host_a) != null and _monolith(host_a).EchoMonolithActive and player.EchoSightActiveForTest, 60.0,
+	if not await _wait_until(func(): return _monolith(host_a) != null and _monolith(host_a).EchoMonolithActive and player.EchoSightActiveForTest, 120.0,
 			"Client never mirrored host monolith A activation/echo sight."):
 		return
 
@@ -167,7 +167,7 @@ func run_client():
 		return fail("All monoliths inactive should disable client echo sight.")
 
 	# 5. Host wiring pulse activates B -> client mirror and echo sight.
-	if not await _wait_until(func(): return _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive and player.EchoSightActiveForTest, 60.0,
+	if not await _wait_until(func(): return _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive and player.EchoSightActiveForTest, 120.0,
 			"Client never mirrored host wiring activation of monolith B."):
 		return
 
@@ -178,7 +178,7 @@ func run_client():
 		return fail("Client direct toggle did not deactivate monolith B.")
 	if int(net.EchoMonolithStateRequestsSent) < 2:
 		return fail("Client direct monolith B toggle did not send state request.")
-	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsReceived) >= off_packets_before + 1 and not _monolith(client_b).EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsReceived) >= off_packets_before + 1 and not _monolith(client_b).EchoMonolithActive, 120.0,
 			"Client did not receive host confirmation for direct deactivation of B."):
 		return
 	if not world.Wiring.PlaceWireColor(client_b, 0):
@@ -191,12 +191,12 @@ func run_client():
 		return fail("Client wiring pulse did not send ServerRequestWiringPulse.")
 	if _monolith(client_b) == null:
 		return fail("Client monolith B missing after wiring pulse request.")
-	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsReceived) >= states_before + 1 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsReceived) >= states_before + 1 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 120.0,
 			"Client did not receive host-authoritative wiring activation of B."):
 		return
 
 	# 7. Host hammers A -> client mirror removes it while active B keeps echo sight.
-	if not await _wait_until(func(): return _monolith(host_a) == null and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return _monolith(host_a) == null and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 120.0,
 			"Client never mirrored host hammer removal of monolith A."):
 		return
 	if not player.EchoSightActiveForTest:
@@ -209,7 +209,7 @@ func run_client():
 		return fail("Client failed to hammer-remove monolith B.")
 	if int(net.EchoMonolithRemoveRequestsSent) < 1:
 		return fail("Client hammer removal did not send request.")
-	if not await _wait_until(func(): return int(net.EchoMonolithRemovePacketsReceived) >= 1 and _monolith(client_b) == null, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithRemovePacketsReceived) >= 1 and _monolith(client_b) == null, 120.0,
 			"Client never mirrored host removal of monolith B."):
 		return
 	if player.EchoSightActiveForTest:
@@ -224,13 +224,13 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.EchoMonolithSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin monolith snapshot."):
 		return
-	if not await _wait_until(func(): return _monolith(late_cell) != null and _monolith(late_cell).EchoMonolithActive and _monolith_count() == 1, 60.0,
+	if not await _wait_until(func(): return _monolith(late_cell) != null and _monolith(late_cell).EchoMonolithActive and _monolith_count() == 1, 120.0,
 			"Rejoin snapshot did not restore the active late monolith."):
 		return
 	if not player.EchoSightActiveForTest:

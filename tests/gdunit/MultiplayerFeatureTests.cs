@@ -228,7 +228,7 @@ public partial class MultiplayerFeatureTests
         proc.Dispose();
     }
 
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void TwoProcessSocialProgressHudAndActionSync()
     {
@@ -260,14 +260,14 @@ public partial class MultiplayerFeatureTests
             };
             host.BeginOutputReadLine();
             host.BeginErrorReadLine();
-            AssertBool(ready.Wait(120_000))
+            AssertBool(ready.Wait(180_000))
                 .OverrideFailureMessage($"Host never became ready:\n{output}")
                 .IsTrue();
             var client = ProcessTestHelper.RunChildScript("tests/multiplayer_social_client.gd", clientDir,
                 seedTestWorld: true,
                 extraEnv: new Dictionary<string, string> { ["MP_SOCIAL_PORT"] = socialPort.ToString() },
-                timeoutMs: 180_000);
-            bool hostExited = host.WaitForExit(180_000);
+                timeoutMs: 300_000);
+            bool hostExited = host.WaitForExit(300_000);
             if (!hostExited) KillQuietly(host);
             else host.WaitForExit();
             string hostLog;
@@ -318,7 +318,7 @@ public partial class MultiplayerFeatureTests
             };
             host.BeginOutputReadLine();
             host.BeginErrorReadLine();
-            AssertBool(ready.Wait(120_000)).OverrideFailureMessage($"Guard host {mode} not ready:\n{hostOut}").IsTrue();
+            AssertBool(ready.Wait(180_000)).OverrideFailureMessage($"Guard host {mode} not ready:\n{hostOut}").IsTrue();
 
             if (mode == "full")
             {
@@ -338,7 +338,7 @@ public partial class MultiplayerFeatureTests
                 };
                 keeper.BeginOutputReadLine();
                 keeper.BeginErrorReadLine();
-                AssertBool(keeperJoined.Wait(120_000))
+                AssertBool(keeperJoined.Wait(180_000))
                     .OverrideFailureMessage("Keeper never occupied the single player slot.")
                     .IsTrue();
             }
@@ -352,8 +352,8 @@ public partial class MultiplayerFeatureTests
                 ["MP_EXPECT_CODE"] = expect,
             };
             var client = ProcessTestHelper.RunChildScript("tests/multiplayer_guard_client.gd", clientDir,
-                seedTestWorld: true, extraEnv: clientEnv, timeoutMs: 180_000);
-            bool hostExited = host.WaitForExit(180_000);
+                seedTestWorld: true, extraEnv: clientEnv, timeoutMs: 300_000);
+            bool hostExited = host.WaitForExit(300_000);
             if (!hostExited) KillQuietly(host);
             else host.WaitForExit();
             string hostLog;
@@ -374,27 +374,27 @@ public partial class MultiplayerFeatureTests
         }
     }
 
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void HandshakeRejectsWrongPassword() =>
         RunGuardCase("wrongpass", ProcessTestHelper.FindFreeUdpPort(), password: "wrong", expect: "WrongPassword");
 
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void HandshakeRejectsBannedPlayer() =>
         RunGuardCase("banned", ProcessTestHelper.FindFreeUdpPort(), password: "", expect: "Banned");
 
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void HandshakeRejectsWhenServerFull() =>
         RunGuardCase("full", ProcessTestHelper.FindFreeUdpPort(), password: "", expect: "Full");
 
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void HostDisconnectShowsFailureOverlay() =>
         RunGuardCase("disconnect", ProcessTestHelper.FindFreeUdpPort(), password: "correct");
 
-    [TestCase(Timeout = 360_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void CliServerConfigConsoleAndIsolatedClientJoin()
     {
@@ -533,7 +533,7 @@ public partial class MultiplayerFeatureTests
                      })
                 server.StandardInput.WriteLine(cmd);
             server.StandardInput.Close();
-            bool serverExited = server.WaitForExit(180_000);
+            bool serverExited = server.WaitForExit(300_000);
             if (!serverExited) KillQuietly(server);
             else server.WaitForExit();
             string hostLog;

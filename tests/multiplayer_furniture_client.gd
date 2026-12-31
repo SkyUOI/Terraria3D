@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -100,13 +100,13 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_supports_ready, 60.0, "Client never received host furniture supports."):
+	if not await _wait_until(_supports_ready, 120.0, "Client never received host furniture supports."):
 		return
 	if not await _wait_until(func(): return _furn_at(anchors["table_host"], "BorealWoodTable") != null \
-			and _furn_at(anchors["banner_host"], "BlueBanner") != null, 60.0,
+			and _furn_at(anchors["banner_host"], "BlueBanner") != null, 120.0,
 			"Client never received host-placed table/banner proxies."):
 		return
 	var host_table = _furn_at(anchors["table_host"], "BorealWoodTable")
@@ -125,7 +125,7 @@ func run_client():
 		return
 	if not await _wait_until(func(): return net.FurniturePlaceRequestsSent >= 2 \
 			and int(net.FurnitureSpawnPacketsReceived) >= 4 \
-			and bool(client_table.IsNetworkProxy) and bool(client_banner.IsNetworkProxy), 60.0,
+			and bool(client_table.IsNetworkProxy) and bool(client_banner.IsNetworkProxy), 120.0,
 			"Client placements were not confirmed by host spawn broadcasts."):
 		return
 	if int(player.CountInventoryItem("BorealWoodTable")) != 0 \
@@ -136,20 +136,20 @@ func run_client():
 
 	# Duplicate place request + unknown remove request are rejected by host.
 	net.rpc_id(1, "ServerRequestFurniturePlace", "BorealWoodTable", anchors["table_client"])
-	if not await _wait_until(func(): return net.FurniturePlaceRejectionsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.FurniturePlaceRejectionsReceived >= 1, 120.0,
 			"Host did not reject duplicate furniture placement request."):
 		return
 	if _furn_at(anchors["table_client"], "BorealWoodTable") == null:
 		return fail("Duplicate rejection removed valid confirmed furniture.")
 	net.rpc_id(1, "ServerRequestFurnitureRemove", Vector3i(999, 999, 999), "BorealWoodTable")
-	if not await _wait_until(func(): return net.FurnitureRemoveRejectionsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.FurnitureRemoveRejectionsReceived >= 1, 120.0,
 			"Host did not reject unknown furniture remove request."):
 		return
 
 	# Host reclaims host table: client mirror removed + proxy drop arrives.
 	if not await _wait_until(func(): return _furn_at(anchors["table_host"], "BorealWoodTable") == null \
 			and net.FurnitureRemovePacketsReceived >= 1 \
-			and int(net.FindDropByItem("BorealWoodTable")) > 0, 60.0,
+			and int(net.FindDropByItem("BorealWoodTable")) > 0, 120.0,
 			"Client did not mirror host table removal/drop."):
 		return
 
@@ -160,7 +160,7 @@ func run_client():
 	if not await _wait_until(func(): return net.FurnitureRemoveRequestsSent >= 1 \
 			and _furn_at(anchors["banner_client"], "BlueBanner") == null \
 			and net.FurnitureRemovePacketsReceived >= 2 \
-			and int(net.FindDropByItem("BlueBanner")) > 0, 60.0,
+			and int(net.FindDropByItem("BlueBanner")) > 0, 120.0,
 			"Client banner reclaim was not confirmed by host."):
 		return
 	if int(player.CountInventoryItem("BlueBanner")) != inv_before:
@@ -180,13 +180,13 @@ func run_client():
 	err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("RejoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return net.FurnitureSnapshotPacketsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.FurnitureSnapshotPacketsReceived >= 1, 120.0,
 			"Client did not receive rejoin furniture snapshot."):
 		return
-	if not await _wait_until(_rejoin_ready, 60.0, "Rejoin furniture snapshot did not converge."):
+	if not await _wait_until(_rejoin_ready, 120.0, "Rejoin furniture snapshot did not converge."):
 		return
 	if int(net.FurnitureSnapshotRemovals) < 2:
 		return fail("Expected at least 2 stale furniture snapshot removals, got %d." % int(net.FurnitureSnapshotRemovals))

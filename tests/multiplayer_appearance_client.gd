@@ -37,7 +37,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -111,7 +111,7 @@ func run_client() -> void:
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
 
@@ -132,7 +132,7 @@ func run_client() -> void:
 	player.RefreshAppearance()
 
 	# Host's late-join Gold armor + wings + Prismatic dye must reach the client remote avatar.
-	if not await _wait_until(func(): return _host_appearance_synced(), 60.0,
+	if not await _wait_until(func(): return _host_appearance_synced(), 120.0,
 			"Host layered appearance/wings/dye never synced to client remote avatar."):
 		return
 

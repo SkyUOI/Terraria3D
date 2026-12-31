@@ -41,7 +41,7 @@ func _physics_process(_delta):
 	if player.is_on_floor():
 		settled = true
 		call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 90000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 

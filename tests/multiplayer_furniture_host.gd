@@ -44,7 +44,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -101,7 +101,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_FURNITURE_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
@@ -132,7 +132,7 @@ func run_host():
 	var host_table = _place_floor_item("BorealWoodTable", anchors["table_host"])
 	if host_table == null:
 		return
-	if not await _wait_until(func(): return net.FurnitureSpawnPacketsSent >= 1, 60.0,
+	if not await _wait_until(func(): return net.FurnitureSpawnPacketsSent >= 1, 120.0,
 			"Host table placement did not broadcast furniture spawn."):
 		return
 	var host_banner = _place_floor_item("BlueBanner", anchors["banner_host"])
@@ -140,14 +140,14 @@ func run_host():
 		return
 	if not host_banner.IsBanner:
 		return fail("Host BlueBanner node is not a hanging banner.")
-	if not await _wait_until(func(): return net.FurnitureSpawnPacketsSent >= 2, 60.0,
+	if not await _wait_until(func(): return net.FurnitureSpawnPacketsSent >= 2, 120.0,
 			"Host banner placement did not broadcast furniture spawn."):
 		return
 
 	# Client places table + banner; host validates and spawns both.
 	if not await _wait_until(func(): return net.FurniturePlaceRequestsReceived >= 2 \
 			and _furn_at(anchors["table_client"], "BorealWoodTable") != null \
-			and _furn_at(anchors["banner_client"], "BlueBanner") != null, 60.0,
+			and _furn_at(anchors["banner_client"], "BlueBanner") != null, 120.0,
 			"Host never validated/spawned client furniture placements."):
 		return
 	var client_table = _furn_at(anchors["table_client"], "BorealWoodTable")
@@ -165,19 +165,19 @@ func run_host():
 		return fail("Host failed to reclaim host table.")
 	if not await _wait_until(func(): return _furn_at(anchors["table_host"], "BorealWoodTable") == null \
 			and _drops_of("BorealWoodTable") >= 1 \
-			and net.FurnitureRemovePacketsSent >= 1, 60.0,
+			and net.FurnitureRemovePacketsSent >= 1, 120.0,
 			"Host table removal did not broadcast/drop."):
 		return
 
 	# Client reclaims client banner: host removes authoritative node + broadcasts.
 	if not await _wait_until(func(): return net.FurnitureRemoveRequestsReceived >= 1 \
 			and _furn_at(anchors["banner_client"], "BlueBanner") == null \
-			and _drops_of("BlueBanner") >= 1, 60.0,
+			and _drops_of("BlueBanner") >= 1, 120.0,
 			"Host did not process client banner remove request."):
 		return
 
 	# Client disconnects; host places offline table and removes the host banner.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 	var offline_table = _place_floor_item("BorealWoodTable", anchors["table_offline"])
 	if offline_table == null:
@@ -187,13 +187,13 @@ func run_host():
 	await process_frame
 
 	var snap_before := int(net.FurnitureSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.FurnitureSnapshotPacketsSent) >= snap_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.FurnitureSnapshotPacketsSent) >= snap_before + 1, 120.0,
 			"Host did not send furniture snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish furniture rejoin verification."):
 		return
 

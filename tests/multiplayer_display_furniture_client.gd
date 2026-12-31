@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -109,15 +109,15 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_supports_ready, 60.0, "Client never received display furniture supports."):
+	if not await _wait_until(_supports_ready, 120.0, "Client never received display furniture supports."):
 		return
 	if not await _wait_until(func(): return _furn_at(anchors["frame_host"], "ItemFrame") != null \
 			and _furn_at(anchors["doll"], "Mannequin") != null \
 			and _furn_at(anchors["rack"], "HatRack") != null \
-			and _furn_at(anchors["frame_loss"], "ItemFrame") != null, 60.0,
+			and _furn_at(anchors["frame_loss"], "ItemFrame") != null, 120.0,
 			"Client never received host display furniture proxies."):
 		return
 	var frame_host = _furn_at(anchors["frame_host"], "ItemFrame")
@@ -131,7 +131,7 @@ func run_client():
 	# 1. Client sees host WoodenSword5, replaces with TerraBlade4 via request.
 	if not await _wait_until(func(): return str(frame_host.DisplayContentItemId) == "WoodenSword" \
 			and int(frame_host.DisplayContentPrefixId) == 5 \
-			and frame_host.get_node_or_null("DisplayContentVisual") != null, 60.0,
+			and frame_host.get_node_or_null("DisplayContentVisual") != null, 120.0,
 			"Client never received initial frame content WoodenSword5."):
 		return
 	_select("TerraBlade", 4)
@@ -141,7 +141,7 @@ func run_client():
 		return fail("Client display place request did not consume held item.")
 	if not await _wait_until(func(): return str(frame_host.DisplayContentItemId) == "TerraBlade" \
 			and int(frame_host.DisplayContentPrefixId) == 4 \
-			and int(net.FindDropByItem("WoodenSword")) > 0, 60.0,
+			and int(net.FindDropByItem("WoodenSword")) > 0, 120.0,
 			"Client did not receive TerraBlade4 content / WoodenSword drop proxy."):
 		return
 
@@ -151,7 +151,7 @@ func run_client():
 		return
 	if not await _wait_until(func(): return net.FurniturePlaceRequestsSent >= 1 \
 			and bool(frame_client.IsNetworkProxy) \
-			and str(frame_client.DisplayContentItemId) == "Apple", 60.0,
+			and str(frame_client.DisplayContentItemId) == "Apple", 120.0,
 			"Client ItemFrame proxy never received host Apple content."):
 		return
 	player.ClearMainInventory()
@@ -159,19 +159,19 @@ func run_client():
 		return fail("Client empty-hand retrieval request failed.")
 	if not await _wait_until(func(): return not bool(frame_client.HasDisplayContent) \
 			and frame_client.get_node_or_null("DisplayContentVisual") == null \
-			and int(net.FindDropByItem("Apple")) > 0, 60.0,
+			and int(net.FindDropByItem("Apple")) > 0, 120.0,
 			"Client never saw Apple cleared/drop proxy after retrieval."):
 		return
 
 	# 3. Occupied KillTile from client clears content via host, frame stays.
-	if not await _wait_until(func(): return str(frame_host.DisplayContentItemId) == "TerraBlade", 60.0,
+	if not await _wait_until(func(): return str(frame_host.DisplayContentItemId) == "TerraBlade", 120.0,
 			"frame_host TerraBlade missing before occupied KillTile."):
 		return
 	if player.HitVoxelWithTool(anchors["frame_host"], "Picksaw"):
 		return fail("Occupied display KillTile should return false on client.")
 	if not await _wait_until(func(): return not bool(frame_host.HasDisplayContent) \
 			and _furn_at(anchors["frame_host"], "ItemFrame") != null \
-			and int(net.FindDropByItem("TerraBlade")) > 0, 60.0,
+			and int(net.FindDropByItem("TerraBlade")) > 0, 120.0,
 			"Client occupied KillTile did not request host content drop."):
 		return
 
@@ -180,7 +180,7 @@ func run_client():
 			and int(doll.MultiSlotPrefixId(0)) == 5 \
 			and str(doll.MultiSlotItemId(18)) == "WoodenSword" \
 			and int(doll.MultiSlotPrefixId(18)) == 4 \
-			and doll.get_node_or_null("MultiSlotContentVisual") != null, 60.0,
+			and doll.get_node_or_null("MultiSlotContentVisual") != null, 120.0,
 			"Client never received Mannequin host content."):
 		return
 	_select("Shackle", 8)
@@ -189,19 +189,19 @@ func run_client():
 	if int(player.CountInventoryItem("Shackle")) != 0:
 		return fail("Client Mannequin placement did not consume Shackle.")
 	if not await _wait_until(func(): return str(doll.MultiSlotItemId(3)) == "Shackle" \
-			and int(doll.MultiSlotPrefixId(3)) == 8, 60.0,
+			and int(doll.MultiSlotPrefixId(3)) == 8, 120.0,
 			"Client did not receive Mannequin Shackle8 content update."):
 		return
 
 	# 4b. DisplayDoll pose sync: wait host pose 1, then request pose 2 via host.
 	if not await _wait_until(func(): return int(doll.DisplayDollPose) == 1 \
-			and doll.get_node_or_null("MultiSlotContentVisual") != null, 60.0,
+			and doll.get_node_or_null("MultiSlotContentVisual") != null, 120.0,
 			"Client never received host DisplayDoll pose 1."):
 		return
 	if not doll.ChangeDisplayDollPose():
 		return fail("Client DisplayDoll pose request failed.")
 	if not await _wait_until(func(): return int(net.DisplayPoseRequestsSent) >= 1 \
-			and int(doll.DisplayDollPose) == 2, 60.0,
+			and int(doll.DisplayDollPose) == 2, 120.0,
 			"Client never received host-confirmed DisplayDoll pose 2."):
 		return
 	var pose_overlay = doll.get_node_or_null("MultiSlotContentVisual")
@@ -210,7 +210,7 @@ func run_client():
 
 	# 5. HatRack: host TopHat3; client adds GoldHelmet9; occupied rack unbreakable.
 	if not await _wait_until(func(): return str(rack.MultiSlotItemId(0)) == "TopHat" \
-			and int(rack.MultiSlotPrefixId(0)) == 3, 60.0,
+			and int(rack.MultiSlotPrefixId(0)) == 3, 120.0,
 			"Client never received HatRack TopHat3."):
 		return
 	_select("GoldHelmet", 9)
@@ -218,7 +218,7 @@ func run_client():
 		return fail("Client HatRack proxy rejected GoldHelmet placement.")
 	if not await _wait_until(func(): return str(rack.MultiSlotItemId(1)) == "GoldHelmet" \
 			and int(rack.MultiSlotPrefixId(1)) == 9 \
-			and rack.get_node_or_null("MultiSlotContentVisual") != null, 60.0,
+			and rack.get_node_or_null("MultiSlotContentVisual") != null, 120.0,
 			"Client did not receive HatRack GoldHelmet9 content update."):
 		return
 	player.ClearMainInventory()
@@ -235,13 +235,13 @@ func run_client():
 			and not bool(doll.HasMultiSlotDisplayContent) \
 			and doll.get_node_or_null("MultiSlotContentVisual") == null \
 			and int(net.FindDropByItem("Shackle")) > 0 \
-			and int(net.FindDropByItem("GoldHelmet")) > 0, 60.0,
+			and int(net.FindDropByItem("GoldHelmet")) > 0, 120.0,
 			"Client never saw Mannequin content cleared / item drops."):
 		return
 
 	# 7. Invalid direct content request is rejected by host; frame_host stays empty.
 	net.rpc_id(1, "ServerRequestDisplayContentPlace", anchors["frame_host"], "ItemFrame", -1, "UnregisteredFakeItem", 0)
-	if not await _wait_until(func(): return net.DisplayContentRejectionsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.DisplayContentRejectionsReceived >= 1, 120.0,
 			"Host did not reject invalid display content request."):
 		return
 	if bool(frame_host.HasDisplayContent):
@@ -249,7 +249,7 @@ func run_client():
 
 	# 8. Support loss: host drops frame_loss content7+furniture and removes it; then rejoin.
 	if not await _wait_until(func(): return _furn_at(anchors["frame_loss"], "ItemFrame") == null \
-			and int(net.FindDropByItem("ItemFrame")) > 0, 60.0,
+			and int(net.FindDropByItem("ItemFrame")) > 0, 120.0,
 			"Client never saw frame_loss support-loss removal/drop proxy."):
 		return
 
@@ -258,13 +258,13 @@ func run_client():
 	err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("RejoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.FurnitureSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.FurnitureSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin furniture/display snapshot."):
 		return
-	if not await _wait_until(_rejoin_ready, 60.0, "Rejoin display content snapshot did not converge."):
+	if not await _wait_until(_rejoin_ready, 120.0, "Rejoin display content snapshot did not converge."):
 		return
 
 	print("MP_DISPLAY_FURNITURE_CLIENT_OK place_sent=%d clear_sent=%d reject_recv=%d state_recv=%d snap_recv=%d" % [

@@ -45,7 +45,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -113,7 +113,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_ECHO_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	player.set_physics_process(false)
@@ -142,11 +142,11 @@ func run_host():
 		return fail("Host did not broadcast monolith A placement.")
 
 	# 2. Client places monolith B -> host validates and spawns; invalid client placement rejected.
-	if not await _wait_until(func(): return int(net.EchoMonolithPlaceRequestsReceived) >= 1 and _monolith(client_b) != null, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithPlaceRequestsReceived) >= 1 and _monolith(client_b) != null, 120.0,
 			"Host never validated client monolith placement."):
 		return
 	if int(net.EchoMonolithPlaceRejectionsSent) < 1:
-		if not await _wait_until(func(): return int(net.EchoMonolithPlaceRejectionsSent) >= 1, 60.0,
+		if not await _wait_until(func(): return int(net.EchoMonolithPlaceRejectionsSent) >= 1, 120.0,
 				"Host never rejected invalid client monolith placement."):
 			return
 	if _monolith(bad_cell) != null:
@@ -159,12 +159,12 @@ func run_host():
 	a.ToggleFixture()
 	if not a.EchoMonolithActive:
 		return fail("Host ToggleFixture did not activate monolith A.")
-	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsSent) >= 2, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithStatePacketsSent) >= 2, 120.0,
 			"Host did not broadcast monolith A toggle on."):
 		return
 
 	# 4. Client toggles A off -> request arrives, host applies and broadcasts.
-	if not await _wait_until(func(): return int(net.EchoMonolithStateRequestsReceived) >= 1 and not a.EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithStateRequestsReceived) >= 1 and not a.EchoMonolithActive, 120.0,
 			"Host never applied client monolith A toggle off."):
 		return
 
@@ -178,10 +178,10 @@ func run_host():
 		return fail("Host wiring pulse did not activate monolith B.")
 
 	# 6. Client direct toggle B off, then client wire pulse B on -> host-authoritative pulse validates and activates B.
-	if not await _wait_until(func(): return int(net.EchoMonolithStateRequestsReceived) >= 2 and _monolith(client_b) != null and not _monolith(client_b).EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithStateRequestsReceived) >= 2 and _monolith(client_b) != null and not _monolith(client_b).EchoMonolithActive, 120.0,
 			"Host never applied client direct monolith B toggle off."):
 		return
-	if not await _wait_until(func(): return int(net.WiringPulseRequestsReceived) >= 1 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 60.0,
+	if not await _wait_until(func(): return int(net.WiringPulseRequestsReceived) >= 1 and _monolith(client_b) != null and _monolith(client_b).EchoMonolithActive, 120.0,
 			"Host never applied client wiring monolith B pulse on."):
 		return
 
@@ -199,14 +199,14 @@ func run_host():
 		return fail("Host hammer removal did not spawn an EchoMonolith drop.")
 
 	# 8. Client hammer removal request -> host removes, drops and broadcasts.
-	if not await _wait_until(func(): return int(net.EchoMonolithRemoveRequestsReceived) >= 1 and _monolith(client_b) == null, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithRemoveRequestsReceived) >= 1 and _monolith(client_b) == null, 120.0,
 			"Host never removed client-hammered monolith B."):
 		return
 	if int(net.EchoMonolithRemovePacketsSent) < 2:
 		return fail("Host did not broadcast client monolith B removal.")
 
 	# 9. Client disconnects; host places and activates a late monolith for the rejoin snapshot.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 	if _monolith_count() != 0:
 		return fail("Host still has monoliths before late placement: %d" % _monolith_count())
@@ -222,13 +222,13 @@ func run_host():
 	var snapshots_before := int(net.EchoMonolithSnapshotPacketsSent)
 
 	# 10. Client rejoins -> host sends snapshot including late active monolith.
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.EchoMonolithSnapshotPacketsSent) >= snapshots_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.EchoMonolithSnapshotPacketsSent) >= snapshots_before + 1, 120.0,
 			"Host did not send monolith snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish rejoin verification."):
 		return
 

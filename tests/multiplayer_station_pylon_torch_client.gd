@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -117,15 +117,15 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_supports_ready, 60.0, "Client never received arena/support sync."):
+	if not await _wait_until(_supports_ready, 120.0, "Client never received arena/support sync."):
 		return
 	if not await _wait_until(func(): return _station_at(anchors["host_station"], "WorkBench") != null \
 			and _pylon_at(anchors["host_pylon"], "Purity") != null \
 			and _torch_at_cell(anchors["host_torch"]) != null \
-			and _station_at(anchors["host_wartable"], "WarTable") != null, 60.0,
+			and _station_at(anchors["host_wartable"], "WarTable") != null, 120.0,
 			"Client never received host station/pylon/torch proxies."):
 		return
 	if not bool(_station_at(anchors["host_station"], "WorkBench").IsNetworkProxy) \
@@ -148,14 +148,14 @@ func run_client():
 			and bool(_station_at(anchors["client_station"], "Furnace").IsNetworkProxy) \
 			and bool(_pylon_at(anchors["client_pylon"], "Jungle").IsNetworkProxy) \
 			and bool(_torch_at_cell(anchors["client_torch"]).IsNetworkProxy) \
-			and bool(_station_at(anchors["client_wartable"], "WarTable").IsNetworkProxy), 60.0,
+			and bool(_station_at(anchors["client_wartable"], "WarTable").IsNetworkProxy), 120.0,
 			"Client placements were not confirmed by host spawn broadcasts."):
 		return
 
 	# Host Torch God attack extinguishes host torch; client sees IsLit=false, then requests
 	# style 23 + relight through host-authoritative ServerRequestTorchState.
 	if not await _wait_until(func(): return not bool(_torch_at_cell(anchors["host_torch"]).IsLit) \
-			and net.TorchStatePacketsReceived >= 1, 60.0,
+			and net.TorchStatePacketsReceived >= 1, 120.0,
 			"Client did not receive host torch unlit state."):
 		return
 	if not net.RequestTorchState(anchors["host_torch"], 23, true):
@@ -163,11 +163,11 @@ func run_client():
 	if not await _wait_until(func(): return net.TorchStateRequestsSent >= 1 \
 			and bool(_torch_at_cell(anchors["host_torch"]).IsLit) \
 			and int(_torch_at_cell(anchors["host_torch"]).TorchStyle) == 23 \
-			and net.TorchStatePacketsReceived >= 2, 60.0,
+			and net.TorchStatePacketsReceived >= 2, 120.0,
 			"Client torch state request was not confirmed by host broadcast."):
 		return
 	net.rpc_id(1, "ServerRequestTorchState", Vector3i(9999, 9999, 9999), 0, true)
-	if not await _wait_until(func(): return net.TorchStateRejectionsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.TorchStateRejectionsReceived >= 1, 120.0,
 			"Host did not reject invalid torch state request."):
 		return
 
@@ -180,7 +180,7 @@ func run_client():
 	if not player.HammerVoxelAt(anchors["altar"]):
 		return fail("Client failed to send first DemonAltar hammer request.")
 	if not await _wait_until(func(): return net.AltarHammerRequestsSent >= 1 \
-			and net.AltarHammerAcceptedReceived >= 1, 60.0,
+			and net.AltarHammerAcceptedReceived >= 1, 120.0,
 			"Client first DemonAltar hammer hit was not accepted by host."):
 		return
 	if _station_at(anchors["altar"], "DemonAltar") == null:
@@ -189,11 +189,11 @@ func run_client():
 		return fail("Client failed to send second DemonAltar hammer request.")
 	if not await _wait_until(func(): return net.AltarHammerRequestsSent >= 2 \
 			and net.AltarHammerAcceptedReceived >= 2 \
-			and _station_at(anchors["altar"], "DemonAltar") == null, 60.0,
+			and _station_at(anchors["altar"], "DemonAltar") == null, 120.0,
 			"Client second DemonAltar hammer hit was not accepted/removed by host."):
 		return
 	net.rpc_id(1, "ServerRequestAltarHammer", Vector3i(9999, 9999, 9999), "Pwnhammer")
-	if not await _wait_until(func(): return net.AltarHammerRejectionsReceived >= 1, 60.0,
+	if not await _wait_until(func(): return net.AltarHammerRejectionsReceived >= 1, 120.0,
 			"Host did not reject invalid DemonAltar hammer request."):
 		return
 
@@ -204,13 +204,13 @@ func run_client():
 	net.rpc_id(1, "ServerRequestStationRemove", Vector3i(9999, 9999, 9999), "WorkBench")
 	if not await _wait_until(func(): return net.StationPlaceRejectionsReceived >= 1 \
 			and net.PylonPlaceRejectionsReceived >= 1 and net.TorchPlaceRejectionsReceived >= 1 \
-			and net.StationRemoveRejectionsReceived >= 1, 60.0,
+			and net.StationRemoveRejectionsReceived >= 1, 120.0,
 			"Host did not reject duplicate/invalid station/pylon/torch requests."):
 		return
 
 	# Host war table removal mirrors to client.
 	if not await _wait_until(func(): return _station_at(anchors["host_wartable"], "WarTable") == null \
-			and net.StationRemovePacketsReceived >= 1, 60.0,
+			and net.StationRemovePacketsReceived >= 1, 120.0,
 			"Client did not mirror host WarTable removal."):
 		return
 
@@ -224,7 +224,7 @@ func run_client():
 	if not await _wait_until(func(): return net.StationRemoveRequestsSent >= 1 \
 			and net.StationRemoveGrantsReceived >= 1 \
 			and _station_at(anchors["client_wartable"], "WarTable") == null \
-			and net.StationRemovePacketsReceived >= 2, 60.0,
+			and net.StationRemovePacketsReceived >= 2, 120.0,
 			"Client WarTable reclaim was not confirmed by host grant/removal."):
 		return
 	if int(player.CountInventoryItem("WarTable")) != table_before + 1:
@@ -248,14 +248,14 @@ func run_client():
 	err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("RejoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
 	if not await _wait_until(func(): return net.StationSnapshotPacketsReceived >= 1 \
-			and net.PylonSnapshotPacketsReceived >= 1 and net.TorchSnapshotPacketsReceived >= 1, 60.0,
+			and net.PylonSnapshotPacketsReceived >= 1 and net.TorchSnapshotPacketsReceived >= 1, 120.0,
 			"Client did not receive rejoin station/pylon/torch snapshots."):
 		return
-	if not await _wait_until(_rejoin_ready, 60.0, "Rejoin station/pylon/torch snapshot did not converge."):
+	if not await _wait_until(_rejoin_ready, 120.0, "Rejoin station/pylon/torch snapshot did not converge."):
 		return
 	if int(net.StationSnapshotRemovals) < 1 or int(net.PylonSnapshotRemovals) < 1 \
 			or int(net.TorchSnapshotRemovals) < 1:

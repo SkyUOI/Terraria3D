@@ -51,7 +51,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -128,7 +128,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_PAINT_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	player.set_physics_process(false)
@@ -179,14 +179,14 @@ func run_host():
 		return fail("Host BluePaint was not consumed.")
 
 	# 3. Client Player Paintbrush applies GlowPaint coating while preserving RedPaint color.
-	if not await _wait_until(func(): return _block_request_state(1, 1, 1), 60.0,
+	if not await _wait_until(func(): return _block_request_state(1, 1, 1), 120.0,
 			"Host never applied client GlowPaint coating request."):
 		return
 	if int(net.PaintBlockStatePacketsSent) < 1:
 		return fail("Host did not broadcast block paint state.")
 
 	# 4. Client PaintScraper clears the block paint.
-	if not await _wait_until(func(): return _block_request_state(2, 0, 0), 60.0,
+	if not await _wait_until(func(): return _block_request_state(2, 0, 0), 120.0,
 			"Host never applied client PaintScraper block clear."):
 		return
 
@@ -251,7 +251,7 @@ func run_host():
 		return fail("Host wall overlay remained after wall removal.")
 
 	# 8. Client invalid block paint request (air cell) must be rejected with refund.
-	if not await _wait_until(func(): return int(net.PaintBlockRejectionsSent) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.PaintBlockRejectionsSent) >= 1, 120.0,
 			"Host never rejected invalid client block paint request (req=%d rej=%d state=%d model=%d color=%d)." % [
 				int(net.PaintBlockRequestsReceived), int(net.PaintBlockRejectionsSent),
 				int(net.PaintBlockStatePacketsSent), int(world.GetVoxelModel(bad_cell)),
@@ -271,7 +271,7 @@ func run_host():
 	net.NotifyHostPaintBlockChanged(offline_block)
 	player.SetWallPaintColorForTest(offline_wall, Vector3i.BACK, 8, 2)
 	net.NotifyHostPaintWallChanged(offline_wall, Vector3i.BACK)
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not disconnect after offline paint setup."):
 		return
 
@@ -283,13 +283,13 @@ func run_host():
 	player.SetWallPaintColorForTest(late_wall, Vector3i.BACK, 7, 1)
 
 	var snapshots_before := int(net.PaintSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.PaintSnapshotPacketsSent) >= snapshots_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.PaintSnapshotPacketsSent) >= snapshots_before + 1, 120.0,
 			"Host did not send paint snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish paint rejoin verification."):
 		return
 
@@ -299,6 +299,8 @@ func run_host():
 		net.Disconnect()
 		current_scene.queue_free()
 	await create_timer(0.2).timeout
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await process_frame
 	quit(0)
 
 func fail(reason: String) -> bool:

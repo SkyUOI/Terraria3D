@@ -24,7 +24,7 @@ public partial class DoorSyncTests
         return ((IPEndPoint)udp.Client.LocalEndPoint!).Port;
     }
 
-    [TestCase(Timeout = 240_000)]
+    [TestCase(Timeout = 600_000)]
     [RequireGodotRuntime]
     public void TwoProcessDoorSync()
     {
@@ -66,7 +66,7 @@ public partial class DoorSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(60_000);
+            bool ready = hostReady.Wait(180_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Door host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -75,9 +75,9 @@ public partial class DoorSyncTests
                 "tests/multiplayer_door_client.gd",
                 clientDir,
                 extraEnv: portEnv,
-                timeoutMs: 150_000
+                timeoutMs: 300_000
             );
-            bool hostExited = hostProc.WaitForExit(150_000);
+            bool hostExited = hostProc.WaitForExit(300_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

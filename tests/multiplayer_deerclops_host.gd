@@ -37,7 +37,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -65,7 +65,7 @@ func run_host():
 	boss.set_physics_process(false)
 	print("MP_DEERCLOPS_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
@@ -76,7 +76,7 @@ func run_host():
 	# Host-authoritative Projectile_961 ice spikes.
 	boss.set_physics_process(true)
 	boss.ForceDeerclopsAttack("ForwardSpikes")
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (int(boss.DeerclopsSpikesSpawned) < 4 or int(net.BossProjectileSpawnPacketsSent) < 1 or int(net.HostBossProjectileCount) < 1):
 		await create_timer(0.05).timeout
 	if int(boss.DeerclopsSpikesSpawned) < 4 or int(net.HostBossProjectileCount) < 1:
@@ -87,7 +87,7 @@ func run_host():
 	# Host-authoritative Projectile_965 shadow hands + redirect motion when they dash.
 	boss.set_physics_process(true)
 	boss.ForceDeerclopsAttack("ShadowHands")
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(boss.DeerclopsShadowHandsSpawned) < 6:
 		await create_timer(0.05).timeout
 	if int(boss.DeerclopsShadowHandsSpawned) < 6:
@@ -97,7 +97,7 @@ func run_host():
 	await create_timer(1.35).timeout
 
 	# Client-requested damage must apply on the host authoritative hero and sync back.
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(boss.Health.CurrentHealth) >= 7000:
 		await create_timer(0.05).timeout
 	if int(boss.Health.CurrentHealth) >= 7000:

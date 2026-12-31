@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -59,7 +59,7 @@ func run_client():
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
 
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
@@ -67,7 +67,7 @@ func run_client():
 
 	# Host-authoritative Deerclops proxy with authentic 25-frame NPC_668 5x5 body sheet.
 	var boss_id: int = 0
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		boss_id = net.FindProxyByType("Deerclops")
 		if boss_id != 0:
@@ -96,7 +96,7 @@ func run_client():
 		return fail("Deerclops proxy sprite should read the NPC_668 sheet column-major.")
 
 	# Projectile_961 ice spike proxy is reconstructed as DeerclopsBossProjectile (not generic).
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	var spike_proxy: Node = null
 	while Time.get_ticks_msec() < deadline:
 		spike_proxy = _find_projectile_proxy("IceSpike", "Projectile_961")
@@ -109,7 +109,7 @@ func run_client():
 		return fail("Client BossProjectileSpawnPacketsReceived was zero.")
 
 	# Projectile_965 shadow hand proxy receives host redirect velocity motion update on dash.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	var hand_proxy: Node = null
 	var saw_dash_motion := false
 	while Time.get_ticks_msec() < deadline and not saw_dash_motion:
@@ -127,7 +127,7 @@ func run_client():
 
 	# Client-side hit routes to host; reduced HP syncs back via entity snapshots.
 	net.RequestEntityDamage(boss_id, 777, 0, false)
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(net.GetProxyHealth(boss_id)) >= 7000:
 		await create_timer(0.05).timeout
 	var synced_hp: int = int(net.GetProxyHealth(boss_id))

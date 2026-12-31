@@ -378,10 +378,17 @@ func verify_phase():
 	if not current_scene.Wiring.GetDeviceStateAt(arr_to_vec(saved["trap_pos"])):
 		return fail("DartTrap toggled state was not preserved.")
 
-	# 3. Fluid cell restored
+	# 3. Fluid cell restored (pending fluid restoration waits for the local chunk
+	# to become editable, so allow streaming/edits to pump before asserting).
 	var fc: Vector3i = arr_to_vec(saved["fluid_cell"])
 	var fw: Vector3 = current_scene.Terrain.to_global(Vector3(fc.x + 0.5, fc.y + 0.5, fc.z + 0.5))
-	if current_scene.FluidSystem.GetSimulationFluidTypeAt(fw) != 1 or current_scene.FluidSystem.GetSimulationLevelAt(fw) != 1:
+	var fluid_ok := false
+	for _i in range(180):
+		if current_scene.FluidSystem.GetSimulationFluidTypeAt(fw) == 1 and current_scene.FluidSystem.GetSimulationLevelAt(fw) == 1:
+			fluid_ok = true
+			break
+		await process_frame
+	if not fluid_ok:
 		return fail("Simulated fluid cell was not restored (type=%d level=%d)." % [current_scene.FluidSystem.GetSimulationFluidTypeAt(fw), current_scene.FluidSystem.GetSimulationLevelAt(fw)])
 
 	# 3b. Background wall restored

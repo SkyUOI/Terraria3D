@@ -42,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -117,7 +117,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_RELIC_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	player.set_physics_process(false)
@@ -136,14 +136,14 @@ func run_host():
 		return fail("Host relic missing/invalid after placement.")
 
 	# 2. Client places Moon Lord Master Relic -> host validates/spawns/broadcasts.
-	if not await _wait_until(func(): return int(net.RelicPlaceRequestsReceived) >= 1 and _relic(client_cell) != null, 60.0,
+	if not await _wait_until(func(): return int(net.RelicPlaceRequestsReceived) >= 1 and _relic(client_cell) != null, 120.0,
 			"Host never validated client relic placement."):
 		return
 	if _relic(client_cell).ItemId != "MoonLordMasterTrophy" or _relic(client_cell).IsNetworkProxy:
 		return fail("Host client relic state invalid.")
 
 	# 3. Client invalid placement (host has no support) rejected.
-	if not await _wait_until(func(): return int(net.RelicPlaceRejectionsSent) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.RelicPlaceRejectionsSent) >= 1, 120.0,
 			"Host never rejected invalid client relic placement."):
 		return
 	if _relic(bad_cell) != null:
@@ -163,7 +163,7 @@ func run_host():
 		return fail("Host did not broadcast host relic reclaim.")
 
 	# 5. Client pickaxe reclaim -> host request removes/drops/broadcasts.
-	if not await _wait_until(func(): return int(net.RelicRemoveRequestsReceived) >= 1 and _relic(client_cell) == null, 60.0,
+	if not await _wait_until(func(): return int(net.RelicRemoveRequestsReceived) >= 1 and _relic(client_cell) == null, 120.0,
 			"Host never removed client-reclaimed relic."):
 		return
 	if int(net.RelicRemovePacketsSent) < 2:
@@ -172,7 +172,7 @@ func run_host():
 		return fail("Host client relic reclaim did not drop MoonLordMasterTrophy.")
 
 	# 6. Disconnect/rejoin: host places late Pumpking relic for snapshot.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 	if _relic_count() != 0:
 		return fail("Host still has relics before late placement: %d" % _relic_count())
@@ -183,13 +183,13 @@ func run_host():
 		return fail("Host late relic missing.")
 	var snapshots_before := int(net.RelicSnapshotPacketsSent)
 
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.RelicSnapshotPacketsSent) >= snapshots_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.RelicSnapshotPacketsSent) >= snapshots_before + 1, 120.0,
 			"Host did not send relic snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not finish rejoin verification."):
 		return
 

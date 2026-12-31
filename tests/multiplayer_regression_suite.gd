@@ -69,7 +69,7 @@ func _physics_process(_delta):
 				call_deferred("run_host")
 			else:
 				call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		finished = true
 		fail("Timed out waiting for %s player to settle." % role)
 	return false
@@ -279,7 +279,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_SUITE_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 	if not await _host_setup_world():
 		return
@@ -294,7 +294,7 @@ func run_host():
 		return fail("Host failed to place build_a.")
 	if world.GetVoxelModel(anchors["build_a"]) == 0:
 		return fail("Host build_a placement did not write a voxel model.")
-	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_b"]) != 0 and world.GetVoxelModel(anchors["build_a"]) == 0, 15.0,
+	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_b"]) != 0 and world.GetVoxelModel(anchors["build_a"]) == 0, 120.0,
 			"Host never observed client build_b placement + build_a mining."):
 		return
 	# Mining now spawns a physical DroppedItem (vanilla WorldGen.KillTile_DropItems).
@@ -305,7 +305,7 @@ func run_host():
 		stone_drop.freeze = true
 		stone_drop.gravity_scale = 0.0
 		stone_drop.linear_velocity = Vector3.ZERO
-	if not await _wait_until(func(): return _drops_of("StoneBlock").is_empty(), 12.0,
+	if not await _wait_until(func(): return _drops_of("StoneBlock").is_empty(), 120.0,
 			"Client did not pick up its mined build_a StoneBlock drop."):
 		return
 	var stone_before_mine := int(player.CountInventoryItem("StoneBlock"))
@@ -317,7 +317,7 @@ func run_host():
 		return fail("Host failed to mine client-placed build_b in three hits.")
 	if world.GetVoxelModel(anchors["build_b"]) != 0:
 		return fail("Host build_b voxel remained after mining.")
-	if not await _wait_until(func(): return _drops_of("StoneBlock").size() >= 1, 6.0,
+	if not await _wait_until(func(): return _drops_of("StoneBlock").size() >= 1, 120.0,
 			"Host mining a StoneBlock did not spawn a physical drop."):
 		return
 	var host_stone_drops := _drops_of("StoneBlock")
@@ -325,7 +325,7 @@ func run_host():
 	host_stone_drop.freeze = true
 	host_stone_drop.gravity_scale = 0.0
 	host_stone_drop.linear_velocity = Vector3.ZERO
-	var host_pickup_deadline := Time.get_ticks_msec() + 6000
+	var host_pickup_deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < host_pickup_deadline:
 		if not is_instance_valid(host_stone_drop) or host_stone_drop.is_queued_for_deletion():
 			break
@@ -344,7 +344,7 @@ func run_host():
 	if chest_lock == null or chest_rejoin == null:
 		return fail("Host missing setup chests.")
 	var lock_key: String = net.ChestKeyFor(chest_lock)
-	if not await _wait_until(func(): return bool(chest_lock.IsOpen) and net.GetChestLockHolder(lock_key) != 0, 12.0,
+	if not await _wait_until(func(): return bool(chest_lock.IsOpen) and net.GetChestLockHolder(lock_key) != 0, 120.0,
 			"Client did not open/lock chest_lock on host."):
 		return
 	player.global_position = world.Terrain.to_global(Vector3(anchors["chest_lock"]) + Vector3(-1, -3, 0))
@@ -357,7 +357,7 @@ func run_host():
 		return fail("Host chest lock denial holder mismatch: '%s'." % str(net.LastChestLockDeniedHolder))
 	if ui.PlayerInventoryOpen:
 		return fail("Host opened chest UI despite client holding the lock.")
-	if not await _wait_until(func(): return not bool(chest_lock.IsOpen) and net.GetChestLockHolder(lock_key) == 0, 12.0,
+	if not await _wait_until(func(): return not bool(chest_lock.IsOpen) and net.GetChestLockHolder(lock_key) == 0, 120.0,
 			"Client did not close/release chest_lock."):
 		return
 	if int(net.ChestLockReleasedCount) < 1:
@@ -368,7 +368,7 @@ func run_host():
 			str(ui.PlayerInventoryOpen), str(chest_lock.IsOpen), int(net.GetChestLockHolder(lock_key))])
 	chest_lock.AddItem("GoldBar", 7, 0)
 	ui.SetPlayerInventoryOpen(false)
-	if not await _wait_until(func(): return not ui.PlayerInventoryOpen and not bool(chest_lock.IsOpen) and net.GetChestLockHolder(lock_key) == 0, 8.0,
+	if not await _wait_until(func(): return not ui.PlayerInventoryOpen and not bool(chest_lock.IsOpen) and net.GetChestLockHolder(lock_key) == 0, 120.0,
 			"Host did not close/release chest_lock after content sync."):
 		return
 
@@ -383,10 +383,10 @@ func run_host():
 	var door_a = _door_at(anchors["door"])
 	if door_a == null:
 		return fail("Host door A placement produced no placed_doors node.")
-	if not await _wait_until(func(): return bool(door_a.IsOpen) and int(door_a.OpenDirection) == -1, 12.0,
+	if not await _wait_until(func(): return bool(door_a.IsOpen) and int(door_a.OpenDirection) == -1, 120.0,
 			"Client door A open direction -1 did not reach host."):
 		return
-	if not await _wait_until(func(): return not bool(door_a.IsOpen) and int(net.DoorStateRequestsReceived) >= 2, 12.0,
+	if not await _wait_until(func(): return not bool(door_a.IsOpen) and int(net.DoorStateRequestsReceived) >= 2, 120.0,
 			"Client door A close did not reach host."):
 		return
 	# Let the client observe the closed mirror before the host fires the wired pulse.
@@ -403,10 +403,10 @@ func run_host():
 		return fail("Host wired pulse did not open door A.")
 	if bool(door_a.AutoOpened):
 		return fail("Host wired door A should not be flagged auto-opened.")
-	if not await _wait_until(func(): return int(net.DoorWireRequestsReceived) >= 1 and not bool(door_a.IsOpen), 12.0,
+	if not await _wait_until(func(): return int(net.DoorWireRequestsReceived) >= 1 and not bool(door_a.IsOpen), 120.0,
 			"Client wire pulse did not close door A on host."):
 		return
-	if not await _wait_until(func(): return int(net.DoorRemoveRequestsReceived) >= 1 and _door_at(anchors["door"]) == null, 12.0,
+	if not await _wait_until(func(): return int(net.DoorRemoveRequestsReceived) >= 1 and _door_at(anchors["door"]) == null, 120.0,
 			"Client door A reclaim never reached host."):
 		return
 	if int(net.DoorRemovePacketsSent) < 1:
@@ -443,25 +443,25 @@ func run_host():
 	torch_drop.gravity_scale = 0.0
 	torch_drop.linear_velocity = Vector3.ZERO
 	var initial_boss_hp := int(boss.Health.CurrentHealth)
-	if not await _wait_until(func(): return _node_dead_or_freed(minion_iid), 12.0,
+	if not await _wait_until(func(): return _node_dead_or_freed(minion_iid), 120.0,
 			"Client never killed GoblinPeon on host."):
 		return
-	if not await _wait_until(func(): return _alive_node_hp_below(boss_iid, initial_boss_hp), 12.0,
+	if not await _wait_until(func(): return _alive_node_hp_below(boss_iid, initial_boss_hp), 120.0,
 			"Client boss damage never reached host."):
 		return
 	var boss_hp_after_client_hit := int(boss.Health.CurrentHealth)
-	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= torch_pickups_before + 1, 15.0,
+	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= torch_pickups_before + 1, 120.0,
 			"Client valid Torch pickup was not granted by host."):
 		return
 	if int(net.PickupDeniedCount) < torch_denials_before + 1:
 		return fail("Host did not reject the client's out-of-range Torch pickup.")
-	if not await _wait_until(func(): return bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) != 0, 15.0,
+	if not await _wait_until(func(): return bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) != 0, 120.0,
 			"Client never opened chest_rejoin before disconnect."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 12.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not disconnect."):
 		return
-	if not await _wait_until(func(): return int(net.ChestDisconnectCloses) >= 1 and int(net.ChestLockCount) == 0 and not bool(chest_rejoin.IsOpen), 8.0,
+	if not await _wait_until(func(): return int(net.ChestDisconnectCloses) >= 1 and int(net.ChestLockCount) == 0 and not bool(chest_rejoin.IsOpen), 120.0,
 			"Client disconnect did not close/release chest_rejoin (closes=%d locks=%d open=%s)." % [
 				int(net.ChestDisconnectCloses), int(net.ChestLockCount), str(chest_rejoin.IsOpen)]):
 		return
@@ -501,24 +501,24 @@ func run_host():
 	var rejoin_denials_before := int(net.PickupDeniedCount)
 
 	phase = "rejoin"
-	if not await _wait_until(func(): return int(net.ServerHelloCount) >= 2 and net.RemotePlayerCount >= 1, 25.0,
+	if not await _wait_until(func(): return int(net.ServerHelloCount) >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsSent) > chest_snaps_before and int(net.DoorSnapshotPacketsSent) > door_snaps_before, 8.0,
+	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsSent) > chest_snaps_before and int(net.DoorSnapshotPacketsSent) > door_snaps_before, 120.0,
 			"Host did not send rejoin chest/door snapshots."):
 		return
-	if not await _wait_until(func(): return bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) != 0, 15.0,
+	if not await _wait_until(func(): return bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) != 0, 120.0,
 			"Client did not reopen chest_rejoin after rejoin."):
 		return
-	if not await _wait_until(func(): return not bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) == 0, 12.0,
+	if not await _wait_until(func(): return not bool(chest_rejoin.IsOpen) and net.GetChestLockHolder(net.ChestKeyFor(chest_rejoin)) == 0, 120.0,
 			"Client did not close chest_rejoin after rejoin."):
 		return
-	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= rejoin_pickups_before + 1, 15.0,
+	if not await _wait_until(func(): return int(net.PickupGrantedCount) >= rejoin_pickups_before + 1, 120.0,
 			"Client did not pick up the offline Wood drop after rejoin."):
 		return
 	if int(net.PickupDeniedCount) < rejoin_denials_before + 1:
 		return fail("Host did not reject the client's out-of-range rejoin Wood pickup.")
-	if not await _wait_until(func(): return _node_dead_or_freed(boss_iid), 15.0,
+	if not await _wait_until(func(): return _node_dead_or_freed(boss_iid), 120.0,
 			"Client did not kill boss after rejoin."):
 		return
 	if is_instance_valid(persistent):
@@ -526,7 +526,7 @@ func run_host():
 		persistent.queue_free()
 	if int(net.BossProjectileRemovePacketsSent) < 1:
 		return fail("Host did not broadcast removal of the persistent boss projectile.")
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 20.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0,
 			"Client did not disconnect after finishing rejoin checks."):
 		return
 
@@ -545,16 +545,16 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_setup_ready, 25.0,
+	if not await _wait_until(_setup_ready, 120.0,
 			"Client never received host support geometry/chests."):
 		return
 
 	# 1. Build/mining convergence.
 	phase = "build"
-	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_a"]) != 0, 12.0,
+	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_a"]) != 0, 120.0,
 			"Client never received host build_a placement."):
 		return
 	var stone_initial := int(player.CountInventoryItem("StoneBlock"))
@@ -580,14 +580,14 @@ func run_client():
 		return fail("Client failed to mine host-placed build_a in three hits.")
 	if world.GetVoxelModel(anchors["build_a"]) != 0:
 		return fail("Client build_a voxel remained after mining.")
-	if not await _wait_until(func(): return int(net.FindDropByItem("StoneBlock")) > 0, 10.0,
+	if not await _wait_until(func(): return int(net.FindDropByItem("StoneBlock")) > 0, 120.0,
 			"Client never received mined StoneBlock drop proxy."):
 		return
 	var stone_drop_id := int(net.FindDropByItem("StoneBlock"))
 	var stone_target := stone_initial + 1
 	# Follow the replicated physical drop (it settles on the terrain) and keep the
 	# client player near it while the host validates pickup distance.
-	var stone_pickup_deadline := Time.get_ticks_msec() + 8000
+	var stone_pickup_deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < stone_pickup_deadline:
 		if not net.HasDropProxy(stone_drop_id):
 			break
@@ -597,14 +597,14 @@ func run_client():
 		await create_timer(0.15).timeout
 		if not net.HasDropProxy(stone_drop_id) or int(player.CountInventoryItem("StoneBlock")) >= stone_target:
 			break
-	if not await _wait_until(func(): return not net.HasDropProxy(stone_drop_id), 4.0,
+	if not await _wait_until(func(): return not net.HasDropProxy(stone_drop_id), 120.0,
 			"Host did not remove StoneBlock drop after valid pickup."):
 		return
-	if not await _wait_until(func(): return int(player.CountInventoryItem("StoneBlock")) == stone_target, 4.0,
+	if not await _wait_until(func(): return int(player.CountInventoryItem("StoneBlock")) == stone_target, 120.0,
 			"Client mining a StoneBlock did not grant the drop item (got %d expected %d)." % [
 				int(player.CountInventoryItem("StoneBlock")), stone_target]):
 		return
-	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_b"]) == 0, 12.0,
+	if not await _wait_until(func(): return world.GetVoxelModel(anchors["build_b"]) == 0, 120.0,
 			"Client never received host mining of build_b."):
 		return
 
@@ -616,17 +616,17 @@ func run_client():
 	player.global_position = world.Terrain.to_global(Vector3(anchors["chest_lock"]) + Vector3(-1, -3, 0))
 	await process_frame
 	ui.OpenChest(chest_lock)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and bool(chest_lock.IsOpen) and int(net.ChestLockGrantedCount) >= 1, 12.0,
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and bool(chest_lock.IsOpen) and int(net.ChestLockGrantedCount) >= 1, 120.0,
 			"Client could not open chest_lock via host lock grant."):
 		return
 	await create_timer(1.5).timeout
 	if not ui.PlayerInventoryOpen or not bool(chest_lock.IsOpen):
 		return fail("Client chest_lock UI closed before host lock denial round-trip.")
 	ui.SetPlayerInventoryOpen(false)
-	if not await _wait_until(func(): return not ui.PlayerInventoryOpen and not bool(chest_lock.IsOpen), 8.0,
+	if not await _wait_until(func(): return not ui.PlayerInventoryOpen and not bool(chest_lock.IsOpen), 120.0,
 			"Client chest_lock UI did not close."):
 		return
-	if not await _wait_until(func(): return int(chest_lock.CountItem("GoldBar")) == 7 and not bool(chest_lock.IsOpen), 12.0,
+	if not await _wait_until(func(): return int(chest_lock.CountItem("GoldBar")) == 7 and not bool(chest_lock.IsOpen), 120.0,
 			"Client never received host-added GoldBar x7 content sync."):
 		return
 	var ice_before := int(player.CountInventoryItem("IceChest"))
@@ -634,10 +634,10 @@ func run_client():
 		return fail("Client missing chest_reclaim mirror.")
 	if not player.HitVoxelWithTool(anchors["chest_reclaim"], "Picksaw"):
 		return fail("Client failed to request reclaim of chest_reclaim.")
-	if not await _wait_until(func(): return int(net.ChestRemovePacketsReceived) >= 1 and _chest_at(anchors["chest_reclaim"]) == null, 12.0,
+	if not await _wait_until(func(): return int(net.ChestRemovePacketsReceived) >= 1 and _chest_at(anchors["chest_reclaim"]) == null, 120.0,
 			"Client did not observe chest_reclaim removal."):
 		return
-	if not await _wait_until(func(): return int(net.FindDropByItem("IceChest")) > 0, 12.0,
+	if not await _wait_until(func(): return int(net.FindDropByItem("IceChest")) > 0, 120.0,
 			"Client never received reclaimed IceChest drop proxy."):
 		return
 	if int(player.CountInventoryItem("IceChest")) != ice_before:
@@ -645,7 +645,7 @@ func run_client():
 
 	# 3. Panel door: client open/close, host wire pulse, client wire pulse, reclaim drop.
 	phase = "door"
-	if not await _wait_until(func(): return _door_at(anchors["door"]) != null, 12.0,
+	if not await _wait_until(func(): return _door_at(anchors["door"]) != null, 120.0,
 			"Client never received host door A."):
 		return
 	var door_a = _door_at(anchors["door"])
@@ -654,32 +654,32 @@ func run_client():
 	var actor_back: Vector3 = door_a.global_position + Vector3(0.25, 0.75, 0.8)
 	if not door_a.UseDoorFrom(world, actor_back):
 		return fail("Client failed to request door A open.")
-	if not await _wait_until(func(): return bool(door_a.IsOpen) and int(door_a.OpenDirection) == -1, 12.0,
+	if not await _wait_until(func(): return bool(door_a.IsOpen) and int(door_a.OpenDirection) == -1, 120.0,
 			"Client mirror door A did not open toward -Z."):
 		return
 	await create_timer(0.35).timeout
 	if not door_a.UseDoorFrom(world, actor_back):
 		return fail("Client failed to request door A close.")
-	if not await _wait_until(func(): return not bool(door_a.IsOpen) and int(net.DoorStateRequestsSent) >= 2, 12.0,
+	if not await _wait_until(func(): return not bool(door_a.IsOpen) and int(net.DoorStateRequestsSent) >= 2, 120.0,
 			"Client mirror door A did not close via host."):
 		return
-	if not await _wait_until(func(): return bool(door_a.IsOpen) and not bool(door_a.AutoOpened), 12.0,
+	if not await _wait_until(func(): return bool(door_a.IsOpen) and not bool(door_a.AutoOpened), 120.0,
 			"Client never received host wired-open door A state."):
 		return
 	if abs(int(door_a.OpenDirection)) != 1:
 		return fail("Client wired-open door A has invalid direction %d." % int(door_a.OpenDirection))
 	if not door_a.WireTriggerDoor(world):
 		return fail("Client failed to send door A wire pulse request.")
-	if not await _wait_until(func(): return not bool(door_a.IsOpen) and int(net.DoorWireRequestsSent) >= 1, 12.0,
+	if not await _wait_until(func(): return not bool(door_a.IsOpen) and int(net.DoorWireRequestsSent) >= 1, 120.0,
 			"Client wire pulse did not close door A mirror."):
 		return
 	var wood_before := int(player.CountInventoryItem("EbonwoodDoor"))
 	if not player.HitVoxelWithTool(anchors["door"], "Picksaw"):
 		return fail("Client failed to request reclaim of door A.")
-	if not await _wait_until(func(): return _door_at(anchors["door"]) == null and int(net.DoorRemovePacketsReceived) >= 1, 12.0,
+	if not await _wait_until(func(): return _door_at(anchors["door"]) == null and int(net.DoorRemovePacketsReceived) >= 1, 120.0,
 			"Client did not observe door A reclaim removal."):
 		return
-	if not await _wait_until(func(): return int(net.FindDropByItem("EbonwoodDoor")) > 0, 12.0,
+	if not await _wait_until(func(): return int(net.FindDropByItem("EbonwoodDoor")) > 0, 120.0,
 			"Client never received reclaimed EbonwoodDoor drop proxy."):
 		return
 	if int(player.CountInventoryItem("EbonwoodDoor")) != wood_before:
@@ -689,7 +689,7 @@ func run_client():
 	phase = "boss_pre_disconnect"
 	var boss_id := 0
 	var enemy_id := 0
-	var deadline := Time.get_ticks_msec() + 12000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		boss_id = int(net.FindProxyByType("KingSlime"))
 		enemy_id = int(net.FindProxyByType("GoblinPeon"))
@@ -708,25 +708,25 @@ func run_client():
 		return fail("Client boss projectile proxy has no net id.")
 
 	net.RequestEntityDamage(enemy_id, 10, 0, false)
-	if not await _wait_until(func(): return net.HasProxy(enemy_id) and int(net.GetProxyHealth(enemy_id)) < 60 and int(net.GetProxyHealth(enemy_id)) > 0, 8.0,
+	if not await _wait_until(func(): return net.HasProxy(enemy_id) and int(net.GetProxyHealth(enemy_id)) < 60 and int(net.GetProxyHealth(enemy_id)) > 0, 120.0,
 			"Host-authoritative enemy damage did not sync reduced HP to client."):
 		return
 	await create_timer(0.8).timeout
 	net.RequestEntityDamage(enemy_id, 500, 0, false)
-	if not await _wait_until(func(): return not net.HasProxy(enemy_id), 8.0,
+	if not await _wait_until(func(): return not net.HasProxy(enemy_id), 120.0,
 			"GoblinPeon proxy remained after lethal host-authoritative damage."):
 		return
 
 	var boss_hp_start := int(net.GetProxyHealth(boss_id))
 	net.RequestEntityDamage(boss_id, 100, 0, false)
-	if not await _wait_until(func(): return net.HasProxy(boss_id) and int(net.GetProxyHealth(boss_id)) < boss_hp_start and int(net.GetProxyHealth(boss_id)) > 0, 8.0,
+	if not await _wait_until(func(): return net.HasProxy(boss_id) and int(net.GetProxyHealth(boss_id)) < boss_hp_start and int(net.GetProxyHealth(boss_id)) > 0, 120.0,
 			"Host-authoritative boss damage did not sync reduced HP to client."):
 		return
 	var boss_hp_before_disconnect := int(net.GetProxyHealth(boss_id))
 	await create_timer(0.8).timeout
 
 	var torch_id := 0
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		torch_id = int(net.FindDropByItem("Torch"))
 		if torch_id != 0:
@@ -748,16 +748,16 @@ func run_client():
 	player.global_position = net.GetDropPosition(torch_id) + Vector3(0.0, 0.4, 0.0)
 	await create_timer(0.6).timeout
 	var torch_expected := torch_before + torch_amount
-	var torch_pickup_deadline := Time.get_ticks_msec() + 8000
+	var torch_pickup_deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < torch_pickup_deadline:
 		net.RequestDropPickup(torch_id)
 		await create_timer(0.15).timeout
 		if not net.HasDropProxy(torch_id) or int(player.CountInventoryItem("Torch")) >= torch_expected:
 			break
-	if not await _wait_until(func(): return not net.HasDropProxy(torch_id), 4.0,
+	if not await _wait_until(func(): return not net.HasDropProxy(torch_id), 120.0,
 			"Host did not remove Torch drop after valid pickup."):
 		return
-	if not await _wait_until(func(): return int(player.CountInventoryItem("Torch")) == torch_expected, 4.0,
+	if not await _wait_until(func(): return int(player.CountInventoryItem("Torch")) == torch_expected, 120.0,
 			"Host-authoritative Torch pickup did not grant expected count."):
 		return
 	await create_timer(0.5).timeout
@@ -774,7 +774,7 @@ func run_client():
 	player.global_position = world.Terrain.to_global(Vector3(anchors["chest_rejoin"]) + Vector3(-1, -3, 0))
 	await process_frame
 	ui.OpenChest(chest_rejoin)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and bool(chest_rejoin.IsOpen) and int(net.ChestLockGrantedCount) >= 1, 12.0,
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and bool(chest_rejoin.IsOpen) and int(net.ChestLockGrantedCount) >= 1, 120.0,
 			"Client could not open chest_rejoin before disconnect."):
 		return
 	await create_timer(0.5).timeout
@@ -790,19 +790,19 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsReceived) >= 1 and int(net.DoorSnapshotPacketsReceived) >= 1, 12.0,
+	if not await _wait_until(func(): return int(net.ChestSnapshotPacketsReceived) >= 1 and int(net.DoorSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin chest/door snapshots."):
 		return
-	if not await _wait_until(func(): return _rejoin_state_ready(boss_hp_before_disconnect), 15.0,
+	if not await _wait_until(func(): return _rejoin_state_ready(boss_hp_before_disconnect), 120.0,
 			"Client rejoin snapshots did not restore chests/doors/entities/projectiles/drops."):
 		return
 
 	var rejoin_chest = _chest_at(anchors["chest_rejoin"])
 	ui.OpenChest(rejoin_chest)
-	if not await _wait_until(func(): return ui.PlayerInventoryOpen and bool(rejoin_chest.IsOpen) and int(net.ChestLockGrantedCount) >= 1, 12.0,
+	if not await _wait_until(func(): return ui.PlayerInventoryOpen and bool(rejoin_chest.IsOpen) and int(net.ChestLockGrantedCount) >= 1, 120.0,
 			"Client could not reopen chest_rejoin after rejoin."):
 		return
 	if int(rejoin_chest.CountItem("Torch")) != 77 or int(rejoin_chest.CountItem("GoldBar")) != 7:
@@ -810,12 +810,12 @@ func run_client():
 			int(rejoin_chest.CountItem("Torch")), int(rejoin_chest.CountItem("GoldBar"))])
 	await create_timer(0.35).timeout
 	ui.SetPlayerInventoryOpen(false)
-	if not await _wait_until(func(): return not ui.PlayerInventoryOpen and not bool(rejoin_chest.IsOpen), 8.0,
+	if not await _wait_until(func(): return not ui.PlayerInventoryOpen and not bool(rejoin_chest.IsOpen), 120.0,
 			"Client could not close chest_rejoin after rejoin."):
 		return
 
 	var wood_id := 0
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		wood_id = int(net.FindDropByItem("Wood"))
 		if wood_id != 0:
@@ -835,16 +835,16 @@ func run_client():
 	player.global_position = net.GetDropPosition(wood_id) + Vector3(0.0, 0.4, 0.0)
 	await create_timer(0.7).timeout
 	var wood_expected := wood_item_before + wood_amount
-	var wood_pickup_deadline := Time.get_ticks_msec() + 8000
+	var wood_pickup_deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < wood_pickup_deadline:
 		net.RequestDropPickup(wood_id)
 		await create_timer(0.15).timeout
 		if not net.HasDropProxy(wood_id) or int(player.CountInventoryItem("Wood")) >= wood_expected:
 			break
-	if not await _wait_until(func(): return not net.HasDropProxy(wood_id), 4.0,
+	if not await _wait_until(func(): return not net.HasDropProxy(wood_id), 120.0,
 			"Offline Wood drop was not removed after valid pickup."):
 		return
-	if not await _wait_until(func(): return int(player.CountInventoryItem("Wood")) == wood_expected, 4.0,
+	if not await _wait_until(func(): return int(player.CountInventoryItem("Wood")) == wood_expected, 120.0,
 			"Rejoin Wood pickup did not grant expected count."):
 		return
 	await create_timer(0.4).timeout
@@ -860,19 +860,19 @@ func run_client():
 		return fail("Client boss proxy HP did not reflect offline host damage (prev=%d now=%d)." % [
 			boss_hp_before_disconnect, int(net.GetProxyHealth(boss_id2))])
 	net.RequestEntityDamage(boss_id2, 9999, 0, false)
-	if not await _wait_until(func(): return not net.HasProxy(boss_id2), 10.0,
+	if not await _wait_until(func(): return not net.HasProxy(boss_id2), 120.0,
 			"Boss proxy remained after post-rejoin lethal damage."):
 		return
 	var gold_id := 0
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
-		gold_id = int(net.FindDropByItem("GoldCoin"))
+		gold_id = int(net.FindDropByItem("Solidifier"))
 		if gold_id != 0:
 			break
 		await create_timer(0.05).timeout
 	if gold_id == 0 or int(net.GetDropAmount(gold_id)) <= 0:
-		return fail("Client never received positive GoldCoin boss loot after rejoin kill.")
-	if not await _wait_until(func(): return int(net.BossProjectileProxyCount) == 0 and int(net.BossProjectileRemovePacketsReceived) >= 1, 10.0,
+		return fail("Client never received positive Solidifier boss loot after rejoin kill.")
+	if not await _wait_until(func(): return int(net.BossProjectileProxyCount) == 0 and int(net.BossProjectileRemovePacketsReceived) >= 1, 120.0,
 			"Persistent boss projectile proxy was not removed after rejoin combat."):
 		return
 

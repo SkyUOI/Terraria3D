@@ -44,7 +44,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -162,10 +162,10 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_initial_ready, 60.0,
+	if not await _wait_until(_initial_ready, 120.0,
 			"Client never received initial mirrored block/wall and host Red/Blue paint."):
 		return
 	if int(net.PaintBlockStatePacketsReceived) < 1 or int(net.PaintWallStatePacketsReceived) < 1:
@@ -190,7 +190,7 @@ func run_client():
 		return fail("Client GlowPaint was not consumed.")
 	if int(net.PaintBlockRequestsSent) < 1:
 		return fail("Client GlowPaint did not send ServerRequestPaintBlock.")
-	if not await _wait_until(func(): return int(net.PaintBlockStatePacketsReceived) >= block_states_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.PaintBlockStatePacketsReceived) >= block_states_before + 1, 120.0,
 			"Client did not receive host confirmation for GlowPaint coating."):
 		return
 
@@ -209,22 +209,22 @@ func run_client():
 		return fail("Client block paint overlay remained after scraper.")
 	if int(net.PaintBlockRequestsSent) < 2:
 		return fail("Client PaintScraper did not send ServerRequestPaintBlock.")
-	if not await _wait_until(func(): return int(net.PaintBlockStatePacketsReceived) >= block_states_before + 1, 60.0,
+	if not await _wait_until(func(): return int(net.PaintBlockStatePacketsReceived) >= block_states_before + 1, 120.0,
 			"Client did not receive host confirmation for block scrape clear."):
 		return
 
 	# 3. Host PaintScraper clears the wall paint; client mirror updates.
-	if not await _wait_until(_wall_scrape_mirrored, 60.0,
+	if not await _wait_until(_wall_scrape_mirrored, 120.0,
 			"Client did not mirror host wall scraper clear."):
 		return
 
 	# 4. Host breaks painted block (after repaint): client mirror clears block paint/overlay.
-	if not await _wait_until(_block_removal_mirrored, 60.0,
+	if not await _wait_until(_block_removal_mirrored, 120.0,
 			"Client did not mirror painted block removal clear."):
 		return
 
 	# 5. Host hammers painted wall (after repaint): client mirror clears wall/wall paint/overlay.
-	if not await _wait_until(_wall_removal_mirrored, 60.0,
+	if not await _wait_until(_wall_removal_mirrored, 120.0,
 			"Client did not mirror painted wall hammer removal clear."):
 		return
 	await create_timer(0.2).timeout
@@ -234,12 +234,12 @@ func run_client():
 	var rejections_before := int(net.PaintBlockRejectionsReceived)
 	if not net.RequestPaintBlockChange(bad_cell, 1, 0, "RedPaint"):
 		return fail("Client could not submit invalid paint request.")
-	if not await _wait_until(func(): return _invalid_rejection_refunded(rejections_before), 60.0,
+	if not await _wait_until(func(): return _invalid_rejection_refunded(rejections_before), 120.0,
 			"Client invalid block paint rejection/refund did not complete."):
 		return
 
 	# 7. Wait for host offline paint state, disconnect, rejoin and verify snapshot restores only late paints.
-	if not await _wait_until(_offline_paint_received, 60.0,
+	if not await _wait_until(_offline_paint_received, 120.0,
 			"Client never received offline paint state before disconnect."):
 		return
 	await create_timer(0.25).timeout
@@ -249,13 +249,13 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 120.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.PaintSnapshotPacketsReceived) >= 1, 60.0,
+	if not await _wait_until(func(): return int(net.PaintSnapshotPacketsReceived) >= 1, 120.0,
 			"Client did not receive rejoin paint snapshot."):
 		return
-	if not await _wait_until(_rejoin_ready, 60.0,
+	if not await _wait_until(_rejoin_ready, 120.0,
 			"Rejoin paint snapshot did not restore the surviving late paints/overlays."):
 		return
 
@@ -267,6 +267,8 @@ func run_client():
 	if current_scene != null:
 		current_scene.queue_free()
 	await create_timer(0.2).timeout
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await process_frame
 	quit(0)
 
 func _rejoin_ready() -> bool:

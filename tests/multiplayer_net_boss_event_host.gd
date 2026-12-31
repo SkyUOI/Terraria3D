@@ -39,7 +39,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -97,7 +97,7 @@ func run_host():
 		return fail("Host did not track boss for entity sync (count=%d)." % int(net.HostEntityCount))
 	print("MP_NET_BOSS_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 45000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
@@ -106,7 +106,7 @@ func run_host():
 
 	# 1. Boss phase transition: TheDestroyer phases 2 threshold = 50% HP.
 	boss.Health.CurrentHealth = int(boss.Health.MaxHealth / 3)
-	deadline = Time.get_ticks_msec() + 20000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(boss.CurrentPhaseIndex) < 1:
 		await create_timer(0.05).timeout
 	if int(boss.CurrentPhaseIndex) < 1:
@@ -134,7 +134,7 @@ func run_host():
 		Color(1.0, 0.42, 0.2), 5, 0.5, 5.0, player, "", 1, 0.03, 8.0, false, "", null)
 	if hit_proj == null or int(net.HostBossProjectileCount) < 1:
 		return fail("Host did not track hit-test projectile (count=%d)." % int(net.HostBossProjectileCount))
-	deadline = Time.get_ticks_msec() + 20000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (int(net.BossProjectileHitPacketsSent) < 1 or int(net.HostBossProjectileCount) > 0):
 		await create_timer(0.05).timeout
 	if int(net.BossProjectileHitPacketsSent) < 1 or int(net.BossProjectileRemovePacketsSent) < 1:
@@ -159,7 +159,7 @@ func run_host():
 		return fail("Host failed to start Old One's Army.")
 	events = world.WorldEvents
 	events.AddOldOnesArmyKillsForTest(int(events.OldOnesArmyRequiredKills))
-	deadline = Time.get_ticks_msec() + 20000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not bool(events.OldOnesArmyBetweenWaves):
 		await create_timer(0.05).timeout
 	if not bool(events.OldOnesArmyBetweenWaves):

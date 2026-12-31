@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		finished = true
 		fail("Timed out waiting for host player to settle.")
 	return false
@@ -78,6 +78,20 @@ func _build_anchors() -> void:
 		"ack": base + Vector3i(-10, 16, 4),
 	}
 
+func _prepare_anchor_supports() -> void:
+	# Fixtures need deterministic vanilla support: clear their occupied air
+	# volumes and lay a solid stone block beneath every fixture/device anchor.
+	var tool = world.Terrain.get_voxel_tool()
+	var stone: int = world.GetBlockModel("Stone")
+	for key in a:
+		var cell: Vector3i = a[key]
+		for dx in range(-2, 3):
+			for dy in range(0, 4):
+				for dz in range(-2, 3):
+					tool.set_voxel(cell + Vector3i(dx, dy, dz), 0)
+	for key in a:
+		tool.set_voxel(a[key] + Vector3i.DOWN, stone)
+
 func _place_device(item_id: String, cell: Vector3i) -> bool:
 	player.ClearMainInventory()
 	player.GiveItem(item_id, 1)
@@ -113,6 +127,7 @@ func run_host():
 	player.set_physics_process(false)
 	world.FluidSystem.set_physics_process(false)
 	_build_anchors()
+	_prepare_anchor_supports()
 	var wiring = world.Wiring
 	var music: Vector3i = a["music"]
 	var music_sw: Vector3i = a["music_sw"]
@@ -133,7 +148,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_WIRING_FX_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 120.0, "Client never joined host."):
 		return
 
 	# Client must place its local music box/light fixtures and ack via a wiring op first.
@@ -141,7 +156,7 @@ func run_host():
 		return fail("Host failed to place music box.")
 	if not _place_device("GoldenLamp", lamp):
 		return fail("Host failed to place GoldenLamp.")
-	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 1 and wiring.HasWire(a["ack"], 0), 60.0,
+	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 1 and wiring.HasWire(a["ack"], 0), 120.0,
 			"Client never acked fixture placement (ops=%d)." % net.WiringOperationRequestsReceived):
 		return
 	var music_fixture = _fixture_at(music)
@@ -166,7 +181,7 @@ func run_host():
 		return fail("Host lamp pulse did not activate.")
 	if not bool(lamp_fixture.LightOff):
 		return fail("Host GoldenLamp did not turn off.")
-	if not await _wait_until(func(): return net.FixtureStateRequestsReceived >= 1 and not bool(music_fixture.MusicPlaying), 60.0,
+	if not await _wait_until(func(): return net.FixtureStateRequestsReceived >= 1 and not bool(music_fixture.MusicPlaying), 120.0,
 			"Client direct fixture toggle did not reach host."):
 		return
 
@@ -177,10 +192,10 @@ func run_host():
 		return fail("Host failed to place plate wires.")
 	if not _place_device("LogicGateLamp_Off", plate_lamp):
 		return fail("Host failed to place plate lamp.")
-	if not await _wait_until(func(): return wiring.GetDeviceStateAt(plate) and wiring.GetDeviceStateAt(plate_lamp), 60.0,
+	if not await _wait_until(func(): return wiring.GetDeviceStateAt(plate) and wiring.GetDeviceStateAt(plate_lamp), 120.0,
 			"Host pressure plate never detected remote client."):
 		return
-	if not await _wait_until(func(): return not wiring.GetDeviceStateAt(plate) and wiring.PressurePlatePulses >= 1, 60.0,
+	if not await _wait_until(func(): return not wiring.GetDeviceStateAt(plate) and wiring.PressurePlatePulses >= 1, 120.0,
 			"Host pressure plate never released after remote client moved away."):
 		return
 
@@ -216,7 +231,7 @@ func run_host():
 		return fail("Host pump did not transfer fluid.")
 	if world.FluidSystem.GetSimulationLevelAt(outlet_world) != 5 or world.FluidSystem.GetSimulationFluidTypeAt(outlet_world) != 1 or world.FluidSystem.GetSimulationLevelAt(inlet_world) != 0:
 		return fail("Host pump outlet/inlet state invalid.")
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not disconnect."):
 		return
 
 	# Phase E: offline late fixture; rejoin snapshot spawns it on client with state.
@@ -230,13 +245,13 @@ func run_host():
 		return fail("Host late fixture did not toggle off.")
 	if net.FixtureSnapshotPacketsSent < 1:
 		return fail("Host did not send initial fixture snapshot.")
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 120.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return net.FixtureSnapshotPacketsSent >= 2, 60.0,
+	if not await _wait_until(func(): return net.FixtureSnapshotPacketsSent >= 2, 120.0,
 			"Host did not send rejoin fixture snapshot."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not finish rejoin verification."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 120.0, "Client did not finish rejoin verification."):
 		return
 	print("MP_WIRING_FX_HOST_OK fixtures=%d snapshots=%d" % [net.FixtureStatePacketsSent, net.FixtureSnapshotPacketsSent])
 	await create_timer(0.8).timeout

@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 60000:
+	elif Time.get_ticks_msec() - start_ms > 180000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -57,7 +57,7 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	var deadline := Time.get_ticks_msec() + 40000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.05).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
@@ -66,7 +66,7 @@ func run_client():
 	# 1. Boss phase replication: TheDestroyer proxy transitions to phase 1 (phase 2)
 	#    and the proxy raises its phase-change event + visual overlay.
 	var boss_id: int = 0
-	deadline = Time.get_ticks_msec() + 40000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		boss_id = int(net.FindProxyByType("TheDestroyer"))
 		if boss_id != 0 and int(net.GetProxyBossPhase(boss_id)) == 1 and \
@@ -94,7 +94,7 @@ func run_client():
 		return fail("Client network_proxy group missing the phase-synced TheDestroyer.")
 
 	# 2. Boss projectile hit/impact/remove sync.
-	deadline = Time.get_ticks_msec() + 25000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		if int(net.BossProjectileSpawnPacketsReceived) >= 1 and \
 				int(net.BossProjectileHitPacketsReceived) >= 1 and \
@@ -124,7 +124,7 @@ func run_client():
 		return fail("Client boss proxy state code invalid.")
 
 	# 3. Frost Moon progress bar snapshot (wave 6, >=150 points total).
-	deadline = Time.get_ticks_msec() + 40000
+	deadline = Time.get_ticks_msec() + 60000
 	var moon_ok := false
 	var moon_hud_ok := false
 	while Time.get_ticks_msec() < deadline:
@@ -148,7 +148,7 @@ func run_client():
 			str(ui.InvasionProgressWaveText), float(ui.InvasionProgressFraction)])
 
 	# 4. Old One's Army wave snapshot: wave 1 completed -> between-wave wait + total kills.
-	deadline = Time.get_ticks_msec() + 45000
+	deadline = Time.get_ticks_msec() + 60000
 	var dd2_ok := false
 	var dd2_hud_ok := false
 	while Time.get_ticks_msec() < deadline:

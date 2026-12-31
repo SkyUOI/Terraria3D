@@ -318,10 +318,11 @@ func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
 			break
 	assert_object(drum_set).is_not_null()
 
-	# Proximity alone is not enough: one voxel outside the DrumSet footprint is
-	# silent even though the old 2.5u distance check would have matched.
+	# Proximity alone is not enough: two voxels along Z (outside the finalized
+	# 3x2x3 interaction volume) is silent even though the old 2.5u distance check
+	# would have matched.
 	if drum_set != null:
-		player.global_position = drum_set.global_position + Vector3(0.0, 0.5, 0.5)
+		player.global_position = drum_set.global_position + Vector3(0.0, 0.5, 1.0)
 	_select_item(player, "DrumStick")
 	player.InstrumentRangeOverrideForTest = 0.95
 	var outside_uses_before := int(player.InstrumentUseCount)
@@ -358,25 +359,29 @@ func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
 	assert_int(int(player.InstrumentUseCount)).override_failure_message(
 		"Held autoReuse must not replay DrumStick PlayDrums").is_equal(before_held_drum)
 
-	# Vanilla TileID 486 Style3x2 center-tile mapping: all six footprint cells
-	# centered on the drum anchor trigger, and immediate X/Y/Z neighbor cells do not.
+	# Final 3D TileID 486 Style3x2 mapping: the 3x2 X/Y footprint in the model's
+	# Z slice and one voxel directly in front/behind (dz=-1..1) all trigger;
+	# X/Y outside cells and |dz| >= 2 stay silent.
 	for dx in range(-1, 2):
 		for dy in range(0, 2):
-			player.global_position = world.Terrain.to_global(
-				Vector3(cell.x + dx + 0.5, cell.y + dy + 0.5, cell.z + 0.5))
-			_select_item(player, "DrumStick")
-			player.InstrumentRangeOverrideForTest = 0.95
-			var inside_before := int(player.InstrumentUseCount)
-			player.UseSelectedItem()
-			assert_int(int(player.InstrumentUseCount)).override_failure_message(
-				"DrumSet footprint cell (%d,%d,0) should trigger drums" % [dx, dy]).is_equal(
-				inside_before + 1)
+			for dz in range(-1, 2):
+				player.global_position = world.Terrain.to_global(
+					Vector3(cell.x + dx + 0.5, cell.y + dy + 0.5, cell.z + dz + 0.5))
+				_select_item(player, "DrumStick")
+				player.InstrumentRangeOverrideForTest = 0.95
+				var inside_before := int(player.InstrumentUseCount)
+				player.UseSelectedItem()
+				assert_int(int(player.InstrumentUseCount)).override_failure_message(
+					"DrumSet footprint cell (%d,%d,%d) should trigger drums" % [dx, dy, dz]).is_equal(
+					inside_before + 1)
 	var outside_offsets := [
 		Vector3i(-2, 0, 0), Vector3i(2, 0, 0),
 		Vector3i(-2, 1, 0), Vector3i(2, 1, 0),
 		Vector3i(0, -1, 0), Vector3i(0, 2, 0),
 		Vector3i(-1, -1, 0), Vector3i(1, 2, 0),
-		Vector3i(0, 1, -1), Vector3i(0, 1, 1),
+		Vector3i(0, 0, -2), Vector3i(0, 1, -2),
+		Vector3i(0, 0, 2), Vector3i(0, 1, 2),
+		Vector3i(-1, 0, -2), Vector3i(1, 1, 2),
 	]
 	for offset in outside_offsets:
 		var outside_cell: Vector3i = cell + offset

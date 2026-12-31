@@ -17,6 +17,12 @@ public partial class Player
     public const float InstrumentUseTimeSeconds = 12f / 60f;
     public const float InstrumentApproxFullRangeWorld = 20f;
     public const int InstrumentMusicNotes = 6;
+    /// <summary>
+    /// Final 3D DrumSet interaction mapping: the placed model occupies the vanilla
+    /// TileID 486 3x2 X/Y footprint in one Z voxel slice; the player's center cell
+    /// may be on that slice or immediately in front/behind it (|dz| &lt;= 1).
+    /// </summary>
+    public const int DrumSetInteractionDepthCells = 1;
     /// <summary>Deterministic normalized cursor range [0,1]; negative uses camera aim.</summary>
     public float InstrumentRangeOverrideForTest { get; set; } = -1f;
     /// <summary>Deterministic RollOnlyBadLuckExtreme(10) roll: 0 = extreme bad luck, negative = random.</summary>
@@ -115,14 +121,22 @@ public partial class Player
         if (_main?.Terrain == null || _main.SpatialIndex == null) return false;
         // Vanilla checks Main.tile[(int)base.Center.X / 16, (int)base.Center.Y / 16]
         // for TileID.DrumSet (486). Tile 486 uses TileObjectData.Style3x2
-        // (Width 3, Height 2, Origin (1,1) bottom-center), which matches the
-        // DrumSet floor-model footprint (3x2 centered on VoxelPos in the 3D slice).
+        // (Width 3, Height 2, Origin (1,1) bottom-center). The 3D floor model owns
+        // that 3x2 X/Y footprint in one Z voxel slice; accept the same center cell
+        // in that slice or one voxel directly in front/behind (3x2x3 interaction
+        // volume) so a player in a 3D world can stand beside the one-voxel-deep prop.
         Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
         var cell = new Vector3I(
             Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
-        PlacedHouseItem? model = _main.SpatialIndex.FindFloorModelAt(cell);
-        return model != null && GodotObject.IsInstanceValid(model) &&
-            !model.IsQueuedForDeletion() && model.FurnitureId == "DrumSet";
+        for (int dz = -DrumSetInteractionDepthCells; dz <= DrumSetInteractionDepthCells; dz++)
+        {
+            PlacedHouseItem? model = _main.SpatialIndex.FindFloorModelAt(
+                new Vector3I(cell.X, cell.Y, cell.Z + dz));
+            if (model != null && GodotObject.IsInstanceValid(model) &&
+                !model.IsQueuedForDeletion() && model.FurnitureId == "DrumSet")
+                return true;
+        }
+        return false;
     }
 
     private void PlayDrumsInstrumentChord(float range)

@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Terraria3D.achievements;
 using Terraria3D.audio;
 using Terraria3D.entities.npcs;
 using Terraria3D.items;
@@ -168,6 +169,7 @@ public partial class Player
         _canDoubleJump = false;
         info.IsPetting = true;
         _petting = info;
+        VanillaAchievementTriggers.NotifyPetThePet();
         return true;
     }
 
@@ -188,6 +190,7 @@ public partial class Player
         _petting = info;
         if (info.Type is >= 62 and <= 65)
             SoundManager.PlayTrackedSoundIdStyle("PalChilletJoy", GlobalPosition);
+        VanillaAchievementTriggers.NotifyPetThePet();
     }
 
     /// <summary>GDScript-friendly PetMount wrapper for regression tests.</summary>

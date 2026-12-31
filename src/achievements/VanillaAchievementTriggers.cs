@@ -15,6 +15,7 @@ public static class VanillaAchievementTriggers
     public const string BenchedId = "BENCHED";
     public const string YouCanDoItId = "YOU_CAN_DO_IT";
     public const string EyeOnYouId = "EYE_ON_YOU";
+    public const string PetThePetId = "PET_THE_PET";
 
     // AchievementInitializer: ItemPickupCondition.Create(9, 619, 2504, 620, 2503,
     // 2260, 621, 911, 1729, 5215) — Wood, Ebonwood, PalmWood, RichMahogany,
@@ -122,4 +123,7 @@ public static class VanillaAchievementTriggers
         if (npcTypeId != "EyeOfCthulhu") return false;
         return AchievementManager.Unlock(EyeOnYouId);
     }
+
+    /// <summary>Vanilla PET_THE_PET: AchievementsHelper special event 21 (Do).</summary>
+    public static bool NotifyPetThePet() => AchievementManager.Unlock(PetThePetId);
 }

@@ -66,5 +66,10 @@ internal static class VanillaAchievements
             Name: "Hero of Etheria",
             Category: AchievementCategory.Slayer,
             Description: "Repel the strongest forces the Old One's Army can muster."));
+
+        mod.AddAchievement("PET_THE_PET", new AchievementData(
+            Name: "Feeling Petty",
+            Category: AchievementCategory.Challenger,
+            Description: "Deliver headpats to the town pet."));
     }
 }

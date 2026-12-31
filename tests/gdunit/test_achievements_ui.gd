@@ -5,7 +5,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 const IDS := [
 	"FIRST_KILL", "TIMBER", "BENCHED", "YOU_CAN_DO_IT", "EYE_ON_YOU", "STILL_HUNGRY",
 	"GAIN_TORCH_GODS_FAVOR", "CHAMPION_OF_TERRARIA", "WALK_THE_PLANK", "TIN_FOIL_HATTER",
-	"DEFEAT_DREADNAUTILUS", "DEFEAT_OLD_ONES_ARMY_TIER3",
+	"DEFEAT_DREADNAUTILUS", "DEFEAT_OLD_ONES_ARMY_TIER3", "PET_THE_PET",
 ]
 
 # Vanilla AchievementInitializer.RegisterIconIndex values for the 11 vanilla IDs;
@@ -22,6 +22,7 @@ const ICON_INDICES := {
 	"BENCHED": 88,
 	"DEFEAT_DREADNAUTILUS": 93,
 	"DEFEAT_OLD_ONES_ARMY_TIER3": 94,
+	"PET_THE_PET": 100,
 	"GAIN_TORCH_GODS_FAVOR": 109,
 }
 
@@ -30,7 +31,7 @@ const CATEGORY_INDICES := {
 	"FIRST_KILL": 0, "TIMBER": 1, "BENCHED": 1, "YOU_CAN_DO_IT": 0,
 	"EYE_ON_YOU": 3, "STILL_HUNGRY": 3, "GAIN_TORCH_GODS_FAVOR": 3,
 	"CHAMPION_OF_TERRARIA": 3, "WALK_THE_PLANK": 0, "TIN_FOIL_HATTER": 0,
-	"DEFEAT_DREADNAUTILUS": 0, "DEFEAT_OLD_ONES_ARMY_TIER3": 0,
+	"DEFEAT_DREADNAUTILUS": 0, "DEFEAT_OLD_ONES_ARMY_TIER3": 0, "PET_THE_PET": 3,
 }
 
 const ASSETS := {
@@ -131,7 +132,7 @@ func test_achievements_assets_layout_and_vanilla_categories() -> void:
 	assert_str((back.get_node("Visual/Content/TextLabel") as Label).text).is_equal(
 		str(TranslationServer.translate("Main.UI.Back")))
 
-	# All 12 registered achievements are present with vanilla icon strip frames.
+	# All 13 registered achievements are present with vanilla icon strip frames.
 	for id in IDS:
 		var card := view.find_child("Achievement_" + str(id), true, false) as Control
 		assert_object(card).override_failure_message("Missing achievement card " + str(id)).is_not_null()
@@ -176,7 +177,7 @@ func test_achievements_assets_layout_and_vanilla_categories() -> void:
 	var expected_order := [
 		"TIMBER", "BENCHED", "CHAMPION_OF_TERRARIA", "DEFEAT_DREADNAUTILUS",
 		"DEFEAT_OLD_ONES_ARMY_TIER3", "EYE_ON_YOU", "FIRST_KILL", "GAIN_TORCH_GODS_FAVOR",
-		"STILL_HUNGRY", "TIN_FOIL_HATTER", "WALK_THE_PLANK", "YOU_CAN_DO_IT",
+		"PET_THE_PET", "STILL_HUNGRY", "TIN_FOIL_HATTER", "WALK_THE_PLANK", "YOU_CAN_DO_IT",
 	]
 	assert_array(names).override_failure_message(
 		"Unexpected default achievement order: " + str(names)).is_equal(expected_order)
@@ -235,7 +236,7 @@ func test_achievements_sort_filter_localization_and_back() -> void:
 	assert_array(visible_after_slayer).override_failure_message(
 		"Slayer filter should leave Collector/Challenger cards: " + str(visible_after_slayer)).is_equal(
 			["BENCHED", "CHAMPION_OF_TERRARIA", "EYE_ON_YOU", "GAIN_TORCH_GODS_FAVOR",
-				"STILL_HUNGRY", "TIMBER"])
+				"PET_THE_PET", "STILL_HUNGRY", "TIMBER"])
 	# Disabling all remaining categories leaves zero visible cards.
 	(view.find_child("CategoryToggle_1", true, false) as TextureButton).emit_signal("pressed")
 	(view.find_child("CategoryToggle_2", true, false) as TextureButton).emit_signal("pressed")
@@ -245,7 +246,7 @@ func test_achievements_sort_filter_localization_and_back() -> void:
 	for i in range(4):
 		(view.find_child("CategoryToggle_%d" % i, true, false) as TextureButton).emit_signal("pressed")
 	await get_tree().process_frame
-	assert_int(_visible_card_ids(view).size()).is_equal(12)
+	assert_int(_visible_card_ids(view).size()).is_equal(13)
 
 	# Localization follows TranslationServer for both shipped base locales.
 	var previous_locale := TranslationServer.get_locale()
@@ -341,7 +342,7 @@ func test_achievements_in_game_settings_compact_view() -> void:
 		"Compact achievement view must fit inside OptionsPage").is_true()
 	for i in 4:
 		assert_object(view.find_child("CategoryToggle_%d" % i, true, false)).is_not_null()
-	assert_int(_visible_card_ids(view).size()).is_equal(12)
+	assert_int(_visible_card_ids(view).size()).is_equal(13)
 	for id in IDS:
 		var card := view.find_child("Achievement_" + str(id), true, false) as Control
 		assert_object(card).is_not_null()

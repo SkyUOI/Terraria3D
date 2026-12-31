@@ -48,6 +48,7 @@ public partial class AchievementTriggerTests
                  {
                      VanillaAchievementTriggers.TimberId, VanillaAchievementTriggers.BenchedId,
                      VanillaAchievementTriggers.YouCanDoItId, VanillaAchievementTriggers.EyeOnYouId,
+                     VanillaAchievementTriggers.PetThePetId,
                  })
             AssertBool(AchievementRegistry.Data.ContainsKey(id))
                 .OverrideFailureMessage($"Missing achievement definition {id}").IsTrue();
@@ -151,5 +152,16 @@ public partial class AchievementTriggerTests
         AssertBool(AchievementManager.IsUnlocked("EYE_ON_YOU")).IsTrue();
         // Re-defeating the boss is idempotent.
         AssertBool(VanillaAchievementTriggers.NotifyNpcDefeated("EyeOfCthulhu")).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void PetThePetTriggerUnlocksFeelingPetty()
+    {
+        InitializeRegistries();
+        AssertBool(AchievementManager.IsUnlocked("PET_THE_PET")).IsFalse();
+        AssertBool(VanillaAchievementTriggers.NotifyPetThePet()).IsTrue();
+        AssertBool(AchievementManager.IsUnlocked("PET_THE_PET")).IsTrue();
+        AssertBool(VanillaAchievementTriggers.NotifyPetThePet()).IsFalse();
     }
 }

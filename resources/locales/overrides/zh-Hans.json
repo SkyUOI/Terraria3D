@@ -445,6 +445,10 @@
 				"DEFEAT_OLD_ONES_ARMY_TIER3": {
 					"Name": "埃特尼亚的英雄",
 					"Description": "击退撒旦军队可以召集的最强部队。"
+				},
+				"PET_THE_PET": {
+					"Name": "感觉受宠",
+					"Description": "去拍拍城镇宠物的脑袋。"
 				}
 			},
 			"Category": {

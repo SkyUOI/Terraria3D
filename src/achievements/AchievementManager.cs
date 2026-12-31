@@ -37,6 +37,7 @@ public static class AchievementManager
         ["BENCHED"] = 88,
         ["DEFEAT_DREADNAUTILUS"] = 93,
         ["DEFEAT_OLD_ONES_ARMY_TIER3"] = 94,
+        ["PET_THE_PET"] = 100,
         ["GAIN_TORCH_GODS_FAVOR"] = 109,
     };
 

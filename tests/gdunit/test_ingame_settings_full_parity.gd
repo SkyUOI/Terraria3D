@@ -250,7 +250,8 @@ func test_ingame_options_interactions_animations_effects_and_persistence() -> vo
 	_close(float(ui.SoundVolumeForTest), 0.5, "Sound volume", 0.001)
 	var effects_bus := AudioServer.get_bus_index("Effects")
 	assert_int(effects_bus).is_greater_equal(0)
-	_close(float(AudioServer.get_bus_volume_db(effects_bus)), linear_to_db(0.5), "Effects bus dB", 0.1)
+	# Vanilla soundVolume scales each non-ambient play/resolution; Effects bus is unity.
+	_close(float(AudioServer.get_bus_volume_db(effects_bus)), 0.0, "Effects routing bus unity dB", 0.1)
 	view.SetBarValueForTest(3, 0.25)
 	_close(float(ui.AmbientVolumeForTest), 0.25, "Ambient volume", 0.001)
 	var ambient_bus := AudioServer.get_bus_index("Ambient")

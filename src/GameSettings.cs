@@ -318,7 +318,9 @@ public static class GameSettings
             AudioServer.SetBusName(AudioServer.BusCount - 1, "Ambient");
         }
         ApplyBusVolume("Music", MusicVolume);
-        ApplyBusVolume("Effects", SoundVolume);
+        // Vanilla scales non-ambient SFX by Main.soundVolume per LegacySoundPlayer
+        // resolution/play; keep Effects as a unity routing bus (no double scaling).
+        ApplyBusVolume("Effects", 1f);
         // Vanilla scales ambient sounds by Main.ambientVolume per play/voice
         // (LegacySoundPlayer.PlaySound / SceneState ambient cues); the Ambient bus
         // is a routing group only and must not attenuate a second time.

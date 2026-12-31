@@ -112,6 +112,15 @@ public partial class SoundManager : Node
     public static float AmbientVolumeScale => Mathf.Clamp(GameSettings.AmbientVolume, 0f, 1f);
     public static float ApplyAmbientVolume(float volumeScale) =>
         Mathf.Min(1f, Mathf.Max(0f, volumeScale) * AmbientVolumeScale);
+    /// <summary>Vanilla Main.soundVolume as a linear 0..1 scale.</summary>
+    public static float SoundVolumeScale => Mathf.Clamp(GameSettings.SoundVolume, 0f, 1f);
+    public static float ApplySoundVolume(float volumeScale) =>
+        Mathf.Min(1f, Mathf.Max(0f, volumeScale) * SoundVolumeScale);
+    public void SetSoundVolumeForTest(float volume)
+    {
+        GameSettings.SoundVolume = Mathf.Clamp(volume, 0f, 1f);
+        GameSettings.EnsureMusicBus();
+    }
     /// <summary>Vanilla Main.musicPitch: instrument pitch used by legacy item styles 26/35/47.</summary>
     public float MusicPitch { get; set; }
     /// <summary>Vanilla Projectile.kiteSoundPitch: kite tension pitch used by legacy item style 192.</summary>
@@ -429,10 +438,8 @@ public partial class SoundManager : Node
     {
         if (string.IsNullOrEmpty(soundName)) return;
         bool ambient = IsAmbientSoundName(soundName);
-        float effectiveScale = ambient ? ApplyAmbientVolume(volumeScale) : volumeScale;
-        float effectiveDb = ambient
-            ? volumeDb + Mathf.LinearToDb(Mathf.Max(effectiveScale, 0.0001f))
-            : volumeDb;
+        float effectiveScale = ambient ? ApplyAmbientVolume(volumeScale) : ApplySoundVolume(volumeScale);
+        float effectiveDb = volumeDb + Mathf.LinearToDb(Mathf.Max(effectiveScale, 0.0001f));
         PlayedCount++;
         LastPlayedSound = soundName;
         LastPlayedVolumeScale = effectiveScale;
@@ -469,10 +476,8 @@ public partial class SoundManager : Node
         float pitchJitter = 0.08f, float maxDistance = 0f)
     {
         bool ambient = IsAmbientSoundName(soundName);
-        float effectiveScale = ambient ? ApplyAmbientVolume(1f) : 1f;
-        float effectiveDb = ambient
-            ? volumeDb + Mathf.LinearToDb(Mathf.Max(effectiveScale, 0.0001f))
-            : volumeDb;
+        float effectiveScale = ambient ? ApplyAmbientVolume(1f) : ApplySoundVolume(1f);
+        float effectiveDb = volumeDb + Mathf.LinearToDb(Mathf.Max(effectiveScale, 0.0001f));
         PlaySound3DInternal(soundName, worldPosition, effectiveDb, pitchJitter, maxDistance, 0f,
             effectiveScale, ambient);
     }
@@ -574,6 +579,10 @@ public partial class SoundManager : Node
         Func<int, int, int>? nextInt)
     {
         if (type == 12 && !AllowInputProcessing) return null;
+        // Vanilla LegacySoundPlayer.PlaySound early gate: Main.soundVolume == 0
+        // drops every type except liquid/duck ambience 30..35.
+        if (GameSettings.SoundVolume <= 0f && !(type is >= 30 and <= 35))
+            return null;
         bool ambientScaled = VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type);
         if (!AllowInputProcessing && ambientScaled &&
             !(type is >= 30 and <= 35 || type == 39))
@@ -591,6 +600,15 @@ public partial class SoundManager : Node
                 resolution.VolumeScale * AmbientVolumeScale *
                 (AllowInputProcessing ? 1f : 0f));
             if (effective <= 0f && !(type is >= 30 and <= 35) && type != 39)
+                return null;
+            resolution = resolution with { VolumeScale = effective };
+        }
+        else
+        {
+            // Non-ambient legacy sounds multiply by Main.soundVolume before the
+            // per-style/clamp checks; Effects bus is routing-only unity now.
+            float effective = ApplySoundVolume(resolution.VolumeScale);
+            if (effective <= 0f)
                 return null;
             resolution = resolution with { VolumeScale = effective };
         }
@@ -742,9 +760,15 @@ public partial class SoundManager : Node
         var resolution = VanillaItemUseSounds.Resolve(
             itemId, nextInt, inst.MusicPitch, inst.KiteSoundPitch, inst.StarGame);
         if (resolution == null) return false;
+        // Item.UseSound uses LegacySoundPlayer type 2: apply Main.soundVolume in
+        // the resolution layer; at soundVolume 0 it resolves silently and still
+        // suppresses fallback swing/magic sounds.
+        float effective = ApplySoundVolume(resolution.Value.VolumeScale);
+        if (effective <= 0f) return true;
         // A single-instance suppression still resolves the item's UseSound; return true
         // so callers do not fall back to a different legacy swing/magic sound.
-        inst.PlayResolution(resolution.Value, position, volumeScale, pitchOffset, volumeDb);
+        inst.PlayResolution(resolution.Value with { VolumeScale = effective },
+            position, volumeScale, pitchOffset, volumeDb);
         return true;
     }
 

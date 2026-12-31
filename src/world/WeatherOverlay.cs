@@ -376,6 +376,7 @@ public partial class WeatherOverlay : Control
             BloodMoonOverlayAlpha > 0.001f || BlackoutOverlayAlpha > 0.001f ||
             _skySlimes.Count > 0 || _partyBalloons.Count > 0 ||
             Manager.LightningFlash > 0.001f || Manager.ActiveStormLightningCount > 0 ||
+            Manager.ActiveStormLightningWindupParticleCount > 0 ||
             _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
             QueueRedraw();
@@ -416,6 +417,42 @@ public partial class WeatherOverlay : Control
             Color lightning = strike.LightningColor;
             DrawPolyline(points, new Color(lightning.R * 0.5f, lightning.G * 0.62f, lightning.B * 0.72f, alpha * 0.42f), 10f, true);
             DrawPolyline(points, new Color(Mathf.Lerp(lightning.R, 1f, 0.55f), Mathf.Lerp(lightning.G, 1f, 0.35f), Mathf.Lerp(lightning.B, 1f, 0.35f), alpha * 0.95f), 4f, true);
+        }
+    }
+
+    private void DrawStormLightningWindupParticles()
+    {
+        var manager = Manager;
+        if (manager == null || manager.ActiveStormLightningWindupParticleCount == 0) return;
+        var camera = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (camera == null) return;
+        var texture = LocalAssets.Image("Projectile_916");
+        if (texture == null) return;
+        float frameHeight = texture.GetHeight() / 6f;
+        Rect2 frameRect = new(0f, 0f, texture.GetWidth(), frameHeight);
+        float referenceScale = GetViewport().GetVisibleRect().Size.Y / 900f;
+        foreach (var particle in manager.ActiveStormLightningWindupParticles)
+        {
+            if (camera.IsPositionBehind(particle.WorldPosition)) continue;
+            Vector2 screen = camera.UnprojectPosition(particle.WorldPosition);
+            float t = particle.NormalizedAge;
+            float alpha = Mathf.Clamp(t, 0f, 1f) * Mathf.Clamp((1f - t) / 0.1f, 0f, 1f);
+            if (alpha <= 0.001f) continue;
+            float angle = 0f;
+            if (particle.WorldVelocityPerSecond.LengthSquared() > 0.0001f)
+            {
+                Vector3 ahead = particle.WorldPosition + particle.WorldVelocityPerSecond * 0.02f;
+                if (!camera.IsPositionBehind(ahead))
+                    angle = (camera.UnprojectPosition(ahead) - screen).Angle();
+            }
+            Color color = particle.Tint;
+            color.A = alpha;
+            var region = new Rect2(0f, particle.Frame * frameHeight, texture.GetWidth(), frameHeight);
+            Vector2 size = new Vector2(frameRect.Size.X * 1.5f, frameRect.Size.Y * 0.75f) *
+                particle.Scale * referenceScale;
+            DrawSetTransform(screen, angle, Vector2.One);
+            DrawTextureRectRegion(texture, new Rect2(-size * 0.5f, size), region, color);
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
         }
     }
 
@@ -807,6 +844,7 @@ public partial class WeatherOverlay : Control
             }
         }
         DrawStormLightningStrikes();
+        DrawStormLightningWindupParticles();
         if (BlackoutOverlayAlpha > 0.001f && _blackoutVignette != null)
         {
             // Torch God Blackout: darken the view into a soft vignette around the player

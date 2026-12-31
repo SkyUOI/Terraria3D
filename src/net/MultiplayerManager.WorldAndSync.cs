@@ -648,6 +648,9 @@ public partial class MultiplayerManager
         BroadcastWeatherSnapshot(events);
     }
 
+    public int StormLightningVisualPacketsSent { get; private set; }
+    public int StormLightningVisualPacketsReceived { get; private set; }
+
     private void SendWeatherSnapshotToPeer(long peerId, WorldEventManager events)
     {
         RpcId(peerId, "ClientWeatherSnapshot",
@@ -657,7 +660,9 @@ public partial class MultiplayerManager
             events.SandstormSeverity, events.SandstormIntendedSeverity,
             events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds,
             events.CoinRain);
+        RpcId(peerId, "ClientStormLightningVisuals", events.SerializeStormLightningVisuals());
         WorldWeatherSnapshotPacketsSent++;
+        StormLightningVisualPacketsSent++;
     }
 
     private void BroadcastWeatherSnapshot(WorldEventManager events)
@@ -669,7 +674,26 @@ public partial class MultiplayerManager
             events.SandstormSeverity, events.SandstormIntendedSeverity,
             events.CloudBackgroundActiveTicks, events.CloudBackgroundAlpha, events.NumClouds,
             events.CoinRain);
+        Rpc("ClientStormLightningVisuals", events.SerializeStormLightningVisuals());
         WorldWeatherSnapshotPacketsSent++;
+        StormLightningVisualPacketsSent++;
+    }
+
+    public void BroadcastStormLightningVisuals()
+    {
+        if (!IsHosting || MainScene == null || ConnectedPeers.Count <= 1) return;
+        var events = MainScene.WorldEvents;
+        if (events == null) return;
+        Rpc("ClientStormLightningVisuals", events.SerializeStormLightningVisuals());
+        StormLightningVisualPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientStormLightningVisuals(byte[]? data)
+    {
+        if (IsHosting) return;
+        MainScene?.WorldEvents?.ApplyStormLightningVisuals(data);
+        StormLightningVisualPacketsReceived++;
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

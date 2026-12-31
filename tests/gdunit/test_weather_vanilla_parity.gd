@@ -602,6 +602,87 @@ func test_storm_lightning_ai203_homing_damage_color_and_green_heal() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+	world.SetMoreLightningWorldForTest(false)
+	world.SetNoLightningWorldForTest(false)
+	events.StormLightningSeedOverrideForTest = 12345
+	events.StormLightningEffectRollOverrideForTest = -1
+	events.ClearStormLightningForTest()
+
+	var base := Vector3i((terrain.to_local(player.global_position)).floor())
+	var target := base + Vector3i(30, 25, 0)
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(target.x, target.y, target.z)).is_true()
+	# Tick 36 = (int)(240 * 0.15): NPCHit34 sound + 5 StormlightningWindup bursts.
+	events.AdvanceStormLightningStrikesForTest(35.0 / 60.0)
+	assert_int(int(events.StormLightningWindupSoundCount)).is_equal(0)
+	events.StormLightningEffectRollOverrideForTest = 0.0
+	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+	events.StormLightningEffectRollOverrideForTest = -1
+	assert_int(int(events.StormLightningWindupSoundCount)).is_equal(1)
+	assert_float(float(events.LastStormLightningWindupVolumeScale)).is_between(0.4, 1.0)
+	assert_int(int(events.StormLightningWindupParticlesSpawned)).is_greater_equal(10)
+	assert_int(int(events.ActiveStormLightningWindupParticleCount)).is_greater(0)
+	assert_int(int(events.StormLightningDust306Spawned)).is_greater_equal(5)
+	assert_int(int(events.StormLightningDust226Spawned)).is_greater_equal(2)
+	# Lighting.AddLight envelope: num9 <= 0.3 and light node tracks strike center.
+	assert_int(int(events.StormLightningLightUpdates)).is_greater(0)
+	assert_float(float(events.LastStormLightningLightEnergy)).is_greater(0.0)
+	assert_bool(float(events.LastStormLightningLightEnergy) <= 0.3001).is_true()
+	var lighting: Color = events.LastStormLightningLightingColor
+	assert_float(lighting.r).is_greater(0.0)
+	assert_bool(world.find_child("StormLightningLight_12345", true, false) != null).is_true()
+	# Network visual snapshot round-trip + visual-only client does not deal damage.
+	events.ClearStormLightningForTest()
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(target.x, target.y, target.z)).is_true()
+	var snapshot: PackedByteArray = events.SerializeStormLightningVisuals()
+	assert_bool(snapshot.size() > 8).is_true()
+	events.ClearStormLightningForTest()
+	events.ApplyStormLightningVisuals(snapshot)
+	assert_int(int(events.ActiveStormLightningCount)).is_equal(1)
+	assert_int(int(events.LastStormLightningSeed)).is_equal(12345)
+	assert_int(int(events.LastStormLightningPathPointCount)).is_greater(2)
+	var hp_before := int(player.Health)
+	events.ClearStormLightningForTest()
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(base.x, base.y, base.z)).is_true()
+	var player_snapshot: PackedByteArray = events.SerializeStormLightningVisuals()
+	events.ClearStormLightningForTest()
+	hp_before = int(player.Health)
+	events.ApplyStormLightningVisuals(player_snapshot)
+	events.AdvanceStormLightningStrikesForTest(10.0 / 60.0)
+	assert_int(int(player.Health)).is_equal(hp_before)
+	events.ApplyStormLightningVisuals(PackedByteArray())
+	assert_int(int(events.ActiveStormLightningCount)).is_equal(0)
+
+	# Leafy-tree-top storm strike spawns Projectile 400-402 leaf children.
+	events.ClearStormLightningForTest()
+	world.SetVoxelForTest(target, "Leaves")
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(target.x, target.y, target.z)).is_true()
+	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+	assert_int(int(events.StormLightningLeafProjectilesSpawned)).is_greater_equal(2)
+	assert_int(int(events.ActiveStormLightningLeafProjectileCount)).is_greater_equal(2)
+	var leaves := get_tree().get_nodes_in_group("storm_lightning_leaf")
+	assert_int(leaves.size()).is_greater_equal(2)
+	if leaves.size() > 0:
+		var leaf: Node = leaves[0]
+		assert_int(int(leaf.Damage)).is_equal(10)
+		assert_int(int(leaf.PierceRemaining)).is_equal(3)
+		assert_float(float(leaf.LifeSeconds)).is_equal_approx(2.0, 0.001)
+		assert_bool(str(leaf.SpriteName).begins_with("Projectile_40")).is_true()
+	events.ClearStormLightningForTest()
+
+	# Cleanup.
+	events.StormLightningSeedOverrideForTest = -1
+	events.StormLightningEffectRollOverrideForTest = -1
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_rain_vanilla_rolls_and_gates() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

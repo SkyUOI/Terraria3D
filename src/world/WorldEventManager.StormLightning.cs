@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.items;
 
@@ -43,6 +45,13 @@ public partial class WorldEventManager
     private const float StormLightningExplosionHalfSizePixels = 32f; // 64x64 explosion rect
     private const float StormLightningLiquidRangePixels = 500f;
     private const float StormLightningHitInflatePixels = 8f; // MultiPointHitbox Point(16, 16)
+    private const int StormLightningWindupSoundAgeTicks = 36; // (int)(240 * 0.15)
+    private const int StormLightningWindupFrames = 6; // Main.projFrames[916]
+    private const int StormLightningLeafLifetimeTicks = 120; // 360 / 3
+    private const int StormLightningLeafPierce = 3;
+    private const int StormLightningLeafDamage = 10;
+    private const int StormLightningVisualSnapshotVersion = 1;
+    private const float StormLightningLightEnergyScale = 10f; // maps vanilla num9 <= 0.3 to OmniLight energy 3
 
     // LightningGenerator.StormLightning constants (1.4.6.2).
     private const float LightningSourceRotationLimit = MathF.PI / 9f;
@@ -89,13 +98,32 @@ public partial class WorldEventManager
         public Entity? TargetEntity { get; set; }
         public Player? TargetPlayer { get; set; }
         public Color LightningColor { get; set; } = Colors.White;
+        public bool VisualOnly { get; init; }
+        public OmniLight3D? LightNode { get; set; }
         public int LifetimeTicks { get; init; } = StormLightningLifetimeTicks;
         public float AgeTicks { get; set; }
         public bool IsActive => AgeTicks < LifetimeTicks;
         public float Age01 => Mathf.Clamp(AgeTicks / Mathf.Max(1f, LifetimeTicks), 0f, 1f);
     }
 
+    public sealed class StormLightningWindupParticle
+    {
+        public Vector3 WorldPosition { get; set; }
+        public Vector3 WorldVelocityPerSecond { get; set; }
+        public int LifetimeTicks { get; init; } = 8;
+        public float AgeTicks { get; set; }
+        public int Frame { get; set; }
+        public int FrameCounter { get; set; }
+        public float Scale { get; set; } = 1f;
+        public Color Tint { get; set; } = Colors.White;
+        public bool WhiteClone { get; init; }
+        public bool IsAlive => AgeTicks < LifetimeTicks;
+        public float NormalizedAge => Mathf.Clamp(AgeTicks / Mathf.Max(1f, LifetimeTicks), 0f, 1f);
+    }
+
     private readonly List<StormLightningStrike> _stormLightningStrikes = new();
+    private readonly List<StormLightningWindupParticle> _stormLightningWindupParticles = new();
+    private readonly List<StormLightningLeafProjectile> _stormLightningLeafProjectiles = new();
     private float _stormLightningTickAccumulator;
     private static readonly HashSet<int> StormLightningLeafTiles =
     [
@@ -150,6 +178,27 @@ public partial class WorldEventManager
     public int StormLightningHealEvents { get; private set; }
     public int StormLightningHomingMoves { get; private set; }
     public int LastStormLightningDamageToPlayer { get; private set; }
+    public int StormLightningWindupSoundCount { get; private set; }
+    public float LastStormLightningWindupVolumeScale { get; private set; }
+    public int StormLightningWindupParticlesSpawned { get; private set; }
+    public int ActiveStormLightningWindupParticleCount => _stormLightningWindupParticles.Count;
+    public IReadOnlyList<StormLightningWindupParticle> ActiveStormLightningWindupParticles =>
+        _stormLightningWindupParticles;
+    public int StormLightningDust306Spawned { get; private set; }
+    public int StormLightningDust226Spawned { get; private set; }
+    public int StormLightningLightUpdates { get; private set; }
+    public float LastStormLightningLightEnergy { get; private set; }
+    public Color LastStormLightningLightingColor { get; private set; }
+    public int StormLightningLeafProjectilesSpawned { get; private set; }
+    public int ActiveStormLightningLeafProjectileCount
+    {
+        get
+        {
+            PruneStormLightningLeafProjectiles();
+            return _stormLightningLeafProjectiles.Count;
+        }
+    }
+    public float StormLightningEffectRollOverrideForTest { get; set; } = -1f;
     public static Color StormLightningCurrentColor => WorldPlan.MoreLightningWorld && WorldPlan.NoLightningWorld
         ? new Color(80f / 255f, 220f / 255f, 80f / 255f)
         : new Color(80f / 255f, 220f / 255f, 220f / 255f);
@@ -240,7 +289,11 @@ public partial class WorldEventManager
 
     public void ClearStormLightningForTest()
     {
-        _stormLightningStrikes.Clear();
+        ClearStormLightningStrikes();
+        _stormLightningWindupParticles.Clear();
+        foreach (var leaf in _stormLightningLeafProjectiles)
+            if (leaf != null && GodotObject.IsInstanceValid(leaf)) leaf.QueueFree();
+        _stormLightningLeafProjectiles.Clear();
         _stormLightningTickAccumulator = 0f;
         StormLightningStrikeCount = 0;
         StormLightningAttemptCount = 0;
@@ -248,12 +301,132 @@ public partial class WorldEventManager
         StormLightningDamageEvents = 0;
         StormLightningHealEvents = 0;
         StormLightningHomingMoves = 0;
+        StormLightningWindupSoundCount = 0;
+        LastStormLightningWindupVolumeScale = 0f;
+        StormLightningWindupParticlesSpawned = 0;
+        StormLightningDust306Spawned = 0;
+        StormLightningDust226Spawned = 0;
+        StormLightningLightUpdates = 0;
+        LastStormLightningLightEnergy = 0f;
+        LastStormLightningLightingColor = Colors.Transparent;
+        StormLightningLeafProjectilesSpawned = 0;
         LastStormLightningExpired = false;
         LastStormLightningPathPointCount = 0;
         LastStormLightningCenterPixel = default;
         LastStormLightningTargetKind = "None";
         LastStormLightningLightningColor = Colors.Transparent;
         LastStormLightningDamageToPlayer = 0;
+        _weatherOverlay?.QueueRedraw();
+    }
+
+    private void ClearStormLightningStrikes()
+    {
+        foreach (var strike in _stormLightningStrikes)
+            DestroyStormLightningLight(strike);
+        _stormLightningStrikes.Clear();
+    }
+
+    /// <summary>Host-authoritative active strike visual snapshot (seed, center pixel, Z, age).</summary>
+    public byte[] SerializeStormLightningVisuals()
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(StormLightningVisualSnapshotVersion);
+        int count = 0;
+        foreach (var strike in _stormLightningStrikes)
+            if (strike.IsActive) count++;
+        writer.Write(count);
+        foreach (var strike in _stormLightningStrikes)
+        {
+            if (!strike.IsActive) continue;
+            writer.Write(strike.Seed);
+            writer.Write(strike.CenterPixel.X);
+            writer.Write(strike.CenterPixel.Y);
+            writer.Write(strike.Z);
+            writer.Write(strike.AgeTicks);
+        }
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    /// <summary>Apply host strike visuals on a client without running gameplay damage/targeting.</summary>
+    public void ApplyStormLightningVisuals(byte[]? data)
+    {
+        ClearStormLightningStrikes();
+        var main = MainScene;
+        var terrain = main?.Terrain;
+        if (data == null || data.Length < 8 || main == null || terrain == null)
+        {
+            _weatherOverlay?.QueueRedraw();
+            return;
+        }
+        try
+        {
+            using var stream = new MemoryStream(data);
+            using var reader = new BinaryReader(stream);
+            int version = reader.ReadInt32();
+            if (version != StormLightningVisualSnapshotVersion) return;
+            int count = reader.ReadInt32();
+            if (count < 0 || count > 256) return;
+            for (int i = 0; i < count; i++)
+            {
+                uint seed = reader.ReadUInt32();
+                float px = reader.ReadSingle();
+                float py = reader.ReadSingle();
+                int z = reader.ReadInt32();
+                float age = reader.ReadSingle();
+                Vector2 centerPixel = new(px, py);
+                if (!StormLightningInBounds(0, 0, z)) continue;
+                var strike = new StormLightningStrike
+                {
+                    Seed = seed,
+                    Z = z,
+                    CenterPixel = centerPixel,
+                    TargetPixel = centerPixel,
+                    ImpactPixel = centerPixel,
+                    CenterWorld = terrain.ToGlobal(new Vector3(px / 16f, -py / 16f, z + 0.5f)),
+                    LightningColor = StormLightningCurrentColor,
+                    VisualOnly = true,
+                    LifetimeTicks = StormLightningLifetimeTicks,
+                    AgeTicks = Mathf.Clamp(age, 0f, StormLightningLifetimeTicks - 0.01f),
+                };
+                strike.Cell = new Vector3I(
+                    Mathf.FloorToInt(centerPixel.X / 16f), Mathf.FloorToInt(-centerPixel.Y / 16f), z);
+                strike.ImpactWorld = strike.CenterWorld;
+                var bolt = GenerateStormLightningBolt(seed, centerPixel, z, main);
+                strike.LocalAI0 = bolt.CollidedWithTile ? 2 : 1;
+                if (strike.LocalAI0 == 1)
+                {
+                    Vector2I cell = StormPixelToCell(centerPixel);
+                    if (GetStormLightningLiquidLevel(cell.X, cell.Y, z) > 0) strike.LocalAI0 = 3;
+                }
+                strike.CollidedWithTile = bolt.CollidedWithTile;
+                strike.InLiquid = strike.LocalAI0 == 3;
+                var path = new Vector3[bolt.Positions.Length];
+                for (int j = 0; j < bolt.Positions.Length; j++)
+                {
+                    Vector2 p = bolt.Positions[j];
+                    path[j] = terrain.ToGlobal(new Vector3(p.X / 16f, -p.Y / 16f, z + 0.5f));
+                }
+                strike.WorldPath = path;
+                _stormLightningStrikes.Add(strike);
+                LastStormLightningSeed = seed;
+                LastStormLightningCell = strike.Cell;
+                LastStormLightningCenterPixel = centerPixel;
+                LastStormLightningImpactWorld = strike.CenterWorld;
+                LastStormLightningPathPointCount = path.Length;
+                LastStormLightningPathStart = path.Length > 0 ? path[0] : strike.CenterWorld;
+                LastStormLightningPathEnd = path.Length > 0 ? path[^1] : strike.CenterWorld;
+                LastStormLightningLightningColor = strike.LightningColor;
+                LastStormLightningTargetKind = StormLightningTargetKind.None.ToString();
+                LastStormLightningInLiquid = strike.InLiquid;
+                LastStormLightningExpired = false;
+            }
+        }
+        catch (EndOfStreamException)
+        {
+            // Ignore truncated datagrams; the next weather snapshot retransmits active strikes.
+        }
         _weatherOverlay?.QueueRedraw();
     }
 
@@ -455,11 +628,15 @@ public partial class WorldEventManager
         LastStormLightningInLiquid = strike.InLiquid;
         LastStormLightningExpired = false;
         _weatherOverlay?.QueueRedraw();
+        if (main.Network is { IsHosting: true })
+            main.Network.BroadcastStormLightningVisuals();
         return true;
     }
 
     private void UpdateStormLightningStrikes(float dt)
     {
+        if (dt > 0f)
+            AdvanceStormLightningWindupParticles(dt);
         if (_stormLightningStrikes.Count == 0)
         {
             _stormLightningTickAccumulator = 0f;
@@ -488,6 +665,7 @@ public partial class WorldEventManager
                 break;
             }
             if (alive) continue;
+            DestroyStormLightningLight(strike);
             _stormLightningStrikes.RemoveAt(i);
             removed = true;
         }
@@ -508,6 +686,11 @@ public partial class WorldEventManager
         var main = MainScene;
         var terrain = main?.Terrain;
         if (main == null || terrain == null) return true;
+        if (strike.VisualOnly)
+        {
+            EmitStormLightningAmbientEffects(strike, Mathf.FloorToInt(strike.AgeTicks) + 1);
+            return true;
+        }
 
         bool hadTarget = strike.TargetKind != StormLightningTargetKind.None;
         if (strike.TargetKind == StormLightningTargetKind.Entity &&
@@ -582,8 +765,259 @@ public partial class WorldEventManager
         LastStormLightningImpactWorld = strike.CenterWorld;
         LastStormLightningInLiquid = strike.InLiquid;
 
+        int nextAgeTicks = Mathf.FloorToInt(strike.AgeTicks) + 1;
+        EmitStormLightningAmbientEffects(strike, nextAgeTicks);
         ApplyStormLightningHits(strike, main, terrain);
+        Vector2I leafCell = StormPixelToCell(strike.CenterPixel);
+        if (strike.LocalAI0 != 2 && IsStormLightningLeafyTreeTop(leafCell.X, leafCell.Y, strike.Z) &&
+            main.Network is not { IsClient: true })
+            SpawnStormLightningLeafBurst(strike, terrain, main);
         return true;
+    }
+
+    private void DestroyStormLightningLight(StormLightningStrike strike)
+    {
+        if (strike.LightNode != null && GodotObject.IsInstanceValid(strike.LightNode))
+            strike.LightNode.QueueFree();
+        strike.LightNode = null;
+    }
+
+    private void EmitStormLightningAmbientEffects(StormLightningStrike strike, int newAgeTicks)
+    {
+        var main = MainScene;
+        var terrain = main?.Terrain;
+        if (main == null || terrain == null) return;
+        float ageNorm = Mathf.Clamp(newAgeTicks / (float)strike.LifetimeTicks, 0f, 1f);
+        UpdateStormLightningLight(strike, ageNorm);
+        if (newAgeTicks == StormLightningWindupSoundAgeTicks)
+        {
+            float volumeScale = Mathf.Lerp(0.4f, 1f, OutsideWeatherEffectIntensity);
+            StormLightningWindupSoundCount++;
+            LastStormLightningWindupVolumeScale = volumeScale;
+            SoundManager.Instance?.PlayLegacyWithRoll(3, 34, strike.CenterWorld, volumeScale, 0f, -4f, null);
+            for (int k = 0; k < 5; k++)
+                SpawnStormLightningWindupParticleBurst(strike, terrain);
+        }
+        float num8 = Mathf.Clamp(ageNorm / 0.5f, 0f, 1f);
+        if (StormLightningEffectRoll(ageNorm * 0.2f))
+            SpawnStormLightningWindupParticleBurst(strike, terrain);
+        for (int l = 0; l < 3; l++)
+        {
+            if (!StormLightningEffectNext4() || !StormLightningEffectRoll(num8 * num8 * 0.13f)) continue;
+            SpawnStormLightningDust306(strike);
+        }
+        float num10 = Mathf.Clamp((ageNorm - 0.7f) / 0.3f, 0f, 1f);
+        for (int m = -1; m <= 1; m += 2)
+        {
+            if (!StormLightningEffectNext4() || !StormLightningEffectRoll(num10 * 0.2f)) continue;
+            SpawnStormLightningDust306(strike);
+        }
+        for (int n = 0; n < 2; n++)
+        {
+            if (!StormLightningEffectNext4() || !StormLightningEffectRoll(0.2f)) continue;
+            SpawnStormLightningDust226(strike);
+        }
+    }
+
+    private void UpdateStormLightningLight(StormLightningStrike strike, float ageNorm)
+    {
+        float num8 = Mathf.Clamp(ageNorm / 0.5f, 0f, 1f);
+        float num9 = MathF.Sqrt(Math.Max(0f, 1f - (num8 - 1f) * (num8 - 1f))) * 0.3f;
+        Color rgb = new(
+            strike.LightningColor.R * num9,
+            strike.LightningColor.G * num9,
+            strike.LightningColor.B * num9,
+            1f);
+        LastStormLightningLightingColor = rgb;
+        LastStormLightningLightEnergy = num9;
+        StormLightningLightUpdates++;
+        if (strike.LightNode == null || !GodotObject.IsInstanceValid(strike.LightNode))
+        {
+            strike.LightNode = new OmniLight3D
+            {
+                Name = $"StormLightningLight_{strike.Seed}",
+                LightColor = strike.LightningColor,
+                OmniRange = 12f,
+                ShadowEnabled = false,
+            };
+            if (IsInsideTree()) AddChild(strike.LightNode);
+        }
+        strike.LightNode.GlobalPosition = strike.CenterWorld;
+        strike.LightNode.LightColor = strike.LightningColor;
+        strike.LightNode.LightEnergy = num9 * StormLightningLightEnergyScale;
+    }
+
+    private bool StormLightningEffectNext4() =>
+        StormLightningEffectRollOverrideForTest >= 0f
+            ? StormLightningEffectRollOverrideForTest <= 0.25f
+            : GD.RandRange(0, 3) == 0;
+
+    private bool StormLightningEffectRoll(float chance) =>
+        StormLightningEffectRollOverrideForTest >= 0f
+            ? StormLightningEffectRollOverrideForTest <= chance
+            : GD.Randf() <= chance;
+
+    private void SpawnStormLightningDust306(StormLightningStrike strike)
+    {
+        StormLightningDust306Spawned++;
+        VanillaDustBurst.Spawn(this, strike.CenterWorld, 306, 1, 1f, 0.5f, 0.5f, 1.8f,
+            "storm_lightning_dust", noGravity: true);
+    }
+
+    private void SpawnStormLightningDust226(StormLightningStrike strike)
+    {
+        StormLightningDust226Spawned++;
+        VanillaDustBurst.Spawn(this, strike.CenterWorld, 226, 1, 1f, 0.5f, 0.5f, 0.9f,
+            "storm_lightning_dust", noGravity: true);
+    }
+
+    private void SpawnStormLightningWindupParticleBurst(StormLightningStrike strike, Node3D terrain)
+    {
+        float num = GD.Randf() * Mathf.Tau;
+        int num2 = GD.RandRange(1, 2);
+        for (float num5 = 0f; num5 < 1f; num5 += 1f / num2)
+        {
+            int num6 = GD.RandRange(7, 10);
+            float f = Mathf.Tau * num5 + num + (GD.Randf() * 2f - 1f) * 0.25f;
+            float num7 = GD.Randf() * 3f + 0.1f;
+            Vector2 vector = StormLightningRandomCircular(6f, 6f) * 0.7f;
+            Vector2 velPx = new Vector2(MathF.Cos(f), MathF.Sin(f)) * num7 * new Vector2(1f, 0.5f);
+            Vector2 pixel = strike.CenterPixel + vector;
+            Vector3 world = terrain.ToGlobal(new Vector3(pixel.X / 16f, -pixel.Y / 16f, strike.Z + 0.5f));
+            Vector3 worldVel = terrain.GlobalTransform.Basis *
+                new Vector3(velPx.X / 16f, -velPx.Y / 16f, 0f) * 60f;
+            if (GD.RandRange(0, 2) == 0)
+            {
+                world += worldVel * ((num6 - 1) / 60f);
+                worldVel *= -0.5f;
+            }
+            int startFrame = GD.RandRange(0, StormLightningWindupFrames - 1);
+            Color tint = new(strike.LightningColor.R, strike.LightningColor.G, strike.LightningColor.B, 1f);
+            _stormLightningWindupParticles.Add(new StormLightningWindupParticle
+            {
+                WorldPosition = world,
+                WorldVelocityPerSecond = worldVel,
+                LifetimeTicks = num6,
+                Frame = startFrame,
+                FrameCounter = 0,
+                Scale = 1f,
+                Tint = tint,
+            });
+            _stormLightningWindupParticles.Add(new StormLightningWindupParticle
+            {
+                WorldPosition = world,
+                WorldVelocityPerSecond = worldVel,
+                LifetimeTicks = num6,
+                Frame = startFrame,
+                FrameCounter = 0,
+                Scale = 0.5f,
+                Tint = Colors.White,
+                WhiteClone = true,
+            });
+            StormLightningWindupParticlesSpawned += 2;
+        }
+    }
+
+    private void AdvanceStormLightningWindupParticles(float dt)
+    {
+        if (_stormLightningWindupParticles.Count == 0) return;
+        float ticks = dt * 60f;
+        bool changed = false;
+        for (int i = _stormLightningWindupParticles.Count - 1; i >= 0; i--)
+        {
+            var particle = _stormLightningWindupParticles[i];
+            particle.AgeTicks += ticks;
+            particle.WorldPosition += particle.WorldVelocityPerSecond * dt;
+            particle.Scale += 0.025f * ticks;
+            int frameCounter = (int)(particle.AgeTicks / 2f);
+            if (frameCounter > particle.FrameCounter)
+            {
+                particle.FrameCounter = frameCounter;
+                particle.Frame = GD.RandRange(0, StormLightningWindupFrames - 1);
+            }
+            if (particle.IsAlive) continue;
+            _stormLightningWindupParticles.RemoveAt(i);
+            changed = true;
+        }
+        if (changed || _stormLightningWindupParticles.Count > 0)
+            _weatherOverlay?.QueueRedraw();
+    }
+
+    private static Vector2 StormLightningRandomCircular(float halfWidth, float halfHeight)
+    {
+        float angle = GD.Randf() * Mathf.Tau;
+        float radius = GD.Randf();
+        return new Vector2(MathF.Cos(angle), MathF.Sin(angle)) *
+            new Vector2(halfWidth, halfHeight) * radius;
+    }
+
+    private bool IsStormLightningLeafyTreeTop(int x, int y, int z)
+    {
+        var main = MainScene;
+        if (main == null || !StormLightningInBounds(x, y, z)) return false;
+        int model = main.GetVoxelModel(new Vector3I(x, y, z));
+        if (model == 0) return false;
+        string id = Blocks.Id(model);
+        if (id == "Leaves" || id.EndsWith("Leaves", StringComparison.Ordinal)) return true;
+        int tileId = Blocks.TileId(id);
+        return tileId >= 0 && StormLightningLeafTiles.Contains(tileId);
+    }
+
+    private void SpawnStormLightningLeafBurst(StormLightningStrike strike, Node3D terrain, Main main)
+    {
+        int count = GD.RandRange(2, 5); // Main.rand.Next(2, 6)
+        for (int k = 0; k < count; k++)
+        {
+            int type = 400 + GD.RandRange(0, 2);
+            Vector2 velPx = StormLightningRandomCircular(5f, 3f);
+            Vector3 velWorld = terrain.GlobalTransform.Basis *
+                new Vector3(velPx.X / 16f, -velPx.Y / 16f, 0f) * 60f;
+            var leaf = new StormLightningLeafProjectile
+            {
+                Name = $"StormLeaf{type}",
+                OwnerPlayer = main.Player,
+                Velocity = velWorld,
+                Damage = StormLightningLeafDamage,
+                Kind = DamageType.Ranged,
+                PierceRemaining = StormLightningLeafPierce,
+                LifeSeconds = StormLightningLeafLifetimeTicks / 60f,
+                ApplyDamageVariance = true,
+                SpriteName = $"Projectile_{type}",
+                SpriteFrames = 1,
+                SpriteFps = 1f,
+                SpritePixelWorldSize = StormLightningPixelWorldSize,
+                CollisionRadius = StormLightningLeafWidthPixels(type) * StormLightningPixelWorldSize * 0.5f,
+                BoltColor = StrikeLeafColor(type),
+            };
+            main.AddChild(leaf);
+            leaf.GlobalPosition = strike.CenterWorld;
+            _stormLightningLeafProjectiles.Add(leaf);
+            StormLightningLeafProjectilesSpawned++;
+        }
+    }
+
+    private static int StormLightningLeafWidthPixels(int type) => type switch
+    {
+        400 => 14,
+        401 => 12,
+        _ => 6,
+    };
+
+    private static Color StrikeLeafColor(int type) => type switch
+    {
+        400 => new Color(0.36f, 0.55f, 0.28f),
+        401 => new Color(0.48f, 0.62f, 0.30f),
+        _ => new Color(0.64f, 0.66f, 0.32f),
+    };
+
+    private void PruneStormLightningLeafProjectiles()
+    {
+        for (int i = _stormLightningLeafProjectiles.Count - 1; i >= 0; i--)
+        {
+            var leaf = _stormLightningLeafProjectiles[i];
+            if (leaf != null && GodotObject.IsInstanceValid(leaf) && !leaf.IsQueuedForDeletion()) continue;
+            _stormLightningLeafProjectiles.RemoveAt(i);
+        }
     }
 
     private static void ClearStormLightningTarget(StormLightningStrike strike)

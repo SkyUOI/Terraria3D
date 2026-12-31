@@ -80,6 +80,7 @@ public static class Ai007Town
         public float Ai1;
         public float Ai2;
         public float Ai3;
+        public float LocalAi1;
         public float LocalAi2;
         public float LocalAi3;
         public int Direction;
@@ -94,7 +95,15 @@ public static class Ai007Town
         public bool TeleportHomeRequested;
         public bool DoorOpenRequested;
         public bool SittingForced;
+        public bool SittingTriggered;
         public bool Jumped;
+        public bool SocialPartnerSignalRequested;
+        public int SocialPartnerSlot;
+        public int SocialPartnerSignalAi0;
+        public float SocialPartnerTimer;
+        public int SocialPartnerDirection;
+        public float SocialPartnerLocalAi2;
+        public float SocialPartnerLocalAi3;
     }
 
     public struct Context
@@ -141,6 +150,25 @@ public static class Ai007Town
         public bool CritterBadLuckSuccess;
         public float LifeFraction;
         public bool TownSlimeInAirNoSupport;
+        public bool SocialEnabled;
+        public bool CanTalk;
+        public bool NearbyTownPartnerAvailable;
+        public bool NearbyTownPartnerIsPet;
+        public int NearbyTownPartnerSlot;
+        public int NearbyTownPartnerDirection;
+        public bool PartyActive;
+        public bool PartyRoleAllowed;
+        public bool PartyPlayerAvailable;
+        public int PartyPlayerSlot;
+        public int PartyPlayerDirection;
+        public bool TavernPlayerAvailable;
+        public int TavernPlayerSlot;
+        public int TavernPlayerDirection;
+        public bool FacePlayerAvailable;
+        public int FacePlayerSlot;
+        public int FacePlayerDirection;
+        public bool SittingSpotAtFeet;
+        public int SittingDirection;
     }
 
     public static Profile ResolveProfile(string? typeId)
@@ -418,13 +446,25 @@ public static class Ai007Town
         state.LocalAi3 = 0f;
     }
 
+    private static bool SittingNumberPositive(in Profile profile) =>
+        profile.NpcId != 638 && profile.NpcId != 656 &&
+        !profile.IsTownSlime;
+
     public static State Step(State state, in Profile profile, in Context ctx,
         Func<int, int, int> nextInt)
     {
         state.TeleportHomeRequested = false;
         state.DoorOpenRequested = false;
         state.SittingForced = false;
+        state.SittingTriggered = false;
         state.Jumped = false;
+        state.SocialPartnerSignalRequested = false;
+        state.SocialPartnerSlot = 0;
+        state.SocialPartnerSignalAi0 = 0;
+        state.SocialPartnerTimer = 0f;
+        state.SocialPartnerDirection = 0;
+        state.SocialPartnerLocalAi2 = 0f;
+        state.SocialPartnerLocalAi3 = 0f;
 
         // ---- Setup: talk override (NPC.cs 45083-45100) ----
         if (ctx.Talking &&
@@ -933,7 +973,8 @@ public static class Ai007Town
             state.Ai1 -= 1f;
             if (state.Ai0 == 8f && state.Ai1 < 60f && ctx.ThreatNearby)
                 state.Ai1 = 180f;
-            if (state.Ai0 == 5f && !ctx.HasSitFurnitureAtHome)
+            if (state.Ai0 == 5f && !ctx.HasSitFurnitureAtHome &&
+                !ctx.SittingSpotAtFeet)
                 state.Ai1 = 0f;
             if (state.Ai1 <= 0f)
             {
@@ -964,6 +1005,126 @@ public static class Ai007Town
                 state.Ai1 = 60f + nextInt(0, 60);
                 state.Ai2 = 0f;
                 state.LocalAi3 = 30f + nextInt(0, 60);
+            }
+        }
+
+        // ---- AI_007 town social branches (NPC.cs 46700-46910) ----
+        if (ctx.SocialEnabled && profile.IsTownNpc &&
+            (!ctx.Talking || ctx.ThreatNearby))
+        {
+            bool flag30 = state.Ai0 < 2f && !ctx.ThreatNearby && !state.Wet;
+            if (state.LocalAi1 > 0f)
+                state.LocalAi1 -= 1f;
+            if (ctx.CanTalk && flag30 && state.Ai0 == 0f &&
+                state.VelocityYPx == 0f && nextInt(0, 300) == 0)
+            {
+                int num96 = 420;
+                if (nextInt(0, 2) != 0)
+                    num96 *= nextInt(1, 3);
+                else
+                    num96 *= nextInt(1, 4);
+                if (ctx.NearbyTownPartnerAvailable)
+                {
+                    state.Ai0 = 3f;
+                    state.Ai1 = num96;
+                    state.Ai2 = ctx.NearbyTownPartnerSlot;
+                    state.Direction = ctx.NearbyTownPartnerDirection;
+                    state.SocialPartnerSignalRequested = true;
+                    state.SocialPartnerSlot = ctx.NearbyTownPartnerSlot;
+                    state.SocialPartnerSignalAi0 = 4;
+                    state.SocialPartnerTimer = num96;
+                    state.SocialPartnerDirection = -ctx.NearbyTownPartnerDirection;
+                    state.SocialPartnerLocalAi2 = 0f;
+                    state.SocialPartnerLocalAi3 = 0f;
+                }
+            }
+            else if (ctx.CanTalk && flag30 && state.Ai0 == 0f &&
+                state.VelocityYPx == 0f && nextInt(0, 1800) == 0)
+            {
+                int num101 = 420;
+                if (nextInt(0, 2) != 0)
+                    num101 *= nextInt(1, 3);
+                else
+                    num101 *= nextInt(1, 4);
+                if (ctx.NearbyTownPartnerAvailable &&
+                    !ctx.NearbyTownPartnerIsPet)
+                {
+                    state.Ai0 = 16f;
+                    state.Ai1 = num101;
+                    state.Ai2 = ctx.NearbyTownPartnerSlot;
+                    state.LocalAi2 = nextInt(0, 4);
+                    state.LocalAi3 = nextInt(0, 3 - (int)state.LocalAi2);
+                    state.Direction = ctx.NearbyTownPartnerDirection;
+                    state.SocialPartnerSignalRequested = true;
+                    state.SocialPartnerSlot = ctx.NearbyTownPartnerSlot;
+                    state.SocialPartnerSignalAi0 = 17;
+                    state.SocialPartnerTimer = num101;
+                    state.SocialPartnerDirection = -ctx.NearbyTownPartnerDirection;
+                    state.SocialPartnerLocalAi2 = 0f;
+                    state.SocialPartnerLocalAi3 = 0f;
+                }
+            }
+            else if (!profile.IsTownPet && flag30 && state.Ai0 == 0f &&
+                state.VelocityYPx == 0f && nextInt(0, 1200) == 0 &&
+                (profile.NpcId == 208 ||
+                 (ctx.PartyActive && ctx.PartyRoleAllowed)))
+            {
+                if (ctx.PartyPlayerAvailable)
+                {
+                    state.Ai0 = 6f;
+                    state.Ai1 = 300f;
+                    state.Ai2 = ctx.PartyPlayerSlot;
+                    state.Direction = ctx.PartyPlayerDirection;
+                }
+            }
+            else if (flag30 && state.Ai0 == 0f && state.VelocityYPx == 0f &&
+                nextInt(0, 600) == 0 && profile.NpcId == 550)
+            {
+                if (ctx.TavernPlayerAvailable)
+                {
+                    state.Ai0 = 18f;
+                    state.Ai1 = 300f;
+                    state.Ai2 = ctx.TavernPlayerSlot;
+                    state.Direction = ctx.TavernPlayerDirection;
+                }
+            }
+            else if (!profile.IsTownPet && flag30 && state.Ai0 == 0f &&
+                state.VelocityYPx == 0f && nextInt(0, 1800) == 0)
+            {
+                state.Ai0 = 2f;
+                state.Ai1 = 45f * nextInt(1, 2);
+            }
+            else if (flag30 && state.Ai0 == 0f && state.VelocityYPx == 0f &&
+                nextInt(0, 600) == 0 && profile.NpcId == 229 &&
+                !ctx.PartyActive)
+            {
+                state.Ai0 = 11f;
+                state.Ai1 = 30f * nextInt(1, 4);
+            }
+            else if (flag30 && state.Ai0 == 0f && state.VelocityYPx == 0f &&
+                nextInt(0, 1200) == 0)
+            {
+                if (ctx.FacePlayerAvailable)
+                {
+                    state.Ai0 = 7f;
+                    state.Ai1 = 220f;
+                    state.Ai2 = ctx.FacePlayerSlot;
+                    state.Direction = ctx.FacePlayerDirection;
+                }
+            }
+            else if (flag30 && state.Ai0 == 1f && state.VelocityYPx == 0f &&
+                SittingNumberPositive(profile) && nextInt(0, 300) == 0)
+            {
+                if (ctx.SittingSpotAtFeet)
+                {
+                    state.Ai0 = 5f;
+                    state.Ai1 = 900f + nextInt(0, 10800);
+                    state.Direction = ctx.SittingDirection;
+                    state.VelocityXPx = 0f;
+                    state.VelocityYPx = 0f;
+                    state.LocalAi3 = 0f;
+                    state.SittingTriggered = true;
+                }
             }
         }
 

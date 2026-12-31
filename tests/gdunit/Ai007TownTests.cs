@@ -73,7 +73,14 @@ public partial class Ai007TownTests
         bool threat = false, bool talkValid = false,
         int talkDir = 0, bool stuck = false, float life = 1f,
         bool sitFurniture = false, int sitDir = 1,
-        bool slimeAirNoSupport = false)
+        bool slimeAirNoSupport = false, bool socialEnabled = false,
+        bool canTalk = false, bool partner = false, bool partnerPet = false,
+        int partnerDir = 1, int partnerSlot = 0, bool partyActive = false,
+        bool partyRole = false, bool partyPlayer = false,
+        int partyPlayerDir = 1, bool tavernPlayer = false,
+        int tavernPlayerDir = 1, bool facePlayer = false,
+        int facePlayerDir = 1, bool sittingSpot = false,
+        int sittingDir = 1)
     {
         return new Ai007Town.Context
         {
@@ -113,6 +120,25 @@ public partial class Ai007TownTests
             HasSitFurnitureAtHome = sitFurniture,
             SitDirection = sitDir,
             TownSlimeInAirNoSupport = slimeAirNoSupport,
+            SocialEnabled = socialEnabled,
+            CanTalk = canTalk,
+            NearbyTownPartnerAvailable = partner,
+            NearbyTownPartnerIsPet = partnerPet,
+            NearbyTownPartnerSlot = partnerSlot,
+            NearbyTownPartnerDirection = partnerDir,
+            PartyActive = partyActive,
+            PartyRoleAllowed = partyRole,
+            PartyPlayerAvailable = partyPlayer,
+            PartyPlayerSlot = 0,
+            PartyPlayerDirection = partyPlayerDir,
+            TavernPlayerAvailable = tavernPlayer,
+            TavernPlayerSlot = 0,
+            TavernPlayerDirection = tavernPlayerDir,
+            FacePlayerAvailable = facePlayer,
+            FacePlayerSlot = 0,
+            FacePlayerDirection = facePlayerDir,
+            SittingSpotAtFeet = sittingSpot,
+            SittingDirection = sittingDir,
         };
     }
 
@@ -529,5 +555,110 @@ public partial class Ai007TownTests
         AssertBool(petRng.Calls.Count >= 3).IsTrue();
         AssertFloat(pet.Ai0).IsEqual(21f);
         AssertFloat(pet.Ai1).IsGreater(199f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void Ai007SocialPairTalkEmoteIdlePartyPirateFaceAndSittingMatchVanilla()
+    {
+        var guide = TownProfile("Guide");
+        // Pair talk: Next(300)==0, Next(2)=1, Next(3)=2 -> timer 420*2=840.
+        var talkRng = new Rng([0, 1, 2], fallback: 1);
+        var talk = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            guide, Ctx(socialEnabled: true, canTalk: true, partner: true,
+                partnerDir: 1, partnerSlot: 0, canHomeLeash: false),
+            talkRng.NextInt);
+        AssertFloat(talk.Ai0).IsEqual(3f);
+        AssertFloat(talk.Ai1).IsEqual(840f);
+        AssertInt(talk.Direction).IsEqual(1);
+        AssertBool(talk.SocialPartnerSignalRequested).IsTrue();
+        AssertInt(talk.SocialPartnerSignalAi0).IsEqual(4);
+        AssertFloat(talk.SocialPartnerTimer).IsEqual(840f);
+        AssertInt(talk.SocialPartnerDirection).IsEqual(-1);
+
+        // Pair emote: talk roll fails, Next(1800)==0, Next(2)=1, Next(3)=2,
+        // LocalAi2=Next(4)=1, LocalAi3=Next(2)=1.
+        var emoteRng = new Rng([1, 0, 1, 2, 1, 1], fallback: 1);
+        var emote = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            guide, Ctx(socialEnabled: true, canTalk: true, partner: true,
+                partnerDir: -1, partnerSlot: 2, canHomeLeash: false),
+            emoteRng.NextInt);
+        AssertFloat(emote.Ai0).IsEqual(16f);
+        AssertFloat(emote.Ai1).IsEqual(840f);
+        AssertFloat(emote.Ai2).IsEqual(2f);
+        AssertFloat(emote.LocalAi2).IsEqual(1f);
+        AssertInt(emote.Direction).IsEqual(-1);
+        AssertBool(emote.SocialPartnerSignalRequested).IsTrue();
+        AssertInt(emote.SocialPartnerSignalAi0).IsEqual(17);
+        AssertInt(emote.SocialPartnerDirection).IsEqual(1);
+
+        // Idle pause 2 after talk/emote/party/tavern fail.
+        var idleRng = new Rng([1, 1, 1, 1, 0, 1], fallback: 1);
+        var idle = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            guide, Ctx(socialEnabled: true, canTalk: true,
+                canHomeLeash: false), idleRng.NextInt);
+        AssertFloat(idle.Ai0).IsEqual(2f);
+        AssertFloat(idle.Ai1).IsEqual(45f);
+        AssertFloat(idle.Ai2).IsEqual(0f);
+
+        // PartyGirl 208 party emote 6: nextInt(1200)==0 and player available.
+        var partyGirl = TownProfile("PartyGirl");
+        var party = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            partyGirl, Ctx(socialEnabled: true, partyPlayer: true,
+                partyPlayerDir: -1, canHomeLeash: false),
+            new Rng([0], fallback: 1).NextInt);
+        AssertFloat(party.Ai0).IsEqual(6f);
+        AssertFloat(party.Ai1).IsEqual(300f);
+        AssertInt(party.Direction).IsEqual(-1);
+
+        // Tavernkeep 18: party roll fails, nextInt(600)==0, player nearby.
+        var tavern = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            TownProfile("Tavernkeep"),
+            Ctx(socialEnabled: true, tavernPlayer: true,
+                tavernPlayerDir: 1, canHomeLeash: false),
+            new Rng([1, 0], fallback: 1).NextInt);
+        AssertFloat(tavern.Ai0).IsEqual(18f);
+        AssertFloat(tavern.Ai1).IsEqual(300f);
+        AssertInt(tavern.Direction).IsEqual(1);
+
+        // Pirate 11: party/tavern/idle rolls fail, pirate Next(600)==0,
+        // Next(1,4)=3 -> timer 90.
+        var pirate = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            TownProfile("Pirate"),
+            Ctx(socialEnabled: true, canHomeLeash: false),
+            new Rng([1, 1, 1, 0, 3], fallback: 1).NextInt);
+        AssertFloat(pirate.Ai0).IsEqual(11f);
+        AssertFloat(pirate.Ai1).IsEqual(90f);
+
+        // Face player 7: party/tavern/idle/pirate rolls fail, face 0.
+        var face = Ai007Town.Step(State(ai0: 0, ai1: 500, direction: 1),
+            guide, Ctx(socialEnabled: true, facePlayer: true,
+                facePlayerDir: 1, canHomeLeash: false),
+            new Rng([1, 1, 1, 1, 0], fallback: 1).NextInt);
+        AssertFloat(face.Ai0).IsEqual(7f);
+        AssertFloat(face.Ai1).IsEqual(220f);
+        AssertInt(face.Direction).IsEqual(1);
+
+        // Auto-sit ai0=5 from walking when chair is at feet: Next(300)==0,
+        // Next(10800)=250 -> 900+250=1150.
+        var sitRng = new Rng([0, 250], fallback: 1);
+        var sit = Ai007Town.Step(State(ai0: 1, ai1: 500, direction: 1),
+            guide, Ctx(socialEnabled: true, sittingSpot: true,
+                sittingDir: -1, canHomeLeash: false), sitRng.NextInt);
+        AssertFloat(sit.Ai0).IsEqual(5f);
+        AssertFloat(sit.Ai1).IsEqual(1150f);
+        AssertInt(sit.Direction).IsEqual(-1);
+        AssertFloat(sit.VelocityXPx).IsEqual(0f);
+        AssertFloat(sit.VelocityYPx).IsEqual(0.3f); // gravity applied after social
+        AssertBool(sit.SittingTriggered).IsTrue();
+
+        // Dog 638 cannot auto-sit (SittingNumberPositive false).
+        var dog = TownProfile("TownDog");
+        var dogSit = Ai007Town.Step(State(ai0: 1, ai1: 500, direction: 1),
+            dog, Ctx(socialEnabled: true, sittingSpot: true,
+                sittingDir: 1, canHomeLeash: false),
+            new Rng([0, 250], fallback: 1).NextInt);
+        AssertBool(dogSit.SittingTriggered).IsFalse();
+        AssertFloat(dogSit.Ai0).IsEqual(1f);
     }
 }

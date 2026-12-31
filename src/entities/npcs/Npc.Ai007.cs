@@ -27,6 +27,8 @@ public partial class Npc
     private float _ai007PrevVelocityXPx;
     private float _ai007PrevVelocityYPx;
     private Terraria3D.PlacedHouseItem? _ai007DoorToClose;
+    private Npc? _ai007SocialPartnerCandidate;
+    private Terraria3D.PlacedHouseItem? _ai007SittingChair;
 
     public bool IsAi007Active => _ai007Active;
     public float Ai007Ai0 => _ai007State.Ai0;
@@ -44,6 +46,7 @@ public partial class Npc
     public int Ai007Jumps { get; private set; }
     public int Ai007DoorInteractions { get; private set; }
     public int Ai007TicksProcessed { get; private set; }
+    public int Ai007NextIntOverrideForTest { get; set; } = -1;
 
     private void ConfigureAi007()
     {
@@ -257,6 +260,8 @@ public partial class Npc
         bool stinky = playerAlive && player != null && player.HasBuff("Stinky");
         bool drowning = Ai007Drowning();
 
+        _ai007SocialPartnerCandidate = null;
+        _ai007SittingChair = null;
         var ctx = new Ai007Town.Context
         {
             Flag = flag,
@@ -278,7 +283,66 @@ public partial class Npc
             SitDirection = 1,
             HomeFloorX = _ai007HomeFloorX,
             HomeFloorY = _ai007HomeFloorY,
+            SocialEnabled = true,
+            CanTalk = _ai007Profile.IsTownNpc && !_ai007Profile.IsTownPet,
+            PartyActive = main?.WorldEvents?.IsPartyActive == true,
+            PartyRoleAllowed = Ai007AttackTypeZero(_ai007Profile.NpcId),
         };
+
+        // Placed chair/bed furniture near home or feet (AI_007 sitting scan).
+        if (main != null && _ai007HasHomeFloor)
+        {
+            var homeChair = FindAi007Chair(main, _ai007HomeStandWorld,
+                out int homeChairDir);
+            if (homeChair != null && !_ai007Profile.IsTownPet &&
+                !_ai007Profile.IsTownSlime)
+            {
+                ctx.HasSitFurnitureAtHome = true;
+                ctx.SitDirection = homeChairDir;
+            }
+        }
+        if (main != null)
+        {
+            var feetChair = FindAi007Chair(main, GlobalPosition,
+                out int feetChairDir);
+            if (feetChair != null)
+            {
+                _ai007SittingChair = feetChair;
+                ctx.SittingSpotAtFeet = true;
+                ctx.SittingDirection = feetChairDir;
+            }
+        }
+
+        // Nearby town NPC candidate for ai0=3/4 chatter and ai0=16/17 emote.
+        var socialPartner = FindAi007SocialPartner(main, out bool partnerIsPet,
+            out int partnerDir);
+        if (socialPartner != null)
+        {
+            _ai007SocialPartnerCandidate = socialPartner;
+            ctx.NearbyTownPartnerAvailable = true;
+            ctx.NearbyTownPartnerIsPet = partnerIsPet;
+            ctx.NearbyTownPartnerSlot = 0;
+            ctx.NearbyTownPartnerDirection = partnerDir;
+        }
+        if (playerAlive && player != null)
+        {
+            float playerDistPx = player.GlobalPosition.DistanceTo(GlobalPosition) / px;
+            bool near150 = playerDistPx < 150f &&
+                Ai007HasLineOfSight(main, player.GlobalPosition);
+            int playerDir = player.GlobalPosition.X < GlobalPosition.X ? -1 : 1;
+            if (near150)
+            {
+                ctx.PartyPlayerAvailable = true;
+                ctx.PartyPlayerSlot = 0;
+                ctx.PartyPlayerDirection = playerDir;
+                ctx.TavernPlayerAvailable = true;
+                ctx.TavernPlayerSlot = 0;
+                ctx.TavernPlayerDirection = playerDir;
+                ctx.FacePlayerAvailable = true;
+                ctx.FacePlayerSlot = 0;
+                ctx.FacePlayerDirection = playerDir;
+            }
+        }
 
         Vector3 local = main?.Terrain != null
             ? main.Terrain.ToLocal(worldPos) : Vector3.Zero;
@@ -404,12 +468,25 @@ public partial class Npc
         float previousAi0 = _ai007State.Ai0;
         float previousAi1 = _ai007State.Ai1;
         _ai007State = Ai007Town.Step(_ai007State, _ai007Profile, ctx,
-            (min, maxExclusive) => GD.RandRange(min, maxExclusive - 1));
+            (min, maxExclusive) => Ai007NextIntOverrideForTest >= 0
+                ? Mathf.Clamp(Ai007NextIntOverrideForTest, min, maxExclusive - 1)
+                : GD.RandRange(min, maxExclusive - 1));
         Ai007TicksProcessed++;
         if (previousAi0 != 1f && _ai007State.Ai0 == 1f)
             Ai007WalkStarts++;
         if (_ai007State.Jumped)
             Ai007Jumps++;
+        if (_ai007State.SocialPartnerSignalRequested &&
+            _ai007SocialPartnerCandidate != null &&
+            GodotObject.IsInstanceValid(_ai007SocialPartnerCandidate))
+        {
+            ApplyAi007SocialPartnerSignal(_ai007SocialPartnerCandidate,
+                _ai007State.SocialPartnerSignalAi0,
+                _ai007State.SocialPartnerTimer,
+                _ai007State.SocialPartnerDirection,
+                _ai007State.SocialPartnerLocalAi2,
+                _ai007State.SocialPartnerLocalAi3);
+        }
 
         if (_ai007State.TeleportHomeRequested && _ai007HasHomeFloor)
         {
@@ -611,6 +688,105 @@ public partial class Npc
             withinHome35, direction, centerTileX, homeFloorX,
             scanFoundSolid, scanFoundLava, liquidTiles,
             (int)profile.HeightPx);
+    }
+
+    private static bool Ai007AttackTypeZero(int npcId) => npcId is
+        38 or 17 or 107 or 124 or 18 or 369 or 453 or 208 or 142 or 588 or
+        550 or 633;
+
+    private void ApplyAi007SocialPartnerSignal(Npc partner, float ai0,
+        float timer, int direction, float localAi2, float localAi3)
+    {
+        if (!partner._ai007Active || partner.IsDead) return;
+        partner._ai007State.Ai0 = ai0;
+        partner._ai007State.Ai1 = timer;
+        partner._ai007State.Ai2 = 0f;
+        partner._ai007State.Direction = direction == 0 ? 1 : direction;
+        partner._ai007State.SpriteDirection = partner._ai007State.Direction;
+        partner._ai007State.LocalAi2 = localAi2;
+        partner._ai007State.LocalAi3 = localAi3;
+    }
+
+    private Npc? FindAi007SocialPartner(Main? main, out bool isPet,
+        out int direction)
+    {
+        isPet = false;
+        direction = 1;
+        var tree = GetTree();
+        if (main == null || tree == null) return null;
+        Npc? best = null;
+        float bestDist = float.MaxValue;
+        float px = Ai007Town.Pixel;
+        foreach (Node node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is not Npc other || ReferenceEquals(other, this) ||
+                !GodotObject.IsInstanceValid(other) || other.IsQueuedForDeletion() ||
+                other.IsDead || !other._ai007Active) continue;
+            if (other.Talking) continue;
+            if (other._ai007State.Ai0 > 1.5f ||
+                other._ai007State.Ai0 >= 0.5f &&
+                    other._ai007State.Ai1 > 200f ||
+                other._ai007State.Wet) continue;
+            float distPx = other.GlobalPosition.DistanceTo(GlobalPosition) / px;
+            if (distPx <= 20f || distPx >= 100f) continue;
+            if (!Ai007HasLineOfSight(main, other.GlobalPosition)) continue;
+            if (distPx < bestDist)
+            {
+                bestDist = distPx;
+                best = other;
+            }
+        }
+        if (best != null)
+        {
+            isPet = best._ai007Profile.IsTownPet;
+            direction = best.GlobalPosition.X > GlobalPosition.X ? 1 : -1;
+        }
+        return best;
+    }
+
+    private Terraria3D.PlacedHouseItem? FindAi007Chair(Main main,
+        Vector3 anchor, out int direction)
+    {
+        direction = 1;
+        var tree = GetTree();
+        if (tree == null) return null;
+        Terraria3D.PlacedHouseItem? best = null;
+        float bestDist = float.MaxValue;
+        foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not Terraria3D.PlacedHouseItem item ||
+                item.IsQueuedForDeletion() || item.GetParent() != main ||
+                !Terraria3D.PlacedHouseItem.IsChairFurniture(item.FurnitureId))
+                continue;
+            Vector3 delta = item.GlobalPosition - anchor;
+            if (Mathf.Abs(delta.Y) > 1.3f || Mathf.Abs(delta.Z) > 0.95f ||
+                Mathf.Abs(delta.X) > 0.95f) continue;
+            // Do not pick a seat occupied by another town NPC (vanilla scans
+            // sittingManager/ai0==5 town NPCs at the same bottom tile).
+            bool occupied = false;
+            foreach (Node npcNode in tree.GetNodesInGroup("npc"))
+            {
+                if (npcNode is not Npc other || ReferenceEquals(other, this) ||
+                    !GodotObject.IsInstanceValid(other) || other.IsDead)
+                    continue;
+                if (other._ai007Active && other._ai007State.Ai0 == 5f &&
+                    other.GlobalPosition.DistanceTo(item.GlobalPosition) < 0.7f)
+                {
+                    occupied = true;
+                    break;
+                }
+            }
+            if (occupied) continue;
+            float d = Mathf.Abs(delta.X) + Mathf.Abs(delta.Y) +
+                Mathf.Abs(delta.Z);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = item;
+                direction = item.GlobalPosition.X >= anchor.X ? 1 : -1;
+            }
+        }
+        return best;
     }
 
     private void AdvanceAi007Runtime(float delta)

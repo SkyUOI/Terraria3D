@@ -79,6 +79,6 @@ public partial class CoinPortalProjectile : Node3D
         string coin = GD.Randf() < 0.35f ? "SilverCoin" : "CopperCoin";
         int amount = GD.RandRange(1, 3);
         main.SpawnManager.SpawnDroppedItem(coin, amount, GlobalPosition + Vector3.Up * 0.3f);
-        SoundManager.Play("Coin_0", -8f);
+        SoundManager.PlayLegacyNamedCue("Coin_0", GlobalPosition);
     }
 }

@@ -40,7 +40,7 @@ public partial class Player
         bool hit = _main.MiningSystem.StrikePlacedFurniture(
             _main.Terrain, pos, id, pick, out broke, out _, bounds: null, source: node);
         if (!hit) return false;
-        if (playDigSound) SoundManager.Play("Dig_1", -5f);
+        if (playDigSound) SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
         if (broke) _main.MiningSystem.ClearFurnitureDamage(pos, id);
         return true;
     }
@@ -165,7 +165,7 @@ public partial class Player
             _main.Terrain, floor.VoxelPos, floor.FurnitureId, hammer,
             out bool broke, out _, bounds: null, source: floor);
         if (!hit) return false;
-        SoundManager.Play("Dig_1", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
         if (!broke) return true;
         _main.MiningSystem.ClearFurnitureDamage(floor.VoxelPos, floor.FurnitureId);
         return floor.TakeFloorModel(_main);

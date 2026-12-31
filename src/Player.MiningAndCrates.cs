@@ -97,7 +97,7 @@ public partial class Player
         if (toolStats.Pick > 0 &&
             TryMineWallDecoration(hit.Position, hit.PreviousPosition - hit.Position, toolId))
         {
-            SoundManager.Play("Dig_1", -5f);
+            SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
             return true;
         }
         if (toolId == "LaserDrill")
@@ -453,7 +453,7 @@ public partial class Player
             MinePlaceable(closest, Inventory.SelectedItem?.ItemId, crate: false);
             return true;
         }
-        SoundManager.Play("Dig_1", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
         return true;
     }
 
@@ -603,7 +603,7 @@ public partial class Player
             if (floor.IsDisplayDollFurniture && stats.Hammer > 0 && stats.Pick <= 0)
             {
                 if (!floor.ChangeDisplayDollPose()) return false;
-                SoundManager.Play("Dig_1", -5f);
+                SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
                 return true;
             }
             if (MiningSystem.IsHammerOnlyFurniture(floor.FurnitureId))
@@ -1075,7 +1075,7 @@ public partial class Player
                 if (stationNet is { SessionActive: true, IsHosting: true })
                     stationNet.NotifyHostStationRemoved(voxelPos, table.StationId);
                 SpawnTileDrop(table.StationId, 1, voxelPos);
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 return true;
             }
         }
@@ -1150,7 +1150,7 @@ public partial class Player
         // Vanilla clears the HitTile mining cache after the 100-point pound succeeds.
         _main.MiningSystem?.ClearDeviceDamage(voxelPos);
         _main.MiningSystem?.ClearBlockDamage(voxelPos);
-        SoundManager.Play("Dig_1", -5f, 0.04f);
+        SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
         return true;
     }
 }

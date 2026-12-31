@@ -144,7 +144,7 @@ public partial class PlacedHouseItem
         }
 
         // Vanilla CheckPot loot rolls run on the authority (Main.netMode != 1).
-        SoundManager.Play("Dig_1", -4f);
+        SoundManager.PlayLegacyNamedCue("Dig_1", GlobalPosition);
         if (!RollAndSpawnPotLoot(main))
             return false;
         main.Persistence?.MarkPotBroken(PotKey);

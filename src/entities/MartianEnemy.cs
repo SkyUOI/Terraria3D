@@ -11,9 +11,10 @@ namespace Terraria3D.entities;
 
 /// <summary>
 /// Martian Madness ground/sky enemies (vanilla NPC 381/382/383/385/386/387/388/389/390/391/520).
-/// Classic stats and frame grids come from NPC.SetDefaults / Main.npcFrameCount; AI is a compact
-/// 3D adaptation of the Martian fighter/ranged/drone/turret behaviors. Regular Martians scale
-/// by EnemyMaxLifeMultiplier x1/x2/x3 and EnemyDamageMultiplier x1/x2/x3 with no life tweak.
+/// Classic stats and frame grids come from NPC.SetDefaults / Main.npcFrameCount; Tesla Turret
+/// 387 uses pure AI_073, Martian Drone 388 uses pure AI_074, and the remaining roster uses a
+/// compact 3D adaptation of the Martian fighter/ranged behaviors. Regular Martians scale by
+/// EnemyMaxLifeMultiplier and EnemyDamageMultiplier with no life tweak.
 /// </summary>
 public partial class MartianEnemy : Entity
 {
@@ -348,6 +349,13 @@ public partial class MartianEnemy : Entity
             _model3d?.Update(dt);
             return;
         }
+        if (NpcId == 388)
+        {
+            TickAi074Runtime(dt);
+            _model3d?.Update(dt);
+            Velocity = Vector3.Zero;
+            return;
+        }
         _retargetTimer -= dt;
         if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))
         {
@@ -561,6 +569,12 @@ public partial class MartianEnemy : Entity
         if (IsDead) return;
         if (NpcId == 387)
             _ai073PendingHit = true;
+        if (NpcId == 388)
+        {
+            if (_ai074Initialized && _ai074State.Ai0 != 3)
+                _ai074State.VelocityPx += Velocity / (Ai074Pixel * 60f);
+            Velocity = Vector3.Zero;
+        }
         PlayEnemySound(HitSoundForNpc(NpcId));
         HurtSoundCount++;
         var (dustId, scale) = HitDustProfile(NpcId);
@@ -575,6 +589,14 @@ public partial class MartianEnemy : Entity
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
+        if (_ai074SelfDestructed)
+        {
+            // Vanilla AI_074 state 3: HitEffect + active=false after Item_14,
+            // without normal death sound, loot, or world-event kill credit.
+            main?.Network?.NotifyEntityDied(this);
+            QueueFree();
+            return;
+        }
         PlayEnemySound(DeathSoundForNpc(NpcId));
         DeathSoundCount++;
         var (hitDust, hitScale) = HitDustProfile(NpcId);

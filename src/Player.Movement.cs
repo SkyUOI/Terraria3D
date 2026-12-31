@@ -367,9 +367,10 @@ public partial class Player
                 _jumpTicksRemaining = 0;
             }
 
-            // Vanilla Player.Update order: JumpMovement -> WallslideMovement -> rocketBoots -> gravity.
+            // Vanilla Player.Update order: JumpMovement -> WallslideMovement -> rocketBoots -> DashMovement -> gravity.
             UpdateWallSlide(ref velocity, direction, holdingUp, holdingDown, gravityWorld, dt);
             UpdateRocketBoots(ref velocity, jumpHeld, jumpStarted, currentJumpSpeed);
+            StepNinjaDashFromInput(ref velocity, movementBlocked);
 
             // Vanilla gravity + maxFallSpeed (Featherfall slowFall divides gravity by 3, or
             // by 10 while holding Up, capping fall speed at maxFall/3 or maxFall/10).
@@ -425,7 +426,7 @@ public partial class Player
 
         }
 
-        if (!trackHandled)
+        if (!trackHandled && _dashDelay >= 0)
             ApplyHorizontalMovement(ref velocity, direction, dt, onFloor, onLiquidSurface, fluidMoveScale, null);
 
         Velocity = velocity;

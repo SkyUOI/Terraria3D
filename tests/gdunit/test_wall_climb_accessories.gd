@@ -142,6 +142,20 @@ func _arena_spawn() -> Array:
 		if player.is_on_floor() and absf(float(player.velocity.y)) < 0.05:
 			break
 	assert_bool(player.is_on_floor()).is_true()
+	# Voxel edits queue collision remeshing asynchronously; wait until the +X wall
+	# collision shape is actually queryable before testing wall-slide physics.
+	var wall_ready := false
+	for _i in range(180):
+		var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+		var query := PhysicsRayQueryParameters3D.create(
+			player.global_position, player.global_position + Vector3(1.2, 0.0, 0.0))
+		query.exclude = [player.get_rid()]
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty() and float(hit["position"].x - player.global_position.x) < 0.8:
+			wall_ready = true
+			break
+		await get_tree().physics_frame
+	assert_bool(wall_ready).override_failure_message("Timed out waiting for voxel wall collision.").is_true()
 	return [world, player, stand_world]
 
 func _wait_for_slide(player: CharacterBody3D, max_frames: int = 120) -> bool:

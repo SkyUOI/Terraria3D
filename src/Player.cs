@@ -580,6 +580,7 @@ public partial class Player : CharacterBody3D, IDamageable
         bool applyKnockback, bool setInvincibility)
     {
         if (Godmode || IsDead || amount <= 0) return 0;
+        if (TryBlackBeltDodge()) return 0;
         int defense = EffectiveDefense;
         float reduction = Mathf.Clamp(Buffs.GetCombinedEffects().DamageReduction, 0f, 0.99f);
         // Vanilla Main.CalculateDamagePlayersTake + Player.Hurt:

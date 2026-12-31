@@ -239,8 +239,7 @@ public partial class Player
             _ropePrevStrafeSign = 0;
             _wasAirborne = false;
             _fallStartY = GlobalPosition.Y;
-            _canDoubleJump = Equipment.HasAccessory("CloudInABottle") &&
-                !(SpecialEquip?.MountBlocksExtraJumps == true);
+            RefreshDoubleJumpOptions();
         }
 
         if (!TryResolveRopeColumn(tool, _ropeColumnX, _ropeColumnZ, _ropeAnchorY,
@@ -372,8 +371,7 @@ public partial class Player
         Velocity = new Vector3(snap.X, vY, snap.Z);
         _wasAirborne = false;
         _fallStartY = GlobalPosition.Y;
-        _canDoubleJump = Equipment.HasAccessory("CloudInABottle") &&
-            !(SpecialEquip?.MountBlocksExtraJumps == true);
+        RefreshDoubleJumpOptions();
         return true;
     }
 }

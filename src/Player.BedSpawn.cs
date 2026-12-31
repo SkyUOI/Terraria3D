@@ -96,7 +96,7 @@ public partial class Player
         Velocity = Vector3.Zero;
         _wasAirborne = false;
         _fallStartY = BedSpawnPosition.Y;
-        _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+        RefreshDoubleJumpOptions();
         OnLiquidSurface = false;
         SurfaceLiquidType = FluidType.None;
         Enable = false;

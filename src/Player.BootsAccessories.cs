@@ -149,6 +149,20 @@ public partial class Player
                     break;
                 case "ShinyRedBalloon":
                 case "BalloonPufferfish":
+                case "CloudinaBalloon":
+                case "BlizzardinaBalloon":
+                case "SandstorminaBalloon":
+                case "FartInABalloon":
+                case "BundleofBalloons":
+                case "SharkronBalloon":
+                case "HoneyBalloon":
+                case "BlueHorseshoeBalloon":
+                case "WhiteHorseshoeBalloon":
+                case "YellowHorseshoeBalloon":
+                case "BalloonHorseshoeFart":
+                case "BalloonHorseshoeHoney":
+                case "BalloonHorseshoeSharkron":
+                case "HorseshoeBundle":
                     jumpBoostFlag = true;
                     break;
                 case "SandBoots":

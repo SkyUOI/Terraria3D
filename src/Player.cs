@@ -542,7 +542,7 @@ public partial class Player : CharacterBody3D, IDamageable
         // fallStart/jump, and plays SoundID.Item8.
         SetGravityFlipped(!_gravityFlipped);
         _fallStartY = GlobalPosition.Y;
-        _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+        RefreshDoubleJumpOptions();
         SoundManager.PlayLegacyNamedCue("Item_8");
     }
 

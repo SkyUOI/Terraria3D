@@ -701,7 +701,7 @@ public partial class Player
         GlobalPosition = target;
         _wasAirborne = false;
         _fallStartY = target.Y;
-        _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
+        RefreshDoubleJumpOptions();
         OnLiquidSurface = false;
         SurfaceLiquidType = FluidType.None;
         if (waitForTerrain)

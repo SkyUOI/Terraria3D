@@ -272,7 +272,7 @@ public partial class Player
                         _invincibilityTimer = 0f; // vanilla immune=false after stoned fall Hurt
                     }
                 }
-                else
+                else if (!NoFallDamageActive)
                 {
                     float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0) +
                         BootExtraFallBlocks;
@@ -332,13 +332,9 @@ public partial class Player
                         velocity.Y = currentJumpSpeed * gravitySign;
                         jumpStarted = true;
                     }
-                    else if (jumpPressed && _canDoubleJump &&
-                        SpecialEquip?.MountBlocksExtraJumps != true &&
-                        Equipment.HasAccessory("CloudInABottle"))
+                    else if (jumpPressed && TryConsumeDoubleJumpOption(out float doubleJumpFactor))
                     {
-                        _canDoubleJump = false;
-                        _jumpTicksRemaining = Mathf.Max(1,
-                            (int)(jumpHeightTicks * PlayerMovementRules.CloudDoubleJumpHeightFactor));
+                        _jumpTicksRemaining = Mathf.Max(1, (int)(jumpHeightTicks * doubleJumpFactor));
                         velocity.Y = currentJumpSpeed * gravitySign;
                         jumpStarted = true;
                         _fallStartY = GlobalPosition.Y;
@@ -391,7 +387,7 @@ public partial class Player
                 _fallStartY = GlobalPosition.Y;
                 // Vanilla RefreshDoubleJumps only fires when resting/grounded (velocity.Y == 0).
                 if (onFloor)
-                    _canDoubleJump = Equipment.HasAccessory("CloudInABottle") && !(SpecialEquip?.MountBlocksExtraJumps == true);
+                    RefreshDoubleJumpOptions();
             }
             else
             {

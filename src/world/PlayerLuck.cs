@@ -137,7 +137,7 @@ public partial class Player
         if (eq != null)
         {
             if (eq.HasAccessory("LuckyCoin")) equipment += 5f / 100f;
-            if (eq.HasAccessory("LuckyHorseshoe")) equipment += 5f / 100f;
+            if (HasLuckyHorseshoeEffect) equipment += 5f / 100f;
             if (eq.HasAccessory("LuckyClover")) equipment += 3f / 100f;
             if (eq.HasAccessory("WiltedClover")) equipment -= 10f / 100f;
             if (eq.HasAccessory("RavenFeather")) equipment -= 10f / 100f;

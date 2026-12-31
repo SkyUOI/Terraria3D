@@ -101,6 +101,11 @@ func test_musicbox_recording_and_ocean_coral_harvest():
 	# Current cue follows an active placed music box, and recording captures that song.
 	_select_blank_box(player)
 	var cell := Vector3i((player.global_position / 0.5).floor()) + Vector3i(0, 6, -4)
+	# Small-decor placement requires a valid floor support; seed a clear shelf so the
+	# test does not depend on whatever terrain/tree happens to sit at the seed offset.
+	var place_tool = world.Terrain.get_voxel_tool()
+	place_tool.set_voxel(cell, 0)
+	place_tool.set_voxel(cell + Vector3i.DOWN, int(world.GetBlockModel("Stone")))
 	player.ClearMainInventory()
 	player.GiveItem("MusicBoxUnderground", 1)
 	assert_bool(player.SelectItemById("MusicBoxUnderground")).is_true()
@@ -175,6 +180,9 @@ func test_musicbox_recording_and_ocean_coral_harvest():
 	# Real camera-ray pickaxe swing harvests a third coral node (TryMineFurniture path).
 	var third_coral = get_tree().get_nodes_in_group("ocean_coral")[0]
 	var third_pos: Vector3i = third_coral.VoxelPos
+	# The camera ray is clipped to the player's tile-reach box, so place the player at
+	# the remote ocean site before swinging (as in real gameplay).
+	player.global_position = third_coral.global_position
 	var camera: Camera3D = get_tree().root.get_camera_3d()
 	assert_object(camera).is_not_null()
 	camera.global_position = third_coral.global_position + Vector3(1.4, 0.7, 1.4)

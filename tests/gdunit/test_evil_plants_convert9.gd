@@ -12,10 +12,30 @@ const EVIL_PLANTS := [
 	{"id": "CrimsonVines", "tile": 205, "grass": "CrimsonGrass"},
 ]
 
+func _write_world() -> void:
+	var wld_path := ProjectSettings.globalize_path("user://Worlds/Test.wld")
+	DirAccess.make_dir_recursive_absolute(wld_path.get_base_dir())
+	var f := FileAccess.open(wld_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({
+		"WorldName": "Test",
+		"Seed": 2111255746,
+		"WorldSize": "Medium",
+		"Difficulty": "Classic",
+		"WorldEvil": "Corruption",
+		"DrunkWorld": true,
+		"GetGoodWorld": false,
+		"RemixWorld": false,
+		"CreatedAt": "2026-01-01",
+	}))
+	f.close()
+
 func _spawn_world() -> Array:
 	var state_path := ProjectSettings.globalize_path(STATE_PATH)
 	if FileAccess.file_exists(state_path):
 		DirAccess.remove_absolute(state_path)
+	# Both Corruption and Crimson exist together only in Drunk worlds (vanilla bounded
+	# worlds otherwise generate the single selected evil biome).
+	_write_world()
 	var world: Node = Helper.spawn_world(self)
 	get_tree().current_scene = world
 	var player: CharacterBody3D = world.get_node("Player")

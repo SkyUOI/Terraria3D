@@ -508,15 +508,25 @@ func test_chlorophyte_growth_cleanup_and_seeding() -> void:
 	assert_str(_id_at(world, tool, brick_source + Vector3i.RIGHT)).is_equal("ChlorophyteOre")
 
 	# Hardmode JungleGrass 1/300 roll converts Mud within +/-10 into Chlorophyte Ore.
+	# In 3D the vanilla worldSurface/rockLayer depth half-plane varies by (x, z),
+	# so pick a cleared JungleGrass cell that actually passes the depth gate.
 	var jg_source := deep + Vector3i(-2, 0, -2)
-	_place(world, tool, jg_source, "JungleGrass")
+	for _step in range(40):
+		if bool(ms.IsChlorophyteDepthAllowed(jg_source)):
+			break
+		jg_source += Vector3i(0, -4, 0)
 	var seed_target := jg_source + Vector3i(2, 0, 0)
+	var far_target := jg_source + Vector3i(11, 0, 0)
+	tool.set_voxel(jg_source, 0)
+	tool.set_voxel(seed_target, 0)
+	tool.set_voxel(far_target, 0)
+	assert_bool(ms.IsChlorophyteDepthAllowed(jg_source)).is_true()
+	_place(world, tool, jg_source, "JungleGrass")
 	_place(world, tool, seed_target, "Mud")
 	assert_bool(ms.SeedChlorophyteFromJungleGrassForTest(jg_source, seed_target, false)).is_false()
 	assert_str(_id_at(world, tool, seed_target)).is_equal("Mud")
 	assert_bool(ms.SeedChlorophyteFromJungleGrassForTest(jg_source, seed_target, true)).is_true()
 	assert_str(_id_at(world, tool, seed_target)).is_equal("ChlorophyteOre")
-	var far_target := jg_source + Vector3i(11, 0, 0)
 	_place(world, tool, far_target, "Mud")
 	assert_bool(ms.SeedChlorophyteFromJungleGrassForTest(jg_source, far_target, true)).is_false()
 	assert_str(_id_at(world, tool, far_target)).is_equal("Mud")

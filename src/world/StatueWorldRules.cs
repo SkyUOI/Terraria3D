@@ -10,84 +10,109 @@ public readonly record struct StatueSite(string ItemId, int X, int Y, int Z);
 /// world furniture in underground structures. Sites sit on verified solid floors
 /// in the Jungle Temple, Underworld Ruined Fortress, Desert Pyramid, Glowing
 /// Mushroom biome, Marble Cave and Granite Cave. Mining recovers the matching item.
+/// Sites are derived from the seed-driven WorldFeatures structure centers so the
+/// deterministic placements follow the generated rooms for every world seed.
 /// </summary>
 public static class StatueWorldRules
 {
     // Vanilla statues are generated in underground structures (WorldGen statue
     // placement / cabin lists). The 3D project uses one deterministic site per
     // item across existing structures rather than the full procedural statue list.
-    public static readonly StatueSite[] Sites =
-    [
-        // Jungle Temple (-90, -70): Golem chamber floor at TempleTopY - 30.
-        new("LihzahrdStatue", -95, -51, -65),
-        new("LihzahrdWatcherStatue", -93, -51, -65),
-        new("LihzahrdGuardianStatue", -91, -51, -65),
-        new("HornetStatue", -89, -51, -65),
-        new("QueenStatue", -87, -51, -65),
-        new("KingStatue", -85, -51, -65),
-        new("PillarStatue", -93, -51, -64),
-        new("SpearStatue", -91, -51, -64),
-        new("SunflowerStatue", -89, -51, -64),
-        new("TreeStatue", -87, -51, -64),
+    public static StatueSite[] Sites => BuildSites();
 
-        // Underworld Ruined Fortress (18, 0): ground floor (HellFortFloorY + 1).
-        new("ImpStatue", 17, -402, -5),
-        new("BatStatue", 17, -402, -3),
-        new("EyeballStatue", 18, -402, 3),
-        new("GloomStatue", 17, -402, 5),
+    private static StatueSite[] BuildSites()
+    {
+        int tcx = WorldFeatures.TempleCenterX, tcz = WorldFeatures.TempleCenterZ;
+        int templeY = WorldFeatures.TempleTopY - 30;
 
-        // Underworld Ruined Fortress: mid floor (HellFortFloorY + 6).
-        new("SkeletonStatue", 15, -397, -4),
-        new("BoneSkeletonStatue", 19, -397, -4),
-        new("UndeadVikingStatue", 13, -397, -2),
-        new("ZombieArmStatue", 17, -397, -2),
-        new("BloodZombieStatue", 21, -397, -2),
-        new("HopliteStatue", 13, -397, 1),
-        new("HarpyStatue", 17, -397, 1),
-        new("MedusaStatue", 23, -397, 1),
-        new("ReaperStatue", 15, -397, 4),
-        new("WraithStatue", 19, -397, 4),
+        int hfx = WorldFeatures.HellFortCenterX, hfz = WorldFeatures.HellFortCenterZ;
+        int hfY = WorldFeatures.HellFortFloorY;
 
-        // Underworld Ruined Fortress: top floor (HellFortFloorY + 11).
-        new("GargoyleStatue", 17, -392, -4),
-        new("ShieldStatue", 21, -392, -4),
-        new("CorruptStatue", 13, -392, 0),
-        new("CrabStatue", 15, -392, 2),
-        new("SharkStatue", 19, -392, 2),
-        new("DripplerStatue", 21, -392, 2),
+        int px = WorldFeatures.PyramidCenterX, pz = WorldFeatures.PyramidCenterZ;
+        int pyramidY = WorldFeatures.PyramidSurfaceY - 11;
 
-        // Desert Pyramid Pharaoh chamber (-74, 82): floor at PyramidSurfaceY - 11.
-        new("ChestStatue", -78, 37, 79),
-        new("WomanStatue", -76, 37, 79),
-        new("GoblinStatue", -74, 37, 79),
-        new("BombStatue", -72, 37, 79),
-        new("PotionStatue", -73, 37, 81),
-        new("PotStatue", -73, 37, 83),
+        int mx = WorldFeatures.MushroomCenterX, mz = WorldFeatures.MushroomCenterZ;
+        int mushroomY = WorldFeatures.MushroomCenterY - 4;
 
-        // Glowing Mushroom biome (32, 72): floor at MushroomCenterY - 4.
-        new("HeartStatue", 30, -48, 66),
-        new("BootStatue", 32, -48, 66),
-        new("SwordStatue", 34, -48, 66),
-        new("AxeStatue", 25, -48, 67),
-        new("PickaxeStatue", 27, -48, 67),
-        new("AnvilStatue", 36, -48, 67),
-        new("HammerStatue", 38, -48, 67),
-        new("StarStatue", 29, -48, 68),
-        new("BowStatue", 31, -48, 68),
-        new("BoomerangStatue", 33, -48, 68),
+        int mbx = WorldFeatures.MarbleCenterX, mbz = WorldFeatures.MarbleCenterZ;
+        int marbleY = WorldFeatures.MarbleCenterY - 3;
 
-        // Marble Cave (54, -44): main floor at MarbleCenterY - 3.
-        new("UnicornStatue", 51, -34, -47),
-        new("PigronStatue", 53, -34, -47),
-        new("SlimeStatue", 55, -34, -47),
-        new("WallCreeperStatue", 57, -34, -47),
+        int gx = WorldFeatures.GraniteCenterX, gz = WorldFeatures.GraniteCenterZ;
+        int graniteY = WorldFeatures.GraniteCenterY - 4;
 
-        // Granite Cave (-54, 62): main floor at GraniteCenterY - 4.
-        new("GraniteGolemStatue", -55, -60, 58),
-        new("CrossStatue", -53, -60, 58),
-        new("JellyfishStatue", -57, -60, 59),
-        new("PiranhaStatue", -52, -60, 59),
-    ];
+        return
+        [
+            // Jungle Temple (-90, -70): Golem chamber floor at TempleTopY - 30.
+            new("LihzahrdStatue", tcx - 5, templeY, tcz + 5),
+            new("LihzahrdWatcherStatue", tcx - 3, templeY, tcz + 5),
+            new("LihzahrdGuardianStatue", tcx - 1, templeY, tcz + 5),
+            new("HornetStatue", tcx + 1, templeY, tcz + 5),
+            new("QueenStatue", tcx + 3, templeY, tcz + 5),
+            new("KingStatue", tcx + 5, templeY, tcz + 5),
+            new("PillarStatue", tcx - 3, templeY, tcz + 6),
+            new("SpearStatue", tcx - 1, templeY, tcz + 6),
+            new("SunflowerStatue", tcx + 1, templeY, tcz + 6),
+            new("TreeStatue", tcx + 3, templeY, tcz + 6),
+
+            // Underworld Ruined Fortress (18, 0): ground floor (HellFortFloorY + 1).
+            new("ImpStatue", hfx - 1, hfY + 1, hfz - 5),
+            new("BatStatue", hfx - 1, hfY + 1, hfz - 3),
+            new("EyeballStatue", hfx, hfY + 1, hfz + 3),
+            new("GloomStatue", hfx - 1, hfY + 1, hfz + 5),
+
+            // Underworld Ruined Fortress: mid floor (HellFortFloorY + 6).
+            new("SkeletonStatue", hfx - 3, hfY + 6, hfz - 4),
+            new("BoneSkeletonStatue", hfx + 1, hfY + 6, hfz - 4),
+            new("UndeadVikingStatue", hfx - 5, hfY + 6, hfz - 2),
+            new("ZombieArmStatue", hfx - 1, hfY + 6, hfz - 2),
+            new("BloodZombieStatue", hfx + 3, hfY + 6, hfz - 2),
+            new("HopliteStatue", hfx - 5, hfY + 6, hfz + 1),
+            new("HarpyStatue", hfx - 1, hfY + 6, hfz + 1),
+            new("MedusaStatue", hfx + 5, hfY + 6, hfz + 1),
+            new("ReaperStatue", hfx - 3, hfY + 6, hfz + 4),
+            new("WraithStatue", hfx + 1, hfY + 6, hfz + 4),
+
+            // Underworld Ruined Fortress: top floor (HellFortFloorY + 11).
+            new("GargoyleStatue", hfx - 1, hfY + 11, hfz - 4),
+            new("ShieldStatue", hfx + 3, hfY + 11, hfz - 4),
+            new("CorruptStatue", hfx - 5, hfY + 11, hfz),
+            new("CrabStatue", hfx - 3, hfY + 11, hfz + 2),
+            new("SharkStatue", hfx + 1, hfY + 11, hfz + 2),
+            new("DripplerStatue", hfx + 3, hfY + 11, hfz + 2),
+
+            // Desert Pyramid Pharaoh chamber (-74, 82): floor at PyramidSurfaceY - 11.
+            new("ChestStatue", px - 4, pyramidY, pz - 3),
+            new("WomanStatue", px - 2, pyramidY, pz - 3),
+            new("GoblinStatue", px, pyramidY, pz - 3),
+            new("BombStatue", px + 2, pyramidY, pz - 3),
+            new("PotionStatue", px + 1, pyramidY, pz - 1),
+            new("PotStatue", px + 1, pyramidY, pz + 1),
+
+            // Glowing Mushroom biome (32, 72): floor at MushroomCenterY - 4.
+            new("HeartStatue", mx - 2, mushroomY, mz - 6),
+            new("BootStatue", mx, mushroomY, mz - 6),
+            new("SwordStatue", mx + 2, mushroomY, mz - 6),
+            new("AxeStatue", mx - 7, mushroomY, mz - 5),
+            new("PickaxeStatue", mx - 5, mushroomY, mz - 5),
+            new("AnvilStatue", mx + 4, mushroomY, mz - 5),
+            new("HammerStatue", mx + 6, mushroomY, mz - 5),
+            new("StarStatue", mx - 3, mushroomY, mz - 4),
+            new("BowStatue", mx - 1, mushroomY, mz - 4),
+            new("BoomerangStatue", mx + 1, mushroomY, mz - 4),
+
+            // Marble Cave (54, -44): main floor at MarbleCenterY - 3.
+            new("UnicornStatue", mbx - 3, marbleY, mbz - 3),
+            new("PigronStatue", mbx - 1, marbleY, mbz - 3),
+            new("SlimeStatue", mbx + 1, marbleY, mbz - 3),
+            new("WallCreeperStatue", mbx + 3, marbleY, mbz - 3),
+
+            // Granite Cave (-54, 62): main floor at GraniteCenterY - 4.
+            new("GraniteGolemStatue", gx - 1, graniteY, gz - 4),
+            new("CrossStatue", gx + 1, graniteY, gz - 4),
+            new("JellyfishStatue", gx - 3, graniteY, gz - 3),
+            new("PiranhaStatue", gx + 2, graniteY, gz - 3),
+        ];
+    }
 
     public static readonly string[] AllItemIds = [.. Sites.Select(s => s.ItemId)];
 }

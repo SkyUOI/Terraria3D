@@ -77,6 +77,9 @@ func test_dungeon_and_obsidian_decor_are_placed_and_mineable() -> void:
 		var ceiling := str(id).ends_with("Chandelier")
 		var origin := pos + Vector3i(-1, -2, -1)
 		var expected_pos: Vector3 = world.Terrain.to_global(Vector3(pos) + Vector3(0.5, 0.0, 0.5))
+		# Even-width 2xN floor models snap one half-block toward +X (0.5 voxel = 0.25m).
+		if str(id).ends_with("Vase") or str(id).ends_with("Candelabra"):
+			expected_pos.x += 0.25
 		assert_bool(item.global_position.is_equal_approx(expected_pos)).override_failure_message(
 			"%s position %s != %s" % [str(id), str(item.global_position), str(expected_pos)]).is_true()
 		assert_int(_generator_cell(world, origin, Vector3i(3, 5, 3), Vector3i(1, 2, 1))).override_failure_message(

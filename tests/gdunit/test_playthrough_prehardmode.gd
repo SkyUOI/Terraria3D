@@ -432,15 +432,18 @@ func test_underground_cave_exploration_ore_and_chest_loot() -> void:
 		assert_int(int(player.CountInventoryItem(ore_drop))).override_failure_message(
 			"Mining %s should add %s" % [ore_block, ore_drop]).is_greater(ore_before)
 
-	# 3. Find the guaranteed underground Crimson chasm chest, enter the chasm, open it and loot
-	#    the vanilla Life Crystal reward through the real chest UI/loot flow.
+	# 3. Find the guaranteed underground chasm chest for the world's evil biome, enter the chasm,
+	#    open it and loot the vanilla reward through the real chest UI/loot flow.
+	var progress = world.get_node("WorldProgress")
+	var chasm_key := "Crimson" if bool(progress.PlanHasCrimson) and not bool(progress.PlanHasCorruption) else "Shadow"
+	var expected_reward := "LifeCrystal" if chasm_key == "Crimson" else "ShadowOrb"
 	var chest: Node = null
 	for node in get_tree().get_nodes_in_group("placed_chest"):
-		if is_instance_valid(node) and str(node.ChestKey) == "Crimson":
+		if is_instance_valid(node) and str(node.ChestKey) == chasm_key:
 			chest = node
 			break
 	assert_object(chest).override_failure_message(
-		"Expected guaranteed underground Crimson chasm chest").is_not_null()
+		"Expected guaranteed underground %s chasm chest" % chasm_key).is_not_null()
 	if chest != null:
 		player.global_position = chest.global_position + Vector3(0.0, 1.0, 1.4)
 		player.velocity = Vector3.ZERO
@@ -448,11 +451,11 @@ func test_underground_cave_exploration_ore_and_chest_loot() -> void:
 			await get_tree().process_frame
 		assert_int(int(world.DayCycleNode.CurrentDepth)).override_failure_message(
 			"Player at the chasm chest should be underground").is_greater_equal(1)
-		var crystal_before := int(player.CountInventoryItem("LifeCrystal"))
+		var reward_before := int(player.CountInventoryItem(expected_reward))
 		ui.OpenChest(chest)
 		await get_tree().process_frame
 		assert_bool(chest.IsOpen).override_failure_message(
-			"Opening the Crimson chasm chest should animate it open").is_true()
+			"Opening the %s chasm chest should animate it open" % chasm_key).is_true()
 		assert_bool(ui.PlayerInventoryOpen).override_failure_message(
 			"Opening a chest should show the inventory/chest UI").is_true()
 		var panel = ui.find_child("VanillaChestLayer", true, false)
@@ -461,8 +464,8 @@ func test_underground_cave_exploration_ore_and_chest_loot() -> void:
 			var actions = panel.get_child(panel.get_child_count() - 1)
 			actions.get_child(0).pressed.emit()
 		await get_tree().process_frame
-		assert_int(int(player.CountInventoryItem("LifeCrystal"))).override_failure_message(
-			"Looting the Crimson chasm chest should grant the vanilla Life Crystal").is_equal(crystal_before + 1)
+		assert_int(int(player.CountInventoryItem(expected_reward))).override_failure_message(
+			"Looting the %s chasm chest should grant %s" % [chasm_key, expected_reward]).is_equal(reward_before + 1)
 		ui.SetPlayerInventoryOpen(false)
 		await get_tree().process_frame
 

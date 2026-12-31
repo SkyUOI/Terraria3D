@@ -118,7 +118,12 @@ func test_placed_models() -> void:
 				assert_bool(player.HitVoxelWithTool(cell+offset, "Pwnhammer")).override_failure_message(id).is_true()
 			else:
 				assert_bool(player.HitVoxelWithTool(cell+offset, "Picksaw")).override_failure_message(id).is_true()
-			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
+			# TileID.Sets.Boulders (138/484/664/665/711..716) drop no item on break; they
+			# turn into their rolling-boulder projectile instead (covered by test_boulder_solidity.gd).
+			if id not in ["Boulder", "BouncyBoulder", "Ghoulder", "LavaBoulder",
+					"LifeCrystalBoulder", "Poulder", "RainbowBoulder", "RollingCactus",
+					"SpiderBoulder"]:
+				assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
 		else:
 			# Non-floor placed models (candles, lanterns, TikiTorch, music boxes, legacy
 			# wooden furniture, ...) use the small-decor pickaxe accumulation path.

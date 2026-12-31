@@ -102,8 +102,9 @@ func test_hive_has_larva_and_pickaxe_break_summons_queen_bee() -> void:
 	var player: CharacterBody3D = holder[1]
 	assert_int(int(world.GetBlockModel("Larva"))).override_failure_message(
 		"Larva block model must be registered").is_greater(0)
+	var hive_site: Vector2i = world.get_node("WorldProgress").HiveSite
 	var cy := int(world.HiveCenterY)
-	var larva_scan := _find_larva(world, -74, cy, -40)
+	var larva_scan := _find_larva(world, hive_site.x, cy, hive_site.y)
 	assert_int(int(larva_scan["count"])).override_failure_message(
 		"HiveBiome must contain one Larva stand block").is_equal(1)
 	assert_str(str(larva_scan["below"])).override_failure_message(

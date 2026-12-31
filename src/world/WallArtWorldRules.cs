@@ -10,61 +10,84 @@ public readonly record struct WallArtWorldSite(string ItemId, int X, int Y, int 
 /// ITEM-STUB-WALL-ART-WORLD-SOURCES: 39 remaining vanilla paintings and wall
 /// decorations mounted on generated structure walls (Dungeon wings, Underworld
 /// Ruined Fortress, Desert Pyramid). The matching wall faces are generated behind
-/// every footprint so detaching the art with a pickaxe recovers its item.
+/// every footprint so detaching the art with a pickaxe recovers its item. Sites are
+/// derived from the seed-driven WorldFeatures structure centers so the mounts follow
+/// the generated rooms for every world seed.
 /// </summary>
 public static class WallArtWorldRules
 {
-    public static readonly WallArtWorldSite[] Sites =
-    [
-        // Blue Dungeon vault walls.
-        new("Catacomb", 117, 47, -31, 0, 0, 1, "BlueBrickWall"),
-        new("Sunflowers", 112, 47, -29, 1, 0, 0, "BlueBrickWall"),
-        new("TerrarianGothic", 124, 47, -29, -1, 0, 0, "BlueBrickWall"),
-        new("GuidePicasso", 118, 47, -27, 0, 0, 1, "BlueBrickWall"),
-        new("FatherofSomeone", 112, 47, -25, 1, 0, 0, "BlueBrickWall"),
-        new("NurseLisa", 124, 47, -25, -1, 0, 0, "BlueBrickWall"),
-        new("Discover", 117, 47, -23, 0, 0, 1, "BlueBrickWall"),
-        new("OldMiner", 113, 47, -21, 0, 0, -1, "BlueBrickWall"),
-        new("TheMerchant", 121, 47, -21, 0, 0, -1, "BlueBrickWall"),
+    public static WallArtWorldSite[] Sites => BuildSites();
 
-        // Pink Dungeon vault walls.
-        new("CrownoDevoursHisLunch", 118, 26, -16, 1, 0, 0, "PinkBrickWall"),
-        new("RareEnchantment", 110, 27, -27, 0, 0, 1, "PinkBrickWall"),
-        new("Outcast", 114, 27, -27, 0, 0, 1, "PinkBrickWall"),
-        new("FairyGuides", 118, 27, -27, 0, 0, 1, "PinkBrickWall"),
-        new("AHorribleNightforAlchemy", 104, 27, -24, 1, 0, 0, "PinkBrickWall"),
-        new("MorningHunt", 114, 27, -23, 0, 0, 1, "PinkBrickWall"),
-        new("CatSword", 104, 27, -20, 1, 0, 0, "PinkBrickWall"),
-        new("LizardKing", 109, 27, -20, 1, 0, 0, "PinkBrickWall"),
-        new("BannerOfTheBeast", 104, 27, -16, 1, 0, 0, "PinkBrickWall"),
-        new("PaintingBouldChoices", 108, 27, -15, 0, 0, -1, "PinkBrickWall"),
-        new("PaintingRemix", 112, 27, -15, 0, 0, -1, "PinkBrickWall"),
+    private static WallArtWorldSite[] BuildSites()
+    {
+        int dcx = WorldFeatures.DungeonCenterX;
+        int dcz = WorldFeatures.DungeonCenterZ;
+        int dTop = WorldFeatures.DungeonTopY;
+        int pvx = dcx - 8, pvz = dcz + 6;
+        int gvx = dcx + 8, gvz = dcz - 6;
+        int hfx = WorldFeatures.HellFortCenterX;
+        int hfz = WorldFeatures.HellFortCenterZ;
+        int hellY = WorldFeatures.HellFortFloorY;
+        int px = WorldFeatures.PyramidCenterX;
+        int pz = WorldFeatures.PyramidCenterZ;
+        int pyramidY = WorldFeatures.PyramidSurfaceY - 10;
 
-        // Green Dungeon vault walls.
-        new("WallSkeleton", 132, 5, -36, -1, 0, 0, "GreenBrickWall"),
-        new("HangingSkeleton", 120, 5, -35, 1, 0, 0, "GreenBrickWall"),
-        new("Waldo", 125, 5, -35, 0, 0, -1, "GreenBrickWall"),
-        new("Land", 132, 5, -32, -1, 0, 0, "GreenBrickWall"),
-        new("AmericanExplosive", 120, 5, -31, 1, 0, 0, "GreenBrickWall"),
-        new("GloriousNight", 132, 5, -28, -1, 0, 0, "GreenBrickWall"),
-        new("SufficientlyAdvanced", 118, 5, -27, 0, 0, 1, "GreenBrickWall"),
-        new("StrangeGrowth", 122, 5, -27, 0, 0, 1, "GreenBrickWall"),
-        new("HappyLittleTree", 127, 5, -26, -1, 0, 0, "GreenBrickWall"),
+        int blueY = dTop - 16;
+        int pinkY = dTop - 36;
+        int greenY = dTop - 58;
 
-        // Underworld Ruined Fortress interior walls.
-        new("StrangeDeadFellows", 23, -401, -4, -1, 0, 0, "ObsidianBrickWall"),
-        new("Secrets", 13, -401, 3, 1, 0, 0, "ObsidianBrickWall"),
-        new("FindingGold", 23, -401, 3, -1, 0, 0, "ObsidianBrickWall"),
-        new("Bioluminescence", 22, -396, -5, 0, 0, 1, "ObsidianBrickWall"),
-        new("Wildflowers", 13, -396, 4, 1, 0, 0, "ObsidianBrickWall"),
-        new("VikingVoyage", 23, -396, 4, -1, 0, 0, "ObsidianBrickWall"),
-        new("Bifrost", 14, -391, -5, 0, 0, 1, "ObsidianBrickWall"),
-        new("Heartlands", 18, -391, -5, 0, 0, 1, "ObsidianBrickWall"),
+        return
+        [
+            // Blue Dungeon vault walls.
+            new("Catacomb", dcx - 1, blueY, dcz - 5, 0, 0, 1, "BlueBrickWall"),
+            new("Sunflowers", dcx - 6, blueY, dcz - 3, 1, 0, 0, "BlueBrickWall"),
+            new("TerrarianGothic", dcx + 6, blueY, dcz - 3, -1, 0, 0, "BlueBrickWall"),
+            new("GuidePicasso", dcx, blueY, dcz - 1, 0, 0, 1, "BlueBrickWall"),
+            new("FatherofSomeone", dcx - 6, blueY, dcz + 1, 1, 0, 0, "BlueBrickWall"),
+            new("NurseLisa", dcx + 6, blueY, dcz + 1, -1, 0, 0, "BlueBrickWall"),
+            new("Discover", dcx - 1, blueY, dcz + 3, 0, 0, 1, "BlueBrickWall"),
+            new("OldMiner", dcx - 5, blueY, dcz + 5, 0, 0, -1, "BlueBrickWall"),
+            new("TheMerchant", dcx + 3, blueY, dcz + 5, 0, 0, -1, "BlueBrickWall"),
 
-        // Desert Pyramid Pharaoh chamber walls.
-        new("ForestTroll", -78, 38, 78, 0, 0, 1, "SandstoneBrickWall"),
-        new("AuroraBorealis", -74, 38, 78, 0, 0, 1, "SandstoneBrickWall"),
-    ];
+            // Pink Dungeon vault walls.
+            new("CrownoDevoursHisLunch", pvx + 6, pinkY, pvz + 4, -1, 0, 0, "PinkBrickWall"),
+            new("RareEnchantment", pvx, pinkY, pvz - 7, 0, 0, 1, "PinkBrickWall"),
+            new("Outcast", pvx + 4, pinkY, pvz - 7, 0, 0, 1, "PinkBrickWall"),
+            new("FairyGuides", pvx + 8, pinkY, pvz - 7, 0, 0, 1, "PinkBrickWall"),
+            new("AHorribleNightforAlchemy", pvx - 6, pinkY, pvz - 4, 1, 0, 0, "PinkBrickWall"),
+            new("MorningHunt", pvx + 4, pinkY, pvz - 3, 0, 0, 1, "PinkBrickWall"),
+            new("CatSword", pvx - 6, pinkY, pvz, 1, 0, 0, "PinkBrickWall"),
+            new("LizardKing", pvx - 1, pinkY, pvz, 1, 0, 0, "PinkBrickWall"),
+            new("BannerOfTheBeast", pvx - 6, pinkY, pvz + 4, 1, 0, 0, "PinkBrickWall"),
+            new("PaintingBouldChoices", pvx - 2, pinkY, pvz + 5, 0, 0, -1, "PinkBrickWall"),
+            new("PaintingRemix", pvx + 2, pinkY, pvz + 5, 0, 0, -1, "PinkBrickWall"),
+
+            // Green Dungeon vault walls.
+            new("WallSkeleton", gvx + 6, greenY, gvz - 4, -1, 0, 0, "GreenBrickWall"),
+            new("HangingSkeleton", gvx - 6, greenY, gvz - 3, 1, 0, 0, "GreenBrickWall"),
+            new("Waldo", gvx - 1, greenY, gvz - 3, 0, 0, -1, "GreenBrickWall"),
+            new("Land", gvx + 6, greenY, gvz, -1, 0, 0, "GreenBrickWall"),
+            new("AmericanExplosive", gvx - 6, greenY, gvz + 1, 1, 0, 0, "GreenBrickWall"),
+            new("GloriousNight", gvx + 6, greenY, gvz + 4, -1, 0, 0, "GreenBrickWall"),
+            new("SufficientlyAdvanced", gvx - 8, greenY, gvz + 5, 0, 0, 1, "GreenBrickWall"),
+            new("StrangeGrowth", gvx - 4, greenY, gvz + 5, 0, 0, 1, "GreenBrickWall"),
+            new("HappyLittleTree", gvx + 1, greenY, gvz + 6, -1, 0, 0, "GreenBrickWall"),
+
+            // Underworld Ruined Fortress interior walls.
+            new("StrangeDeadFellows", hfx + 5, hellY + 2, hfz - 4, -1, 0, 0, "ObsidianBrickWall"),
+            new("Secrets", hfx - 5, hellY + 2, hfz + 3, 1, 0, 0, "ObsidianBrickWall"),
+            new("FindingGold", hfx + 5, hellY + 2, hfz + 3, -1, 0, 0, "ObsidianBrickWall"),
+            new("Bioluminescence", hfx + 4, hellY + 7, hfz - 5, 0, 0, 1, "ObsidianBrickWall"),
+            new("Wildflowers", hfx - 5, hellY + 7, hfz + 4, 1, 0, 0, "ObsidianBrickWall"),
+            new("VikingVoyage", hfx + 5, hellY + 7, hfz + 4, -1, 0, 0, "ObsidianBrickWall"),
+            new("Bifrost", hfx - 4, hellY + 12, hfz - 5, 0, 0, 1, "ObsidianBrickWall"),
+            new("Heartlands", hfx, hellY + 12, hfz - 5, 0, 0, 1, "ObsidianBrickWall"),
+
+            // Desert Pyramid Pharaoh chamber walls.
+            new("ForestTroll", px - 4, pyramidY, pz - 4, 0, 0, 1, "SandstoneBrickWall"),
+            new("AuroraBorealis", px, pyramidY, pz - 4, 0, 0, 1, "SandstoneBrickWall"),
+        ];
+    }
 
     public static readonly string[] AllItemIds = [.. Sites.Select(s => s.ItemId)];
 }

@@ -46,6 +46,8 @@ func run_checks():
 	if tool.get_voxel(target) != 0:
 		return fail("Voxel was not cleared after mining.")
 
+	# Vanilla Item.NewItem drops are physical DroppedItem nodes, not direct inventory adds.
+	player.CollectAllWorldDropsForTest()
 	if player.CountInventoryItem("DirtBlock") < 1:
 		return fail("Expected DirtBlock in inventory after mining.")
 
@@ -73,6 +75,7 @@ func run_checks():
 		return fail("Chopping tree returned false.")
 	if tool.get_voxel(base + Vector3i(0, 6, 0)) != 0 or tool.get_voxel(base + Vector3i(1, 7, 0)) != 0:
 		return fail("Tree trunk or canopy was not cleared by chained chop.")
+	player.CollectAllWorldDropsForTest()
 	var wood_before: int = player.CountInventoryItem("Wood")
 	if wood_before < 7:
 		return fail("Expected at least 7 Wood after chopping 7-block trunk.")

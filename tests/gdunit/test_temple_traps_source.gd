@@ -86,6 +86,10 @@ func _break_with_camera_ray(cell: Vector3i, expected_type: String, approach_from
 		return false
 	var center := _cell_world(cell)
 	var z_offset := -1.6 if approach_from_north else 1.6
+	# Vanilla TileReachCheckSettings requires the player body itself within tile
+	# range of the aimed mechanism; position the player beside the target before
+	# casting the camera ray so remote teleports do not fail the reach check.
+	player.global_position = center
 	camera.global_position = center + Vector3(0.0, 0.45, z_offset)
 	camera.look_at(center, Vector3.UP)
 	player.ResetUseCooldownForTest()

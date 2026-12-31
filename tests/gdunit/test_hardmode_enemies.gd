@@ -60,8 +60,8 @@ const POOL_EXPECTATIONS := [
 	["Snow", true, 0, true, ["Werewolf", "IceTortoise", "IceElemental", "IceGolem"]],
 	["Snow", false, 2, true, ["IceTortoise", "IceElemental", "IceMimic"]],
 	["Snow", true, 2, true, ["IceTortoise", "IceElemental", "IceBat"]],
-	["Jungle", false, 0, true, ["MossHornet", "Moth", "Bee", "Derpling"]],
-	["Jungle", true, 0, true, ["MossHornet", "Moth", "Derpling", "Bee"]],
+	["Jungle", false, 0, true, ["MossHornet", "Bee", "Derpling"]],
+	["Jungle", true, 0, true, ["MossHornet", "Derpling", "Bee"]],
 	["Jungle", false, 2, true, ["GiantTortoise", "JungleCreeper", "MossHornet", "Moth"]],
 	["Jungle", true, 2, true, ["GiantTortoise", "JungleCreeper", "Moth", "JungleBat"]],
 	["Corruption", false, 0, true, ["CursedHammer", "Corruptor"]],
@@ -74,10 +74,12 @@ const POOL_EXPECTATIONS := [
 	["Hallow", true, 0, true, ["Pixie", "WanderingEye"]],
 	["Hallow", false, 2, true, ["ChaosElemental", "EnchantedSword", "IlluminantBat", "IlluminantSlime", "Gastropod"]],
 	["Hallow", true, 2, true, ["ChaosElemental", "EnchantedSword", "IlluminantBat"]],
-	["Forest", false, 2, true, ["ArmoredSkeleton", "RuneWizard", "GiantCursedSkull", "SporeBat", "SporeSkeleton", "MushiLadybug", "AnomuraFungus", "FungiBulb", "FungoFish"]],
-	["Forest", true, 2, true, ["ArmoredSkeleton", "RuneWizard", "GiantCursedSkull", "SporeBat", "SporeSkeleton", "MushiLadybug", "AnomuraFungus", "FungiBulb", "FungoFish"]],
-	["Dungeon", false, 2, true, ["Paladin", "SkeletonCommando", "TacticalSkeleton", "SkeletonSniper", "Necromancer", "RaggedCaster", "GiantCursedSkull", "ShadowFlameApparition"]],
-	["Dungeon", true, 2, true, ["Paladin", "SkeletonCommando", "TacticalSkeleton", "SkeletonSniper", "Necromancer", "RaggedCaster", "GiantCursedSkull", "ShadowFlameApparition"]],
+	["Forest", false, 2, true, ["ArmoredSkeleton", "RuneWizard", "SkeletonArcher", "GiantBat"]],
+	["Forest", true, 2, true, ["ArmoredSkeleton", "RuneWizard", "SkeletonArcher", "GiantBat"]],
+	["Mushroom", false, 2, true, ["SporeBat", "SporeSkeleton", "MushiLadybug", "AnomuraFungus", "GiantFungiBulb", "FungoFish"]],
+	["Mushroom", true, 2, true, ["SporeBat", "SporeSkeleton", "MushiLadybug", "AnomuraFungus", "GiantFungiBulb", "FungoFish"]],
+	["Dungeon", false, 2, true, ["Paladin", "SkeletonCommando", "TacticalSkeleton", "SkeletonSniper", "Necromancer", "RaggedCaster", "GiantCursedSkull", "ShadowFlameApparition"], true],
+	["Dungeon", true, 2, true, ["Paladin", "SkeletonCommando", "TacticalSkeleton", "SkeletonSniper", "Necromancer", "RaggedCaster", "GiantCursedSkull", "ShadowFlameApparition"], true],
 	["Temple", false, 2, true, ["Lihzahrd", "FlyingSnake"]],
 	["Temple", true, 2, true, ["Lihzahrd", "FlyingSnake"]],
 ]
@@ -200,11 +202,16 @@ func test_hardmode_enemies_stats_sprites_pools_biomes_and_loot() -> void:
 	_pool_contains(Array(spawner.GetSpawnPoolEntityIds("Snow", false, 0)), ["IceSlime", "SnowFlinx"])
 	var union: Dictionary = {}
 	for entry in POOL_EXPECTATIONS:
-		var hard_ids: Array = Array(spawner.GetSpawnPoolEntityIdsForMode(
-			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		var post_plantera: bool = entry.size() > 5 and bool(entry[5])
+		var hard_ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3]), post_plantera))
 		_pool_contains(hard_ids, entry[4])
 		for type_id in hard_ids:
 			union[str(type_id)] = true
+	# Early Hardmode Dungeon keeps the pre-Plantera roster.
+	var early_dungeon := Array(spawner.GetSpawnPoolEntityIdsForStage("Dungeon", false, 2, true, false))
+	assert_bool(early_dungeon.has("Paladin")).is_false()
+	assert_bool(early_dungeon.has("CursedSkull")).is_true()
 	for type_id in ENEMIES:
 		assert_bool(union.has(str(type_id))).override_failure_message(
 			"Hardmode enemy is not present in any hardmode spawn pool: " + str(type_id)).is_true()

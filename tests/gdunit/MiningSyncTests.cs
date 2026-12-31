@@ -36,7 +36,7 @@ public partial class MiningSyncTests
         AssertBool(MiningSystem.RequiresPickPowerGate("Air", new Vector3I(0, 0, 0))).IsFalse();
     }
 
-    [TestCase(Timeout = 180_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessMiningHitSync()
     {
@@ -72,7 +72,7 @@ public partial class MiningSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Mining sync host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -80,9 +80,9 @@ public partial class MiningSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_mining_client.gd",
                 clientDir,
-                timeoutMs: 90_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(100_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

@@ -19,6 +19,12 @@ public partial class ArrowProjectile : Node3D
     public float Knockback { get; set; } = 3.5f;
     public Player? OwnerPlayer { get; set; }
     public float Gravity { get; set; } = 12.0f;
+    public bool HarpyCharmed { get; private set; }
+    public bool HarpyCharmConsumed { get; private set; }
+    public bool PhoenixQuivered { get; private set; }
+    public bool SeraphNecklaced { get; private set; }
+    public int HarpyCharmItemId { get; private set; }
+    public bool HarpyCharmEligible => true;
     public float RemainingLifeSeconds => Mathf.Max(0f, MaxLife - _life);
 
     private static readonly BoxMesh SharedShaftMesh = new() { Size = new Vector3(0.05f, 0.05f, 0.72f) };
@@ -30,6 +36,7 @@ public partial class ArrowProjectile : Node3D
 
     private readonly PhysicsRayQueryParameters3D _rayQuery = new();
     private float _life;
+    private int _harpyCharmTrailTick;
     private const float MaxLife = 6.0f;
 
     public override void _Ready()
@@ -74,7 +81,11 @@ public partial class ArrowProjectile : Node3D
             return;
         }
 
+        if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.TryApplyHarpyCharmProc();
         Velocity += Vector3.Down * Gravity * dt;
+        if (HarpyCharmed && !HarpyCharmConsumed)
+            TickHarpyCharmHoming();
         Vector3 from = GlobalPosition;
         Vector3 to = from + Velocity * dt;
 
@@ -94,6 +105,8 @@ public partial class ArrowProjectile : Node3D
             if (collider is not entities.npcs.Npc && collider is IDamageable target && target != OwnerPlayer && !target.IsDead)
             {
                 Vector3 dir = Velocity.Normalized();
+                HarpyCharmed = true;
+                HarpyCharmConsumed = true;
                 target.TakeDamage(Damage, dir, Knockback, DamageType.Ranged, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                 // Legacy bow arrows (Tsunami/Eventide outer/DD2 bows) are vanilla
                 // arrow=true projectiles and trigger Phantasm 631 echoes on hit.
@@ -108,5 +121,69 @@ public partial class ArrowProjectile : Node3D
         GlobalPosition = to;
         if (Velocity.LengthSquared() > 0.01f)
             LookAt(to + Velocity.Normalized(), Vector3.Up);
+    }
+
+    /// <summary>Projectile.ApplyHarpyCharm for legacy ArrowProjectile arrows.</summary>
+    public void ApplyHarpyCharm(Entity target, int itemId)
+    {
+        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
+            return;
+        // Legacy ArrowProjectile collides by ray sweeping its exact collider; aim
+        // at the entity body/collider center rather than the +0.7 sprite offset.
+        Vector3 targetCenter = target.GlobalPosition;
+        Vector3 delta = targetCenter - GlobalPosition;
+        if (delta.LengthSquared() < 0.000001f)
+            delta = Velocity.LengthSquared() > 0.000001f ? Velocity : Vector3.Forward;
+        Vector3 dir = delta.Normalized();
+        float speed = Velocity.Length();
+        if (speed < 0.0001f)
+            speed = SpecialArrowCatalog.WorldUnitsPerPixel * SpecialArrowCatalog.TicksPerSecond;
+        Velocity = dir * speed;
+        HarpyCharmed = true;
+        HarpyCharmConsumed = false;
+        PhoenixQuivered = itemId == Player.PhoenixQuiverItemId;
+        SeraphNecklaced = itemId == Player.SeraphNecklaceItemId;
+        HarpyCharmItemId = itemId;
+        // Vanilla ApplyHarpyCharm caps timeLeft to 300 updates (5s at 60Hz).
+        float capRemaining = Player.HarpyCharmTimeLeftCapUpdates / 60f;
+        if (MaxLife - _life > capRemaining)
+            _life = MaxLife - capRemaining;
+    }
+
+    private void TickHarpyCharmHoming()
+    {
+        Entity? target = OwnerPlayer?.FindHarpyCharmTarget(GlobalPosition);
+        if (target == null)
+        {
+            HarpyCharmConsumed = true;
+            return;
+        }
+        Vector3 targetCenter = target.GlobalPosition;
+        Vector3 delta = targetCenter - GlobalPosition;
+        if (delta.LengthSquared() < 0.000001f) return;
+        Vector3 dir = delta.Normalized();
+        float speed = Velocity.Length();
+        float unitSpeed = SpecialArrowCatalog.WorldUnitsPerPixel *
+            SpecialArrowCatalog.TicksPerSecond;
+        float pxPerUpdate = speed / unitSpeed;
+        if (pxPerUpdate < 1f)
+        {
+            pxPerUpdate = 1f;
+            speed = unitSpeed;
+        }
+        Velocity = dir * speed;
+        if (pxPerUpdate < Player.HarpyCharmMinSpeedPxPerUpdate)
+            Velocity *= Player.HarpyCharmSpeedAcceleration;
+        _harpyCharmTrailTick++;
+        if (_harpyCharmTrailTick % 2 == 0)
+        {
+            Node? parent = GetTree()?.CurrentScene ?? GetParent();
+            if (parent != null && HarpyCharmItemId > 0)
+            {
+                entities.bosses.DeerclopsDustBurst.Spawn(parent, GlobalPosition, 1,
+                    Player.HarpyCharmParticleColor(HarpyCharmItemId),
+                    0.35f, 0.15f, 0.28f, 0.04f, "harpy_charm_dust");
+            }
+        }
     }
 }

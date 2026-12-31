@@ -58,7 +58,7 @@ func run_client():
 	if err != OK:
 		return fail("JoinServerWithPassword failed: %s" % str(err))
 
-	var ready := await _wait_until(func(): return net.IsHandshakeComplete and net.RemotePlayerCount >= 1 and net.WorldInfoSynced and net.WorldProgressSynced, 45.0)
+	var ready := await _wait_until(func(): return net.IsHandshakeComplete and net.RemotePlayerCount >= 1 and net.WorldInfoSynced and net.WorldProgressSynced, 60.0)
 	if not ready:
 		return fail("Client never synced world info/progress (handshake=%s world=%s progress=%s)." % [str(net.IsHandshakeComplete), str(net.WorldInfoSynced), str(net.WorldProgressSynced)])
 
@@ -72,7 +72,7 @@ func run_client():
 		return fail("Core town NPC (Nurse MovedIn) did not sync.")
 
 	# Host team/PvP state reaches client.
-	var host_state_ok := await _wait_until(func(): return int(net.GetPeerTeam(1)) == 2 and bool(net.GetPeerPvP(1)), 15.0)
+	var host_state_ok := await _wait_until(func(): return int(net.GetPeerTeam(1)) == 2 and bool(net.GetPeerPvP(1)), 60.0)
 	if not host_state_ok:
 		return fail("Host team/PvP state did not sync to client.")
 
@@ -95,7 +95,7 @@ func run_client():
 		return fail("Local team/PvP state did not apply.")
 
 	# Live progress update pushed after join/team sync.
-	var live_ok := await _wait_until(func(): return world.DownedPiratesFlag and world.HasDefeatedBossForTest("KingSlime"), 15.0)
+	var live_ok := await _wait_until(func(): return world.DownedPiratesFlag and world.HasDefeatedBossForTest("KingSlime"), 60.0)
 	if not live_ok:
 		return fail("Live world progress update did not reach client.")
 

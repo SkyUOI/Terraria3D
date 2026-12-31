@@ -1807,6 +1807,11 @@ public partial class Boss : Entity
     public override void OnDeath()
     {
         BossDamageTracker.MarkKilled(this);
+        // Vanilla bosses use ItemDropDatabase rules implemented in Boss.Drops.cs; the legacy
+        // loot_tables.json rows are metadata/bestiary data and must not be rolled on top of
+        // those rules (that double-dropped Classic items alongside Expert Treasure Bags).
+        if (Loot != null && BossCatalog.TryGet(TypeId, out _))
+            Loot.LootTable = [];
         GD.Print($"[Boss] {TypeId} defeated!");
         // Vanilla NPC.checkDead: Red Hat Skeletron (ai[3] == 1) prints Taunt1 in red on death.
         if (TypeId == "Skeletron" && _redHatSkeletronMode)
@@ -1917,6 +1922,8 @@ public partial class Boss : Entity
             // Vanilla ItemDropDatabase.RegisterToNPC(68, CommonDrop(1169)): Bone Key always drops.
             SpawnItemDrop("BoneKey", 1, TypeId);
         }
+        if (main != null)
+            SpawnLegacyBossDrops(main, suppressDrops);
         if (TypeId == "BrainOfCthulhu")
         {
             foreach (var creeper in _creepers)
@@ -4510,15 +4517,21 @@ public partial class Boss : Entity
     /// of Dissonance. Expert/Master move those into Treasure Bag 4957.
     /// </summary>
     /// <summary>
-    /// Vanilla ItemDropDatabase.RegisterBoss_KingSlime NotExpert drops:
-    /// OneFromOptions(1, 256 NinjaHood, 257 NinjaShirt, 258 NinjaPants). Expert+ uses
-    /// the treasure bag instead (two distinct pieces in OpenBossBag).
+    /// Vanilla ItemDropDatabase.RegisterBoss_KingSlime: 1/10 trophy in every mode.
+    /// NotExpert: SlimySaddle 1/4, KingSlimeMask 1/7, one Ninja piece, SlimeHook 1/3
+    /// else SlimeGun, Solidifier, SlimeStaff 1/30. Expert+ uses KingSlimeBossBag 3318.
     /// </summary>
     private void SpawnKingSlimeDrops(Main main)
     {
-        string difficulty = main.WorldDifficulty ?? "Classic";
-        if (difficulty is "Expert" or "Master" or "Legendary") return;
+        if (RollDropChance(10)) SpawnItemDrop("KingSlimeTrophy", 1, "KingSlime");
+        if (BossCatalog.IsExpertOrHigher(main.WorldDifficulty)) return;
+        if (RollDropChance(4)) SpawnItemDrop("SlimySaddle", 1, "KingSlime");
+        if (RollDropChance(7)) SpawnItemDrop("KingSlimeMask", 1, "KingSlime");
         SpawnItemDrop(BossCatalog.KingSlimeNinjaPiece((int)(GD.Randi() % 3u)), 1, "KingSlime");
+        if (RollDropChance(3)) SpawnItemDrop("SlimeHook", 1, "KingSlime");
+        else SpawnItemDrop("SlimeGun", 1, "KingSlime");
+        SpawnItemDrop("Solidifier", 1, "KingSlime");
+        if (RollDropChance(30)) SpawnItemDrop("SlimeStaff", 1, "KingSlime");
     }
 
     private void SpawnQueenSlimeDrops(Main main)
@@ -5262,12 +5275,18 @@ public partial class Boss : Entity
     private void SpawnDifficultyBonusDrops(Main main)
     {
         string difficulty = main.WorldDifficulty;
-        if (difficulty != "Expert" && difficulty != "Master") return;
+        if (!BossCatalog.IsExpertOrHigher(difficulty)) return;
         if (!BossCatalog.TryGetBagInfo(TypeId, out var info)) return;
-        SpawnBonusItem(info.BagItem, 1);
-        if (difficulty == "Master")
+        // Vanilla ItemDropDatabase.RegisterBoss_AncientCultist has no Treasure Bag:
+        // Lunatic Cultist only receives its mask/crafting station plus Master relic/pet.
+        if (TypeId != "LunaticCultist")
+            SpawnBonusItem(info.BagItem, 1);
+        if (BossCatalog.IsMasterOrHigher(difficulty))
         {
             SpawnBonusItem(info.RelicItem, 1);
+            // Vanilla RegisterBoss_EOC MasterModeCommonDrop(3763) Aviator Sunglasses.
+            if (TypeId == "EyeOfCthulhu")
+                SpawnBonusItem("AviatorSunglasses", 1);
             if (GD.Randf() < 0.25f) SpawnBonusItem(info.PetItem, 1);
         }
     }
@@ -5296,6 +5315,11 @@ public partial class Boss : Entity
     /// </summary>
     private void SpawnMoonLordDrops(Main main)
     {
+        // RegisterBossTrophies is unconditional; the listed NotExpert (ByCondition) drops
+        // move into MoonLordBossBag 3332 in Expert/Master/Legendary.
+        if (GD.Randi() % 10 == 0) SpawnItemDrop("MoonLordTrophy", 1, "MoonLord");
+        if (GD.Randi() % 2 == 0) SpawnItemDrop("PlatinumCoin", GD.RandRange(1, 2), "MoonLord");
+        if (BossCatalog.IsExpertOrHigher(main.WorldDifficulty)) return;
         SpawnItemDrop("LunarOre", GD.RandRange(70, 90), "MoonLord");
         SpawnItemDrop("PortalGun", 1, "MoonLord");
         var pool = new List<string>(BossCatalog.MoonLordWeaponPool);
@@ -5308,8 +5332,6 @@ public partial class Boss : Entity
         }
         if (GD.Randi() % 7 == 0) SpawnItemDrop("BossMaskMoonlord", 1, "MoonLord");
         if (GD.Randi() % 10 == 0) SpawnItemDrop("MeowmereMinecart", 1, "MoonLord");
-        if (GD.Randi() % 10 == 0) SpawnItemDrop("MoonLordTrophy", 1, "MoonLord");
-        if (GD.Randi() % 2 == 0) SpawnItemDrop("PlatinumCoin", GD.RandRange(1, 2), "MoonLord");
     }
 
     private void SpawnBonusItem(string itemId, int amount) => SpawnItemDrop(itemId, amount, "Bonus");

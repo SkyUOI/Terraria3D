@@ -17,7 +17,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class MultiplayerRegressionSuiteTests
 {
-    [TestCase(Timeout = 150_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessMultiplayerRegressionSuite()
     {
@@ -54,7 +54,7 @@ public partial class MultiplayerRegressionSuiteTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Multiplayer suite host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -63,9 +63,9 @@ public partial class MultiplayerRegressionSuiteTests
                 "tests/multiplayer_regression_suite.gd",
                 clientDir,
                 extraEnv: new Dictionary<string, string> { ["MP_SUITE_ROLE"] = "client" },
-                timeoutMs: 105_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(110_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

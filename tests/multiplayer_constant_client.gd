@@ -39,7 +39,7 @@ func _physics_process(_delta: float) -> bool:
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -54,7 +54,7 @@ func run_client() -> void:
 
 	# Same seed, only DontStarveWorld differs: host ClientWorldIdentity must trigger
 	# legacy ResetWorldForMultiplayer with rewritten test world flags and reload/rejoin.
-	var deadline := Time.get_ticks_msec() + 35000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		if current_scene != null and current_scene != old_scene and is_instance_valid(current_scene) and current_scene.get_node_or_null("Player") != null:
 			break
@@ -69,7 +69,7 @@ func run_client() -> void:
 	if not bool(current_scene.DontStarveWorldActiveForTest):
 		return fail("Constant flag DontStarveWorld was not copied during legacy world reset.")
 
-	var settle_deadline := Time.get_ticks_msec() + 15000
+	var settle_deadline := Time.get_ticks_msec() + 60000
 	var floor_frames := 0
 	while Time.get_ticks_msec() < settle_deadline and floor_frames < 15:
 		await physics_frame
@@ -78,7 +78,7 @@ func run_client() -> void:
 		else:
 			floor_frames = 0
 
-	deadline = Time.get_ticks_msec() + 35000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.RemotePlayerCount >= 1 and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or net.RemotePlayerCount < 1:

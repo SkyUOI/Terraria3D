@@ -176,6 +176,27 @@ public sealed class EnemyModel3D
         return pivot;
     }
 
+    /// <summary>
+    /// Attach a plain packed enemy model as a child of an existing model/host node (used
+    /// for multi-sprite actors such as the combined Scutlix mount + rider).
+    /// </summary>
+    public static Node3D? AttachChildModel(Node3D parent, string? modelId, Vector3 localPosition,
+        string nodeName = "AttachedModel")
+    {
+        if (string.IsNullOrEmpty(modelId)) return null;
+        if (parent.GetNodeOrNull<Node3D>(nodeName) != null) return null;
+        string id = ResolveModelId(modelId);
+        string path = $"res://src/entities/enemies/models/{id}.scn";
+        var packed = LocalAssets.Scene(path);
+        if (packed == null) return null;
+        var model = packed.Instantiate<Node3D>();
+        if (model == null) return null;
+        model.Name = nodeName;
+        model.Position = localPosition;
+        parent.AddChild(model);
+        return model;
+    }
+
     /// <summary>Orient a <c>+Z</c>-forward sculpted 3D segment/hazard along a world travel vector.</summary>
     public static void OrientForwardZ(Node3D? node, Vector3 worldForward)
     {

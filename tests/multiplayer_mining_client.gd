@@ -42,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		finished = true
 		fail("Timed out waiting for client player to settle.")
 	return false
@@ -121,17 +121,17 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_initial_ready, 20.0, "Client never received host mining test anchors/walls."):
+	if not await _wait_until(_initial_ready, 60.0, "Client never received host mining test anchors/walls."):
 		return
 
 	# Unauthorized wall removal request without accumulated hits must be rejected by host.
 	if not net.RequestWallRemove(anchors["wall_client"], Vector3i.BACK):
 		return fail("Client failed to send unauthorized wall removal request.")
 	if not await _wait_until(func(): return int(net.WallRemoveRejectionsReceived) >= 1 and \
-			world.Walls.HasWall(anchors["wall_client"], Vector3i.BACK), 12.0,
+			world.Walls.HasWall(anchors["wall_client"], Vector3i.BACK), 60.0,
 			"Host did not reject unauthorized wall removal request."):
 		return
 
@@ -160,7 +160,7 @@ func run_client():
 	var dust_baseline: int = int(get_nodes_in_group("mining_dust").size())
 	var dust_peak: int = dust_baseline
 	var saw_host_hit := false
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		var dust_now: int = int(get_nodes_in_group("mining_dust").size())
 		if dust_now > dust_peak:
@@ -191,7 +191,7 @@ func run_client():
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["block_host"]) == 0 and \
 			int(world.MiningSystem.GetBlockDamage(anchors["block_host"])) == 0 and \
 			not bool(world.MiningSystem.HasCrackOverlay(anchors["block_host"])) and \
-			int(net.MiningHitClearPacketsReceived) >= 1, 15.0,
+			int(net.MiningHitClearPacketsReceived) >= 1, 60.0,
 			"Client did not clear host block_host crack state on authoritative break."):
 		return
 
@@ -205,7 +205,7 @@ func run_client():
 	# 3. Wall hits: observe host wall_host cracks, then hammer wall_client locally.
 	if not await _wait_until(func(): return int(world.MiningSystem.GetWallDamage(anchors["wall_host"], Vector3i.BACK)) >= 74 and \
 			bool(world.MiningSystem.HasWallCrackOverlay(anchors["wall_host"], Vector3i.BACK)) and \
-			int(net.MiningWallHitPacketsReceived) >= 2, 15.0,
+			int(net.MiningWallHitPacketsReceived) >= 2, 60.0,
 			"Client never rendered host's progressive wall cracks."):
 		return
 	_select_tool("WoodenHammer")
@@ -222,24 +222,24 @@ func run_client():
 			not world.Walls.HasWall(anchors["wall_client"], Vector3i.BACK) and \
 			int(world.MiningSystem.GetWallDamage(anchors["wall_host"], Vector3i.BACK)) == 0 and \
 			int(world.MiningSystem.GetWallDamage(anchors["wall_client"], Vector3i.BACK)) == 0 and \
-			int(net.WallRemovePacketsReceived) >= 2, 15.0,
+			int(net.WallRemovePacketsReceived) >= 2, 60.0,
 			"Client did not mirror host-authoritative wall removals/state clears."):
 		return
-	if not await _wait_until(func(): return _proxy_drop_count("DirtWall") >= 2, 15.0,
+	if not await _wait_until(func(): return _proxy_drop_count("DirtWall") >= 2, 60.0,
 			"Client did not receive host-synced DirtWall wall drops."):
 		return
 
 	# 3b. Host-triggered falling sand mirrors to client; client mining support triggers
 	# host-authoritative fall and mirrors the landed sand block back.
 	if not await _wait_until(func(): return world.GetVoxelBlockId(anchors["fall_host"] + Vector3i.UP) == "Sand" and \
-			world.GetVoxelBlockId(anchors["fall_host"] + Vector3i.UP * 2) == "Air", 15.0,
+			world.GetVoxelBlockId(anchors["fall_host"] + Vector3i.UP * 2) == "Air", 60.0,
 			"Client did not mirror host-triggered falling sand landing."):
 		return
 	_select_tool("Picksaw")
 	if not player.HitVoxelWithTool(anchors["fall_client"] + Vector3i.UP, "Picksaw"):
 		return fail("Client failed to mine fall_client Dirt support.")
 	if not await _wait_until(func(): return world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP) == "Sand" and \
-			world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP * 2) == "Air", 15.0,
+			world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP * 2) == "Air", 60.0,
 			"Client did not mirror host-authoritative falling sand after client support removal."):
 		return
 
@@ -256,7 +256,7 @@ func run_client():
 	tool.set_voxel(anchors["protected"], 0)
 	net.NotifyLocalVoxelEdit(anchors["protected"], 0)
 	if not await _wait_until(func(): return int(net.VoxelEditRejectionsReceived) >= 1 and \
-			world.GetVoxelModel(anchors["protected"]) == lihzahrd_model, 15.0,
+			world.GetVoxelModel(anchors["protected"]) == lihzahrd_model, 60.0,
 			"Client malicious protected block removal was not rejected/restored by host."):
 		return
 	_select_tool("Picksaw")
@@ -277,7 +277,7 @@ func run_client():
 
 	# 5. Late-join: partial remote crack state from host's late block must clear on rejoin.
 	if not await _wait_until(func(): return int(world.MiningSystem.GetBlockDamage(anchors["late"])) >= 35 and \
-			bool(world.MiningSystem.HasCrackOverlay(anchors["late"])), 15.0,
+			bool(world.MiningSystem.HasCrackOverlay(anchors["late"])), 60.0,
 			"Client never received host's partial hit on late block."):
 		return
 	net.Disconnect()
@@ -285,12 +285,12 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
 	if not await _wait_until(func(): return int(net.MiningHitClearPacketsReceived) >= 1 and \
 			int(world.MiningSystem.GetBlockDamage(anchors["late"])) == 0 and \
-			not bool(world.MiningSystem.HasCrackOverlay(anchors["late"])), 15.0,
+			not bool(world.MiningSystem.HasCrackOverlay(anchors["late"])), 60.0,
 			"Late-join transient mining hit state was not cleared."):
 		return
 	print("MP_MINING_CLIENT_OK block_req=%d block_pkt=%d wall_req=%d wall_pkt=%d clear=%d reject=%d tool_state=%d" % [

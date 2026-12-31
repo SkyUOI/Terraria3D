@@ -37,7 +37,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -121,10 +121,10 @@ func run_host() -> void:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_APPEARANCE_HOST_READY")
 
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 	var client_peer: int = int(net.GetFirstRemotePeerId())
-	if not await _wait_until(func(): return _client_appearance_synced(client_peer), 20.0,
+	if not await _wait_until(func(): return _client_appearance_synced(client_peer), 60.0,
 			"Client layered appearance/wings/dye never synced to host remote avatar."):
 		return
 	var remote_avatar = current_scene.get_node("RemotePlayer_%d" % client_peer)

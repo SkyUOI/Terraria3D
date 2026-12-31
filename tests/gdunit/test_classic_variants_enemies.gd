@@ -60,45 +60,51 @@ const ENEMIES := {
 	"DemonEyeSpaceship": {"npc": 318, "frames": 2, "hp": 60, "def": 4, "dmg": 20, "kb": 0.35, "flying": true},
 }
 
+const NON_NATURAL_POOL_TYPES := ["BeeSmall"]
+
 const DUNGEON_VARIANTS := [
 	"BlueArmoredBonesNoPants", "BlueArmoredBonesSword", "HellArmoredBonesMace",
 	"HellArmoredBonesSword", "RaggedCasterOpenCoat", "NecromancerArmored",
 ]
 const CAVERN_VARIANTS := [
 	"Tim", "LostGirl", "Nymph", "CochinealBeetle", "CyanBeetle", "LacBeetle",
-	"BlackRecluseWall", "HeadacheSkeleton", "MisassembledSkeleton", "PantlessSkeleton",
+	"HeadacheSkeleton", "MisassembledSkeleton", "PantlessSkeleton",
 	"SkeletonTopHat", "SkeletonAstonaut", "SkeletonAlien", "BoneThrowingSkeleton2",
 	"BoneThrowingSkeleton3", "BoneThrowingSkeleton4",
 ]
 const FOREST_NIGHT_VARIANTS := [
-	"AngryNimbus", "CataractEye", "SleepyEye", "DialatedEye", "GreenEye", "PurpleEye",
+	"CataractEye", "SleepyEye", "DialatedEye", "GreenEye", "PurpleEye",
 	"DemonEyeOwl", "DemonEyeSpaceship", "BaldZombie", "FemaleZombie", "PincushionZombie",
 	"SlimedZombie", "SwampZombie", "TwiggyZombie", "ZombieDoctor", "ZombieSuperman",
 	"ZombiePixie", "ZombieXmas", "ZombieSweater",
 ]
 const JUNGLE_CAVERN_VARIANTS := [
 	"HornetFatty", "HornetHoney", "HornetLeafy", "HornetSpikey", "HornetStingy",
-	"JungleCreeperWall", "BeeSmall",
+]
+const JUNGLE_CAVERN_HARD_VARIANTS := [
+	"HornetFatty", "HornetHoney", "HornetLeafy", "HornetSpikey", "HornetStingy",
+	"JungleCreeperWall",
 ]
 
 const POOL_EXPECTATIONS := [
-	["Dungeon", false, 2, true, DUNGEON_VARIANTS],
-	["Dungeon", true, 2, true, DUNGEON_VARIANTS],
+	["Dungeon", false, 2, true, DUNGEON_VARIANTS, true],
+	["Dungeon", true, 2, true, DUNGEON_VARIANTS, true],
 	["Forest", false, 2, false, CAVERN_VARIANTS],
 	["Forest", true, 2, false, CAVERN_VARIANTS],
 	["Forest", false, 2, true, ["BlackRecluseWall"]],
 	["Forest", true, 2, true, ["BlackRecluseWall"]],
 	["Forest", true, 0, false, FOREST_NIGHT_VARIANTS],
+	["Forest", true, 0, true, ["AngryNimbus", "Werewolf", "WanderingEye"]],
 	["Snow", false, 0, false, ["ZombieEskimo", "ArmedZombieEskimo"]],
 	["Snow", true, 0, false, ["ZombieEskimo", "ArmedZombieEskimo"]],
-	["Jungle", false, 0, false, ["Arapaima"]],
-	["Jungle", true, 0, false, ["Arapaima"]],
+	["Jungle", false, 0, true, ["Arapaima"]],
+	["Jungle", true, 0, true, ["Arapaima"]],
 	["Jungle", false, 2, false, JUNGLE_CAVERN_VARIANTS],
 	["Jungle", true, 2, false, JUNGLE_CAVERN_VARIANTS],
-	["Jungle", false, 2, true, JUNGLE_CAVERN_VARIANTS],
-	["Jungle", true, 2, true, JUNGLE_CAVERN_VARIANTS],
-	["Corruption", false, 0, false, ["CorruptSlime"]],
-	["Corruption", true, 0, false, ["CorruptSlime"]],
+	["Jungle", false, 2, true, JUNGLE_CAVERN_HARD_VARIANTS],
+	["Jungle", true, 2, true, JUNGLE_CAVERN_HARD_VARIANTS],
+	["Corruption", false, 0, true, ["CorruptSlime"]],
+	["Corruption", true, 0, true, ["CorruptSlime"]],
 	["Crimson", false, 2, true, ["BloodFeeder", "BloodJelly"]],
 	["Crimson", true, 2, true, ["BloodFeeder", "BloodJelly"]],
 	["Temple", false, 2, true, ["LihzahrdCrawler"]],
@@ -225,12 +231,15 @@ func test_classic_variants_stats_sprites_pools_and_immunity_drops() -> void:
 	# Spawn pool coverage across all new variant routes.
 	var union: Dictionary = {}
 	for entry in POOL_EXPECTATIONS:
-		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForMode(
-			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		var post_plantera: bool = entry.size() > 5 and bool(entry[5])
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3]), post_plantera))
 		_pool_contains(ids, entry[4])
 		for type_id in ids:
 			union[str(type_id)] = true
 	for type_id in ENEMIES:
+		if str(type_id) in NON_NATURAL_POOL_TYPES:
+			continue
 		assert_bool(union.has(str(type_id))).override_failure_message(
 			"Enemy is not present in any spawn pool: " + str(type_id)).is_true()
 

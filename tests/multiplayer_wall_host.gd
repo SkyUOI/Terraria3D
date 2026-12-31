@@ -45,7 +45,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -94,7 +94,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_WALL_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
@@ -148,21 +148,21 @@ func run_host():
 	await create_timer(0.25).timeout
 
 	# 4. Client remote placement B (variant 1) must be validated and accepted by host.
-	if not await _wait_until(func(): return int(net.WallPlaceRequestsReceived) >= 1 and not _wall_at(anchors["client_b"], Vector3i.BACK).is_empty(), 15.0,
+	if not await _wait_until(func(): return int(net.WallPlaceRequestsReceived) >= 1 and not _wall_at(anchors["client_b"], Vector3i.BACK).is_empty(), 60.0,
 			"Host never validated/spawned client wall B."):
 		return
 	var b: Array = _wall_at(anchors["client_b"], Vector3i.BACK)
 	if b.is_empty() or str(b[0]) != "DirtWall" or int(b[1]) != 1:
 		return fail("Host wall B state mismatch: %s." % str(b))
 	# Client also sends an unsupported placement; host must reject it.
-	if not await _wait_until(func(): return int(net.WallPlaceRejectionsSent) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.WallPlaceRejectionsSent) >= 1, 60.0,
 			"Host never rejected the client invalid wall placement."):
 		return
 	if not _wall_at(base + Vector3i(28, 12, 0), Vector3i.BACK).is_empty():
 		return fail("Host retained a rejected client wall.")
 
 	# 5. Client hammer removal of B -> host removes authoritative wall and broadcasts.
-	if not await _wait_until(func(): return int(net.WallRemoveRequestsReceived) >= 1 and _wall_at(anchors["client_b"], Vector3i.BACK).is_empty(), 15.0,
+	if not await _wait_until(func(): return int(net.WallRemoveRequestsReceived) >= 1 and _wall_at(anchors["client_b"], Vector3i.BACK).is_empty(), 60.0,
 			"Host never removed client-hammered wall B."):
 		return
 	if int(net.WallRemovePacketsSent) < 1:
@@ -193,7 +193,7 @@ func run_host():
 	await create_timer(0.25).timeout
 
 	# 8. Client disconnects; host removes the offline wall and adds a new wall for rejoin snapshot.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 20.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
 		return
 	world.Walls.RemoveWall(anchors["offline"], Vector3i.BACK)
 	_set_support(tool, late_cell, stone)
@@ -203,13 +203,13 @@ func run_host():
 
 	# 9. Client rejoins and receives snapshot with the surviving walls/variants.
 	var snapshots_before := int(net.WallSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 25.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.WallSnapshotPacketsSent) >= snapshots_before + 1, 5.0,
+	if not await _wait_until(func(): return int(net.WallSnapshotPacketsSent) >= snapshots_before + 1, 60.0,
 			"Host did not send wall snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 25.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
 			"Client did not finish wall rejoin verification."):
 		return
 

@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.buffs;
 using Terraria3D.entities;
@@ -28,7 +29,9 @@ public partial class RainbowBoulderPetCompanion : Node3D
     public const float PixelWorldSize = 0.03125f;
     /// <summary>1 px/tick expressed in world units/sec (16 px = 0.5 world units).</summary>
     public const float PxTickToWorld = PixelWorldSize * 60f;
-    public const float FollowDistance = 0.85f;
+    /// <summary>Vanilla type 1090 target is 15 + player.width/2 = 25 px behind.</summary>
+    public const float FollowDistancePx = 25f;
+    public const float FollowDistance = FollowDistancePx * PixelWorldSize;
     public const float SnapDistance = 62.5f; // 2000 px
     public const float BodyRadius = 0.5f; // 32 px width/height * scale 0.5 -> 16px radius
     public const float AccelerationPxTick2 = 0.5f;
@@ -37,7 +40,12 @@ public partial class RainbowBoulderPetCompanion : Node3D
     public const float GravityPxTick2 = 0.4f;
     public const float JumpSpeedPxTick = 5.1f;
     public const float FastImpactPxTick = 5f;
-    public const float StopSpeedPxTick = 0.3f;
+    /// <summary>AI_067 near-target drag zeroes |velocity.X| below 0.1 px/tick.</summary>
+    public const float StopSpeedPxTick = 0.1f;
+    /// <summary>AI_067 vertical target jump only applies when target is >=48 px above.</summary>
+    public const float VerticalTargetJumpMinPx = 48f;
+    /// <summary>AI_067 AngleLerp(rotation, 0, 0.1) when speed <=0.3 px/tick.</summary>
+    public const float SlowRotationDampPxTick = 0.3f;
 
     public Player? OwnerPlayer { get; set; }
     public bool CompanionVisible => _sprite != null && _sprite.Visible;
@@ -52,6 +60,7 @@ public partial class RainbowBoulderPetCompanion : Node3D
     public float SpinRadians { get; private set; }
     public int SpinDirection { get; private set; } = 1;
     public float LastWallJumpPx { get; private set; } = JumpSpeedPxTick;
+    public float LastLaunchSpeedPx { get; private set; } = JumpSpeedPxTick;
     private bool _targetOverrideActive;
     private Vector3 _targetOverride;
     /// <summary>Deterministic test override for the AI_067 follow target.</summary>
@@ -144,10 +153,11 @@ public partial class RainbowBoulderPetCompanion : Node3D
         // Horizontal steering toward the point behind the player.
         Vector3 toTarget = new(target.X - GlobalPosition.X, 0f, target.Z - GlobalPosition.Z);
         float distance = toTarget.Length();
+        Vector3 steerDir = distance > 0.001f ? toTarget / distance : Vector3.Zero;
         Vector3 horizontal = new(Velocity.X, 0f, Velocity.Z);
         if (distance > NearTargetPx * PixelWorldSize)
         {
-            Vector3 dir = distance > 0.001f ? toTarget / distance : Vector3.Zero;
+            Vector3 dir = steerDir;
             horizontal += dir * accel * dt;
             float along = horizontal.Dot(dir);
             if (along > maxSpeed)
@@ -228,9 +238,25 @@ public partial class RainbowBoulderPetCompanion : Node3D
             bool launch = fastBeforeMove || hitWall || verticalVelocity < -FastImpactPxTick * PxTickToWorld;
             if (launch)
             {
-                float jumpPx = hitWall
-                    ? ComputeWallJumpSpeedPx(main, wallHitCell, groundHitCell)
-                    : JumpSpeedPxTick;
+                float jumpPx = JumpSpeedPxTick;
+                if (hitWall)
+                {
+                    if (TryComputeThreeColumnJumpPx(
+                        main, steerDir, groundHitCell, wallHitCell, out float wallJumpPx))
+                        jumpPx = wallJumpPx;
+                }
+                else if (fastBeforeMove || verticalVelocity < -FastImpactPxTick * PxTickToWorld)
+                {
+                    if (TryComputeThreeColumnJumpPx(
+                        main, steerDir, groundHitCell, null, out float obstacleJumpPx))
+                        jumpPx = obstacleJumpPx;
+                }
+                // Vanilla AI_067 override: when the target is far above the pet,
+                // replace the jump speed with the 6..16 px/tick vertical table.
+                float abovePx = (target.Y - GlobalPosition.Y) / PixelWorldSize;
+                if (abovePx >= VerticalTargetJumpMinPx)
+                    jumpPx = ComputeVerticalTargetJumpSpeedPx(abovePx);
+                LastLaunchSpeedPx = jumpPx;
                 if (hitWall) LastWallJumpPx = jumpPx;
                 Velocity = new Vector3(horizontal.X, jumpPx * PxTickToWorld, horizontal.Z);
                 Grounded = false;
@@ -269,30 +295,122 @@ public partial class RainbowBoulderPetCompanion : Node3D
             if (_sprite != null)
                 _sprite.Rotation = new Vector3(0f, 0f, SpinRadians);
         }
+        // Vanilla AI_067 near-target rotation settle:
+        // WrapAngle(rotation).AngleLerp(0f, 0.1f) while velocity.Length() <= 0.3.
+        float postSpeedPx = Velocity.Length() / PxTickToWorld;
+        if (postSpeedPx <= SlowRotationDampPxTick)
+        {
+            float weight = 1f - Mathf.Pow(0.9f, dt * 60f);
+            SpinRadians = Mathf.LerpAngle(SpinRadians, 0f, weight);
+            if (_sprite != null)
+                _sprite.Rotation = new Vector3(0f, 0f, SpinRadians);
+        }
     }
 
     /// <summary>
-    /// Vanilla AI_067 obstacle jump tier (Projectile.cs): count the solid wall column
-    /// above the ground floor and pick 5.1/7.1/9.1/10.1/11.1 px/tick:
-    /// height 1 -> 5.1, 2 -> 7.1, 3-4 -> 9.1, 5 -> 10.1, >=6 -> 11.1.
+    /// Vanilla AI_067 vertical target jump table: when vector.Y - Center.Y < -48 px,
+    /// num67 = |target.Y - Center.Y| selects 6/7/8/9/10/11/12/13/14/15/16 px/tick.
     /// </summary>
-    private static float ComputeWallJumpSpeedPx(Main? main, Vector3I wallCell, Vector3I groundCell)
+    public static float ComputeVerticalTargetJumpSpeedPx(float targetAbovePx)
     {
-        if (main?.Terrain == null) return JumpSpeedPxTick;
+        if (targetAbovePx < VerticalTargetJumpMinPx) return JumpSpeedPxTick;
+        if (targetAbovePx < 60f) return 6f;
+        if (targetAbovePx < 80f) return 7f;
+        if (targetAbovePx < 100f) return 8f;
+        if (targetAbovePx < 120f) return 9f;
+        if (targetAbovePx < 140f) return 10f;
+        if (targetAbovePx < 160f) return 11f;
+        if (targetAbovePx < 190f) return 12f;
+        if (targetAbovePx < 210f) return 13f;
+        if (targetAbovePx < 270f) return 14f;
+        if (targetAbovePx < 310f) return 15f;
+        return 16f;
+    }
+
+    /// <summary>
+    /// Vanilla AI_067 three-column feet check + exact tile offsets around the body
+    /// center (Projectile.cs 43530-43615): requires a solid support tile under one of
+    /// the left/center/right feet columns, then inspects the ahead column at
+    /// centerTileY-1/-2/-4/-5 to choose 5.1/7.1/9.1/10.1/11.1 px/tick.
+    /// Returns false when no ahead obstacle/column applies.
+    /// </summary>
+    private bool TryComputeThreeColumnJumpPx(
+        Main? main, Vector3 steerDirection, Vector3I groundCell, Vector3I? wallCell, out float jumpPx)
+    {
+        jumpPx = JumpSpeedPxTick;
+        if (main?.Terrain == null) return false;
         using var tool = main.Terrain.GetVoxelTool();
-        if (tool == null) return JumpSpeedPxTick;
-        int topY = wallCell.Y;
-        for (int step = 0; step < 16; step++)
+        if (tool == null) return false;
+
+        Vector3 localCenter = main.Terrain.ToLocal(GlobalPosition);
+        int centerX = Mathf.FloorToInt(localCenter.X);
+        int centerZ = Mathf.FloorToInt(localCenter.Z);
+        Vector3 flatDir = new(steerDirection.X, 0f, steerDirection.Z);
+        if (flatDir.LengthSquared() < 0.0001f)
+            flatDir = new Vector3(Velocity.X, 0f, Velocity.Z);
+        bool alongX = Mathf.Abs(flatDir.X) >= Mathf.Abs(flatDir.Z);
+        int lateralX = alongX ? 0 : 1;
+        int lateralZ = alongX ? 1 : 0;
+
+        bool anySupport = false;
+        for (int offset = -1; offset <= 1; offset++)
         {
-            if (tool.GetVoxel(new Vector3I(wallCell.X, topY + 1, wallCell.Z)) == 0) break;
-            topY++;
+            var supportCell = new Vector3I(
+                centerX + lateralX * offset, groundCell.Y, centerZ + lateralZ * offset);
+            if (tool.GetVoxel(supportCell) != 0)
+            {
+                anySupport = true;
+                break;
+            }
         }
-        int height = topY - groundCell.Y;
-        if (height <= 1) return 5.1f;
-        if (height == 2) return 7.1f;
-        if (height <= 4) return 9.1f;
-        if (height == 5) return 10.1f;
-        return 11.1f;
+        if (!anySupport) return false;
+
+        int aheadX;
+        int aheadZ;
+        if (wallCell.HasValue)
+        {
+            aheadX = wallCell.Value.X;
+            aheadZ = wallCell.Value.Z;
+        }
+        else
+        {
+            int dirX = alongX ? Math.Sign(flatDir.X) : 0;
+            int dirZ = alongX ? 0 : Math.Sign(flatDir.Z);
+            if (dirX == 0 && dirZ == 0) return false;
+            float velocityAlong = alongX
+                ? Velocity.X * Math.Sign(flatDir.X)
+                : Velocity.Z * Math.Sign(flatDir.Z);
+            int velocityTiles = (int)(velocityAlong / PxTickToWorld);
+            int aheadOffset = 1 + Math.Max(0, velocityTiles);
+            aheadX = centerX + dirX * aheadOffset;
+            aheadZ = centerZ + dirZ * aheadOffset;
+            // Ignore flat floor beneath the feet; only a body-height obstacle is a wall.
+            if (tool.GetVoxel(new Vector3I(aheadX, groundCell.Y + 2, aheadZ)) == 0 &&
+                tool.GetVoxel(new Vector3I(aheadX, groundCell.Y + 3, aheadZ)) == 0)
+                return false;
+        }
+        jumpPx = ComputeThreeColumnJumpSpeed(tool, aheadX, aheadZ, groundCell.Y);
+        return true;
+    }
+
+    private static float ComputeThreeColumnJumpSpeed(VoxelTool tool, int aheadX, int aheadZ, int groundY)
+    {
+        bool solidCenterMinus1 = tool.GetVoxel(new Vector3I(aheadX, groundY + 2, aheadZ)) != 0;
+        bool solidCenterMinus2 = tool.GetVoxel(new Vector3I(aheadX, groundY + 3, aheadZ)) != 0;
+        if (!solidCenterMinus1 && !solidCenterMinus2) return 5.1f;
+        if (!solidCenterMinus2) return 7.1f;
+        if (tool.GetVoxel(new Vector3I(aheadX, groundY + 6, aheadZ)) != 0) return 11.1f;
+        if (tool.GetVoxel(new Vector3I(aheadX, groundY + 5, aheadZ)) != 0) return 10.1f;
+        return 9.1f;
+    }
+
+    /// <summary>Deterministic test hook: evaluate the exact AI_067 tile-offset formula.</summary>
+    public float ComputeThreeColumnJumpSpeedAtForTest(Vector3I aheadCell, Vector3I groundCell)
+    {
+        if (OwnerPlayer?.MainScene?.Terrain == null) return JumpSpeedPxTick;
+        using var tool = OwnerPlayer.MainScene.Terrain.GetVoxelTool();
+        if (tool == null) return JumpSpeedPxTick;
+        return ComputeThreeColumnJumpSpeed(tool, aheadCell.X, aheadCell.Z, groundCell.Y);
     }
 
     private static Vector3 ComputeFollowTarget(Player player, Main? main)

@@ -65,17 +65,22 @@ public partial class MissingCaveEnemiesTests
             AssertBool(Has(pool, "CaveBat")).OverrideFailureMessage($"CaveBat missing from {pool}").IsTrue();
 
         foreach (string pool in new[] { "CavernDay", "CavernNight" })
-            foreach (string id in new[] { "Medusa", "GreekSkeleton", "GraniteGolem" })
+            foreach (string id in new[] { "GreekSkeleton", "GraniteGolem" })
+                AssertBool(Has(pool, id)).OverrideFailureMessage($"{id} missing from {pool}").IsTrue();
+
+        // Medusa is Hardmode-only in vanilla; it must not spawn in pre-Hardmode caverns.
+        foreach (string pool in new[] { "CavernDay", "CavernNight" })
+            AssertBool(Has(pool, "Medusa")).OverrideFailureMessage($"Medusa leaked into pre-Hardmode {pool}").IsFalse();
+        foreach (string pool in new[] { "CavernHardmodeDay", "CavernHardmodeNight" })
+            foreach (string id in new[] { "Medusa", "RockGolem", "Mimic" })
                 AssertBool(Has(pool, id)).OverrideFailureMessage($"{id} missing from {pool}").IsTrue();
 
         foreach (string pool in new[] { "UnderworldDay", "UnderworldNight" })
             AssertBool(Has(pool, "FireImp")).OverrideFailureMessage($"FireImp missing from {pool}").IsTrue();
 
-        foreach (string pool in new[] { "CavernHardmodeDay", "CavernHardmodeNight" })
-            AssertBool(Has(pool, "Mimic")).OverrideFailureMessage($"Mimic missing from {pool}").IsTrue();
-
-        // Pre-existing pool entries remain present.
-        AssertBool(Has("CavernDay", "AngryBones")).IsTrue();
+        // Dungeon-only Angry Bones must stay in the Dungeon roster, not generic caverns.
+        AssertBool(Has("CavernDay", "AngryBones")).IsFalse();
+        AssertBool(Has("DungeonCavernDay", "AngryBones")).IsTrue();
         AssertBool(Has("UnderworldDay", "Demon")).IsTrue();
         AssertBool(Has("CavernHardmodeDay", "ArmoredSkeleton")).IsTrue();
     }

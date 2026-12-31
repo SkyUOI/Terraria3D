@@ -16,6 +16,8 @@ func _spawn_world() -> Array:
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if is_instance_valid(npc):
 			npc.set_physics_process(false)
+	player.Health = 100000
+	player.HealthMax = 100000
 	player.set_physics_process(false)
 	world.SetWorldDifficulty("Classic")
 	world.DayCycleNode.TimeFrozen = true

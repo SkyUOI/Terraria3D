@@ -3311,7 +3311,7 @@ internal static class BlockPalette
             var (id, _) = TrackRows[trackIndex];
             int trackType = MinecartTrackRules.TrackTypeForBlockId(id);
             int row = trackRowStart + trackIndex;
-            var meshCache = new Dictionary<(int Mask, bool AlongZ, int Back), ArrayMesh>();
+            var meshCache = new Dictionary<(int Mask, bool AlongZ, int Front, int Back), ArrayMesh>();
             var existingNames = BuildModelNameSet(library);
             foreach (var pair in MinecartTrackRules.PairedBackFrames)
             {
@@ -3324,11 +3324,11 @@ internal static class BlockPalette
                         string name = TrackCornerPairedResourceName(
                             id, alongZ, cornerMask, pair.FrontFrame, pair.BackFrame);
                         if (existingNames.Contains(name)) continue;
-                        var meshKey = (cornerMask, alongZ, pair.BackFrame);
+                        var meshKey = (cornerMask, alongZ, pair.FrontFrame, pair.BackFrame);
                         if (!meshCache.TryGetValue(meshKey, out var mesh))
                         {
                             mesh = BuildCornerPairedTrackFrameMesh(alongZ, cornerMask,
-                                pair.BackFrame, row, atlasSize);
+                                pair.FrontFrame, pair.BackFrame, row, atlasSize);
                             meshCache[meshKey] = mesh;
                         }
                         var model = new VoxelBlockyModelMesh
@@ -3554,14 +3554,21 @@ internal static class BlockPalette
         return st.Commit();
     }
 
-    private static ArrayMesh BuildCornerPairedTrackFrameMesh(bool alongZ, int mask, int backFrame,
-        int row, Vector2I atlasSize)
+    private static ArrayMesh BuildCornerPairedTrackFrameMesh(bool alongZ, int mask,
+        int frontFrame, int backFrame, int row, Vector2I atlasSize)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        AppendTrackMeshGeometry(st, mask, row, atlasSize);
+        // Stored-axis Front/Back layers use their real vanilla frame profiles.
+        if (frontFrame >= 0)
+            AppendTrackFrameMeshGeometry(st, alongZ, frontFrame, row, atlasSize, 0f);
         if (backFrame >= 0)
             AppendTrackFrameMeshGeometry(st, alongZ, backFrame, row, atlasSize, PairedBackLayerYOffset);
+        // Draw only the perpendicular connectivity branch from the legacy mask; the
+        // stored-axis mask bits are already represented by the Front/Back frames.
+        int perpendicularMask = alongZ ? mask & 0x3 : mask & 0xC;
+        if (perpendicularMask != 0)
+            AppendTrackMeshGeometry(st, perpendicularMask, row, atlasSize);
         st.Index();
         st.GenerateTangents();
         return st.Commit();

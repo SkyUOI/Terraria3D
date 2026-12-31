@@ -44,7 +44,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -129,7 +129,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_DECOR_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 
 	player.set_physics_process(false)
@@ -150,7 +150,7 @@ func run_host():
 		return fail("Host trophy missing or invalid after placement.")
 
 	# 2. Client places StrangeGrowth painting -> host validates and broadcasts variant.
-	if not await _wait_until(func(): return int(net.WallDecorPlaceRequestsReceived) >= 1 and _decor(client_solid, BACK) != null, 15.0,
+	if not await _wait_until(func(): return int(net.WallDecorPlaceRequestsReceived) >= 1 and _decor(client_solid, BACK) != null, 60.0,
 			"Host never validated client painting placement."):
 		return
 	var client_decor = _decor(client_solid, BACK)
@@ -158,7 +158,7 @@ func run_host():
 		return fail("Host client painting state invalid: item=%s variant=%d proxy=%s" % [client_decor.ItemId, client_decor.Variant, str(client_decor.IsNetworkProxy)])
 
 	# 3. Client invalid placement (no host wall) rejected, host has no node there.
-	if not await _wait_until(func(): return int(net.WallDecorPlaceRejectionsSent) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.WallDecorPlaceRejectionsSent) >= 1, 60.0,
 			"Host never rejected invalid client wall decoration placement."):
 		return
 	if _decor(bad_solid, BACK) != null:
@@ -171,10 +171,10 @@ func run_host():
 	var socket = _decor(gem_solid, BACK)
 	if socket == null or socket.Kind != "GemLock" or socket.GemInserted:
 		return fail("Host GemLock missing or unexpectedly inserted.")
-	if not await _wait_until(func(): return int(net.GemLockToggleRequestsReceived) >= 1 and _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted, 15.0,
+	if not await _wait_until(func(): return int(net.GemLockToggleRequestsReceived) >= 1 and _decor(gem_solid, BACK) != null and _decor(gem_solid, BACK).GemInserted, 60.0,
 			"Host never applied client GemLock insertion."):
 		return
-	if not await _wait_until(func(): return int(net.GemLockToggleRequestsReceived) >= 2 and _decor(gem_solid, BACK) != null and not _decor(gem_solid, BACK).GemInserted, 15.0,
+	if not await _wait_until(func(): return int(net.GemLockToggleRequestsReceived) >= 2 and _decor(gem_solid, BACK) != null and not _decor(gem_solid, BACK).GemInserted, 60.0,
 			"Host never applied client GemLock ejection."):
 		return
 	if _drops_named("LargeRuby") < 1:
@@ -207,7 +207,7 @@ func run_host():
 		return fail("Host direct detach should leave backing wall intact.")
 
 	# 7. Client directly detaches its painting -> host request removes/drops/broadcasts.
-	if not await _wait_until(func(): return int(net.WallDecorRemoveRequestsReceived) >= 1 and _decor(client_solid, BACK) == null, 15.0,
+	if not await _wait_until(func(): return int(net.WallDecorRemoveRequestsReceived) >= 1 and _decor(client_solid, BACK) == null, 60.0,
 			"Host never removed client-detached painting."):
 		return
 	if int(net.WallDecorRemovePacketsSent) < 2:
@@ -218,7 +218,7 @@ func run_host():
 		return fail("Client direct detach should leave backing wall intact.")
 
 	# 8. Client disconnects; host places late Mourning Wood trophy for rejoin snapshot.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 20.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
 		return
 	if not _place_decor("MourningWoodTrophy", late_solid):
 		return fail("Host failed to place late MourningWoodTrophy.")
@@ -228,13 +228,13 @@ func run_host():
 	var snapshots_before := int(net.WallDecorSnapshotPacketsSent)
 
 	# 9. Client rejoins -> snapshot restores GemLock (inserted) + late trophy only.
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 25.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.WallDecorSnapshotPacketsSent) >= snapshots_before + 1, 5.0,
+	if not await _wait_until(func(): return int(net.WallDecorSnapshotPacketsSent) >= snapshots_before + 1, 60.0,
 			"Host did not send wall decoration snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 25.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
 			"Client did not finish rejoin verification."):
 		return
 

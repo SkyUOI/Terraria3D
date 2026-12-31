@@ -12,7 +12,7 @@ namespace Terraria3D.Tests;
 /// <summary>
 /// ITEM-STUB-BEENADE-TYPO-SOURCE: fixes the legacy "Beeenade" typo to the vanilla
 /// Beenade (ItemID 1130, Item.cs damage 12 / consumable ranged), Iron Anvil recipe
-/// Grenade + Bee Wax (Recipe.cs line 913), and Queen Bee 25% 10-30 drop / bag loot.
+/// Grenade + Bee Wax (Recipe.cs line 913), and Queen Bee 3/4 10-30 drop / bag loot.
 /// </summary>
 [TestSuite]
 public partial class BeenadeSourceTests
@@ -66,10 +66,10 @@ public partial class BeenadeSourceTests
             AssertBool(queenLoot.Any(e => e.ItemId == "Beeenade"))
                 .OverrideFailureMessage("QueenBee table must not use Beeenade typo").IsFalse();
             var beenade = queenLoot.FirstOrDefault(e => e.ItemId == "Beenade");
-            AssertObject(beenade).OverrideFailureMessage("QueenBee table missing Beenade 25% 10-30").IsNotNull();
+            AssertObject(beenade).OverrideFailureMessage("QueenBee table missing Beenade 75% 10-30").IsNotNull();
             if (beenade != null)
             {
-                AssertFloat(beenade.DropChance).OverrideFailureMessage("QueenBee Beenade 0.25 chance").IsEqualApprox(0.25f, 0.0001f);
+                AssertFloat(beenade.DropChance).OverrideFailureMessage("QueenBee Beenade 3/4 chance from ItemDropDatabase ByCondition(1130, 4, 10, 30, 3)").IsEqualApprox(0.75f, 0.0001f);
                 AssertInt(beenade.MinAmount).OverrideFailureMessage("QueenBee Beenade min 10").IsEqual(10);
                 AssertInt(beenade.MaxAmount).OverrideFailureMessage("QueenBee Beenade max 30").IsEqual(30);
             }

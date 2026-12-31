@@ -110,6 +110,11 @@ func test_connected_rails_use_magnet_column_height_and_stepping() -> void:
 	assert_bool(bool(spec.IsOnMinecartTrack)).override_failure_message(
 		"Connected frame6 ramp should attach").is_true()
 	assert_int(int(spec.TrackLastMagnetColumn)).is_equal(4)
+	assert_bool(absf(float(spec.TrackWheelRotationRadians)) > 0.03).override_failure_message(
+		"Runtime ramp slope should come from pure GetWheelsPositions/TrackRotation probes (rotation=%.4f)" % float(spec.TrackWheelRotationRadians)).is_true()
+	assert_float(float(spec.TrackSlopeRadians)).override_failure_message(
+		"World-up slope should negate vanilla screen-down TrackRotation").is_equal_approx(
+			-float(spec.TrackWheelRotationRadians), 0.001)
 	feet_y = world.Terrain.to_local(player.global_position).y - feet_off
 	assert_float(feet_y).override_failure_message(
 		"Frame6 column4 TileHeight P4 should snap feet to cellY + 0.14 + 2/16 = +0.265, got %+0.4f" % feet_y).is_equal_approx(base.y + 0.265, 0.025)

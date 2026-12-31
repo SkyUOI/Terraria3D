@@ -33,6 +33,7 @@ public partial class Main
 
     private void UpdateNaturalNightBosses()
     {
+        UpdateProgressionStageFlows();
         if (!NaturalBossEventsEnabled || Network?.IsClient == true)
         {
             _naturalBossClockInitialized = false;

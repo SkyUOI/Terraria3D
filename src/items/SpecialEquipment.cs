@@ -328,6 +328,8 @@ public partial class SpecialEquipmentController : Node3D
     public int TrackMagnetStepCount { get; private set; }
     public int TrackLastMagnetColumn { get; private set; } = -1;
     public int TrackLastMagnetTileX { get; private set; } = int.MinValue;
+    /// <summary>Vanilla screen-space TrackRotation radians from pure wheel probes (0 when unused).</summary>
+    public float TrackWheelRotationRadians { get; private set; }
     /// <summary>Visible screen-space cart roll applied from the wheel-sampled rail slope.</summary>
     public float MinecartVisualRollRadians { get; private set; }
     public bool MinecartVisualSlopeActive { get; private set; }
@@ -1793,6 +1795,8 @@ public partial class SpecialEquipmentController : Node3D
         }
 
         bool magnetApplied = false;
+        bool hasPureWheelSlope = false;
+        float pureWheelSlopeRadians = 0f;
         float magnetFeetLocalY = 0f;
         if (activeFrame >= 0 && (axis == 1 || axis == 2))
         {
@@ -1901,6 +1905,13 @@ public partial class SpecialEquipmentController : Node3D
                 TrackMagnetStepCount++;
                 TrackLastMagnetColumn = magnetResult.FinalColumn;
                 TrackLastMagnetTileX = magnetResult.FinalTileX - TrackMagnetBiasTileX;
+                var wheelGeometry = MinecartTrackCollision.ComputeWheelGeometry(
+                    lookup, syntheticPos + syntheticVel,
+                    MinecartTrackCollision.DefaultWidth, MinecartTrackCollision.DefaultHeight,
+                    followDown, followUp);
+                TrackWheelRotationRadians = wheelGeometry.RotationRadians;
+                pureWheelSlopeRadians = -wheelGeometry.RotationRadians;
+                hasPureWheelSlope = true;
             }
             else
             {
@@ -1984,10 +1995,17 @@ public partial class SpecialEquipmentController : Node3D
             }
         }
         if (activeFrame >= 0 && (axis == 1 || axis == 2))
-            TrackSlopeRadians = ComputeTrackSlopeRadians(tool, trackCell, axis,
-                localCenter.X, localCenter.Z, _trackActiveBack);
+        {
+            TrackSlopeRadians = hasPureWheelSlope
+                ? pureWheelSlopeRadians
+                : ComputeTrackSlopeRadians(tool, trackCell, axis,
+                    localCenter.X, localCenter.Z, _trackActiveBack);
+        }
         else
+        {
             TrackSlopeRadians = 0f;
+            TrackWheelRotationRadians = 0f;
+        }
         float surface = magnetApplied
             ? magnetFeetLocalY
             : TrackSurfaceAt(tool, trackCell, localCenter.X, localCenter.Z,

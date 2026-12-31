@@ -51,17 +51,20 @@ const DESERT_HARDMODE := [
 	"DesertScorpionWalk", "DesertScorpionWall",
 ]
 const MUSHROOM_NORMAL := ["ZombieMushroom", "ZombieMushroomHat"]
-const MUSHROOM_ALL := ["ZombieMushroom", "ZombieMushroomHat", "GiantFungiBulb", "FungiSpore", "Spore"]
+const MUSHROOM_ALL := ["ZombieMushroom", "ZombieMushroomHat", "GiantFungiBulb"]
+const NON_NATURAL_POOL_TYPES := ["FungiSpore", "Spore"]
 
 const POOL_EXPECTATIONS := [
 	["Desert", false, 2, false, DESERT_NORMAL],
 	["Desert", true, 2, false, DESERT_NORMAL],
 	["Desert", false, 2, true, DESERT_HARDMODE],
 	["Desert", true, 2, true, DESERT_HARDMODE],
-	["Forest", false, 2, false, MUSHROOM_NORMAL],
-	["Forest", true, 2, false, MUSHROOM_NORMAL],
-	["Forest", false, 2, true, MUSHROOM_ALL],
-	["Forest", true, 2, true, MUSHROOM_ALL],
+	["Mushroom", false, 0, false, MUSHROOM_NORMAL],
+	["Mushroom", true, 0, false, MUSHROOM_NORMAL],
+	["Mushroom", false, 0, true, MUSHROOM_ALL],
+	["Mushroom", true, 0, true, MUSHROOM_ALL],
+	["Mushroom", false, 2, true, MUSHROOM_ALL],
+	["Mushroom", true, 2, true, MUSHROOM_ALL],
 	["Corruption", false, 2, true, ["BigMimicCorruption"]],
 	["Corruption", true, 2, true, ["BigMimicCorruption"]],
 	["Crimson", false, 2, true, ["BigMimicCrimson"]],
@@ -193,6 +196,8 @@ func test_mushroom_desert_mimic_enemies_stats_sprites_pools_and_loot() -> void:
 		for type_id in ids:
 			union[str(type_id)] = true
 	for type_id in ENEMIES:
+		if str(type_id) in NON_NATURAL_POOL_TYPES:
+			continue
 		assert_bool(union.has(str(type_id))).override_failure_message(
 			"Enemy is not present in any spawn pool: " + str(type_id)).is_true()
 	# Desert Cavern pools must not leak into surface Desert day pools.

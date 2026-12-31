@@ -182,6 +182,10 @@ public class Equipment
     public bool HasMagicQuiver => EquippedQuiverCount > 0;
     public bool HasMoltenQuiver => HasAccessory("MoltenQuiver") || HasAccessory("PhoenixQuiver");
     public bool HasPhoenixQuiver => HasAccessory("PhoenixQuiver");
+    public bool HasHarpyCharm => HasAccessory("HarpyCharm");
+    public bool HasSeraphNecklace => HasAccessory("SeraphNecklace");
+    public bool HasHarpyCharmAccessory =>
+        HasAccessory("HarpyCharm") || HasAccessory("SeraphNecklace") || HasAccessory("PhoenixQuiver");
     /// <summary>Vanilla deprecated internal accessory 6160 (still grants its effect if equipped).</summary>
     public bool HasSharpBarb => HasAccessory("SharpBarb");
 
@@ -204,7 +208,8 @@ public class Equipment
 
     public float TotalRangedDamageBonus => ComputeBonusExcludingQuivers(i => i.RangedDamageBonus) +
         (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
-    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + (HasSharpBarb ? 8 : 0) +
+    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) +
+        (HasHarpyCharm ? 5 : 0) + (HasSharpBarb ? 8 : 0) +
         _buffEffects.CritBonus + AccessoryPrefixCritBonus;
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus;
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus;
@@ -225,7 +230,8 @@ public class Equipment
         "HeavySling" or "ScoutSling" or "TemplarSling" or "RoyalGuardHarness");
     /// <summary>Templar's Sling: vanilla accGolemSentryBackpack grants sentries a 10% crit chance.</summary>
     public bool HasGolemSentryBackpack => HasAccessory("TemplarSling");
-    public int AggroReduction => HasAccessory("ScoutSling") ? 400 : 0;
+    public int AggroReduction => (HasAccessory("ScoutSling") ? 400 : 0) +
+        (HasAccessory("StalkersQuiver") ? 400 : 0);
 
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
         (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier;

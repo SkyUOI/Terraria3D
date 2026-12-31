@@ -63,6 +63,7 @@ public partial class PropLodSystem : Node3D
         public required MeshTemplate Lod1;
         public required bool IsEchoCoated;
         public required bool IsHeroProp;
+        public bool IsWildLifeCrystal { get; init; }
     }
 
     private sealed class PropChunk
@@ -74,6 +75,8 @@ public partial class PropLodSystem : Node3D
         public MeshInstance3D? HeroLod0Mesh;
         public MeshInstance3D? CoatedLod0Mesh;
         public MeshInstance3D? CoatedLod1Mesh;
+        public MeshInstance3D? WildLifeCrystalLod0Mesh;
+        public MeshInstance3D? CoatedWildLifeCrystalLod0Mesh;
 
         public PropChunk(Vector3I coord)
         {
@@ -157,6 +160,8 @@ public partial class PropLodSystem : Node3D
     private readonly MeshBuilder _heroBuilder = new();
     private readonly MeshBuilder _coatedLod0Builder = new();
     private readonly MeshBuilder _coatedLod1Builder = new();
+    private readonly MeshBuilder _wildLifeCrystalBuilder = new();
+    private readonly MeshBuilder _coatedWildLifeCrystalBuilder = new();
 
     private PropTemplate?[] _templatesByModel = Array.Empty<PropTemplate?>();
     private VoxelBuffer? _scanBuffer;
@@ -173,6 +178,7 @@ public partial class PropLodSystem : Node3D
     public Main? MainScene { get; set; }
     public int TrackedChunkCount => _chunks.Count;
     public int LoadedBlockCount => _loadedBlocks.Count;
+    public bool HasWildLifeCrystalTemplate { get; private set; }
 
     private static Vector3I[] BuildWatchOffsets()
     {
@@ -217,7 +223,11 @@ public partial class PropLodSystem : Node3D
     private void BuildTemplateTable()
     {
         var specs = BlockPalette.PropLodByModelIndex;
-        if (specs.Count == 0)
+        int crystalBase = WildLifeCrystalVisual.BaseModelIndex;
+        int crystalCoated = WildLifeCrystalVisual.CoatedModelIndex;
+        Mesh? crystalMesh = crystalBase > 0 ? WildLifeCrystalVisual.LoadLod0Mesh() : null;
+        bool hasCrystal = crystalMesh != null && crystalMesh.GetSurfaceCount() > 0;
+        if (specs.Count == 0 && !hasCrystal)
         {
             _templatesByModel = Array.Empty<PropTemplate?>();
             return;
@@ -225,6 +235,11 @@ public partial class PropLodSystem : Node3D
         int maxId = 0;
         foreach (int id in specs.Keys)
             if (id > maxId) maxId = id;
+        if (hasCrystal)
+        {
+            maxId = Math.Max(maxId, crystalBase);
+            if (crystalCoated > 0) maxId = Math.Max(maxId, crystalCoated);
+        }
         var table = new PropTemplate?[maxId + 1];
         var meshCache = new Dictionary<Mesh, MeshTemplate>();
         MeshTemplate GetMeshTemplate(Mesh m)
@@ -245,6 +260,32 @@ public partial class PropLodSystem : Node3D
                 IsEchoCoated = spec.IsEchoCoated,
                 IsHeroProp = spec.IsHeroProp,
             };
+        }
+        HasWildLifeCrystalTemplate = false;
+        if (hasCrystal && crystalBase > 0 && crystalBase < table.Length)
+        {
+            WildLifeCrystalVisual.EnsureMaterials();
+            var crystalTemplate = new MeshTemplate(crystalMesh!);
+            table[crystalBase] = new PropTemplate
+            {
+                Lod0 = crystalTemplate,
+                Lod1 = crystalTemplate,
+                IsEchoCoated = false,
+                IsHeroProp = true,
+                IsWildLifeCrystal = true,
+            };
+            if (crystalCoated > 0 && crystalCoated < table.Length)
+            {
+                table[crystalCoated] = new PropTemplate
+                {
+                    Lod0 = crystalTemplate,
+                    Lod1 = crystalTemplate,
+                    IsEchoCoated = true,
+                    IsHeroProp = true,
+                    IsWildLifeCrystal = true,
+                };
+            }
+            HasWildLifeCrystalTemplate = true;
         }
         _templatesByModel = table;
     }
@@ -322,6 +363,8 @@ public partial class PropLodSystem : Node3D
     public override void _Process(double delta)
     {
         if (_templatesByModel.Length == 0 || _scanBuffer == null) return;
+        if (HasWildLifeCrystalTemplate)
+            WildLifeCrystalVisual.SyncMaterials();
         var terrain = _connectedTerrain ?? MainScene?.Terrain ?? GetParent() as VoxelTerrain;
         if (terrain == null || !GodotObject.IsInstanceValid(terrain)) return;
 
@@ -453,6 +496,26 @@ public partial class PropLodSystem : Node3D
     public ShaderMaterial? GetLod0MaterialForTest(string resourceName) =>
         BlockPalette.PropLodByName.TryGetValue(resourceName, out var spec) ? spec.Lod0Material : null;
 
+    /// <summary>Test helper: baked 3D mesh for the natural LifeCrystalBlock prop.</summary>
+    public Mesh? WildLifeCrystalLod0MeshForTest => WildLifeCrystalVisual.Lod0Mesh;
+
+    /// <summary>Test helper: non-swaying base crystal prop material.</summary>
+    public ShaderMaterial? WildLifeCrystalMaterialForTest => WildLifeCrystalVisual.Material;
+
+    /// <summary>Test helper: non-swaying echo-coated crystal prop material.</summary>
+    public ShaderMaterial? CoatedWildLifeCrystalMaterialForTest => WildLifeCrystalVisual.CoatedMaterial;
+
+    /// <summary>Test helper: find a live chunk mesh slot by node name prefix (null when absent).</summary>
+    public MeshInstance3D? FindChunkMeshForTest(string prefix)
+    {
+        foreach (Node child in GetChildren())
+        {
+            if (child is MeshInstance3D mesh && mesh.Name.ToString().StartsWith(prefix, StringComparison.Ordinal))
+                return mesh;
+        }
+        return null;
+    }
+
     private bool ReadChunkVoxels(VoxelTool tool, Vector3I coord)
     {
         var origin = coord * ChunkSize;
@@ -558,6 +621,8 @@ public partial class PropLodSystem : Node3D
         _heroBuilder.Clear();
         _coatedLod0Builder.Clear();
         _coatedLod1Builder.Clear();
+        _wildLifeCrystalBuilder.Clear();
+        _coatedWildLifeCrystalBuilder.Clear();
 
         var table = _templatesByModel;
         int tableLen = table.Length;
@@ -574,7 +639,14 @@ public partial class PropLodSystem : Node3D
                     var tpl = table[model];
                     if (tpl == null) continue;
 
-                    if (tpl.IsEchoCoated)
+                    if (tpl.IsWildLifeCrystal)
+                    {
+                        if (tpl.IsEchoCoated)
+                            _coatedWildLifeCrystalBuilder.Append(tpl.Lod0, x, y, z);
+                        else
+                            _wildLifeCrystalBuilder.Append(tpl.Lod0, x, y, z);
+                    }
+                    else if (tpl.IsEchoCoated)
                     {
                         _coatedLod0Builder.Append(tpl.Lod0, x, y, z);
                         _coatedLod1Builder.Append(tpl.Lod1, x, y, z);
@@ -608,6 +680,12 @@ public partial class PropLodSystem : Node3D
         ApplyMeshSlot(ref chunk.CoatedLod1Mesh, _coatedLod1Builder, BlockPalette.CoatedPropLod1Material, localOrigin,
             $"PropCoatedLod1_{chunk.Coord.X}_{chunk.Coord.Y}_{chunk.Coord.Z}",
             begin: Lod0EndDistance, beginMargin: Lod0TransitionMargin, end: Lod1EndDistance, endMargin: Lod1EndMargin);
+        ApplyMeshSlot(ref chunk.WildLifeCrystalLod0Mesh, _wildLifeCrystalBuilder, WildLifeCrystalVisual.Material, localOrigin,
+            $"PropWildLifeCrystal_{chunk.Coord.X}_{chunk.Coord.Y}_{chunk.Coord.Z}",
+            begin: 0f, beginMargin: 0f, end: Lod1EndDistance, endMargin: Lod1EndMargin);
+        ApplyMeshSlot(ref chunk.CoatedWildLifeCrystalLod0Mesh, _coatedWildLifeCrystalBuilder, WildLifeCrystalVisual.CoatedMaterial, localOrigin,
+            $"PropCoatedWildLifeCrystal_{chunk.Coord.X}_{chunk.Coord.Y}_{chunk.Coord.Z}",
+            begin: 0f, beginMargin: 0f, end: Lod1EndDistance, endMargin: Lod1EndMargin);
     }
 
     private void ApplyMeshSlot(ref MeshInstance3D? slot, MeshBuilder builder, Material? material,
@@ -648,6 +726,8 @@ public partial class PropLodSystem : Node3D
         FreeSlot(ref chunk.HeroLod0Mesh);
         FreeSlot(ref chunk.CoatedLod0Mesh);
         FreeSlot(ref chunk.CoatedLod1Mesh);
+        FreeSlot(ref chunk.WildLifeCrystalLod0Mesh);
+        FreeSlot(ref chunk.CoatedWildLifeCrystalLod0Mesh);
     }
 
     private static void FreeSlot(ref MeshInstance3D? slot)

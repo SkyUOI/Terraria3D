@@ -14,6 +14,7 @@ uniform vec3 sun_light = vec3(1.0, 0.98, 0.94);
 uniform vec3 ambient_light = vec3(0.018, 0.022, 0.032);
 uniform vec3 sun_direction = vec3(0.0, -1.0, 0.0);
 uniform float wind_speed = 0.22;
+uniform float sway_strength = 1.0;
 uniform vec3 horizon_fog_color = vec3(0.52, 0.67, 0.97);
 uniform float horizon_fog_start = 42.0;
 uniform float horizon_fog_end = 96.0;
@@ -29,7 +30,7 @@ void vertex() {
 	voxel_position = cell_pos;
 	voxel_normal = NORMAL;
 	float tip = fract(cell_pos.y);
-	float sway_amp = (0.022 + abs(wind_speed) * 0.048) * smoothstep(0.18, 0.95, tip);
+	float sway_amp = (0.022 + abs(wind_speed) * 0.048) * smoothstep(0.18, 0.95, tip) * sway_strength;
 	float phase = TIME * (1.8 + abs(wind_speed) * 3.0) + floor(cell_pos.x) * 1.13 + floor(cell_pos.z) * 0.87;
 	vec3 local_v = VERTEX;
 	local_v.x += sin(phase) * sway_amp;

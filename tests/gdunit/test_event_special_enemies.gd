@@ -21,19 +21,19 @@ const ENEMIES := {
 	"WaterBoltMimic": {"npc": 694, "frames": 30, "hp": 60, "def": 4, "dmg": 20, "kb": 0.80, "flying": true},
 }
 
-const POOL_EXPECTATIONS := [
+const NATURAL_POOL_EXPECTATIONS := [
 	["Forest", false, 0, false, ["BoundTownSlimePurple"]],
-	["Forest", true, 0, false, ["HoppinJack", "Ghost", "ChatteringTeethBomb", "MothronEgg", "MothronSpawn"]],
-	["Corruption", false, 0, false, ["Slimer"]],
-	["Corruption", true, 0, false, ["Slimer"]],
-	["Ocean", false, 0, true, ["Sharkron", "Sharkron2"]],
-	["Ocean", true, 0, true, ["Sharkron", "Sharkron2"]],
-	["Dungeon", false, 2, false, ["CultistArcherBlue", "CultistArcherWhite", "CultistDevote", "WaterBoltMimic"]],
-	["Dungeon", true, 2, false, ["CultistArcherBlue", "CultistArcherWhite", "CultistDevote", "WaterBoltMimic"]],
-	["Dungeon", false, 2, true, ["AncientCultistSquidhead"]],
-	["Dungeon", true, 2, true, ["AncientCultistSquidhead"]],
-	["Forest", false, 2, false, ["BoundTownSlimeOld", "BoundTownSlimePurple", "StatueMimic"]],
-	["Forest", true, 2, false, ["BoundTownSlimeOld", "BoundTownSlimePurple", "StatueMimic"]],
+	["Graveyard", true, 0, true, ["HoppinJack", "Ghost"]],
+	["Corruption", false, 0, true, ["Slimer"]],
+	["Corruption", true, 0, true, ["Slimer"]],
+	["Dungeon", false, 2, false, ["WaterBoltMimic"]],
+	["Dungeon", true, 2, false, ["WaterBoltMimic"]],
+]
+
+const NON_NATURAL_POOL_TYPES := [
+	"ChatteringTeethBomb", "Sharkron", "Sharkron2", "CultistArcherBlue",
+	"CultistArcherWhite", "CultistDevote", "MothronEgg", "MothronSpawn",
+	"AncientCultistSquidhead", "BoundTownSlimeOld", "StatueMimic",
 ]
 
 func _reset_test_world_state() -> void:
@@ -110,12 +110,25 @@ func test_event_special_enemies_stats_sprites_pools_and_drops() -> void:
 		enemy.queue_free()
 		await get_tree().process_frame
 	var union: Dictionary = {}
-	for entry in POOL_EXPECTATIONS:
-		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForMode(str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+	for entry in NATURAL_POOL_EXPECTATIONS:
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
 		_pool_contains(ids, entry[4])
 		for t in ids: union[str(t)] = true
-	for type_id in ENEMIES:
-		assert_bool(union.has(str(type_id))).override_failure_message("Enemy not in any pool: " + str(type_id)).is_true()
+	# Event/ritual/graveyard-gated enemies must not leak into generic ambient pools.
+	for entry in [
+		["Forest", true, 0, false], ["Ocean", false, 0, true],
+		["Dungeon", false, 2, false], ["Dungeon", false, 2, true],
+		["Forest", false, 2, false], ["Forest", true, 2, false],
+	]:
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		for type_id in NON_NATURAL_POOL_TYPES:
+			assert_bool(ids.has(str(type_id))).override_failure_message(
+				"%s must not be in ambient pool %s" % [str(type_id), str(entry)]).is_false()
+	# BoundTownSlimePurple remains a rare natural surface spawn.
+	assert_bool(union.has("BoundTownSlimePurple")).is_true()
+	# Ghost/HoppinJack are valid graveyard hardmode spawns.
 	var ui = world.get_node("MainGameUI")
 	for _i in range(50): world.WorldEvents.RecordBestiaryKill("Slimer")
 	ui.SetPlayerInventoryOpen(true)

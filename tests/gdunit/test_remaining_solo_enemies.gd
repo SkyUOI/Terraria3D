@@ -25,17 +25,15 @@ const ENEMIES := {
 	"VileSpitEaterOfWorlds": {"npc": 666, "frames": 1, "hp": 1, "def": 0, "dmg": 65, "kb": 0.00, "flying": true, "name_key": "VileSpit"},
 }
 
+const NON_NATURAL_POOL_TYPES := [
+	"ServantofCthulhu", "MeteorHead", "WaterSphere", "SpikeBall", "BlazingWheel",
+	"VileSpit", "TruffleWormDigger", "CultistTablet", "SolarFlare", "SolarGoop",
+	"DD2AttackerTest", "DD2SkeletonT3", "ChaosBall", "ChaosBallTim", "VileSpitEaterOfWorlds",
+]
+
 const POOL_EXPECTATIONS := [
 	["Forest", false, 0, false, ["WindyBalloon", "ExplosiveBunny"]],
-	["Forest", true, 0, false, ["ServantofCthulhu", "SolarFlare", "SolarGoop"]],
-	["Forest", false, 2, false, ["MeteorHead", "ChaosBallTim"]],
 	["Forest", false, 3, false, ["BurningSphere"]],
-	["Corruption", false, 0, false, ["VileSpit", "VileSpitEaterOfWorlds"]],
-	["Crimson", false, 0, false, ["ChaosBall"]],
-	["Ocean", false, 0, false, ["WaterSphere"]],
-	["Dungeon", false, 2, false, ["SpikeBall", "BlazingWheel", "CultistTablet", "DD2AttackerTest"]],
-	["Dungeon", false, 2, true, ["DD2SkeletonT3"]],
-	["Jungle", false, 2, false, ["TruffleWormDigger"]],
 ]
 
 const DROP_EXPECTATIONS := {
@@ -74,7 +72,9 @@ func _spawn_world() -> Array:
 
 func _spawn_enemy(world: Node, player: CharacterBody3D, type_id: String) -> Node:
 	world.SpawnManager.MaxSpawns = 200
-	world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(8.0, 1.0, 8.0))
+	# Spawn above the ground so 1-HP projectile NPCs (Vile Spit/Solar Goop/Windy Balloon)
+	# are still alive on the single scan frame before their AI is frozen by the test.
+	world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(8.0, 6.0, 8.0))
 	await get_tree().process_frame
 	for node in get_tree().get_nodes_in_group("enemy"):
 		if is_instance_valid(node) and str(node.TypeId) == type_id:
@@ -133,7 +133,21 @@ func test_remaining_solo_enemies_stats_sprites_pools_and_drops() -> void:
 		_pool_contains(ids, entry[4])
 		for type_id in ids: union[str(type_id)] = true
 	for type_id in ENEMIES:
+		if str(type_id) in NON_NATURAL_POOL_TYPES:
+			continue
 		assert_bool(union.has(str(type_id))).override_failure_message("Enemy is not present in any spawn pool: " + str(type_id)).is_true()
+	# Helper/event/projectile-only NPCs must never leak into ambient spawn pools.
+	for entry in [
+		["Forest", true, 0, false], ["Forest", false, 2, false],
+		["Corruption", false, 0, false], ["Crimson", false, 0, false],
+		["Ocean", false, 0, false], ["Dungeon", false, 2, false],
+		["Dungeon", false, 2, true], ["Jungle", false, 2, false],
+	]:
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		for type_id in NON_NATURAL_POOL_TYPES:
+			assert_bool(ids.has(str(type_id))).override_failure_message(
+				"%s must not be in ambient pool %s" % [str(type_id), str(entry)]).is_false()
 	var ui = world.get_node("MainGameUI")
 	for type_id in DROP_EXPECTATIONS:
 		for _i in range(50): world.WorldEvents.RecordBestiaryKill(str(type_id))

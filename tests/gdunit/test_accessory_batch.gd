@@ -26,9 +26,9 @@ const ACCESSORIES := {
 	"RifleScope": {"icon": 1300, "stats": {}},
 	"SniperScope": {"icon": 1858, "stats": {"ranged_dmg": 0.1, "ranged_crit": 10}},
 	"ReconScope": {"icon": 4005, "stats": {"ranged_dmg": 0.1, "ranged_crit": 10}},
-	"MagicQuiver": {"icon": 1321, "stats": {"ranged_dmg": 0.1, "ammo_save": 0.2}},
-	"StalkersQuiver": {"icon": 4006, "stats": {"ranged_dmg": 0.1, "ammo_save": 0.2}},
-	"MoltenQuiver": {"icon": 4002, "stats": {"ranged_dmg": 0.1, "ammo_save": 0.2}},
+	"MagicQuiver": {"icon": 1321, "stats": {"arrow_dmg": 0.1, "arrow_save": 0.2}},
+	"StalkersQuiver": {"icon": 4006, "stats": {"arrow_dmg": 0.1, "arrow_save": 0.2}},
+	"MoltenQuiver": {"icon": 4002, "stats": {"arrow_dmg": 0.1, "arrow_save": 0.2}},
 	"MoonStone": {"icon": 900, "stats": {}},
 	"CobaltShield": {"icon": 156, "stats": {"defense": 1}},
 	"ObsidianShield": {"icon": 397, "stats": {"defense": 2}},
@@ -100,7 +100,11 @@ func _close(actual: float, expected: float, message: String, epsilon: float = 0.
 
 func _accumulate(expected: Dictionary, stats: Dictionary) -> void:
 	for key in stats:
-		if int(stats[key]) == stats[key]:
+		if str(key) == "arrow_save":
+			# Vanilla magicQuiver is one boolean independent 1/5 roll regardless of
+			# how many quivers are equipped; only arrow_dmg stacks additively.
+			expected[key] = 0.2
+		elif int(stats[key]) == stats[key]:
 			expected[key] = int(expected.get(key, 0)) + int(stats[key])
 		else:
 			expected[key] = float(expected.get(key, 0.0)) + float(stats[key])
@@ -117,6 +121,8 @@ func _assert_stats(player: CharacterBody3D, base: Dictionary, expected: Dictiona
 		context + " magic_crit").is_equal(int(expected.get("magic_crit", 0)))
 	_close(float(player.RangedDamageMultiplier), 1.0 + float(expected.get("ranged_dmg", 0.0)),
 		context + " ranged_dmg")
+	_close(float(player.ArrowDamageAdditiveStack), float(expected.get("arrow_dmg", 0.0)),
+		context + " arrow_dmg")
 	assert_int(int(player.RangedCritChance)).override_failure_message(
 		context + " ranged_crit").is_equal(int(expected.get("ranged_crit", 0)))
 	_close(float(player.MeleeDamageMultiplier), 1.0 + float(expected.get("melee_dmg", 0.0)),
@@ -133,6 +139,12 @@ func _assert_stats(player: CharacterBody3D, base: Dictionary, expected: Dictiona
 		context + " mana_red")
 	_close(float(player.AmmoSaveChance), float(expected.get("ammo_save", 0.0)),
 		context + " ammo_save")
+	_close(float(player.GetAmmoSaveChanceForAmmo("arrow")), float(expected.get("arrow_save", 0.0)),
+		context + " arrow_save")
+	_close(float(player.GetAmmoSaveChanceForAmmo("stake")), float(expected.get("arrow_save", 0.0)),
+		context + " stake_save")
+	_close(float(player.GetAmmoSaveChanceForAmmo("bullet")), float(expected.get("ammo_save", 0.0)),
+		context + " bullet_save")
 	_close(float(player.LifeRegenBonus), float(expected.get("life_regen", 0.0)),
 		context + " life_regen")
 	if float(base["speed"]) > 0.001:

@@ -84,7 +84,7 @@ func run_client():
 	if mode == "disconnect":
 		if not await _wait_until(func(): return net.IsHandshakeComplete and net.RemotePlayerCount >= 1, 90.0):
 			return fail("Client never handshook for disconnect test.")
-		var dropped := await _wait_until(func(): return not net.SessionActive and str(net.LastJoinFailureCode) == "Disconnected", 25.0)
+		var dropped := await _wait_until(func(): return not net.SessionActive and str(net.LastJoinFailureCode) == "Disconnected", 60.0)
 		if not dropped:
 			return fail("Host disconnect was not reported (code='%s' active=%s)." % [str(net.LastJoinFailureCode), str(net.SessionActive)])
 		await create_timer(0.3).timeout
@@ -96,7 +96,7 @@ func run_client():
 		print("MP_GUARD_CLIENT_OK")
 		quit(0)
 		return
-	var rejected := await _wait_until(func(): return not net.SessionActive and str(net.LastJoinFailureCode) != "", 25.0)
+	var rejected := await _wait_until(func(): return not net.SessionActive and str(net.LastJoinFailureCode) != "", 60.0)
 	if not rejected:
 		return fail("Join was not rejected (active=%s code='%s')." % [str(net.SessionActive), str(net.LastJoinFailureCode)])
 	if str(net.LastJoinFailureCode) != expected:

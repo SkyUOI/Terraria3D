@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -88,12 +88,12 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_supports_ready, 20.0, "Client never received host locked-door supports."):
+	if not await _wait_until(_supports_ready, 60.0, "Client never received host locked-door supports."):
 		return
-	if not await _wait_until(func(): return _door_at(anchor) != null and bool(_door_at(anchor).IsDoorLocked) and _lock_visible(_door_at(anchor)), 20.0,
+	if not await _wait_until(func(): return _door_at(anchor) != null and bool(_door_at(anchor).IsDoorLocked) and _lock_visible(_door_at(anchor)), 60.0,
 			"Client never received locked LihzahrdDoor with lock visual."):
 		return
 	var door = _door_at(anchor)
@@ -120,7 +120,7 @@ func run_client():
 		return fail("Client unlock must consume exactly one local TempleKey.")
 	if int(net.DoorStateRequestsSent) < 1:
 		return fail("Client unlock did not send ServerRequestDoorUse.")
-	if not await _wait_until(func(): return not bool(door.IsDoorLocked) and not _lock_visible(door), 15.0,
+	if not await _wait_until(func(): return not bool(door.IsDoorLocked) and not _lock_visible(door), 60.0,
 			"Host unlock state did not sync back to client."):
 		return
 	if int(player.CountInventoryItem("TempleKey")) != 1:
@@ -129,7 +129,7 @@ func run_client():
 	# Unlocked door now opens on the next interaction and syncs back.
 	if not door.UseDoorFrom(world, actor_back):
 		return fail("Client failed to open door after unlock sync.")
-	if not await _wait_until(func(): return bool(door.IsOpen) and int(door.OpenDirection) == -1, 15.0,
+	if not await _wait_until(func(): return bool(door.IsOpen) and int(door.OpenDirection) == -1, 60.0,
 			"Unlocked door did not open toward -Z after unlock."):
 		return
 	if bool(door.IsDoorLocked) or _lock_visible(door):

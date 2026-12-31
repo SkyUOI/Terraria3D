@@ -1,5 +1,6 @@
 """Reproducible 3D voxel sculptor replacing all 22 crossed-quad (X-billboard) tile models
-in BlockPalette.cs + Plantera's Bulb (Tiles_238) with true 3D volumetric voxel meshes.
+in BlockPalette.cs plus the wild 2x2 Life Crystal heart (Tiles_12 style 0) and
+Plantera's Bulb (Tiles_238) with true 3D volumetric voxel meshes.
 
 All color palettes are sampled directly from the authentic Terraria 1.4.6.2 tile sheets
 under resources/images/Tiles_*.png (no invented palettes).
@@ -64,11 +65,15 @@ class VoxelPropGrid:
         *,
         y_scale: float | None = None,
         y_offset: float = 0.0,
+        xz_scale: float | None = None,
+        xz_offset: float = 0.0,
     ) -> None:
         self.name = name
         self.grid_n = grid_n
         self.y_scale = y_scale if y_scale is not None else 1.0 / grid_n
         self.y_offset = y_offset
+        self.xz_scale = xz_scale if xz_scale is not None else 1.0
+        self.xz_offset = xz_offset
         self.cells: dict[tuple[int, int, int], VoxelVal] = {}
 
     def put(self, x: int, y: int, z: int, rgb: Rgb, glow: float = 0.0) -> None:
@@ -266,9 +271,9 @@ class VoxelPropGrid:
                     )
                 verts = [
                     [
-                        round(gx * inv, 5),
+                        round(gx * inv * self.xz_scale + self.xz_offset, 5),
                         round(gy * self.y_scale + self.y_offset, 5),
-                        round(gz * inv, 5),
+                        round(gz * inv * self.xz_scale + self.xz_offset, 5),
                     ]
                     for gx, gy, gz in raw_corners
                 ]
@@ -1051,6 +1056,8 @@ def build_plantera_bulb_glb() -> None:
 
 
 def build_all_22_tile_props() -> list[str]:
+    from wild_life_crystal import build_wild_life_crystal
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     props: list[VoxelPropGrid] = [
         build_grass_tuft("tallgrass", "Tiles_3.png", 5),
@@ -1069,6 +1076,9 @@ def build_all_22_tile_props() -> list[str]:
     ]
     for frame in range(11):
         props.append(build_ash_plant(frame))
+    # 23rd tile prop: wild 2x2 Life Crystal heart (appended last so existing palette
+    # indices and every earlier prop mesh UV stay byte-for-byte stable).
+    props.append(build_wild_life_crystal())
 
     palette_index: dict[tuple[int, int, int, int], int] = {}
     palette_list: list[tuple[int, int, int, int]] = []

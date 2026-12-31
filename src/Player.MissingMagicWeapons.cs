@@ -163,6 +163,9 @@ public partial class Player
         float remapTicks = Mathf.Lerp(20f, 60f, Mathf.Clamp((distancePx - 540f) / (960f - 540f), 0f, 1f));
         float pitchNormalized = Mathf.Clamp(distancePx / 900f, 0f, 1f);
         float ai0Pitch = pitchNormalized * 2f - 1f;
+        // Vanilla Projectile AI style 21: Main.musicPitch = ai[0] before playing Item26.
+        var soundManager = Terraria3D.audio.SoundManager.Instance;
+        if (soundManager != null) soundManager.MusicPitch = ai0Pitch;
         float targetSpeedPx = 3f * Mathf.Abs(ai0Pitch / 2f + 0.5f);
         float targetSpeedWorld = targetSpeedPx * (0.5f / 16f) * 60f;
         float initialSpeedWorld = distance * 120f / remapTicks;

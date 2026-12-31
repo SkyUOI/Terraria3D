@@ -5,6 +5,7 @@ using GdUnit4;
 using Godot;
 using Terraria3D;
 using Terraria3D.audio;
+using Terraria3D.items;
 using Terraria3D.modding;
 using static GdUnit4.Assertions;
 
@@ -682,6 +683,63 @@ public partial class AudioReferenceParityTests
     }
 
     [TestCase]
+    [RequireGodotRuntime]
+    public void KiteCatalogMatchesVanillaItemsSpritesAndFrames()
+    {
+        AssertInt(KiteCatalog.Count).IsEqual(24);
+        var expected = new (string ItemId, int ProjectileId, int Frames)[]
+        {
+            ("KiteBlue", 766, 4), ("KiteBlueAndYellow", 767, 4),
+            ("KiteRed", 768, 4), ("KiteRedAndYellow", 769, 4), ("KiteYellow", 770, 4),
+            ("KiteWyvern", 771, 1), ("KiteBoneSerpent", 822, 1),
+            ("KiteWorldFeeder", 823, 1), ("KiteBunny", 824, 4),
+            ("KitePigron", 826, 3), ("KiteManEater", 827, 1),
+            ("KiteJellyfishBlue", 828, 2), ("KiteJellyfishPink", 829, 2),
+            ("KiteShark", 830, 1), ("KiteSandShark", 838, 1),
+            ("KiteBunnyCorrupt", 839, 4), ("KiteBunnyCrimson", 840, 4),
+            ("KiteGoldfish", 843, 1), ("KiteAngryTrapper", 844, 1),
+            ("KiteKoi", 845, 1), ("KiteCrawltipede", 846, 1),
+            ("KiteSpectrum", 850, 1), ("KiteWanderingEye", 852, 1),
+            ("KiteUnicorn", 853, 4),
+        };
+        foreach (var entry in expected)
+        {
+            AssertBool(KiteCatalog.TryGet(entry.ItemId, out var def))
+                .OverrideFailureMessage($"Missing kite catalog entry {entry.ItemId}").IsTrue();
+            AssertInt(def.VanillaProjectileId).IsEqual(entry.ProjectileId);
+            AssertInt(def.SpriteFrames).IsEqual(entry.Frames);
+            string sprite = KiteCatalog.SpriteName(def);
+            AssertString(sprite).IsEqual($"Projectile_{entry.ProjectileId}");
+            AssertBool(ResourceLoader.Exists($"res://resources/images/{sprite}.png"))
+                .OverrideFailureMessage($"Missing imported kite sprite {sprite}.png").IsTrue();
+        }
+        AssertBool(KiteCatalog.TryGet("KiteBlue", out var blue)).IsTrue();
+        AssertString(KiteCatalog.SpriteName(blue)).IsEqual("Projectile_766");
+        AssertBool(KiteCatalog.TryGet("NotAKite", out _)).IsFalse();
+        AssertFloat(KiteProjectile.ComputeKiteSoundPitch(KiteProjectile.MinLineLengthPx))
+            .IsEqualApprox(0.06f, 0.0001f);
+        AssertFloat(KiteProjectile.ComputeKiteSoundPitch(KiteProjectile.MaxLineLengthPx))
+            .IsEqualApprox(-0.06f, 0.0001f);
+    }
+
+    [TestCase]
+    public void RainbowOreScanInsetScalesWithWorldCompression()
+    {
+        // Vanilla Rectangle.Inflate(-40,-40) scaled to compressed 3D voxels:
+        // horizontal width = MacroHalfX*2 / 4200 (Small 240, Medium 360, Large 480);
+        // vertical span / maxTilesY (Small 660/1200, Medium 852/1800, Large 1044/2400).
+        AssertInt(MagicProjectile.SmartBounceWorldEdgeInsetTiles).IsEqual(40);
+        AssertInt(MagicProjectile.ScaleVanillaTilesToVoxels(40, 240f / 4200f)).IsEqual(2);
+        AssertInt(MagicProjectile.ScaleVanillaTilesToVoxels(40, 360f / 4200f)).IsEqual(3);
+        AssertInt(MagicProjectile.ScaleVanillaTilesToVoxels(40, 480f / 4200f)).IsEqual(5);
+        AssertInt(MagicProjectile.ScaleVanillaTilesToVoxels(40, 660f / 1200f)).IsEqual(22);
+        AssertInt(MagicProjectile.ScaleVanillaTilesToVoxels(40, 852f / 1800f)).IsEqual(19);
+        AssertInt(MagicProjectile.ScaleVanillaTilesToVoxels(40, 1044f / 2400f)).IsEqual(17);
+        AssertInt(MagicProjectile.ComputeWorldEdgeInsetXZVoxels()).IsEqual(3);
+        AssertInt(MagicProjectile.ComputeWorldEdgeInsetYVoxels()).IsEqual(19);
+    }
+
+    [TestCase]
     public void LegacyDynamicPitchStarGameAndMoonLordCryDistanceRules()
     {
         static Func<int, int, int> Pick(int value) => (_, _) => value;
@@ -727,6 +785,18 @@ public partial class AudioReferenceParityTests
         AssertFloat(VanillaLegacySoundCatalog.MoonLordCryVolumeScale(999f)).IsEqualApprox(0.001f, 0.0001f);
         AssertFloat(VanillaLegacySoundCatalog.MoonLordCryVolumeScale(-5f)).IsEqualApprox(1f, 0.0001f);
         AssertFloat(VanillaLegacySoundCatalog.VanillaPixelsPerWorldUnit).IsEqualApprox(32f, 0.0001f);
+        Vector3 playerCenter = new(2f, 5f, -3f);
+        Vector3 topLeft = SoundManager.ComputeVanillaPlayerTopLeftWorld(playerCenter);
+        AssertFloat(SoundManager.ComputeVanilla2DTopLeftDistancePixels(topLeft, playerCenter))
+            .IsEqualApprox(0f, 0.0001f);
+        AssertFloat(SoundManager.ComputeVanilla2DTopLeftDistancePixels(playerCenter, playerCenter))
+            .IsEqualApprox(MathF.Sqrt(541f), 0.0001f);
+        AssertFloat(SoundManager.ComputeVanilla2DTopLeftDistancePixels(
+            topLeft + new Vector3(0f, 0f, 100f / 32f), playerCenter))
+            .IsEqualApprox(0f, 0.0001f);
+        AssertFloat(SoundManager.ComputeVanilla2DTopLeftDistancePixels(
+            topLeft + new Vector3(100f / 32f, 0f, 0f), playerCenter))
+            .IsEqualApprox(100f, 0.0001f);
     }
 
     [TestCase]

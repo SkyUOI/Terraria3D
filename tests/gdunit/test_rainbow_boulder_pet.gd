@@ -197,6 +197,43 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 		"Pet should hit and hop over a 6-block wall").is_true()
 	assert_float(high_jump_px).override_failure_message(
 		"6-block wall should use the 11.1 px/tick AI_067 jump tier").is_equal_approx(11.1, 0.01)
+
+	# Exact three-column AI_067 tile-offset formula: solid F+2/F+3/F+5 with F+4 air
+	# selects 10.1 px/tick (centerTile-4 solid), matching vanilla's non-contiguous
+	# tile checks instead of a contiguous top-count scan.
+	var probe_col := Vector3i(origin.x + 8, origin.y, origin.z)
+	for dy in range(1, 9):
+		tool.set_voxel(probe_col + Vector3i(0, dy, 0), 0)
+	var stone_model := int(world.GetBlockModel("Stone"))
+	tool.set_voxel(probe_col + Vector3i(0, 2, 0), stone_model)
+	tool.set_voxel(probe_col + Vector3i(0, 3, 0), stone_model)
+	tool.set_voxel(probe_col + Vector3i(0, 5, 0), stone_model)
+	assert_float(float(pet.ComputeThreeColumnJumpSpeedAtForTest(probe_col + Vector3i(0, 1, 0), origin))).override_failure_message(
+		"Three-column formula must inspect exact centerTile offsets (F+4 gap -> 10.1)").is_equal_approx(10.1, 0.01)
+	for dy in range(1, 9):
+		tool.set_voxel(probe_col + Vector3i(0, dy, 0), 0)
+
+	# Remove the wall, then verify vanilla AI_067 vertical target jump table
+	# (vector.Y - Center.Y < -48 px selects 6..16 px/tick by distance).
+	for dz in range(-1, 2):
+		for dy in range(1, 7):
+			tool.set_voxel(origin + Vector3i(4, dy, 0) + Vector3i(0, 0, dz), 0)
+	var vertical_cases := [
+		[20.0, 5.1], [55.0, 6.0], [100.0, 9.0], [200.0, 13.0], [320.0, 16.0],
+	]
+	for vertical_case in vertical_cases:
+		var above_px: float = vertical_case[0]
+		var expected_jump_px: float = vertical_case[1]
+		pet.global_position = floor_global
+		pet.Velocity = Vector3(6.0 * 1.875, 0.0, 0.0)
+		pet.SetTargetOverrideForTest(floor_global + Vector3(3.0, above_px * 0.03125, 0.0))
+		pet.AdvanceForTest(1.0 / 60.0)
+		assert_float(float(pet.LastLaunchSpeedPx)).override_failure_message(
+			"Vertical target jump for %f px above should be %f px/tick, got %f" % [
+				above_px, expected_jump_px, float(pet.LastLaunchSpeedPx)]).is_equal_approx(expected_jump_px, 0.01)
+		assert_float(Vector3(pet.Velocity).y / 1.875).override_failure_message(
+			"Vertical target launch velocity should match %f px/tick" % expected_jump_px).is_equal_approx(expected_jump_px, 0.01)
+		assert_bool(bool(pet.Grounded)).is_false()
 	pet.ClearTargetOverrideForTest()
 
 	# Far beyond 2000 px (62.5 world units) snaps to the follow target.

@@ -47,20 +47,23 @@ const ENEMIES := {
 }
 
 const POOL_EXPECTATIONS := [
-	["Ocean", false, 0, false, ["PinkJellyfish", "GreenJellyfish", "SeaSnail", "Squid", "FlyingFish", "AnglerFish"]],
-	["Ocean", true, 0, false, ["PinkJellyfish", "GreenJellyfish", "AnglerFish", "FlyingFish", "Squid", "SeaSnail"]],
-	["Ocean", false, 0, true, ["PinkJellyfish", "GreenJellyfish", "AnglerFish", "SeaSnail", "Squid", "FlyingFish"]],
-	["Ocean", true, 0, true, ["PinkJellyfish", "GreenJellyfish", "AnglerFish", "FlyingFish", "Squid", "SeaSnail"]],
-	["Dungeon", false, 2, false, ["DungeonSlime", "AngryBonesBig", "AngryBonesBigMuscle", "AngryBonesBigHelmet", "AngryBones", "DarkCaster", "CursedSkull", "SkeletonArcher"]],
-	["Dungeon", true, 2, false, ["DungeonSlime", "AngryBonesBig", "AngryBonesBigMuscle", "AngryBonesBigHelmet", "AngryBones", "DarkCaster", "CursedSkull", "SkeletonArcher"]],
-	["Dungeon", false, 2, true, ["RustyArmoredBonesAxe", "RustyArmoredBonesFlail", "RustyArmoredBonesSword", "RustyArmoredBonesSwordNoArmor", "BlueArmoredBones", "BlueArmoredBonesMace", "HellArmoredBones", "HellArmoredBonesSpikeShield", "DiabolistRed", "DiabolistWhite", "BoneLee", "DungeonSpirit", "AngryBonesBig"]],
-	["Dungeon", true, 2, true, ["RustyArmoredBonesAxe", "RustyArmoredBonesFlail", "RustyArmoredBonesSword", "RustyArmoredBonesSwordNoArmor", "BlueArmoredBones", "BlueArmoredBonesMace", "HellArmoredBones", "HellArmoredBonesSpikeShield", "DiabolistRed", "DiabolistWhite", "BoneLee", "DungeonSpirit", "AngryBonesBig"]],
-	["Forest", false, 2, false, ["UndeadMiner", "GiantBat", "Mummy", "DoctorBones", "ZombieRaincoat"]],
-	["Forest", true, 2, false, ["UndeadMiner", "GiantBat", "Mummy", "DoctorBones", "ZombieRaincoat"]],
-	["Forest", false, 2, true, ["PossessedArmor", "BlackRecluse", "VampireBat", "UndeadMiner"]],
-	["Forest", true, 2, true, ["PossessedArmor", "BlackRecluse", "VampireBat", "UndeadMiner"]],
-	["Underworld", false, 3, false, ["Lavabat", "RedDevil"]],
-	["Underworld", true, 3, false, ["Lavabat", "RedDevil"]],
+	["Ocean", false, 0, false, ["PinkJellyfish", "SeaSnail", "Squid", "FlyingFish", "Shark", "Crab"]],
+	["Ocean", true, 0, false, ["PinkJellyfish", "SeaSnail", "Squid", "FlyingFish", "Shark", "Crab"]],
+	["Ocean", false, 0, true, ["PinkJellyfish", "GreenJellyfish", "AnglerFish", "SeaSnail", "Squid", "FlyingFish", "Orca"]],
+	["Ocean", true, 0, true, ["PinkJellyfish", "GreenJellyfish", "AnglerFish", "SeaSnail", "Squid", "FlyingFish", "Orca"]],
+	["Dungeon", false, 2, false, ["DungeonSlime", "AngryBonesBig", "AngryBonesBigMuscle", "AngryBonesBigHelmet", "AngryBones", "DarkCaster", "CursedSkull"]],
+	["Dungeon", true, 2, false, ["DungeonSlime", "AngryBonesBig", "AngryBonesBigMuscle", "AngryBonesBigHelmet", "AngryBones", "DarkCaster", "CursedSkull"]],
+	["Dungeon", false, 2, true, ["RustyArmoredBonesAxe", "RustyArmoredBonesFlail", "RustyArmoredBonesSword", "RustyArmoredBonesSwordNoArmor", "BlueArmoredBones", "BlueArmoredBonesMace", "HellArmoredBones", "HellArmoredBonesSpikeShield", "DiabolistRed", "DiabolistWhite", "BoneLee", "DungeonSpirit", "AngryBonesBig"], true],
+	["Dungeon", true, 2, true, ["RustyArmoredBonesAxe", "RustyArmoredBonesFlail", "RustyArmoredBonesSword", "RustyArmoredBonesSwordNoArmor", "BlueArmoredBones", "BlueArmoredBonesMace", "HellArmoredBones", "HellArmoredBonesSpikeShield", "DiabolistRed", "DiabolistWhite", "BoneLee", "DungeonSpirit", "AngryBonesBig"], true],
+	["Forest", false, 2, false, ["UndeadMiner", "DoctorBones", "Skeleton", "CaveBat"]],
+	["Forest", true, 2, false, ["UndeadMiner", "DoctorBones", "Skeleton", "CaveBat"]],
+	["Forest", false, 2, true, ["PossessedArmor", "BlackRecluse", "VampireBat", "UndeadMiner", "GiantBat"]],
+	["Forest", true, 2, true, ["PossessedArmor", "BlackRecluse", "VampireBat", "UndeadMiner", "GiantBat"]],
+	["Desert", false, 2, true, ["Mummy", "DesertBeast", "DesertDjinn"], true],
+	["Underworld", false, 3, false, ["Hellbat", "Demon", "LavaSlime"]],
+	["Underworld", true, 3, false, ["Hellbat", "Demon", "LavaSlime"]],
+	["Underworld", false, 3, true, ["Lavabat", "RedDevil"], false, true],
+	["Underworld", true, 3, true, ["Lavabat", "RedDevil"], false, true],
 	["Jungle", true, 0, false, ["DoctorBones"]],
 	["Jungle", false, 2, true, ["AngryTrapper"]],
 	["Jungle", true, 2, true, ["AngryTrapper", "DoctorBones"]],
@@ -196,8 +199,10 @@ func test_ocean_dungeon_enemies_stats_sprites_pools_and_loot() -> void:
 	# biome/time/depth route resolves to the expected entries.
 	var union: Dictionary = {}
 	for entry in POOL_EXPECTATIONS:
-		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForMode(
-			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		var post_plantera: bool = entry.size() > 5 and bool(entry[5])
+		var any_mech: bool = entry.size() > 6 and bool(entry[6])
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3]), post_plantera, any_mech))
 		_pool_contains(ids, entry[4])
 		for type_id in ids:
 			union[str(type_id)] = true
@@ -205,6 +210,19 @@ func test_ocean_dungeon_enemies_stats_sprites_pools_and_loot() -> void:
 		assert_bool(union.has(str(type_id))).override_failure_message(
 			"Enemy is not present in any spawn pool: " + str(type_id)).is_true()
 	assert_bool(Array(spawner.GetSpawnPoolEntityIds("Ocean", false, 0)).has("GreenSlime")).is_false()
+	# Hardmode Dungeon roster waits for Plantera; early Hardmode keeps the classic roster.
+	var early_dungeon := Array(spawner.GetSpawnPoolEntityIdsForStage("Dungeon", false, 2, true, false))
+	var post_dungeon := Array(spawner.GetSpawnPoolEntityIdsForStage("Dungeon", false, 2, true, true))
+	assert_bool(early_dungeon.has("Paladin")).is_false()
+	assert_bool(early_dungeon.has("CursedSkull")).is_true()
+	assert_bool(post_dungeon.has("Paladin")).is_true()
+	# Red Devil / Lava Bat wait for Hardmode + any mechanical boss in Underworld.
+	var pre_mech := Array(spawner.GetSpawnPoolEntityIdsForStage("Underworld", false, 3, true, false, false))
+	var post_mech := Array(spawner.GetSpawnPoolEntityIdsForStage("Underworld", false, 3, true, false, true))
+	assert_bool(pre_mech.has("RedDevil")).is_false()
+	assert_bool(pre_mech.has("Lavabat")).is_false()
+	assert_bool(post_mech.has("RedDevil")).is_true()
+	assert_bool(post_mech.has("Lavabat")).is_true()
 
 	# Bestiary entries for all 41 enemies, plus unlocked drop rows for immunity/dungeon drops.
 	var ui = world.get_node("MainGameUI")

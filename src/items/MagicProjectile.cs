@@ -85,6 +85,15 @@ public partial class MagicProjectile : Node3D
     public bool IsAerialBaneShrapnel { get; private set; }
     /// <summary>Vanilla Projectile.arrow=true on legacy MagicProjectile arrows (Eventide 932, Aerial Bane 710).</summary>
     public bool TriggersPhantasmEcho { get; set; }
+    /// <summary>Vanilla HarpyCharm/Seraph/Phoenix mark for MagicProjectile 710 arrows.</summary>
+    public bool HarpyCharmed { get; private set; }
+    public bool HarpyCharmConsumed { get; private set; }
+    public bool PhoenixQuivered { get; private set; }
+    public bool SeraphNecklaced { get; private set; }
+    public int HarpyCharmItemId { get; private set; }
+    /// <summary>Projectile 710 is the only MagicProjectile arrow with aiStyle1/arrow=true.</summary>
+    public bool HarpyCharmEligible => SpriteName == "Projectile_710";
+    public bool Finished => _finished;
     public int ImpactSoundCount { get; private set; }
     public int AirborneBonusHits { get; private set; }
     public int LastAppliedDamage { get; private set; }
@@ -117,8 +126,34 @@ public partial class MagicProjectile : Node3D
     public string LastTreasureOreBlockId { get; private set; } = string.Empty;
     /// <summary>Vanilla GetTreasureCoords Rectangle.Inflate(-40,-40) world-edge inset.</summary>
     public const int SmartBounceWorldEdgeInsetTiles = 40;
+    /// <summary>
+    /// Scale vanilla tile-space inset into compressed 3D voxels using the same project
+    /// compression as ocean bands/FishingLoot (width 360 voxels vs 4200 tiles at Medium)
+    /// and TerrariaSkyBackdrop (maxTilesY / vertical voxel span).
+    /// </summary>
+    public static int ScaleVanillaTilesToVoxels(int tiles, float voxelsPerTile) =>
+        Math.Max(1, Mathf.RoundToInt(tiles * voxelsPerTile));
+    public static int ComputeWorldEdgeInsetXZVoxels() =>
+        ScaleVanillaTilesToVoxels(SmartBounceWorldEdgeInsetTiles,
+            WorldPlan.MacroHalfX * 2f / WorldPlan.VanillaOceanMapWidthTiles);
+    public static int ComputeWorldEdgeInsetYVoxels()
+    {
+        float maxTilesY = WorldPlan.WorldSize switch
+        {
+            "Small" => 1200f,
+            "Large" => 2400f,
+            _ => 1800f,
+        };
+        float verticalSpan = Math.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+        return ScaleVanillaTilesToVoxels(SmartBounceWorldEdgeInsetTiles, verticalSpan / maxTilesY);
+    }
+    public int OreScanWorldEdgeInsetXZ => ComputeWorldEdgeInsetXZVoxels();
+    public int OreScanWorldEdgeInsetY => ComputeWorldEdgeInsetYVoxels();
     public float TreasureOreScanCacheSeconds { get; set; } = 0.5f;
     public int TreasureOreScanCount { get; private set; }
+    public int TreasureOreIncrementalUpdateCount { get; private set; }
+    public int TreasureOreResidentSelectionCount { get; private set; }
+    public int TreasureOreResidentOreCount => _oreResidentOres.Count;
     public Vector3I OreScanBoundsMin { get; private set; }
     public Vector3I OreScanBoundsMax { get; private set; }
     private float _smartBounceCheckTimer;
@@ -131,6 +166,16 @@ public partial class MagicProjectile : Node3D
     private Vector3 _oreScanCacheTarget;
     private string _oreScanCacheBlock = string.Empty;
     private ulong _oreScanCacheStampMs;
+    private ulong _oreScanCacheTerrainVersion;
+    private readonly Dictionary<Vector3I, (int Model, int Priority)> _oreResidentOres = new();
+    private readonly List<(Vector3I Cell, int Model)> _oreChangeScratch = new();
+    private bool _oreResidentValid;
+    private Vector3I _oreResidentCenter;
+    private int _oreResidentRadiusXZ;
+    private int _oreResidentRadiusY;
+    private Vector3I _oreResidentBoundsMin;
+    private Vector3I _oreResidentBoundsMax;
+    private ulong _oreResidentTerrainVersion;
     public string DustGroupName { get; set; } = "deerclops_dust";
     private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
     private readonly SphereShape3D _sphereShape = new();
@@ -268,6 +313,7 @@ public partial class MagicProjectile : Node3D
     public float PeriodicChildSideAngle { get; set; } = Mathf.Pi / 2f;
 
     private float _age;
+    private int _harpyCharmTrailTick;
     private readonly HashSet<ulong> _hitIds = new();
     private float _periodicSpawnTimer;
     private int _periodicIndex;
@@ -590,6 +636,10 @@ public partial class MagicProjectile : Node3D
             return;
         }
 
+        if (HarpyCharmEligible && OwnerPlayer != null &&
+            GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.TryApplyHarpyCharmProc();
+
         AdvanceRainbowBoulderPeriodicSmartBounce(dt);
         AdvanceRainbowBoulderRandomSmartBounce(dt * 60f);
 
@@ -749,6 +799,9 @@ public partial class MagicProjectile : Node3D
                 SpawnPeriodicChild();
             }
         }
+
+        if (HarpyCharmed && !HarpyCharmConsumed)
+            TickHarpyCharmHoming();
 
         Vector3 moveDelta = Velocity * dt;
         bool boulderMoved = false;
@@ -949,6 +1002,11 @@ public partial class MagicProjectile : Node3D
                 }
                 if (appliedDamage > 0 && target is Entity statusVictim)
                     ApplyHitStatus(statusVictim);
+                if (HarpyCharmEligible)
+                {
+                    HarpyCharmed = true;
+                    HarpyCharmConsumed = true;
+                }
                 if (TriggersPhantasmEcho && target is Entity echoVictim &&
                     OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
                     OwnerPlayer.SpawnPhantasmEchoesForLegacyArrowHit(Damage,
@@ -991,6 +1049,74 @@ public partial class MagicProjectile : Node3D
         }
 
         GlobalPosition = nextPos;
+    }
+
+    /// <summary>Vanilla Projectile.ApplyHarpyCharm for MagicProjectile 710 arrows.</summary>
+    public void ApplyHarpyCharm(Entity target, int itemId)
+    {
+        if (!HarpyCharmEligible || target == null ||
+            !GodotObject.IsInstanceValid(target) || target.IsDead)
+            return;
+        Vector3 targetCenter = target.GlobalPosition;
+        Vector3 delta = targetCenter - GlobalPosition;
+        if (delta.LengthSquared() < 0.000001f)
+            delta = Velocity.LengthSquared() > 0.000001f ? Velocity : Vector3.Forward;
+        Vector3 dir = delta.Normalized();
+        float speed = Velocity.Length();
+        if (speed < 0.0001f)
+            speed = SpecialArrowCatalog.WorldUnitsPerPixel * SpecialArrowCatalog.TicksPerSecond;
+        Velocity = dir * speed;
+        HarpyCharmed = true;
+        HarpyCharmConsumed = false;
+        PhoenixQuivered = itemId == Player.PhoenixQuiverItemId;
+        SeraphNecklaced = itemId == Player.SeraphNecklaceItemId;
+        HarpyCharmItemId = itemId;
+        // Projectile 710 has extraUpdates=1; 300 updates = 2.5 s real time.
+        LifeSeconds = Math.Min(LifeSeconds, _age + Player.HarpyCharmTimeLeftCapUpdates / 120f);
+    }
+
+    public void ConfigureHarpyCharmForShowcase(int itemId, Vector3 velocity)
+    {
+        HarpyCharmed = true;
+        HarpyCharmConsumed = false;
+        PhoenixQuivered = itemId == Player.PhoenixQuiverItemId;
+        SeraphNecklaced = itemId == Player.SeraphNecklaceItemId;
+        HarpyCharmItemId = itemId;
+        Velocity = velocity;
+        LifeSeconds = Math.Min(LifeSeconds, _age + Player.HarpyCharmTimeLeftCapUpdates / 120f);
+    }
+
+    private void TickHarpyCharmHoming()
+    {
+        Entity? target = OwnerPlayer?.FindHarpyCharmTarget(GlobalPosition);
+        if (target == null)
+        {
+            HarpyCharmConsumed = true;
+            return;
+        }
+        Vector3 delta = target.GlobalPosition - GlobalPosition;
+        if (delta.LengthSquared() < 0.000001f) return;
+        Vector3 dir = delta.Normalized();
+        float speed = Velocity.Length();
+        float unitSpeed = SpecialArrowCatalog.WorldUnitsPerPixel *
+            SpecialArrowCatalog.TicksPerSecond;
+        float pxPerUpdate = speed / unitSpeed;
+        if (pxPerUpdate < 1f)
+        {
+            pxPerUpdate = 1f;
+            speed = unitSpeed;
+        }
+        Velocity = dir * speed;
+        if (pxPerUpdate < Player.HarpyCharmMinSpeedPxPerUpdate)
+            Velocity *= Player.HarpyCharmSpeedAcceleration;
+        _harpyCharmTrailTick++;
+        if (_harpyCharmTrailTick % 2 == 0 && HarpyCharmItemId > 0 &&
+            GetTree()?.CurrentScene is Node parent)
+        {
+            entities.bosses.DeerclopsDustBurst.Spawn(parent, GlobalPosition, 1,
+                Player.HarpyCharmParticleColor(HarpyCharmItemId),
+                0.35f, 0.15f, 0.28f, 0.04f, "harpy_charm_dust");
+        }
     }
 
     private float RollStatusDuration(float minSeconds, float maxSeconds)
@@ -1204,13 +1330,16 @@ public partial class MagicProjectile : Node3D
         Vector3 scanCenterWorld = player != null && GodotObject.IsInstanceValid(player)
             ? player.GlobalPosition : GlobalPosition;
         var center = (Vector3I)main.Terrain.ToLocal(scanCenterWorld).Floor();
-
         ulong nowMs = Godot.Time.GetTicksMsec();
-        bool cacheHit = _oreScanCacheValid &&
+        ulong terrainVersion = main.MossSystem?.BlockChangeVersion ?? 0UL;
+        float cacheSeconds = Mathf.Max(0f, TreasureOreScanCacheSeconds);
+        bool withinTtl = _oreScanCacheValid &&
+            nowMs - _oreScanCacheStampMs <= (ulong)(cacheSeconds * 1000f);
+        bool cacheHit = withinTtl &&
             _oreScanCacheCenter == center &&
             _oreScanCacheRadiusXZ == radiusXZ &&
             _oreScanCacheRadiusY == radiusY &&
-            nowMs - _oreScanCacheStampMs <= (ulong)(Mathf.Max(0f, TreasureOreScanCacheSeconds) * 1000f) &&
+            _oreScanCacheTerrainVersion == terrainVersion &&
             GlobalPosition.DistanceSquaredTo(_oreScanCacheProjectilePosition) <= 12.25f;
         if (cacheHit)
         {
@@ -1224,19 +1353,64 @@ public partial class MagicProjectile : Node3D
         // 40 tiles on every side (Rectangle.Inflate(-40, -40)).
         if (!TryComputeOreScanBounds(center, radiusXZ, radiusY, out Vector3I minCorner, out Vector3I maxCorner))
             return false;
+        bool usedResident = false;
+        if (withinTtl && _oreResidentValid &&
+            _oreResidentCenter == center &&
+            _oreResidentRadiusXZ == radiusXZ &&
+            _oreResidentRadiusY == radiusY)
+        {
+            if (_oreResidentTerrainVersion != terrainVersion)
+            {
+                if (TryApplyIncrementalOreChanges(main, minCorner, maxCorner, _oreResidentTerrainVersion))
+                {
+                    _oreResidentTerrainVersion = terrainVersion;
+                    TreasureOreIncrementalUpdateCount++;
+                    usedResident = true;
+                }
+            }
+            else
+            {
+                // Same terrain, but the projectile moved outside the small cache radius:
+                // re-select the nearest resident ore without copying the VoxelBuffer again.
+                TreasureOreResidentSelectionCount++;
+                usedResident = true;
+            }
+        }
+        if (!usedResident &&
+            !FullScanResidentOres(main, minCorner, maxCorner, center, radiusXZ, radiusY, terrainVersion))
+            return false;
+        bool found = SelectNearestResidentOre(main, out treasurePosition, out string bestBlock);
+        _oreScanCacheValid = true;
+        _oreScanCacheCenter = center;
+        _oreScanCacheRadiusXZ = radiusXZ;
+        _oreScanCacheRadiusY = radiusY;
+        _oreScanCacheProjectilePosition = GlobalPosition;
+        _oreScanCacheTarget = treasurePosition;
+        _oreScanCacheBlock = bestBlock;
+        _oreScanCacheStampMs = nowMs;
+        _oreScanCacheTerrainVersion = terrainVersion;
+        LastTreasureOreBlockId = bestBlock;
+        return found;
+    }
+
+    private bool FullScanResidentOres(
+        Main main, Vector3I minCorner, Vector3I maxCorner,
+        Vector3I center, int radiusXZ, int radiusY, ulong terrainVersion)
+    {
         int sx = maxCorner.X - minCorner.X + 1;
         int sy = maxCorner.Y - minCorner.Y + 1;
         int sz = maxCorner.Z - minCorner.Z + 1;
-        var origin = minCorner;
-        int bestPriority = 0;
-        float bestDistance = float.MaxValue;
-        string bestBlock = string.Empty;
-        using (var tool = main.Terrain.GetVoxelTool())
+        _oreResidentOres.Clear();
+        using (var tool = main.Terrain!.GetVoxelTool())
         {
-            if (tool == null) return false;
+            if (tool == null)
+            {
+                _oreResidentValid = false;
+                return false;
+            }
             using var buffer = new VoxelBuffer();
             buffer.Create(sx, sy, sz);
-            tool.Copy(origin, buffer, 1 << (int)VoxelBuffer.ChannelId.ChannelType, false);
+            tool.Copy(minCorner, buffer, 1 << (int)VoxelBuffer.ChannelId.ChannelType, false);
             uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
             for (int z = 0; z < sz; z++)
             {
@@ -1246,37 +1420,96 @@ public partial class MagicProjectile : Node3D
                     {
                         int model = (int)buffer.GetVoxel(x, y, z, channel);
                         if (model == 0) continue;
-                        string blockId = Blocks.Id(model);
-                        int priority = OreTreasurePriority(blockId);
+                        int priority = OreTreasurePriority(Blocks.Id(model));
                         if (priority <= 0) continue;
-                        Vector3 cellWorld = main.Terrain.ToGlobal(
-                            (Vector3)(origin + new Vector3I(x, y, z)) + new Vector3(0.5f, 0.5f, 0.5f));
-                        float distance = cellWorld.DistanceTo(GlobalPosition);
-                        if (priority < bestPriority || (priority == bestPriority && distance >= bestDistance))
-                            continue;
-                        bestPriority = priority;
-                        bestDistance = distance;
-                        bestBlock = blockId;
-                        treasurePosition = cellWorld;
+                        _oreResidentOres[minCorner + new Vector3I(x, y, z)] = (model, priority);
                     }
                 }
             }
         }
+        _oreResidentValid = true;
+        _oreResidentCenter = center;
+        _oreResidentRadiusXZ = radiusXZ;
+        _oreResidentRadiusY = radiusY;
+        _oreResidentBoundsMin = minCorner;
+        _oreResidentBoundsMax = maxCorner;
+        _oreResidentTerrainVersion = terrainVersion;
         TreasureOreScanCount++;
-        _oreScanCacheValid = true;
-        _oreScanCacheCenter = center;
-        _oreScanCacheRadiusXZ = radiusXZ;
-        _oreScanCacheRadiusY = radiusY;
-        _oreScanCacheProjectilePosition = GlobalPosition;
-        _oreScanCacheTarget = treasurePosition;
-        _oreScanCacheBlock = bestBlock;
-        _oreScanCacheStampMs = nowMs;
-        LastTreasureOreBlockId = bestBlock;
-        return bestPriority > 0;
+        return true;
     }
 
-    /// <summary>Deterministic test hook: drop cached ore scan result.</summary>
-    public void InvalidateTreasureOreScanCacheForTest() => _oreScanCacheValid = false;
+    private bool TryApplyIncrementalOreChanges(
+        Main main, Vector3I minCorner, Vector3I maxCorner, ulong fromVersion)
+    {
+        var moss = main.MossSystem;
+        if (moss == null) return false;
+        if (!moss.TryGetBlockChangesSince(fromVersion, _oreChangeScratch)) return false;
+        foreach (var change in _oreChangeScratch)
+        {
+            Vector3I cell = change.Cell;
+            if (cell.X < minCorner.X || cell.X > maxCorner.X ||
+                cell.Y < minCorner.Y || cell.Y > maxCorner.Y ||
+                cell.Z < minCorner.Z || cell.Z > maxCorner.Z)
+                continue;
+            int priority = change.Model > 0 ? OreTreasurePriority(Blocks.Id(change.Model)) : 0;
+            if (priority > 0)
+                _oreResidentOres[cell] = (change.Model, priority);
+            else
+                _oreResidentOres.Remove(cell);
+        }
+        return true;
+    }
+
+    private bool SelectNearestResidentOre(Main main, out Vector3 treasurePosition, out string bestBlock)
+    {
+        treasurePosition = default;
+        bestBlock = string.Empty;
+        if (main.Terrain == null) return false;
+        int bestPriority = 0;
+        float bestDistance = float.MaxValue;
+        Vector3I bestCell = default;
+        int bestModel = 0;
+        foreach (var pair in _oreResidentOres)
+        {
+            Vector3I cell = pair.Key;
+            int priority = pair.Value.Priority;
+            if (priority < bestPriority) continue;
+            Vector3 cellWorld = main.Terrain.ToGlobal(
+                (Vector3)cell + new Vector3(0.5f, 0.5f, 0.5f));
+            float distance = cellWorld.DistanceTo(GlobalPosition);
+            if (priority == bestPriority)
+            {
+                if (distance > bestDistance) continue;
+                if (Mathf.IsEqualApprox(distance, bestDistance) &&
+                    CompareOreCell(cell, bestCell) >= 0) continue;
+            }
+            bestPriority = priority;
+            bestDistance = distance;
+            bestCell = cell;
+            bestModel = pair.Value.Model;
+            treasurePosition = cellWorld;
+        }
+        if (bestPriority <= 0) return false;
+        bestBlock = Blocks.Id(bestModel);
+        return true;
+    }
+
+    private static int CompareOreCell(Vector3I a, Vector3I b)
+    {
+        int compare = a.Z.CompareTo(b.Z);
+        if (compare != 0) return compare;
+        compare = a.Y.CompareTo(b.Y);
+        if (compare != 0) return compare;
+        return a.X.CompareTo(b.X);
+    }
+
+    /// <summary>Deterministic test hook: drop cached ore scan result and resident index.</summary>
+    public void InvalidateTreasureOreScanCacheForTest()
+    {
+        _oreScanCacheValid = false;
+        _oreResidentValid = false;
+        _oreResidentOres.Clear();
+    }
 
     private static bool TryComputeOreScanBounds(
         Vector3I center, int radiusXZ, int radiusY,
@@ -1290,12 +1523,14 @@ public partial class MagicProjectile : Node3D
         int maxZ = center.Z + radiusXZ;
         if (WorldPlan.IsBounded)
         {
-            minX = Math.Max(minX, WorldPlan.MinWorldX + SmartBounceWorldEdgeInsetTiles);
-            maxX = Math.Min(maxX, WorldPlan.MaxWorldX - SmartBounceWorldEdgeInsetTiles);
-            minY = Math.Max(minY, WorldPlan.MinWorldY + SmartBounceWorldEdgeInsetTiles);
-            maxY = Math.Min(maxY, WorldPlan.SkyCeilingY - SmartBounceWorldEdgeInsetTiles);
-            minZ = Math.Max(minZ, WorldPlan.MinWorldZ + SmartBounceWorldEdgeInsetTiles);
-            maxZ = Math.Min(maxZ, WorldPlan.MaxWorldZ - SmartBounceWorldEdgeInsetTiles);
+            int insetXZ = ComputeWorldEdgeInsetXZVoxels();
+            int insetY = ComputeWorldEdgeInsetYVoxels();
+            minX = Math.Max(minX, WorldPlan.MinWorldX + insetXZ);
+            maxX = Math.Min(maxX, WorldPlan.MaxWorldX - insetXZ);
+            minY = Math.Max(minY, WorldPlan.MinWorldY + insetY);
+            maxY = Math.Min(maxY, WorldPlan.SkyCeilingY - insetY);
+            minZ = Math.Max(minZ, WorldPlan.MinWorldZ + insetXZ);
+            maxZ = Math.Min(maxZ, WorldPlan.MaxWorldZ - insetXZ);
             if (minX > maxX || minY > maxY || minZ > maxZ)
             {
                 minCorner = default;

@@ -19,8 +19,21 @@ public record SpawnPool(List<SpawnEntry> Entries)
 }
 
 /// <summary>
-/// Spawn pools keyed by biome + time-of-day. Delegates to
-/// <see cref="ModLoader.Content"/> after mod loading.
+/// World progression flags that change the natural spawn pool. Mirrors vanilla
+/// <c>Main.hardMode</c>, <c>NPC.downedPlantBoss</c>, and <c>NPC.downedMechBossAny</c>
+/// conditions used by <c>NPC.SpawnAnNPC</c>.
+/// </summary>
+public readonly record struct SpawnProgression(
+    bool Hardmode = false,
+    bool PostPlantera = false,
+    bool AnyMech = false,
+    bool PostGolem = false,
+    bool Skeletron = false,
+    bool SavedTaxCollector = false);
+
+/// <summary>
+/// Spawn pools keyed by biome + time-of-day + depth layer and progression stage.
+/// Delegates to <see cref="ModLoader.Content"/> after mod loading.
 /// </summary>
 public static class SpawnTables
 {
@@ -34,9 +47,18 @@ public static class SpawnTables
 
     /// <summary>
     /// Returns the spawn pool for the current biome + time combination.
-    /// Falls back to "Default" if no specific pool is defined.
+    /// The four-argument overload represents early Hardmode (Hardmode without Plantera).
     /// </summary>
-    public static SpawnPool GetPool(string biome, bool isNight, int depth, bool hardmode = false)
+    public static SpawnPool GetPool(string biome, bool isNight, int depth, bool hardmode = false) =>
+        GetPool(biome, isNight, depth, new SpawnProgression(Hardmode: hardmode));
+
+    /// <summary>
+    /// Returns the progression-aware spawn pool for the current biome + time + depth.
+    /// Vanilla stage gates enforced here:
+    /// - Hardmode (and any-mech) Underworld adds Lava Bat/Red Devil only in UnderworldMech pools;
+    /// - Dungeon uses its pre-Plantera roster until Plantera is defeated (hardDungeon).
+    /// </summary>
+    public static SpawnPool GetPool(string biome, bool isNight, int depth, SpawnProgression progression)
     {
         string time = isNight ? "Night" : "Day";
         string layer = depth switch
@@ -48,33 +70,67 @@ public static class SpawnTables
         };
         if (_pools != null)
         {
-            if (hardmode)
+            bool hard = progression.Hardmode;
+            bool postPlantera = hard && progression.PostPlantera;
+            bool anyMech = hard && progression.AnyMech;
+
+            // Dungeon: vanilla hardDungeon = Hardmode && downedPlantBoss. Before Plantera
+            // (including all pre-Hardmode play), use the regular Dungeon roster.
+            if (biome == "Dungeon")
+            {
+                if (postPlantera && Try("DungeonCavernHardmode" + time, out var hardDungeon))
+                    return hardDungeon;
+                if (Try("DungeonCavern" + time, out var dungeon))
+                    return dungeon;
+            }
+
+            // Underworld: Lava Bat (151) and Red Devil (156) require Hardmode + any mech.
+            if (depth >= 3 || layer == "Underworld")
+            {
+                if (hard && anyMech && Try("UnderworldMech" + time, out var mechUnderworld))
+                    return mechUnderworld;
+                if (hard && Try("UnderworldHardmode" + time, out var hardUnderworld))
+                    return hardUnderworld;
+                if (Try("Underworld" + time, out var underworld))
+                    return underworld;
+            }
+
+            if (hard)
             {
                 string hardTime = "Hardmode" + time;
                 if (layer.Length > 0)
                 {
-                    if (_pools.TryGetValue(biome + layer + hardTime, out var hardBiomeLayerPool))
+                    if (Try(biome + layer + hardTime, out var hardBiomeLayerPool))
                         return hardBiomeLayerPool;
-                    if (_pools.TryGetValue(layer + hardTime, out var hardLayerPool))
+                    if (Try(layer + hardTime, out var hardLayerPool))
                         return hardLayerPool;
                 }
-                if (_pools.TryGetValue(biome + hardTime, out var hardBiomePool))
+                if (Try(biome + hardTime, out var hardBiomePool))
                     return hardBiomePool;
             }
+
             if (layer.Length > 0)
             {
-                if (_pools.TryGetValue(biome + layer + time, out var biomeLayerPool))
+                if (Try(biome + layer + time, out var biomeLayerPool))
                     return biomeLayerPool;
-                if (_pools.TryGetValue(layer + time, out var layerPool))
+                if (Try(layer + time, out var layerPool))
                     return layerPool;
             }
-            if (_pools.TryGetValue(biome + time, out var pool))
+            if (Try(biome + time, out var pool))
                 return pool;
-            if (_pools.TryGetValue("Default", out var defaultPool))
+            if (Try("Default", out var defaultPool))
                 return defaultPool;
         }
         // Hard fallback (pre-initialization or missing Default)
         return new SpawnPool(("GreenSlime", 1.0f));
+    }
+
+    private static bool Try(string key, out SpawnPool pool)
+    {
+        if (_pools != null && _pools.TryGetValue(key, out pool!))
+            return true;
+        pool = null!;
+        return false;
     }
 
     /// <summary>

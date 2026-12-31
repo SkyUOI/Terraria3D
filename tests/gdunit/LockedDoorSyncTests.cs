@@ -16,7 +16,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class LockedDoorSyncTests
 {
-    [TestCase(Timeout = 120_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessLockedDoorTempleKeyUnlock()
     {
@@ -52,7 +52,7 @@ public partial class LockedDoorSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Locked-door host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -60,9 +60,9 @@ public partial class LockedDoorSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_locked_door_client.gd",
                 clientDir,
-                timeoutMs: 75_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(75_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

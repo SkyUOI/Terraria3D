@@ -91,7 +91,18 @@ func test_moon_leech_applies_moon_bite_and_heals_parts_in_vanilla_order() -> voi
 		return
 	assert_int(leech.Damage).is_equal(0)
 	assert_bool(leech.get_node_or_null("LeechSprite") != null).is_true()
-	assert_bool(leech.get_node_or_null("ClotSprite") != null).is_true()
+	var clot_sprite = leech.get_node_or_null("ClotSprite")
+	assert_object(clot_sprite).is_not_null()
+	if clot_sprite != null:
+		assert_bool(clot_sprite.visible).override_failure_message(
+			"Leech clot model should stay hidden until latching").is_false()
+		assert_object(clot_sprite.get_node_or_null("Enemy3dModel")).override_failure_message(
+			"MoonLordLeechBlob 3D model missing on ClotSprite").is_not_null()
+		var clot_quad = clot_sprite.get_node_or_null("Hd2dQuad")
+		assert_object(clot_quad).is_not_null()
+		if clot_quad != null:
+			assert_bool(clot_quad.visible).override_failure_message(
+				"NPC_401 billboard quad must be hidden by the 3D leech blob model").is_false()
 
 	# Homes to the player, latches and applies Moon Bite (840 ticks = 14 s Classic).
 	var deadline := Time.get_ticks_msec() + 2500
@@ -104,6 +115,12 @@ func test_moon_leech_applies_moon_bite_and_heals_parts_in_vanilla_order() -> voi
 		"Classic Moon Bite should last 14s, got %.2f" % remaining).is_true()
 	if is_instance_valid(leech):
 		assert_bool(leech.HasLatched).is_true()
+		var latched_clot = leech.get_node_or_null("ClotSprite")
+		assert_object(latched_clot).is_not_null()
+		if latched_clot != null:
+			assert_bool(latched_clot.visible).override_failure_message(
+				"Latched Moon Leech Clot must reveal the 3D clot model").is_true()
+			assert_object(latched_clot.get_node_or_null("Enemy3dModel")).is_not_null()
 	var latched_frame: int = Engine.get_physics_frames()
 	var healed_seen := false
 	var max_wait_frames := 300

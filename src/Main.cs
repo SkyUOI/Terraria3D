@@ -51,6 +51,7 @@ public partial class Main : Node3D
     public entities.spawning.SpawnManager SpawnManager { get; set; }
 
     private double _saveElapsed;
+    private WorldSaver? _terrainSaver;
     private bool _pendingJoinAfterTerrain;
     private string _pendingJoinAddress = string.Empty;
     private int _pendingJoinPort = net.MultiplayerManager.DefaultPort;
@@ -101,6 +102,22 @@ public partial class Main : Node3D
             Terrain.Bounds = WorldPlan.GetVoxelTerrainBounds();
         Terrain.Scale = Vector3.One * Constants.BlockSize;
         SpawnManager.EntitiesContainer = Entities;
+        AttachTerrainStream();
+    }
+
+    /// <summary>
+    /// Attach the persistent voxel chunk stream before the terrain starts streaming.
+    /// Without a stream, VoxelTerrain re-runs the generator every time a chunk is
+    /// unloaded and loaded again, erasing player edits (mined/built blocks).
+    /// Isolated multiplayer client caches stay host-authoritative and are not persisted locally.
+    /// </summary>
+    private void AttachTerrainStream()
+    {
+        if (Terrain == null || string.IsNullOrEmpty(WorldName)) return;
+        if (WorldFile.IsClientCacheName(WorldName)) return;
+        _terrainSaver = new WorldSaver { WorldName = WorldName };
+        _terrainSaver.Prepare();
+        Terrain.Stream = _terrainSaver;
     }
 
     /// <summary>Player name passed from the start screen. Set before changing scene.</summary>
@@ -1296,7 +1313,9 @@ public partial class Main : Node3D
     public bool TestChunkRoundTrip(Vector3I chunkPos)
     {
         using var saver = new WorldSaver();
-        return saver.TestRoundTrip(string.IsNullOrEmpty(WorldName) ? "Test" : WorldName, chunkPos);
+        // Use an isolated test world so the round-trip cannot contend with this world's
+        // live terrain stream region files.
+        return saver.TestRoundTrip("WorldSaverRoundTripTest", chunkPos);
     }
 
     /// <summary>Round-trip several chunks inside one region file and verify packed storage.</summary>
@@ -1566,9 +1585,34 @@ public partial class Main : Node3D
         }
         if (!string.IsNullOrEmpty(WorldName) && !(Network is { IsClient: true } && WorldFile.IsClientCacheName(WorldName)))
         {
+            SaveTerrainChunks();
             Persistence.Save(WorldName, this);
             AnglerQuestSystem.Save(this);
             TaxCollectorSystem.Save(this);
+        }
+    }
+
+    /// <summary>Flush modified voxel chunks to the region stream and wait for the async save tasks.</summary>
+    private void SaveTerrainChunks()
+    {
+        if (_terrainSaver == null || Terrain == null || !GodotObject.IsInstanceValid(Terrain) || !Terrain.IsInsideTree())
+            return;
+        try
+        {
+            VoxelSaveCompletionTracker? tracker = Terrain.SaveModifiedBlocks();
+            if (tracker != null)
+            {
+                ulong deadline = Time.GetTicksMsec() + 10000;
+                while (!tracker.IsComplete() && !tracker.IsAborted() && Time.GetTicksMsec() < deadline)
+                    OS.DelayMsec(1);
+                if (!tracker.IsComplete())
+                    GD.PushWarning("[Main] Timed out waiting for voxel chunk save tasks.");
+            }
+            _terrainSaver.FlushRegions();
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Main] Failed to save voxel chunks: {ex.Message}");
         }
     }
 

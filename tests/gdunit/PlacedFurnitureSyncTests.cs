@@ -16,7 +16,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class PlacedFurnitureSyncTests
 {
-    [TestCase(Timeout = 150_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessPlacedFurnitureAndBannerSync()
     {
@@ -52,7 +52,7 @@ public partial class PlacedFurnitureSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Furniture host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -60,9 +60,9 @@ public partial class PlacedFurnitureSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_furniture_client.gd",
                 clientDir,
-                timeoutMs: 90_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(90_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

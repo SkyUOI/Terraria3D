@@ -247,14 +247,22 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	sm.PlayLegacy(37, 1, pos)
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.05, 0.0001)
 
-	# Type 41 NPC_Killed_10 volume = 1/(1 + vanilla pixel distance to local player).
+	# Type 41 NPC_Killed_10 volume = 1/(1 + vanilla 2D top-left pixel distance).
+	# Player hitbox is 20x42; top-left is 10 px left and 21 px above capsule center.
 	var player = world.get_node("Player")
-	sm.PlayLegacy(41, 1, player.global_position)
+	var player_top_left_2d: Vector3 = player.global_position + Vector3(-10.0 / 32.0, 21.0 / 32.0, 0.0)
+	sm.PlayLegacy(41, 1, player_top_left_2d)
 	assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Killed_10")
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
-	var far_sound_position: Vector3 = player.global_position + Vector3(3.125, 0.0, 0.0)
+	var far_sound_position: Vector3 = player_top_left_2d + Vector3(100.0 / 32.0, 0.0, 0.0)
 	sm.PlayLegacy(41, 1, far_sound_position)
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0 / 101.0, 0.0001)
+	# Depth Z is ignored in the vanilla 2D distance calculation.
+	sm.PlayLegacy(41, 1, player_top_left_2d + Vector3(0.0, 0.0, 100.0 / 32.0))
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	# A source at the capsule center is sqrt(10^2 + 21^2) px from top-left.
+	sm.PlayLegacy(41, 1, player.global_position)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0 / (1.0 + sqrt(541.0)), 0.0001)
 
 	# FocusHelper.AllowInputProcessing gates legacy Menu_Tick (type 12).
 	sm.AllowInputProcessing = false
@@ -264,6 +272,20 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	sm.AllowInputProcessing = true
 	sm.PlayLegacy(12, 1, pos)
 	assert_int(int(sm.PlayedCount)).is_equal(gated_played_before + 1)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Menu_Tick")
+
+	# Application focus notifications drive FocusHelper.AllowInputProcessing.
+	sm.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert_bool(bool(sm.AllowInputProcessing)).override_failure_message(
+		"Focus out must disable legacy input sounds").is_false()
+	var focus_played_before := int(sm.PlayedCount)
+	assert_bool(sm.PlayLegacy(12, 1, pos) == null).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(focus_played_before)
+	sm.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	assert_bool(bool(sm.AllowInputProcessing)).override_failure_message(
+		"Focus in must restore legacy input sounds").is_true()
+	sm.PlayLegacy(12, 1, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(focus_played_before + 1)
 	assert_str(str(sm.LastSpatialSound)).is_equal("Menu_Tick")
 
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()

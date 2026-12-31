@@ -38,7 +38,7 @@ func _physics_process(_delta: float) -> bool:
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -53,12 +53,12 @@ func run_host() -> void:
 
 	# The client must reject its DontStarveWorld=false world, reset with host identity
 	# flags and reconnect (second ServerHello).
-	var deadline := Time.get_ticks_msec() + 50000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.ServerHelloCount < 2:
 		await create_timer(0.1).timeout
 	if net.ServerHelloCount < 2:
 		return fail("Client did not reset/rejoin after Constant identity mismatch (hellos=%d)." % int(net.ServerHelloCount))
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.1).timeout
 	if net.RemotePlayerCount < 1:

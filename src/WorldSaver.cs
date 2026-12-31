@@ -23,6 +23,7 @@ public partial class WorldSaver : VoxelStreamScript
     public const int BlockSizePo2 = 4; // 16 voxels per chunk edge
     public const int DefaultRegionSizePo2 = 2; // 4×4×4 chunks per region file
 
+    private readonly object _regionLock = new();
     private string _worldName = "Test";
     private int _regionSizePo2 = DefaultRegionSizePo2;
     private VoxelStreamRegionFiles? _regionStream;
@@ -61,33 +62,41 @@ public partial class WorldSaver : VoxelStreamScript
 
     private VoxelStreamRegionFiles GetRegionStream()
     {
-        if (_regionStream != null) return _regionStream;
-        string directory = WorldFile.GetChunksPath(_worldName);
-        Directory.CreateDirectory(directory);
-        _regionStream = new VoxelStreamRegionFiles
+        // Voxel Tools calls _LoadVoxelBlock/_SaveVoxelBlock from its IO worker threads,
+        // so lazy initialization must be synchronized.
+        lock (_regionLock)
         {
-            Directory = directory,
-            BlockSizePo2 = BlockSizePo2,
-            RegionSizePo2 = _regionSizePo2,
-            SectorSize = 512,
-            CompressionMode = VoxelBlockSerializer.Compression.Lz4,
-        };
-        return _regionStream;
+            if (_regionStream != null) return _regionStream;
+            string directory = WorldFile.GetChunksPath(_worldName);
+            Directory.CreateDirectory(directory);
+            _regionStream = new VoxelStreamRegionFiles
+            {
+                Directory = directory,
+                BlockSizePo2 = BlockSizePo2,
+                RegionSizePo2 = _regionSizePo2,
+                SectorSize = 512,
+                CompressionMode = VoxelBlockSerializer.Compression.Lz4,
+            };
+            return _regionStream;
+        }
     }
 
     public void ResetRegionStream()
     {
-        if (_regionStream == null) return;
-        try
+        lock (_regionLock)
         {
-            _regionStream.Flush();
+            if (_regionStream == null) return;
+            try
+            {
+                _regionStream.Flush();
+            }
+            catch
+            {
+                // Ignore teardown failures; the resource is being recreated.
+            }
+            _regionStream.Dispose();
+            _regionStream = null;
         }
-        catch
-        {
-            // Ignore teardown failures; the resource is being recreated.
-        }
-        _regionStream.Dispose();
-        _regionStream = null;
     }
 
     public override int _LoadVoxelBlock(VoxelBuffer outBuffer, Vector3I positionInBlocks, int lod)
@@ -134,10 +143,19 @@ public partial class WorldSaver : VoxelStreamScript
         }
     }
 
+    /// <summary>Eagerly create the native region stream on the caller (main) thread before streaming starts.</summary>
+    public void Prepare()
+    {
+        GetRegionStream();
+    }
+
     /// <summary>Flush pending region data to disk.</summary>
     public void FlushRegions()
     {
-        _regionStream?.Flush();
+        VoxelStreamRegionFiles? stream;
+        lock (_regionLock)
+            stream = _regionStream;
+        stream?.Flush();
     }
 
     public static string GetChunkPath(string worldName, Vector3I chunkPos) =>

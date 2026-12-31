@@ -34,6 +34,9 @@ Repository total exceeds **270k files** because packed models, extracted assets,
 - `src/world/WiringSystem.cs` (2,350 lines)
 - `src/Main.cs` (1,677 lines), `src/WorldPersistence.cs` (1,641 lines)
 
+**Giant vanilla JSON files — query/patch with `rg -n -C 5`, Python, or `jq` only (never read end-to-end):**
+`resources/data/vanilla/items.json` (49,055 lines), `recipes.json` (40,761 lines), `entities.json` (8,499 lines), `loot_tables.json` (6,214 lines).
+
 ---
 
 ## 2. Runtime Boot & Scene Flow

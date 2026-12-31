@@ -186,6 +186,7 @@ public partial class WorldProgress : Node
             int next = WorldPlan.ConvertModel(model, biome);
             if (next == model) continue;
             tool.SetVoxel(cell, (ulong)next);
+            _main.MossSystem?.NotifyBlockChanged(cell, next);
             HardmodeConvertedCells++;
             converted++;
         }
@@ -389,6 +390,7 @@ public partial class WorldProgress : Node
         int nextModel = Blocks.Model(nextId);
         if (nextModel <= 0) return false;
         tool.SetVoxel(cell, (ulong)nextModel);
+        _main?.MossSystem?.NotifyBlockChanged(cell, nextModel);
         _main?.Persistence?.RecordVoxelEdit(cell, nextModel);
         _main?.Network?.NotifyLocalVoxelEdit(cell, nextModel);
         if (biome == "Hallow" && nextId == "HallowedGrass")
@@ -415,6 +417,7 @@ public partial class WorldProgress : Node
             if ((int)tool.GetVoxel(pos) != trunkModel) break;
             if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) break;
             tool.SetVoxel(pos, (ulong)pearlModel);
+            _main?.MossSystem?.NotifyBlockChanged(pos, pearlModel);
             _main?.Persistence?.RecordVoxelEdit(pos, pearlModel);
             _main?.Network?.NotifyLocalVoxelEdit(pos, pearlModel);
         }
@@ -447,6 +450,7 @@ public partial class WorldProgress : Node
         int flowerModel = Blocks.HallowedPlantsFlowerModel;
         int plantModel = flowerFrame && flowerModel > 0 ? flowerModel : baseModel;
         tool.SetVoxel(above, (ulong)plantModel);
+        _main.MossSystem?.NotifyBlockChanged(above, plantModel);
         _main.Persistence?.RecordVoxelEdit(above, plantModel);
         _main.Network?.NotifyLocalVoxelEdit(above, plantModel);
     }

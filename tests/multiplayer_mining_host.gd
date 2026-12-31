@@ -42,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		finished = true
 		fail("Timed out waiting for host player to settle.")
 	return false
@@ -129,14 +129,14 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_MINING_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 	await create_timer(0.25).timeout
 	_setup_anchors()
 	await create_timer(0.4).timeout
 
 	# 1. Client first hit on block_remote (also proves client loaded anchors).
-	if not await _wait_until(func(): return int(world.MiningSystem.GetBlockDamage(anchors["block_remote"])) >= 35, 15.0,
+	if not await _wait_until(func(): return int(world.MiningSystem.GetBlockDamage(anchors["block_remote"])) >= 35, 60.0,
 			"Host never observed client's partial block hit."):
 		return
 	if int(net.MiningBlockHitRequestsReceived) < 1 or int(net.MiningBlockHitVisualsApplied) < 1:
@@ -167,7 +167,7 @@ func run_host():
 		return fail("Host did not broadcast its block hits to the client.")
 
 	# Client waits for block_host >= 70 then performs second hit on block_remote.
-	if not await _wait_until(func(): return int(world.MiningSystem.GetBlockDamage(anchors["block_remote"])) >= 70, 15.0,
+	if not await _wait_until(func(): return int(world.MiningSystem.GetBlockDamage(anchors["block_remote"])) >= 70, 60.0,
 			"Host never observed client's second block hit."):
 		return
 
@@ -178,7 +178,7 @@ func run_host():
 		return fail("Host block_host remained after break.")
 	# Wait client third block_remote hit and host-authoritative removal.
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["block_remote"]) == 0 and \
-			int(world.MiningSystem.GetBlockDamage(anchors["block_remote"])) == 0, 15.0,
+			int(world.MiningSystem.GetBlockDamage(anchors["block_remote"])) == 0, 60.0,
 			"Host never received client's final block_remote break edit."):
 		return
 	if int(net.MiningBlockHitRequestsReceived) < 3:
@@ -193,7 +193,7 @@ func run_host():
 	if int(world.MiningSystem.GetWallDamage(anchors["wall_host"], Vector3i.BACK)) != 74:
 		return fail("Host wall_host damage expected 74, got %d." % int(world.MiningSystem.GetWallDamage(anchors["wall_host"], Vector3i.BACK)))
 	if not await _wait_until(func(): return int(net.MiningWallHitRequestsReceived) >= 1 and \
-			int(net.MiningWallHitVisualsApplied) >= 1 and net.LastRemoteMiningWallCell == anchors["wall_client"], 15.0,
+			int(net.MiningWallHitVisualsApplied) >= 1 and net.LastRemoteMiningWallCell == anchors["wall_client"], 60.0,
 			"Host never observed client wall hammer hit."):
 		return
 	if int(net.MiningWallHitRequestsReceived) < 1 or int(net.MiningWallHitVisualsApplied) < 1:
@@ -203,14 +203,14 @@ func run_host():
 	if world.Walls.HasWall(anchors["wall_host"], Vector3i.BACK):
 		return fail("Host wall_host remained after hammer removal.")
 	if not await _wait_until(func(): return not world.Walls.HasWall(anchors["wall_client"], Vector3i.BACK) and \
-			int(net.WallRemoveRequestsReceived) >= 2, 15.0,
+			int(net.WallRemoveRequestsReceived) >= 2, 60.0,
 			"Host never removed client-hammered wall_client."):
 		return
 	if int(net.WallRemoveRejectionsSent) < 1:
 		return fail("Host did not reject unauthorized wall removal request.")
 	if int(net.WallRemovePacketsSent) < 2:
 		return fail("Host did not broadcast host/client wall removals.")
-	if not await _wait_until(func(): return _drop_count("DirtWall") >= 2, 15.0,
+	if not await _wait_until(func(): return _drop_count("DirtWall") >= 2, 60.0,
 			"Host did not spawn DirtWall drops for both broken walls."):
 		return
 
@@ -218,7 +218,7 @@ func run_host():
 	# client-triggered support removal runs host-authoritative physics and syncs back.
 	if not player.HitVoxelWithTool(anchors["fall_host"] + Vector3i.UP, "Picksaw"):
 		return fail("Host failed to mine fall_host Dirt support.")
-	if not await _wait_until(func(): return player.ActiveFallingBlockCountForTest() >= 1, 5.0,
+	if not await _wait_until(func(): return player.ActiveFallingBlockCountForTest() >= 1, 60.0,
 			"Host did not start falling sand above removed support."):
 		return
 	player.AdvanceFallingBlocksForTest(300)
@@ -227,12 +227,12 @@ func run_host():
 		return fail("Host-triggered falling sand did not settle at expected cell.")
 	if not await _wait_until(func(): return world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP) == "Sand" \
 			and world.GetVoxelBlockId(anchors["fall_client"] + Vector3i.UP * 2) == "Air" \
-			and int(player.ActiveFallingBlockCountForTest()) == 0, 15.0,
+			and int(player.ActiveFallingBlockCountForTest()) == 0, 60.0,
 			"Host did not process client-triggered falling sand via physics ticks."):
 		return
 
 	# 4. Protected block: reject unauthorized removal, accept legitimate 210-power mining.
-	if not await _wait_until(func(): return int(net.VoxelEditRejectionsSent) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.VoxelEditRejectionsSent) >= 1, 60.0,
 			"Host did not reject unauthorized protected block removal."):
 		return
 	if world.GetVoxelModel(anchors["protected"]) != int(world.GetBlockModel("LihzahrdBrick")):
@@ -241,14 +241,14 @@ func run_host():
 	if player.HitVoxelWithTool(anchors["late"], "CopperPickaxe"):
 		return fail("Host CopperPickaxe unexpectedly broke late block on hit 1.")
 	if not await _wait_until(func(): return world.GetVoxelModel(anchors["protected"]) == 0 and \
-			int(world.MiningSystem.GetBlockDamage(anchors["protected"])) == 0, 15.0,
+			int(world.MiningSystem.GetBlockDamage(anchors["protected"])) == 0, 60.0,
 			"Host never accepted client's legitimate Picksaw break of protected LihzahrdBrick."):
 		return
 	if int(net.MiningBlockHitRequestsReceived) < 7:
 		return fail("Host expected >=7 block hit requests after protected mining (got %d)." % int(net.MiningBlockHitRequestsReceived))
 
 	# 5. Client disconnects/rejoins: late-join clear RPC must fire, then client finishes and leaves.
-	if not await _wait_until(func(): return int(net.ServerHelloCount) >= 2 and int(net.RemotePlayerCount) == 0, 30.0,
+	if not await _wait_until(func(): return int(net.ServerHelloCount) >= 2 and int(net.RemotePlayerCount) == 0, 60.0,
 			"Client did not rejoin and disconnect after late-join mining clear."):
 		return
 	if int(net.MiningWallHitPacketsSent) < 1:

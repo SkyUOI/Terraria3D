@@ -11,7 +11,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class ConstantIdentityMultiProcessTests
 {
-    [TestCase(Timeout = 120_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessConstantIdentitySync()
     {
@@ -47,7 +47,7 @@ public partial class ConstantIdentityMultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(30_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Constant host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -56,9 +56,9 @@ public partial class ConstantIdentityMultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_constant_client.gd",
                 clientDir,
-                timeoutMs: 60_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(60_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

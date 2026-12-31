@@ -67,13 +67,16 @@ public partial class MissingClassicCaveEnemiesTests
 
         AssertBool(Has("ForestNight", "ArmedZombie")).IsTrue();
 
-        foreach (string pool in new[] { "UndergroundDay", "UndergroundNight", "CavernDay", "CavernNight" })
-            foreach (string id in new[] { "Skeleton", "Piranha" })
+        foreach (string pool in new[] { "UndergroundDay", "UndergroundNight" })
+            foreach (string id in new[] { "GreenSlime", "BlueSlime", "GiantWormHead" })
                 AssertBool(Has(pool, id)).OverrideFailureMessage($"{id} missing from {pool}").IsTrue();
 
         foreach (string pool in new[] { "CavernDay", "CavernNight" })
-            foreach (string id in new[] { "WallCreeper", "UndeadViking", "BoneThrowingSkeleton" })
+            foreach (string id in new[] { "Skeleton", "Piranha", "WallCreeper", "BoneThrowingSkeleton" })
                 AssertBool(Has(pool, id)).OverrideFailureMessage($"{id} missing from {pool}").IsTrue();
+
+        foreach (string pool in new[] { "SnowCavernDay", "SnowCavernNight" })
+            AssertBool(Has(pool, "UndeadViking")).OverrideFailureMessage($"UndeadViking missing from {pool}").IsTrue();
 
         foreach (string pool in new[] { "JungleCavernDay", "JungleCavernNight" })
             AssertBool(Has(pool, "Hornet")).OverrideFailureMessage($"Hornet missing from {pool}").IsTrue();
@@ -82,7 +85,7 @@ public partial class MissingClassicCaveEnemiesTests
                  {
                      "OceanDay", "OceanNight", "OceanHardmodeDay", "OceanHardmodeNight",
                  })
-            foreach (string id in new[] { "BlueJellyfish", "Shark", "Crab" })
+            foreach (string id in new[] { "PinkJellyfish", "Shark", "Crab" })
                 AssertBool(Has(pool, id)).OverrideFailureMessage($"{id} missing from {pool}").IsTrue();
 
         // BloodZombie / Drippler are registered but intentionally not in regular night pools:

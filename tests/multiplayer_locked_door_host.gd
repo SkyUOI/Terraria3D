@@ -42,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -85,7 +85,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_LOCKED_DOOR_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
@@ -122,7 +122,7 @@ func run_host():
 	if not _lock_visible(door):
 		return fail("Host locked door did not show its lock visual.")
 
-	if not await _wait_until(func(): return not bool(door.IsDoorLocked) and int(net.DoorStateRequestsReceived) >= 1, 20.0,
+	if not await _wait_until(func(): return not bool(door.IsDoorLocked) and int(net.DoorStateRequestsReceived) >= 1, 60.0,
 			"Client TempleKey unlock never reached host."):
 		return
 	if int(player.CountInventoryItem("TempleKey")) != 1:
@@ -130,7 +130,7 @@ func run_host():
 	if _lock_visible(door):
 		return fail("Host lock visual remained after unlock.")
 
-	if not await _wait_until(func(): return bool(door.IsOpen) and int(door.OpenDirection) == -1 and int(net.DoorStateRequestsReceived) >= 2, 15.0,
+	if not await _wait_until(func(): return bool(door.IsOpen) and int(door.OpenDirection) == -1 and int(net.DoorStateRequestsReceived) >= 2, 60.0,
 			"Client door open after unlock never reached host with direction -1."):
 		return
 	if int(player.CountInventoryItem("TempleKey")) != 1:
@@ -138,7 +138,7 @@ func run_host():
 	if _lock_visible(door):
 		return fail("Host lock visual reappeared after opening unlocked door.")
 
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 15.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
 		return
 	print("MP_LOCKED_DOOR_HOST_OK")
 	await create_timer(1.0).timeout

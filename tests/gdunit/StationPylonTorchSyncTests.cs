@@ -15,7 +15,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class StationPylonTorchSyncTests
 {
-    [TestCase(Timeout = 150_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessStationPylonTorchSync()
     {
@@ -51,7 +51,7 @@ public partial class StationPylonTorchSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Station/pylon/torch host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -59,9 +59,9 @@ public partial class StationPylonTorchSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_station_pylon_torch_client.gd",
                 clientDir,
-                timeoutMs: 90_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(90_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

@@ -237,7 +237,22 @@ public partial class MartianEnemy : Entity
         base._Ready();
         AddToGroup("martian_enemy");
         AddToGroup("enemy");
-        _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
+        if (NpcId == 390)
+        {
+            // Combined Scutlix Gunner (NPC 390): the 2D host draws the mount (NPC_391)
+            // plus an offset RiderSprite (NPC_390). Mount both packed models, keeping
+            // the rider above the mount saddle instead of dropping the mount model.
+            _model3d = enemies.EnemyModel3D.TryAttach(this, "Scutlix");
+            if (_model3d != null && GetNodeOrNull<Node3D>("Enemy3dModel") is { } mountRoot)
+            {
+                enemies.EnemyModel3D.AttachChildModel(mountRoot, "ScutlixRider",
+                    new Vector3(0f, 0.40f, 0f), "RiderModel");
+            }
+        }
+        else
+        {
+            _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
+        }
     }
 
     private static string HitSoundForNpc(int npcId) => npcId switch

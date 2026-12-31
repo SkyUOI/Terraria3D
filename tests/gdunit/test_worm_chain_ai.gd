@@ -235,9 +235,7 @@ func test_worm_heads_reachable_in_natural_spawn_pools() -> void:
 		["Corruption", false, 0, false, "DevourerHead"],
 		["Corruption", false, 2, true, "DiggerHead"],
 		["Corruption", true, 2, true, "SeekerHead"],
-		["Hallow", false, 0, true, "WyvernHead"],
 		["Underworld", false, 3, false, "BoneSerpentHead"],
-		["Underworld", true, 3, false, "LeechHead"],
 		["Desert", false, 2, false, "TombCrawlerHead"],
 		["Desert", true, 2, true, "DuneSplicerHead"],
 	]
@@ -246,4 +244,9 @@ func test_worm_heads_reachable_in_natural_spawn_pools() -> void:
 			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
 		assert_bool(ids.has(str(entry[4]))).override_failure_message(
 			"Pool %s night=%s depth=%s hardmode=%s missing %s" % [str(entry[0]), str(entry[1]), str(entry[2]), str(entry[3]), str(entry[4])]).is_true()
+	# Wyverns belong to the sky layer (not implemented as a surface spawn); Leech is not a
+	# natural Underworld ambient pool entry.
+	for night in [false, true]:
+		assert_bool(Array(spawner.GetSpawnPoolEntityIdsForMode("Hallow", night, 0, true)).has("WyvernHead")).is_false()
+		assert_bool(Array(spawner.GetSpawnPoolEntityIdsForMode("Underworld", night, 3, false)).has("LeechHead")).is_false()
 	await Helper.dispose_world(self, world)

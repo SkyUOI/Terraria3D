@@ -62,6 +62,9 @@ public partial class SoundManager : Node
     public const float MusicFadeInRate = 0.3f;
     public const float MusicFadeOutRate = 0.3f;
     public const float MusicAudibleThreshold = 0.25f;
+    /// <summary>Vanilla Player.defaultWidth/defaultHeight hitbox for type 41 top-left distance.</summary>
+    public const float VanillaPlayerWidthPixels = 20f;
+    public const float VanillaPlayerHeightPixels = 42f;
 
     private readonly AudioStreamPlayer[] _pool = new AudioStreamPlayer[PoolSize];
     private int _cursor;
@@ -240,11 +243,22 @@ public partial class SoundManager : Node
     public VanillaAmbientAudio? AmbientAudio => _ambientAudio;
     public VanillaAmbientAudio? AmbientAudioForTest => _ambientAudio;
 
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationApplicationFocusIn)
+            AllowInputProcessing = true;
+        else if (what == NotificationApplicationFocusOut)
+            AllowInputProcessing = false;
+    }
+
     public override void _Ready()
     {
         base._Ready();
         Instance = this;
         _audioEnabled = DisplayServer.GetName() != "headless";
+        if (_audioEnabled)
+            AllowInputProcessing = GetWindow()?.HasFocus() ?? true;
         string bus = AudioServer.GetBusIndex("Effects") >= 0 ? "Effects" : "Master";
         for (int i = 0; i < PoolSize; i++)
         {
@@ -567,14 +581,38 @@ public partial class SoundManager : Node
         return played ? resolution : null;
     }
 
+    /// <summary>
+    /// LegacySoundPlayer case 41: Vector2(x,y) - Main.player[myPlayer].position in
+    /// vanilla 2D pixels. Player.position is the 20x42 hitbox top-left; 3D mapping uses
+    /// world X/Y only (depth Z ignored) with the player capsule center as hitbox center.
+    /// </summary>
+    public static Vector3 ComputeVanillaPlayerTopLeftWorld(Vector3 playerCenterWorld)
+    {
+        float px = VanillaLegacySoundCatalog.VanillaPixelsPerWorldUnit;
+        return playerCenterWorld + new Vector3(
+            -VanillaPlayerWidthPixels * 0.5f / px,
+            VanillaPlayerHeightPixels * 0.5f / px,
+            0f);
+    }
+
+    public static float ComputeVanilla2DTopLeftDistancePixels(Vector3 sourceWorld, Vector3 playerCenterWorld)
+    {
+        Vector3 topLeft = ComputeVanillaPlayerTopLeftWorld(playerCenterWorld);
+        float px = VanillaLegacySoundCatalog.VanillaPixelsPerWorldUnit;
+        float dx = (sourceWorld.X - topLeft.X) * px;
+        float dy = (sourceWorld.Y - topLeft.Y) * px;
+        return Mathf.Sqrt(dx * dx + dy * dy);
+    }
+
     private float ResolveVanillaPlayerDistancePixels(Vector3? position)
     {
         var main = GetParent() as Main ?? GetTree()?.CurrentScene as Main;
         if (main?.Player == null || !GodotObject.IsInstanceValid(main.Player))
             return 0f;
-        Vector3 listener = main.Player.GlobalPosition;
-        Vector3 source = position ?? listener;
-        return source.DistanceTo(listener) * VanillaLegacySoundCatalog.VanillaPixelsPerWorldUnit;
+        Vector3 playerCenter = main.Player.GlobalPosition;
+        Vector3 topLeft = ComputeVanillaPlayerTopLeftWorld(playerCenter);
+        Vector3 source = position ?? topLeft;
+        return ComputeVanilla2DTopLeftDistancePixels(source, playerCenter);
     }
 
     private bool PlayResolution(
@@ -796,8 +834,29 @@ public partial class SoundManager : Node
     public static void PlaySwing(Vector3 position) => PlayLegacySpatial(2, 1, position, -6f);
     public static void PlayBow() => PlayLegacySpatial(2, 5, null, -5f);
     public static void PlayBow(Vector3 position) => PlayLegacySpatial(2, 5, position, -5f);
-    public static void PlayMagic() => PlayLegacySpatial(2, 8, null, -5f);
-    public static void PlayMagic(Vector3 position) => PlayLegacySpatial(2, 8, position, -5f);
+    public static void PlayMagic() => PlayMagicAt(null);
+    public static void PlayMagic(Vector3 position) => PlayMagicAt(position);
+
+    private static void PlayMagicAt(Vector3? position)
+    {
+        // Vanilla Projectile AI style 21 (Magical Harp) plays Item26 with
+        // Main.musicPitch = ai[0] instead of the generic Item_8 cast sound. The
+        // player sets MusicPitch while spawning the note; PlayItemUseOrMagic then
+        // falls back here because Item 494 has no UseSound metadata.
+        var inst = Instance;
+        if (inst != null && GodotObject.IsInstanceValid(inst))
+        {
+            var main = inst.GetParent() as Main ?? inst.GetTree()?.CurrentScene as Main;
+            var player = main?.Player;
+            if (player != null && GodotObject.IsInstanceValid(player) &&
+                player.Inventory.SelectedItem?.ItemId == "MagicalHarp")
+            {
+                inst.PlayLegacyWithRoll(2, 26, position ?? player.GlobalPosition, 1f, 0f, -5f, null);
+                return;
+            }
+        }
+        PlayLegacySpatial(2, 8, position, -5f);
+    }
     public static void PlayNpcHit() => PlayLegacySpatial(3, 1, null, -4f);
     public static void PlayNpcHit(Vector3 position) => PlayLegacySpatial(3, 1, position, -4f);
     public static void PlayNpcKill() => PlayLegacySpatial(4, 1, null, -3f);

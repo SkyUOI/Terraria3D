@@ -43,6 +43,13 @@ public readonly record struct MinecartCollisionResult(
     bool HitRegularBumper,
     bool HitOpenEnd);
 
+/// <summary>Vanilla Minecart.GetWheelsPositions / TrackRotation output in screen pixels.</summary>
+public readonly record struct MinecartWheelGeometry(
+    Vector2 LeftWheel,
+    Vector2 RightWheel,
+    float RotationRadians,
+    float GfxOffsetPixels);
+
 /// <summary>
 /// Pure port of Terraria 1.4.6.2 <c>Minecart.TrackCollision</c>.
 /// Coordinates use the vanilla logical tile space of 16 pixels per tile and screen
@@ -494,5 +501,42 @@ public static class MinecartTrackCollision
             finalTileX, finalTileY, finalColumn,
             onTrack, bouncyBumper, usedRamp, hitSwitch, boostLeft, boostRight,
             hitRegularBumper, hitOpenEnd);
+    }
+
+    /// <summary>
+    /// Exact port of Minecart.GetWheelsPositions + Minecart.TrackRotation:
+    /// run two trackOnly TrackCollision probes with WheelOffset (-12,0) and (+12,0)
+    /// starting from the same player Position and shared lastBoost, then return
+    /// left/right wheel positions, rotation = atan2(rightY-leftY, rightX-leftX)
+    /// and the vanilla gfx offset.
+    /// </summary>
+    public static MinecartWheelGeometry ComputeWheelGeometry(
+        IMinecartTrackTileSource world,
+        Vector2 position,
+        int width = DefaultWidth,
+        int height = DefaultHeight,
+        bool followDown = false,
+        bool followUp = false)
+    {
+        Vector2 leftWheel = position;
+        Vector2 rightWheel = position;
+        Vector2 lastBoost = Vector2.Zero;
+        Vector2 leftVelocity = new(-WheelOffsetX, 0f);
+        Process(world, ref leftWheel, ref leftVelocity, ref lastBoost,
+            width, height, followDown, followUp, fallStart: 0, trackOnly: true);
+        leftWheel += leftVelocity;
+
+        Vector2 rightVelocity = new(WheelOffsetX, 0f);
+        Process(world, ref rightWheel, ref rightVelocity, ref lastBoost,
+            width, height, followDown, followUp, fallStart: 0, trackOnly: true);
+        rightWheel += rightVelocity;
+
+        float dy = rightWheel.Y - leftWheel.Y;
+        float dx = rightWheel.X - leftWheel.X;
+        float slope = MathF.Abs(dx) < 0.0001f ? 0f : dy / dx;
+        float yAt = leftWheel.Y + (position.X - leftWheel.X) * slope;
+        float rotation = MathF.Abs(dx) < 0.0001f ? 0f : MathF.Atan2(dy, dx);
+        float frac = (position.X - (int)position.X) * slope;
+        return new MinecartWheelGeometry(leftWheel, rightWheel, rotation, yAt - position.Y + frac);
     }
 }

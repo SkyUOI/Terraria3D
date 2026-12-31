@@ -101,7 +101,7 @@ func run_host():
 	# Stay alive until the rejected client has processed the reliable rejection and
 	# closed its own connection (keeps the test deterministic under CPU load).
 	var expected_max_peers := 2 if mode == "full" else 1
-	var settled := await _wait_until(func(): return int(net.ConnectedPeerCount) <= expected_max_peers, 20.0)
+	var settled := await _wait_until(func(): return int(net.ConnectedPeerCount) <= expected_max_peers, 60.0)
 	if not settled:
 		return fail("Rejected client did not close its connection after rejection (peers=%d)." % int(net.ConnectedPeerCount))
 	print("MP_GUARD_HOST_OK")

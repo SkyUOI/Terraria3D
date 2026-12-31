@@ -304,24 +304,62 @@ func test_rainbow_boulder_smart_bounce_prefers_enemy_then_treasure_then_player()
 	assert_int(int(projectile.SmartBounceCount)).is_equal(bounce_count_before + 1)
 	assert_str(str(projectile.LastTreasureOreBlockId)).is_equal("TitaniumOre")
 
-	# 40-tile world edge inset (vanilla Rectangle.Inflate(-40, -40)): Medium bounds
-	# X/Z ±212/±174, Y [-512, 340] clamp to X ±172, Z ±134, Y [-472, 300].
+	# Resident ore index: a logged block edit immediately updates the cached ore
+	# without waiting for the 0.5 s TTL or recopying the whole VoxelBuffer.
+	projectile.TreasureOreScanCacheSeconds = 5.0
+	var titanium_cell: Vector3i = player_cell + Vector3i(20, 0, 0)
+	tool.set_voxel(titanium_cell, 0)
+	world.MossSystem.NotifyBlockChanged(titanium_cell, 0)
+	var adamantite_cell: Vector3i = player_cell + Vector3i(-2, 0, 0)
+	var adamantite_model := int(world.GetBlockModel("AdamantiteOre"))
+	tool.set_voxel(adamantite_cell, adamantite_model)
+	world.MossSystem.NotifyBlockChanged(adamantite_cell, adamantite_model)
+	var full_scans_before: int = int(projectile.TreasureOreScanCount)
+	var incremental_before: int = int(projectile.TreasureOreIncrementalUpdateCount)
+	projectile.global_position = player.global_position
+	projectile.PerformSmartBounceForTest(world)
+	assert_str(str(projectile.LastTreasureOreBlockId)).override_failure_message(
+		"Terrain edit should immediately update resident ore index").is_equal("AdamantiteOre")
+	assert_str(str(projectile.LastSmartBounceTarget)).is_equal("treasure")
+	assert_int(int(projectile.TreasureOreScanCount)).override_failure_message(
+		"Logged terrain edits should not force a full VoxelBuffer rescan").is_equal(full_scans_before)
+	assert_int(int(projectile.TreasureOreIncrementalUpdateCount)).override_failure_message(
+		"Incremental ore update count should advance").is_equal(incremental_before + 1)
+	assert_int(int(projectile.TreasureOreResidentOreCount)).is_greater(0)
+	# Projectile movement beyond the 3.5u cache radius re-selects from the resident
+	# ore index without another full VoxelBuffer copy.
+	var resident_select_before: int = int(projectile.TreasureOreResidentSelectionCount)
+	projectile.global_position = player.global_position + Vector3(5.0, 0.0, 0.0)
+	projectile.PerformSmartBounceForTest(world)
+	assert_int(int(projectile.TreasureOreScanCount)).is_equal(full_scans_before)
+	assert_int(int(projectile.TreasureOreResidentSelectionCount)).override_failure_message(
+		"Moved projectile should re-select resident ore without full scan").is_equal(resident_select_before + 1)
+	assert_str(str(projectile.LastTreasureOreBlockId)).is_equal("AdamantiteOre")
+	projectile.global_position = player.global_position
+	projectile.TreasureOreScanCacheSeconds = 0.5
+
+	# Vanilla 40-tile world edge inset scaled to compressed 3D voxels:
+	# Medium horizontal 40 * 360/4200 -> 3 voxels, vertical 40 * 852/1800 -> 19.
+	# Medium bounds X/Z ±212/±174, Y [-512, 340] clamp to X ±209, Z ±171, Y [-493, 321].
+	assert_int(int(projectile.OreScanWorldEdgeInsetXZ)).is_equal(3)
+	assert_int(int(projectile.OreScanWorldEdgeInsetY)).is_equal(19)
 	assert_bool(projectile.ComputeOreScanBoundsForTest(Vector3i(168, 20, 0), 60, 34)).is_true()
 	assert_int(int(projectile.OreScanBoundsMin.x)).is_equal(108)
-	assert_int(int(projectile.OreScanBoundsMax.x)).is_equal(172)
+	assert_int(int(projectile.OreScanBoundsMax.x)).is_equal(209)
 	assert_int(int(projectile.OreScanBoundsMin.y)).is_equal(-14)
 	assert_int(int(projectile.OreScanBoundsMax.y)).is_equal(54)
 	assert_int(int(projectile.OreScanBoundsMin.z)).is_equal(-60)
 	assert_int(int(projectile.OreScanBoundsMax.z)).is_equal(60)
 	assert_bool(projectile.ComputeOreScanBoundsForTest(Vector3i(-200, -500, 160), 60, 34)).is_true()
-	assert_int(int(projectile.OreScanBoundsMin.x)).is_equal(-172)
+	assert_int(int(projectile.OreScanBoundsMin.x)).is_equal(-209)
 	assert_int(int(projectile.OreScanBoundsMax.x)).is_equal(-140)
-	assert_int(int(projectile.OreScanBoundsMin.y)).is_equal(-472)
+	assert_int(int(projectile.OreScanBoundsMin.y)).is_equal(-493)
 	assert_int(int(projectile.OreScanBoundsMax.y)).is_equal(-466)
 	assert_int(int(projectile.OreScanBoundsMin.z)).is_equal(100)
-	assert_int(int(projectile.OreScanBoundsMax.z)).is_equal(134)
+	assert_int(int(projectile.OreScanBoundsMax.z)).is_equal(171)
 	# Completely outside the inset region yields an empty intersection.
-	assert_bool(projectile.ComputeOreScanBoundsForTest(Vector3i(200, 0, 0), 10, 5)).is_false()
+	assert_bool(projectile.ComputeOreScanBoundsForTest(Vector3i(211, 0, 0), 1, 5)).is_false()
+	assert_bool(projectile.ComputeOreScanBoundsForTest(Vector3i(0, 326, 0), 1, 1)).is_false()
 
 	# 5. Outside the 1920x1080-px view area, the 4-tick periodic smart bounce triggers.
 	projectile.SmartBounceOreScanRadiusXZ = 0

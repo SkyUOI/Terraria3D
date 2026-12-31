@@ -31,6 +31,8 @@ public partial class WorldEventManager : Node3D
     public float BestiaryCompletionOverrideForTest { get; set; } = -1f;
     public int GolferScoreOverrideForTest { get; set; } = 0;
     public float EclipseNaturalRollOverrideForTest { get; set; } = -1f;
+    public float BloodMoonNaturalRollOverrideForTest { get; set; } = -1f;
+    public float InvasionNaturalRollOverrideForTest { get; set; } = -1f;
     public string EclipseSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public string BloodMoonSpawnTypeOverrideForTest { get; set; } = string.Empty;
     public bool MeteorSpawnPending { get; private set; }
@@ -621,14 +623,81 @@ public partial class WorldEventManager : Node3D
         GD.Print("[Event] The solar eclipse has ended.");
     }
 
-    private void TryStartNaturalEclipse()
+    private bool TryStartNaturalEclipse()
     {
-        if (IsSolarEclipse || !IsHardmodeForEvents || !AnyMechanicalBossDefeated()) return;
+        if (IsSolarEclipse || !IsHardmodeForEvents || !AnyMechanicalBossDefeated()) return false;
         float roll = EclipseNaturalRollOverrideForTest >= 0f
             ? EclipseNaturalRollOverrideForTest
             : GD.Randf();
         if (roll < 1f / 20f)
-            StartEclipse();
+            return StartEclipse();
+        return false;
+    }
+
+    private bool HasPlayerWithMaxLifeAbove(int threshold)
+    {
+        var player = MainScene?.Player;
+        return player != null && GodotObject.IsInstanceValid(player) && player.HealthMax > threshold;
+    }
+
+    private bool HasEligibleInvasionPlayer()
+    {
+        var player = MainScene?.Player;
+        return player != null && GodotObject.IsInstanceValid(player) && player.HealthMax >= 200;
+    }
+
+    /// <summary>Vanilla Main.UpdateTime_StartNight: 1/9 chance when moonPhase != 4 (not Empty),
+    /// at least one player has > 120 max life, no Eye warning pending, and no lantern night.</summary>
+    private void TryStartNaturalBloodMoon()
+    {
+        if (Cycle == null || IsBloodMoon || IsSlimeRain || MoonEventActive) return;
+        if (LanternNightActive || NextNightIsLanternNight) return;
+        if (MainScene?.NaturalEyePendingForTest == true) return;
+        if (Cycle.MoonPhase == 4) return;
+        if (!HasPlayerWithMaxLifeAbove(120)) return;
+        float roll = BloodMoonNaturalRollOverrideForTest >= 0f
+            ? BloodMoonNaturalRollOverrideForTest : GD.Randf();
+        if (roll < 1f / 9f)
+            StartBloodMoon();
+    }
+
+    /// <summary>Vanilla Main.UpdateTime_StartDay invasion rolls (after the eclipse roll fails):
+    /// Goblin Army from shadowOrbSmashed/downedGoblins (1/3 first win, then 1/30 pre-HM or
+    /// 1/60 HM) and Pirate Invasion in Hardmode after any altar smash (1/30 first, 1/60 after).</summary>
+    private void TryStartNaturalInvasions()
+    {
+        if (IsSolarEclipse || MoonEventActive || !string.IsNullOrEmpty(ActiveInvasion)) return;
+        if (!HasEligibleInvasionPlayer()) return;
+        var persistence = MainScene?.Persistence;
+        if (persistence == null) return;
+        bool hardmode = IsHardmodeForEvents;
+        bool Roll(float chance)
+        {
+            float value = InvasionNaturalRollOverrideForTest >= 0f
+                ? InvasionNaturalRollOverrideForTest : GD.Randf();
+            return value < chance;
+        }
+        if (persistence.ShadowOrbSmashed)
+        {
+            if (!persistence.DownedGoblins)
+            {
+                if (Roll(1f / 3f)) StartInvasion("GoblinArmy");
+            }
+            else if (Roll(hardmode ? 1f / 60f : 1f / 30f))
+            {
+                StartInvasion("GoblinArmy");
+            }
+        }
+        if (!string.IsNullOrEmpty(ActiveInvasion)) return;
+        if (!hardmode || MainScene?.AltarSmashCount <= 0) return;
+        if (persistence.DownedPirates)
+        {
+            if (Roll(1f / 60f)) StartInvasion("PirateInvasion");
+        }
+        else if (Roll(1f / 30f))
+        {
+            StartInvasion("PirateInvasion");
+        }
     }
 
     private void TickEclipse(float dt)
@@ -1100,10 +1169,39 @@ public partial class WorldEventManager : Node3D
             StartSlimeRain();
     }
 
+    private void RefundRejectedInvasionItem(string invasionId)
+    {
+        var player = MainScene?.Player;
+        if (player?.Inventory == null) return;
+        string? itemId = invasionId switch
+        {
+            "GoblinArmy" => "GoblinBattleStandard",
+            "FrostLegion" => "SnowGlobe",
+            "PirateInvasion" => "PirateMap",
+            _ => null,
+        };
+        if (string.IsNullOrEmpty(itemId) || player.Inventory.SelectedItem?.ItemId != itemId) return;
+        // Player.cs consumes the event item after StartInvasion returns; restore it on rejection.
+        player.Inventory.AddItem(itemId, 1);
+    }
+
     public void StartInvasion(string invasionId)
     {
+        // Vanilla Main.StartInvasion returns when another invasion is already running.
+        if (!string.IsNullOrEmpty(ActiveInvasion))
+        {
+            RefundRejectedInvasionItem(invasionId);
+            return;
+        }
         // Old One's Army and Pumpkin/Frost Moon are mutually exclusive in vanilla item use.
         if (invasionId == "OldOnesArmy" && MoonEventActive) return;
+        // Vanilla Main.StartInvasion: requires at least one active player with max life >= 200.
+        // Old One's Army uses DD2Event.StartInvasion instead of Main.StartInvasion.
+        if (invasionId != "OldOnesArmy" && !HasEligibleInvasionPlayer())
+        {
+            RefundRejectedInvasionItem(invasionId);
+            return;
+        }
         ActiveInvasion = invasionId;
         InvasionProgress = 0;
         InvasionSize = 0;
@@ -2103,12 +2201,15 @@ public partial class WorldEventManager : Node3D
         // Capture the caller's clock before StartBloodMoon resets Cycle to 1220,
         // otherwise the midnight meteor wrap check loses the dusk 1380+ timestamp.
         double minutesNow = Cycle.Minutes;
-        if (night && !_wasNight && !IsBloodMoon && !IsSlimeRain && !MoonEventActive && GD.Randf() < 0.14f)
-            StartBloodMoon();
+        if (night && !_wasNight)
+            TryStartNaturalBloodMoon();
         if (!night && _wasNight && IsBloodMoon)
             EndBloodMoon();
         if (!night && _wasNight && !IsSolarEclipse && !IsBloodMoon && !MoonEventActive)
-            TryStartNaturalEclipse();
+        {
+            if (!TryStartNaturalEclipse())
+                TryStartNaturalInvasions();
+        }
         if (!night && _wasNight)
             TryStartNaturalParty();
         if (night && !_wasNight)

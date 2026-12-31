@@ -245,6 +245,11 @@ public partial class Main
 
     /// <summary>Vanilla NPC.downedGoblins world flag (Goblin Army defeated).</summary>
     public bool DownedGoblins => Persistence.DownedGoblins;
+    public bool ShadowOrbSmashedFlag
+    {
+        get => Persistence.ShadowOrbSmashed;
+        set => Persistence.ShadowOrbSmashed = value;
+    }
     public bool SavedGoblin => Persistence.SavedGoblin;
     public bool SavedWizard => Persistence.SavedWizard;
     public bool SavedMech => Persistence.SavedMech;
@@ -584,13 +589,64 @@ public partial class Main
 
     public entities.npcs.Npc? RescueBoundNpc(entities.npcs.Npc? npc) => RescueBoundTownNpc(npc);
 
+    private bool _planteraBulbsUnlocked;
+    private bool _cultistRitualBossSpawned;
+    private double _cultistRitualDelayTicks;
+    private float _cultistRitualTabletShatterLeft;
+    private entities.Entity? _cultistRitualTablet;
+    private readonly List<entities.Entity> _cultistRitualCultists = new();
+
+    public bool CultistRitualSpawned => _cultistRitualTablet != null &&
+        GodotObject.IsInstanceValid(_cultistRitualTablet) && !_cultistRitualTablet.IsQueuedForDeletion();
+    public bool CultistRitualBossSpawned => _cultistRitualBossSpawned;
+    public int CultistRitualCultistsAlive
+    {
+        get
+        {
+            int alive = 0;
+            foreach (var c in _cultistRitualCultists)
+                if (GodotObject.IsInstanceValid(c) && !c.IsQueuedForDeletion() && !c.IsDead) alive++;
+            return alive;
+        }
+    }
+    public bool CultistRitualConditionsMet =>
+        IsHardmode && IsBossDefeated("Golem") && IsBossDefeated("Skeletron") &&
+        !IsBossDefeated("LunaticCultist");
+
+    /// <summary>
+    /// Per-frame progression hooks that are not tied to Boss.cs death events:
+    /// - Plantera's Bulbs become available immediately when all three mechanical bosses
+    ///   are down in Hardmode (vanilla hardMode &amp;&amp; downedMechBoss1/2/3).
+    /// - Golem's defeat starts the vanilla Cultist Ritual at the Dungeon entrance instead
+    ///   of immediately spawning the Lunatic Cultist anywhere.
+    /// </summary>
+    private void UpdateProgressionStageFlows()
+    {
+        if (Network?.IsClient == true || Persistence == null || SpawnManager == null) return;
+
+        // Boss.cs legacy Golem defeat schedules LunaticCultist directly; supersede it
+        // with the Dungeon-entrance Cultist Ritual gate.
+        if (SpawnManager.HasPendingBossSpawn && SpawnManager.PendingBossType == "LunaticCultist")
+            SpawnManager.ClearPendingBossSpawn();
+
+        bool allMechs = IsBossDefeated("TheDestroyer") && IsBossDefeated("TheTwins") &&
+            IsBossDefeated("SkeletronPrime");
+        if (IsHardmode && allMechs && !_planteraBulbsUnlocked && !IsBossDefeated("Plantera"))
+        {
+            RefreshPlanteraBulbs();
+            _planteraBulbsUnlocked = true;
+        }
+        UpdateCultistRitual((float)Math.Clamp(GetProcessDeltaTime(), 0.0, 0.25));
+    }
+
     public void RefreshPlanteraBulbs()
     {
-        if (Terrain == null || Persistence.DefeatedBosses.Contains("Plantera")) return;
+        if (Terrain == null || !IsHardmode || Persistence.DefeatedBosses.Contains("Plantera")) return;
         bool mechsDefeated = Persistence.DefeatedBosses.Contains("TheDestroyer") &&
             Persistence.DefeatedBosses.Contains("TheTwins") &&
             Persistence.DefeatedBosses.Contains("SkeletronPrime");
         if (!mechsDefeated) return;
+        _planteraBulbsUnlocked = true;
         var existing = new HashSet<string>();
         foreach (Node node in GetTree().GetNodesInGroup("plantera_bulb"))
             if (GodotObject.IsInstanceValid(node)) existing.Add(node.Name);
@@ -610,6 +666,176 @@ public partial class Main
                 Position = Terrain.ToGlobal(new Vector3(x + 0.5f, surface + 1, z + 0.5f)),
             });
         }
+    }
+
+    // ── Cultist Ritual (vanilla GameContent/Events/CultistRitual.cs) ──────
+
+    private Vector3 GetCultistRitualSitePosition()
+    {
+        int x = WorldFeatures.DungeonCenterX, z = WorldFeatures.DungeonCenterZ;
+        int top = WorldFeatures.DungeonTopY, surface = WorldFeatures.DungeonSurfaceY;
+        int seed = 0;
+        var site = WorldSiteRegistry.FindByKey(WorldSiteRegistry.PrimaryDungeonSiteKey);
+        if (site != null)
+        {
+            x = site.X;
+            z = site.Z;
+            top = site.AnchorY;
+            surface = site.SurfaceY;
+            seed = site.Seed;
+        }
+        var spec = DungeonEntranceBuilder.Resolve(x, z, top, surface, seed);
+        Vector3I cell = DungeonEntranceBuilder.GetOldManSpawnVoxel(spec);
+        Vector3 local = new(cell.X + 0.5f, cell.Y + 0.6f, cell.Z + 0.5f);
+        return Terrain != null ? Terrain.ToGlobal(local) : local;
+    }
+
+    private bool TrySpawnCultistRitual(Vector3 site)
+    {
+        if (SpawnManager == null) return false;
+        if (_cultistRitualTablet != null && GodotObject.IsInstanceValid(_cultistRitualTablet) &&
+            !_cultistRitualTablet.IsQueuedForDeletion())
+            return false;
+        CleanupCultistRitualNodes();
+        var tablet = SpawnManager.SpawnMinionEntity("CultistTablet", site);
+        if (tablet == null) return false;
+        _cultistRitualTablet = tablet;
+        _cultistRitualBossSpawned = false;
+        _cultistRitualTabletShatterLeft = 0f;
+        (string Type, Vector3 Offset)[] slots =
+        [
+            ("CultistArcherBlue", new Vector3(-2.2f, 0f, -1.4f)),
+            ("CultistArcherBlue", new Vector3(2.2f, 0f, -1.4f)),
+            ("CultistDevote", new Vector3(-2.2f, 0f, 1.4f)),
+            ("CultistDevote", new Vector3(2.2f, 0f, 1.4f)),
+        ];
+        foreach (var slot in slots)
+        {
+            var spawned = SpawnManager.SpawnMinionEntity(slot.Type, site + slot.Offset);
+            if (spawned == null)
+            {
+                CleanupCultistRitualNodes();
+                return false;
+            }
+            _cultistRitualCultists.Add(spawned);
+        }
+        GD.Print("[World] Cultist ritual has appeared at the Dungeon entrance.");
+        return true;
+    }
+
+    private void CleanupCultistRitualNodes()
+    {
+        if (_cultistRitualTablet != null && GodotObject.IsInstanceValid(_cultistRitualTablet) &&
+            !_cultistRitualTablet.IsQueuedForDeletion())
+            _cultistRitualTablet.QueueFree();
+        _cultistRitualTablet = null;
+        foreach (var cultist in _cultistRitualCultists)
+            if (GodotObject.IsInstanceValid(cultist) && !cultist.IsQueuedForDeletion())
+                cultist.QueueFree();
+        _cultistRitualCultists.Clear();
+    }
+
+    private void SpawnLunaticCultistFromRitual(Vector3 from)
+    {
+        if (SpawnManager == null || _cultistRitualBossSpawned) return;
+        Vector3 side = new(WorldPlan.DungeonSide == 0 ? 5.5f : WorldPlan.DungeonSide * 5.5f, 0f, 0f);
+        Vector3 pos = from + side;
+        var boss = SpawnManager.SpawnBossAt("LunaticCultist", pos);
+        if (boss == null) return;
+        _cultistRitualBossSpawned = true;
+        // Vanilla Tablet shatters after 300 ticks (5 s) once the Cultist is summoned.
+        _cultistRitualTabletShatterLeft = 5f;
+    }
+
+    private void UpdateCultistRitual(float dt)
+    {
+        if (!CultistRitualConditionsMet)
+        {
+            if (_cultistRitualTablet != null || _cultistRitualCultists.Count > 0)
+                CleanupCultistRitualNodes();
+            _cultistRitualBossSpawned = false;
+            _cultistRitualTabletShatterLeft = 0f;
+            return;
+        }
+
+        if (_cultistRitualTabletShatterLeft > 0f)
+        {
+            _cultistRitualTabletShatterLeft -= dt;
+            if (_cultistRitualTabletShatterLeft <= 0f)
+            {
+                if (_cultistRitualTablet != null && GodotObject.IsInstanceValid(_cultistRitualTablet) &&
+                    !_cultistRitualTablet.IsQueuedForDeletion())
+                    _cultistRitualTablet.QueueFree();
+                _cultistRitualTablet = null;
+                // Vanilla CultistRitual.TabletDestroyed(): respawn delay 43200 ticks.
+                _cultistRitualDelayTicks = 43200.0;
+            }
+        }
+
+        bool tabletAlive = _cultistRitualTablet != null && GodotObject.IsInstanceValid(_cultistRitualTablet) &&
+            !_cultistRitualTablet.IsQueuedForDeletion() && !_cultistRitualTablet.IsDead;
+        if (!tabletAlive && !_cultistRitualBossSpawned && _cultistRitualCultists.Count > 0)
+        {
+            // Tablet was destroyed before the ritual finished.
+            CleanupCultistRitualNodes();
+            _cultistRitualDelayTicks = 43200.0;
+        }
+        if (tabletAlive && !_cultistRitualBossSpawned)
+        {
+            if (CultistRitualCultistsAlive == 0)
+                SpawnLunaticCultistFromRitual(_cultistRitualTablet!.GlobalPosition);
+            return;
+        }
+        if (_cultistRitualBossSpawned)
+        {
+            bool bossAlive = false;
+            foreach (Node node in GetTree()?.GetNodesInGroup("boss") ?? [])
+            {
+                if (node is entities.bosses.Boss boss && GodotObject.IsInstanceValid(boss) &&
+                    !boss.IsDead && !boss.IsQueuedForDeletion() && boss.TypeId == "LunaticCultist")
+                {
+                    bossAlive = true;
+                    break;
+                }
+            }
+            if (!bossAlive && _cultistRitualTablet == null && !IsBossDefeated("LunaticCultist"))
+            {
+                _cultistRitualBossSpawned = false;
+                _cultistRitualDelayTicks = 43200.0;
+            }
+            return;
+        }
+
+        _cultistRitualDelayTicks = Math.Max(0, _cultistRitualDelayTicks - dt * 60.0);
+        if (_cultistRitualDelayTicks > 0) return;
+        if (SpatialIndex.HasAnyLiveBoss()) return;
+        if (!string.IsNullOrEmpty(WorldEvents?.ActiveInvasion) || WorldEvents?.MoonEventActive == true) return;
+        Vector3 site = GetCultistRitualSitePosition();
+        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead &&
+            Player.GlobalPosition.DistanceTo(site) < 22f)
+            return;
+        TrySpawnCultistRitual(site);
+    }
+
+    /// <summary>Test hook: spawn the Dungeon-entrance Cultist Ritual immediately when unlocked.</summary>
+    public bool TrySpawnCultistRitualForTest()
+    {
+        if (!CultistRitualConditionsMet) return false;
+        _cultistRitualDelayTicks = 0;
+        return TrySpawnCultistRitual(GetCultistRitualSitePosition());
+    }
+
+    /// <summary>Test hook: kill the four ritual cultists so the Lunatic Cultist spawns.</summary>
+    public int KillCultistRitualCultistsForTest()
+    {
+        int killed = 0;
+        foreach (var cultist in _cultistRitualCultists)
+        {
+            if (!GodotObject.IsInstanceValid(cultist) || cultist.IsQueuedForDeletion() || cultist.IsDead) continue;
+            cultist.Health?.Kill();
+            killed++;
+        }
+        return killed;
     }
 
     private readonly List<Vector3I> _lastAltarOreCells = new();

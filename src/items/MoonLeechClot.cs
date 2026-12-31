@@ -64,6 +64,8 @@ public partial class MoonLeechClot : BossHazardProjectile
                 Visible = false,
             };
             AddChild(_clotSprite);
+            Terraria3D.entities.enemies.EnemyModel3D.TryAttachCenteredModel(
+                _clotSprite, "MoonLordLeechBlob");
         }
         AddChild(new OmniLight3D
         {

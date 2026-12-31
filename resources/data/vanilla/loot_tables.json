@@ -987,22 +987,24 @@
     "BrainOfCthulhu": [
       {
         "itemId": "CrimtaneOre",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 40,
-        "maxAmount": 90
-      },
-      {
-        "itemId": "TissueSample",
-        "dropChance": 1,
-        "maxAmount": 3
+        "maxAmount": 90,
+        "notExpertOnly": true
       },
       {
         "itemId": "BrainMask",
-        "dropChance": 0.07
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "BoneRattle",
-        "dropChance": 0.2
+        "dropChance": 0.05,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "BrainofCthulhuTrophy",
@@ -2157,42 +2159,37 @@
     ],
     "EaterOfWorlds": [
       {
-        "itemId": "GoldCoin",
-        "dropChance": 1,
-        "minAmount": 3,
-        "maxAmount": 6
-      },
-      {
-        "itemId": "LesserHealingPotion",
-        "dropChance": 1,
-        "minAmount": 5,
-        "maxAmount": 10
-      },
-      {
-        "itemId": "Obsidian",
-        "dropChance": 1,
-        "minAmount": 8,
-        "maxAmount": 16
+        "itemId": "ShadowScale",
+        "dropChance": 0.5,
+        "minAmount": 1,
+        "maxAmount": 2
       },
       {
         "itemId": "DemoniteOre",
-        "dropChance": 1,
-        "minAmount": 20,
-        "maxAmount": 60
+        "dropChance": 0.5,
+        "minAmount": 2,
+        "maxAmount": 5
       },
       {
-        "itemId": "ShadowScale",
-        "dropChance": 1,
-        "minAmount": 5,
-        "maxAmount": 12
+        "itemId": "DemoniteOre",
+        "dropChance": 1.0,
+        "minAmount": 20,
+        "maxAmount": 60,
+        "notExpertOnly": true
       },
       {
         "itemId": "EatersBone",
-        "dropChance": 0.05
+        "dropChance": 0.05,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "EaterMask",
-        "dropChance": 0.142857
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "EaterofWorldsTrophy",
@@ -2231,62 +2228,57 @@
     ],
     "EyeOfCthulhu": [
       {
-        "itemId": "GoldCoin",
-        "dropChance": 1,
-        "minAmount": 3,
-        "maxAmount": 5
-      },
-      {
-        "itemId": "LesserHealingPotion",
-        "dropChance": 1,
-        "minAmount": 5,
-        "maxAmount": 10
-      },
-      {
-        "itemId": "WoodenArrow",
-        "dropChance": 1,
-        "minAmount": 20,
-        "maxAmount": 40
-      },
-      {
         "itemId": "EyeMask",
-        "dropChance": 0.142857
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "Binoculars",
-        "dropChance": 0.025
+        "dropChance": 0.025,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "UnholyArrow",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 20,
-        "maxAmount": 50
-      },
-      {
-        "itemId": "DemoniteOre",
-        "dropChance": 1,
-        "minAmount": 30,
-        "maxAmount": 90,
-        "worldEvil": "Corruption"
+        "maxAmount": 50,
+        "notExpertOnly": true
       },
       {
         "itemId": "CrimtaneOre",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 30,
         "maxAmount": 90,
-        "worldEvil": "Crimson"
-      },
-      {
-        "itemId": "CorruptSeeds",
-        "dropChance": 1,
-        "maxAmount": 3,
-        "worldEvil": "Corruption"
+        "worldEvil": "Crimson",
+        "notExpertOnly": true
       },
       {
         "itemId": "CrimsonSeeds",
-        "dropChance": 1,
+        "dropChance": 1.0,
+        "minAmount": 1,
         "maxAmount": 3,
-        "worldEvil": "Crimson"
+        "worldEvil": "Crimson",
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "DemoniteOre",
+        "dropChance": 1.0,
+        "minAmount": 30,
+        "maxAmount": 90,
+        "worldEvil": "Corruption",
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "CorruptSeeds",
+        "dropChance": 1.0,
+        "minAmount": 1,
+        "maxAmount": 3,
+        "worldEvil": "Corruption",
+        "notExpertOnly": true
       },
       {
         "itemId": "EyeofCthulhuTrophy",
@@ -2854,51 +2846,81 @@
     ],
     "Golem": [
       {
+        "itemId": "GolemMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "Picksaw",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "Stynger",
-        "dropChance": 0.125
-      },
-      {
-        "itemId": "PossessedHatchet",
-        "dropChance": 0.125
-      },
-      {
-        "itemId": "SunStone",
-        "dropChance": 0.125
-      },
-      {
-        "itemId": "EyeoftheGolem",
-        "dropChance": 0.125
-      },
-      {
-        "itemId": "HeatRay",
-        "dropChance": 0.125
-      },
-      {
-        "itemId": "StaffofEarth",
-        "dropChance": 0.125
-      },
-      {
-        "itemId": "GolemFist",
-        "dropChance": 0.125
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "MobiusStrip",
         "dropChance": 0.16666667,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "Stynger",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "PossessedHatchet",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "SunStone",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "EyeoftheGolem",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "HeatRay",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "StaffofEarth",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "GolemFist",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
         "notExpertOnly": true
       },
       {
         "itemId": "BeetleHusk",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 4,
-        "maxAmount": 8
-      },
-      {
-        "itemId": "GolemMask",
-        "dropChance": 0.07
+        "maxAmount": 8,
+        "notExpertOnly": true
       },
       {
         "itemId": "GolemTrophy",
@@ -3544,45 +3566,67 @@
     ],
     "KingSlime": [
       {
-        "itemId": "GoldCoin",
-        "dropChance": 1,
-        "maxAmount": 3
-      },
-      {
-        "itemId": "Gel",
-        "dropChance": 1,
-        "minAmount": 25,
-        "maxAmount": 45
-      },
-      {
-        "itemId": "LesserHealingPotion",
-        "dropChance": 1,
-        "minAmount": 5,
-        "maxAmount": 10
-      },
-      {
         "itemId": "SlimySaddle",
-        "dropChance": 0.25
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "KingSlimeMask",
-        "dropChance": 0.142857
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "NinjaHood",
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "NinjaShirt",
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "NinjaPants",
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "SlimeHook",
-        "dropChance": 0.3333
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "SlimeGun",
-        "dropChance": 0.3333
-      },
-      {
-        "itemId": "SlimeStaff",
-        "dropChance": 0.0333
+        "dropChance": 0.66666667,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "Solidifier",
-        "dropChance": 1
+        "dropChance": 1.0,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "SlimeStaff",
+        "dropChance": 0.03333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "KingSlimeTrophy",
@@ -3753,11 +3797,11 @@
     "LunaticCultist": [
       {
         "itemId": "LunarCraftingStation",
-        "dropChance": 1
+        "dropChance": 1.0
       },
       {
         "itemId": "BossMaskCultist",
-        "dropChance": 0.07
+        "dropChance": 0.14285714
       },
       {
         "itemId": "AncientCultistTrophy",
@@ -4294,36 +4338,102 @@
     ],
     "Plantera": [
       {
+        "itemId": "PlanteraMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "TempleKey",
-        "dropChance": 1
+        "dropChance": 1.0,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "Seedling",
-        "dropChance": 0.067
+        "dropChance": 0.05,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "TheAxe",
-        "dropChance": 0.05
+        "dropChance": 0.02,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "PygmyStaff",
-        "dropChance": 0.25
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "ThornHook",
-        "dropChance": 0.1
+        "dropChance": 0.1,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
-        "itemId": "Seedler",
-        "dropChance": 0.15
+        "itemId": "GrenadeLauncher",
+        "dropChance": 1.0,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "VenusMagnum",
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "NettleBurst",
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "LeafBlower",
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "FlowerPow",
-        "dropChance": 0.125
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
-        "itemId": "PlanteraMask",
-        "dropChance": 0.07
+        "itemId": "WaspGun",
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "Seedler",
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "FlowerWhip",
+        "dropChance": 0.125,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "PlanteraTrophy",
@@ -4378,52 +4488,102 @@
     ],
     "QueenBee": [
       {
+        "itemId": "BeeMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "BeeGun",
-        "dropChance": 0.34
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "BeeKeeper",
-        "dropChance": 0.33
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "BeesKnees",
-        "dropChance": 0.33
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "HoneyComb",
-        "dropChance": 0.33
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "Nectar",
-        "dropChance": 0.067
+        "dropChance": 0.06666667,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "HoneyedGoggles",
-        "dropChance": 0.05
+        "dropChance": 0.05,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "QueenOfBees",
-        "dropChance": 0.067
+        "dropChance": 0.06666667,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "HiveWand",
-        "dropChance": 0.33
+        "dropChance": 0.33333333,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
-        "itemId": "BeeWax",
-        "dropChance": 1,
-        "minAmount": 17,
-        "maxAmount": 30
+        "itemId": "BeeHat",
+        "dropChance": 0.11111111,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
-        "itemId": "BeeMask",
-        "dropChance": 0.07
+        "itemId": "BeeShirt",
+        "dropChance": 0.11111111,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "BeePants",
+        "dropChance": 0.11111111,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "Beenade",
-        "dropChance": 0.25,
+        "dropChance": 0.75,
         "minAmount": 10,
-        "maxAmount": 30
+        "maxAmount": 30,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "BeeWax",
+        "dropChance": 1.0,
+        "minAmount": 17,
+        "maxAmount": 30,
+        "notExpertOnly": true
       },
       {
         "itemId": "QueenBeeTrophy",
@@ -4528,20 +4688,25 @@
     ],
     "Retinazer": [
       {
+        "itemId": "TwinMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "HallowedBar",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 15,
-        "maxAmount": 30
+        "maxAmount": 30,
+        "notExpertOnly": true
       },
       {
         "itemId": "SoulofSight",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 25,
-        "maxAmount": 40
-      },
-      {
-        "itemId": "TwinMask",
-        "dropChance": 0.07
+        "maxAmount": 40,
+        "notExpertOnly": true
       },
       {
         "itemId": "RetinazerTrophy",
@@ -5141,28 +5306,29 @@
     ],
     "Skeletron": [
       {
-        "itemId": "GoldCoin",
-        "dropChance": 1,
-        "minAmount": 5,
-        "maxAmount": 8
-      },
-      {
-        "itemId": "LesserHealingPotion",
-        "dropChance": 1,
-        "minAmount": 5,
-        "maxAmount": 15
-      },
-      {
         "itemId": "SkeletronMask",
-        "dropChance": 0.142857
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "SkeletronHand",
-        "dropChance": 0.142857
+        "dropChance": 0.12244898,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "BookofSkulls",
-        "dropChance": 0.142857
+        "dropChance": 0.10495627,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "ChippysCouch",
+        "dropChance": 0.14285714
       },
       {
         "itemId": "SkeletronTrophy",
@@ -5171,20 +5337,25 @@
     ],
     "SkeletronPrime": [
       {
+        "itemId": "SkeletronPrimeMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "HallowedBar",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 15,
-        "maxAmount": 30
+        "maxAmount": 30,
+        "notExpertOnly": true
       },
       {
         "itemId": "SoulofFright",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 25,
-        "maxAmount": 40
-      },
-      {
-        "itemId": "SkeletronPrimeMask",
-        "dropChance": 0.07
+        "maxAmount": 40,
+        "notExpertOnly": true
       },
       {
         "itemId": "SkeletronPrimeTrophy",
@@ -5398,20 +5569,25 @@
     ],
     "Spazmatism": [
       {
+        "itemId": "TwinMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "HallowedBar",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 15,
-        "maxAmount": 30
+        "maxAmount": 30,
+        "notExpertOnly": true
       },
       {
         "itemId": "SoulofSight",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 25,
-        "maxAmount": 40
-      },
-      {
-        "itemId": "TwinMask",
-        "dropChance": 0.07
+        "maxAmount": 40,
+        "notExpertOnly": true
       },
       {
         "itemId": "SpazmatismTrophy",
@@ -5588,20 +5764,25 @@
     ],
     "TheDestroyer": [
       {
+        "itemId": "DestroyerMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
         "itemId": "HallowedBar",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 15,
-        "maxAmount": 30
+        "maxAmount": 30,
+        "notExpertOnly": true
       },
       {
         "itemId": "SoulofMight",
-        "dropChance": 1,
+        "dropChance": 1.0,
         "minAmount": 25,
-        "maxAmount": 40
-      },
-      {
-        "itemId": "DestroyerMask",
-        "dropChance": 0.07
+        "maxAmount": 40,
+        "notExpertOnly": true
       },
       {
         "itemId": "DestroyerTrophy",
@@ -5841,72 +6022,78 @@
     ],
     "WallOfFlesh": [
       {
-        "itemId": "GoldCoin",
-        "dropChance": 1,
-        "minAmount": 8,
-        "maxAmount": 12
-      },
-      {
-        "itemId": "LesserHealingPotion",
-        "dropChance": 1,
-        "minAmount": 8,
-        "maxAmount": 15
+        "itemId": "FleshMask",
+        "dropChance": 0.14285714,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "Pwnhammer",
-        "dropChance": 1
+        "dropChance": 1.0,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
-        "itemId": "FleshMask",
-        "dropChance": 0.142857
+        "itemId": "WarriorEmblem",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "RangerEmblem",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "SorcererEmblem",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "SummonerEmblem",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "BreakerBlade",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "ClockworkAssaultRifle",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "LaserRifle",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
+      },
+      {
+        "itemId": "FireWhip",
+        "dropChance": 0.25,
+        "minAmount": 1,
+        "maxAmount": 1,
+        "notExpertOnly": true
       },
       {
         "itemId": "WallofFleshTrophy",
         "dropChance": 0.1
-      },
-      {
-        "itemId": "WarriorEmblem",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "RangerEmblem",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "SorcererEmblem",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "SummonerEmblem",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "BreakerBlade",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "ClockworkAssaultRifle",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "LaserRifle",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "FireWhip",
-        "dropChance": 0.25
-      },
-      {
-        "itemId": "SoulofLight",
-        "dropChance": 1,
-        "minAmount": 10,
-        "maxAmount": 15
-      },
-      {
-        "itemId": "SoulofNight",
-        "dropChance": 1,
-        "minAmount": 10,
-        "maxAmount": 15
       }
     ],
     "WanderingEye": [

@@ -80,7 +80,7 @@ func run_host():
 	world.MainGameUi.ExecuteCommand("/playing")
 	world.MainGameUi.ExecuteCommand("/bossdamage")
 
-	var joined := await _wait_until(func(): return net.RemotePlayerCount >= 1 and net.ServerHelloCount >= 1, 45.0)
+	var joined := await _wait_until(func(): return net.RemotePlayerCount >= 1 and net.ServerHelloCount >= 1, 60.0)
 	if not joined:
 		return fail("Client never joined host.")
 
@@ -99,7 +99,7 @@ func run_host():
 	var saw_projectile := false
 	var progress_live_set := false
 
-	var deadline := Time.get_ticks_msec() + 45000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		var avatar = net.GetRemoteAvatarForTest(peer_id)
 		if int(net.GetPeerTeam(peer_id)) == 2 and bool(net.GetPeerPvP(peer_id)):

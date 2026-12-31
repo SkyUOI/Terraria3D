@@ -30,6 +30,24 @@ public partial class SpawnManager : Node3D
     [Export]
     public int MaxSpawns { get; set; } = 10;
 
+    /// <summary>Current world progression flags used for stage-gated spawn pools.</summary>
+    public SpawnProgression CurrentSpawnProgression
+    {
+        get
+        {
+            var main = Main;
+            bool hardmode = main?.IsHardmode == true;
+            bool anyMech = main != null && (main.IsBossDefeated("TheDestroyer") ||
+                main.IsBossDefeated("TheTwins") || main.IsBossDefeated("SkeletronPrime"));
+            return new SpawnProgression(
+                Hardmode: hardmode,
+                PostPlantera: hardmode && main?.IsBossDefeated("Plantera") == true,
+                AnyMech: hardmode && anyMech,
+                PostGolem: main?.IsBossDefeated("Golem") == true,
+                Skeletron: main?.IsBossDefeated("Skeletron") == true);
+        }
+    }
+
     private bool BattleBuffActive => Player != null && Player.HasBuff("Battle");
     private bool CalmBuffActive => Player != null && Player.HasBuff("Calm");
     private bool InvisibilityBuffActive => Player != null && Player.HasBuff("Invisibility");
@@ -1302,6 +1320,8 @@ public partial class SpawnManager : Node3D
             return true;
         if (TrySpawnNightFireFlies(tool, biome, night, depth, raining, windAbs))
             return true;
+        if (TrySpawnProgressionCritters(tool, biome, night, depth))
+            return true;
         var picked = CritterCatalog.PickNext(biome, night, depth,
             max => GD.RandRange(0, System.Math.Max(1, max) - 1), raining: raining,
             windAbs: windAbs, excludeFireFlies: true);
@@ -1372,6 +1392,53 @@ public partial class SpawnManager : Node3D
 
     private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0) =>
         TryFindCritterGround(tool, out var ground) && SpawnAmbientCritter(typeId, ground, style) != null;
+
+    /// <summary>Deterministic override for Truffle Worm critter roll (0 passes, 1 fails; -1 random 1/20).</summary>
+    public int TruffleWormCritterRollOverrideForTest { get; set; } = -1;
+    /// <summary>Deterministic override for Prismatic Lacewing critter roll (0 passes, 1 fails; -1 random 1/10).</summary>
+    public int PrismaticLacewingCritterRollOverrideForTest { get; set; } = -1;
+
+    /// <summary>
+    /// Vanilla NPC.SpawnAnNPC special critter spawns:
+    /// - Truffle Worm (NPC 374) in Hardmode Glowing Mushroom underground/cavern (tile 70),
+    ///   RollLuck(5) == 0;
+    /// - Prismatic Lacewing / EmpressButterfly (NPC 661) on Hallow surface at night after
+    ///   Plantera, RollLuck(10) == 0.
+    /// </summary>
+    /// <summary>GDScript/test bridge for critter stage+biome+layer gates.</summary>
+    public bool CanSpawnProgressionCritterForTest(string typeId, string biome, bool night, int depth) =>
+        CanSpawnProgressionCritter(typeId, biome, night, (DepthLayer)depth);
+
+    public bool CanSpawnProgressionCritter(string typeId, string biome, bool night, DepthLayer depth)
+    {
+        var main = Main;
+        if (main == null || !main.IsHardmode) return false;
+        return typeId switch
+        {
+            "TruffleWorm" => biome == "Mushroom" &&
+                depth is DepthLayer.Underground or DepthLayer.Cavern,
+            "EmpressButterfly" => main.IsBossDefeated("Plantera") && biome == "Hallow" &&
+                night && depth == DepthLayer.Surface,
+            _ => false,
+        };
+    }
+
+    private bool TrySpawnProgressionCritters(VoxelTool tool, string biome, bool night, DepthLayer depth)
+    {
+        if (CanSpawnProgressionCritter("TruffleWorm", biome, night, depth) &&
+            RollProgressionCritter(TruffleWormCritterRollOverrideForTest, 20))
+            return TrySpawnCritterOnGround(tool, "TruffleWorm");
+        if (CanSpawnProgressionCritter("EmpressButterfly", biome, night, depth) &&
+            RollProgressionCritter(PrismaticLacewingCritterRollOverrideForTest, 10))
+            return TrySpawnCritterOnGround(tool, "EmpressButterfly");
+        return false;
+    }
+
+    private static bool RollProgressionCritter(int overrideRoll, int denominator)
+    {
+        if (overrideRoll >= 0) return overrideRoll % denominator == 0;
+        return GD.RandRange(0, denominator - 1) == 0;
+    }
 
     private bool TrySpawnWindyDayLadyBugs(VoxelTool tool, string biome, bool night,
         DepthLayer depth, bool raining, float windAbs)
@@ -1488,7 +1555,7 @@ public partial class SpawnManager : Node3D
             depth = BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z);
             biome = ResolveSpawnBiome(voxel, tool, depth);
         }
-        var pool = SpawnTables.GetPool(biome, Main.IsNight, (int)depth, Main.IsHardmode);
+        var pool = SpawnTables.GetPool(biome, Main?.IsNight == true, (int)depth, CurrentSpawnProgression);
         bool eclipseSpawn = Main?.WorldEvents?.IsSolarEclipse == true && !Main.IsNight &&
             depth == DepthLayer.Surface;
         bool bloodMoonSpawn = Main?.WorldEvents?.IsBloodMoon == true && Main.IsNight;
@@ -1681,9 +1748,26 @@ public partial class SpawnManager : Node3D
         GetSpawnPoolEntityIdsForMode(biome, isNight, depth, false);
 
     /// <summary>Entity IDs resolved with the Hardmode pool fallback enabled when hardmode is true.</summary>
-    public string[] GetSpawnPoolEntityIdsForMode(string biome, bool isNight, int depth, bool hardmode)
+    public string[] GetSpawnPoolEntityIdsForMode(string biome, bool isNight, int depth, bool hardmode) =>
+        GetSpawnPoolEntityIdsForMode(biome, isNight, depth, new SpawnProgression(Hardmode: hardmode));
+
+    /// <summary>GDScript/test bridge for stage-aware pools (Hardmode/Plantera/any mech).</summary>
+    public string[] GetSpawnPoolEntityIdsForStage(string biome, bool isNight, int depth, bool hardmode)
+        => GetSpawnPoolEntityIdsForStage(biome, isNight, depth, hardmode, false, false);
+
+    public string[] GetSpawnPoolEntityIdsForStage(string biome, bool isNight, int depth,
+        bool hardmode, bool postPlantera)
+        => GetSpawnPoolEntityIdsForStage(biome, isNight, depth, hardmode, postPlantera, false);
+
+    public string[] GetSpawnPoolEntityIdsForStage(string biome, bool isNight, int depth,
+        bool hardmode, bool postPlantera, bool anyMech) =>
+        GetSpawnPoolEntityIdsForMode(biome, isNight, depth, new SpawnProgression(
+            Hardmode: hardmode, PostPlantera: postPlantera, AnyMech: anyMech));
+
+    /// <summary>Entity IDs with full progression flags (test/showcase diagnostic).</summary>
+    public string[] GetSpawnPoolEntityIdsForMode(string biome, bool isNight, int depth, SpawnProgression progression)
     {
-        var pool = SpawnTables.GetPool(biome, isNight, depth, hardmode);
+        var pool = SpawnTables.GetPool(biome, isNight, depth, progression);
         var ids = new string[pool.Entries.Count];
         for (int i = 0; i < pool.Entries.Count; i++)
             ids[i] = pool.Entries[i].EntityId;
@@ -1691,10 +1775,14 @@ public partial class SpawnManager : Node3D
     }
 
     /// <summary>Weighted spawn entries for a biome/time/depth combination (test/showcase diagnostic).</summary>
-    public Godot.Collections.Dictionary GetSpawnPoolWeightsForMode(string biome, bool isNight, int depth, bool hardmode)
+    public Godot.Collections.Dictionary GetSpawnPoolWeightsForMode(string biome, bool isNight, int depth, bool hardmode) =>
+        GetSpawnPoolWeightsForMode(biome, isNight, depth, new SpawnProgression(Hardmode: hardmode));
+
+    /// <summary>Weighted spawn entries with full progression flags (test/showcase diagnostic).</summary>
+    public Godot.Collections.Dictionary GetSpawnPoolWeightsForMode(string biome, bool isNight, int depth, SpawnProgression progression)
     {
         var result = new Godot.Collections.Dictionary();
-        var pool = SpawnTables.GetPool(biome, isNight, depth, hardmode);
+        var pool = SpawnTables.GetPool(biome, isNight, depth, progression);
         foreach (var entry in pool.Entries)
         {
             float current = result.ContainsKey(entry.EntityId) ? result[entry.EntityId].AsSingle() : 0f;
@@ -1728,6 +1816,10 @@ public partial class SpawnManager : Node3D
             case "Tumbleweed":
                 return events?.SandstormHappening == true;
             case "SandElemental":
+            case "SandShark":
+            case "SandsharkCorrupt":
+            case "SandsharkCrimson":
+            case "SandsharkHallow":
                 return events?.SandstormHappening == true && Main?.IsHardmode == true;
             default:
                 return true;
@@ -1743,9 +1835,26 @@ public partial class SpawnManager : Node3D
         typeId == "IceGolem" ? 1 :
         EntityRegistry.Exists(typeId) ? EntityRegistry.Get(typeId).MaxSpawnCount : 0;
 
+    private bool IsProgressionConditionMet(string typeId)
+    {
+        var main = Main;
+        return typeId switch
+        {
+            // Vanilla NPC.SpawnAnNPC: Bound Town Slime (Old) requires Skeletron defeated.
+            "BoundTownSlimeOld" => main?.IsBossDefeated("Skeletron") == true,
+            // Vanilla: Statue Mimic spawns in a Graveyard only after Skeletron.
+            "StatueMimic" => main?.IsBossDefeated("Skeletron") == true &&
+                main.Graveyard?.ZoneActive == true,
+            // Vanilla: Werewolf spawns only under a full moon (moonPhase 0).
+            "Werewolf" => main?.DayCycleNode?.MoonPhase == 0,
+            _ => true,
+        };
+    }
+
     private bool CanSpawnType(string typeId)
     {
         if (!EntityRegistry.Exists(typeId)) return false;
+        if (!IsProgressionConditionMet(typeId)) return false;
 
         var data = EntityRegistry.Get(typeId);
         if (data.Category == EntityCategory.Npc && !npcs.BoundTownNpcSystem.IsBoundType(typeId))
@@ -1786,6 +1895,15 @@ public partial class SpawnManager : Node3D
         if (Main?.Network?.IsClient == true) return;
         if (ActiveAmbientEnemyCount() < MaxSpawns + 6)
             SpawnEntity(typeId, position);
+    }
+
+    /// <summary>Spawn a scripted enemy (e.g. Cultist Ritual actors) and return the spawned entity.</summary>
+    public Entity? SpawnMinionEntity(string typeId, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        int before = _activeEntities.Count;
+        SpawnEntity(typeId, position);
+        return _activeEntities.Count > before ? _activeEntities[^1] : null;
     }
 
     private bool AnyPalworldDistressedActive()
@@ -2532,10 +2650,127 @@ public partial class SpawnManager : Node3D
     private static bool IsLegacySceneBoss(string typeId) =>
         typeId is "EyeOfCthulhu" or "KingSlime" or "Skeletron" or "WallOfFlesh" or "MoonLord";
 
+    private static string? SelectedSummonItemForBoss(string typeId) => typeId switch
+    {
+        "EyeOfCthulhu" => "SuspiciousLookingEye",
+        "KingSlime" => "SlimeCrown",
+        "EaterOfWorlds" => "WormFood",
+        "BrainOfCthulhu" => "BloodySpine",
+        "QueenBee" => "Abeemination",
+        "TheTwins" => "MechanicalEye",
+        "TheDestroyer" => "MechanicalWorm",
+        "SkeletronPrime" => "MechanicalSkull",
+        "Skeletron" => "ClothierVoodooDoll",
+        "WallOfFlesh" => "GuideVoodooDoll",
+        "Golem" => "LihzahrdPowerCell",
+        "MoonLord" => "CelestialSigil",
+        "DukeFishron" => "TruffleWorm",
+        "EmpressOfLight" => "EmpressButterfly",
+        _ => null,
+    };
+
+    private bool AnyLiveBossOfType(params string[] typeIds)
+    {
+        var tree = GetTree();
+        if (tree == null) return false;
+        foreach (Node node in tree.GetNodesInGroup("boss"))
+        {
+            if (node is not entities.bosses.Boss boss || !GodotObject.IsInstanceValid(boss) ||
+                boss.IsDead || boss.IsQueuedForDeletion())
+                continue;
+            foreach (string id in typeIds)
+                if (boss.TypeId == id) return true;
+        }
+        return false;
+    }
+
+    private bool IsPlayerInUnderworld()
+    {
+        if (Player == null || Terrain == null) return false;
+        var voxel = (Vector3I)Terrain.ToLocal(Player.GlobalPosition).Floor();
+        return BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) == DepthLayer.Underworld;
+    }
+
+    private bool IsNearLihzahrdAltar(float maxDistance = 6f)
+    {
+        var tree = GetTree();
+        if (tree == null || Player == null) return false;
+        foreach (Node node in tree.GetNodesInGroup("placed_station"))
+        {
+            if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                station.IsQueuedForDeletion() || station.StationId != "LihzahrdAltar")
+                continue;
+            if (station.GlobalPosition.DistanceTo(Player.GlobalPosition) <= maxDistance)
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasLiveCultistTabletNearPlayer(float maxDistance = 78f)
+    {
+        var tree = GetTree();
+        if (tree == null || Player == null) return false;
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+        {
+            if (node is not entities.Entity enemy || !GodotObject.IsInstanceValid(enemy) ||
+                enemy.IsDead || enemy.IsQueuedForDeletion() || enemy.TypeId != "CultistTablet")
+                continue;
+            if (enemy.GlobalPosition.DistanceTo(Player.GlobalPosition) <= maxDistance) return true;
+        }
+        return false;
+    }
+
+    private bool AnyDangerPreventsCelestialSigil()
+    {
+        var main = Main;
+        if (main == null) return true;
+        if (HasPendingBossSpawn && PendingBossType == "MoonLord") return true;
+        if (!string.IsNullOrEmpty(main.WorldEvents?.ActiveInvasion)) return true;
+        if (main.WorldEvents?.MoonEventActive == true) return true;
+        return AnyLiveBossOfType("EyeOfCthulhu", "KingSlime", "EaterOfWorlds", "BrainOfCthulhu",
+            "QueenBee", "Skeletron", "WallOfFlesh", "Retinazer", "Spazmatism", "TheDestroyer",
+            "SkeletronPrime", "Plantera", "Golem", "LunaticCultist", "DukeFishron",
+            "EmpressOfLight", "QueenSlime", "Deerclops", "Betsy", "MartianSaucer",
+            "PirateShip", "DarkMage", "DarkMageT3", "Ogre", "OgreT3");
+    }
+
+    /// <summary>
+    /// Enforce vanilla boss-summon use conditions when the call originates from the
+    /// selected summon item (Player.ItemCheck_UseBossSpawners / ItemCheck_CheckCanUse).
+    /// The item is reimbursed because Player.cs removes it after this call returns.
+    /// </summary>
+    private bool AllowBossSummonContext(string typeId)
+    {
+        if (Player == null) return true;
+        string? itemId = Player.Inventory?.SelectedItem?.ItemId;
+        if (string.IsNullOrEmpty(itemId)) return true;
+        if (SelectedSummonItemForBoss(typeId) != itemId) return true;
+        bool allowed = typeId switch
+        {
+            "EyeOfCthulhu" => Main?.IsNight == true && !AnyLiveBossOfType("EyeOfCthulhu"),
+            "TheTwins" => Main?.IsNight == true &&
+                !AnyLiveBossOfType("Retinazer", "Spazmatism", "TheTwins"),
+            "TheDestroyer" => Main?.IsNight == true && !AnyLiveBossOfType("TheDestroyer"),
+            "SkeletronPrime" => Main?.IsNight == true && !AnyLiveBossOfType("SkeletronPrime"),
+            "WallOfFlesh" => IsPlayerInUnderworld(),
+            "Golem" => Main?.IsHardmode == true && Main?.IsBossDefeated("Plantera") == true &&
+                IsNearLihzahrdAltar() && !AnyLiveBossOfType("Golem"),
+            "MoonLord" => Main?.IsHardmode == true && Main?.IsBossDefeated("Golem") == true &&
+                !AnyDangerPreventsCelestialSigil() && !HasLiveCultistTabletNearPlayer(),
+            _ => true,
+        };
+        if (allowed) return true;
+        // Player.cs consumes one matching item unconditionally after this call; restore it.
+        Player.Inventory?.AddItem(itemId, 1);
+        return false;
+    }
+
     /// <summary>Summon a boss (e.g. EyeOfCthulhu, KingSlime, EaterOfWorlds, Skeletron) above and in front of the player.</summary>
     public entities.bosses.Boss? SpawnBossNearPlayer(string typeId)
     {
         if (EntitiesContainer == null || Player == null)
+            return null;
+        if (!AllowBossSummonContext(typeId))
             return null;
         if (Main?.Network?.IsClient == true)
         {

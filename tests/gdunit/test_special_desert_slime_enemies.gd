@@ -44,29 +44,37 @@ const ENEMIES := {
 	"GraniteFlyer": {"npc": 483, "frames": 22, "hp": 40, "def": 8, "dmg": 24, "kb": 0.40, "flying": true},
 }
 
+const NON_NATURAL_POOL_TYPES := ["SnowmanGangsta", "MisterStabby", "SnowBalla"]
+
 const POOL_EXPECTATIONS := [
 	["Forest", false, 0, false, ["UmbrellaSlime", "Gnome", "Dandelion"]],
-	["Forest", true, 0, false, ["UmbrellaSlime", "SlimeMasked", "SlimeRibbonWhite", "SlimeRibbonYellow", "SlimeRibbonGreen", "SlimeRibbonRed", "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp", "ArmedZombieTwiggy", "ArmedZombieCenx", "TorchZombie", "ArmedTorchZombie", "MaggotZombie", "MossZombie"]],
-	["Desert", false, 0, false, ["SandElemental", "Tumbleweed"]],
-	["Desert", true, 0, false, ["SandElemental", "Tumbleweed"]],
+	["Forest", true, 0, false, ["UmbrellaSlime", "SlimeMasked", "SlimeRibbonWhite", "SlimeRibbonYellow", "SlimeRibbonGreen", "SlimeRibbonRed", "ArmedZombiePincussion", "ArmedZombieSlimed", "ArmedZombieSwamp", "ArmedZombieTwiggy", "ArmedZombieCenx", "TorchZombie", "ArmedTorchZombie"]],
+	["Graveyard", false, 0, false, ["MaggotZombie", "MossZombie"]],
+	["Graveyard", true, 0, false, ["MaggotZombie", "MossZombie"]],
+	["Desert", false, 0, false, ["Tumbleweed"]],
+	["Desert", true, 0, false, ["Tumbleweed"]],
+	["Desert", false, 0, true, ["SandElemental", "Tumbleweed"]],
+	["Desert", true, 0, true, ["SandElemental", "Tumbleweed"]],
 	["Desert", false, 2, false, ["SlimeSpiked", "SandSlime", "Gnome"]],
 	["Desert", true, 2, false, ["SlimeSpiked", "SandSlime", "Gnome"]],
-	["Desert", false, 2, true, ["DesertBeast", "DesertDjinn", "DemonTaxCollector", "SandShark", "SandsharkCorrupt", "SandsharkCrimson", "SandsharkHallow", "BloodMummy", "Tumbleweed"]],
-	["Desert", true, 2, true, ["DesertBeast", "DesertDjinn", "DemonTaxCollector", "SandShark", "SandsharkCorrupt", "SandsharkCrimson", "SandsharkHallow", "BloodMummy", "Tumbleweed"]],
-	["Snow", false, 0, true, ["SnowmanGangsta", "MisterStabby", "SnowBalla"]],
-	["Snow", true, 0, true, ["SnowmanGangsta", "MisterStabby", "SnowBalla"]],
+	["Desert", false, 2, true, ["DesertBeast", "DesertDjinn", "SandShark", "SandsharkCorrupt", "SandsharkCrimson", "SandsharkHallow", "BloodMummy"]],
+	["Desert", true, 2, true, ["DesertBeast", "DesertDjinn", "SandShark", "SandsharkCorrupt", "SandsharkCrimson", "SandsharkHallow", "BloodMummy"]],
+	["Underworld", false, 3, true, ["DemonTaxCollector"]],
+	["Underworld", true, 3, true, ["DemonTaxCollector"]],
 	["Crimson", false, 0, false, ["BloodCrawlerWall"]],
 	["Crimson", true, 0, false, ["BloodCrawlerWall"]],
 	["Hallow", false, 0, false, ["GoldenSlime"]],
 	["Hallow", true, 0, false, ["GoldenSlime"]],
-	["Forest", false, 2, false, ["ShimmerSlime", "RockGolem", "GraniteFlyer"]],
-	["Forest", true, 2, false, ["ShimmerSlime", "RockGolem", "GraniteFlyer"]],
-	["Forest", false, 2, true, ["GraniteFlyer"]],
-	["Forest", true, 2, true, ["GraniteFlyer"]],
+	["Aether", false, 0, false, ["ShimmerSlime"]],
+	["Aether", true, 0, false, ["ShimmerSlime"]],
+	["Forest", false, 2, false, ["GraniteFlyer"]],
+	["Forest", true, 2, false, ["GraniteFlyer"]],
+	["Forest", false, 2, true, ["RockGolem", "GraniteFlyer"]],
+	["Forest", true, 2, true, ["RockGolem", "GraniteFlyer"]],
 	["Dungeon", false, 2, false, ["LibrarianSkeleton"]],
 	["Dungeon", true, 2, false, ["LibrarianSkeleton"]],
-	["Ocean", false, 0, false, ["Orca"]],
-	["Ocean", true, 0, false, ["Orca"]],
+	["Ocean", false, 0, true, ["Orca"]],
+	["Ocean", true, 0, true, ["Orca"]],
 ]
 
 const DROP_EXPECTATIONS := {
@@ -163,11 +171,20 @@ func test_special_desert_slime_enemies_stats_sprites_pools_and_drops() -> void:
 		await get_tree().process_frame
 	var union: Dictionary = {}
 	for entry in POOL_EXPECTATIONS:
-		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForMode(str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
 		_pool_contains(ids, entry[4])
 		for type_id in ids: union[str(type_id)] = true
 	for type_id in ENEMIES:
+		if str(type_id) in NON_NATURAL_POOL_TYPES:
+			continue
 		assert_bool(union.has(str(type_id))).override_failure_message("Enemy is not present in any spawn pool: " + str(type_id)).is_true()
+	# Frost Legion enemies are event-only, not ambient snow spawns.
+	for night in [false, true]:
+		var snow_ids := Array(spawner.GetSpawnPoolEntityIdsForStage("Snow", night, 0, true))
+		for type_id in NON_NATURAL_POOL_TYPES:
+			assert_bool(snow_ids.has(str(type_id))).override_failure_message(
+				"Event-only %s leaked into SnowHardmode pool" % str(type_id)).is_false()
 	var ui = world.get_node("MainGameUI")
 	for type_id in DROP_EXPECTATIONS:
 		for _i in range(50): world.WorldEvents.RecordBestiaryKill(str(type_id))

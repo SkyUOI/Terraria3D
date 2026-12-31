@@ -687,18 +687,20 @@ public static class BossCatalog
         void Give(string id, int min, int max) => GiveCount(id, GD.RandRange(min, max));
         void GiveOne(string id) => GiveCount(id, 1);
         void Chance(int oneIn, string id) { if (GD.Randi() % (uint)oneIn == 0) GiveOne(id); }
+        bool master = BossCatalog.IsMasterOrHigher(player.MainScene?.WorldDifficulty);
         switch (itemId)
         {
             case "KingSlimeBossBag":
                 if (GD.Randi() % 2 == 0) GiveOne("SlimySaddle");
-                GiveOne("Solidifier");
-                if (GD.Randi() % 2 == 0) GiveOne("SlimeGun"); else GiveOne("SlimeHook");
-                Chance(7, "KingSlimeMask"); Chance(30, "SlimeStaff");
+                if (GD.Randi() % 7 == 0) GiveOne("KingSlimeMask");
                 // Vanilla OpenBossBag case 3318: two distinct Ninja pieces among 256..258.
                 int ninjaFirst = GD.RandRange(0, 2);
                 GiveOne(KingSlimeNinjaPiece(ninjaFirst));
                 GiveOne(KingSlimeNinjaPiece(KingSlimeSecondNinjaIndex(ninjaFirst, GD.RandRange(1, 2))));
-                Give("Gel", 25, 45); Give("GoldCoin", 2, 4);
+                if (GD.Randi() % 2 == 0) GiveOne("SlimeGun"); else GiveOne("SlimeHook");
+                GiveOne("Solidifier");
+                if (GD.Randi() % 30 == 0) GiveOne("SlimeStaff");
+                GiveOne("RoyalGel");
                 break;
             case "EyeOfCthulhuBossBag":
                 // Vanilla Player.OpenBossBag case 3319: no coins, potions or wooden arrows.
@@ -717,12 +719,16 @@ public static class BossCatalog
                 GiveOne("EoCShield");
                 break;
             case "EaterOfWorldsBossBag":
-                Give("DemoniteOre", 80, 110); Give("ShadowScale", 20, 40); Give("UnholyArrow", 20, 50);
-                GiveOne("WormScarf"); Chance(20, "EatersBone"); Chance(7, "EaterMask");
+                // Vanilla OpenBossBag case 3320: Master uses 110-135 ore / 30-50 scales.
+                Give("DemoniteOre", master ? 110 : 80, master ? 135 : 110);
+                Give("ShadowScale", master ? 30 : 20, master ? 50 : 40);
+                Chance(20, "EatersBone"); Chance(7, "EaterMask"); GiveOne("WormScarf");
                 break;
             case "BrainOfCthulhuBossBag":
-                Give("CrimtaneOre", 80, 110); Give("TissueSample", 20, 40);
-                GiveOne("BrainOfConfusion"); Chance(7, "BrainMask");
+                // Vanilla OpenBossBag case 3321: Master uses 110-135 ore / 30-50 tissue.
+                Give("CrimtaneOre", master ? 110 : 80, master ? 135 : 110);
+                Give("TissueSample", master ? 30 : 20, master ? 50 : 40);
+                Chance(7, "BrainMask"); Chance(20, "BoneRattle"); GiveOne("BrainOfConfusion");
                 break;
             case "QueenBeeBossBag":
                 GiveOne(GD.Randi() % 3 == 0 ? "BeeGun" : (GD.Randi() % 2 == 0 ? "BeeKeeper" : "BeesKnees"));
@@ -734,20 +740,19 @@ public static class BossCatalog
                 Chance(7, "BeeMask");
                 break;
             case "SkeletronBossBag":
+                // Vanilla OpenBossBag case 3323: BoneGlove + one mask/hand/book only.
                 GiveOne("BoneGlove");
                 string[] skeletonDrops = ["SkeletronMask", "SkeletronHand", "BookofSkulls"];
                 GiveOne(skeletonDrops[GD.Randi() % skeletonDrops.Length]);
-                Give("GoldCoin", 5, 8); Give("LesserHealingPotion", 5, 15);
                 break;
             case "WallOfFleshBossBag":
-                GiveOne("Pwnhammer"); GiveOne("DemonHeart");
+                // Vanilla OpenBossBag case 3324: no coins/souls in the bag.
                 Chance(7, "FleshMask");
+                GiveOne("Pwnhammer"); GiveOne("DemonHeart");
                 string[] emblems = ["WarriorEmblem", "RangerEmblem", "SorcererEmblem", "SummonerEmblem"];
                 GiveOne(emblems[GD.Randi() % emblems.Length]);
                 string[] wofWeapons = ["BreakerBlade", "ClockworkAssaultRifle", "LaserRifle", "FireWhip"];
                 GiveOne(wofWeapons[GD.Randi() % wofWeapons.Length]);
-                Give("SoulofLight", 10, 15); Give("SoulofNight", 10, 15);
-                Give("GoldCoin", 8, 12);
                 break;
             case "DestroyerBossBag":
                 TryGettingDevArmor(player);
@@ -765,13 +770,26 @@ public static class BossCatalog
                 Chance(7, "SkeletronPrimeMask");
                 break;
             case "PlanteraBossBag":
+                // Vanilla OpenBossBag case 3328: one of 8 weapon/rules options, not a
+                // 9-pool plus an extra GrenadeLauncher.
                 TryGettingDevArmor(player);
+                Chance(7, "PlanteraMask");
                 GiveOne("TempleKey"); GiveOne("SporeSac");
-                string[] planteraWeapons = ["GrenadeLauncher", "VenusMagnum", "NettleBurst", "LeafBlower", "FlowerPow", "WaspGun", "Seedler", "FlowerWhip", "PygmyStaff"];
-                GiveOne(planteraWeapons[GD.Randi() % planteraWeapons.Length]);
-                if (GD.Randi() % 2 == 0) GiveOne("GrenadeLauncher");
-                Give("RocketI", 50, 150);
-                Chance(7, "PlanteraMask"); Chance(15, "Seedling"); Chance(20, "TheAxe"); Chance(10, "ThornHook");
+                Chance(15, "Seedling"); Chance(20, "TheAxe"); Chance(2, "PygmyStaff"); Chance(10, "ThornHook");
+                switch (GD.RandRange(0, 7))
+                {
+                    case 0:
+                        GiveOne("GrenadeLauncher");
+                        Give("RocketI", 50, 150);
+                        break;
+                    case 1: GiveOne("VenusMagnum"); break;
+                    case 2: GiveOne("NettleBurst"); break;
+                    case 3: GiveOne("LeafBlower"); break;
+                    case 4: GiveOne("FlowerPow"); break;
+                    case 5: GiveOne("WaspGun"); break;
+                    case 6: GiveOne("Seedler"); break;
+                    default: GiveOne("FlowerWhip"); break;
+                }
                 break;
             case "GolemBossBag":
                 TryGettingDevArmor(player);
@@ -787,10 +805,9 @@ public static class BossCatalog
                 Chance(6, "MobiusStrip");
                 break;
             case "CultistBossBag":
+                // Vanilla OpenBossBag case 3331: dev armor and 1/7 BossMaskCultist only.
                 TryGettingDevArmor(player);
-                GiveOne("BossMaskCultist");
-                GiveOne("LunarCraftingStation");
-                Give("GoldCoin", 20, 30);
+                Chance(7, "BossMaskCultist");
                 break;
             case "FishronBossBag":
                 TryGettingDevArmor(player);

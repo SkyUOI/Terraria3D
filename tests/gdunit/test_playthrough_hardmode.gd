@@ -120,10 +120,20 @@ func test_hardmode_conversion_mechanicals_plantera_golem_cultist_pillars_and_moo
 	assert_bool(world.IsHardmode).override_failure_message("Fresh world must start pre-Hardmode").is_false()
 	assert_bool(wp.HardmodeApplied).is_false()
 
-	# 1. Defeat Wall of Flesh with Guide Voodoo Doll and verify Hardmode V-strip conversion.
+	# 1. Defeat Wall of Flesh with Guide Voodoo Doll in the Underworld and verify Hardmode
+	#    V-strip conversion at the surface.
+	var spawn_pos: Vector3 = player.global_position
+	player.global_position = Vector3(spawn_pos.x, -190.0, spawn_pos.z)
+	player.velocity = Vector3.ZERO
+	for _i in range(4):
+		await get_tree().process_frame
+	assert_int(int(world.DayCycleNode.CurrentDepth)).is_equal(3)
 	await _use_summon(player, "GuideVoodooDoll")
 	var wof := _find_boss("WallOfFlesh")
 	assert_object(wof).override_failure_message("Guide Voodoo Doll did not summon Wall of Flesh").is_not_null()
+	player.global_position = spawn_pos
+	player.velocity = Vector3.ZERO
+	await get_tree().process_frame
 	if wof != null:
 		await _kill_boss_direct(wof)
 	assert_bool(world.IsBossDefeated("WallOfFlesh")).is_true()
@@ -218,14 +228,22 @@ func test_hardmode_conversion_mechanicals_plantera_golem_cultist_pillars_and_moo
 		"Skeletron Prime should drop Hallowed Bars").is_greater(0)
 	await _clear_bosses()
 
-	# 5. Plantera bulbs are gated until all three mechanical bosses are down; breaking a bulb
-	#    summons Plantera, phase 2 below 50%, and drops the guaranteed Temple Key.
-	assert_int(get_tree().get_nodes_in_group("plantera_bulb").size()).is_equal(0)
+	# 5. Plantera bulbs unlock immediately once all three mechanical bosses are down
+	#    (vanilla hardMode && downedMechBoss1/2/3), without requiring a world reload;
+	#    breaking a bulb summons Plantera, phase 2 below 50%, and drops the Temple Key.
+	var bulbs: Array = []
+	for _i in range(30):
+		await get_tree().process_frame
+		bulbs = get_tree().get_nodes_in_group("plantera_bulb")
+		if bulbs.size() == 3:
+			break
+	assert_int(bulbs.size()).override_failure_message(
+		"Expected 3 world Plantera bulbs immediately after all mechanical bosses, got %d" % bulbs.size()).is_equal(3)
 	world.RefreshPlanteraBulbs()
 	await get_tree().process_frame
-	var bulbs := get_tree().get_nodes_in_group("plantera_bulb")
+	bulbs = get_tree().get_nodes_in_group("plantera_bulb")
 	assert_int(bulbs.size()).override_failure_message(
-		"Expected 3 world Plantera bulbs after all mechanical bosses, got %d" % bulbs.size()).is_equal(3)
+		"RefreshPlanteraBulbs must be idempotent, got %d" % bulbs.size()).is_equal(3)
 	if bulbs.size() >= 1:
 		var bulb = bulbs[0]
 		var bulb_id := str(bulb.BulbId)
@@ -259,7 +277,12 @@ func test_hardmode_conversion_mechanicals_plantera_golem_cultist_pillars_and_moo
 	await _clear_bosses()
 
 	# 6. Golem: LihzahrdPowerCell summon, attached head immunity, phase 2 below 50%, Beetle Husks,
-	#    then the 0.9s scheduled Lunatic Cultist spawn.
+	#    then the vanilla Cultist Ritual at the Dungeon entrance (cultists -> Lunatic Cultist).
+	#    The ritual also requires the Dungeon curse lifted (Skeletron defeated).
+	world.MarkBossDefeated("Skeletron")
+	# Lihzahrd Power Cell only works at a Lihzahrd Altar in Hardmode after Plantera.
+	var altar_cell := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	player.AddLihzahrdAltarStationForTest(altar_cell)
 	await _use_summon(player, "LihzahrdPowerCell")
 	var golem := _find_boss("Golem")
 	assert_object(golem).override_failure_message("LihzahrdPowerCell did not summon Golem").is_not_null()
@@ -291,13 +314,24 @@ func test_hardmode_conversion_mechanicals_plantera_golem_cultist_pillars_and_moo
 	assert_int(_dropped_total("BeetleHusk")).override_failure_message(
 		"Golem should drop 4-8 Beetle Husks").is_greater_equal(4)
 	await _clear_bosses()
-	var cultist: Node = null
-	var deadline := Time.get_ticks_msec() + 5000
-	while Time.get_ticks_msec() < deadline and cultist == null:
-		await get_tree().create_timer(0.1).timeout
-		cultist = _find_boss("LunaticCultist")
+	# Defeating Golem must not directly spawn the Lunatic Cultist; the ritual at the
+	# Dungeon entrance spawns first, and the boss appears when all four cultists die.
+	await get_tree().create_timer(1.1).timeout
+	await get_tree().process_frame
+	assert_object(_find_boss("LunaticCultist")).override_failure_message(
+		"Golem defeat must not bypass the Cultist Ritual").is_null()
+	if not world.CultistRitualSpawned:
+		assert_bool(world.TrySpawnCultistRitualForTest()).override_failure_message(
+			"Cultist Ritual should be spawnable after Golem + Skeletron + Hardmode").is_true()
+	assert_int(int(world.CultistRitualCultistsAlive)).override_failure_message(
+		"Cultist Ritual should spawn 4 cultists").is_equal(4)
+	assert_int(world.KillCultistRitualCultistsForTest()).override_failure_message(
+		"Should kill 4 ritual cultists").is_equal(4)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cultist: Node = _find_boss("LunaticCultist")
 	assert_object(cultist).override_failure_message(
-		"Golem defeat did not trigger the scheduled Lunatic Cultist spawn").is_not_null()
+		"Killing the ritual cultists did not spawn the Lunatic Cultist").is_not_null()
 
 	# 7. Lunatic Cultist: phase 2 below 50%, defeat persists progression, drops Lunar Crafting Station
 	#    and spawns all four Celestial Pillars with full 100-point shields.

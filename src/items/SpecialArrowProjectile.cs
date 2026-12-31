@@ -85,6 +85,14 @@ public partial class SpecialArrowProjectile : Node3D
     public int ShadowFlameTicksMin { get; set; }
     public int ShadowFlameTicksMax { get; set; }
 
+    /// <summary>Vanilla Harpy Charm / Seraph Necklace / Phoenix Quiver mark.</summary>
+    public bool HarpyCharmed { get; private set; }
+    public bool HarpyCharmConsumed { get; private set; }
+    public bool PhoenixQuivered { get; private set; }
+    public bool SeraphNecklaced { get; private set; }
+    public int HarpyCharmItemId { get; private set; }
+    public bool HarpyCharmEligible => IsVanillaArrowProjectile;
+
     public int MaxUpdates => Math.Max(1, ExtraUpdates + 1);
     /// <summary>Vanilla Projectile.arrow flag: 92 HallowStar and 640 echo trail are not arrows.</summary>
     public bool IsVanillaArrowProjectile =>
@@ -296,6 +304,9 @@ public partial class SpecialArrowProjectile : Node3D
             return;
         }
 
+        // Lazy Player.Update_HarpyCharm tick: one scan opportunity per physics frame.
+        OwnerPlayer.TryApplyHarpyCharmProc();
+
         int substeps = MaxUpdates;
         float subDt = dt / substeps;
         for (int i = 0; i < substeps && !_finished && !HasExploded; i++)
@@ -362,6 +373,89 @@ public partial class SpecialArrowProjectile : Node3D
             float denom = SteeringBlendDenominator > 1f ? SteeringBlendDenominator : 40f;
             Velocity = (Velocity * (denom - 1f) + SteeringTargetVelocity) / denom;
         }
+        if (HarpyCharmed && !HarpyCharmConsumed)
+            TickHarpyCharmHoming();
+    }
+
+    /// <summary>
+    /// Projectile.ApplyHarpyCharm: rotate velocity toward the target (maxChange
+    /// = PI, so full turn), set charm flags and cap timeLeft at 300 updates.
+    /// </summary>
+    public void ApplyHarpyCharm(Entity target, int itemId)
+    {
+        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
+            return;
+        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * NpcCenterHeight;
+        Vector3 delta = targetCenter - GlobalPosition;
+        if (delta.LengthSquared() < 0.000001f)
+            delta = Velocity.LengthSquared() > 0.000001f ? Velocity : Vector3.Forward;
+        Vector3 dir = delta.Normalized();
+        float speed = Velocity.Length();
+        if (speed < 0.0001f)
+            speed = SpecialArrowCatalog.WorldUnitsPerPixel * SpecialArrowCatalog.TicksPerSecond * MaxUpdates;
+        Velocity = dir * speed;
+        HarpyCharmed = true;
+        HarpyCharmConsumed = false;
+        PhoenixQuivered = itemId == Player.PhoenixQuiverItemId;
+        SeraphNecklaced = itemId == Player.SeraphNecklaceItemId;
+        HarpyCharmItemId = itemId;
+        if (TimeLeftUpdates > Player.HarpyCharmTimeLeftCapUpdates)
+            TimeLeftUpdates = Player.HarpyCharmTimeLeftCapUpdates;
+        if (RemainingUpdates > Player.HarpyCharmTimeLeftCapUpdates)
+            RemainingUpdates = Player.HarpyCharmTimeLeftCapUpdates;
+    }
+
+    /// <summary>Rendered showcase helper: mark an arrow as HarpyCharmed without a live target.</summary>
+    public void ConfigureHarpyCharmForShowcase(int itemId, Vector3 velocity)
+    {
+        HarpyCharmed = true;
+        HarpyCharmConsumed = false;
+        PhoenixQuivered = itemId == Player.PhoenixQuiverItemId;
+        SeraphNecklaced = itemId == Player.SeraphNecklaceItemId;
+        HarpyCharmItemId = itemId;
+        Velocity = velocity;
+        if (TimeLeftUpdates > Player.HarpyCharmTimeLeftCapUpdates)
+            TimeLeftUpdates = Player.HarpyCharmTimeLeftCapUpdates;
+        if (RemainingUpdates > Player.HarpyCharmTimeLeftCapUpdates)
+            RemainingUpdates = Player.HarpyCharmTimeLeftCapUpdates;
+    }
+
+    /// <summary>AI_001 HarpyCharmed steering appended at the end of arrow AI.</summary>
+    private void TickHarpyCharmHoming()
+    {
+        Entity? target = OwnerPlayer?.FindHarpyCharmTarget(GlobalPosition);
+        if (target == null)
+        {
+            HarpyCharmConsumed = true;
+            return;
+        }
+        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * NpcCenterHeight;
+        Vector3 delta = targetCenter - GlobalPosition;
+        if (delta.LengthSquared() < 0.000001f) return;
+        Vector3 dir = delta.Normalized();
+        float speed = Velocity.Length();
+        float unitSpeed = SpecialArrowCatalog.WorldUnitsPerPixel *
+            SpecialArrowCatalog.TicksPerSecond * MaxUpdates;
+        float pxPerUpdate = speed / Math.Max(0.0001f, unitSpeed);
+        if (pxPerUpdate < 1f)
+        {
+            pxPerUpdate = 1f;
+            speed = unitSpeed;
+        }
+        Velocity = dir * speed;
+        if (pxPerUpdate < Player.HarpyCharmMinSpeedPxPerUpdate)
+            Velocity *= Player.HarpyCharmSpeedAcceleration;
+        if (UpdateAge % 3 == 0)
+            SpawnHarpyCharmTrail();
+    }
+
+    private void SpawnHarpyCharmTrail()
+    {
+        Node? parent = GetTree()?.CurrentScene ?? GetParent();
+        if (parent == null || HarpyCharmItemId <= 0) return;
+        entities.bosses.DeerclopsDustBurst.Spawn(parent, GlobalPosition, 1,
+            Player.HarpyCharmParticleColor(HarpyCharmItemId),
+            0.35f, 0.15f, 0.28f, 0.04f, "harpy_charm_dust");
     }
 
     private void ApplyGravity()
@@ -485,6 +579,13 @@ public partial class SpecialArrowProjectile : Node3D
         }
         _lastEntityHitId = target.GetInstanceId();
         ApplyOnHitBuffs(target);
+        if (IsVanillaArrowProjectile)
+        {
+            // Projectile.Damage_PVE_Inner arrow branch: any aiStyle-1 arrow hit
+            // marks HarpyCharm consumed/charmed so it cannot be charmed later.
+            HarpyCharmed = true;
+            HarpyCharmConsumed = true;
+        }
         if (IsVanillaArrowProjectile && OwnerPlayer != null &&
             OwnerPlayer.IsPhantasmTimeActive)
             OwnerPlayer.SpawnPhantasmEchoesForArrowHit(this, target);

@@ -463,6 +463,29 @@ func test_martian_enemy_stats_scaling_turrets_and_bolts() -> void:
 			var rider = enemy.get_node("RiderSprite")
 			assert_str(str(rider.SpriteName)).is_equal("NPC_390")
 			assert_int(int(rider.TotalFrames)).is_equal(5)
+			var mount_model = enemy.get_node_or_null("Enemy3dModel")
+			assert_object(mount_model).override_failure_message(
+				"Combined Scutlix Gunner missing Scutlix mount 3D model").is_not_null()
+			if mount_model != null:
+				assert_bool(mount_model.scene_file_path.ends_with("Scutlix.scn")).override_failure_message(
+					"Combined Scutlix Gunner must attach the Scutlix mount model, got %s" % mount_model.scene_file_path).is_true()
+				var rider_model = mount_model.get_node_or_null("RiderModel")
+				assert_object(rider_model).override_failure_message(
+					"Combined Scutlix Gunner missing ScutlixRider 3D model").is_not_null()
+				if rider_model != null:
+					assert_bool(rider_model.scene_file_path.ends_with("ScutlixRider.scn")).is_true()
+			for sprite_name in ["Hd2dSprite", "RiderSprite"]:
+				var hd = enemy.get_node(sprite_name)
+				var quad = hd.get_node_or_null("Hd2dQuad")
+				if quad != null:
+					assert_bool(quad.visible).override_failure_message(
+						sprite_name + " billboard must stay hidden behind 3D models").is_false()
+		if npc_id == 391:
+			var solo_model = enemy.get_node_or_null("Enemy3dModel")
+			assert_object(solo_model).is_not_null()
+			if solo_model != null:
+				assert_bool(solo_model.scene_file_path.ends_with("Scutlix.scn")).is_true()
+				assert_object(solo_model.get_node_or_null("RiderModel")).is_null()
 		if npc_id == 387:
 			assert_bool(bool(enemy.DamageImmune)).override_failure_message(
 				"Tesla Turret is invulnerable while deploying").is_true()

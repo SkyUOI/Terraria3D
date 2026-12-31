@@ -73,6 +73,7 @@ public static class Blocks
     {
         // Read Godot resources on the main thread, before the generator workers start.
         BlockPalette.Install(Library);
+        WildLifeCrystalVisual.Install(Library);
         // Build a resource-name index once: VoxelBlockyLibrary.GetModelIndexFromResourceName is
         // a linear scan, which becomes expensive with thousands of appended track state models.
         var modelNameIndex = new Dictionary<string, int>(StringComparer.Ordinal);

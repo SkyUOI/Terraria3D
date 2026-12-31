@@ -185,6 +185,7 @@ public static class WorldPaint
         int target = coated ? Blocks.CoatedModel(baseModel) : baseModel;
         if (target <= 0 || target == current) return;
         tool.SetVoxel(cell, (ulong)target);
+        main.MossSystem?.NotifyBlockChanged(cell, target);
         main.Persistence?.RecordVoxelEdit(cell, target);
         if (replicate && main.Network is { SessionActive: true, IsClient: false })
             main.Network.NotifyLocalVoxelEdit(cell, target);

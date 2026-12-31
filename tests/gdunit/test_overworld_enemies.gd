@@ -49,29 +49,44 @@ const DROP_ITEMS := {
 }
 
 const POOL_EXPECTATIONS := [
-	["Forest", false, 0, ["GreenSlime", "BlueSlime", "GoblinScout"]],
-	["Desert", false, 0, ["Antlion", "Vulture"]],
-	["Desert", true, 0, ["Antlion", "Vulture"]],
-	["Snow", false, 0, ["IceSlime", "SnowFlinx", "SpikedIceSlime"]],
-	["Snow", true, 0, ["IceBat", "Wolf", "SpikedIceSlime"]],
-	["Jungle", false, 0, ["ManEater", "Snatcher", "JungleBat"]],
-	["Jungle", true, 0, ["ManEater", "Snatcher", "JungleBat"]],
-	["Corruption", false, 0, ["Corruptor", "Clinger", "EaterOfSouls"]],
-	["Corruption", true, 0, ["Corruptor", "Clinger", "EaterOfSouls"]],
-	["Crimson", false, 0, ["Herpling", "Crimslime", "FaceMonster", "BloodCrawler"]],
-	["Crimson", true, 0, ["FloatyGross", "BloodCrawler", "FaceMonster"]],
-	["Hallow", false, 0, ["RainbowSlime"]],
-	["Hallow", true, 0, ["RainbowSlime"]],
-	["Forest", false, 1, ["AngryBones", "SkeletonArcher", "DarkCaster", "CursedSkull", "MotherSlime"]],
-	["Forest", true, 1, ["AngryBones", "SkeletonArcher", "DarkCaster", "CursedSkull", "MotherSlime"]],
-	["Forest", false, 2, ["AngryBones", "SkeletonArcher", "DarkCaster", "CursedSkull", "LavaSlime", "MotherSlime"]],
-	["Forest", true, 2, ["AngryBones", "SkeletonArcher", "DarkCaster", "CursedSkull", "LavaSlime", "MotherSlime"]],
-	["Snow", false, 2, ["IceSlime", "SpikedIceSlime", "IceBat", "SnowFlinx", "ArmoredViking", "IcyMerman"]],
-	["Snow", true, 2, ["IceBat", "SpikedIceSlime", "ArmoredViking", "IcyMerman"]],
-	["Jungle", false, 2, ["ToxicSludge", "SpikedJungleSlime", "ManEater", "Snatcher", "JungleBat"]],
-	["Jungle", true, 2, ["ToxicSludge", "SpikedJungleSlime", "JungleBat"]],
-	["Forest", false, 3, ["Hellbat", "Demon", "VoodooDemon", "LavaSlime"]],
-	["Forest", true, 3, ["Hellbat", "Demon", "VoodooDemon", "LavaSlime"]],
+	["Forest", false, 0, false, ["GreenSlime", "BlueSlime", "GoblinScout"]],
+	["Desert", false, 0, false, ["Antlion", "Vulture"]],
+	["Desert", true, 0, false, ["Antlion", "Vulture"]],
+	["Snow", false, 0, false, ["IceSlime", "SnowFlinx", "SpikedIceSlime"]],
+	["Snow", true, 0, false, ["IceBat", "SpikedIceSlime", "IceSlime"]],
+	["Snow", true, 0, true, ["Werewolf", "IceTortoise", "IceElemental", "Wolf"]],
+	["Jungle", false, 0, false, ["ManEater", "Snatcher", "JungleBat"]],
+	["Jungle", true, 0, false, ["ManEater", "Snatcher", "JungleBat"]],
+	["Corruption", false, 0, false, ["EaterOfSouls", "DevourerHead"]],
+	["Corruption", true, 0, false, ["EaterOfSouls", "DevourerHead"]],
+	["Corruption", false, 0, true, ["Corruptor", "Clinger", "CursedHammer", "EaterOfSouls"]],
+	["Corruption", true, 0, true, ["Corruptor", "Clinger", "CursedHammer"]],
+	["Crimson", false, 0, false, ["Crimera", "FaceMonster", "BloodCrawler"]],
+	["Crimson", true, 0, false, ["Crimera", "FaceMonster", "BloodCrawler"]],
+	["Crimson", false, 0, true, ["Herpling", "Crimslime", "FaceMonster", "BloodCrawler"]],
+	["Crimson", true, 0, true, ["FloatyGross", "BloodCrawler", "FaceMonster"]],
+	["Hallow", false, 0, false, ["RainbowSlime"]],
+	["Hallow", true, 0, false, ["RainbowSlime"]],
+	["Dungeon", false, 2, false, ["AngryBones", "DarkCaster", "CursedSkull", "DungeonSlime"]],
+	["Dungeon", true, 2, false, ["AngryBones", "DarkCaster", "CursedSkull", "DungeonSlime"]],
+	["Forest", false, 1, false, ["GreenSlime", "BlueSlime", "MotherSlime", "GiantWormHead"]],
+	["Forest", true, 1, false, ["GreenSlime", "BlueSlime", "MotherSlime", "GiantWormHead"]],
+	["Forest", false, 2, false, ["MotherSlime", "LavaSlime", "Skeleton", "UndeadMiner"]],
+	["Forest", true, 2, false, ["MotherSlime", "LavaSlime", "Skeleton", "UndeadMiner"]],
+	["Forest", false, 2, true, ["ArmoredSkeleton", "SkeletonArcher", "RuneWizard", "GiantBat"]],
+	["Forest", true, 2, true, ["ArmoredSkeleton", "SkeletonArcher", "RuneWizard", "GiantBat"]],
+	["Snow", false, 2, false, ["IceSlime", "SpikedIceSlime", "IceBat", "SnowFlinx"]],
+	["Snow", true, 2, false, ["IceBat", "SpikedIceSlime", "IceSlime", "SnowFlinx"]],
+	["Snow", false, 2, true, ["IceTortoise", "IceElemental", "ArmoredViking", "IcyMerman"]],
+	["Snow", true, 2, true, ["IceBat", "IceTortoise", "ArmoredViking", "IcyMerman"]],
+	["Jungle", false, 2, false, ["SpikedJungleSlime", "ManEater", "Snatcher", "JungleBat"]],
+	["Jungle", true, 2, false, ["SpikedJungleSlime", "ManEater", "JungleBat"]],
+	["Jungle", false, 2, true, ["ToxicSludge", "MossHornet", "GiantTortoise", "AngryTrapper"]],
+	["Jungle", true, 2, true, ["ToxicSludge", "MossHornet", "GiantTortoise", "AngryTrapper"]],
+	["Forest", false, 3, false, ["Hellbat", "Demon", "VoodooDemon", "LavaSlime"]],
+	["Forest", true, 3, false, ["Hellbat", "Demon", "VoodooDemon", "LavaSlime"]],
+	["Corruption", false, 2, true, ["DarkMummy", "Corruptor", "Clinger", "CursedHammer"]],
+	["Crimson", false, 2, true, ["Herpling", "Crimslime", "FloatyGross", "BloodCrawler"]],
 ]
 
 const DROP_EXPECTATIONS := {
@@ -191,20 +206,35 @@ func test_overworld_enemy_stats_sprites_and_bestiary() -> void:
 	# Spawn pools: biome/time/depth resolution and every new enemy is obtainable.
 	var union: Dictionary = {}
 	for entry in POOL_EXPECTATIONS:
-		var ids: Array = Array(spawner.GetSpawnPoolEntityIds(str(entry[0]), bool(entry[1]), int(entry[2])))
-		_pool_contains(ids, entry[3])
+		var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(
+			str(entry[0]), bool(entry[1]), int(entry[2]), bool(entry[3])))
+		_pool_contains(ids, entry[4])
 		for type_id in ids:
 			union[str(type_id)] = true
-	for entry in POOL_EXPECTATIONS:
-		for type_id in Array(spawner.GetSpawnPoolEntityIds(str(entry[0]), bool(entry[1]), int(entry[2]))):
-			assert_bool(str(type_id).is_empty()).is_false()
-	# Every new enemy appears in at least one reachable pool.
+	# Every new enemy appears in at least one reachable progression pool.
 	for type_id in ENEMIES:
 		assert_bool(union.has(str(type_id))).override_failure_message(
 			"New enemy is not present in any spawn pool: " + str(type_id)).is_true()
-	# Legacy surface Forest pools remain unchanged; Ocean now resolves its own pool.
+	# Pre-Hardmode pools must not leak Hardmode enemies.
+	assert_bool(Array(spawner.GetSpawnPoolEntityIds("Corruption", false, 0)).has("Corruptor")).is_false()
+	assert_bool(Array(spawner.GetSpawnPoolEntityIds("Crimson", false, 0)).has("Herpling")).is_false()
+	assert_bool(Array(spawner.GetSpawnPoolEntityIds("Snow", true, 0)).has("Wolf")).is_false()
+	assert_bool(Array(spawner.GetSpawnPoolEntityIds("Snow", false, 2)).has("ArmoredViking")).is_false()
+	# Dungeon-only enemies must not appear in generic Underground/Cavern pools.
+	for biome in ["Forest", "Snow", "Jungle", "Corruption", "Crimson", "Hallow"]:
+		for depth in [1, 2]:
+			for night in [false, true]:
+				for hard in [false, true]:
+					var ids: Array = Array(spawner.GetSpawnPoolEntityIdsForStage(biome, night, depth, hard))
+					assert_bool(ids.has("CursedSkull")).override_failure_message(
+						"CursedSkull leaked into %s depth %d night=%s hard=%s" % [biome, depth, night, hard]).is_false()
+					assert_bool(ids.has("DarkCaster")).override_failure_message(
+						"DarkCaster leaked into %s depth %d night=%s hard=%s" % [biome, depth, night, hard]).is_false()
+					assert_bool(ids.has("AngryBones")).override_failure_message(
+						"AngryBones leaked into %s depth %d night=%s hard=%s" % [biome, depth, night, hard]).is_false()
+	# Legacy surface Forest pools remain unchanged; Ocean resolves its own pool.
 	_pool_contains(Array(spawner.GetSpawnPoolEntityIds("Forest", false, 0)), ["GreenSlime", "BlueSlime"])
-	_pool_contains(Array(spawner.GetSpawnPoolEntityIds("Ocean", false, 0)), ["PinkJellyfish", "GreenJellyfish"])
+	_pool_contains(Array(spawner.GetSpawnPoolEntityIds("Ocean", false, 0)), ["PinkJellyfish", "SeaSnail"])
 
 	# Drop items: registered, localized, iconed and obtainable in inventory.
 	for item_id in DROP_ITEMS:

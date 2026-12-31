@@ -81,6 +81,14 @@ public partial class MossConversionSystem : Node
     ];
 
     public Main? MainScene { get; set; }
+    /// <summary>Monotonic counter incremented for every block edit reported through NotifyBlockChanged.</summary>
+    public ulong BlockChangeVersion { get; private set; }
+    /// <summary>Bounded ring of recent block edits used for incremental projectile caches.</summary>
+    public const int RecentBlockChangeCapacity = 2048;
+    private readonly (ulong Version, Vector3I Cell, int Model)[] _recentBlockChanges =
+        new (ulong, Vector3I, int)[RecentBlockChangeCapacity];
+    private int _recentBlockChangeStart;
+    private int _recentBlockChangeCount;
     /// <summary>Tests can freeze background random ticks while driving deterministic helpers.</summary>
     public bool SimulationEnabled { get; set; } = true;
     public int TotalMossSpreads { get; private set; }
@@ -377,6 +385,13 @@ public partial class MossConversionSystem : Node
     /// <summary>Update tracked moss/LongMoss/chlorophyte bookkeeping for a voxel edit from any system.</summary>
     public void NotifyBlockChanged(Vector3I cell, int newModel)
     {
+        BlockChangeVersion++;
+        int slot = (_recentBlockChangeStart + _recentBlockChangeCount) % RecentBlockChangeCapacity;
+        if (_recentBlockChangeCount == RecentBlockChangeCapacity)
+            _recentBlockChangeStart = (_recentBlockChangeStart + 1) % RecentBlockChangeCapacity;
+        else
+            _recentBlockChangeCount++;
+        _recentBlockChanges[slot] = (BlockChangeVersion, cell, newModel);
         _mossCells.Remove(cell);
         _longMossCells.Remove(cell);
         _chlorophyteCells.Remove(cell);
@@ -408,6 +423,29 @@ public partial class MossConversionSystem : Node
         MainScene?.Herbs?.NotifyBlockChanged(cell, newModel);
         MainScene?.Thorns?.NotifyBlockChanged(cell, newModel);
         PressurePadSupportSystem.NotifyBlockChanged(MainScene, cell);
+    }
+
+    /// <summary>
+    /// Copy block edits recorded since <paramref name="version"/> into <paramref name="output"/>.
+    /// Returns false when the ring no longer covers that version, signaling a full rescan.
+    /// </summary>
+    public bool TryGetBlockChangesSince(ulong version, List<(Vector3I Cell, int Model)> output)
+    {
+        output.Clear();
+        if (version == BlockChangeVersion) return true;
+        if (version > BlockChangeVersion || _recentBlockChangeCount == 0) return false;
+        ulong oldest = _recentBlockChanges[_recentBlockChangeStart].Version;
+        if (version < oldest && oldest - version > 1UL) return false;
+        int slot = _recentBlockChangeStart;
+        for (int i = 0; i < _recentBlockChangeCount; i++)
+        {
+            var entry = _recentBlockChanges[slot];
+            if (entry.Version > version)
+                output.Add((entry.Cell, entry.Model));
+            slot++;
+            if (slot == RecentBlockChangeCapacity) slot = 0;
+        }
+        return true;
     }
 
     private void RevalidateLongMossNeighbors(Vector3I changedCell)

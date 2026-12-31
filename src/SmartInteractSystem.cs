@@ -19,6 +19,7 @@ public enum SmartInteractKind
     PotionOfReturn,
     Fixture,
     Seat,
+    LihzahrdAltar,
 }
 
 /// <summary>Resolved Smart Interact candidate for the current frame.</summary>
@@ -300,6 +301,21 @@ public sealed class SmartInteractSystem
                     DistanceFromCursor = distance,
                 };
             }
+
+            // Lihzahrd Altar (vanilla tile 237): right-click with a Lihzahrd Power Cell.
+            if (tree.HasGroup("placed_station"))
+                foreach (Node node in tree.GetNodesInGroup("placed_station"))
+                {
+                    if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                        station.IsQueuedForDeletion() || station.GetParent() != main ||
+                        station.StationId != "LihzahrdAltar")
+                        continue;
+                    Vector3 center = station.GlobalPosition + Vector3.Up * 0.55f;
+                    Vector3 size = new(1.5f, 1.1f, 1.5f);
+                    Consider(SmartInteractKind.LihzahrdAltar, station, center, size,
+                        () => [station.VoxelPos], "LihzahrdAltar",
+                        () => ItemArt.Name("LihzahrdAltar"), station.VoxelPos);
+                }
 
             // Storage chests / dressers (vanilla tile 21/441/468/88 etc.).
             if (tree.HasGroup("storage_chests"))

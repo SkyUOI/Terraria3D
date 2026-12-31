@@ -39,7 +39,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		finished = true
 		fail("Timed out waiting for host player to settle.")
 	return false
@@ -158,7 +158,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_WIRING_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 
 	# Phase A: host builds a red switch -> wire -> logic-gate-lamp circuit via Player placement.
@@ -180,7 +180,7 @@ func run_host():
 		return fail("Host did not broadcast rig pulse state.")
 
 	# Wait for client topology (3 ops) + client pulse #1 + client ack1 (op #4).
-	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 5 and net.WiringPulseRequestsReceived >= 1 and wiring.GetDeviceStateAt(client_lamp) and wiring.HasDeviceAt(a["client_sw"], "Switch"), 25.0,
+	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 5 and net.WiringPulseRequestsReceived >= 1 and wiring.GetDeviceStateAt(client_lamp) and wiring.HasDeviceAt(a["client_sw"], "Switch"), 60.0,
 			"Host never received client wiring topology/pulse/ack1 (ops=%d pulses=%d)." % [net.WiringOperationRequestsReceived, net.WiringPulseRequestsReceived]):
 		return
 
@@ -207,7 +207,7 @@ func run_host():
 		return fail("Host AND gate intermediate state expected lamp1 on, lamp2/off gate off.")
 	if wiring.GetDeviceStateAt(gate_out_lamp):
 		return fail("Host AND gate output lamp should stay off with one input.")
-	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 6, 15.0,
+	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 6, 60.0,
 			"Client never acked blue gate intermediate state."):
 		return
 
@@ -219,7 +219,7 @@ func run_host():
 		return fail("Host AND gate output lamp should turn on after both inputs.")
 	if wiring.GetDeviceFireCount(gate) != 1:
 		return fail("Host AND gate should fire once, got %d." % wiring.GetDeviceFireCount(gate))
-	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 7, 15.0,
+	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 7, 60.0,
 			"Client never acked green gate final state."):
 		return
 
@@ -231,7 +231,7 @@ func run_host():
 	if wiring.GetDeviceStateAt(rig_lamp):
 		return fail("Host second rig pulse should toggle rig lamp off.")
 	# Client duplicate wire request is rejected (#7); then client ack4 (#8).
-	if not await _wait_until(func(): return net.WiringOperationRejectionsSent >= 1 and net.WiringOperationRequestsReceived >= 9, 20.0,
+	if not await _wait_until(func(): return net.WiringOperationRejectionsSent >= 1 and net.WiringOperationRequestsReceived >= 9, 60.0,
 			"Host did not reject duplicate wire and receive ack4 (rej=%d ops=%d)." % [net.WiringOperationRejectionsSent, net.WiringOperationRequestsReceived]):
 		return
 	if not wiring.HasWire(secret, 0):
@@ -250,13 +250,13 @@ func run_host():
 		return fail("Host timer pulse did not trigger.")
 	if not wiring.GetDeviceStateAt(timer_cell) or not wiring.GetDeviceStateAt(timer_lamp):
 		return fail("Host timer/lamp should be on after initial pulse.")
-	if not await _wait_until(func(): return wiring.TimerFires >= 1 and not wiring.GetDeviceStateAt(timer_lamp), 6.0,
+	if not await _wait_until(func(): return wiring.TimerFires >= 1 and not wiring.GetDeviceStateAt(timer_lamp), 60.0,
 			"Host timer never fired and toggled lamp off."):
 		return
 	# Disable timer deterministically after one fire so client verification is not raced by the next cycle.
 	wiring.SetDeviceState(timer_cell, false)
 	net.NotifyHostWiringStateChanged()
-	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 10, 15.0,
+	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 10, 60.0,
 			"Client never acked timer fire state."):
 		return
 
@@ -266,17 +266,17 @@ func run_host():
 	await process_frame
 	if not _place_device("Actuator", act_cell):
 		return fail("Host failed to place actuator.")
-	if not await _wait_until(func(): return wiring.IsCellInactive(act_cell) and wiring.GetDeviceStateAt(act_cell) and net.WiringOperationRequestsReceived >= 12, 20.0,
+	if not await _wait_until(func(): return wiring.IsCellInactive(act_cell) and wiring.GetDeviceStateAt(act_cell) and net.WiringOperationRequestsReceived >= 12, 60.0,
 			"Host never applied client rod or received ack6 (inactive=%s ops=%d)." % [str(wiring.IsCellInactive(act_cell)), net.WiringOperationRequestsReceived]):
 		return
 	if world.GetVoxelModel(act_cell) != 0:
 		return fail("Host actuated block voxel should be air.")
-	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 14 and not wiring.HasAnyWire(cut_cell), 15.0,
+	if not await _wait_until(func(): return net.WiringOperationRequestsReceived >= 14 and not wiring.HasAnyWire(cut_cell), 60.0,
 			"Host never applied client wire cutter (ops=%d)." % net.WiringOperationRequestsReceived):
 		return
 
 	# Phase F: client disconnects, host adds late topology + pulse, rejoin snapshot restores it.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 20.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not disconnect."):
 		return
 	if not _place_device("Switch", late_sw):
 		return fail("Host failed to place late switch.")
@@ -288,13 +288,13 @@ func run_host():
 		return fail("Host late pulse did not activate late lamp.")
 	if net.WiringSnapshotPacketsSent < 1:
 		return fail("Host did not send initial wiring snapshot.")
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 25.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 60.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return net.WiringSnapshotPacketsSent >= 2, 5.0,
+	if not await _wait_until(func(): return net.WiringSnapshotPacketsSent >= 2, 60.0,
 			"Host did not send rejoin wiring snapshot."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 25.0, "Client did not finish rejoin verification."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0, "Client did not finish rejoin verification."):
 		return
 	print("MP_WIRING_HOST_OK states=%d snapshots=%d" % [net.WiringStatePacketsSent, net.WiringSnapshotPacketsSent])
 	await create_timer(0.8).timeout

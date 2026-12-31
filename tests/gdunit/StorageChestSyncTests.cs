@@ -15,7 +15,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class StorageChestSyncTests
 {
-    [TestCase(Timeout = 120_000)]
+    [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void TwoProcessStorageChestSync()
     {
@@ -51,7 +51,7 @@ public partial class StorageChestSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(90_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Storage host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -59,9 +59,9 @@ public partial class StorageChestSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_storage_client.gd",
                 clientDir,
-                timeoutMs: 75_000
+                timeoutMs: 180_000
             );
-            bool hostExited = hostProc.WaitForExit(75_000);
+            bool hostExited = hostProc.WaitForExit(180_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

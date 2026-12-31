@@ -181,4 +181,22 @@ public partial class MinecartTrackCollisionRulesTests
         AssertBool(pressure.HitSwitch).IsTrue();
         AssertBool(pressure.OnTrack).IsTrue();
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void WheelGeometryRunsTwoTrackOnlyProbesAndMatchesVanillaTrackRotation()
+    {
+        var flatWorld = new GridSource()
+            .Tile(-1, 10, 1)
+            .Tile(0, 10, 1)
+            .Tile(1, 10, 1);
+        Vector2 flatPosition = new(16f, 119f);
+        var flat = MinecartTrackCollision.ComputeWheelGeometry(flatWorld, flatPosition);
+        AssertFloat(flat.LeftWheel.X).IsEqualApprox(flatPosition.X - 12f, 0.001f);
+        AssertFloat(flat.RightWheel.X).IsEqualApprox(flatPosition.X + 12f, 0.001f);
+        AssertFloat(flat.LeftWheel.Y).IsEqualApprox(119f, 0.25f);
+        AssertFloat(flat.RightWheel.Y).IsEqualApprox(119f, 0.25f);
+        AssertFloat(flat.RotationRadians).IsEqualApprox(0f, 0.001f);
+        AssertFloat(flat.GfxOffsetPixels).IsEqualApprox(0f, 0.25f);
+    }
 }

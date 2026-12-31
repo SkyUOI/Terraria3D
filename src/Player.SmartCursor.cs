@@ -252,6 +252,8 @@ public partial class Player
                 OpenSmartInteractPylon(target.Pylon),
             SmartInteractKind.PotionOfReturn => TryUsePotionOfReturnPortal(),
             SmartInteractKind.Seat => target.HouseItem != null && TrySitOnChair(target.HouseItem),
+            SmartInteractKind.LihzahrdAltar => target.TargetNode is PlacedStation altar &&
+                TryUseLihzahrdAltar(altar),
             _ => false,
         };
     }
@@ -298,6 +300,13 @@ public partial class Player
         // special items (Combat Books, Peddler's Satchel, pet licenses, event items,
         // Beach Ball) here even when Smart Cursor is hidden.
         if (selected?.ItemId != null && TryUseVanillaUnlockItem(selected.ItemId))
+            return true;
+        // Held kites (Item.DefaultToKite / Projectile AI_160_Kites): spawns/refreshes
+        // the held kite projectile and keeps the use input from falling through to melee.
+        if (selected?.ItemId != null && TryUseVanillaKiteItem(selected))
+            return true;
+        // Vanilla ItemCheck_PlayInstruments: Bell/Harp notes and guitar chords.
+        if (selected?.ItemId != null && TryUseVanillaInstrument(selected))
             return true;
         // Yoyo weapons (Projectile.cs aiStyle 99 / AI_099_2_Yoyos) are also dispatched
         // from this early held-item entry so all 17 catalog yoyos work through UseSelectedItem.

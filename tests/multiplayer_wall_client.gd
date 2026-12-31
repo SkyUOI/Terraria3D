@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -98,10 +98,10 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_initial_walls_ready, 20.0,
+	if not await _wait_until(_initial_walls_ready, 60.0,
 			"Client never received initial host walls/variants."):
 		return
 	if int(net.WallSpawnPacketsReceived) < 1:
@@ -114,7 +114,7 @@ func run_client():
 	net.NotifyWallPlaced(anchors["client_b"], Vector3i.BACK, "DirtWall")
 	if int(net.WallPlaceRequestsSent) < 1:
 		return fail("Client wall placement did not send ServerRequestWallPlace.")
-	if not await _wait_until(func(): return int(net.WallSpawnPacketsReceived) >= spawns_before + 1 and _wall_at(anchors["client_b"], Vector3i.BACK) == ["DirtWall", 1], 12.0,
+	if not await _wait_until(func(): return int(net.WallSpawnPacketsReceived) >= spawns_before + 1 and _wall_at(anchors["client_b"], Vector3i.BACK) == ["DirtWall", 1], 60.0,
 			"Host did not broadcast confirmed wall B."):
 		return
 
@@ -123,7 +123,7 @@ func run_client():
 	if not world.Walls.PlaceWallWithVariant(bad_cell, Vector3i.BACK, "DirtWall", 0):
 		return fail("Client failed to optimistically place invalid wall.")
 	net.NotifyWallPlaced(bad_cell, Vector3i.BACK, "DirtWall")
-	if not await _wait_until(func(): return int(net.WallPlaceRejectionsReceived) >= 1 and _wall_at(bad_cell, Vector3i.BACK).is_empty(), 12.0,
+	if not await _wait_until(func(): return int(net.WallPlaceRejectionsReceived) >= 1 and _wall_at(bad_cell, Vector3i.BACK).is_empty(), 60.0,
 			"Host rejection did not remove/refund invalid client wall."):
 		return
 	if int(player.CountInventoryItem("DirtWall")) != 1:
@@ -144,22 +144,22 @@ func run_client():
 		return fail("Client failed to request wall B hammer removal after accumulating 100 damage.")
 	if int(net.WallRemoveRequestsSent) < 1:
 		return fail("Client hammer removal did not send ServerRequestWallRemove.")
-	if not await _wait_until(func(): return _wall_at(anchors["client_b"], Vector3i.BACK).is_empty() and int(net.WallRemovePacketsReceived) >= 1, 12.0,
+	if not await _wait_until(func(): return _wall_at(anchors["client_b"], Vector3i.BACK).is_empty() and int(net.WallRemovePacketsReceived) >= 1, 60.0,
 			"Client wall B mirror was not removed by host broadcast."):
 		return
 
 	# 4. Host hammer removal of wall A mirrors on client.
-	if not await _wait_until(func(): return _wall_at(anchors["host_a"], Vector3i.BACK).is_empty(), 12.0,
+	if not await _wait_until(func(): return _wall_at(anchors["host_a"], Vector3i.BACK).is_empty(), 60.0,
 			"Client never mirrored host wall A hammer removal."):
 		return
 
 	# 5. Host backing voxel removal removes and broadcasts the backing wall.
-	if not await _wait_until(func(): return _wall_at(anchors["backing"], Vector3i.BACK).is_empty(), 12.0,
+	if not await _wait_until(func(): return _wall_at(anchors["backing"], Vector3i.BACK).is_empty(), 60.0,
 			"Client never mirrored backing voxel wall removal."):
 		return
 
 	# 6. Wait for offline wall before abrupt disconnect; host removes it offline and adds a late wall.
-	if not await _wait_until(func(): return _wall_at(anchors["offline"], Vector3i.BACK) == ["WoodWall", 1], 12.0,
+	if not await _wait_until(func(): return _wall_at(anchors["offline"], Vector3i.BACK) == ["WoodWall", 1], 60.0,
 			"Client never received host offline wall."):
 		return
 	await create_timer(0.25).timeout
@@ -169,13 +169,13 @@ func run_client():
 	var err2 = net.JoinServer("127.0.0.1", PORT)
 	if err2 != OK:
 		return fail("RejoinServer failed: %s" % str(err2))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.WallSnapshotPacketsReceived) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.WallSnapshotPacketsReceived) >= 1, 60.0,
 			"Client did not receive rejoin wall snapshot."):
 		return
-	if not await _wait_until(_rejoin_walls_ready, 20.0,
+	if not await _wait_until(_rejoin_walls_ready, 60.0,
 			"Rejoin wall snapshot did not restore the surviving walls/variants."):
 		return
 

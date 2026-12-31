@@ -42,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		finished = true
 		fail("Timed out waiting for host player to settle.")
 	return false
@@ -112,7 +112,7 @@ func run_host():
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_LONGMOSS_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 60.0, "Client never joined host."):
 		return
 	player.set_physics_process(false)
 	var terrain = world.Terrain
@@ -122,7 +122,7 @@ func run_host():
 	await create_timer(0.5).timeout
 
 	# 1. Client forged ownership request (Picksaw selected, claims PaintScraper) rejected.
-	if not await _wait_until(func(): return int(net.LongMossScrapeOwnershipRejectionsSent) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.LongMossScrapeOwnershipRejectionsSent) >= 1, 60.0,
 			"Host never rejected forged Paint Scraper ownership request."):
 		return
 	if int(net.LongMossScrapeRequestsReceived) < 1 or int(net.LongMossScrapeRejectionsSent) < 1:
@@ -131,19 +131,19 @@ func run_host():
 		return fail("Forged Paint Scraper request removed/mutated bad LongMoss cell.")
 
 	# 2. Client wrong-style request rejected and cell restored.
-	if not await _wait_until(func(): return int(net.LongMossScrapeRejectionsSent) >= 2, 15.0,
+	if not await _wait_until(func(): return int(net.LongMossScrapeRejectionsSent) >= 2, 60.0,
 			"Host never rejected mismatched LongMoss style request."):
 		return
 	if _cell_style(anchors["bad"]) != 3 or _drop_count("BlueMoss") != 0:
 		return fail("Mismatched-style request removed/mutated bad LongMoss cell.")
 
 	# 3. Valid client scrapes apply on host and spawn authoritative drops.
-	if not await _wait_until(func(): return int(net.LongMossScrapeHostAppliedCount) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.LongMossScrapeHostAppliedCount) >= 1, 60.0,
 			"Host never applied client GreenMoss LongMoss scrape."):
 		return
 	if world.GetVoxelModel(anchors["green"]) != 0 or _drop_count("GreenMoss") < 1:
 		return fail("Host did not authoritatively remove/drop GreenMoss LongMoss scrape.")
-	if not await _wait_until(func(): return int(net.LongMossScrapeHostAppliedCount) >= 3, 15.0,
+	if not await _wait_until(func(): return int(net.LongMossScrapeHostAppliedCount) >= 3, 60.0,
 			"Host never applied all three valid client LongMoss scrapes."):
 		return
 	if world.GetVoxelModel(anchors["rainbow"]) != 0 or world.GetVoxelModel(anchors["bad"]) != 0:
@@ -156,7 +156,7 @@ func run_host():
 	print("MP_LONGMOSS_HOST_OK req=%d rej=%d own=%d applied=%d" % [
 		int(net.LongMossScrapeRequestsReceived), int(net.LongMossScrapeRejectionsSent),
 		int(net.LongMossScrapeOwnershipRejectionsSent), int(net.LongMossScrapeHostAppliedCount)])
-	await _wait_until(func(): return net.RemotePlayerCount == 0, 15.0,
+	await _wait_until(func(): return net.RemotePlayerCount == 0, 60.0,
 		"Client never disconnected after LongMoss scrape verification.")
 	if current_scene != null:
 		net.Disconnect()

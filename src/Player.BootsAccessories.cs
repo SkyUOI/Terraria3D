@@ -293,7 +293,8 @@ public partial class Player
                 if (_rocketSoundDelay <= 0)
                 {
                     _rocketSoundDelay = rocketType is 1 or 5 ? 30 : 15;
-                    SoundManager.Play(rocketType is 1 or 5 ? "Item_13" : "Item_24", -4f, 0.05f);
+                    SoundManager.PlayLegacyNamedCue(
+                        rocketType is 1 or 5 ? "Item_13" : "Item_24", GlobalPosition);
                 }
             }
             else

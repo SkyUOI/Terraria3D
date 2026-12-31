@@ -2020,6 +2020,9 @@ public partial class SoundManager : Node
     public static void PlayDoubleJump(Vector3 position) => PlayLegacySpatial(16, 1, position);
     public static void PlaySplash() => PlayLegacySpatial(19, 1, null);
     public static void PlaySplash(Vector3 position) => PlayLegacySpatial(19, 1, position);
+    /// <summary>Vanilla <c>SoundEngine.PlaySound(19, x, y, style)</c> splash style (0..5).</summary>
+    public static void PlaySplash(int style, Vector3 position) =>
+        Instance?.PlayLegacy(19, style, position);
     public static void PlayDoor(bool open) =>
         PlayLegacySpatial(open ? 8 : 9, 1, null);
     public static void PlayDoor(bool open, Vector3 position) =>

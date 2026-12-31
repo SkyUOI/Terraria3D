@@ -1407,6 +1407,27 @@ public partial class FluidSystem : Node3D
         return null;
     }
 
+    public static bool IsPlayerSplashWetFluid(FluidType fluid) =>
+        fluid is FluidType.Water or FluidType.Honey or FluidType.Shimmer;
+
+    /// <summary>Player entering liquid: water 0, honey 1 (default), shimmer 2.</summary>
+    public static int EnterSplashStyle(FluidType fluid) => fluid switch
+    {
+        FluidType.Water => 0,
+        FluidType.Honey => 1,
+        FluidType.Shimmer => 2,
+        _ => -1,
+    };
+
+    /// <summary>Player exiting liquid: water 0, honey 1 (default), shimmer 3.</summary>
+    public static int ExitSplashStyle(FluidType fluid) => fluid switch
+    {
+        FluidType.Water => 0,
+        FluidType.Honey => 1,
+        FluidType.Shimmer => 3,
+        _ => -1,
+    };
+
     private bool PlayerHasDivingHelmet(Player player) =>
         player.Equipment.HasAccessory("DivingHelmet") ||
         player.Equipment.HasAccessory("DivingGear") ||
@@ -1422,8 +1443,22 @@ public partial class FluidSystem : Node3D
         if (bodyFluid != FluidType.None && player.HasBuff("Stinky"))
             player.RemoveBuff("Stinky");
 
-        if (bodyFluid != FluidType.None && _lastPlayerFluid == FluidType.None)
-            SoundManager.PlaySplash();
+        // Vanilla Player.Update wet transition: splash on enter/exit only for
+        // water/honey/shimmer (never lava), with per-fluid SoundID.Splash styles.
+        bool wasWetSplash = IsPlayerSplashWetFluid(_lastPlayerFluid);
+        bool isWetSplash = IsPlayerSplashWetFluid(bodyFluid);
+        if (!wasWetSplash && isWetSplash)
+        {
+            int style = EnterSplashStyle(bodyFluid);
+            if (style >= 0)
+                SoundManager.PlaySplash(style, player.GlobalPosition);
+        }
+        else if (wasWetSplash && !isWetSplash)
+        {
+            int style = ExitSplashStyle(_lastPlayerFluid);
+            if (style >= 0)
+                SoundManager.PlaySplash(style, player.GlobalPosition);
+        }
         _lastPlayerFluid = bodyFluid;
 
         // Breath / Oxygen meter (0..200). Vanilla CheckDrowning: submerged water/honey

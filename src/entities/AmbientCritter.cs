@@ -20,7 +20,6 @@ public partial class AmbientCritter : Entity
     private Vector3 _heading = Vector3.Zero;
     private float _bobPhase;
     private float _hopPhase;
-    private float _waterBirdFlightTimer;
     private Node3D? _model3d;
     private float _modelBaseY;
 
@@ -37,6 +36,8 @@ public partial class AmbientCritter : Entity
             InitializeAi064Runtime();
         else if (IsAi065Type(TypeId))
             InitializeAi065Runtime();
+        else if (IsAi068Type(TypeId))
+            InitializeAi068Runtime();
         else if (IsAi066Type(TypeId))
             InitializeAi066Runtime();
         else if (IsAi115Type(TypeId))
@@ -121,17 +122,15 @@ public partial class AmbientCritter : Entity
 
     /// <summary>
     /// Vanilla AI_007/AI_068 water-bird form change: falling fast or touching water turns
-    /// Duck/DuckWhite/Seagull into their flying Duck2/DuckWhite2/Seagull2 form; the flying
-    /// form returns to the base form when dry after its flight timer (5 s, 300 ticks).
+    /// Duck/DuckWhite/Seagull/Grebe into their flying Duck2/DuckWhite2/Seagull2/Grebe2
+    /// form; the flying form uses the exact AI_068 state machine and lands back on its base
+    /// form after the 300-tick flight timer when dry and grounded (Transform type - 1).
     /// </summary>
     public bool TryTransformForWaterOrFall(bool wet, bool falling)
     {
         if (IsDead) return false;
         string? next = CritterCatalog.WaterBirdTransformationFor(TypeId, wet, falling);
         if (string.IsNullOrEmpty(next)) return false;
-        bool enteringFlightForm = next is "Duck2" or "DuckWhite2" or "Seagull2";
-        if (enteringFlightForm)
-            _waterBirdFlightTimer = 5f;
         TransformCritterForm(next);
         return true;
     }
@@ -172,6 +171,13 @@ public partial class AmbientCritter : Entity
         FormTransformCount++;
         LastTransformFrom = previous;
         LastTransformTo = targetTypeId;
+        if (IsAi068Type(targetTypeId))
+            InitializeAi068Runtime();
+        else if (_isAi068)
+        {
+            _isAi068 = false;
+            _ai068Initialized = false;
+        }
         Player?.MainScene?.WorldEvents?.RecordBestiarySight(targetTypeId);
     }
 
@@ -190,23 +196,23 @@ public partial class AmbientCritter : Entity
                 TryTransformForWeatherAndWater();
             }
         }
-        else if (TypeId is "Duck" or "DuckWhite" or "Seagull")
+        else if (TypeId is "Duck" or "DuckWhite" or "Seagull" or "Grebe")
         {
-            bool falling = !IsOnFloor() && Velocity.Y < -3.0f;
+            // AI_007: velocity.Y > 4 or < -4 (screen pixels/tick) or wet transforms
+            // to the AI_068 flight form. Convert world m/s to px/tick (32 px per m).
+            bool falling = Mathf.Abs(Velocity.Y) / Ai024Pixel / 60f > 4f;
             if (falling || _wetProbeTimer <= 0f)
             {
                 _wetProbeTimer = 0.15f;
-                TryTransformForWaterOrFall(IsWet(), falling);
+                if (TryTransformForWaterOrFall(IsWet(), falling))
+                    Velocity = Vector3.Zero;
             }
         }
-        else if (TypeId is "Duck2" or "DuckWhite2" or "Seagull2")
+        if (_isAi068)
         {
-            _waterBirdFlightTimer -= dt;
-            if (_waterBirdFlightTimer <= 0f && _wetProbeTimer <= 0f)
-            {
-                _wetProbeTimer = 0.15f;
-                TryTransformForWaterOrFall(IsWet(), falling: false);
-            }
+            if (!TickEntityBaseStatus(dt)) return;
+            AdvanceAi068Runtime(dt);
+            return;
         }
         if (_isAi066)
         {

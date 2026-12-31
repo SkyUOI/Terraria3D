@@ -142,7 +142,7 @@ public static class CritterCatalog
         // uncatchable ocean Dolphin/Sea Turtle and night Owl mimic, catchable Jungle Mystic Frog.
         C("GoldGoldfish", "GoldGoldfishWalker", 593, 6, 18, 20, false,
             ["Forest", "Snow", "Hallow"], Surface, weight: 1, rainOnly: true),
-        C("Grebe", "Grebe2", 609, 15, 28, 22, false, ["Desert"], Surface, day: true, weight: 8),
+        C("Grebe", "Grebe", 608, 15, 22, 26, false, ["Desert"], Surface, day: true, weight: 8),
         C("", "Dolphin", 615, 5, 20, 18, false, ["Ocean"], Surface, weight: 6, catchable: false),
         C("", "SeaTurtle", 625, 12, 22, 20, false, ["Ocean"], Surface, weight: 5, catchable: false),
         C("Frog", "BoundTownSlimeYellow", 687, 13, 18, 20, false, ["Jungle"], Surface, weight: 1),
@@ -159,14 +159,17 @@ public static class CritterCatalog
         C("Goldfish", "GoldfishWalker", 230, 6, 18, 20, false, ["Ocean", "Forest"], Surface, weight: 10),
         C("GoldGoldfish", "GoldGoldfish", 592, 6, 20, 18, false,
             ["Forest", "Snow", "Hallow"], Surface, weight: 1),
-        // Vanilla AI_068 water-bird flight forms: Duck2(363)/DuckWhite2(365)/Seagull2(603)
-        // spawn when 362/364/602 fall fast or enter water and return to the base form on landing.
+        // Vanilla AI_068 water-bird flight forms: Duck2(363)/DuckWhite2(365)/Seagull2(603)/
+        // Grebe2(609) spawn when 362/364/602/608 fall fast or enter water and return to the
+        // base form on landing after the 300-tick flight timer.
         C("MallardDuck", "Duck2", 363, 15, 28, 22, true, ["Forest", "Snow"], Surface,
             day: true, weight: 8),
         C("Duck", "DuckWhite2", 365, 15, 28, 22, true, ["Forest", "Snow"], Surface,
             day: true, weight: 8),
         C("Seagull", "Seagull2", 603, 15, 28, 22, true, ["Ocean"], Surface,
             day: true, weight: 10),
+        C("Grebe", "Grebe2", 609, 15, 28, 22, true, ["Desert"], Surface,
+            day: true, weight: 8),
         // Vanilla golden critter alternate: NPC 442 GoldBird (AI_024, catch item 2889).
         C("GoldBird", "GoldBird", 442, 6, 14, 14, true, [], [],
             weight: 1),
@@ -271,17 +274,19 @@ public static class CritterCatalog
 
     /// <summary>
     /// Vanilla land/water bird transforms: 362 Duck -> 363 Duck2, 364 DuckWhite -> 365
-    /// DuckWhite2 and 602 Seagull -> 603 Seagull2 when falling fast or wet; flight forms
-    /// revert to their base form once dry/landed (AI_068).
+    /// DuckWhite2, 602 Seagull -> 603 Seagull2 and 608 Grebe -> 609 Grebe2 when falling
+    /// fast or wet; flight forms revert to their base form once dry/landed (AI_068).
     /// </summary>
     public static string? WaterBirdTransformationFor(string typeId, bool wet, bool falling) => typeId switch
     {
         "Duck" when wet || falling => "Duck2",
         "DuckWhite" when wet || falling => "DuckWhite2",
         "Seagull" when wet || falling => "Seagull2",
+        "Grebe" when wet || falling => "Grebe2",
         "Duck2" when !wet => "Duck",
         "DuckWhite2" when !wet => "DuckWhite",
         "Seagull2" when !wet => "Seagull",
+        "Grebe2" when !wet => "Grebe",
         _ => null,
     };
 

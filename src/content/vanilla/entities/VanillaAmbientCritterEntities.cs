@@ -22,6 +22,9 @@ internal static class VanillaAmbientCritterEntities
             RegisterCritter(mod, info);
         foreach (var info in CritterCatalog.CalmDayCritters)
             RegisterCritter(mod, info);
+        // Base AI_007 waterfowl forms reached by AI_068 Transform(type - 1) on landing.
+        if (CritterCatalog.TryGetByType("Grebe", out var grebe))
+            RegisterCritter(mod, grebe);
     }
 
     private static void RegisterCritter(TerrariaMod mod, CritterInfo info)

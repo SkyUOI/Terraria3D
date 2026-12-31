@@ -641,7 +641,7 @@ public partial class Player
         TeleportToPosition(target, waitForTerrain: true);
         WormholePotionUses++;
         LastWormholeDestination = GlobalPosition;
-        PlayItemUseOrSound("WormholePotion", "Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("WormholePotion", "Item_6");
         return true;
     }
 
@@ -662,7 +662,7 @@ public partial class Player
         TeleportToPosition(target, waitForTerrain: true);
         WormholePotionUses++;
         LastWormholeDestination = GlobalPosition;
-        PlayItemUseOrSound("WormholePotion", "Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("WormholePotion", "Item_6");
         return true;
     }
 
@@ -675,7 +675,7 @@ public partial class Player
         })
             Buffs.ApplyBuff(buffId, 3600f);
         RedPotionUses++;
-        PlayItemUseOrSound("RedPotion", "Item_3", -4f, 0.04f);
+        PlayItemUseOrSound("RedPotion", "Item_3");
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main != null)
             entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.1f, 14,
@@ -688,7 +688,7 @@ public partial class Player
             Profile.Male = !Profile.Male;
         GenderChangeUses++;
         RefreshAppearance();
-        PlayItemUseOrSound("GenderChangePotion", "Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("GenderChangePotion", "Item_6");
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main != null)
             entities.bosses.DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 1.1f, 14,
@@ -726,7 +726,7 @@ public partial class Player
         TeleportationPotionUses++;
         LastTeleportDestination = GlobalPosition;
         _main?.Network?.NotifyLocalTeleportationPotion(GlobalPosition);
-        PlayItemUseOrSound("TeleportationPotion", "Item_6", -4f, 0.04f);
+        PlayItemUseOrSound("TeleportationPotion", "Item_6");
     }
 
     private bool TryChooseRandomTeleportDestination(out Vector3 target)
@@ -790,7 +790,7 @@ public partial class Player
 
         // Vanilla itemTime == 20 branch: play HeldItem.UseSound (Item_6), teleport,
         // then consume one item.
-        PlayItemUseOrSound(itemId, "Item_6", -4f, 0.04f);
+        PlayItemUseOrSound(itemId, "Item_6");
         if (itemId == "RecallPotion")
         {
             PrepareSpawn();

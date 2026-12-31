@@ -79,11 +79,11 @@ public partial class Player
         {
             // Vanilla: SoundEngine.PlaySound(SoundID.Item197) + SpectateNextPlayer(1, includeSelf:false);
             // no chat line. The 3D camera has no spectate mode, so only feedback is played.
-            PlayItemUseOrSound("ScryingOrb", "Item_197", -4f, 0.04f);
+            PlayItemUseOrSound("ScryingOrb", "Item_197");
             _useCooldown = Mathf.Max(_useCooldown, 100f / 60f);
             return true;
         }
-        PlayItemUseOrSound("ScryingOrb", "Item_198", -4f, 0.04f);
+        PlayItemUseOrSound("ScryingOrb", "Item_198");
         VanillaChat.SayServerMessageLocal(main, multiplayer ? "Main.Game.SpectateNoTargets" : "Main.Game.SpectateSinglePlayer");
         _useCooldown = Mathf.Max(_useCooldown, 100f / 60f);
         return true;
@@ -132,7 +132,7 @@ public partial class Player
         };
         main.AddChild(ball);
         ball.GlobalPosition = GlobalPosition + Vector3.Up * 1.05f + forward * 0.45f;
-        PlayItemUseOrSound("BeachBall", "Item_1", -4f, 0.08f);
+        PlayItemUseOrSound("BeachBall", "Item_1");
         _useCooldown = Mathf.Max(_useCooldown, 20f / 60f);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         return true;
@@ -141,7 +141,7 @@ public partial class Player
     private void CompleteVanillaEventItemUse(string itemId)
     {
         // Vanilla Player.ItemCheck_UseEventItems: ApplyItemTime (useTime 45) + SoundEngine 15 (Roar_0).
-        PlayItemUseOrSound(itemId, "Roar_0", -4f, 0.04f);
+        PlayItemUseOrSound(itemId, "Roar_0");
         _useCooldown = Mathf.Max(_useCooldown, 45f / 60f);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
     }
@@ -229,7 +229,7 @@ public partial class Player
                 GlobalPosition + Vector3.Up * 0.55f + forward * 0.45f,
                 forward * (12f * GolfBallProjectile.VelocityScale));
         }
-        PlayItemUseOrSound(itemId, "Item_1", -4f, 0.04f);
+        PlayItemUseOrSound(itemId, "Item_1");
         _useCooldown = Mathf.Max(_useCooldown, 15f / 60f);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         return true;
@@ -388,7 +388,7 @@ public partial class Player
 
     private void CompleteVanillaUnlockItemUse(string itemId)
     {
-        PlayItemUseOrSound(itemId, "Item_92", -4f, 0.06f);
+        PlayItemUseOrSound(itemId, "Item_92");
         _useCooldown = Mathf.Max(_useCooldown, 45f / 60f);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
     }

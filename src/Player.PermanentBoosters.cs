@@ -195,7 +195,7 @@ public partial class Player
 
     private void ApplyPermanentBoosterUse(string itemId, string sound, float cooldown)
     {
-        PlayItemUseOrSound(itemId, sound, -4f, 0.05f);
+        PlayItemUseOrSound(itemId, sound);
         _useCooldown = Mathf.Max(_useCooldown, cooldown);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
     }

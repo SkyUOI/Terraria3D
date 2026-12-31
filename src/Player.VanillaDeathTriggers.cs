@@ -399,7 +399,7 @@ public partial class Player
         TeleportToPosition(destination, waitForTerrain: true);
         LastTeleportDestination = GlobalPosition;
         RodOfDiscordUses++;
-        PlayItemUseOrSound("RodofDiscord", "Item_8", -4f, 0.04f);
+        PlayItemUseOrSound("RodofDiscord", "Item_8");
         _useCooldown = Mathf.Max(_useCooldown, 20f / 60f);
 
         if (hadChaosState)

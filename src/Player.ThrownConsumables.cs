@@ -349,7 +349,7 @@ public partial class Player
         _ = CreateThrownConsumableProjectile(itemId, spec, origin, forward, damage, crit, knockback);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         ThrownConsumableShotsForTest++;
-        PlayItemUseOrSound(itemId, "Item_1", -4f, 0.06f);
+        PlayItemUseOrSound(itemId, "Item_1");
         return true;
     }
 

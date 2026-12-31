@@ -76,7 +76,7 @@ public partial class Player
         if (_main == null) return true;
         // Vanilla ItemCheck_CheckCanUse: cannot use in Classic or after already consumed.
         if (ExtraAccessory || !_main.IsExpertOrMaster) return true;
-        PlayItemUseOrSound("DemonHeart", "Item_4", -4f, 0.05f);
+        PlayItemUseOrSound("DemonHeart", "Item_4");
         _useCooldown = Mathf.Max(_useCooldown, DemonHeartUseCooldownSeconds);
         ExtraAccessory = true;
         SyncAccessorySlotUsability();

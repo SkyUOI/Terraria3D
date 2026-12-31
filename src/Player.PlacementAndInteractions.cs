@@ -1091,7 +1091,7 @@ public partial class Player
         achievements.AchievementManager.Unlock("GAIN_TORCH_GODS_FAVOR");
         ResetHeldTorchStyleCache();
         _mainGameUi?.RefreshAllHud();
-        PlayItemUseOrSound("TorchGodsFavor", "Menu_Tick", -3f, 0.04f);
+        PlayItemUseOrSound("TorchGodsFavor", "Menu_Tick");
         return true;
     }
 

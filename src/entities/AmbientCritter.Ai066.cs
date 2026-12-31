@@ -111,15 +111,15 @@ public partial class AmbientCritter
 
     public static Ai066State InitialAi066State(float centerXPx = 0f,
         float centerYPx = 0f) => new()
-    {
-        PositionXPx = centerXPx,
-        PositionYPx = centerYPx,
-        Ai0 = 0f,
-        Ai1 = 0,
-        LocalAi1 = 0,
-        Direction = 0,
-        SpriteDirection = 0,
-    };
+        {
+            PositionXPx = centerXPx,
+            PositionYPx = centerYPx,
+            Ai0 = 0f,
+            Ai1 = 0,
+            LocalAi1 = 0,
+            Direction = 0,
+            SpriteDirection = 0,
+        };
 
     public static Ai066State StepAi066State(Ai066State state, int npcId,
         in Ai066Context ctx, Func<int, int, int> next)

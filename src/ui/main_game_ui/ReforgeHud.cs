@@ -134,13 +134,12 @@ public partial class MainGameUi
             ? Tr("Main.Terraria3D.Reforge.Empty")
             : ItemPrefix.FormatItemName(_reforgeItem.ItemId!, _reforgeItem.PrefixId);
 
-        float dmgMult = prefix?.DamageMult ?? 1f;
         float speed = prefix?.SpeedBonus ?? 0f;
         int def = prefix?.DefenseBonus ?? 0;
         int mana = prefix?.ManaBonus ?? 0;
         var details = new System.Collections.Generic.List<string>();
         if (!_reforgeItem.IsEmpty && _reforgeItem.Type is { Damage: > 0 } t)
-            details.Add($"{Tr("Main.Terraria3D.Reforge.Damage")} {Math.Max(1, Mathf.RoundToInt(t.Damage * dmgMult))}");
+            details.Add($"{Tr("Main.Terraria3D.Reforge.Damage")} {ItemPrefix.ApplyWeaponDamage(t.Damage, _reforgeItem.PrefixId)}");
         if (speed > 0) details.Add($"{Tr("Main.Terraria3D.Reforge.Speed")} +{speed:P0}");
         if (def > 0) details.Add($"{Tr("Main.Terraria3D.Reforge.Defense")} +{def}");
         if (mana > 0) details.Add($"{Tr("Main.Terraria3D.Reforge.Mana")} +{mana}");

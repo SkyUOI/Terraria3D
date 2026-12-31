@@ -8,7 +8,10 @@ public readonly record struct LegacySoundResolution(
     float VolumeScale = 1f,
     float PitchOffset = 0f,
     float PitchJitter = 0f,
-    bool SingleInstance = false);
+    bool SingleInstance = false,
+    string? SingleInstanceGroup = null,
+    bool RestartPrevious = false,
+    string? RestartGroup = null);
 
 /// <summary>
 /// Pure port of vanilla <c>Terraria.Audio.LegacySoundPlayer.PlaySound</c> and
@@ -99,8 +102,12 @@ public static class VanillaLegacySoundCatalog
         float volumeScale = 1f,
         float pitchOffset = 0f,
         float pitchJitter = 0f,
-        bool singleInstance = false) =>
-        new(sound, volumeScale, pitchOffset, pitchJitter, singleInstance);
+        bool singleInstance = false,
+        string? singleInstanceGroup = null,
+        bool restartPrevious = false,
+        string? restartGroup = null) =>
+        new(sound, volumeScale, pitchOffset, pitchJitter, singleInstance, singleInstanceGroup,
+            restartPrevious, restartGroup);
 
     private static int Next(Func<int, int, int>? next, int minInclusive, int maxExclusive)
     {
@@ -124,9 +131,9 @@ public static class VanillaLegacySoundCatalog
         switch (type)
         {
             case 0:
-                return Make($"Dig_{Next(nextInt, 0, 3)}", pitchJitter: 0.10f);
+                return Make($"Dig_{Next(nextInt, 0, 3)}", pitchJitter: 0.10f, restartPrevious: true);
             case 1:
-                return Make($"Player_Hit_{Next(nextInt, 0, 3)}");
+                return Make($"Player_Hit_{Next(nextInt, 0, 3)}", restartPrevious: true);
             case 2:
                 return ResolveItem(style, nextInt);
             case 3:
@@ -189,7 +196,7 @@ public static class VanillaLegacySoundCatalog
                 return Make("Zombie_13", 0.35f, -0.10f, 0.30f);
             case 32:
                 if (style < 0 || style > 130) return null;
-                return Make($"Zombie_{style}", 0.15f, -0.225f, 0.475f);
+                return Make($"Zombie_{style}", 0.15f, -0.225f, 0.475f, singleInstance: true);
             case 33:
                 return Make("Zombie_15", 0.2f, 0.10f, 0.20f, singleInstance: true);
             case 34:
@@ -232,11 +239,14 @@ public static class VanillaLegacySoundCatalog
             case 50:
             case 51:
             case 52:
-                return Make($"Item_{type + 86}", 0.45f);
+                return Make($"Item_{type + 86}", 0.45f,
+                    restartPrevious: true, restartGroup: "Item_133_138");
             case 65:
-                return Make($"Zombie_{Next(nextInt, 115, 118)}", 0.5f);
+                return Make($"Zombie_{Next(nextInt, 115, 118)}", 0.5f,
+                    singleInstance: true, singleInstanceGroup: "Zombie_115_117");
             case 66:
-                return Make($"Zombie_{Next(nextInt, 121, 124)}", 0.45f, pitchJitter: 0.15f);
+                return Make($"Zombie_{Next(nextInt, 121, 124)}", 0.45f, pitchJitter: 0.15f,
+                    singleInstance: true, singleInstanceGroup: "Zombie_121_123");
             case 67:
                 return Make($"Zombie_{Next(nextInt, 118, 121)}", 0.3f, pitchJitter: 0.05f, singleInstance: true);
             case 68:
@@ -245,7 +255,7 @@ public static class VanillaLegacySoundCatalog
                 return Make($"Zombie_{Next(nextInt, 129, 131)}", 0.2f, pitchJitter: 0.05f, singleInstance: true);
             default:
                 if (type >= 53 && type <= 62)
-                    return Make($"Item_{139 + type - 53}", 0.7f);
+                    return Make($"Item_{139 + type - 53}", 0.7f, restartPrevious: true);
                 return null;
         }
     }
@@ -314,7 +324,12 @@ public static class VanillaLegacySoundCatalog
         }
         if (style == 169) pitch -= 0.8f;
 
-        return Make($"Item_{style}", volume, pitch, jitter, single);
+        // LegacySoundPlayer item switch: default stops the previous instance for
+        // this style before starting; 9/10/24/26/34/43/103/156/162/205 intentionally
+        // allow overlap, and single-instance styles are handled before this flag.
+        bool restartPrevious = !single &&
+            style is not (9 or 10 or 24 or 26 or 34 or 43 or 103 or 156 or 162 or 205);
+        return Make($"Item_{style}", volume, pitch, jitter, single, restartPrevious: restartPrevious);
     }
 
     private static LegacySoundResolution? ResolveNpcHit(int style)
@@ -323,7 +338,8 @@ public static class VanillaLegacySoundCatalog
         float volume = 1f;
         if (style is >= 20 and <= 56) volume *= 0.5f;
         if (style == 57) volume *= 0.6f;
-        return Make($"NPC_Hit_{style}", volume, pitchJitter: 0.10f, singleInstance: style == 57);
+        return Make($"NPC_Hit_{style}", volume, pitchJitter: 0.10f,
+            singleInstance: style == 57, restartPrevious: style != 57);
     }
 
     private static LegacySoundResolution? ResolveNpcKilled(int style)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Godot;
 using Terraria3D.items;
@@ -16,7 +17,7 @@ public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
-    private readonly Dictionary<string, (string TypeId, string BoundSiteKey, bool MovedIn, bool ShimmerVariant, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
+    private readonly Dictionary<string, (string TypeId, string BoundSiteKey, bool MovedIn, bool ShimmerVariant, int TownPetVariation, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
     public HashSet<string> DefeatedBosses { get; } = new();
     /// <summary>Dungeon site keys (<c>"Dungeon:0,0"</c>, <c>"Dungeon:1,-2"</c>, etc.) whose Skeletron curse has been lifted.</summary>
@@ -88,6 +89,10 @@ public sealed class WorldPersistence
     public bool SavedStylist { get; set; }
     public bool SavedAngler { get; set; }
     public bool SavedGolfer { get; set; }
+    /// <summary>WorldGen.shadowOrbSmashed / shadowOrbCount and smashed orb site keys.</summary>
+    public bool ShadowOrbSmashed { get; set; }
+    public int ShadowOrbSmashCount { get; set; }
+    public HashSet<string> SmashedShadowOrbs { get; } = new(StringComparer.Ordinal);
     public bool LanternNightNextNight { get; set; }
     public int LanternNightCooldown { get; set; }
     internal BannerProgress Banners { get; } = new();
@@ -161,6 +166,15 @@ public sealed class WorldPersistence
 
     public bool IsStructureChestRemoved(string chestKey) =>
         !string.IsNullOrEmpty(chestKey) && HarvestedStructureChests.Contains(chestKey);
+
+    public void MarkShadowOrbSmashed(string key)
+    {
+        ShadowOrbSmashed = true;
+        if (!string.IsNullOrEmpty(key)) SmashedShadowOrbs.Add(key);
+    }
+
+    public bool IsShadowOrbSmashed(string key) =>
+        !string.IsNullOrEmpty(key) && SmashedShadowOrbs.Contains(key);
 
     public void MarkPlanteraBulbBroken(string bulbId)
     {
@@ -255,6 +269,15 @@ public sealed class WorldPersistence
         SavedStylist = false;
         SavedAngler = false;
         SavedGolfer = false;
+        ShadowOrbSmashed = false;
+        ShadowOrbSmashCount = 0;
+        SmashedShadowOrbs.Clear();
+        main.CombatBookUsed = false;
+        main.CombatBookVolumeTwoUsed = false;
+        main.PeddlersSatchelUsed = false;
+        main.BoughtCat = false;
+        main.BoughtDog = false;
+        main.BoughtBunny = false;
         LanternNightNextNight = false;
         LanternNightCooldown = 0;
         Banners.Clear();
@@ -285,6 +308,17 @@ public sealed class WorldPersistence
             SavedStylist = state.SavedStylist;
             SavedAngler = state.SavedAngler;
             SavedGolfer = state.SavedGolfer;
+            ShadowOrbSmashed = state.ShadowOrbSmashed;
+            ShadowOrbSmashCount = Math.Max(0, state.ShadowOrbSmashCount);
+            if (state.SmashedShadowOrbs != null)
+                foreach (string key in state.SmashedShadowOrbs)
+                    if (!string.IsNullOrEmpty(key)) SmashedShadowOrbs.Add(key);
+            main.CombatBookUsed = state.CombatBookUsed;
+            main.CombatBookVolumeTwoUsed = state.CombatBookVolumeTwoUsed;
+            main.PeddlersSatchelUsed = state.PeddlersSatchelUsed;
+            main.BoughtCat = state.BoughtCat;
+            main.BoughtDog = state.BoughtDog;
+            main.BoughtBunny = state.BoughtBunny;
             LanternNightNextNight = state.LanternNightNextNight;
             LanternNightCooldown = Math.Max(0, state.LanternNightCooldown);
             if (state.BannerClaims != null)
@@ -525,6 +559,7 @@ public sealed class WorldPersistence
                         Position = new Vector3(f.X, f.Y, f.Z),
                         VoxelPos = new Vector3I(f.Vx, f.Vy, f.Vz),
                         EchoMonolithActive = f.EchoMonolithActive,
+                        SignText = f.SignText ?? string.Empty,
                     };
                     main.AddChild(furn);
                     if (furn.IsDisplayFurniture)
@@ -576,7 +611,7 @@ public sealed class WorldPersistence
             {
                 foreach (var d in state.WiringDevices)
                     main.Wiring.RestoreDevice(new Vector3I(d.X, d.Y, d.Z), d.DeviceType, d.State,
-                        d.FrameX, d.FrameY);
+                        d.FrameX, d.FrameY, d.MessageText);
             }
             if (state.InactiveBlocks != null && main.Wiring != null)
             {
@@ -632,7 +667,7 @@ public sealed class WorldPersistence
                     string boundSite = n.BoundSiteKey ?? string.Empty;
                     _pendingNpcStates[n.NpcId] = (
                         typeId, boundSite,
-                        n.HasMovedIn, n.ShimmerVariant,
+                        n.HasMovedIn, n.ShimmerVariant, n.TownPetVariationIndex,
                         new Vector3(n.HomeX, n.HomeY, n.HomeZ), n.HasHome);
                 }
             }
@@ -706,6 +741,7 @@ public sealed class WorldPersistence
                     npc.HasMovedIn = state.MovedIn;
                     if (state.HasHome) npc.HomePosition = state.HomePosition;
                     npc.ShimmerVariant = state.ShimmerVariant;
+                    npc.TownPetVariationIndex = state.TownPetVariation;
                     npc.ApplyVisualForType();
                 }
             }
@@ -751,11 +787,113 @@ public sealed class WorldPersistence
                     spawned.HasMovedIn = state.MovedIn;
                     if (state.HasHome) spawned.HomePosition = state.HomePosition;
                     spawned.ShimmerVariant = state.ShimmerVariant;
+                    spawned.TownPetVariationIndex = state.TownPetVariation;
                     spawned.ApplyVisualForType();
                 }
             }
         }
         _pendingNpcStates.Clear();
+    }
+
+    // ── Host-authoritative multiplayer world progress / town NPC snapshots ──
+
+    public WorldProgressSnapshot BuildProgressSnapshot(Main main)
+    {
+        var snapshot = new WorldProgressSnapshot
+        {
+            IsHardmode = IsHardmode,
+            DefeatedBosses = DefeatedBosses.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            DownedInvasionT1 = DownedInvasionT1,
+            DownedInvasionT2 = DownedInvasionT2,
+            DownedInvasionT3 = DownedInvasionT3,
+            DownedMartians = DownedMartians,
+            DownedPirates = DownedPirates,
+            DownedGoblins = DownedGoblins,
+            DownedFrost = DownedFrost,
+            SavedGoblin = SavedGoblin,
+            SavedWizard = SavedWizard,
+            SavedMech = SavedMech,
+            SavedStylist = SavedStylist,
+            SavedAngler = SavedAngler,
+            SavedGolfer = SavedGolfer,
+            MoonPhase = main.DayCycleNode?.MoonPhase ?? MoonPhase,
+        };
+        var tree = main.GetTree();
+        if (tree != null)
+        {
+            foreach (var node in tree.GetNodesInGroup("npc"))
+            {
+                if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead) continue;
+                snapshot.TownNpcs.Add(new TownNpcSnapshot
+                {
+                    NpcId = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId,
+                    TypeId = npc.TypeId,
+                    BoundSiteKey = npc.BoundSiteKey,
+                    HasMovedIn = npc.HasMovedIn,
+                    ShimmerVariant = npc.ShimmerVariant,
+                    TownPetVariationIndex = npc.TownPetVariationIndex,
+                    X = npc.GlobalPosition.X,
+                    Y = npc.GlobalPosition.Y,
+                    Z = npc.GlobalPosition.Z,
+                    HomeX = npc.HomePosition.X,
+                    HomeY = npc.HomePosition.Y,
+                    HomeZ = npc.HomePosition.Z,
+                    HasHome = npc.HomePosition != Vector3.Zero,
+                });
+            }
+        }
+        return snapshot;
+    }
+
+    public void ApplyProgressSnapshot(Main main, WorldProgressSnapshot snapshot)
+    {
+        if (snapshot == null) return;
+        IsHardmode = snapshot.IsHardmode;
+        DefeatedBosses.Clear();
+        foreach (string boss in snapshot.DefeatedBosses ?? [])
+            if (!string.IsNullOrEmpty(boss)) DefeatedBosses.Add(boss);
+        DownedInvasionT1 = snapshot.DownedInvasionT1;
+        DownedInvasionT2 = snapshot.DownedInvasionT2;
+        DownedInvasionT3 = snapshot.DownedInvasionT3;
+        DownedMartians = snapshot.DownedMartians;
+        DownedPirates = snapshot.DownedPirates;
+        DownedGoblins = snapshot.DownedGoblins;
+        DownedFrost = snapshot.DownedFrost;
+        SavedGoblin = snapshot.SavedGoblin;
+        SavedWizard = snapshot.SavedWizard;
+        SavedMech = snapshot.SavedMech;
+        SavedStylist = snapshot.SavedStylist;
+        SavedAngler = snapshot.SavedAngler;
+        SavedGolfer = snapshot.SavedGolfer;
+        MoonPhase = snapshot.MoonPhase;
+        if (snapshot.TownNpcs == null || snapshot.TownNpcs.Count == 0) return;
+        var tree = main.GetTree();
+        if (tree == null) return;
+        var existing = new Dictionary<string, entities.npcs.Npc>(StringComparer.Ordinal);
+        foreach (var node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead) continue;
+            string key = string.IsNullOrEmpty(npc.NpcId) ? npc.TypeId : npc.NpcId;
+            existing[key] = npc;
+            if (string.IsNullOrEmpty(npc.NpcId)) existing[npc.TypeId] = npc;
+        }
+        foreach (var state in snapshot.TownNpcs)
+        {
+            if (state == null || string.IsNullOrEmpty(state.TypeId)) continue;
+            if (!existing.TryGetValue(state.NpcId, out var npc) && !existing.TryGetValue(state.TypeId, out npc))
+            {
+                npc = main.SpawnManager?.SpawnTownNpcAtPosition(state.TypeId,
+                    new Vector3(state.X, state.Y, state.Z), explicitNpcId: state.NpcId,
+                    boundSiteKey: state.BoundSiteKey);
+                if (npc != null) existing[state.NpcId] = npc;
+            }
+            if (npc == null || !GodotObject.IsInstanceValid(npc)) continue;
+            npc.HasMovedIn = state.HasMovedIn;
+            npc.ShimmerVariant = state.ShimmerVariant;
+            npc.TownPetVariationIndex = state.TownPetVariationIndex;
+            if (state.HasHome) npc.HomePosition = new Vector3(state.HomeX, state.HomeY, state.HomeZ);
+            npc.ApplyVisualForType();
+        }
     }
 
     public void Save(string worldName, Main main)
@@ -813,6 +951,15 @@ public sealed class WorldPersistence
             SavedStylist = SavedStylist,
             SavedAngler = SavedAngler,
             SavedGolfer = SavedGolfer,
+            ShadowOrbSmashed = ShadowOrbSmashed,
+            ShadowOrbSmashCount = ShadowOrbSmashCount,
+            SmashedShadowOrbs = [.. SmashedShadowOrbs],
+            CombatBookUsed = main.CombatBookUsed,
+            CombatBookVolumeTwoUsed = main.CombatBookVolumeTwoUsed,
+            PeddlersSatchelUsed = main.PeddlersSatchelUsed,
+            BoughtCat = main.BoughtCat,
+            BoughtDog = main.BoughtDog,
+            BoughtBunny = main.BoughtBunny,
             LanternNightNextNight = main.WorldEvents?.NextNightIsLanternNight == true,
             LanternNightCooldown = main.WorldEvents?.LanternNightsOnCooldown ?? 0,
             BannerKills = new Dictionary<string, int>(Banners.BannerKills, StringComparer.Ordinal),
@@ -945,6 +1092,7 @@ public sealed class WorldPersistence
             {
                 if (node is not PlacedHouseItem f || !GodotObject.IsInstanceValid(f) || f.IsQueuedForDeletion()) continue;
                 if (f.GetParent() is PlacedChest) continue; // Saved with its slots above.
+                if (f.IsWorldShadowOrb) continue; // Recreated from SmashedShadowOrbs by EnsureWorldShadowOrbs.
                 List<FurnitureStoredItemDto>? storedSlots = null;
                 if (f.IsMultiSlotDisplayFurniture)
                 {
@@ -981,6 +1129,7 @@ public sealed class WorldPersistence
                     DisplayItemPrefix = f.DisplayContentPrefixId,
                     DisplayDollPose = f.IsDisplayDollFurniture ? f.DisplayDollPose : 0,
                     DisplaySlots = storedSlots,
+                    SignText = string.IsNullOrEmpty(f.SignText) ? null : f.SignText,
                 });
             }
 
@@ -1039,6 +1188,7 @@ public sealed class WorldPersistence
                         Z = dev.VoxelPos.Z,
                         FrameX = dev.FrameX,
                         FrameY = dev.FrameY,
+                        MessageText = string.IsNullOrEmpty(dev.MessageText) ? null : dev.MessageText,
                     });
                 }
                 foreach (var (pos, color) in main.Wiring.ColoredWirePositions)
@@ -1099,6 +1249,7 @@ public sealed class WorldPersistence
                         BoundSiteKey = npc.BoundSiteKey,
                         HasMovedIn = npc.HasMovedIn,
                         ShimmerVariant = npc.ShimmerVariant,
+                        TownPetVariationIndex = npc.TownPetVariationIndex,
                         HasHome = home != Vector3.Zero,
                         HomeX = home.X,
                         HomeY = home.Y,
@@ -1165,6 +1316,15 @@ public sealed class WorldPersistence
         public bool SavedStylist { get; set; }
         public bool SavedAngler { get; set; }
         public bool SavedGolfer { get; set; }
+        public bool ShadowOrbSmashed { get; set; }
+        public int ShadowOrbSmashCount { get; set; }
+        public List<string>? SmashedShadowOrbs { get; set; }
+        public bool CombatBookUsed { get; set; }
+        public bool CombatBookVolumeTwoUsed { get; set; }
+        public bool PeddlersSatchelUsed { get; set; }
+        public bool BoughtCat { get; set; }
+        public bool BoughtDog { get; set; }
+        public bool BoughtBunny { get; set; }
         public bool FinalSeedCleanupMigrated { get; set; }
         public bool LanternNightNextNight { get; set; }
         public int LanternNightCooldown { get; set; }
@@ -1270,6 +1430,7 @@ public sealed class WorldPersistence
         public int DisplayDollPose { get; set; }
         // Vanilla multi-slot display furniture (DisplayDoll 470 / HatRack 475).
         public List<FurnitureStoredItemDto>? DisplaySlots { get; set; }
+        public string? SignText { get; set; }
     }
 
     private sealed class FurnitureStoredItemDto
@@ -1333,6 +1494,8 @@ public sealed class WorldPersistence
         /// <summary>Vanilla frameX/frameY for tile 137/424/442 hammer rotation; null in old saves.</summary>
         public int? FrameX { get; set; }
         public int? FrameY { get; set; }
+        /// <summary>Announcement Box (tile 425) sign text.</summary>
+        public string? MessageText { get; set; }
     }
 
     private sealed class WiringInactiveBlockDto
@@ -1359,6 +1522,7 @@ public sealed class WorldPersistence
         public string BoundSiteKey { get; set; } = "";
         public bool HasMovedIn { get; set; }
         public bool ShimmerVariant { get; set; }
+        public int TownPetVariationIndex { get; set; }
         public bool HasHome { get; set; }
         public float HomeX { get; set; }
         public float HomeY { get; set; }
@@ -1418,4 +1582,43 @@ public sealed class WorldPersistence
         public int PrefixId { get; set; }
         public bool IsFavorite { get; set; }
     }
+}
+
+/// <summary>Serializable host world-progress + core town NPC snapshot for multiplayer clients.</summary>
+public sealed class WorldProgressSnapshot
+{
+    public bool IsHardmode { get; set; }
+    public List<string> DefeatedBosses { get; set; } = [];
+    public bool DownedInvasionT1 { get; set; }
+    public bool DownedInvasionT2 { get; set; }
+    public bool DownedInvasionT3 { get; set; }
+    public bool DownedMartians { get; set; }
+    public bool DownedPirates { get; set; }
+    public bool DownedGoblins { get; set; }
+    public bool DownedFrost { get; set; }
+    public bool SavedGoblin { get; set; }
+    public bool SavedWizard { get; set; }
+    public bool SavedMech { get; set; }
+    public bool SavedStylist { get; set; }
+    public bool SavedAngler { get; set; }
+    public bool SavedGolfer { get; set; }
+    public int MoonPhase { get; set; }
+    public List<TownNpcSnapshot> TownNpcs { get; set; } = [];
+}
+
+public sealed class TownNpcSnapshot
+{
+    public string NpcId { get; set; } = string.Empty;
+    public string TypeId { get; set; } = string.Empty;
+    public string BoundSiteKey { get; set; } = string.Empty;
+    public bool HasMovedIn { get; set; }
+    public bool ShimmerVariant { get; set; }
+    public int TownPetVariationIndex { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Z { get; set; }
+    public bool HasHome { get; set; }
+    public float HomeX { get; set; }
+    public float HomeY { get; set; }
+    public float HomeZ { get; set; }
 }

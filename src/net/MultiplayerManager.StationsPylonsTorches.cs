@@ -486,9 +486,7 @@ public partial class MultiplayerManager
     private bool CanSpawnPylon(string pylonType, Vector3I voxelPos)
     {
         if (MainScene?.Terrain == null || !IsKnownPylonType(pylonType)) return false;
-        if (FindPylonAt(voxelPos) != null) return false;
-        if (MainScene.GetVoxelModel(voxelPos) != 0) return false;
-        return !PylonNetwork.HasPylonOfType(MainScene, pylonType);
+        return PlacedPylon.CanPlaceAt(MainScene, voxelPos, pylonType);
     }
 
     private PlacedPylon? SpawnPylonNode(string pylonType, Vector3I voxelPos, bool isNetworkProxy)

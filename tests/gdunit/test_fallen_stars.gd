@@ -111,3 +111,103 @@ func test_night_starfall_boost_falling_star_pickup_and_mana_crystal() -> void:
 	assert_int(player.CountInventoryItem("ManaCrystal")).is_equal(0)
 
 	await Helper.dispose_world(self, world)
+
+
+func test_daybreak_despawns_fallen_star_with_vanilla_dust_and_gore() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+
+	# Stage a landed FallenStarPickup at night.
+	cycle.SetMinutes(1200.0)
+	events.FallenStarBoostOverrideForTest = 0.0
+	events.SetupFallenStarNight()
+	assert_bool(events.SpawnFallenStar()).is_true()
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline and int(events.FallenStarsLanded) == 0:
+		await get_tree().process_frame
+	assert_int(int(events.FallenStarsLanded)).is_greater(0)
+	var pickups := get_tree().get_nodes_in_group("fallen_star_pickup")
+	assert_bool(pickups.size() > 0).is_true()
+	var pickup = pickups[0]
+	await get_tree().create_timer(0.2).timeout
+	assert_bool(is_instance_valid(pickup)).override_failure_message(
+		"FallenStarPickup should persist at night").is_true()
+	assert_int(get_tree().get_nodes_in_group("fallen_star_despawn").size()).is_equal(0)
+
+	# Daybreak: vanilla WorldItem.DespawnIfMeetingConditions (Item 75) removes the pickup
+	# with DustID 15 x10 and GoreID 16/17 x3 (no sound in vanilla).
+	cycle.SetMinutes(300.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(pickup)).override_failure_message(
+		"FallenStarPickup should vanish at daybreak").is_false()
+	var effects := get_tree().get_nodes_in_group("fallen_star_despawn")
+	assert_int(effects.size()).override_failure_message(
+		"Daybreak despawn should spawn one FallenStarDespawnEffect").is_equal(1)
+	if effects.size() > 0:
+		var effect = effects[0]
+		assert_int(int(effect.DustSpawned)).is_equal(10)
+		assert_int(int(effect.GoreSpawned)).is_equal(3)
+		assert_int(int(effect.GoldGoreSpawned) + int(effect.BlueGoreSpawned)).is_equal(3)
+		assert_bool(bool(effect.UsesVanillaDustAtlas)).override_failure_message(
+			"DustID 15 should use authentic Dust.png frames").is_true()
+		assert_bool(bool(effect.UsesVanillaGoreSprites)).override_failure_message(
+			"GoreID 16/17 should use authentic Gore_16/Gore_17 sprites").is_true()
+		assert_int(int(effect.DustParticlesAlive)).is_equal(10)
+		assert_int(int(effect.GoreParticlesAlive)).is_equal(3)
+		# Gore 16/17 dies at alpha 255 (78 ticks = 1.30s); Dust 15 scale 0.96..1.44 shrinks
+		# -0.01/tick and expires below 0.1 (87..135 ticks = 1.45..2.25s).
+		effect.AdvanceForTest(1.4)
+		assert_int(int(effect.GoreParticlesAlive)).override_failure_message(
+			"Gore 16/17 should expire after 78 ticks").is_equal(0)
+		assert_int(int(effect.DustParticlesAlive)).is_greater(0)
+		assert_float(float(effect.LowestParticleYForTest)).override_failure_message(
+			"Dust/gore should stay clamped on the ground plane instead of sinking into voxels").is_greater_equal(-0.2001)
+		effect.AdvanceForTest(1.0)
+		assert_bool(bool(effect.Finished)).override_failure_message(
+			"Dust 15 should finish shrinking out").is_true()
+		await get_tree().process_frame
+		assert_bool(is_instance_valid(effect)).is_false()
+
+	# A dropped FallenStar stack follows the same daybreak rule.
+	cycle.SetMinutes(300.0)
+	var drop_pos: Vector3 = world.Terrain.to_global(
+		world.Terrain.to_local(player.global_position) + Vector3(8.0, 2.0, 0.0))
+	var drop = world.SpawnManager.SpawnDroppedItem("FallenStar", 1, drop_pos)
+	assert_object(drop).is_not_null()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(drop)).override_failure_message(
+		"Dropped FallenStar should vanish at daybreak").is_false()
+	assert_int(get_tree().get_nodes_in_group("fallen_star_despawn").size()).is_equal(1)
+
+	# Vanilla !shimmered exemption: a shimmered FallenStar survives daylight.
+	var shimmered = world.SpawnManager.SpawnDroppedItem(
+		"FallenStar", 1, world.Terrain.to_global(
+			world.Terrain.to_local(player.global_position) + Vector3(-8.0, 2.0, 0.0)))
+	assert_object(shimmered).is_not_null()
+	shimmered.BeginShimmered()
+	for _i in range(4):
+		await get_tree().process_frame
+	assert_bool(is_instance_valid(shimmered)).override_failure_message(
+		"Shimmered FallenStar should not daybreak-despawn").is_true()
+	shimmered.queue_free()
+	await get_tree().process_frame
+
+	# Dropped FallenStar persists at night.
+	cycle.SetMinutes(1200.0)
+	var night_drop = world.SpawnManager.SpawnDroppedItem(
+		"FallenStar", 1, world.Terrain.to_global(
+			world.Terrain.to_local(player.global_position) + Vector3(0.0, 2.0, 8.0)))
+	assert_object(night_drop).is_not_null()
+	for _i in range(4):
+		await get_tree().process_frame
+	assert_bool(is_instance_valid(night_drop)).override_failure_message(
+		"Dropped FallenStar should persist at night").is_true()
+	night_drop.queue_free()
+	await get_tree().process_frame
+
+	await Helper.dispose_world(self, world)

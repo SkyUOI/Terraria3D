@@ -26,6 +26,8 @@ public partial class Main : Node3D
     public static bool DeferEntryActivation { get; set; }
     private bool _entryDeferred;
     public string WorldName { get; set; }
+    /// <summary>Human-readable world name (host world name for isolated client cache worlds).</summary>
+    public string WorldDisplayName { get; set; } = string.Empty;
     public uint WorldSeed { get; private set; }
     public void SetWorldSeed(uint seed) => WorldSeed = seed;
     public string WorldSize { get; set; } = "Medium";
@@ -65,6 +67,7 @@ public partial class Main : Node3D
     public PropLodSystem PropLod { get; private set; } = null!;
     private NaturalJungleWallStreamer _naturalWalls = null!;
     public LightingSystem Lighting { get; private set; } = null!;
+    public DontStarveDarknessSystem DontStarveDarkness { get; private set; } = null!;
     public WorldSpatialIndex SpatialIndex { get; } = new();
     public GraveyardSystem Graveyard { get; private set; } = null!;
     public WorldPaintOverlay PaintOverlay { get; private set; } = null!;
@@ -92,6 +95,7 @@ public partial class Main : Node3D
             : (!string.IsNullOrEmpty(WorldName) ? WorldName : _worldPath);
         SelectedWorldName = string.Empty;
         WorldFile.LoadOrCreate(targetWorld, this);
+        if (string.IsNullOrEmpty(WorldDisplayName)) WorldDisplayName = WorldName;
         Generator.PinSharedInstance(Terrain.Generator);
         if (WorldPlan.IsBounded)
             Terrain.Bounds = WorldPlan.GetVoxelTerrainBounds();
@@ -152,6 +156,8 @@ public partial class Main : Node3D
         AddChild(Graveyard);
         WorldEvents = new WorldEventManager { Name = "WorldEventManager", MainScene = this, Cycle = _cycle };
         AddChild(WorldEvents);
+        DontStarveDarkness = new DontStarveDarknessSystem { Name = "DontStarveDarknessSystem", MainScene = this };
+        AddChild(DontStarveDarkness);
         TorchGod = new TorchGodEventManager { Name = "TorchGodEventManager", MainScene = this };
         AddChild(TorchGod);
         Wiring = new WiringSystem { Name = "WiringSystem", MainScene = this };
@@ -213,11 +219,31 @@ public partial class Main : Node3D
         MainGameUi.InventoryUI.Player = Player;
         MainGameUi.BindWorldSystems(_cycle, WorldEvents);
 
+        if (net.ServerRuntime.IsServerMode)
+        {
+            StartDedicatedServerRuntime();
+            return;
+        }
+
         if (net.MultiplayerManager.TryConsumePending(out bool pendingHost, out int pendingPort, out string pendingAddress))
         {
             Player.Team = net.MultiplayerManager.SessionTeam;
             if (pendingHost)
-                Network.HostServer(pendingPort);
+            {
+                Network.ConfigureServer(net.MultiplayerManager.SessionHostPassword,
+                    net.MultiplayerManager.SessionHostMaxPlayers, net.MultiplayerManager.SessionHostMotd,
+                    net.MultiplayerManager.SessionHostBanList, net.MultiplayerManager.SessionHostSecure);
+                if (net.MultiplayerManager.SessionHostNoUpnp)
+                    GD.Print("[Multiplayer] UPnP disabled by -noupnp");
+                Network.ServerAutoShutdown = net.MultiplayerManager.SessionHostAutoShutdown;
+                if (net.MultiplayerManager.SessionHostAutoShutdown)
+                    Network.AutoShutdownRequested += () => Callable.From(() => DisconnectAndReturnToMenu()).CallDeferred();
+                Network.HostServer(pendingPort, net.MultiplayerManager.SessionHostMaxPlayers);
+                Network.HostChatHandler = MainGameUi.CommandService.TryHandleHostPeerChat;
+                if (net.MultiplayerManager.SessionHostRollbacksToKeep >= 0 &&
+                    !string.IsNullOrEmpty(WorldName))
+                    net.WorldRollbackManager.Rotate(WorldName, net.MultiplayerManager.SessionHostRollbacksToKeep);
+            }
             else
             {
                 // Join after the local world has generated its spawn collision so the
@@ -227,6 +253,35 @@ public partial class Main : Node3D
                 _pendingJoinPort = pendingPort;
             }
         }
+    }
+
+    private void StartDedicatedServerRuntime()
+    {
+        var options = net.ServerRuntime.Options;
+        string banList = string.IsNullOrWhiteSpace(net.ServerRuntime.ResolvedBanListPath)
+            ? options.BanList : net.ServerRuntime.ResolvedBanListPath;
+        Network.ConfigureServer(options.Password, options.MaxPlayers, options.Motd, banList, options.Secure);
+        Network.ServerAutoShutdown = options.AutoShutdown;
+        var err = Network.HostServer(options.Port, options.MaxPlayers);
+        if (err != Error.Ok)
+            GD.PushError($"[Server] Failed to listen on port {options.Port}: {err}");
+        // Vanilla Netplay.ServerLoopStart -> OpenPort (dedicated server only, disabled by -noupnp).
+        net.UpnpPortForwarding.OpenPort(this, options.Port, !options.NoUpnp);
+        Network.HostChatHandler = MainGameUi.CommandService.TryHandleHostPeerChat;
+        if (options.WorldRollbacksToKeep >= 0 && !string.IsNullOrEmpty(WorldName))
+            net.WorldRollbackManager.Rotate(WorldName, options.WorldRollbacksToKeep);
+        var session = new net.ServerSession { Name = "ServerSession", MainScene = this };
+        AddChild(session);
+        if (MainGameUi != null) MainGameUi.Visible = false;
+    }
+
+    /// <summary>Disconnect from any multiplayer session and return to the title screen.</summary>
+    public void DisconnectAndReturnToMenu(bool save = true)
+    {
+        Network?.Disconnect();
+        if (save) SaveAllState();
+        MouseOutGame();
+        GetTree()?.ChangeSceneToFile("res://src/ui/start_game/start_game.tscn");
     }
 
     /// <summary>Read a voxel model id (0 = Air) for multiplayer and integration diagnostics.</summary>
@@ -785,16 +840,37 @@ public partial class Main : Node3D
         return true;
     }
 
-    public void SetSpecialSeedFlagsForTest(bool drunk, bool getGood, bool remix)
+    // Godot's C# source generator exposes each method by exact argument count (optional
+    // parameters are not forwarded to GDScript), so provide explicit overloads.
+    public void SetSpecialSeedFlagsForTest(bool drunk, bool getGood, bool remix) =>
+        SetSpecialSeedFlagsForTest(drunk, getGood, remix, false, false);
+
+    public void SetSpecialSeedFlagsForTest(bool drunk, bool getGood, bool remix, bool dontStarve) =>
+        SetSpecialSeedFlagsForTest(drunk, getGood, remix, dontStarve, false);
+
+    public void SetSpecialSeedFlagsForTest(bool drunk, bool getGood, bool remix, bool dontStarve,
+        bool vampire)
     {
-        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix, false);
+        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix, false, false, false, false, dontStarve,
+            vampire: vampire);
+        DontStarveDarkness?.Reset();
         EnsureSpecialSeedSources();
     }
 
     /// <summary>Deterministic special-seed setup including vanilla Not the Bees.</summary>
-    public void SetSpecialSeedFlagsWithNotTheBeesForTest(bool drunk, bool getGood, bool remix, bool notTheBees)
+    public void SetSpecialSeedFlagsWithNotTheBeesForTest(bool drunk, bool getGood, bool remix, bool notTheBees) =>
+        SetSpecialSeedFlagsWithNotTheBeesForTest(drunk, getGood, remix, notTheBees, false, false);
+
+    public void SetSpecialSeedFlagsWithNotTheBeesForTest(bool drunk, bool getGood, bool remix, bool notTheBees,
+        bool dontStarve) =>
+        SetSpecialSeedFlagsWithNotTheBeesForTest(drunk, getGood, remix, notTheBees, dontStarve, false);
+
+    public void SetSpecialSeedFlagsWithNotTheBeesForTest(bool drunk, bool getGood, bool remix, bool notTheBees,
+        bool dontStarve, bool vampire)
     {
-        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix, notTheBees);
+        WorldPlan.SetSpecialSeedFlags(drunk, getGood, remix, notTheBees, false, false, false, dontStarve,
+            vampire: vampire);
+        DontStarveDarkness?.Reset();
         EnsureSpecialSeedSources();
     }
 
@@ -1170,11 +1246,13 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         base._Process(delta);
+        // Advance NPCDamageTracker ticks even when the scene currently has no live entities.
+        entities.bosses.BossDamageTracker.Tick();
         if (_pendingJoinAfterTerrain && Player != null && Player.Enable)
         {
             _pendingJoinAfterTerrain = false;
-            Network.JoinServer(string.IsNullOrEmpty(_pendingJoinAddress) ? "127.0.0.1" : _pendingJoinAddress,
-                _pendingJoinPort);
+            Network.JoinServerWithPassword(string.IsNullOrEmpty(_pendingJoinAddress) ? "127.0.0.1" : _pendingJoinAddress,
+                _pendingJoinPort, net.MultiplayerManager.SessionJoinPassword);
         }
         Persistence.PumpPendingVoxelEdits(Terrain, FluidSystem, 64, MossSystem, Trees);
         TryRunFinalSeedCleanupMigration();
@@ -1486,7 +1564,7 @@ public partial class Main : Node3D
                 GD.PushWarning($"[Main] Failed to auto-save player '{Player.PlayerName}': {ex.Message}");
             }
         }
-        if (!string.IsNullOrEmpty(WorldName))
+        if (!string.IsNullOrEmpty(WorldName) && !(Network is { IsClient: true } && WorldFile.IsClientCacheName(WorldName)))
         {
             Persistence.Save(WorldName, this);
             AnglerQuestSystem.Save(this);
@@ -1545,6 +1623,20 @@ public partial class Main : Node3D
         if (markMigrated)
             Persistence.FinalSeedCleanupMigrated = true;
         return converted;
+    }
+
+    // Test/integration marshalling for the plain-C# WorldPersistence state.
+    public bool WorldHardmodeFlag { get => Persistence.IsHardmode; set => Persistence.IsHardmode = value; }
+    public bool DownedGoblinsFlag { get => Persistence.DownedGoblins; set => Persistence.DownedGoblins = value; }
+    public bool DownedPiratesFlag { get => Persistence.DownedPirates; set => Persistence.DownedPirates = value; }
+    public bool SavedGoblinFlag { get => Persistence.SavedGoblin; set => Persistence.SavedGoblin = value; }
+    public void MarkBossDefeatedForTest(string bossId) => Persistence.MarkBossDefeated(bossId);
+    public bool HasDefeatedBossForTest(string bossId) => Persistence.DefeatedBosses.Contains(bossId);
+    public bool HasTownNpcWithMovedInForTest(string typeId)
+    {
+        foreach (var node in GetTree().GetNodesInGroup("npc"))
+            if (node is Npc npc && npc.TypeId == typeId && npc.HasMovedIn) return true;
+        return false;
     }
 
     public bool FinalSeedCleanupMigratedForTest => Persistence.FinalSeedCleanupMigrated;

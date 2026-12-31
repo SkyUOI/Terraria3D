@@ -31,7 +31,15 @@ func run() -> void:
 	panel = menu.get_node("MultiplayerPanel")
 	panel.ClearPendingMultiplayer()
 	await process_frame
+	DirAccess.make_dir_recursive_absolute("user://Players")
+	var pf := FileAccess.open("user://Players/ShowcaseTeam.plr", FileAccess.WRITE)
+	pf.store_string('{"Name":"ShowcaseTeam","Version":1,"Difficulty":"Classic","MainInventory":[{"Id":"CopperShortsword","Amount":1}]}')
+	pf.close()
 	menu.get_node("MainButtons/MultiPlayer").emit_signal("pressed")
+	await process_frame
+	var pchoose: Control = menu.get_node("PlayerChoose")
+	pchoose.SelectPlayerForTest("ShowcaseTeam")
+	pchoose.OnPlayPressed()
 	await process_frame
 	await process_frame
 	await create_timer(0.4).timeout

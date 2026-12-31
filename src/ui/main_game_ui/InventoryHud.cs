@@ -374,6 +374,7 @@ public partial class MainGameUi
         _minimap.LayoutMap(PlayerInventoryOpen);
         PositionSettings();
         LayoutEquipment();
+        LayoutPvpIcons();
         LayoutCrafting();
         LayoutStatusHud();
         LayoutInfoHud();
@@ -440,7 +441,7 @@ public partial class MainGameUi
         var prefix = ItemPrefix.Get(stack.PrefixId);
         if (data is { Damage: > 0 })
         {
-            int dmg = Math.Max(1, Mathf.RoundToInt(data.Damage * (prefix?.DamageMult ?? 1f)));
+            int dmg = ItemPrefix.ApplyWeaponDamage(data.Damage, stack.PrefixId);
             text.Add($"{dmg} " + Tr("Main.Terraria3D.UI.Damage"));
         }
         if (data is { Defense: > 0 }) text.Add($"{data.Defense} " + Ui(10));

@@ -60,13 +60,13 @@ public partial class MultiplayerManager
             Rpc("ClientRemoveDrop", id);
     }
 
-    public void RequestEntityDamage(long netId, int amount, int damageType = 0)
+    public void RequestEntityDamage(long netId, int amount, int damageType = 0, bool crit = false)
     {
         if (!SessionActive) return;
         if (IsHosting)
-            ApplyHostEntityDamage(netId, amount, damageType);
+            ApplyHostEntityDamage(netId, amount, damageType, crit);
         else
-            RpcId(1, "ServerRequestEntityDamage", netId, amount, damageType);
+            RpcId(1, "ServerRequestEntityDamage", netId, amount, damageType, crit);
     }
 
     public void RequestBossSpawn(string typeId)

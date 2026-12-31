@@ -33,6 +33,7 @@ public abstract partial class BossPart : Entity
         base._Ready();
         AddToGroup("boss_minion");
         AddToGroup("boss_part");
+        BossDamageTracker.RegisterMember(this);
         CollisionLayer = 1;
         CollisionMask = 0;
         if (DisableContactDamage)

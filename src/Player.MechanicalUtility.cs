@@ -84,8 +84,9 @@ public partial class Player
             normal = _rulerGridTestNormal;
             return normal != Vector3I.Zero;
         }
-        using var hit = RaycastTerrain(36f + PlacementRangeBonusBlocks);
-        if (hit == null) return false;
+        int tileBoost = TileInteractionBoost(null, placement: true);
+        using var hit = RaycastTerrain(TileInteractionRayDistanceBlocks(tileBoost));
+        if (hit == null || !IsInTileInteractionRange(hit.Position, tileBoost)) return false;
         solidCell = hit.Position;
         normal = hit.PreviousPosition - hit.Position;
         return normal != Vector3I.Zero;

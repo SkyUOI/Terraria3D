@@ -7,7 +7,9 @@ namespace Terraria3D.world;
 /// Collectible Fallen Star (vanilla Item 75): renders the authentic 8-frame Item_75
 /// vertical sheet (22x208 = 8 frames of 22x26) as an animated 3D billboard with a
 /// soft gold glow and warm light, pulls toward and enters the player's inventory,
-/// plays the vanilla Grab sound, and despawns after 300 seconds.
+/// plays the vanilla Grab sound, despawns after 300 seconds, and vanishes at
+/// daybreak with vanilla DustID 15 x10 + GoreID 16/17 x3 (WorldItem 545-555;
+/// skipped in Remix worlds and while the item is being pulled to the player).
 /// </summary>
 public partial class FallenStarPickup : Node3D
 {
@@ -28,10 +30,15 @@ public partial class FallenStarPickup : Node3D
     private StandardMaterial3D _spriteMaterial = null!;
     private Node3D _visualRoot = null!;
     private OmniLight3D _light = null!;
+    private Main? _main;
+    private bool _beingPulled;
+
+    public bool IsBeingPulled => _beingPulled;
 
     public override void _Ready()
     {
         AddToGroup("fallen_star_pickup");
+        _main = GetTree()?.CurrentScene as Main;
         _visualRoot = new Node3D { Name = "Visual" };
         AddChild(_visualRoot);
         var frames = GetFrames();
@@ -150,6 +157,7 @@ public partial class FallenStarPickup : Node3D
         if (GodotObject.IsInstanceValid(_light))
             _light.LightEnergy = 1.05f + Mathf.Sin(_age * 5f) * 0.18f;
 
+        _beingPulled = false;
         if (Target != null && GodotObject.IsInstanceValid(Target))
         {
             float dist = GlobalPosition.DistanceTo(Target.GlobalPosition);
@@ -158,17 +166,47 @@ public partial class FallenStarPickup : Node3D
                 if (dist < PickupRadius)
                 {
                     TryPickup();
-                    return;
+                    if (IsQueuedForDeletion()) return;
                 }
-                if (dist < PickupRadius * 2.5f)
+                else if (dist < PickupRadius * 2.5f)
                 {
                     Vector3 toPlayer = (Target.GlobalPosition - GlobalPosition).Normalized();
                     GlobalPosition += toPlayer * dt * 8.5f;
+                    _beingPulled = true;
                 }
             }
         }
+        if (ShouldDespawnInDaylight())
+        {
+            DespawnInDaylight();
+            return;
+        }
         if (_age >= DespawnTime)
             QueueFree();
+    }
+
+    private bool ShouldDespawnInDaylight()
+    {
+        _main ??= GetTree()?.CurrentScene as Main;
+        var cycle = _main?.DayCycleNode;
+        if (cycle == null) return false;
+        // Vanilla WorldItem.DespawnIfMeetingConditions item 75 check. Our pickup has no
+        // Shimmer state; magnet pull maps to !beingGrabbed so a star at dawn can still
+        // be collected when it is being drawn into the player.
+        return FallenStarDayDespawnRules.ShouldDespawn(
+            dayTime: !cycle.IsNight,
+            remixWorld: WorldPlan.RemixTerrainActive,
+            shimmered: false,
+            beingGrabbed: _beingPulled);
+    }
+
+    private void DespawnInDaylight()
+    {
+        if (GetParent() is { } parent)
+        {
+            FallenStarDespawnEffect.Spawn(parent, GlobalPosition + Vector3.Up * 0.16f, Vector3.Zero);
+        }
+        QueueFree();
     }
 
     private void TryPickup()

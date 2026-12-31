@@ -64,8 +64,8 @@ public partial class MainGameUi
         if (Player?.MainScene is not { } main) return string.Empty;
         return DryadWorldPuritySystem.GetWorldStatusDialog(main, out _);
     }
-    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || ChatOpen || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
-    public bool BlocksMovement => _dialog?.Visible == true || ChatOpen || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksWorldInput => PlayerInventoryOpen || IsTalking || ChatOpen || MultilinePromptOpen || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
+    public bool BlocksMovement => _dialog?.Visible == true || ChatOpen || MultilinePromptOpen || HairWindowOpen || PylonMenuOpen || ReforgeOpen || _settingsModal?.Visible == true || _minimap?.FullscreenOpen == true || _journeyMenu?.Visible == true;
     private bool HasStoragePanel => _openChest != null || ShopOpen || ReforgeOpen;
 
     private void BuildTownUi()

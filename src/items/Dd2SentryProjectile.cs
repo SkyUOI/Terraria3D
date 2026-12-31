@@ -15,6 +15,9 @@ public partial class Dd2SentryProjectile : Node3D
     public string Kind { get; set; } = "Flameburst";
     public string SpriteName { get; set; } = "Projectile_664";
     public int Damage { get; set; } = 17;
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; } = true;
+    public int ArmorPenetration { get; set; }
     public Vector3 Velocity { get; set; }
     public float Radius { get; set; } = 0.4f;
     public float LifeSeconds { get; set; } = 2.2f;
@@ -125,7 +128,8 @@ public partial class Dd2SentryProjectile : Node3D
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(Damage, kb, Kind == "Ballista" ? 4.7f : 3f, DamageType.Summon);
+            entity.TakeDamage(Damage, kb, Kind == "Ballista" ? 4.7f : 3f, DamageType.Summon,
+                DamageCalculator.RollHitCrit(false, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
             if (Kind == "Flameburst") return true;
@@ -149,6 +153,8 @@ public partial class Dd2SentryProjectile : Node3D
                     Name = "FlameburstExplosion",
                     OwnerPlayer = OwnerPlayer,
                     Damage = Damage,
+                    CritChance = CritChance,
+                    ArmorPenetration = ArmorPenetration,
                     Radius = ExplosionRadius,
                     FlashColor = new Color(1f, 0.52f, 0.16f),
                 };

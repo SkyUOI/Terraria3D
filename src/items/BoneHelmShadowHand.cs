@@ -17,6 +17,8 @@ public partial class BoneHelmShadowHand : Node3D
     public Vector3 TargetPoint { get; set; }
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 18;
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; } = true;
     public int PierceRemaining { get; set; } = 3;
     public int ArmorPenetration { get; set; } = 20;
     public float LifeSeconds { get; set; } = 3.0f;
@@ -159,15 +161,9 @@ public partial class BoneHelmShadowHand : Node3D
                 ulong id = collider.GetInstanceId();
                 if (!_hitIds.Add(id))
                     continue;
-                int appliedDamage = Damage;
-                if (ArmorPenetration > 0 && collider is Entity entity && entity.Health != null &&
-                    entity.Health.Defense > 0)
-                {
-                    int ignored = System.Math.Min(ArmorPenetration, entity.Health.Defense);
-                    appliedDamage += (int)System.Math.Ceiling(ignored * 0.5f);
-                }
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
-                target.TakeDamage(appliedDamage, kb, 4.5f, DamageType.Summon);
+                target.TakeDamage(Damage, kb, 4.5f, DamageType.Summon,
+                    DamageCalculator.RollHitCrit(false, CritChance), ApplyDamageVariance, ArmorPenetration);
                 HitsLanded++;
                 PierceRemaining--;
                 if (PierceRemaining <= 0)

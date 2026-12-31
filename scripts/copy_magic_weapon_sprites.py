@@ -22,7 +22,48 @@ DEST = ROOT / "resources" / "images"
 # Cursed Flames (95), Unholy Trident (114), gem staves (121..126, 597),
 # Flower of Frost (253), Poison/Venom Fang (265/355), Golden Shower (280),
 # Frost Staff (359), Sky Fracture (660).
-PROJECTILE_IDS = [20, 27, 45, 93, 94, 95, 114, 121, 122, 123, 124, 125, 126, 150, 181, 189, 206, 237, 238, 239, 253, 254, 265, 280, 355, 359, 482, 494, 496, 597, 660, 954]
+PROJECTILE_IDS = [
+    20,
+    27,
+    45,
+    76,
+    77,
+    78,
+    93,
+    94,
+    95,
+    114,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    150,
+    181,
+    189,
+    206,
+    237,
+    238,
+    239,
+    253,
+    254,
+    265,
+    280,
+    355,
+    359,
+    476,
+    482,
+    494,
+    496,
+    510,
+    511,
+    512,
+    513,
+    597,
+    660,
+    954,
+]
 
 
 def main() -> None:
@@ -39,8 +80,10 @@ def main() -> None:
             continue
         shutil.copyfile(src, dst)
         copied += 1
-    print(f"Copied {copied} new magic-weapon projectile sprites to {DEST.relative_to(ROOT)} "
-          f"({len(PROJECTILE_IDS) - copied} already present)")
+    print(
+        f"Copied {copied} new magic-weapon projectile sprites to {DEST.relative_to(ROOT)} "
+        f"({len(PROJECTILE_IDS) - copied} already present)"
+    )
 
 
 if __name__ == "__main__":

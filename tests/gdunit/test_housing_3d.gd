@@ -423,6 +423,94 @@ func test_housing_validation_feedback_and_query_ui() -> void:
 
 	await Helper.dispose_world(self, world)
 
+func test_housing_unsafe_walls_and_stinkbug_blockers() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	_park_all_npcs(player)
+	var tool = world.Terrain.get_voxel_tool()
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(-14, 16, 14)
+	var size := Vector3i(5, 4, 3)
+	var door_cell := origin + Vector3i(size.x, 0, size.z / 2)
+	var center := _cell_world(world, origin + Vector3i(2, 2, 1))
+	_build_room(world, tool, origin, size, door_cell)
+	await get_tree().process_frame
+	player.GiveItem("Torch", 10)
+	player.GiveItem("WoodenTable", 10)
+	player.GiveItem("WoodenChair", 10)
+	player.GiveItem("WoodenDoor", 10)
+	player.GiveItem("StinkbugHousingBlocker", 10)
+	player.GiveItem("StinkbugHousingBlockerEcho", 10)
+	assert_bool(_place_item(player, "WoodenDoor", door_cell)).is_true()
+	assert_bool(_place_item(player, "Torch", origin + Vector3i(0, 0, 0))).is_true()
+	assert_bool(_place_item(player, "WoodenTable", origin + Vector3i(0, 0, 2))).is_true()
+	assert_bool(_place_item(player, "WoodenChair", origin + Vector3i(4, 0, 2))).is_true()
+	await get_tree().process_frame
+
+	# Natural/unsafe wall faces trigger TownNPCHousingFailureReasons.RoomHasUnsafeWalls.
+	var natural_cell := origin + Vector3i(-1, 1, 0)
+	assert_bool(world.Walls.PlaceWall(natural_cell, Vector3i.RIGHT, "CaveWallUnsafe")).is_true()
+	await get_tree().process_frame
+	var unsafe_info: Dictionary = world.GetHousingInfo(center, 8.0, "")
+	assert_bool(bool(unsafe_info.get("valid", true))).is_false()
+	assert_str(str(unsafe_info.get("failure", ""))).is_equal("TooManyUnsafeWalls")
+	assert_str(str(unsafe_info.get("message", ""))).is_equal(
+		str(TranslationServer.translate("Town.TownNPCHousingFailureReasons.RoomHasUnsafeWalls")))
+	assert_bool(world.Walls.RemoveWall(natural_cell, Vector3i.RIGHT)).is_true()
+	_place_walls(world, origin, size)
+	await get_tree().process_frame
+	assert_bool(bool(world.GetHousingInfo(center, 8.0, "").get("valid", false))).is_true()
+
+	# Stinkbug Blocker / Ghostly Stinkbug Blocker fail non-pet NPC housing.
+	var blocker_cell := origin + Vector3i(1, 0, 1)
+	assert_bool(_place_item(player, "StinkbugHousingBlocker", blocker_cell)).override_failure_message(
+		"StinkbugHousingBlocker should place inside the room").is_true()
+	await get_tree().process_frame
+	var stink_info: Dictionary = world.GetHousingInfo(center, 8.0, "")
+	assert_bool(bool(stink_info.get("valid", true))).is_false()
+	assert_str(str(stink_info.get("failure", ""))).is_equal("RoomHasAStinkbug")
+	assert_str(str(stink_info.get("message", ""))).is_equal(
+		str(TranslationServer.translate("Town.TownNPCHousingFailureReasons.RoomHasAStinkbug")))
+	assert_bool(await _free_furniture(world, "StinkbugHousingBlocker")).is_true()
+
+	assert_bool(_place_item(player, "StinkbugHousingBlockerEcho", blocker_cell)).is_true()
+	await get_tree().process_frame
+	var echo_info: Dictionary = world.GetHousingInfo(center, 8.0, "")
+	assert_bool(bool(echo_info.get("valid", true))).is_false()
+	assert_str(str(echo_info.get("failure", ""))).is_equal("RoomHasAnEchoStinkbug")
+	assert_str(str(echo_info.get("message", ""))).is_equal(
+		str(TranslationServer.translate("Town.TownNPCHousingFailureReasons.RoomHasAnEchoStinkbug")))
+	# Town pets are exempt from stinkbug blockers (vanilla NPCID.Sets.IsTownPet).
+	var cat := Helper.ensure_town_npc(get_tree(), "TownCat", world)
+	assert_object(cat).is_not_null()
+	if cat != null:
+		assert_bool(bool(world.GetHousingInfo(center, 8.0, "TownCat").get("valid", false))).is_true()
+	assert_bool(await _free_furniture(world, "StinkbugHousingBlockerEcho")).is_true()
+	assert_bool(bool(world.GetHousingInfo(center, 8.0, "").get("valid", false))).is_true()
+
+	# Truffle special housing condition (vanilla WorldGen.CheckSpecialTownNPCSpawningConditions):
+	# requires 100 mushroom blocks in the room and reports LegacyInterface.55 + TypeName.
+	var truffle_info: Dictionary = world.GetHousingInfo(center, 8.0, "Truffle")
+	assert_str(str(truffle_info.get("failure", ""))).is_equal("MissingSpecialRequirement")
+	assert_str(str(truffle_info.get("message", ""))).is_equal(
+		str(TranslationServer.translate("Legacy.LegacyInterface.55")) + " " +
+		str(TranslationServer.translate("NPCs.NPCName.Truffle")))
+	var mushroom_model := int(world.GetBlockModel("GlowingMushroomBlock"))
+	for x in range(origin.x - 1, origin.x + size.x + 1):
+		for y in range(origin.y - 1, origin.y + size.y + 1):
+			for z in range(origin.z - 1, origin.z + size.z + 1):
+				var inside: bool = x >= origin.x and x < origin.x + size.x \
+					and y >= origin.y and y < origin.y + size.y \
+					and z >= origin.z and z < origin.z + size.z
+				if not inside:
+					tool.set_voxel(Vector3i(x, y, z), mushroom_model)
+	await get_tree().process_frame
+	assert_bool(bool(world.GetHousingInfo(center, 8.0, "Truffle").get("valid", false))).override_failure_message(
+		"Truffle housing with >=100 mushroom blocks should be valid").is_true()
+
+	await Helper.dispose_world(self, world)
+
 func test_happiness_princess_lovestruck_and_pricing() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -688,6 +776,7 @@ func test_pylon_families_biomes_and_teleport_rules() -> void:
 
 	# 3. Placing all 11 pylon families through the shared item action; duplicates rejected.
 	var placed_cells := {}
+	var pylon_floor := int(world.GetBlockModel("Stone"))
 	for i in range(PYLON_FAMILIES.size()):
 		var family := str(PYLON_FAMILIES[i])
 		var cell := base + Vector3i(-24 + i * 3, 32, -12)
@@ -695,6 +784,7 @@ func test_pylon_families_biomes_and_teleport_rules() -> void:
 		while int(world.GetVoxelModel(cell)) != 0 and guard < 20:
 			cell.y += 1
 			guard += 1
+		tool.set_voxel(cell + Vector3i.DOWN, pylon_floor)
 		player.GiveItem(str(PYLON_ITEMS[family]), 1)
 		assert_bool(player.SelectItemById(str(PYLON_ITEMS[family]))).is_true()
 		assert_bool(player.PlaceSelectedBlockAt(cell)).override_failure_message(

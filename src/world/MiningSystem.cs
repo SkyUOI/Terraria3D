@@ -153,6 +153,17 @@ public partial class MiningSystem : Node3D
     public static int GetToolUseAnimation(string? itemId) => VanillaToolStats.Get(itemId).UseAnimation;
     public static int GetToolTileBoost(string? itemId) => VanillaToolStats.Get(itemId).TileBoost;
 
+    /// <summary>
+    /// Vanilla Item.tileBoost for any item, including non-mining placeables/wrenches/buckets
+    /// whose tileBoost is loaded from items.json ItemType metadata, falling back to ToolStats.
+    /// </summary>
+    public static int GetItemTileBoost(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId)) return 0;
+        int itemBoost = ItemRegistry.Exists(itemId) ? ItemRegistry.Get(itemId).TileBoost : 0;
+        return itemBoost != 0 ? itemBoost : GetToolTileBoost(itemId);
+    }
+
     public static bool IsNoFailTile(int tileId) => NoFailTiles.Contains(tileId);
     public static bool IsDungeonTile(int tileId) => DungeonTiles.Contains(tileId);
     public static bool IsCloudTile(int tileId) => CloudTiles.Contains(tileId);
@@ -443,11 +454,26 @@ public partial class MiningSystem : Node3D
             item.GetParent() == main && !item.IsQueuedForDeletion() &&
             ForbidsSlopingTiles.Contains(PlacedFurnitureTileType(item.FurnitureId)))
             return true;
-        if (main.Wiring?.GetDeviceTypeAt(cell) == "Teleporter") return true;
+        if (main.Wiring != null)
+        {
+            foreach (WiringSystem.WiredDevice dev in main.Wiring.Devices)
+            {
+                if (dev.DeviceType != "Teleporter") continue;
+                // Vanilla tile 235 TileObjectData 3x1 footprint centered on its anchor:
+                // ForbidsSloping applies to every occupied column, not just the anchor.
+                if (dev.VoxelPos.Z == cell.Z && dev.VoxelPos.Y == cell.Y &&
+                    Math.Abs(dev.VoxelPos.X - cell.X) <= 1)
+                    return true;
+            }
+        }
         foreach (Node node in main.GetTree().GetNodesInGroup("placed_pylon"))
         {
-            if (node is PlacedPylon pylon && GodotObject.IsInstanceValid(pylon) &&
-                !pylon.IsQueuedForDeletion() && pylon.VoxelPos == cell)
+            if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon) ||
+                pylon.IsQueuedForDeletion()) continue;
+            // Vanilla tile 597 pylon 3x4 bottom row covers x-1..x+1; 3D compresses the
+            // vertical footprint to the anchor cell but preserves the 3-wide base.
+            if (pylon.VoxelPos.Z == cell.Z && pylon.VoxelPos.Y == cell.Y &&
+                Math.Abs(pylon.VoxelPos.X - cell.X) <= 1)
                 return true;
         }
         return false;

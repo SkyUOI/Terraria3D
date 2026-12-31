@@ -665,7 +665,8 @@ public partial class Main
         if (!IsHardmode || hammer < 80)
         {
             if (player != null && GodotObject.IsInstanceValid(player))
-                player.TakeDamage(Math.Max(1, player.Health / 2), Vector3.Zero, 0f, entities.DamageType.Contact);
+                player.TakeDamage(Math.Max(1, player.Health / 2), Vector3.Zero, 0f, entities.DamageType.Contact,
+                    PlayerDeathSource.ByOther(Player.VanillaDeathOtherSlain));
             audio.SoundManager.Play("Tink_0", -4f, 0.06f);
             GD.Print("[Altar] A Pwnhammer and Hardmode are required to smash a Demon/Crimson Altar.");
             return false;
@@ -1164,9 +1165,24 @@ public partial class Main
             var spawned = FindTownNpcByType(typeId);
             if (spawned != null)
             {
-                spawned.VanillaHomelessDespawn = !spawned.HasMovedIn;
+                bool housed = Player != null && GodotObject.IsInstanceValid(Player) &&
+                    CheckHousingNear(Player.GlobalPosition);
+                spawned.HasMovedIn = housed;
+                if (housed) spawned.HomePosition = spawned.GlobalPosition;
+                spawned.VanillaHomelessDespawn = !housed;
                 VanillaChat.AnnounceTownNpcArrival(this, spawned);
             }
+        }
+        void SpawnArrivedPet(string typeId, int ox, int oz)
+        {
+            SpawnManager.SpawnNpcNearSpawn(typeId, ox, oz);
+            var spawned = FindTownNpcByType(typeId);
+            if (spawned == null) return;
+            // Vanilla SpawnTownNPC requires a valid house; arrival broadcasts HasArrived
+            // (not the homeless arrival line) and pets stay permanently.
+            spawned.HasMovedIn = true;
+            spawned.VanillaHomelessDespawn = false;
+            VanillaChat.AnnounceTownNpcArrival(this, spawned);
         }
 
         if (!WorldPlan.RemixTerrainActive && !HasNpc("Guide"))
@@ -1268,6 +1284,23 @@ public partial class Main
         if (!HasNpc("Tavernkeep") && BartenderRescued)
         {
             SpawnArriving("Tavernkeep", -10, -10);
+            return;
+        }
+        // Vanilla Main.UpdateTime_SpawnTownNPCs town pet spawns: once the license has been
+        // used (NPC.boughtCat/Dog/Bunny) the pet moves into a house and prints HasArrived.
+        if (!HasNpc("TownCat") && BoughtCat)
+        {
+            SpawnArrivedPet("TownCat", -5, 5);
+            return;
+        }
+        if (!HasNpc("TownDog") && BoughtDog)
+        {
+            SpawnArrivedPet("TownDog", 5, 5);
+            return;
+        }
+        if (!HasNpc("TownBunny") && BoughtBunny)
+        {
+            SpawnArrivedPet("TownBunny", -5, -5);
             return;
         }
 

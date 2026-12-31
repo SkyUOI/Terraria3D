@@ -407,6 +407,7 @@ public partial class MossConversionSystem : Node
         RevalidateLongMossNeighbors(cell);
         MainScene?.Herbs?.NotifyBlockChanged(cell, newModel);
         MainScene?.Thorns?.NotifyBlockChanged(cell, newModel);
+        PressurePadSupportSystem.NotifyBlockChanged(MainScene, cell);
     }
 
     private void RevalidateLongMossNeighbors(Vector3I changedCell)

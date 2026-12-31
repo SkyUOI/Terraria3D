@@ -613,6 +613,128 @@ public partial class AudioReferenceParityTests
     }
 
     [TestCase]
+    public void MusicRoutingRainbowBoulderAndFrostLegionFollowVanillaPriority()
+    {
+        static int Cue(MusicRouteContext context) => SoundManager.SelectMusicCue(context);
+
+        // Main.ShouldPlayRainbowBoulderMusic -> 102, then 103 after the start completion flag.
+        AssertInt(Cue(new MusicRouteContext { RainbowBoulderActive = true }))
+            .OverrideFailureMessage("Rainbow Boulder start").IsEqual(102);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            RainbowBoulderStartFinished = true,
+        })).OverrideFailureMessage("Rainbow Boulder loop after start").IsEqual(103);
+        AssertInt(Cue(new MusicRouteContext { RainbowBoulderStartFinished = true }))
+            .OverrideFailureMessage("Finished flag without active event is ignored").IsEqual(1);
+
+        // Rainbow Boulder follows boss checks and precedes Pirate/Goblin/Old Ones.
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            ActiveInvasion = "PirateInvasion",
+        })).OverrideFailureMessage("Rainbow precedes Pirate Invasion").IsEqual(102);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            RainbowBoulderStartFinished = true,
+            ActiveInvasion = "GoblinArmy",
+        })).OverrideFailureMessage("Rainbow 103 precedes Goblin Army").IsEqual(103);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            ActiveInvasion = "OldOnesArmy",
+        })).OverrideFailureMessage("Rainbow precedes Old One's Army").IsEqual(102);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            Bosses = new[] { "Deerclops" },
+        })).OverrideFailureMessage("Deerclops precedes Rainbow Boulder").IsEqual(90);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            Bosses = new[] { "MoonLord" },
+        })).OverrideFailureMessage("Moon Lord precedes Rainbow Boulder").IsEqual(38);
+        AssertInt(Cue(new MusicRouteContext
+        {
+            RainbowBoulderActive = true,
+            ActiveInvasion = "FrostLegion",
+        })).OverrideFailureMessage("Frost Legion flag4 precedes Rainbow Boulder").IsEqual(13);
+
+        // Frost Legion (flag4 -> 13) shares Brain of Cthulhu's rung and precedes
+        // Golem, Skeletron, Queen Bee, Queen Slime, Eater of Worlds and Deerclops.
+        foreach (string boss in new[]
+                 {
+                     "Golem", "Skeletron", "QueenBee", "QueenSlime", "EaterOfWorlds", "Deerclops",
+                 })
+        {
+            AssertInt(Cue(new MusicRouteContext
+            {
+                ActiveInvasion = "FrostLegion",
+                Bosses = new[] { boss },
+            })).OverrideFailureMessage($"Frost Legion should precede {boss}").IsEqual(13);
+        }
+        AssertInt(Cue(new MusicRouteContext
+        {
+            ActiveInvasion = "FrostLegion",
+            Bosses = new[] { "Plantera" },
+        })).OverrideFailureMessage("Plantera still precedes Frost Legion").IsEqual(24);
+    }
+
+    [TestCase]
+    public void LegacyRestartPreviousFlagsMatchVanillaItemAndHitRules()
+    {
+        static Func<int, int, int> Pick(int value) => (_, _) => value;
+
+        var item5 = VanillaLegacySoundCatalog.Resolve(2, 5)!.Value;
+        AssertBool(item5.RestartPrevious).OverrideFailureMessage("Default item style stops previous").IsTrue();
+        foreach (int overlapStyle in new[] { 9, 10, 24, 26, 34, 43, 103, 156, 162, 205 })
+            AssertBool(VanillaLegacySoundCatalog.Resolve(2, overlapStyle)!.Value.RestartPrevious)
+                .OverrideFailureMessage($"Item style {overlapStyle} should allow overlap").IsFalse();
+        var item53 = VanillaLegacySoundCatalog.Resolve(2, 53)!.Value;
+        AssertBool(item53.SingleInstance).IsTrue();
+        AssertBool(item53.RestartPrevious).IsFalse();
+        var item47 = VanillaLegacySoundCatalog.Resolve(47, 0)!.Value;
+        AssertString(item47.Sound).IsEqual("Item_133");
+        AssertBool(item47.RestartPrevious).IsTrue();
+        AssertString(item47.RestartGroup).IsEqual("Item_133_138");
+        var item53Type = VanillaLegacySoundCatalog.Resolve(53, 0)!.Value;
+        AssertString(item53Type.Sound).IsEqual("Item_139");
+        AssertBool(item53Type.RestartPrevious).IsTrue();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(0, 1, Pick(0))!.Value.RestartPrevious).IsTrue();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(1, 1, Pick(0))!.Value.RestartPrevious).IsTrue();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(3, 1)!.Value.RestartPrevious).IsTrue();
+        var npcHit57 = VanillaLegacySoundCatalog.Resolve(3, 57)!.Value;
+        AssertBool(npcHit57.SingleInstance).IsTrue();
+        AssertBool(npcHit57.RestartPrevious).IsFalse();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(4, 1)!.Value.RestartPrevious).IsFalse();
+    }
+
+    [TestCase]
+    public void LegacySingleInstanceFlagsAndGroupsMatchVanillaChecks()
+    {
+        static Func<int, int, int> Pick(int value) => (_, _) => value;
+
+        AssertBool(VanillaLegacySoundCatalog.Resolve(32, 77)!.Value.SingleInstance)
+            .OverrideFailureMessage("Zombie style 32 checks SoundInstanceZombie[style].Playing").IsTrue();
+        var zombie65 = VanillaLegacySoundCatalog.Resolve(65, 0, Pick(115))!.Value;
+        AssertString(zombie65.Sound).IsEqual("Zombie_115");
+        AssertBool(zombie65.SingleInstance).IsTrue();
+        AssertString(zombie65.SingleInstanceGroup).IsEqual("Zombie_115_117");
+        var zombie66 = VanillaLegacySoundCatalog.Resolve(66, 0, Pick(123))!.Value;
+        AssertString(zombie66.Sound).IsEqual("Zombie_123");
+        AssertBool(zombie66.SingleInstance).IsTrue();
+        AssertString(zombie66.SingleInstanceGroup).IsEqual("Zombie_121_123");
+        // Non-single legacy styles keep default false/null group.
+        var item1 = VanillaLegacySoundCatalog.Resolve(2, 1, Pick(0))!.Value;
+        AssertBool(item1.SingleInstance).IsFalse();
+        AssertString(item1.SingleInstanceGroup ?? string.Empty).IsEqual(string.Empty);
+        var item53 = VanillaLegacySoundCatalog.Resolve(2, 53)!.Value;
+        AssertBool(item53.SingleInstance).IsTrue();
+        AssertString(item53.SingleInstanceGroup ?? string.Empty).IsEqual(string.Empty);
+    }
+
+    [TestCase]
     public void MoonLordCountdownMusicGainMatchesVanillaMainUpdateAudio()
     {
         // Main.UpdateAudio lines 9944-9957: (countdown/max)^2 above 20%,

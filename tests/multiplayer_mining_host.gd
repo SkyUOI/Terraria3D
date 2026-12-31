@@ -70,16 +70,18 @@ func _clear_box(tool, center: Vector3i) -> void:
 
 func _setup_anchors() -> void:
 	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	# Client-submitted hits must be inside the vanilla host reach box (5/3 + body/bonus);
+	# host-local direct API hits may stay isolated far above the surface.
 	anchors = {
-		"block_remote": base + Vector3i(4, 12, 0),
+		"block_remote": base + Vector3i(2, 1, 2),
 		"block_break": base + Vector3i(8, 12, 0),
 		"block_host": base + Vector3i(12, 12, 0),
 		"wall_host": base + Vector3i(16, 12, 0),
-		"wall_client": base + Vector3i(20, 12, 0),
-		"protected": base + Vector3i(24, 12, 0),
+		"wall_client": base + Vector3i(-2, 1, 2),
+		"protected": base + Vector3i(-2, 1, -2),
 		"late": base + Vector3i(28, 12, 0),
 		"fall_host": base + Vector3i(32, 12, 0),
-		"fall_client": base + Vector3i(36, 12, 0),
+		"fall_client": base + Vector3i(2, 1, -2),
 		"far": base + Vector3i(70, 12, 0),
 	}
 	var tool = world.Terrain.get_voxel_tool()

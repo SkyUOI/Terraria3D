@@ -163,6 +163,7 @@ func test_utility_buff_potions_and_systems() -> void:
 	player.SelectHotbarSlot(0)
 	await get_tree().process_frame
 	player.UseSelectedItem()
+	player.AdvancePotionUseForTest(0.2)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_int(int(player.CountInventoryItem("RecallPotion"))).is_equal(0)

@@ -35,7 +35,9 @@ def sheet_frame(sheet: Image.Image, block: int, w: int = 2, h: int = 3):
     for tx in range(w):
         for ty in range(h):
             raw.paste(
-                sheet.crop((tx * 18, y_off + ty * 18, tx * 18 + 16, y_off + ty * 18 + 16)),
+                sheet.crop(
+                    (tx * 18, y_off + ty * 18, tx * 18 + 16, y_off + ty * 18 + 16)
+                ),
                 (tx * 16, ty * 16),
             )
     q = raw.resize((w * 8, h * 8), 0)
@@ -72,12 +74,21 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     TARGET.mkdir(parents=True, exist_ok=True)
     (OUT / "voxels.json").write_text(json.dumps(vox))
-    (OUT / "sizes.json").write_text(json.dumps({str(k): q.size for k, q in frames.items()}))
+    (OUT / "sizes.json").write_text(
+        json.dumps({str(k): q.size for k, q in frames.items()})
+    )
     (OUT / "project.godot").write_text("config_version=5\n")
     subprocess.run(
         [
-            "blender", "-t", "4", "-b", "--factory-startup", "--python-exit-code", "1",
-            "-P", str(ROOT / "scripts/voxel_batch/bake.py"),
+            "blender",
+            "-t",
+            "4",
+            "-b",
+            "--factory-startup",
+            "--python-exit-code",
+            "1",
+            "-P",
+            str(ROOT / "scripts/voxel_batch/bake.py"),
         ],
         cwd=OUT,
         check=True,
@@ -111,7 +122,10 @@ func _initialize():
     subprocess.run(
         [
             str(ROOT / "specified_godot/bin/godot.linuxbsd.editor.x86_64.mono"),
-            "--headless", "--path", str(ROOT), "--script",
+            "--headless",
+            "--path",
+            str(ROOT),
+            "--script",
             str(OUT / "pack_echo.gd"),
         ],
         check=True,

@@ -13,6 +13,9 @@ public partial class Dd2SentryExplosion : Node3D
 {
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 24;
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; } = true;
+    public int ArmorPenetration { get; set; }
     public float Radius { get; set; } = 2.25f;
     public bool VisualOnly { get; set; }
     public string SpriteName { get; set; } = "";
@@ -124,7 +127,8 @@ public partial class Dd2SentryExplosion : Node3D
             Vector3 kb = new(delta.X, 0f, delta.Z);
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(Damage, kb, 3f, DamageType.Summon);
+            entity.TakeDamage(Damage, kb, 3f, DamageType.Summon,
+                DamageCalculator.RollHitCrit(false, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
             {
                 HitCount++;

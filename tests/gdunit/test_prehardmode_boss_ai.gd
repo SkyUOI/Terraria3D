@@ -233,6 +233,13 @@ func test_prehardmode_boss_stats_assets_localization_and_parts() -> void:
 		assert_object(guardian.MainSprite).is_not_null()
 		if guardian.MainSprite != null:
 			assert_str(guardian.MainSprite.SpriteName).is_equal("NPC_68")
+			var quad = guardian.MainSprite.get_node_or_null("Hd2dQuad")
+			assert_object(quad).is_not_null()
+			if quad != null:
+				assert_bool(quad.visible).override_failure_message(
+					"Dungeon Guardian billboard must be hidden by the 3D model").is_false()
+		assert_object(guardian.get_node_or_null("Model/Model3D")).override_failure_message(
+			"Dungeon Guardian must attach its dedicated 3D skull model").is_not_null()
 		word_world_events(world)
 		await _clear_bosses()
 	await Helper.dispose_world(self, world)
@@ -521,6 +528,71 @@ func test_brain_creeper_orbit_lunge_phase2_teleport_and_expert_illusions() -> vo
 	await Helper.dispose_world(self, world)
 
 
+func test_dungeon_guardian_contact_damage_and_no_wall_push() -> void:
+	var holder: Array = await _spawn_world(60.0)
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	player.set_physics_process(true)
+	player.InvincibilityTime = 0.66
+	player.ResetDamageInvincibilityForTest()
+	player.Godmode = false
+	player.Health = 100000
+	player.HealthMax = 100000
+	var floor_y := player.global_position.y
+
+	# Build a thin stone wall just behind the player (toward +Z); the guardian rushes in from -Z.
+	var tool = world.Terrain.get_voxel_tool()
+	var center := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var stone: int = int(world.GetBlockModel("Stone"))
+	var wall_local_z := center.z + 4
+	for x in range(-3, 4):
+		for y in range(-4, 4):
+			tool.set_voxel(Vector3i(center.x + x, center.y + y, wall_local_z), stone)
+	var wall_world_z: float = world.Terrain.to_global(Vector3(center.x + 0.5, center.y, wall_local_z + 0.5)).z
+	for _i in range(4):
+		await get_tree().physics_frame
+
+	# Godmode isolates physical collision: the guardian must pass through the player
+	# without shoving the player's CharacterBody3D into or through the wall/floor.
+	player.Godmode = true
+	var start_pos := player.global_position
+	var guardian = await _spawn_boss(world, player, "DungeonGuardian", Vector3(0.0, 0.4, -6.0))
+	assert_object(guardian).is_not_null()
+	if guardian != null:
+		var hit_shape := guardian.get_node("HitCollider").shape as SphereShape3D
+		var contact_shape := guardian.get_node("ContactArea").get_child(0).shape as SphereShape3D
+		assert_object(hit_shape).is_not_null()
+		assert_object(contact_shape).is_not_null()
+		assert_float(contact_shape.radius).override_failure_message(
+			"Boss ContactArea must match the boss HitCollider radius").is_equal_approx(hit_shape.radius, 0.01)
+		assert_bool(player.get_collision_exceptions().has(guardian)).override_failure_message(
+			"Player must not physically collide with boss bodies (vanilla bosses fly through players)").is_true()
+		for _i in range(45):
+			await get_tree().physics_frame
+		var dist_xz := Vector2(player.global_position.x - start_pos.x,
+			player.global_position.z - start_pos.z).length()
+		assert_float(dist_xz).override_failure_message(
+			"Guardian collision must not shove the player (dxz=%f)" % dist_xz).is_less(0.25)
+		assert_float(player.global_position.z).override_failure_message(
+			"Player was pushed through the stone wall").is_less(wall_world_z - 0.05)
+		assert_float(player.global_position.y).override_failure_message(
+			"Player was pushed through the floor").is_greater(floor_y - 0.5)
+
+		# Real contact now kills/damages even while overlapping; sustained overlap deals
+		# another hit after the player's invincibility window expires.
+		var serial_before: int = player.DamageTakenSerial
+		player.Godmode = false
+		player.ResetDamageInvincibilityForTest()
+		for _i in range(75):
+			await get_tree().physics_frame
+		assert_int(player.DamageTakenSerial - serial_before).override_failure_message(
+			"Dungeon Guardian must keep dealing contact damage while overlapping after i-frames").is_greater_equal(2)
+		assert_float(player.global_position.y).override_failure_message(
+			"Player fell through terrain after guardian contact").is_greater(floor_y - 0.5)
+	await _clear_bosses()
+	await Helper.dispose_world(self, world)
+
+
 func test_skeletron_hands_spin_homing_skulls_and_dungeon_guardian() -> void:
 	var holder: Array = await _spawn_world(60.0)
 	var world: Node = holder[0]
@@ -630,6 +702,8 @@ func test_skeletron_hands_spin_homing_skulls_and_dungeon_guardian() -> void:
 		assert_object(guardian.MainSprite).is_not_null()
 		if guardian.MainSprite != null:
 			assert_str(guardian.MainSprite.SpriteName).is_equal("NPC_68")
+		assert_object(guardian.get_node_or_null("Model/Model3D")).override_failure_message(
+			"Dungeon Guardian must attach its dedicated 3D skull model").is_not_null()
 		var dist_before: float = guardian.global_position.distance_to(player.global_position)
 		for _i in range(12):
 			await get_tree().physics_frame

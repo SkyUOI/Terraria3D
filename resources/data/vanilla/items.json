@@ -123,7 +123,8 @@
       "maxStack": 1,
       "icon": "Item_3620",
       "price": 20000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "Actuator": {
       "displayName": "Actuator",
@@ -968,8 +969,8 @@
       "displayName": "Amethyst Staff",
       "category": "Weapon",
       "maxStack": 1,
-      "tooltip": "Uses 5 mana; shoots an amethyst bolt",
-      "damage": 17,
+      "tooltip": "Uses 7 mana; shoots an amethyst bolt",
+      "damage": 15,
       "icon": "Item_739",
       "price": 2000,
       "researchCount": 1,
@@ -1777,7 +1778,7 @@
       "displayName": "Aqua Scepter",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 90,
+      "damage": 27,
       "icon": "Item_157",
       "price": 87500,
       "autoReuse": true,
@@ -3034,7 +3035,7 @@
       "displayName": "BeeGun",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 21,
+      "damage": 9,
       "icon": "Item_1121",
       "price": 100000,
       "autoReuse": true,
@@ -3071,7 +3072,7 @@
       "displayName": "BeeKeeper",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 26,
+      "damage": 30,
       "icon": "Item_1123",
       "price": 100000,
       "autoReuse": true,
@@ -4416,7 +4417,8 @@
       "maxStack": 999,
       "icon": "Item_850",
       "price": 20000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "BlueandBlackDye": {
       "metadataOnly": true,
@@ -4671,7 +4673,6 @@
       "displayName": "BoneRattle",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 11,
       "icon": "Item_3060",
       "price": 375000,
       "researchCount": 1,
@@ -4833,7 +4834,8 @@
       "maxStack": 999,
       "icon": "Item_2739",
       "price": 5000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "BootStatue": {
       "metadataOnly": true,
@@ -5194,7 +5196,8 @@
       "maxStack": 999,
       "icon": "Item_3031",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "BottomlessHoneyBucket": {
       "displayName": "Bottomless Honey Bucket",
@@ -5202,7 +5205,8 @@
       "maxStack": 1,
       "icon": "Item_5302",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "BottomlessLavaBucket": {
       "displayName": "Bottomless Lava Bucket",
@@ -5210,7 +5214,8 @@
       "maxStack": 1,
       "icon": "Item_4820",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "BottomlessShimmerBucket": {
       "displayName": "Bottomless Shimmer Bucket",
@@ -5218,7 +5223,8 @@
       "maxStack": 999,
       "icon": "Item_5364",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "Boulder": {
       "displayName": "Boulder",
@@ -6777,7 +6783,8 @@
       "maxStack": 999,
       "icon": "Item_85",
       "price": 200,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "ChainGuillotines": {
       "displayName": "Chain Guillotines",
@@ -8240,7 +8247,7 @@
       "category": "Tool",
       "maxStack": 1,
       "tooltip": "Can chop down trees",
-      "damage": 7,
+      "damage": 3,
       "icon": "Item_3506",
       "price": 400,
       "autoReuse": true,
@@ -8371,7 +8378,7 @@
       "category": "Tool",
       "maxStack": 1,
       "tooltip": "Can mine stone and basic ores",
-      "damage": 5,
+      "damage": 4,
       "icon": "Item_3509",
       "price": 500,
       "autoReuse": true,
@@ -8411,7 +8418,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "tooltip": "A basic copper sword",
-      "damage": 14,
+      "damage": 5,
       "icon": "Item_3507",
       "price": 350,
       "researchCount": 1,
@@ -11480,8 +11487,8 @@
       "displayName": "Diamond Staff",
       "category": "Weapon",
       "maxStack": 1,
-      "tooltip": "Uses 8 mana; shoots a piercing diamond bolt",
-      "damage": 26,
+      "tooltip": "Uses 9 mana; shoots a diamond bolt",
+      "damage": 23,
       "icon": "Item_744",
       "price": 30000,
       "autoReuse": true,
@@ -14777,7 +14784,7 @@
       "displayName": "FireWhip",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 36,
+      "damage": 37,
       "icon": "Item_4912",
       "price": 150000,
       "researchCount": 1,
@@ -15866,7 +15873,7 @@
       "displayName": "FlowerWhip",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 15,
+      "damage": 50,
       "icon": "Item_5477",
       "price": 300000,
       "researchCount": 1,
@@ -15876,7 +15883,7 @@
       "displayName": "Flower of Fire",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 85,
+      "damage": 48,
       "icon": "Item_112",
       "price": 125000,
       "useSound": "Item_20"
@@ -15960,6 +15967,7 @@
       "displayName": "Flymeal",
       "category": "Weapon",
       "maxStack": 999,
+      "damage": 15,
       "icon": "Item_5129",
       "price": 17500,
       "useSound": "Item_1"
@@ -18393,7 +18401,7 @@
       "displayName": "GolemFist",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 76,
+      "damage": 90,
       "icon": "Item_1297",
       "price": 350000,
       "autoReuse": true,
@@ -19993,7 +20001,8 @@
       "maxStack": 999,
       "icon": "Item_851",
       "price": 20000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "GreenandBlackDye": {
       "metadataOnly": true,
@@ -20018,7 +20027,7 @@
       "displayName": "GrenadeLauncher",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 50,
+      "damage": 60,
       "icon": "Item_758",
       "price": 350000,
       "autoReuse": true,
@@ -21021,7 +21030,7 @@
       "displayName": "HeatRay",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 36,
+      "damage": 90,
       "icon": "Item_1295",
       "price": 350000,
       "autoReuse": true,
@@ -21377,7 +21386,6 @@
       "displayName": "HiveWand",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 15,
       "icon": "Item_1129",
       "price": 25000,
       "autoReuse": true,
@@ -21412,7 +21420,8 @@
       "maxStack": 999,
       "icon": "Item_5303",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "HoneyBalloon": {
       "displayName": "Honey Balloon",
@@ -21840,6 +21849,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 17,
+      "critBonus": 2,
       "icon": "Item_724",
       "price": 20000,
       "autoReuse": true,
@@ -22844,6 +22854,7 @@
       "displayName": "Jousting Lance",
       "category": "Weapon",
       "maxStack": 1,
+      "damage": 60,
       "icon": "Item_4788",
       "price": 60000,
       "channel": true,
@@ -23099,6 +23110,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 18,
+      "critBonus": 15,
       "icon": "Item_2273",
       "price": 50000,
       "autoReuse": true,
@@ -23388,6 +23400,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 120,
+      "critBonus": 10,
       "icon": "Item_3291",
       "price": 550000,
       "channel": true,
@@ -23665,7 +23678,8 @@
       "maxStack": 1,
       "icon": "Item_4872",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "LavaBatBanner": {
       "metadataOnly": true,
@@ -24011,7 +24025,7 @@
       "displayName": "LeafBlower",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 31,
+      "damage": 48,
       "icon": "Item_1178",
       "price": 300000,
       "autoReuse": true,
@@ -27286,7 +27300,8 @@
       "category": "Block",
       "maxStack": 999,
       "icon": "Item_2340",
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 5
     },
     "MiniNukeI": {
       "displayName": "Mini Nuke I",
@@ -27373,7 +27388,8 @@
       "icon": "Item_5464",
       "price": 250000,
       "autoReuse": true,
-      "useSound": "Item_108"
+      "useSound": "Item_108",
+      "tileBoost": 3
     },
     "MobiusStrip": {
       "displayName": "Mobius Strip",
@@ -28163,7 +28179,8 @@
       "maxStack": 999,
       "icon": "Item_3625",
       "price": 120000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "MulticoloredBulb": {
       "displayName": "Multicolored Bulb",
@@ -29906,7 +29923,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "tooltip": "Forged from four dark blades",
-      "damage": 42,
+      "damage": 40,
       "icon": "Item_273",
       "price": 200000,
       "autoReuse": true,
@@ -31631,6 +31648,7 @@
       "displayName": "Trusty Cattiva",
       "category": "Weapon",
       "maxStack": 999,
+      "damage": 22,
       "icon": "Item_6148",
       "price": 50000,
       "autoReuse": true
@@ -31639,6 +31657,7 @@
       "displayName": "Trusty Foxparks",
       "category": "Weapon",
       "maxStack": 999,
+      "damage": 40,
       "icon": "Item_6149",
       "price": 50000,
       "autoReuse": true
@@ -31718,6 +31737,7 @@
       "displayName": "Paper Airplane",
       "category": "Weapon",
       "maxStack": 1,
+      "damage": 4,
       "icon": "Item_4343",
       "price": 5000
     },
@@ -31725,6 +31745,7 @@
       "displayName": "White Paper Airplane",
       "category": "Weapon",
       "maxStack": 1,
+      "damage": 4,
       "icon": "Item_4344",
       "price": 5000
     },
@@ -32342,6 +32363,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 80,
+      "critBonus": 10,
       "icon": "Item_4923",
       "price": 250000,
       "channel": true,
@@ -33658,7 +33680,8 @@
       "maxStack": 999,
       "icon": "Item_5481",
       "price": 250000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "PortableStool": {
       "displayName": "Step Stool",
@@ -34021,7 +34044,8 @@
       "maxStack": 999,
       "icon": "Item_2492",
       "price": 5000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "PrettyMirror": {
       "displayName": "Pretty Mirror",
@@ -34118,6 +34142,7 @@
       "displayName": "Resonance Scepter",
       "category": "Weapon",
       "maxStack": 1,
+      "damage": 70,
       "icon": "Item_5065",
       "price": 500000,
       "autoReuse": true,
@@ -34691,7 +34716,7 @@
       "displayName": "PygmyStaff",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 27,
+      "damage": 40,
       "icon": "Item_1157",
       "price": 350000,
       "autoReuse": true,
@@ -36365,7 +36390,8 @@
       "maxStack": 999,
       "icon": "Item_965",
       "price": 10,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "RopeCoil": {
       "displayName": "Rope Coil",
@@ -36447,7 +36473,8 @@
       "maxStack": 1,
       "icon": "Item_5330",
       "price": 250000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "RubblemakerMedium": {
       "displayName": "Rubblemaker (Medium)",
@@ -36455,7 +36482,8 @@
       "maxStack": 1,
       "icon": "Item_5329",
       "price": 250000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "RubblemakerSmall": {
       "displayName": "Rubblemaker (Small)",
@@ -36463,7 +36491,8 @@
       "maxStack": 1,
       "icon": "Item_5324",
       "price": 250000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "Ruby": {
       "displayName": "Ruby",
@@ -36606,6 +36635,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 85,
+      "critBonus": 10,
       "icon": "Item_1553",
       "price": 750000,
       "autoReuse": true,
@@ -37805,6 +37835,7 @@
       "displayName": "Shadow Jousting Lance",
       "category": "Weapon",
       "maxStack": 1,
+      "damage": 130,
       "icon": "Item_4789",
       "price": 500000,
       "channel": true,
@@ -38407,7 +38438,8 @@
       "maxStack": 999,
       "icon": "Item_3077",
       "price": 10,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "SilkRopeCoil": {
       "displayName": "Silk Rope Coil",
@@ -39254,7 +39286,6 @@
       "displayName": "SlimeGun",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 23,
       "icon": "Item_2610",
       "price": 15000,
       "autoReuse": true,
@@ -39329,7 +39360,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "tooltip": "Summons a Baby Slime minion",
-      "damage": 10,
+      "damage": 8,
       "icon": "Item_1309",
       "price": 100000,
       "autoReuse": true,
@@ -40353,6 +40384,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 85,
+      "critBonus": 20,
       "icon": "Item_4715",
       "price": 500000,
       "autoReuse": true,
@@ -41468,7 +41500,8 @@
       "displayName": "StaffofEarth",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 45,
+      "damage": 125,
+      "critBonus": 20,
       "icon": "Item_1296",
       "price": 350000,
       "researchCount": 1,
@@ -42839,7 +42872,8 @@
       "maxStack": 999,
       "icon": "Item_3032",
       "price": 500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 2
     },
     "SuperBomb": {
       "displayName": "Power Bomb",
@@ -43592,7 +43626,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "tooltip": "Fires a piercing beam of pure terra energy",
-      "damage": 115,
+      "damage": 85,
       "icon": "Item_757",
       "price": 1000000,
       "autoReuse": true,
@@ -43632,6 +43666,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "damage": 190,
+      "critBonus": 10,
       "icon": "Item_3389",
       "price": 500000,
       "channel": true,
@@ -43661,7 +43696,7 @@
       "displayName": "TheAxe",
       "category": "Tool",
       "maxStack": 1,
-      "damage": 80,
+      "damage": 72,
       "icon": "Item_1305",
       "price": 500000,
       "autoReuse": true,
@@ -45542,7 +45577,8 @@
       "maxStack": 999,
       "icon": "Item_5304",
       "price": 1500000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "UltraBrightCampfire": {
       "displayName": "Ultrabright Campfire",
@@ -45658,6 +45694,7 @@
       "displayName": "UnholyArrow",
       "category": "Ammo",
       "maxStack": 999,
+      "damage": 12,
       "icon": "Item_47",
       "price": 40,
       "researchCount": 99
@@ -45666,7 +45703,7 @@
       "displayName": "Unholy Trident",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 77,
+      "damage": 150,
       "icon": "Item_683",
       "price": 500000,
       "autoReuse": true,
@@ -45963,7 +46000,7 @@
       "displayName": "VenusMagnum",
       "category": "Weapon",
       "maxStack": 1,
-      "damage": 38,
+      "damage": 50,
       "icon": "Item_1255",
       "price": 250000,
       "autoReuse": true,
@@ -46067,7 +46104,8 @@
       "category": "Material",
       "maxStack": 999,
       "icon": "Item_2996",
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "VineRopeCoil": {
       "displayName": "Vine Rope Coil",
@@ -46629,6 +46667,7 @@
       "maxStack": 1,
       "tooltip": "Uses 2 mana; shoots fiery sparks",
       "damage": 14,
+      "critBonus": 10,
       "icon": "Item_3069",
       "price": 10000,
       "researchCount": 1,
@@ -46755,7 +46794,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "tooltip": "Uses 10 mana; casts a piercing bolt of water",
-      "damage": 22,
+      "damage": 19,
       "icon": "Item_165",
       "price": 75000,
       "autoReuse": true,
@@ -47054,7 +47093,8 @@
       "maxStack": 999,
       "icon": "Item_3078",
       "price": 10,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 3
     },
     "WebRopeCoil": {
       "displayName": "Web Rope Coil",
@@ -47497,7 +47537,8 @@
       "maxStack": 1,
       "icon": "Item_510",
       "price": 20000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "WireKite": {
       "displayName": "The Grand Design",
@@ -47708,6 +47749,7 @@
       "category": "Ammo",
       "maxStack": 999,
       "tooltip": "Basic ammunition for bows",
+      "damage": 5,
       "icon": "Item_40",
       "price": 5,
       "researchCount": 99
@@ -47818,7 +47860,7 @@
       "category": "Weapon",
       "maxStack": 1,
       "tooltip": "A simple wooden blade",
-      "damage": 12,
+      "damage": 7,
       "icon": "Item_24",
       "price": 100,
       "researchCount": 1,
@@ -47959,7 +48001,8 @@
       "maxStack": 1,
       "icon": "Item_509",
       "price": 20000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "WroughtIronFence": {
       "displayName": "Wrought Iron Fence",
@@ -48235,7 +48278,8 @@
       "maxStack": 999,
       "icon": "Item_3612",
       "price": 20000,
-      "autoReuse": true
+      "autoReuse": true,
+      "tileBoost": 20
     },
     "YellowandBlackDye": {
       "metadataOnly": true,

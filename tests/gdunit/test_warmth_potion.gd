@@ -90,6 +90,8 @@ func test_warmth_potion_buff_icon_frozen_and_cold_damage() -> void:
 	player.RemoveBuff("Frozen")
 
 	# Cold damage is reduced 30% by Warmth (DamageType.Cold = 7); baseline cold loss is 100.
+	# Incoming DamageVar is neutralized with the deterministic roll override.
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	player.Health = 100000
 	player.TakeDamage(100, Vector3.ZERO, 0.0, 7)
 	var base_cold_loss := 100000 - int(player.Health)
@@ -101,6 +103,7 @@ func test_warmth_potion_buff_icon_frozen_and_cold_damage() -> void:
 	assert_int(100000 - int(player.Health)).override_failure_message(
 		"Warmth should reduce 100 cold damage to 70").is_equal(70)
 	player.RemoveBuff("Warmth")
+	player.IncomingDamageVarianceRollOverrideForTest = -2147483648
 	ui.SetPlayerInventoryOpen(false)
 	await get_tree().process_frame
 	await Helper.dispose_world(self, world)

@@ -95,6 +95,54 @@ public partial class PlacedPylon : Node3D
     private Node3D? _crystal;
 
     /// <summary>
+    /// Vanilla TileObjectData tile 597 (Style3x4) requires a valid bottom anchor and
+    /// TETeleportationPylon.PlacementPreviewHook_CheckIfCanPlace rejects duplicate
+    /// families. The 3-column vanilla floor check maps to the 3D anchor cell below.
+    /// </summary>
+    internal static bool CanPlaceAt(Main main, Vector3I voxelPos, string pylonType)
+    {
+        if (main?.Terrain == null || string.IsNullOrEmpty(pylonType)) return false;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null || tool.GetVoxel(voxelPos) != 0) return false;
+        if (PylonNetwork.HasPylonOfType(main, pylonType)) return false;
+        if (PylonAt(main, voxelPos) != null) return false;
+        if (!PlacedHouseItem.SupportsFloorAnchor(main, voxelPos + Vector3I.Down)) return false;
+        return true;
+    }
+
+    private static PlacedPylon? PylonAt(Main main, Vector3I voxelPos)
+    {
+        if (main?.GetTree() == null) return null;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_pylon"))
+        {
+            if (node is PlacedPylon pylon && GodotObject.IsInstanceValid(pylon) &&
+                !pylon.IsQueuedForDeletion() && pylon.GetParent() == main &&
+                pylon.VoxelPos == voxelPos) return pylon;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Vanilla TETeleportationPylon.Framing_CheckTile support-loss framing: when the
+    /// floor support below a pylon is removed/replaced without a valid anchor, the
+    /// pylon is destroyed and drops its item. The vanilla 3-column floor check maps
+    /// to the pylon's single 3D anchor cell below.
+    /// </summary>
+    internal static void SupportChanged(Main main, Vector3I cell)
+    {
+        if (main?.Terrain == null) return;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_pylon"))
+        {
+            if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon) ||
+                pylon.IsQueuedForDeletion() || pylon.GetParent() != main) continue;
+            if (pylon.VoxelPos != cell + Vector3I.Up) continue;
+            if (PlacedHouseItem.SupportsFloorAnchor(main, cell)) continue;
+            pylon.TakePylon(main);
+            return;
+        }
+    }
+
+    /// <summary>
     /// Host/local reclaim of a placed pylon; clients submit a host-authoritative
     /// remove request and wait for the broadcast before freeing their mirror.
     /// </summary>

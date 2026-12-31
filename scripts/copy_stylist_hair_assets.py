@@ -5,6 +5,7 @@ Source reference: vanilla-resource/Images (gitignored, never loaded at runtime).
 Runtime copies live under resources/images and are imported by Godot. Existing project
 textures are left untouched; only missing files are copied.
 """
+
 from pathlib import Path
 import shutil
 

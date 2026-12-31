@@ -15,6 +15,11 @@ public partial class MagicProjectile : Node3D
 {
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 16;
+    /// <summary>Vanilla critical-strike flag; applied after defense by Entity.ReceiveDamage.</summary>
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    /// <summary>Roll Main.DamageVar ±15% at hit time (real player weapon attacks).</summary>
+    public bool ApplyDamageVariance { get; set; }
     public int PierceRemaining { get; set; } = 1;
     public float GravityScale { get; set; } = 0f;
     /// <summary>Delay before gravity begins (vanilla Aerial Bane Projectile 710 waits 20 updates).</summary>
@@ -29,6 +34,8 @@ public partial class MagicProjectile : Node3D
     /// <summary>Horizontal sprite-sheet columns (1 = vertical strip, 14 = Sky Fracture strip).</summary>
     public int SpriteColumns { get; set; } = 1;
     public int SpriteRows { get; set; } = 1;
+    /// <summary>Read multi-column sheets column-major (Projectile_1047 5x20 sheet).</summary>
+    public bool SpriteColumnMajor { get; set; }
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 8f;
     public float LifeSeconds { get; set; } = 3.5f;
@@ -82,6 +89,46 @@ public partial class MagicProjectile : Node3D
     public int ImpactDustCount { get; set; }
     public Color ImpactDustColor { get; set; } = new(0.95f, 0.80f, 0.45f);
     public string ImpactSoundName { get; set; } = "";
+    public string TerrainBounceSoundName { get; set; } = "";
+    /// <summary>Bounce sound only plays when the pre-impact axis speed is at least this many px/tick (Rainbow Boulder: 5).</summary>
+    public float TerrainBounceSoundMinSpeedPx { get; set; }
+    public int TerrainBounceSoundCount { get; private set; }
+    /// <summary>Rainbow Boulder smart bounce: on terrain impact redirect toward enemy, else treasure, else player.</summary>
+    public bool RainbowBoulderSmartBounce { get; set; }
+    public float SmartBounceEnemyRange { get; set; } = 24f;
+    public float SmartBounceTreasureRange { get; set; } = 24f;
+    public float SmartBouncePlayerRange { get; set; } = 93.75f;
+    public int SmartBounceCount { get; private set; }
+    public string LastSmartBounceTarget { get; private set; } = string.Empty;
+    /// <summary>Vanilla playArea half extents: 1920x1080 px at 0.03125 world units/px.</summary>
+    public float SmartBounceViewHalfWidth { get; set; } = 30f;
+    public float SmartBounceViewHalfHeight { get; set; } = 16.875f;
+    /// <summary>Vanilla AI_025 checks offscreen smart bounce every 4 ticks (4/60 s).</summary>
+    public float SmartBounceCheckIntervalSeconds { get; set; } = 4f / 60f;
+    /// <summary>Vanilla MaxWorldViewSize 1920x1080 px = 120x67.5 tiles = 60x34 voxel half extents.</summary>
+    public int SmartBounceOreScanRadiusXZ { get; set; } = 60;
+    public int SmartBounceOreScanRadiusY { get; set; } = 34;
+    public int SmartBouncePeriodicCount { get; private set; }
+    /// <summary>Deterministic roll hook for AI_025's 1/180 per-tick random smart bounce; -1 uses GD.RandRange.</summary>
+    public int SmartBounceRandomRollForTest { get; set; } = -1;
+    public int SmartBounceRandomPeriodicCount { get; private set; }
+    public string LastTreasureOreBlockId { get; private set; } = string.Empty;
+    /// <summary>Vanilla GetTreasureCoords Rectangle.Inflate(-40,-40) world-edge inset.</summary>
+    public const int SmartBounceWorldEdgeInsetTiles = 40;
+    public float TreasureOreScanCacheSeconds { get; set; } = 0.5f;
+    public int TreasureOreScanCount { get; private set; }
+    public Vector3I OreScanBoundsMin { get; private set; }
+    public Vector3I OreScanBoundsMax { get; private set; }
+    private float _smartBounceCheckTimer;
+    private double _smartBounceRandomTickCarry;
+    private bool _oreScanCacheValid;
+    private Vector3I _oreScanCacheCenter;
+    private int _oreScanCacheRadiusXZ;
+    private int _oreScanCacheRadiusY;
+    private Vector3 _oreScanCacheProjectilePosition;
+    private Vector3 _oreScanCacheTarget;
+    private string _oreScanCacheBlock = string.Empty;
+    private ulong _oreScanCacheStampMs;
     public string DustGroupName { get; set; } = "deerclops_dust";
     private readonly PhysicsShapeQueryParameters3D _shapeQuery = new() { CollisionMask = 1 };
     private readonly SphereShape3D _sphereShape = new();
@@ -93,6 +140,23 @@ public partial class MagicProjectile : Node3D
     public int MaxTerrainBounces { get; set; } = -1;
     public float TerrainBounceDamping { get; set; } = 0.75f;
     public bool TerrainBounceConsumesPierce { get; set; }
+    /// <summary>Minimum terrain impact speed in px/tick before a bounce/finish is triggered.</summary>
+    public float TerrainBounceMinSpeedPx { get; set; } = 1f;
+    /// <summary>When true, sub-threshold floor contacts settle to zero without bounce sound/counter/dust (AI_025 boulders).</summary>
+    public bool TerrainBounceStrictThreshold { get; set; }
+    /// <summary>Kill on horizontal (X/Z) terrain collision instead of bouncing (AI_025 boulders).</summary>
+    public bool KillOnSideTerrainHit { get; set; }
+    /// <summary>Vanilla AI_025 rolling boulder horizontal acceleration in px/tick² (0 disables).</summary>
+    public float HorizontalRollAccelerationPx { get; set; }
+    public float HorizontalRollMaxSpeedPx { get; set; }
+    public float HorizontalRollMaxYVelocityPx { get; set; } = 6f;
+    /// <summary>Knockback passed to damage targets (vanilla projectile.knockBack).</summary>
+    public float Knockback { get; set; } = 4.5f;
+    /// <summary>Optional vanilla Dust ID spawned when this projectile finishes.</summary>
+    public int FinishDustId { get; set; } = -1;
+    public int FinishDustCount { get; set; }
+    public string FinishSoundName { get; set; } = "";
+    public string FinishDropItemId { get; set; } = "";
     /// <summary>Horizontal velocity drag applied per 60 Hz tick after <see cref="GravityDelaySeconds"/> (thrown potions use 0.98 after 15 ticks).</summary>
     public float AirDragPerTick { get; set; } = 1f;
     public float MaxFallSpeed { get; set; }
@@ -106,6 +170,10 @@ public partial class MagicProjectile : Node3D
     public float AccelerationPerTick { get; set; } = 1f;
     public float DecelerationStartTicks { get; set; }
     public float DecelerationPerTick { get; set; } = 1f;
+    /// <summary>Magical Harp aiStyle 21 linear speed loss per 60 Hz tick (world units/sec).</summary>
+    public float LinearDecelerationPerTick { get; set; }
+    /// <summary>Minimum speed maintained by linear deceleration (Magical Harp target speed).</summary>
+    public float LinearDecelerationFloor { get; set; }
     /// <summary>Kill once speed falls below this world-units/sec threshold (0 disables).</summary>
     public float KillSpeed { get; set; }
     public float SpinRadiansPerTick { get; set; }
@@ -141,6 +209,8 @@ public partial class MagicProjectile : Node3D
     public bool HasExploded { get; private set; }
     public int ExplosionHits { get; private set; }
     public int ExplosionsTriggered { get; private set; }
+    public int ToxicCloudsSpawned { get; private set; }
+    private bool _toxicCloudsSpawned;
 
     private Vector3 _swirlBaseVelocity;
     private Vector3 _swirlPerp;
@@ -271,7 +341,7 @@ public partial class MagicProjectile : Node3D
             int rows = SpriteRows > 0 ? SpriteRows : totalFrames;
             if (columns == 1 && rows == 1 && totalFrames > 1)
                 rows = totalFrames;
-            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, totalFrames, columns, rows);
+            var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, totalFrames, columns, rows, SpriteColumnMajor);
             if (frames.Length > 0)
             {
                 int count = Mathf.Min(frames.Length, totalFrames);
@@ -282,6 +352,7 @@ public partial class MagicProjectile : Node3D
                     TotalFrames = count,
                     SheetColumns = columns,
                     SheetRows = rows,
+                    ColumnMajorFrames = SpriteColumnMajor,
                     IdleFrame = 0,
                     WalkStartFrame = 0,
                     WalkFrameCount = count > 1 ? count : 0,
@@ -492,6 +563,9 @@ public partial class MagicProjectile : Node3D
                 DieOnTerrain = true;
                 break;
         }
+        if (!NetworkVisualOnly && OwnerPlayer != null && OwnerPlayer.MainScene?.Network is { SessionActive: true } net &&
+            ReferenceEquals(OwnerPlayer, OwnerPlayer.MainScene.Player) && GetTree() != null)
+            net.NotifyLocalPlayerProjectile(this);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -514,6 +588,9 @@ public partial class MagicProjectile : Node3D
             return;
         }
 
+        AdvanceRainbowBoulderPeriodicSmartBounce(dt);
+        AdvanceRainbowBoulderRandomSmartBounce(dt * 60f);
+
         // Crystal Storm (Projectile 94): scale shrinks 0.05/tick after 130 ticks and dies at 0.2.
         if (ShrinkAfterTicks > 0f && ShrinkPerTick > 0f && _ageTicksExact >= ShrinkAfterTicks)
         {
@@ -535,6 +612,16 @@ public partial class MagicProjectile : Node3D
         // Unholy Trident (114) / Emerald Bolt (124) exponential drag once delay elapses.
         if (DecelerationPerTick != 1f && _ageTicksExact >= DecelerationStartTicks)
             Velocity *= Mathf.Pow(DecelerationPerTick, dt * 60f);
+        if (LinearDecelerationPerTick > 0f)
+        {
+            float speed = Velocity.Length();
+            if (speed > LinearDecelerationFloor + 0.0001f)
+            {
+                float reduced = Mathf.Max(LinearDecelerationFloor,
+                    speed - LinearDecelerationPerTick * dt * 60f);
+                Velocity = speed > 0.0001f ? Velocity.Normalized() * reduced : Vector3.Zero;
+            }
+        }
         if (KillSpeed > 0f && Velocity.Length() < KillSpeed)
         {
             FinishProjectile();
@@ -574,6 +661,25 @@ public partial class MagicProjectile : Node3D
         }
         if (MaxFallSpeed > 0f && Velocity.Y < -MaxFallSpeed)
             Velocity = new Vector3(Velocity.X, -MaxFallSpeed, Velocity.Z);
+        if (HorizontalRollAccelerationPx > 0f && Mathf.Abs(Velocity.X) > 0.001f)
+        {
+            // Vanilla AI_025 accelerates a rolling boulder horizontally up to 7 px/tick while
+            // its downward speed is <= 6 px/tick (0.05 px/tick²).
+            const float vanillaPixelWorld = 0.5f / 16f;
+            float fallPxPerTick = -Velocity.Y / (vanillaPixelWorld * 60f);
+            if (fallPxPerTick <= HorizontalRollMaxYVelocityPx)
+            {
+                float speedPxPerTick = Mathf.Abs(Velocity.X) / (vanillaPixelWorld * 60f);
+                if (speedPxPerTick < HorizontalRollMaxSpeedPx)
+                {
+                    speedPxPerTick = Mathf.Min(HorizontalRollMaxSpeedPx,
+                        speedPxPerTick + HorizontalRollAccelerationPx * dt * 60f);
+                    Velocity = new Vector3(
+                        Mathf.Sign(Velocity.X) * speedPxPerTick * vanillaPixelWorld * 60f,
+                        Velocity.Y, Velocity.Z);
+                }
+            }
+        }
 
         if (TrailColor.A > 0f && TrailIntervalSeconds > 0f)
         {
@@ -643,13 +749,19 @@ public partial class MagicProjectile : Node3D
         }
 
         Vector3 moveDelta = Velocity * dt;
+        bool boulderMoved = false;
         if ((BounceOnTerrain || DieOnTerrain) && moveDelta.LengthSquared() > 0.000001f &&
             GetTree()?.CurrentScene is Main bounceMain && bounceMain.Terrain != null)
         {
             using var tool = bounceMain.Terrain.GetVoxelTool();
             float moveDist = moveDelta.Length();
             Vector3 rayDir = moveDelta / moveDist;
-            if (tool != null && moveDist > 0.0001f)
+            if (tool != null && moveDist > 0.0001f && HorizontalRollAccelerationPx > 0f)
+            {
+                if (!MoveRollingBoulder(bounceMain, tool, dt)) return;
+                boulderMoved = true;
+            }
+            else if (tool != null && moveDist > 0.0001f)
             {
                 // VoxelToolTerrain.Raycast takes world-space origin/direction/distance and
                 // returns a world-space normal plus terrain-local hit voxel coordinates.
@@ -670,29 +782,56 @@ public partial class MagicProjectile : Node3D
                         FinishProjectile();
                         return;
                     }
-                    Vector3 bounced = Velocity;
-                    const float minPxTick = 1f * 0.03125f * 60f;
-                    float damping = Mathf.Max(0f, TerrainBounceDamping);
-                    if (Mathf.Abs(normal.X) >= Mathf.Abs(normal.Y) && Mathf.Abs(normal.X) >= Mathf.Abs(normal.Z))
+                    bool xFace = Mathf.Abs(normal.X) >= Mathf.Abs(normal.Y) &&
+                        Mathf.Abs(normal.X) >= Mathf.Abs(normal.Z);
+                    bool yFace = !xFace && Mathf.Abs(normal.Y) >= Mathf.Abs(normal.Z);
+                    if (KillOnSideTerrainHit && !yFace)
                     {
-                        bounced.X = Mathf.Abs(Velocity.X) > minPxTick ? -Velocity.X * damping : 0f;
+                        // Vanilla Projectile 99/1014/1053/1057: horizontal wall collision kills the boulder.
+                        FinishProjectile();
+                        return;
                     }
-                    else if (Mathf.Abs(normal.Y) >= Mathf.Abs(normal.Z))
+                    Vector3 preImpactVelocity = Velocity;
+                    Vector3 bounced = Velocity;
+                    float minPxTick = Mathf.Max(0f, TerrainBounceMinSpeedPx) * 0.03125f * 60f;
+                    float damping = Mathf.Max(0f, TerrainBounceDamping);
+                    bool didRebound = true;
+                    if (xFace)
                     {
-                        bounced.Y = Mathf.Abs(Velocity.Y) > minPxTick ? -Velocity.Y * damping : 0f;
+                        didRebound = Mathf.Abs(Velocity.X) > minPxTick;
+                        bounced.X = didRebound ? -Velocity.X * damping : 0f;
+                    }
+                    else if (yFace)
+                    {
+                        didRebound = Mathf.Abs(Velocity.Y) > minPxTick;
+                        bounced.Y = didRebound ? -Velocity.Y * damping : 0f;
                     }
                     else
                     {
-                        bounced.Z = Mathf.Abs(Velocity.Z) > minPxTick ? -Velocity.Z * damping : 0f;
+                        didRebound = Mathf.Abs(Velocity.Z) > minPxTick;
+                        bounced.Z = didRebound ? -Velocity.Z * damping : 0f;
                     }
-                    TerrainBounceCount++;
                     LastTerrainBounceNormal = normal;
                     Velocity = bounced;
-                    if (TerrainBounceConsumesPierce)
-                        PierceRemaining--;
-                    entities.bosses.DeerclopsDustBurst.Spawn(bounceMain, hitWorld, 5,
-                        TrailColor.A > 0f ? TrailColor : new Color(0.86f, 0.92f, 1f),
-                        1.4f, 0.45f, 0.32f, 0.075f);
+                    if (!TerrainBounceStrictThreshold || didRebound)
+                    {
+                        TerrainBounceCount++;
+                        float impactMaxPx = Mathf.Max(Mathf.Abs(preImpactVelocity.X),
+                            Mathf.Max(Mathf.Abs(preImpactVelocity.Y), Mathf.Abs(preImpactVelocity.Z))) / (0.03125f * 60f);
+                        if (!string.IsNullOrEmpty(TerrainBounceSoundName) &&
+                            impactMaxPx >= TerrainBounceSoundMinSpeedPx)
+                        {
+                            SoundManager.Play(TerrainBounceSoundName, -4f, 0.08f);
+                            TerrainBounceSoundCount++;
+                        }
+                        if (TerrainBounceConsumesPierce)
+                            PierceRemaining--;
+                        entities.bosses.DeerclopsDustBurst.Spawn(bounceMain, hitWorld, 5,
+                            TrailColor.A > 0f ? TrailColor : new Color(0.86f, 0.92f, 1f),
+                            1.4f, 0.45f, 0.32f, 0.075f);
+                        if (RainbowBoulderSmartBounce)
+                            PerformRainbowBoulderSmartBounce(bounceMain);
+                    }
                     return;
                 }
             }
@@ -715,7 +854,7 @@ public partial class MagicProjectile : Node3D
                 }
             }
         }
-        Vector3 nextPos = GlobalPosition + Velocity * dt;
+        Vector3 nextPos = boulderMoved ? GlobalPosition : GlobalPosition + Velocity * dt;
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
@@ -774,12 +913,6 @@ public partial class MagicProjectile : Node3D
 
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 int appliedDamage = Damage;
-                if (appliedDamage > 0 && ArmorPenetration > 0 && collider is Entity hitEntity &&
-                    hitEntity.Health != null && hitEntity.Health.Defense > 0)
-                {
-                    int ignored = System.Math.Min(ArmorPenetration, hitEntity.Health.Defense);
-                    appliedDamage += (int)System.Math.Ceiling(ignored * 0.5f);
-                }
                 if (appliedDamage > 0 && AirborneDamageMultiplier > 1f &&
                     collider is Node3D airborneBody && IsAirborneEnemyForAerialBane(airborneBody))
                 {
@@ -793,15 +926,23 @@ public partial class MagicProjectile : Node3D
                     if (target is Entity victim)
                     {
                         if (OwnerPlayer == null)
-                            victim.ReceiveDamage(appliedDamage, kb, 4.5f, Kind, playerAttack: false,
-                                respectInvincibility: !bypassGlobalIFrame);
+                            victim.ReceiveDamage(appliedDamage, kb, Knockback, Kind, playerAttack: false,
+                                respectInvincibility: !bypassGlobalIFrame, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                                rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                         else
-                            victim.ReceiveDamage(appliedDamage, kb, 4.5f, Kind, playerAttack: true,
-                                respectInvincibility: !bypassGlobalIFrame);
+                            victim.ReceiveDamage(appliedDamage, kb, Knockback, Kind, playerAttack: true,
+                                respectInvincibility: !bypassGlobalIFrame, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                                rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
+                    }
+                    else if (target is Player playerTarget)
+                    {
+                        bool playerHitCrit = DamageCalculator.RollHitCrit(Crit, CritChance);
+                        playerTarget.TakeDamage(playerHitCrit ? appliedDamage * 2 : appliedDamage,
+                            kb, Knockback, Kind, ResolvePlayerDeathSource());
                     }
                     else
                     {
-                        target.TakeDamage(appliedDamage, kb, 4.5f, Kind);
+                        target.TakeDamage(appliedDamage, kb, Knockback, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                     }
                 }
                 if (appliedDamage > 0 && target is Entity statusVictim)
@@ -862,6 +1003,379 @@ public partial class MagicProjectile : Node3D
         LastAppliedBuffId = HitBuffId;
     }
 
+    /// <summary>
+    /// Vanilla AI_025 rolling boulder terrain movement. Vertical and horizontal axes are
+    /// resolved separately with the projectile's 31 px collision radius so a boulder rests
+    /// on the floor while continuing to roll; floor impacts above 5 px/tick rebound at
+    /// 0.2x and any side wall hit kills the projectile.
+    /// </summary>
+    private bool MoveRollingBoulder(Main main, VoxelTool tool, float dt)
+    {
+        const float skin = 0.005f;
+        float radius = Mathf.Max(0.05f, CollisionRadius);
+        float minPxTick = Mathf.Max(0f, TerrainBounceMinSpeedPx) * 0.03125f * 60f;
+        float damping = Mathf.Max(0f, TerrainBounceDamping);
+
+        float dy = Velocity.Y * dt;
+        if (Mathf.Abs(dy) > 0.000001f)
+        {
+            Vector3 dirY = dy < 0f ? Vector3.Down : Vector3.Up;
+            float distY = Mathf.Abs(dy);
+            var hitY = tool.Raycast(GlobalPosition, dirY, distY + radius + 0.05f);
+            if (hitY != null)
+            {
+                Vector3 normal = hitY.Normal.LengthSquared() > 0.01f
+                    ? hitY.Normal.Normalized()
+                    : -dirY;
+                bool yFace = Mathf.Abs(normal.Y) >= Mathf.Abs(normal.X) &&
+                    Mathf.Abs(normal.Y) >= Mathf.Abs(normal.Z);
+                if (yFace)
+                {
+                    float advance = Mathf.Clamp(hitY.Distance - radius - skin, 0f, distY);
+                    GlobalPosition += dirY * advance;
+                    Vector3 hitWorld = GlobalPosition + dirY * radius;
+                    bool falling = Velocity.Y < 0f;
+                    bool rebound = falling && Mathf.Abs(Velocity.Y) > minPxTick;
+                    if (rebound)
+                    {
+                        float preImpactMaxPx = Mathf.Abs(Velocity.Y) / (0.03125f * 60f);
+                        Velocity = new Vector3(Velocity.X, -Velocity.Y * damping, Velocity.Z);
+                        TerrainBounceCount++;
+                        LastTerrainBounceNormal = normal;
+                        if (!string.IsNullOrEmpty(TerrainBounceSoundName) &&
+                            preImpactMaxPx >= TerrainBounceSoundMinSpeedPx)
+                        {
+                            SoundManager.Play(TerrainBounceSoundName, -4f, 0.08f);
+                            TerrainBounceSoundCount++;
+                        }
+                        entities.bosses.DeerclopsDustBurst.Spawn(main, hitWorld, 5,
+                            TrailColor.A > 0f ? TrailColor : new Color(0.86f, 0.92f, 1f),
+                            1.4f, 0.45f, 0.32f, 0.075f);
+                        if (RainbowBoulderSmartBounce)
+                            PerformRainbowBoulderSmartBounce(main);
+                    }
+                    else
+                    {
+                        Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
+                    }
+                }
+                else
+                {
+                    GlobalPosition += new Vector3(0f, dy, 0f);
+                }
+            }
+            else
+            {
+                GlobalPosition += new Vector3(0f, dy, 0f);
+            }
+        }
+
+        Vector3 horizontal = new(Velocity.X, 0f, Velocity.Z);
+        float hdist = horizontal.Length() * dt;
+        if (hdist <= 0.000001f) return true;
+        Vector3 hdir = horizontal.Normalized();
+        var hitH = tool.Raycast(GlobalPosition, hdir, hdist + radius + 0.05f);
+        if (hitH != null)
+        {
+            Vector3 normal = hitH.Normal.LengthSquared() > 0.01f
+                ? hitH.Normal.Normalized()
+                : -hdir;
+            bool sideFace = Mathf.Abs(normal.Y) < Mathf.Max(Mathf.Abs(normal.X), Mathf.Abs(normal.Z));
+            if (sideFace)
+            {
+                float advance = Mathf.Clamp(hitH.Distance - radius - skin, 0f, hdist);
+                GlobalPosition += hdir * advance;
+                FinishProjectile();
+                return false;
+            }
+        }
+        GlobalPosition += hdir * hdist;
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla Projectile.RainbowBoulder_PerformSmartBounce/JumpToPosition: after a bounce,
+    /// redirect toward the nearest valid enemy; if none, the nearest treasure (placed chest);
+    /// if none, the owner/player when within 3000 px. Speed follows vanilla Remap(distance,
+    /// 0..200 px, 4..32 px/tick).
+    /// </summary>
+    private void PerformRainbowBoulderSmartBounce(Main main)
+    {
+        Entity? bestEnemy = null;
+        float bestDistance = SmartBounceEnemyRange;
+        foreach (var candidate in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
+        {
+            float distance = candidate.GlobalPosition.DistanceTo(GlobalPosition);
+            if (distance < 0.2f || distance >= bestDistance) continue;
+            bestDistance = distance;
+            bestEnemy = candidate;
+        }
+        if (bestEnemy != null)
+        {
+            JumpToSmartBounceTarget(bestEnemy.GlobalPosition + Vector3.Up * 0.7f);
+            LastSmartBounceTarget = "enemy";
+            SmartBounceCount++;
+            return;
+        }
+
+        if (TryFindNearestTreasure(main, out Vector3 treasure))
+        {
+            JumpToSmartBounceTarget(treasure);
+            LastSmartBounceTarget = "treasure";
+            SmartBounceCount++;
+            return;
+        }
+
+        var player = OwnerPlayer ?? main.Player;
+        if (player != null && GodotObject.IsInstanceValid(player) &&
+            player.GlobalPosition.DistanceTo(GlobalPosition) <= SmartBouncePlayerRange)
+        {
+            JumpToSmartBounceTarget(player.GlobalPosition + Vector3.Up * 0.9f);
+            LastSmartBounceTarget = "player";
+            SmartBounceCount++;
+        }
+    }
+
+    private void JumpToSmartBounceTarget(Vector3 target)
+    {
+        const float pxPerTickWorld = 0.03125f * 60f;
+        Vector3 toTarget = target - GlobalPosition;
+        float distance = toTarget.Length();
+        if (distance < 0.0001f) return;
+        float speedPx = Mathf.Lerp(4f, 32f,
+            Mathf.Clamp(distance / (200f * 0.03125f), 0f, 1f));
+        Velocity = toTarget / distance * (speedPx * pxPerTickWorld);
+    }
+
+    private bool TryFindNearestTreasure(Main main, out Vector3 treasurePosition)
+    {
+        // Vanilla RainbowBoulder_GetTreasureCoords prefers high ore-finder priority
+        // tiles; placed chests remain a fallback when no ore is in range.
+        if (TryFindNearestTreasureOre(main, out treasurePosition)) return true;
+        treasurePosition = default;
+        if (main.GetTree() == null) return false;
+        float bestDistance = SmartBounceTreasureRange;
+        bool found = false;
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_chest"))
+        {
+            if (node is not Node3D chest || !GodotObject.IsInstanceValid(chest) ||
+                chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+            Vector3 target = chest.GlobalPosition + Vector3.Up * 0.5f;
+            float distance = target.DistanceTo(GlobalPosition);
+            if (distance < 0.2f || distance >= bestDistance) continue;
+            bestDistance = distance;
+            treasurePosition = target;
+            found = true;
+        }
+        return found;
+    }
+
+    private static int OreTreasurePriority(string blockId) => blockId switch
+    {
+        "TitaniumOre" => 16,
+        "AdamantiteOre" => 15,
+        "OrichalcumOre" => 14,
+        "MythrilOre" => 13,
+        "PalladiumOre" => 12,
+        "CobaltOre" => 11,
+        "GoldOre" => 10,
+        "SilverOre" => 9,
+        "Meteorite" => 8,
+        "IronOre" => 7,
+        "CopperOre" => 6,
+        _ => 0,
+    };
+
+    private bool TryFindNearestTreasureOre(Main main, out Vector3 treasurePosition)
+    {
+        treasurePosition = default;
+        int radiusXZ = SmartBounceOreScanRadiusXZ;
+        int radiusY = SmartBounceOreScanRadiusY;
+        if (radiusXZ <= 0 || radiusY <= 0 || main.Terrain == null) return false;
+        // Vanilla playArea is centered on the closest player (Utils.CenteredRectangle
+        // closestPlayer.Center, Main.MaxWorldViewSize), not on the projectile.
+        var player = OwnerPlayer ?? main.Player;
+        Vector3 scanCenterWorld = player != null && GodotObject.IsInstanceValid(player)
+            ? player.GlobalPosition : GlobalPosition;
+        var center = (Vector3I)main.Terrain.ToLocal(scanCenterWorld).Floor();
+
+        ulong nowMs = Godot.Time.GetTicksMsec();
+        bool cacheHit = _oreScanCacheValid &&
+            _oreScanCacheCenter == center &&
+            _oreScanCacheRadiusXZ == radiusXZ &&
+            _oreScanCacheRadiusY == radiusY &&
+            nowMs - _oreScanCacheStampMs <= (ulong)(Mathf.Max(0f, TreasureOreScanCacheSeconds) * 1000f) &&
+            GlobalPosition.DistanceSquaredTo(_oreScanCacheProjectilePosition) <= 12.25f;
+        if (cacheHit)
+        {
+            LastTreasureOreBlockId = _oreScanCacheBlock;
+            if (_oreScanCacheBlock.Length == 0) return false;
+            treasurePosition = _oreScanCacheTarget;
+            return true;
+        }
+
+        // Vanilla GetTreasureCoords: intersect playArea with the world bounds inset by
+        // 40 tiles on every side (Rectangle.Inflate(-40, -40)).
+        if (!TryComputeOreScanBounds(center, radiusXZ, radiusY, out Vector3I minCorner, out Vector3I maxCorner))
+            return false;
+        int sx = maxCorner.X - minCorner.X + 1;
+        int sy = maxCorner.Y - minCorner.Y + 1;
+        int sz = maxCorner.Z - minCorner.Z + 1;
+        var origin = minCorner;
+        int bestPriority = 0;
+        float bestDistance = float.MaxValue;
+        string bestBlock = string.Empty;
+        using (var tool = main.Terrain.GetVoxelTool())
+        {
+            if (tool == null) return false;
+            using var buffer = new VoxelBuffer();
+            buffer.Create(sx, sy, sz);
+            tool.Copy(origin, buffer, 1 << (int)VoxelBuffer.ChannelId.ChannelType, false);
+            uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+            for (int z = 0; z < sz; z++)
+            {
+                for (int y = 0; y < sy; y++)
+                {
+                    for (int x = 0; x < sx; x++)
+                    {
+                        int model = (int)buffer.GetVoxel(x, y, z, channel);
+                        if (model == 0) continue;
+                        string blockId = Blocks.Id(model);
+                        int priority = OreTreasurePriority(blockId);
+                        if (priority <= 0) continue;
+                        Vector3 cellWorld = main.Terrain.ToGlobal(
+                            (Vector3)(origin + new Vector3I(x, y, z)) + new Vector3(0.5f, 0.5f, 0.5f));
+                        float distance = cellWorld.DistanceTo(GlobalPosition);
+                        if (priority < bestPriority || (priority == bestPriority && distance >= bestDistance))
+                            continue;
+                        bestPriority = priority;
+                        bestDistance = distance;
+                        bestBlock = blockId;
+                        treasurePosition = cellWorld;
+                    }
+                }
+            }
+        }
+        TreasureOreScanCount++;
+        _oreScanCacheValid = true;
+        _oreScanCacheCenter = center;
+        _oreScanCacheRadiusXZ = radiusXZ;
+        _oreScanCacheRadiusY = radiusY;
+        _oreScanCacheProjectilePosition = GlobalPosition;
+        _oreScanCacheTarget = treasurePosition;
+        _oreScanCacheBlock = bestBlock;
+        _oreScanCacheStampMs = nowMs;
+        LastTreasureOreBlockId = bestBlock;
+        return bestPriority > 0;
+    }
+
+    /// <summary>Deterministic test hook: drop cached ore scan result.</summary>
+    public void InvalidateTreasureOreScanCacheForTest() => _oreScanCacheValid = false;
+
+    private static bool TryComputeOreScanBounds(
+        Vector3I center, int radiusXZ, int radiusY,
+        out Vector3I minCorner, out Vector3I maxCorner)
+    {
+        int minX = center.X - radiusXZ;
+        int maxX = center.X + radiusXZ;
+        int minY = center.Y - radiusY;
+        int maxY = center.Y + radiusY;
+        int minZ = center.Z - radiusXZ;
+        int maxZ = center.Z + radiusXZ;
+        if (WorldPlan.IsBounded)
+        {
+            minX = Math.Max(minX, WorldPlan.MinWorldX + SmartBounceWorldEdgeInsetTiles);
+            maxX = Math.Min(maxX, WorldPlan.MaxWorldX - SmartBounceWorldEdgeInsetTiles);
+            minY = Math.Max(minY, WorldPlan.MinWorldY + SmartBounceWorldEdgeInsetTiles);
+            maxY = Math.Min(maxY, WorldPlan.SkyCeilingY - SmartBounceWorldEdgeInsetTiles);
+            minZ = Math.Max(minZ, WorldPlan.MinWorldZ + SmartBounceWorldEdgeInsetTiles);
+            maxZ = Math.Min(maxZ, WorldPlan.MaxWorldZ - SmartBounceWorldEdgeInsetTiles);
+            if (minX > maxX || minY > maxY || minZ > maxZ)
+            {
+                minCorner = default;
+                maxCorner = default;
+                return false;
+            }
+        }
+        minCorner = new Vector3I(minX, minY, minZ);
+        maxCorner = new Vector3I(maxX, maxY, maxZ);
+        return true;
+    }
+
+    /// <summary>Deterministic test hook: evaluate the world-edge-clamped ore scan bounds.</summary>
+    public bool ComputeOreScanBoundsForTest(Vector3I center, int radiusXZ, int radiusY)
+    {
+        bool valid = TryComputeOreScanBounds(center, radiusXZ, radiusY, out Vector3I min, out Vector3I max);
+        OreScanBoundsMin = min;
+        OreScanBoundsMax = max;
+        return valid;
+    }
+
+    /// <summary>
+    /// Vanilla AI_025 offscreen smart bounce: every 4 ticks, if the projectile is outside
+    /// the closest player's view area (1920x1080 px), retarget via PerformSmartBounce.
+    /// </summary>
+    private void AdvanceRainbowBoulderPeriodicSmartBounce(float dt)
+    {
+        if (!RainbowBoulderSmartBounce || dt <= 0f) return;
+        _smartBounceCheckTimer -= dt;
+        if (_smartBounceCheckTimer > 0f) return;
+        _smartBounceCheckTimer = Mathf.Max(0.001f, SmartBounceCheckIntervalSeconds);
+        if (GetTree()?.CurrentScene is not Main main) return;
+        var player = OwnerPlayer ?? main.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player)) return;
+        Vector3 offset = GlobalPosition - player.GlobalPosition;
+        bool outsideView = Mathf.Abs(offset.X) > SmartBounceViewHalfWidth ||
+            Mathf.Abs(offset.Z) > SmartBounceViewHalfWidth ||
+            Mathf.Abs(offset.Y) > SmartBounceViewHalfHeight;
+        if (!outsideView) return;
+        int before = SmartBounceCount;
+        PerformRainbowBoulderSmartBounce(main);
+        if (SmartBounceCount != before) SmartBouncePeriodicCount++;
+    }
+
+    /// <summary>Deterministic test hook: evaluate the Rainbow Boulder smart-bounce target selection.</summary>
+    public void PerformSmartBounceForTest(Main main) => PerformRainbowBoulderSmartBounce(main);
+
+    /// <summary>
+    /// Vanilla AI_025 owner-only random smart bounce: each tick Main.rand.Next(180) == 0
+    /// triggers PerformSmartBounce regardless of screen position.
+    /// </summary>
+    private void AdvanceRainbowBoulderRandomSmartBounce(double ticks)
+    {
+        if (!RainbowBoulderSmartBounce || ticks <= 0.0) return;
+        _smartBounceRandomTickCarry += ticks;
+        int steps = (int)_smartBounceRandomTickCarry;
+        if (steps <= 0) return;
+        _smartBounceRandomTickCarry -= steps;
+        if (GetTree()?.CurrentScene is not Main main) return;
+        var player = OwnerPlayer ?? main.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player) ||
+            !ReferenceEquals(player, main.Player)) return;
+        for (int i = 0; i < steps; i++)
+        {
+            int roll = SmartBounceRandomRollForTest >= 0
+                ? Mathf.Abs(SmartBounceRandomRollForTest) % 180
+                : GD.RandRange(0, 179);
+            if (roll != 0) continue;
+            int before = SmartBounceCount;
+            PerformRainbowBoulderSmartBounce(main);
+            if (SmartBounceCount != before)
+            {
+                SmartBounceRandomPeriodicCount++;
+                break;
+            }
+        }
+    }
+
+    /// <summary>Deterministic test hook: advance the 1/180 per-tick random smart-bounce roll.</summary>
+    public void AdvanceRandomSmartBounceForTest(float ticks) =>
+        AdvanceRainbowBoulderRandomSmartBounce(ticks);
+
+    /// <summary>Deterministic test hook: advance the 4-tick offscreen periodic smart-bounce check.</summary>
+    public void AdvancePeriodicSmartBounceForTest(float delta) =>
+        AdvanceRainbowBoulderPeriodicSmartBounce(delta);
+
     /// <summary>Finish a projectile, firing its configured on-death explosion once and freeing it.</summary>
     public void FinishProjectile()
     {
@@ -872,9 +1386,93 @@ public partial class MagicProjectile : Node3D
             ShatterStatusPotion();
             return;
         }
+        if (SourceItemId == "ToxicFlask" && !_toxicCloudsSpawned)
+            SpawnToxicFlaskClouds();
         if (ExplodeOnDeath)
             TriggerExplosion();
+        ApplyFinishEffects();
         QueueFree();
+    }
+
+    private void ApplyFinishEffects()
+    {
+        if (GetTree()?.CurrentScene is not Main finishMain) return;
+        if (FinishDustId >= 0 && FinishDustCount > 0)
+        {
+            entities.VanillaDustBurst.Spawn(finishMain, GlobalPosition, FinishDustId, FinishDustCount,
+                1.5f, 0.6f, 0.55f, 1f, "magic_projectile_finish");
+        }
+        if (!string.IsNullOrEmpty(FinishSoundName))
+            SoundManager.Play(FinishSoundName, -4f, 0.08f);
+        if (!string.IsNullOrEmpty(FinishDropItemId) && finishMain.Network?.IsClient != true)
+            finishMain.SpawnManager?.SpawnDroppedItem(FinishDropItemId, 1, GlobalPosition);
+    }
+
+    /// <summary>
+    /// Vanilla Projectile 510 Kill: shatter into 20-30 gas clouds (Projectiles 511-513)
+    /// with random 0.1..2 px/tick radial drift, drag 0.96/tick, 260-update life, pierce -1
+    /// and shared static immunity cooldown 10 ticks.
+    /// </summary>
+    private void SpawnToxicFlaskClouds()
+    {
+        _toxicCloudsSpawned = true;
+        if (GetTree()?.CurrentScene is not Main main) return;
+        if (main.Network?.IsClient == true) return;
+        int count = GD.RandRange(20, 30);
+        Vector3 center = GlobalPosition;
+        for (int i = 0; i < count; i++)
+        {
+            float angle = GD.Randf() * Mathf.Tau;
+            float vertical = (GD.Randf() - 0.35f) * 0.7f;
+            Vector3 dir = new Vector3(Mathf.Cos(angle), vertical, Mathf.Sin(angle)).Normalized();
+            float speedPx = Mathf.Lerp(0.1f, 2.0f, GD.Randf());
+            int spriteId = 511 + GD.RandRange(0, 2);
+            float radius = spriteId switch
+            {
+                512 => 0.72f,
+                513 => 0.55f,
+                _ => 0.62f,
+            };
+            Vector3 origin = center + dir * 0.15f;
+            var cloud = new MagicProjectile
+            {
+                Name = "ToxicFlaskGasCloud",
+                Position = origin,
+                Velocity = dir * (speedPx * (0.5f / 16f) * 60f),
+                Damage = Damage,
+                Crit = Crit,
+                CritChance = CritChance,
+                ApplyDamageVariance = ApplyDamageVariance,
+                ArmorPenetration = ArmorPenetration,
+                PierceRemaining = int.MaxValue,
+                BoltColor = new Color(0.55f, 0.95f, 0.3f),
+                Kind = Kind,
+                OwnerPlayer = OwnerPlayer,
+                SpriteName = $"Projectile_{spriteId}",
+                SpriteFrames = 1,
+                SpriteColumns = 1,
+                SpriteRows = 1,
+                SpritePixelWorldSize = 0.04f,
+                SpriteFps = 8f,
+                LifeSeconds = 260f / 60f,
+                CollisionRadius = radius,
+                AirDragPerTick = 0.96f,
+                BounceOnTerrain = true,
+                MaxTerrainBounces = -1,
+                TerrainBounceDamping = 0.85f,
+                DieOnTerrain = true,
+                UsesStaticNPCImmunity = true,
+                ImmunityKey = "Projectile_511",
+                StaticHitCooldownSeconds = 10f / 60f,
+                TrailColor = new Color(0.55f, 0.95f, 0.3f, 0.35f),
+                TrailIntervalSeconds = 0.09f,
+                SourceItemId = "ToxicFlaskCloud",
+            };
+            cloud.SourceItemId = "ToxicFlaskCloud";
+            main.AddChild(cloud);
+            cloud.GlobalPosition = origin;
+            ToxicCloudsSpawned++;
+        }
     }
 
     private void TriggerExplosion()
@@ -920,9 +1518,11 @@ public partial class MagicProjectile : Node3D
             {
                 int before = victim.Health?.CurrentHealth ?? 0;
                 if (OwnerPlayer == null)
-                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: false, respectInvincibility: true);
+                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: false, respectInvincibility: true,
+                        crit: DamageCalculator.RollHitCrit(Crit, CritChance), rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                 else
-                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: true, respectInvincibility: true);
+                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: true, respectInvincibility: true,
+                        crit: DamageCalculator.RollHitCrit(Crit, CritChance), rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                 hitSomething = (victim.Health?.CurrentHealth ?? 0) != before;
                 if (hitSomething && !string.IsNullOrEmpty(ExplosionBuffId) && ExplosionBuffSeconds > 0f)
                 {
@@ -931,13 +1531,59 @@ public partial class MagicProjectile : Node3D
                     LastAppliedBuffId = ExplosionBuffId;
                 }
             }
+            else if (target is Player playerTarget)
+            {
+                bool playerHitCrit = DamageCalculator.RollHitCrit(Crit, CritChance);
+                playerTarget.TakeDamage(playerHitCrit ? dmg * 2 : dmg, kb, 4.5f, Kind, ResolvePlayerDeathSource());
+                hitSomething = true;
+            }
             else
             {
-                target.TakeDamage(dmg, kb, 4.5f, Kind);
+                target.TakeDamage(dmg, kb, 4.5f, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                 hitSomething = true;
             }
             if (hitSomething) ExplosionHits++;
         }
+    }
+
+    /// <summary>
+    /// Vanilla PlayerDeathReason for a projectile striking a player: player-owned projectiles use
+    /// DeathSource.Player; unowned mechanism traps use their vanilla ProjectileName (DartTrap
+    /// PoisonDart/PoisonDartTrap etc).
+    /// </summary>
+    private PlayerDeathSource ResolvePlayerDeathSource()
+    {
+        if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+        {
+            string projectileName = VanillaChat.ProjectileNameFromSprite(SpriteName);
+            if (string.IsNullOrEmpty(projectileName) && !string.IsNullOrEmpty(SourceItemId))
+                projectileName = VanillaChat.Text("Items.ItemName." + SourceItemId);
+            return PlayerDeathSource.ByPlayer(OwnerPlayer.PlayerName, projectileName);
+        }
+        string typeName = Name;
+        const string trapPrefix = "TrapProjectile_";
+        if (typeName.StartsWith(trapPrefix, StringComparison.Ordinal))
+        {
+            string trapKey = typeName[trapPrefix.Length..] switch
+            {
+                "DartTrap" => "PoisonDart",
+                "SuperDartTrap" => "PoisonDartTrap",
+                "FlameTrap" => "FlamethrowerTrap",
+                "SpikyBallTrap" => "SpikyBallTrap",
+                "SpearTrap" => "SpearTrap",
+                "VenomDartTrap" => "VenomDartTrap",
+                "SnowballLauncher" => "SnowBallHostile",
+                "GeyserTrap" => "GeyserTrap",
+                "LandMine" => "Landmine",
+                "Explosives" => "Explosives",
+                _ => string.Empty,
+            };
+            if (trapKey.Length > 0)
+                return VanillaDeathMessages.ForProjectileKey(trapKey);
+        }
+        if (!string.IsNullOrEmpty(SpriteName))
+            return VanillaDeathMessages.ForProjectileSprite(SpriteName);
+        return PlayerDeathSource.ByOther(Player.VanillaDeathOtherSlain);
     }
 
     /// <summary>Burst a thrown Love/Stink potion (vanilla Projectile 370/371 Kill): 1800-tick status to the owner and entities within 80px.</summary>
@@ -1015,6 +1661,10 @@ public partial class MagicProjectile : Node3D
                 Name = "MoonEventChildProjectile",
                 Velocity = dir * SpawnOnHitSpeed,
                 Damage = SpawnOnHitDamage,
+                Crit = Crit,
+                CritChance = CritChance,
+                ApplyDamageVariance = ApplyDamageVariance,
+                ArmorPenetration = ArmorPenetration,
                 PierceRemaining = Math.Max(1, SpawnOnHitPierce),
                 GravityScale = SpawnOnHitGravity,
                 BoltColor = BoltColor,
@@ -1047,6 +1697,10 @@ public partial class MagicProjectile : Node3D
             Name = "MoonEventPeriodicChild",
             Velocity = childDir * PeriodicChildSpeed,
             Damage = PeriodicChildDamage,
+            Crit = Crit,
+            CritChance = CritChance,
+            ApplyDamageVariance = ApplyDamageVariance,
+            ArmorPenetration = ArmorPenetration,
             PierceRemaining = 1,
             GravityScale = PeriodicChildGravity,
             BoltColor = BoltColor,
@@ -1105,6 +1759,10 @@ public partial class MagicProjectile : Node3D
                 Position = origin,
                 Velocity = dir * SplitSpeed,
                 Damage = SplitDamage,
+                Crit = Crit,
+                CritChance = CritChance,
+                ApplyDamageVariance = ApplyDamageVariance,
+                ArmorPenetration = ArmorPenetration,
                 PierceRemaining = 1,
                 GravityScale = SplitGravityScale,
                 GravityDelaySeconds = 0.17f,

@@ -50,7 +50,10 @@ def frame(tile, style):
     elif tile == 493:
         raw = Image.new("RGBA", (16, 32))
         for ty in range(2):
-            raw.paste(sheet.crop((style * 18, ty * 18, style * 18 + 16, ty * 18 + 16)), (0, ty * 16))
+            raw.paste(
+                sheet.crop((style * 18, ty * 18, style * 18 + 16, ty * 18 + 16)),
+                (0, ty * 16),
+            )
     else:
         # Tile 324: style is 0, 3, 6, 9, 12 -> row = style // 3, stride 22px, 20x20.
         row = style // 3

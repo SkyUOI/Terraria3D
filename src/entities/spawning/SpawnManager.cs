@@ -2573,7 +2573,35 @@ public partial class SpawnManager : Node3D
             "Betsy" => new Vector3(0f, 6.0f, -14f),
             _ => new Vector3(0f, 6f, -12f),
         };
-        return SpawnBossInternal(typeId, spawnPos);
+        var boss = SpawnBossInternal(typeId, spawnPos);
+        // Vanilla Player.UpdateEquips: holding ClothierVoodooDoll sets killClothier, and
+        // NPC.SpawnSkeletron(redHatMode: true) marks Skeletron ai[3] = 1 for taunts.
+        if (boss != null && typeId == "Skeletron" &&
+            Player?.Inventory.SelectedItem?.ItemId == "ClothierVoodooDoll")
+            boss.EnableRedHatSkeletronMode();
+        return boss;
+    }
+
+    public bool AnySkeletronAlive()
+    {
+        if (GetTree() == null) return false;
+        foreach (Node node in GetTree().GetNodesInGroup("boss"))
+        {
+            if (node is entities.bosses.Boss boss && GodotObject.IsInstanceValid(boss) &&
+                !boss.IsDead && !boss.IsQueuedForDeletion() && boss.TypeId == "Skeletron")
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Vanilla NPC.SpawnSkeletron(..., redHatMode: true).</summary>
+    public entities.bosses.Boss? SpawnRedHatSkeletron(Vector3 worldPos)
+    {
+        if (EntitiesContainer == null || Main?.Network?.IsClient == true || AnySkeletronAlive())
+            return null;
+        var boss = SpawnBossInternal("Skeletron", worldPos);
+        boss?.EnableRedHatSkeletronMode();
+        return boss;
     }
 
     public bool AnyMechdusaTargetAlive()

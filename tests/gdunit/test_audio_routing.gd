@@ -361,6 +361,10 @@ func test_music_routing_priority_and_crossfade():
 
 	# Music box ownership defers SoundManager routing (no double playback).
 	var cell := Vector3i((player.global_position / 0.5).floor()) + Vector3i(0, 8, -4)
+	# Small-decor music boxes require valid floor support (vanilla tile framing).
+	var placement_tool = world.Terrain.get_voxel_tool()
+	placement_tool.set_voxel(cell, 0)
+	placement_tool.set_voxel(cell + Vector3i(0, -1, 0), int(world.GetBlockModel("Stone")))
 	player.ClearMainInventory()
 	player.GiveItem("MusicBoxUnderground", 1)
 	assert_bool(player.SelectItemById("MusicBoxUnderground")).is_true()

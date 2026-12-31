@@ -1,18 +1,21 @@
 # Current Task
-- **Goal**: 完善 Terraria3D 多人联机核心体验闭环：修复客户端加入覆盖本地存档问题、升级联机大厅与断线反馈、补齐客户端 Boss 血条/地图队友标记/虫洞传送/局内切队与 PvP 开关，并同步世界进度、城镇 NPC 核心状态及远程玩家动作（手持/挥舞、坐骑、抓钩、弹幕/召唤物、阵亡播报）。
+- **Goal**: 严格复刻原版 Terraria 1.4.6.2 的多人联机 UI、交互流程与服务器命令行体验，打通多人联机核心闭环：上线 1.4.6.2 风格联机大厅（先选角色、加入/主持双页签、历史与收藏服务器、局域网发现、开房与直连配置、密码与断线反馈）、实现客户端隔离缓存进服不覆盖本地存档、新增与原版一致的服务器命令行启动选项/配置文件/控制台指令并补齐原版游戏内聊天指令、完善客户端 Boss 血条/地图队友与 Boss 标记/虫洞传送/局内原版 PvP 与切队栏、同步世界进度/核心城镇 NPC 与远程玩家动态，同时将迈向类 TShock 高级服务端状态的超出部分拆分登记至全局 Terraria Tracker。
 - **Scope (In)**:
-  - `src/net/`（联机协议扩展：世界完整身份含尺寸与特殊种子、房间密码/状态、世界进度与城镇 NPC 核心状态同步、局内队伍/PvP/阵亡同步、远程玩家动作/坐骑/抓钩/弹幕与召唤物同步）
-  - `src/ui/start_game/`、`src/WorldFile.cs`、`src/Main.cs`（升级多人联机面板、区分开房与直连加入流程、客户端独立隔离缓存世界不覆盖本地存档、连接中/失败/断线提示）
-  - `src/ui/main_game_ui/`、`src/Player.cs`、`src/items/SpecialEquipment.cs`（客户端 Boss 血条兼容联机代理、小地图/全屏地图队友与 Boss 标记、全屏地图点击队友触发虫洞药水、局内队伍与 PvP 图标栏、在线玩家状态与断开入口）
-  - `resources/locales/overrides/zh-Hans.json`、`resources/locales/overrides/en-US.json` 及通过 `scripts/bake_locales.gd` 重新烘焙的 `resources/locales/*.translation`
-  - `tests/` 与 `tests/gdunit/`（新增及扩展双进程联机回归测试与 UI 渲染截图验证脚本）
+  - `src/net/`（联机协议与同步：完整世界身份含尺寸与全部特殊种子标记、密码/人数上限/封禁握手校验、局域网广播发现、世界进度与核心城镇 NPC 状态同步、局内队伍/PvP/阵亡播报与统计同步、远程玩家手持/挥舞/坐骑/抓钩/基础弹幕与召唤物同步；原版 1.4.6.2 风格无头服务器命令行启动参数解析、`serverconfig` 配置加载、交互式建图/选图向导与控制台指令循环）
+  - `src/ui/start_game/`、`src/WorldFile.cs`、`src/Main.cs`（复刻 1.4.6.2 多人流程与界面：主菜单多人入口→选择角色→`UIMultiplayerLobby` 双页签大厅→`UIMultiplayerConnectOptions` / `UIMultiplayerHostOptions`、连接中/密码弹窗/失败踢出断线页面；客户端独立隔离缓存世界不出现在单人列表且绝不覆盖本地 `.wld`/区块；支持原版客户端/服务端启动参数如 `-j`/`-join`、`-p`/`-port`、`-pass`/`-password`、`-host`、`-config`、`-world`、`-worldname`、`-autocreate`、`-seed`、`-maxplayers`/`-players`、`-motd`、`-banlist`、`-lang`/`-language`、`-worldrollbackstokeep`、`-autoshutdown`、`-secure`、`-noupnp`）
+  - `src/ui/main_game_ui/`、`src/Player.cs`、`src/items/SpecialEquipment.cs`、`src/commands/`（客户端 Boss 血条兼容联机 Boss 代理、小地图/半透明地图/全屏地图队友头像按队伍着色与 Boss 图标、全屏地图点击同队队友触发虫洞药水传送、背包侧边复刻原版 `DrawPVPIcons` 含 PvP 开关与 6 色队伍图标及 5 秒冷却、局内在线玩家状态与断开返回主菜单入口；补齐原版 1.4.6.2 游戏内聊天指令 `/playing`、`/death`、`/pvpdeath`、`/alldeath`、`/allpvpdeath`、`/bossdamage` 并与控制台指令及既有 `TShockCommandService` 桥接，保持普通联机默认零登录门槛）
+  - `resources/locales/overrides/zh-Hans.json`、`resources/locales/overrides/en-US.json` 及通过 `scripts/bake_locales.gd` 重新烘焙的 `resources/locales/*.translation`（优先复用原版 1.4.6.2 本地化键）
+  - `tests/` 与 `tests/gdunit/`（双进程联机回归测试、服务器 CLI 参数/配置与控制台/游戏内指令回归测试、三分辨率离屏渲染截图验证脚本）
+  - 全局 Terraria Tracker（`https://terraria.limuy.top`，通过 `terraria3d-tracker` MCP 或 `.venv/bin/python -m tools.tracker.cli`）：将超出本轮范围的类 TShock 高级服务端能力拆分建单记录（含 SSC 服务端角色、插件加载器与 Hook API、REST/Web 管理接口、SQLite/MySQL 持久化账号与审计、封包速率/反作弊防护、细粒度区域/建筑权限钩子、独立无头专用服务端发行打包、Steam 大厅与公网 NAT 穿透/中继）
 - **Scope (Out)**:
   - 严禁手动文本编辑任何 `.tscn` 场景文件（如需场景改动须走 Godot AI MCP 或纯代码挂载）
-  - 严禁修改既有 `.plr` / `.wld` / chunk 存档字段的向后兼容性，严禁改动既有物品 ID 或 `BlockPalette` 既有索引顺序
+  - 严禁破坏既有 `.plr` / `.wld` / chunk 存档字段的向后兼容性，严禁改动既有物品 ID 或 `BlockPalette` 既有索引顺序
   - 严禁改动或运行时引用 `vanilla-source/`、`vanilla-resource/`，严禁测试写入用户真实存档目录
-  - 不纳入本轮：公网 NAT 穿透/中继服务器、Steam 联机 SDK 集成、独立无头专用服务端打包、全武器 PvP 平衡微调
+  - 严禁写入本地 SQLite tracker，所有 Tracker 记录必须走全局 `https://terraria.limuy.top`
+  - 不纳入本轮实现（转登记到 Terraria Tracker）：服务端强制角色（SSC）、TShock 插件系统与 API、REST/Web 控制台、外部数据库存储、完整反作弊与封包限流、独立免引擎专用服务端打包、公网 NAT 穿透/中继服务器、Steam 联机 SDK 集成、全武器 PvP 平衡微调
 - **Acceptance Criteria**:
-  1. **进服不损档与完整世界匹配**：客户端通过多人面板直连加入房主时跳过本地世界选择，使用隔离缓存世界（不出现在单人世界列表、不修改或覆盖任何本地单人 `.wld`/区块数据）；房主的世界尺寸与特殊种子标记正确同步至客户端；连接失败、密码错误或房主断开时弹出清晰的本地化提示并支持返回主菜单。
-  2. **客户端战斗与团队 HUD 完整**：客户端在联机 Boss 战中正常显示底部 Boss 血条与数值；小地图/半透明地图/全屏地图实时显示队友头像（按队伍着色）与客户端 Boss 图标；局内可切换队伍与 PvP 开关并同步到所有端；携带虫洞药水时在全屏地图点击同队队友可消耗药水并传送至其身边；局内可查看当前在线玩家与连接状态。
-  3. **世界进度与玩家动态同步**：房主的困难模式标记、已击败 Boss、入侵/NPC 解锁标记及核心城镇 NPC 状态可同步给客户端（含中途加入与重连）；远程玩家模型可同步展示当前手持物品/挥舞动作、坐骑、抓钩链条、基础玩家弹幕/召唤物及阵亡聊天播报。
-  4. **零硬编码本地化与全量验收通过**：所有新增界面与提示文案同步写入 `zh-Hans` 与 `en-US` 并完成语言包烘焙；`dotnet build --nologo` 零警告零错误；`python scripts/pre-commit.py`、`typos` 与 `python specified_godot.py test`（含新增双进程联机回归测试）全部通过；联机大厅及局内联机 HUD 通过 `scripts/capture-game.sh` 在 `1536x900`、`1280x720`、`1024x768` 三个分辨率下完成离屏渲染截图核验。
+  1. **1.4.6.2 原版联机大厅、进服不损档与完整世界匹配**：主菜单点击「多人游戏」遵循原版 1.4.6.2 流程（先选角色，再进含「加入/主持游戏」双页签的联机大厅，支持历史/收藏服务器增删改与隐私隐藏、局域网发现、开房密码/端口设置与直连弹窗）；客户端直连加入跳过本地世界选择并使用独立隔离缓存（不出现在单人世界列表、不修改或覆盖任何本地 `.wld`/区块数据）；房主世界尺寸与特殊种子标记完整同步；连接中、密码输入、密码错误、满员/封禁或房主断开时展示清晰的本地化反馈并可返回大厅或主菜单。
+  2. **原版 1.4.6.2 服务器命令行选项、控制台与游戏内指令**：支持原版服务器启动选项（`-config`、`-world`、`-worldname`、`-autocreate`、`-seed`、`-port`/`-p`、`-maxplayers`/`-players`、`-pass`/`-password`、`-motd`、`-banlist`、`-lang`/`-language`、`-worldrollbackstokeep`、`-autoshutdown`、`-secure`、`-noupnp`）及未指定世界时的交互式控制台向导；控制台支持原版 23 项命令（`help`/`playing`/`clear`/`exit`/`exit-nosave`/`save`/`kick`/`ban`/`password`/`version`/`time`/`port`/`maxplayers`/`say`/`motd`/`dawn`/`noon`/`dusk`/`midnight`/`settle`/`seed`/`fps`）并兼容桥接既有管理指令；游戏内补齐原版 1.4.6.2 聊天指令（`/playing`、`/death`、`/pvpdeath`、`/alldeath`、`/allpvpdeath`、`/bossdamage` 等）且普通好友开房默认无强制登录阻断。
+  3. **客户端战斗与团队 HUD 完整**：客户端在联机 Boss 战中正常显示底部 Boss 血条与数值；小地图/半透明地图/全屏地图实时显示队友头像（按队伍着色）与客户端 Boss 图标；背包侧边复刻原版 `DrawPVPIcons` 布局与贴图，支持局内切换队伍与 PvP 开关（含冷却反馈并同步到所有端）；携带虫洞药水时在全屏地图点击同队队友可消耗药水并传送至其身边；局内可查看当前在线玩家与连接状态并主动断开返回主菜单。
+  4. **世界进度、城镇 NPC 与远程玩家动态同步**：房主的困难模式标记、已击败 Boss、入侵/NPC 解锁标记及核心城镇 NPC 状态可同步给客户端（含中途加入与重连）；远程玩家模型同步展示当前手持物品/挥舞动作、坐骑、抓钩链条、基础玩家弹幕/召唤物及原版阵亡聊天播报。
+  5. **类 TShock 路线图入库、零硬编码本地化与全量验收**：超出本轮的进阶类 TShock 服务端需求已拆分登记至全局 Terraria Tracker（`https://terraria.limuy.top`）；所有新增界面与提示文案优先复用原版键、新增项同步写入 `zh-Hans` 与 `en-US` 并烘焙 `.translation`；`dotnet build --nologo` 零警告零错误；`python scripts/pre-commit.py`、`typos` 与 `python specified_godot.py test`（含双进程联机与 CLI/指令回归测试）全部通过；联机大厅、开房/连接弹窗及局内联机 HUD 通过 `scripts/capture-game.sh` 在 `1536x900`、`1280x720`、`1024x768` 三个分辨率下完成离屏渲染截图核验。

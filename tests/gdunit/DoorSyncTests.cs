@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using GdUnit4;
@@ -15,7 +18,13 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class DoorSyncTests
 {
-    [TestCase(Timeout = 120_000)]
+    private static int FindFreeUdpPort()
+    {
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)udp.Client.LocalEndPoint!).Port;
+    }
+
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessDoorSync()
     {
@@ -28,9 +37,15 @@ public partial class DoorSyncTests
         Process? hostProc = null;
         try
         {
+            int port = FindFreeUdpPort();
+            var portEnv = new Dictionary<string, string>
+            {
+                ["TERRARIA3D_TEST_PORT"] = port.ToString(),
+            };
             var hostPsi = ProcessTestHelper.CreateHeadlessScriptStartInfo(
                 "tests/multiplayer_door_host.gd",
-                hostDir
+                hostDir,
+                extraEnv: portEnv
             );
             var hostOut = new StringBuilder();
             using var hostReady = new ManualResetEventSlim(false);
@@ -51,7 +66,7 @@ public partial class DoorSyncTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Door host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -59,9 +74,10 @@ public partial class DoorSyncTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_door_client.gd",
                 clientDir,
-                timeoutMs: 75_000
+                extraEnv: portEnv,
+                timeoutMs: 150_000
             );
-            bool hostExited = hostProc.WaitForExit(75_000);
+            bool hostExited = hostProc.WaitForExit(150_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

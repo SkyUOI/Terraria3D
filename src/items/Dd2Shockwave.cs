@@ -12,6 +12,11 @@ public partial class Dd2Shockwave : Node3D
 {
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 150;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
+    public float Knockback { get; set; } = 6.5f;
     public float Radius { get; set; } = 2.34375f;
     public float Delay { get; set; } = 0.4f;
     public int BonusCritChance { get; set; } = 25;
@@ -99,7 +104,7 @@ public partial class Dd2Shockwave : Node3D
             Vector3 kb = new(delta.X, 0f, delta.Z);
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(Damage, kb, 6.5f, DamageType.Melee);
+            entity.TakeDamage(Damage, kb, Knockback, DamageType.Melee, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
         }

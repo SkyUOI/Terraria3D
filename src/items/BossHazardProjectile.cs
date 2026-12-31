@@ -57,6 +57,11 @@ public partial class BossHazardProjectile : Node3D
 
     // Optional authentic sprite presentation (vanilla Projectile_*.png vertical strips).
     public string SpriteName { get; set; } = "";
+    /// <summary>Explicit vanilla ProjectileName key/suffix for generic hazards whose sprite is not
+    /// rendered from a Projectile_NNN sheet (e.g. CultistBossFireBall, Shadowflames).</summary>
+    public string VanillaProjectileName { get; set; } = "";
+    /// <summary>Explicit vanilla NPC name when this hazard models an NPC-like entity (Ancient Light/Doom).</summary>
+    public string VanillaNpcName { get; set; } = "";
     public int SpriteFrames { get; set; } = 1;
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 8f;
@@ -646,7 +651,8 @@ public partial class BossHazardProjectile : Node3D
             : Vector3.Right;
         TargetPlayer.TakeDamage(
             TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
-            knockback, SandnadoProjectileState.Knockback, DamageType.Contact);
+            knockback, SandnadoProjectileState.Knockback, DamageType.Contact,
+            VanillaDeathMessages.ForHazardProjectile(this));
     }
 
     /// <summary>Deterministic test hook: advance AI_127/128 ticks directly.</summary>
@@ -796,7 +802,7 @@ public partial class BossHazardProjectile : Node3D
                 Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 if (Damage > 0)
                     TargetPlayer.TakeDamage(TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
-                        dir, 3.5f, HitDamageType);
+                        dir, 3.5f, HitDamageType, VanillaDeathMessages.ForHazardProjectile(this));
                 if (!TargetPlayer.IsDead)
                     ApplyHitBuffs(TargetPlayer);
                 RecordImpact(GlobalPosition, true);
@@ -1148,11 +1154,12 @@ public partial class BossHazardProjectile : Node3D
             Vector3 playerCenter = player.GlobalPosition + Vector3.Up * 0.75f;
             if (playerCenter.DistanceTo(center) <= explosionRadius + 0.55f)
             {
-                int rolled = RollTreeShakeDamage(baseDamage);
+                // Player.TakeDamage applies vanilla Main.DamageVar centrally for Contact damage.
                 Vector3 dir = playerCenter - center;
                 dir.Y = 0f;
                 if (dir.LengthSquared() < 0.0001f) dir = Vector3.Right;
-                player.TakeDamage(rolled, dir.Normalized(), 8f, DamageType.Contact);
+                player.TakeDamage(baseDamage, dir.Normalized(), 8f, DamageType.Contact,
+                    VanillaDeathMessages.ForHazardProjectile(this));
             }
         }
         // TrapBomb is friendly+hostile in vanilla and damages hostile NPCs too;

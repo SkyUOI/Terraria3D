@@ -35,6 +35,8 @@ public partial class AmbientCritter : Entity
             InitializeAi024Runtime();
         else if (IsAi064Type(TypeId))
             InitializeAi064Runtime();
+        else if (IsAi065Type(TypeId))
+            InitializeAi065Runtime();
     }
 
     /// <summary>
@@ -204,6 +206,12 @@ public partial class AmbientCritter : Entity
         {
             base._PhysicsProcess(delta);
             AdvanceAi064Runtime(dt);
+            return;
+        }
+        if (_isAi065)
+        {
+            base._PhysicsProcess(delta);
+            AdvanceAi065Runtime(dt);
             return;
         }
         _wanderTimer -= dt;

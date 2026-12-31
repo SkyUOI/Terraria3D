@@ -1,5 +1,6 @@
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.world;
 
 namespace Terraria3D.net;
 
@@ -305,6 +306,20 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
     {
         if (IsDead) return;
         Network?.RequestEntityDamage(NetId, amount, (int)type);
+    }
+
+    /// <summary>
+    /// Client weapon hit: roll vanilla Main.DamageVar locally (using the local player's luck),
+    /// then send pre-defense damage plus the crit flag so the host applies defense before
+    /// doubling critical damage in NPC.StrikeNPC order.
+    /// </summary>
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
+        bool crit, bool rollDamageVariance = false, int armorPenetration = 0)
+    {
+        if (IsDead) return;
+        if (rollDamageVariance && amount > 0)
+            amount = DamageVariance.Roll(amount, Network?.Player?.Luck ?? 0f);
+        Network?.RequestEntityDamage(NetId, amount, (int)type, crit);
     }
 
     public override void _PhysicsProcess(double delta)

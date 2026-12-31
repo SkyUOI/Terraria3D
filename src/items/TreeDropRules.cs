@@ -128,6 +128,41 @@ public static class TreeDropRules
         _ => null,
     };
 
+    public static string? GemSeedItemId(TreeKind kind) => kind switch
+    {
+        TreeKind.GemTopaz => "GemTreeTopazSeed",
+        TreeKind.GemAmethyst => "GemTreeAmethystSeed",
+        TreeKind.GemSapphire => "GemTreeSapphireSeed",
+        TreeKind.GemEmerald => "GemTreeEmeraldSeed",
+        TreeKind.GemRuby => "GemTreeRubySeed",
+        TreeKind.GemDiamond => "GemTreeDiamondSeed",
+        TreeKind.GemAmber => "GemTreeAmberSeed",
+        _ => null,
+    };
+
+    public readonly record struct GemTreeCellDrop(string ItemId, int Stack);
+
+    /// <summary>
+    /// Vanilla WorldGen.SetGemTreeDrops for trunk tiles 583..589: Next(10)==0 drops the
+    /// gem item (stack 1); otherwise drops StoneBlock with Next(1,3) stack (1 or 2).
+    /// No axe bonus wood or SpecialSeedFeatures extra-wood multiplier applies to gem trunks.
+    /// </summary>
+    public static GemTreeCellDrop RollGemTreeCellDrop(TreeKind kind, int gemRoll0To9, int stoneStackRoll1To2)
+    {
+        if (!IsGemTreeKind(kind)) return new(string.Empty, 0);
+        int roll = ((gemRoll0To9 % 10) + 10) % 10;
+        if (roll == 0) return new(GemItemId(kind)!, 1);
+        return new("StoneBlock", stoneStackRoll1To2 <= 1 ? 1 : 2);
+    }
+
+    /// <summary>
+    /// Vanilla SetGemTreeDrops secondary seed: only the bottom-root trunk frame
+    /// (frameX >= 22 and frameY >= 198 in 2D, mapped to the 3D bottom root cell) rolls
+    /// Next(2)==0 for one gem seed item.
+    /// </summary>
+    public static bool ShouldDropGemTreeSeed(bool bottomRootCell, int roll2) =>
+        bottomRootCell && roll2 == 0;
+
     /// <summary>Palm case 323 ground override: Ebonsand/Crimsand/Pearlsand select evil wood.</summary>
     public static string? ResolveWoodItemId(string? trunkBlockId, int groundTileId) =>
         WoodItemId(ResolveTreeKind(trunkBlockId, groundTileId));

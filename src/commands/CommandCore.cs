@@ -194,6 +194,8 @@ public sealed class TShockCommandService
         TShockGameplayCommands.RegisterAll(Registry);
         TShockWorldNpcCommands.RegisterAll(Registry);
         TShockAdminCommands.RegisterAll(Registry);
+        // Vanilla 1.4.6.2 chat commands last so /playing etc. keep vanilla behavior with no login barrier.
+        VanillaChatCommands.RegisterAll(Registry);
         foreach (var modCmd in ModRegisteredCommands)
             Registry.Register(modCmd);
     }

@@ -148,7 +148,16 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         if (string.IsNullOrEmpty(debuffId) || seconds <= 0f) return;
         float existing = _entityDebuffs.TryGetValue(debuffId, out float value) ? value : 0f;
         _entityDebuffs[debuffId] = Mathf.Max(existing, seconds);
-        if (debuffId == "Ichor" && Health != null) Health.DefensePenalty = 15;
+        if (Health != null) Health.DefensePenalty = ComputeArmorPenetrationDebuffs();
+    }
+
+    private int ComputeArmorPenetrationDebuffs()
+    {
+        int armorPenetration = 0;
+        if (HasDebuff("Ichor")) armorPenetration += 15;
+        if (HasDebuff("BrokenArmor")) armorPenetration += 20;
+        if (HasDebuff("BetsysCurse")) armorPenetration += 40;
+        return armorPenetration;
     }
 
     public void ClearEntityDebuffsForTest()
@@ -184,6 +193,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             _statusVfxTimer = 0f;
             return;
         }
+        // Debuffs are removed below after their remaining time elapses; refresh the
+        // vanilla checkArmorPenetration contributions afterwards (see below).
         float totalDps = 0f;
         _debuffKeysScratch.Clear();
         foreach (string key in _entityDebuffs.Keys)
@@ -200,7 +211,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 totalDps += EntityDebuffDps(id);
             }
         }
-        if (Health != null) Health.DefensePenalty = HasDebuff("Ichor") ? 15 : 0;
+        if (Health != null) Health.DefensePenalty = ComputeArmorPenetrationDebuffs();
         if (totalDps > 0f && Health != null && !IsDead)
         {
             _debuffDotAccumulator += totalDps * delta;
@@ -208,7 +219,11 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             if (damage > 0)
             {
                 _debuffDotAccumulator -= damage;
+                int hpBefore = Health.CurrentHealth;
                 Health.ApplyTrueDamage(damage);
+                int dealt = System.Math.Max(0, hpBefore - Health.CurrentHealth);
+                if (dealt > 0)
+                    entities.bosses.BossDamageTracker.RecordDamage(this, dealt, null, playerAttack: false);
             }
         }
         bool lovestruck = HasDebuff("Lovestruck");
@@ -265,7 +280,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        entities.bosses.BossDamageTracker.Tick();
         if (!TickEntityBaseStatus((float)delta)) return;
+        TickContactDamage();
 
         // Apply gravity unless flying
         if (!IsFlying && !IsOnFloor())
@@ -300,10 +317,24 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type) =>
         ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true);
 
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
+        bool crit, bool rollDamageVariance = false, int armorPenetration = 0) =>
+        ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true,
+            crit: crit, rollDamageVariance: rollDamageVariance, armorPenetration: armorPenetration);
+
     internal void ReceiveDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
-        bool playerAttack, bool respectInvincibility = true)
+        bool playerAttack, bool respectInvincibility = true, bool crit = false,
+        bool rollDamageVariance = false, int armorPenetration = 0, string? attackerName = null)
     {
         if (Health == null || IsDead || DamageImmune) return;
+
+        string? remoteAttacker = playerAttack
+            ? (GetTree()?.CurrentScene as Main)?.Network?.BannerAttacker
+            : null;
+        if (!string.IsNullOrWhiteSpace(remoteAttacker) && string.IsNullOrWhiteSpace(attackerName))
+            attackerName = remoteAttacker;
+        float attackerLuck = playerAttack && string.IsNullOrWhiteSpace(remoteAttacker) &&
+            Player != null && GodotObject.IsInstanceValid(Player) ? Player.Luck : 0f;
 
         // Health emits Died synchronously, so mark participation before the lethal hit.
         if (playerAttack && (respectInvincibility ? !Health.IsInvincible : true) && amount > 0 &&
@@ -323,19 +354,30 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         if (Immortal)
         {
             applied = Health.TakeImmortalHit(amount, type, knockbackDirection, knockbackForce,
-                respectInvincibility, out actualDmg, out _);
+                respectInvincibility, out actualDmg, out _, crit, rollDamageVariance, attackerLuck, armorPenetration);
         }
         else
         {
             int hpBefore = Health.CurrentHealth;
-            applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility);
-            actualDmg = applied ? System.Math.Max(1, hpBefore - Health.CurrentHealth) : 0;
+            applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility,
+                crit, rollDamageVariance, attackerLuck, armorPenetration);
+            // Cap at remaining life like vanilla NPCDamageTracker.AddDamage(Math.Min(damage, npc.life)),
+            // but use the computed hit damage because death-sequence handlers (Moon Lord core) may
+            // restore CurrentHealth inside the Damaged callback.
+            int dealt = Health.LastDamageTaken;
+            actualDmg = applied ? System.Math.Max(1, System.Math.Min(hpBefore, dealt)) : 0;
         }
         if (applied)
         {
             if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) &&
                 type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
                 Player.RecordInfoDamage(actualDmg);
+            if (actualDmg > 0)
+            {
+                entities.bosses.BossDamageTracker.RecordDamage(
+                    this, actualDmg, attackerName, playerAttack &&
+                    type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon);
+            }
             FloatingDamageText.Spawn(GetTree()?.CurrentScene, GlobalPosition, actualDmg, isPlayerHit: false);
             if (!IsDead) audio.SoundManager.PlayNpcHit(GlobalPosition);
             _hitFlashTimer = 0.14f;
@@ -408,7 +450,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             int damage = player.BannerDamage(TypeId, ContactDamage, incoming: true);
             int serialBefore = player.DamageTakenSerial;
-            target.TakeDamage(damage, direction, force, DamageType.Contact);
+            player.TakeDamage(damage, direction, force, DamageType.Contact,
+                VanillaDeathMessages.ForEntity(this));
             if (player.HasBuff("Thorns") && player.DamageTakenSerial != serialBefore && !IsDead)
             {
                 int reflected = System.Math.Min(1000, System.Math.Max(1, damage));
@@ -526,10 +569,40 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         contactArea.AddChild(contactShape);
         AddChild(contactArea);
         contactArea.BodyEntered += OnContactBodyEntered;
+        _contactArea = contactArea;
+        _contactShape = contactShape;
+    }
+
+    private Area3D? _contactArea;
+    private CollisionShape3D? _contactShape;
+
+    /// <summary>
+    /// Resize the contact area after entity-specific collider setup (bosses use their
+    /// scaled 3D HitCollider so touching the body actually reaches the damage area).
+    /// </summary>
+    protected void ConfigureContactDamageShape(Shape3D shape)
+    {
+        if (_contactShape != null && shape != null)
+            _contactShape.Shape = shape;
+    }
+
+    /// <summary>
+    /// Vanilla NPCs check player contact every tick, not only on the frame the bodies first
+    /// overlap. Re-check current overlaps so staying inside a boss keeps dealing contact
+    /// damage as soon as the player's invincibility frames expire.
+    /// </summary>
+    private void TickContactDamage()
+    {
+        if (_contactArea == null || IsDead || ContactDamage <= 0)
+            return;
+        foreach (Node3D body in _contactArea.GetOverlappingBodies())
+            TryContactDamage(body);
     }
 
     /// <summary>Deal contact damage when a body enters the contact area.</summary>
-    private void OnContactBodyEntered(Node3D body)
+    private void OnContactBodyEntered(Node3D body) => TryContactDamage(body);
+
+    private void TryContactDamage(Node3D body)
     {
         if (IsDead || ContactDamage <= 0 || body is not IDamageable target) return;
         if (target.IsDead) return;

@@ -18,13 +18,13 @@ import ledger
 
 # Vanilla Main.cs RegisterItemAnimation frame counts (vertical strips).
 ANIMATED_FRAMES = {
-    75: 8,    # FallenStar
-    520: 4,   # SoulofLight
-    521: 4,   # SoulofNight
-    547: 4,   # SoulofFright
-    548: 4,   # SoulofMight
-    549: 4,   # SoulofSight
-    575: 4,   # SoulofFlight
+    75: 8,  # FallenStar
+    520: 4,  # SoulofLight
+    521: 4,  # SoulofNight
+    547: 4,  # SoulofFright
+    548: 4,  # SoulofMight
+    549: 4,  # SoulofSight
+    575: 4,  # SoulofFlight
     3453: 4,  # FragmentVortex
     3454: 4,  # FragmentNebula
     3455: 4,  # FragmentSolar
@@ -52,42 +52,352 @@ def classify_item(tid, name, info):
     if ct == 19:
         return "placeables", "platform"
     if ct >= 0:
-        if any(k in nl for k in ("fountain", "potted", "pot", "vase", "bottle", "cup", "mug", "bowl", "chalice", "glass", "jar", "cage", "terrarium")):
+        if any(
+            k in nl
+            for k in (
+                "fountain",
+                "potted",
+                "pot",
+                "vase",
+                "bottle",
+                "cup",
+                "mug",
+                "bowl",
+                "chalice",
+                "glass",
+                "jar",
+                "cage",
+                "terrarium",
+            )
+        ):
             return "placeables", "vessel_bottle"
         return "placeables", "block_cube"
     if cw > 0:
         return "placeables", "wall_panel"
 
     # Weapons & Tools (ART-F34)
-    if any(k in nl for k in ("sword", "blade", "saber", "katana", "claymore", "broadsword", "shortsword", "scimitar", "cutlass", "scythe", "breaker", "edge", "brand", "muramasa", "excalibur", "terragrim", "arkhalis", "zenith", "meowmere", "starwrath", "influx", "knife", "knives", "dagger", "machete", "gladius", "rapier")):
+    if any(
+        k in nl
+        for k in (
+            "sword",
+            "blade",
+            "saber",
+            "katana",
+            "claymore",
+            "broadsword",
+            "shortsword",
+            "scimitar",
+            "cutlass",
+            "scythe",
+            "breaker",
+            "edge",
+            "brand",
+            "muramasa",
+            "excalibur",
+            "terragrim",
+            "arkhalis",
+            "zenith",
+            "meowmere",
+            "starwrath",
+            "influx",
+            "knife",
+            "knives",
+            "dagger",
+            "machete",
+            "gladius",
+            "rapier",
+        )
+    ):
         return "weapons", "blade"
-    if any(k in nl for k in ("pickaxe", "axe", "hammer", "hamaxe", "pick", "saw", "drill", "chainsaw", "jackhammer", "clentaminator", "wrench", "cutter", "hook")):
+    if any(
+        k in nl
+        for k in (
+            "pickaxe",
+            "axe",
+            "hammer",
+            "hamaxe",
+            "pick",
+            "saw",
+            "drill",
+            "chainsaw",
+            "jackhammer",
+            "clentaminator",
+            "wrench",
+            "cutter",
+            "hook",
+        )
+    ):
         return "weapons", "tool"
-    if any(k in nl for k in ("bow", "repeater", "gun", "rifle", "pistol", "shotgun", "cannon", "blaster", "launcher", "minishark", "megashark", "musket", "revolver", "flamethrower", "blowpipe", "dart", "uzi", "sniper", "carbine")):
+    if any(
+        k in nl
+        for k in (
+            "bow",
+            "repeater",
+            "gun",
+            "rifle",
+            "pistol",
+            "shotgun",
+            "cannon",
+            "blaster",
+            "launcher",
+            "minishark",
+            "megashark",
+            "musket",
+            "revolver",
+            "flamethrower",
+            "blowpipe",
+            "dart",
+            "uzi",
+            "sniper",
+            "carbine",
+        )
+    ):
         return "weapons", "ranged"
-    if any(k in nl for k in ("staff", "wand", "scepter", "rod", "spear", "lance", "pike", "trident", "halberd", "glaive", "javelin", "whip", "fishingpole", "fishingrod", "flail", "mace", "ballohurt", "sunfury")):
+    if any(
+        k in nl
+        for k in (
+            "staff",
+            "wand",
+            "scepter",
+            "rod",
+            "spear",
+            "lance",
+            "pike",
+            "trident",
+            "halberd",
+            "glaive",
+            "javelin",
+            "whip",
+            "fishingpole",
+            "fishingrod",
+            "flail",
+            "mace",
+            "ballohurt",
+            "sunfury",
+        )
+    ):
         return "weapons", "pole_staff"
 
     # Wearables & Wings (ART-F35)
-    if any(k in nl for k in ("helmet", "hat", "mask", "hood", "cap", "crown", "visor", "headgear", "wig", "tiara", "ears", "goggles", "glasses", "sunglasses", "headband", "beanie", "beret", "sombrero", "fez", "bandana", "hairpin", "bow")):
+    if any(
+        k in nl
+        for k in (
+            "helmet",
+            "hat",
+            "mask",
+            "hood",
+            "cap",
+            "crown",
+            "visor",
+            "headgear",
+            "wig",
+            "tiara",
+            "ears",
+            "goggles",
+            "glasses",
+            "sunglasses",
+            "headband",
+            "beanie",
+            "beret",
+            "sombrero",
+            "fez",
+            "bandana",
+            "hairpin",
+            "bow",
+        )
+    ):
         return "wearables", "wearable_head"
-    if any(k in nl for k in ("breastplate", "shirt", "robe", "coat", "armor", "mail", "tunic", "vest", "jacket", "plate", "suit", "dress", "cloak", "cape", "wings", "poncho", "sweater", "parka", "corset", "cuirass", "scalemail", "chainmail")):
+    if any(
+        k in nl
+        for k in (
+            "breastplate",
+            "shirt",
+            "robe",
+            "coat",
+            "armor",
+            "mail",
+            "tunic",
+            "vest",
+            "jacket",
+            "plate",
+            "suit",
+            "dress",
+            "cloak",
+            "cape",
+            "wings",
+            "poncho",
+            "sweater",
+            "parka",
+            "corset",
+            "cuirass",
+            "scalemail",
+            "chainmail",
+        )
+    ):
         return "wearables", "wearable_body_wings"
-    if any(k in nl for k in ("greaves", "leggings", "pants", "boots", "shoes", "slippers", "treads", "socks", "skirt", "tail", "cuisses", "slacks", "shorts")):
+    if any(
+        k in nl
+        for k in (
+            "greaves",
+            "leggings",
+            "pants",
+            "boots",
+            "shoes",
+            "slippers",
+            "treads",
+            "socks",
+            "skirt",
+            "tail",
+            "cuisses",
+            "slacks",
+            "shorts",
+        )
+    ):
         return "wearables", "wearable_legs_boots"
 
     # Potions, Books, Ammo, Critters (ART-F36)
-    if any(k in nl for k in ("potion", "elixir", "flask", "bottle", "ale", "sake", "eggnog", "brew", "water", "tea", "juice", "milk", "soup", "stew", "soda", "drink", "coffee", "wine")):
+    if any(
+        k in nl
+        for k in (
+            "potion",
+            "elixir",
+            "flask",
+            "bottle",
+            "ale",
+            "sake",
+            "eggnog",
+            "brew",
+            "water",
+            "tea",
+            "juice",
+            "milk",
+            "soup",
+            "stew",
+            "soda",
+            "drink",
+            "coffee",
+            "wine",
+        )
+    ):
         return "consumables", "vessel_bottle"
-    if any(k in nl for k in ("book", "tome", "spell", "scroll", "grimoire", "manual", "guide", "codex", "encyclopedia")):
+    if any(
+        k in nl
+        for k in (
+            "book",
+            "tome",
+            "spell",
+            "scroll",
+            "grimoire",
+            "manual",
+            "guide",
+            "codex",
+            "encyclopedia",
+        )
+    ):
         return "consumables", "book_tome"
-    if any(k in nl for k in ("arrow", "bullet", "rocket", "solution", "flare", "seed", "acorn", "bait", "bomb", "dynamite", "grenade", "shuriken", "boomerang", "chakram", "yoyo", "dart", "star", "gel", "ammo")):
+    if any(
+        k in nl
+        for k in (
+            "arrow",
+            "bullet",
+            "rocket",
+            "solution",
+            "flare",
+            "seed",
+            "acorn",
+            "bait",
+            "bomb",
+            "dynamite",
+            "grenade",
+            "shuriken",
+            "boomerang",
+            "chakram",
+            "yoyo",
+            "dart",
+            "star",
+            "gel",
+            "ammo",
+        )
+    ):
         return "consumables", "organic_round"
-    if any(k in nl for k in ("fish", "bass", "trout", "salmon", "cod", "tuna", "shrimp", "lobster", "crab", "jellyfish", "clam", "oyster", "koi", "eel", "shark", "whale", "bunny", "bird", "squirrel", "frog", "worm", "bug", "butterfly", "firefly", "dragonfly", "snail", "scorpion", "mouse", "rat", "duck", "owl", "turtle", "seahorse", "ladybug", "grasshopper", "maggot", "truffle", "penguin", "goldfish", "minnow")):
+    if any(
+        k in nl
+        for k in (
+            "fish",
+            "bass",
+            "trout",
+            "salmon",
+            "cod",
+            "tuna",
+            "shrimp",
+            "lobster",
+            "crab",
+            "jellyfish",
+            "clam",
+            "oyster",
+            "koi",
+            "eel",
+            "shark",
+            "whale",
+            "bunny",
+            "bird",
+            "squirrel",
+            "frog",
+            "worm",
+            "bug",
+            "butterfly",
+            "firefly",
+            "dragonfly",
+            "snail",
+            "scorpion",
+            "mouse",
+            "rat",
+            "duck",
+            "owl",
+            "turtle",
+            "seahorse",
+            "ladybug",
+            "grasshopper",
+            "maggot",
+            "truffle",
+            "penguin",
+            "goldfish",
+            "minnow",
+        )
+    ):
         return "consumables", "organic_round"
 
     # Accessories & Misc (ART-F37)
-    if any(k in nl for k in ("shield", "emblem", "ring", "band", "necklace", "amulet", "charm", "balloon", "horseshoe", "glove", "gauntlet", "claws", "mount", "minecart", "pet", "bell", "whistle", "watch", "compass", "radar", "mirror", "gps", "pda", "phone", "shell")):
+    if any(
+        k in nl
+        for k in (
+            "shield",
+            "emblem",
+            "ring",
+            "band",
+            "necklace",
+            "amulet",
+            "charm",
+            "balloon",
+            "horseshoe",
+            "glove",
+            "gauntlet",
+            "claws",
+            "mount",
+            "minecart",
+            "pet",
+            "bell",
+            "whistle",
+            "watch",
+            "compass",
+            "radar",
+            "mirror",
+            "gps",
+            "pda",
+            "phone",
+            "shell",
+        )
+    ):
         return "accessories", "organic_round"
     return "accessories", "organic_round"
 
@@ -146,7 +456,12 @@ def _distance_field(q):
         d = dist[(x, y)] + 1
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             nx, ny = x + dx, y + dy
-            if 0 <= nx < w and 0 <= ny < h and q.getpixel((nx, ny))[3] and (nx, ny) not in dist:
+            if (
+                0 <= nx < w
+                and 0 <= ny < h
+                and q.getpixel((nx, ny))[3]
+                and (nx, ny) not in dist
+            ):
                 dist[(nx, ny)] = d
                 queue.append((nx, ny))
     return dist
@@ -249,9 +564,25 @@ def sculpt_item(q, archetype):
                     col = c
                 elif d == half - 1:
                     # Symmetric back shading for blades/shields/wearables/blocks.
-                    col = row[b - (x - a)] if archetype in ("blade", "block_cube", "wall_panel", "book_tome", "wearable_head") else fill
+                    col = (
+                        row[b - (x - a)]
+                        if archetype
+                        in (
+                            "blade",
+                            "block_cube",
+                            "wall_panel",
+                            "book_tome",
+                            "wearable_head",
+                        )
+                        else fill
+                    )
                 else:
-                    if archetype in ("vessel_bottle", "wearable_head", "wearable_legs_boots", "pole_staff"):
+                    if archetype in (
+                        "vessel_bottle",
+                        "wearable_head",
+                        "wearable_legs_boots",
+                        "pole_staff",
+                    ):
                         sx = round(
                             (a + b) / 2.0
                             + 0.4
@@ -311,7 +642,10 @@ def run_batch(batch_name, install=False, showcase_limit=16):
         voxels[str(tid)] = cells
         images[tid] = q
 
-    print(f"[{batch_name}] Sculpted {len(approved)} items (skipped {len(skipped)} without icons)", flush=True)
+    print(
+        f"[{batch_name}] Sculpted {len(approved)} items (skipped {len(skipped)} without icons)",
+        flush=True,
+    )
     if not approved:
         return 0
 
@@ -336,7 +670,10 @@ def run_batch(batch_name, install=False, showcase_limit=16):
         dest.mkdir(exist_ok=True)
         for name in approved.values():
             shutil.copy(out / "packed" / f"{name}.res", dest / f"{name}.res")
-        print(f"[{batch_name}] Installed {len(approved)} .res models to src/items/models/", flush=True)
+        print(
+            f"[{batch_name}] Installed {len(approved)} .res models to src/items/models/",
+            flush=True,
+        )
 
     # Render a representative multi-angle showcase in Blender + Godot for visual inspection!
     if showcase_limit > 0 and images:
@@ -348,9 +685,21 @@ def run_batch(batch_name, install=False, showcase_limit=16):
         sample_ids = all_ids[::step][:showcase_limit]
         sample_imgs = {k: images[k] for k in sample_ids}
         sample_vox = {k: voxels[str(k)] for k in sample_ids}
-        export_models(sample_dir, sample_ids, list(sample_imgs.values()), sample_vox, "catalog.gd.txt")
+        export_models(
+            sample_dir,
+            sample_ids,
+            list(sample_imgs.values()),
+            sample_vox,
+            "catalog.gd.txt",
+        )
         rows = [
-            {"id": k, "name": approved[str(k)], "family": batch_name, "stage": 1, "status": "visual_review"}
+            {
+                "id": k,
+                "name": approved[str(k)],
+                "family": batch_name,
+                "stage": 1,
+                "status": "visual_review",
+            }
             for k in sample_ids
         ]
         furniture.gallery(
@@ -362,13 +711,26 @@ def run_batch(batch_name, install=False, showcase_limit=16):
             zoom=True,
             title=f"批次样品 · {batch_name} ({len(approved)} 件)",
         )
-        print(f"[{batch_name}] Showcase rendered at {sample_dir / 'sample.png'}", flush=True)
+        print(
+            f"[{batch_name}] Showcase rendered at {sample_dir / 'sample.png'}",
+            flush=True,
+        )
     return len(approved)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("batch", choices=["placeables", "weapons", "wearables", "consumables", "accessories", "all"])
+    parser.add_argument(
+        "batch",
+        choices=[
+            "placeables",
+            "weapons",
+            "wearables",
+            "consumables",
+            "accessories",
+            "all",
+        ],
+    )
     parser.add_argument("--install", action="store_true")
     parser.add_argument("--showcase", type=int, default=8)
     args = parser.parse_args()

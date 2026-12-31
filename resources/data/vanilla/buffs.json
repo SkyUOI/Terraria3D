@@ -73,6 +73,21 @@
         "speedMultiplier": -0.25
       }
     },
+    "ChaosState": {
+      "name": "Chaos State",
+      "category": "Debuff",
+      "defaultDuration": 6,
+      "cancelable": false
+    },
+    "ChlorophyteSpore": {
+      "name": "Spored",
+      "category": "Debuff",
+      "defaultDuration": 5,
+      "cancelable": false,
+      "effects": {
+        "damagePerSec": 15
+      }
+    },
     "Confused": {
       "name": "Confused",
       "category": "Debuff",
@@ -100,6 +115,15 @@
       "category": "Debuff",
       "defaultDuration": 3600,
       "cancelable": false
+    },
+    "Electrified": {
+      "name": "Electrified",
+      "category": "Debuff",
+      "defaultDuration": 5,
+      "cancelable": false,
+      "effects": {
+        "damagePerSec": 4
+      }
     },
     "Endurance": {
       "name": "Endurance",
@@ -164,6 +188,27 @@
       "name": "Heartreach",
       "category": "Buff",
       "defaultDuration": 480
+    },
+    "Horrified": {
+      "name": "Horrified",
+      "category": "Debuff",
+      "defaultDuration": 0.1667,
+      "cancelable": false
+    },
+    "Hunger": {
+      "name": "Hungry",
+      "category": "Debuff",
+      "defaultDuration": 300,
+      "group": "WellFed",
+      "cancelable": false,
+      "effects": {
+        "defenseBonus": -2,
+        "damageMultiplier": -0.05,
+        "critBonus": -2,
+        "meleeSpeedBonus": -0.05,
+        "minionKnockbackBonus": -0.5,
+        "pickSpeedReduction": -0.05
+      }
     },
     "Hunter": {
       "name": "Hunter",
@@ -320,6 +365,13 @@
       "defaultDuration": 8,
       "downgradeTo": "NebulaMana2"
     },
+    "NeutralHunger": {
+      "name": "Peckish",
+      "category": "Debuff",
+      "defaultDuration": 300,
+      "group": "WellFed",
+      "cancelable": false
+    },
     "NightOwl": {
       "name": "Night Owl",
       "category": "Buff",
@@ -345,6 +397,12 @@
         "damagePerSec": 4
       }
     },
+    "PaladinsShield": {
+      "name": "Paladin's Shield",
+      "category": "Buff",
+      "defaultDuration": 0.3333,
+      "cancelable": false
+    },
     "Poisoned": {
       "name": "Poisoned",
       "category": "Debuff",
@@ -367,6 +425,12 @@
       "effects": {
         "critBonus": 10
       }
+    },
+    "RainbowBoulderPet": {
+      "name": "Friendly Rainbow Boulder",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
     },
     "Regeneration": {
       "name": "Regeneration",
@@ -424,6 +488,21 @@
       "defaultDuration": 30,
       "cancelable": false
     },
+    "Starving": {
+      "name": "Starving",
+      "category": "Debuff",
+      "defaultDuration": 0,
+      "group": "WellFed",
+      "cancelable": false,
+      "effects": {
+        "defenseBonus": -4,
+        "damageMultiplier": -0.1,
+        "critBonus": -4,
+        "meleeSpeedBonus": -0.1,
+        "minionKnockbackBonus": -1,
+        "pickSpeedReduction": -0.15
+      }
+    },
     "Stoned": {
       "name": "Stoned",
       "category": "Debuff",
@@ -451,6 +530,12 @@
       "effects": {
         "speedMultiplier": 0.25
       }
+    },
+    "TheTongue": {
+      "name": "The Tongue",
+      "category": "Debuff",
+      "defaultDuration": 0.1667,
+      "cancelable": false
     },
     "Thorns": {
       "name": "Thorns",

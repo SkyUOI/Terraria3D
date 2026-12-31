@@ -306,6 +306,7 @@ func test_smart_interact_cyan_highlight_and_targets() -> void:
 
 	# 4. Teleportation Pylon: 3-cell base highlight and opens Pylon panel.
 	var pylon_cell := base_cell + Vector3i(4, 1, 4)
+	tool.set_voxel(pylon_cell + Vector3i.DOWN, stone)
 	player.ClearMainInventory()
 	player.GiveItem("TeleportationPylonPurity", 1)
 	player.SelectHotbarSlot(0)
@@ -336,6 +337,7 @@ func test_smart_interact_cyan_highlight_and_targets() -> void:
 	player.SelectHotbarSlot(0)
 	var original_pos: Vector3 = player.global_position
 	player.UseSelectedItem()
+	player.AdvancePotionUseForTest(0.2)
 	await get_tree().process_frame
 	var home_portal: Node3D = null
 	for node in get_tree().get_nodes_in_group("potion_of_return_portal"):

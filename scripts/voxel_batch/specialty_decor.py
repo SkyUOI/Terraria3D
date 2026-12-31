@@ -92,7 +92,13 @@ BOX_NAMES = {
     "DeadCellsPotionStation",
     "TatteredWoodSign",
 }
-ROUND_FULL_NAMES = {"LavaFishbowl", "PlasmaLamp", "TNTBarrel", "VolcanoLarge", "BrazierSuspended"}
+ROUND_FULL_NAMES = {
+    "LavaFishbowl",
+    "PlasmaLamp",
+    "TNTBarrel",
+    "VolcanoLarge",
+    "BrazierSuspended",
+}
 
 
 def candidates():
@@ -145,7 +151,9 @@ def sculpt(q, name):
 
             if is_box:
                 max_half = 5 if w >= 24 else (3 if name == "TatteredWoodSign" else 4)
-                half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                half = (
+                    max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                )
             else:
                 depth = span if name in ROUND_FULL_NAMES else min(span, 10)
                 half = max(1, round(rad * depth / 2.0))

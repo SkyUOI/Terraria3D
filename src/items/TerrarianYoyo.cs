@@ -17,6 +17,11 @@ public partial class TerrarianYoyo : Node3D
     public Player OwnerPlayer { get; set; } = null!;
     public Vector3 Direction { get; set; } = Vector3.Forward;
     public int Damage { get; set; } = 190;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
+    public float Knockback { get; set; } = 4.5f;
     public float OutRange { get; set; } = 8.0f;
     public float OutSpeed { get; set; } = 17.0f;
     public float ReturnSpeed { get; set; } = 24.0f;
@@ -264,8 +269,9 @@ public partial class TerrarianYoyo : Node3D
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Direction;
             // Yoyos/flails use local NPC immunity and bypass the target's global 0.66s i-frame.
-            entity.ReceiveDamage(Damage, kb, 4.5f, DamageType.Melee, playerAttack: true,
-                respectInvincibility: false);
+            entity.ReceiveDamage(Damage, kb, Knockback, DamageType.Melee, playerAttack: true,
+                respectInvincibility: false, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
             if (SpawnBubblesOnHit)
@@ -293,6 +299,10 @@ public partial class TerrarianYoyo : Node3D
             Position = spawnPos,
             Velocity = velocity,
             Damage = Mathf.Max(1, Damage),
+            Crit = Crit,
+            CritChance = CritChance,
+            ApplyDamageVariance = ApplyDamageVariance,
+            ArmorPenetration = ArmorPenetration,
             PierceRemaining = 1,
             Kind = DamageType.Melee,
             SpriteName = "Projectile_405", // FlaironBubble

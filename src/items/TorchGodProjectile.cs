@@ -168,7 +168,8 @@ public partial class TorchGodProjectile : Node3D
             if (center.DistanceTo(GlobalPosition) <= HitRadius)
             {
                 if (Damage > 0)
-                    TargetPlayer.TakeDamage(Damage, _lastDirection, 2f, DamageType.Contact);
+                    TargetPlayer.TakeDamage(Damage, _lastDirection, 2f, DamageType.Contact,
+                        VanillaDeathMessages.ForProjectileKey("TorchGod"));
                 Impact();
                 return;
             }

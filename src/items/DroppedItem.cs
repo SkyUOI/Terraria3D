@@ -394,12 +394,36 @@ public partial class DroppedItem : RigidBody3D
             SetGravityScaleIfChanged(_baseGravityScale);
         _beingPulled = pulledThisFrame;
 
+        // Vanilla WorldItem.DespawnIfMeetingConditions: Item 75 survives until daybreak, then
+        // vanishes with DustID 15 x10 + GoreID 16/17 x3 (Remix worlds and shimmered drops skip).
+        if (ShouldDespawnFallenStarInDaylight())
+        {
+            if (GetParent() is { } parent)
+                FallenStarDespawnEffect.Spawn(parent, GlobalPosition + Vector3.Up * 0.15f, LinearVelocity);
+            NotifyNetworkRemoved();
+            QueueFree();
+            return;
+        }
+
         // Auto-despawn
         if (_age >= DespawnTime)
         {
             NotifyNetworkRemoved();
             QueueFree();
         }
+    }
+
+    private bool ShouldDespawnFallenStarInDaylight()
+    {
+        if (ItemId != "FallenStar") return false;
+        _main ??= GetTree()?.CurrentScene as Main;
+        var cycle = _main?.DayCycleNode;
+        if (cycle == null) return false;
+        return FallenStarDayDespawnRules.ShouldDespawn(
+            dayTime: !cycle.IsNight,
+            remixWorld: WorldPlan.RemixTerrainActive,
+            shimmered: _shimmered,
+            beingGrabbed: _beingPulled);
     }
 
     private static bool IsInstantRestoration(string id) =>

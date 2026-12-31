@@ -1,5 +1,6 @@
 using Godot;
 using Terraria3D.achievements;
+using Terraria3D.audio;
 using Terraria3D.world;
 
 namespace Terraria3D;
@@ -57,6 +58,8 @@ public partial class DayCycle : Node
     private int _outgoingCue;
     public int ActiveBoxCue { get; private set; } = -1;
     public float MusicGain => 1f - Mathf.Pow(_silenceTicks / 240f, 2);
+    /// <summary>Main.UpdateAudio Moon Lord countdown music gain applied to legacy/music-box tracks.</summary>
+    public float MoonLordDuckGain { get; private set; } = 1f;
 
 
     /// <summary>0 = day, 1 = night. Other tracks use the vanilla music cue.</summary>
@@ -543,6 +546,9 @@ public partial class DayCycle : Node
 
     private void UpdateMusic(bool night, float delta)
     {
+        // Vanilla Main.UpdateAudio multiplies all music, including music boxes and
+        // legacy DayCycle tracks, by the Moon Lord impending-doom countdown gain.
+        MoonLordDuckGain = SoundManager.ComputeMoonLordCountdownGain(GetParent() as Main);
         var (cue, silence) = ScanMusicBoxes();
         // SceneMetrics applies the local player's equipment after the world scan.
         if (GetParent() is Main { Player: { } player })
@@ -576,11 +582,11 @@ public partial class DayCycle : Node
         bool routedBySoundManager = cue < 0 &&
             GetParent() is Main { SoundManagerNode: { AutoMusicRouting: true } } mainWithSound &&
             entities.npcs.PartyGirlMusicSwap.Find(mainWithSound)?.SwapActive != true;
-        Fade(_day, ref _dayFade, 1, track, fadeOutTime, delta, routedBySoundManager);
-        Fade(_night, ref _nightFade, 3, track, fadeOutTime, delta, routedBySoundManager);
-        Fade(_graveyard, ref _graveyardFade, 53, track, fadeOutTime, delta, routedBySoundManager);
-        Fade(_box, ref _boxFade, cue, track, fadeOutTime, delta, false);
-        Fade(_outgoingBox, ref _outgoingFade, _outgoingCue, track, fadeOutTime, delta, false);
+        Fade(_day, ref _dayFade, 1, track, fadeOutTime, delta, routedBySoundManager, MoonLordDuckGain);
+        Fade(_night, ref _nightFade, 3, track, fadeOutTime, delta, routedBySoundManager, MoonLordDuckGain);
+        Fade(_graveyard, ref _graveyardFade, 53, track, fadeOutTime, delta, routedBySoundManager, MoonLordDuckGain);
+        Fade(_box, ref _boxFade, cue, track, fadeOutTime, delta, false, MoonLordDuckGain);
+        Fade(_outgoingBox, ref _outgoingFade, _outgoingCue, track, fadeOutTime, delta, false, MoonLordDuckGain);
         if (_outgoingBox != null && !_outgoingBox.Playing) ReleaseOutgoing();
     }
 
@@ -600,13 +606,13 @@ public partial class DayCycle : Node
     }
 
     // LegacyAudioSystem.UpdateCommonTrack and Main's per-cue volume corrections.
-    private void Fade(AudioStreamPlayer? player, ref float fade, int cue, int track, float fadeOutTime, float delta, bool muteOutput = false)
+    private void Fade(AudioStreamPlayer? player, ref float fade, int cue, int track, float fadeOutTime, float delta, bool muteOutput = false, float moonLordDuckGain = 1f)
     {
         if (player == null) return;
         if (MusicGain <= 0) fade = 0;
         else fade = Mathf.MoveToward(fade, cue == track ? 1 : 0, (cue == track ? delta : fadeOutTime) * 60 * 0.005f);
         float correction = cue switch { >= 62 and <= 88 => 0.9f, 52 => 1.15f, _ => 1f };
-        player.VolumeLinear = muteOutput ? 0f : 0.45f * MusicGain * fade * correction;
+        player.VolumeLinear = muteOutput ? 0f : 0.45f * MusicGain * moonLordDuckGain * fade * correction;
         if (!_audioEnabled) return;
         if (fade > 0 && !player.Playing) player.Play();
         if (fade <= 0 && player.Playing) player.Stop();

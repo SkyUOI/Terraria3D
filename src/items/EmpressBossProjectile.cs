@@ -232,7 +232,7 @@ public partial class EmpressBossProjectile : BossHazardProjectile
         if (_hitCooldown > 0f) return;
         Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : FiringDirection.Normalized();
         if (Damage > 0)
-            TargetPlayer.TakeDamage(Damage, dir, 4.5f, DamageType.Contact);
+            TargetPlayer.TakeDamage(Damage, dir, 4.5f, DamageType.Contact, DeathSource);
         _hitCooldown = HitCooldownSeconds;
         if (destroyOnHit) QueueFree();
     }
@@ -315,8 +315,17 @@ public partial class EmpressBossProjectile : BossHazardProjectile
         Vector3 closest = origin + dir * projected;
         if (playerCenter.DistanceTo(closest) <= 0.78f + 0.45f)
         {
-            TargetPlayer.TakeDamage(Damage, dir, 6f, DamageType.Contact);
+            TargetPlayer.TakeDamage(Damage, dir, 6f, DamageType.Contact, DeathSource);
             _hitCooldown = HitCooldownSeconds;
         }
     }
+
+    private PlayerDeathSource DeathSource => Kind switch
+    {
+        "Aurora" => VanillaDeathMessages.ForProjectileKey("HallowBossDeathAurora"),
+        "Rainbow" => VanillaDeathMessages.ForProjectileKey("HallowBossLastingRainbow"),
+        "Lance" => VanillaDeathMessages.ForProjectileKey("FairyQueenLance"),
+        "SunRay" => VanillaDeathMessages.ForProjectileKey("FairyQueenSunDance"),
+        _ => VanillaDeathMessages.ForProjectileKey("HallowBossRainbowStreak"),
+    };
 }

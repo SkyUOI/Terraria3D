@@ -100,6 +100,10 @@ public class PlrData(string name)
     // ── Character Appearance Customization ────────────────────────
     public bool Male { get; set; } = true;
     public int Team { get; set; } = 0;
+    /// <summary>Vanilla Player.numberOfDeathsPVE / numberOfDeathsPVP.</summary>
+    public int DeathsPve { get; set; }
+    public int DeathsPvp { get; set; }
+    public bool PvpEnabled { get; set; }
     public int HairStyle { get; set; } = 1;
     public string HairColorHex { get; set; } = "8f4d29";
     public string HairDyeId { get; set; } = string.Empty;
@@ -166,6 +170,9 @@ public class PlrFile
             PlayTimeSeconds = player.Profile.PlayTimeSeconds + (long)player.SessionSeconds,
             Male = player.Profile.Male,
             Team = player.Profile.Team,
+            DeathsPve = player.DeathsPve,
+            DeathsPvp = player.DeathsPvp,
+            PvpEnabled = player.PvpEnabled,
             HairStyle = player.Profile.HairStyle,
             HairColorHex = player.Profile.HairColorHex,
             HairDyeId = player.Profile.HairDyeId,
@@ -237,6 +244,8 @@ public class PlrFile
     {
         player.Profile = data;
         player.PlayerName = data.Name;
+        player.SetDeathCountersForLoad(data.DeathsPve, data.DeathsPvp);
+        player.PvpEnabled = data.PvpEnabled;
         player.HealthMax = Math.Max(1, data.HealthMax);
         player.ManaMax = Math.Max(0, data.ManaMax);
         player.Health = Math.Clamp(data.Health, 1, player.HealthMax);

@@ -16,6 +16,11 @@ public partial class Dd2Tornado : Node3D
     public Vector3 Direction { get; set; } = Vector3.Forward;
     public Vector3 Velocity => Direction * Speed;
     public int Damage { get; set; } = 63;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
+    public float Knockback { get; set; } = 2f;
     public DamageType Kind { get; set; } = DamageType.Magic;
     public float LifeSeconds { get; set; } = 5f;
     public float Speed { get; set; } = 5.5f;
@@ -135,7 +140,7 @@ public partial class Dd2Tornado : Node3D
             Vector3 kb = new(delta.X, 0f, delta.Z);
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(Damage, kb, 2f, Kind);
+            entity.TakeDamage(Damage, kb, Knockback, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
             {
                 hitAny = true;

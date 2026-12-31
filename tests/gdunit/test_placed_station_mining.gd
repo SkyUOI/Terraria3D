@@ -160,6 +160,7 @@ func test_placed_station_pickaxe_accumulation_drop_gates_and_ray_removal() -> vo
 		var camera: Camera3D = get_tree().root.get_camera_3d()
 		assert_object(camera).is_not_null()
 		if camera != null:
+			player.global_position = target_center + Vector3(0.0, 0.0, 1.5)
 			camera.global_position = target_center + Vector3(1.2, 0.9, 2.6)
 			camera.look_at(target_center, Vector3.UP)
 		player.ClearMainInventory()

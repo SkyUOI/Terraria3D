@@ -48,7 +48,10 @@ def frame(tile, w, h):
     raw = Image.new("RGBA", (w * 16, h * 16))
     for tx in range(w):
         for ty in range(h):
-            raw.paste(sheet.crop((tx * 18, ty * 18, tx * 18 + 16, ty * 18 + 16)), (tx * 16, ty * 16))
+            raw.paste(
+                sheet.crop((tx * 18, ty * 18, tx * 18 + 16, ty * 18 + 16)),
+                (tx * 16, ty * 16),
+            )
     q = raw.resize((w * 8, h * 8), 0)
     bbox = q.getbbox()
     if bbox and bbox[1] > 0:

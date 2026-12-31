@@ -257,7 +257,9 @@ public sealed class WorldGenRunner : IDisposable
         ctx.SetProgress(0.35);
         BiomeDetector.SeedAll((int)d.Seed, d.DrunkWorld, d.GetGoodWorld, d.RemixWorld,
             d.NotTheBeesWorld, d.NoTrapsWorld, d.TenthAnniversaryWorld, d.WorldSize,
-            d.InfectedWorld);
+            d.InfectedWorld, d.DontStarveWorld);
+        WorldPlan.SetSkyblockWorld(d.SkyblockWorld);
+        WorldPlan.SetVampireWorld(d.VampireWorld);
         ctx.SpawnGroundY = WorldFeatures.GetSpawnGroundHeight(0, 0);
         ctx.Data.BoundHalfX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : 0;
         ctx.Data.BoundHalfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : 0;

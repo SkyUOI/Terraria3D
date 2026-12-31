@@ -21,6 +21,8 @@ class FountainTests(unittest.TestCase):
                         for y in range(q.height)
                         if (p := q.getpixel((x, y)))[3]
                     }
-                    front = {(x, z): c for x, y, z, c in sorted(cells, key=lambda a: -a[1])}
+                    front = {
+                        (x, z): c for x, y, z, c in sorted(cells, key=lambda a: -a[1])
+                    }
                     self.assertEqual(front, expected)
                     self.assertGreaterEqual(len({y for x, y, z, c in cells}), 8)

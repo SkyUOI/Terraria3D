@@ -21,7 +21,18 @@ FAMILIES = {
     "bird": "鸟类与水禽生态箱 (6×3)",
     "aquatic": "水族生态箱 (6×3)",
 }
-BIRD_KEYS = ("Bird", "Jay", "Cardinal", "Duck", "Owl", "Grebe", "Seagull", "Macaw", "Toucan", "Cockatiel")
+BIRD_KEYS = (
+    "Bird",
+    "Jay",
+    "Cardinal",
+    "Duck",
+    "Owl",
+    "Grebe",
+    "Seagull",
+    "Macaw",
+    "Toucan",
+    "Cockatiel",
+)
 AQUATIC_KEYS = ("Seahorse", "Pufferfish")
 
 
@@ -57,7 +68,10 @@ def frame(tile, w=6, h=3):
     raw = Image.new("RGBA", (w * 16, h * 16))
     for tx in range(w):
         for ty in range(h):
-            raw.paste(sheet.crop((tx * 18, ty * 18, tx * 18 + 16, ty * 18 + 16)), (tx * 16, ty * 16))
+            raw.paste(
+                sheet.crop((tx * 18, ty * 18, tx * 18 + 16, ty * 18 + 16)),
+                (tx * 16, ty * 16),
+            )
     q = raw.resize((w * 8, h * 8), 0)
     bbox = q.getbbox()
     if bbox and bbox[1] > 0:

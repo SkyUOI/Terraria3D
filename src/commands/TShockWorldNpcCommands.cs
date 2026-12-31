@@ -47,6 +47,11 @@ public static class TShockWorldNpcCommands
             DescriptionKey = "Main.Terraria3D.Command.Desc.Rain",
             Execute = ctx =>
             {
+                if (!IsExplicitToggleToken(ctx.Arg(0)))
+                {
+                    VanillaChatCommands.TryInvokeEmojiAlias(ctx, "rain");
+                    return;
+                }
                 var events = ctx.Service.MainScene?.WorldEvents;
                 if (events == null) return;
                 bool next = ParseToggleArg(ctx.Arg(0), !events.IsRaining);
@@ -112,6 +117,11 @@ public static class TShockWorldNpcCommands
             DescriptionKey = "Main.Terraria3D.Command.Desc.BloodMoon",
             Execute = ctx =>
             {
+                if (!IsExplicitToggleToken(ctx.Arg(0)))
+                {
+                    VanillaChatCommands.TryInvokeEmojiAlias(ctx, "bloodmoon");
+                    return;
+                }
                 var main = ctx.Service.MainScene;
                 if (main == null) return;
                 bool next = ParseToggleArg(ctx.Arg(0), !main.WorldEvents.IsBloodMoon);
@@ -139,6 +149,11 @@ public static class TShockWorldNpcCommands
             DescriptionKey = "Main.Terraria3D.Command.Desc.Eclipse",
             Execute = ctx =>
             {
+                if (!IsExplicitToggleToken(ctx.Arg(0)))
+                {
+                    VanillaChatCommands.TryInvokeEmojiAlias(ctx, "eclipse");
+                    return;
+                }
                 var main = ctx.Service.MainScene;
                 if (main == null) return;
                 bool next = ParseToggleArg(ctx.Arg(0), !main.WorldEvents.IsSolarEclipse);
@@ -810,6 +825,10 @@ public static class TShockWorldNpcCommands
             },
         });
     }
+
+    private static bool IsExplicitToggleToken(string arg) =>
+        string.Equals(arg?.Trim(), "on", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(arg?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
 
     private static bool ParseToggleArg(string arg, bool defaultNext)
     {

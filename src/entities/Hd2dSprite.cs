@@ -33,6 +33,21 @@ public partial class Hd2dSprite : Node3D
     [Export] public bool AlwaysAnimate { get; set; }
 
     private bool _suppressMesh;
+    private bool _billboardEnabled = true;
+    /// <summary>When false the material stops forcing FixedY billboarding so callers can impose
+    /// a world-space orientation (e.g. a minecart pitched along a rail slope with the camera).</summary>
+    public bool BillboardEnabled => _billboardEnabled;
+
+    public void SetBillboardEnabled(bool enabled)
+    {
+        if (_billboardEnabled == enabled) return;
+        _billboardEnabled = enabled;
+        if (_material != null)
+            _material.BillboardMode = enabled
+                ? BaseMaterial3D.BillboardModeEnum.FixedY
+                : BaseMaterial3D.BillboardModeEnum.Disabled;
+    }
+
     /// <summary>Keep the sprite node logically visible for animation hooks while hiding its quad
     /// (used when a 3D boss model replaces the 2D billboard but code still scales/toggles it).</summary>
     public bool SuppressMesh
@@ -94,6 +109,8 @@ public partial class Hd2dSprite : Node3D
         _meshInstance.Position = new Vector3(0f, BottomOffsetY + worldH * 0.5f, 0f);
 
         _material = CreateHd2dMaterial(first.Albedo, first.Normal);
+        if (!_billboardEnabled)
+            _material.BillboardMode = BaseMaterial3D.BillboardModeEnum.Disabled;
         _meshInstance.MaterialOverride = _material;
         _currentFrame = 0;
         ApplyFrame(Math.Clamp(IdleFrame, 0, _frames.Length - 1));

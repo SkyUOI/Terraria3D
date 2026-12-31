@@ -1366,7 +1366,7 @@ public static class TownNpcSystem
         {
             Hardmode = Hardmode(main),
             ExpertMode = main?.IsExpertOrMaster == true,
-            PeddlersSatchelUsed = false, // NPC.peddlersSatchelWasUsed has no Player use hook yet.
+            PeddlersSatchelUsed = main?.PeddlersSatchelUsed == true,
             TenthAnniversaryWorld = WorldPlan.TenthAnniversaryWorld,
             GetGoodWorld = WorldPlan.GetGoodWorld,
             DontStarveWorld = false, // Dont Starve seed flag is not modeled in WorldPlan.
@@ -1383,7 +1383,7 @@ public static class TownNpcSystem
             DownedMechBoss1 = BossDefeated(main, "TheDestroyer"),
             DownedMechBoss2 = BossDefeated(main, "TheTwins"),
             DownedMechBoss3 = BossDefeated(main, "SkeletronPrime"),
-            ShadowOrbSmashed = false, // WorldGen.shadowOrbSmashed is not tracked yet.
+            ShadowOrbSmashed = main?.Persistence?.ShadowOrbSmashed == true,
         };
     }
 

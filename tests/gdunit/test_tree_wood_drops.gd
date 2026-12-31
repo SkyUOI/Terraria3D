@@ -101,7 +101,7 @@ func test_biome_tree_trunks_drop_matching_wood_and_clear_foliage() -> void:
 		["PalmTrunk", "Leaves", "PalmWood"],
 		["EbonwoodTrunk", "Leaves", "Ebonwood"],
 		["ShadewoodTrunk", "Leaves", "Shadewood"],
-		["AshTrunk", "Leaves", "AshWood"],
+		["AshTrunk", "AshGrass", "AshWood"],
 	]
 	var index := 0
 	for entry in variants:

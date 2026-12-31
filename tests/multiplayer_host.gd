@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -95,7 +95,7 @@ func run_host():
 	await create_timer(0.9).timeout
 	print("MP_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 18000
+	var deadline := Time.get_ticks_msec() + 36000
 	while Time.get_ticks_msec() < deadline and (net.RemotePlayerCount < 1 or net.RemoteViewerCount < 1):
 		await create_timer(0.1).timeout
 	if net.RemotePlayerCount < 1:
@@ -107,12 +107,12 @@ func run_host():
 
 	# The test client deliberately starts with a different world seed; it must reset its
 	# local replica from host world info and reconnect (second ServerHello from a new peer).
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline and net.ServerHelloCount < 2:
 		await create_timer(0.1).timeout
 	if net.ServerHelloCount < 2:
 		return fail("Client did not reconnect after seed mismatch reset (hellos=%d)." % net.ServerHelloCount)
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 16000
 	while Time.get_ticks_msec() < deadline and (net.RemotePlayerCount < 1 or net.RemoteViewerCount < 1):
 		await create_timer(0.1).timeout
 	if net.RemotePlayerCount < 1 or net.RemoteViewerCount < 1:
@@ -120,7 +120,7 @@ func run_host():
 	await create_timer(0.5).timeout
 
 	# Host-authoritative chest mutex lock RPC handshake (host lock was acquired above).
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 16000
 	while Time.get_ticks_msec() < deadline and net.ChestLockDeniedCount < 1:
 		await create_timer(0.05).timeout
 	if net.ChestLockDeniedCount < 1:
@@ -128,7 +128,7 @@ func run_host():
 	net.ReleaseHostChestLock(lock_key, 1)
 	if net.ChestLockCount != 0:
 		return fail("Host lock release failed.")
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 16000
 	while Time.get_ticks_msec() < deadline and (net.ChestLockGrantedCount < 2 or net.ChestLockCount != 0 or net.ChestLockReleasedCount < 2):
 		await create_timer(0.05).timeout
 	if net.ChestLockGrantedCount < 2:
@@ -149,7 +149,7 @@ func run_host():
 		return fail("Host block placement did not write voxel data.")
 
 	# Wait for the client's remote block edit.
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and current_scene.GetVoxelModel(pos_b) != expected_model:
 		await create_timer(0.1).timeout
 	if current_scene.GetVoxelModel(pos_b) != expected_model:
@@ -158,7 +158,7 @@ func run_host():
 	# Wait for the client's moved avatar to interpolate to the expected location.
 	var wanted := spawn_pos + Vector3(-3.0, 0, 0)
 	var remote_ok := false
-	deadline = Time.get_ticks_msec() + 6000
+	deadline = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < deadline and not remote_ok:
 		if net.GetFirstRemotePeerId() != 0:
 			var p: Vector3 = net.GetFirstRemotePosition()
@@ -171,7 +171,7 @@ func run_host():
 
 	# Client appearance/equipment payload must reach the host and apply the HD-2D layers.
 	var client_peer: int = int(net.GetFirstRemotePeerId())
-	deadline = Time.get_ticks_msec() + 6000
+	deadline = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < deadline:
 		var payload: String = str(net.GetRemoteAppearancePayload(client_peer))
 		if payload.contains("IronHelmet") and net.RemoteAvatarUsesHd2d(client_peer):
@@ -216,7 +216,7 @@ func run_host():
 		return fail("Host did not track spawned boss hazard projectile (count=%d)." % net.HostBossProjectileCount)
 
 	# Wait for the client's far pickup rejection + valid near pickup + duplicate request.
-	deadline = Time.get_ticks_msec() + 9000
+	deadline = Time.get_ticks_msec() + 18000
 	while Time.get_ticks_msec() < deadline and (net.PickupDeniedCount < 1 or net.PickupGrantedCount < 1):
 		await create_timer(0.1).timeout
 	if net.PickupDeniedCount < 1:

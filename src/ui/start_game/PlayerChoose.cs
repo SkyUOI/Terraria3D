@@ -1130,6 +1130,9 @@ public partial class PlayerChoose : Control
         EmitSignal(SignalName.PlayerSelected, _selectedPlayerName);
     }
 
+    /// <summary>Test hook: select a character row without synthesizing card clicks.</summary>
+    public void SelectPlayerForTest(string playerName) => _selectedPlayerName = playerName;
+
     public void OnBackPressed()
     {
         if (_renameView.Visible)
@@ -1143,6 +1146,7 @@ public partial class PlayerChoose : Control
             return;
         }
         Terraria3D.net.MultiplayerManager.ClearPending();
+        Terraria3D.net.MultiplayerManager.SetMenuFlow(Terraria3D.net.MultiplayerManager.MenuFlowMode.None);
         UIManager?.GoBack();
     }
 }

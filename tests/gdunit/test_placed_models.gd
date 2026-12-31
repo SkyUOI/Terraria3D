@@ -2,6 +2,12 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
+func _is_hanging_decor(id: String) -> bool:
+	if id in ["JackOLantern", "SkullLantern"]:
+		return false # 2x2 floor models despite Lantern suffix
+	return id.ends_with("Chandelier") or id.ends_with("Lantern") or \
+		id in ["DiablostLamp", "OilRagSconse", "StarinaBottle", "Jackelier"]
+
 func test_placed_models() -> void:
 	var world = Helper.spawn_world(self)
 	var player = world.Player
@@ -38,6 +44,9 @@ func test_placed_models() -> void:
 			# covered by terrain/platform, golden/deerclops and wiring suites.
 			existing_definitions += 1
 			continue
+		var hanging := _is_hanging_decor(id)
+		if hanging:
+			tool.set_voxel(cell + Vector3i.UP, world.GetBlockModel("Stone"))
 		player.ClearMainInventory()
 		player.GiveItem(id,1)
 		assert_bool(player.SelectItemById(id)).override_failure_message(id).is_true()
@@ -117,6 +126,8 @@ func test_placed_models() -> void:
 			assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(id).is_true()
 			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
 		node.free()
+		if hanging:
+			tool.set_voxel(cell + Vector3i.UP, 0)
 		if id.to_lower().ends_with("workbench"):
 			assert_bool(player.HasNearbyStation("WorkBench")).is_false()
 		count += 1

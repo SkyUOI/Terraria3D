@@ -122,7 +122,9 @@ def frame(tile, style, w, h, fam):
     for tx in range(w):
         for ty in range(h):
             raw.paste(
-                sheet.crop((x0 + tx * 18, y0 + ty * 18, x0 + tx * 18 + 16, y0 + ty * 18 + 16)),
+                sheet.crop(
+                    (x0 + tx * 18, y0 + ty * 18, x0 + tx * 18 + 16, y0 + ty * 18 + 16)
+                ),
                 (tx * 16, ty * 16),
             )
     q = raw.resize((w * 8, h * 8), 0)
@@ -165,12 +167,20 @@ def sculpt(q, name, fam):
             if fam == "platform":
                 half = 4 if y <= 2 else 3
             elif is_box:
-                max_half = 4 if w >= 16 else (2 if name in ("WeaponRack", "ItemFrame") else 3)
+                max_half = (
+                    4 if w >= 16 else (2 if name in ("WeaponRack", "ItemFrame") else 3)
+                )
                 if name in ("WeaponRack", "ItemFrame"):
                     max_half = 2
-                half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                half = (
+                    max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                )
             else:
-                depth = span if name in ROUND_FULL_NAMES else min(span, 12 if name == "GiantTiki" else 10)
+                depth = (
+                    span
+                    if name in ROUND_FULL_NAMES
+                    else min(span, 12 if name == "GiantTiki" else 10)
+                )
                 half = max(1, round(rad * depth / 2.0))
 
             fill = _row_fill(row, a, b, x)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Godot;
@@ -23,6 +24,9 @@ public static class VanillaChat
     public static readonly Color Error = Color.Color8(250, 0, 0);
     public static readonly Color Dd2NewWave = Color.Color8(175, 55, 255);
     public static readonly Color InvasionFailure = Color.Color8(255, 0, 0);
+    public static readonly Color SkeletronTaunt = Color.Color8(255, 0, 0);
+    /// <summary>XNA <c>Color.Pink</c> used by vanilla Announcement Box (Wiring.cs tile 425).</summary>
+    public static readonly Color AnnouncementPink = Color.Color8(255, 175, 255);
     public static readonly Color Party = Color.Color8(255, 0, 160);
 
     private static readonly Regex InlineReference = new(@"\{\$([A-Za-z0-9_.]+)\}", RegexOptions.Compiled);
@@ -112,17 +116,90 @@ public static class VanillaChat
     public static void SayServerMessage(Main? main, string key, params object?[] args) =>
         Push(main, Format(key, args), ServerMessage);
 
+    /// <summary>
+    /// Local-only vanilla <c>Main.NewText</c> / <c>ChatHelper.DisplayMessage(..., 255)</c> path:
+    /// shows the line only on the local machine instead of relaying it to every client.
+    /// </summary>
+    public static void PushLocal(Main? main, string text, Color color)
+    {
+        if (main == null || string.IsNullOrWhiteSpace(text)) return;
+        main.MainGameUi?.AddChatMessage(text, color);
+    }
+
+    public static void SayServerMessageLocal(Main? main, string key, params object?[] args) =>
+        PushLocal(main, Format(key, args), ServerMessage);
+
     public static void SayDd2NewWave(Main? main, string key, params object?[] args) =>
         Push(main, Format(key, args), Dd2NewWave);
 
     public static void SayParty(Main? main, string key, params object?[] args) =>
         Push(main, Format(key, args), Party);
 
-    public static void SayPlayerDeath(Main? main, string playerName)
+    /// <summary>Vanilla Announcement Box chat broadcast (Main.NewTextMultiline pink).</summary>
+    public static void SayAnnouncementBox(Main? main, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        Push(main, text, AnnouncementPink);
+    }
+
+    /// <summary>Vanilla Red Hat Skeletron taunt lines (NPC.cs 18798 / 65043, color 255,0,0).</summary>
+    public static void SaySkeletronTaunt(Main? main, int tauntNumber)
+    {
+        if (tauntNumber < 1 || tauntNumber > 5) return;
+        Push(main, Text($"Game.SkeletronText.Taunt{tauntNumber}"), SkeletronTaunt);
+    }
+
+    /// <summary>
+    /// Vanilla <c>NetMessage.greetPlayer</c> lines sent to the joining player in
+    /// ChatColors.ServerMessage: the configured MOTD verbatim when non-empty, otherwise
+    /// "Welcome to {world}!", followed by <c>Game.JoinGreeting</c> with all active player names.
+    /// </summary>
+    public static string[] GreetPlayerLines(string worldName, string motd, IEnumerable<string>? activePlayerNames = null)
+    {
+        string first = !string.IsNullOrEmpty(motd)
+            ? motd
+            : $"{Text("Legacy.LegacyMultiplayer.18")} {worldName ?? string.Empty}!";
+        var names = new List<string>();
+        if (activePlayerNames != null)
+        {
+            foreach (string n in activePlayerNames)
+                if (!string.IsNullOrWhiteSpace(n)) names.Add(n);
+        }
+        string greeting = Format("Main.Game.JoinGreeting", string.Join(", ", names));
+        return [first, greeting];
+    }
+
+    /// <summary>Vanilla MessageBuffer packet 30 PvP toggle line key (LegacyMultiplayer.11/12).</summary>
+    public static string PvpStateChangeKey(bool enabled) =>
+        enabled ? "Legacy.LegacyMultiplayer.11" : "Legacy.LegacyMultiplayer.12";
+
+    /// <summary>Vanilla MessageBuffer packet 157 team change line key (LegacyMultiplayer.13..17/22).</summary>
+    public static string TeamChangeKey(int team) => team switch
+    {
+        1 => "Legacy.LegacyMultiplayer.14",
+        2 => "Legacy.LegacyMultiplayer.15",
+        3 => "Legacy.LegacyMultiplayer.16",
+        4 => "Legacy.LegacyMultiplayer.17",
+        5 => "Legacy.LegacyMultiplayer.22",
+        _ => "Legacy.LegacyMultiplayer.13",
+    };
+
+    public static void SayPlayerDeath(Main? main, string playerName) =>
+        SayPlayerDeath(main, playerName, "Main.DeathText.Slain");
+
+    /// <summary>Broadcast a specific vanilla <c>Main.DeathText.*</c> line in vanilla death red.</summary>
+    public static void SayPlayerDeath(Main? main, string playerName, string deathTextKey)
     {
         if (string.IsNullOrWhiteSpace(playerName))
             playerName = Text("Main.Terraria3D.MP.DefaultPlayer");
-        Push(main, Format("Main.DeathText.Slain", playerName), PlayerDeath);
+        Push(main, Format(deathTextKey, playerName), PlayerDeath);
+    }
+
+    /// <summary>Broadcast an already-formatted vanilla death message (DeathSource.* included).</summary>
+    public static void SayPlayerDeathText(Main? main, string deathText)
+    {
+        if (string.IsNullOrWhiteSpace(deathText)) return;
+        Push(main, deathText, PlayerDeath);
     }
 
     /// <summary>Vanilla <c>NPC.GetFullNetName()</c>: <c>Game.NPCTitle</c> ({given} the {type}).</summary>
@@ -132,6 +209,14 @@ public static class VanillaChat
         return string.IsNullOrWhiteSpace(npc.GivenName)
             ? typeName
             : Format("Main.Game.NPCTitle", npc.GivenName, typeName);
+    }
+
+    public static string NpcFullName(string typeId, string? givenName = null)
+    {
+        string typeName = NpcTypeName(typeId);
+        return string.IsNullOrWhiteSpace(givenName)
+            ? typeName
+            : Format("Main.Game.NPCTitle", givenName, typeName);
     }
 
     /// <summary>Localized vanilla NPC name for a project entity TypeId.</summary>
@@ -158,10 +243,29 @@ public static class VanillaChat
             "TravellingMerchant" => "NPCs.NPCName.TravellingMerchant",
             "BestiaryGirl" => "NPCs.NPCName.BestiaryGirl",
             "Tavernkeep" => "NPCs.NPCName.DD2Bartender",
+            "EaterOfSouls" => "NPCs.NPCName.EaterofSouls",
+            "WallOfFleshEye" => "NPCs.NPCName.WallofFleshEye",
+            "EtherianWyvern" => "NPCs.NPCName.DD2WyvernT3",
+            "CultistClone" => "NPCs.NPCName.CultistBossClone",
+            "CultistDragon" => "NPCs.NPCName.CultistDragonHead",
+            "MoonLordTrueEye" => "NPCs.NPCName.MoonLordFreeEye",
+            "PlanteraHook" => "NPCs.NPCName.PlanterasHook",
+            "PlanteraTentacle" => "NPCs.NPCName.PlanterasTentacle",
+            "SolarCrawltipede" => "NPCs.NPCName.SolarCrawltipedeHead",
+            "SolarDrakanian" => "NPCs.NPCName.SolarSpearman",
+            "Vortexian" => "NPCs.NPCName.VortexSoldier",
+            "NebulaPredictor" => "NPCs.NPCName.NebulaSoldier",
+            "StardustFlowInvader" => "NPCs.NPCName.StardustJellyfishBig",
+            "StardustTwinklePopper" => "NPCs.NPCName.StardustSpiderBig",
+            "StardustTwinkle" => "NPCs.NPCName.StardustSpiderSmall",
+            "StardustStargazer" => "NPCs.NPCName.StardustSoldier",
+            "StardustMilkywayWeaver" => "NPCs.NPCName.StardustWormHead",
             _ => null,
         };
         if (key == null)
         {
+            if (TryParseEntityNetId(typeId, out int netId))
+                return NpcName(netId);
             string candidate = "NPCs.NPCName." + typeId;
             string translated = TranslationServer.Translate(candidate).ToString();
             if (!string.IsNullOrEmpty(translated) && translated != candidate)
@@ -169,6 +273,57 @@ public static class VanillaChat
             return typeId;
         }
         return Text(key);
+    }
+
+    private static bool TryParseEntityNetId(string typeId, out int netId)
+    {
+        netId = 0;
+        foreach (string prefix in ProjectNumericNpcPrefixes)
+        {
+            if (typeId.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(typeId.AsSpan(prefix.Length), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int parsed))
+            {
+                netId = parsed;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static readonly string[] ProjectNumericNpcPrefixes =
+        ["Dd2Enemy_", "MartianEnemy_", "MoonEnemy_"];
+
+    /// <summary>Localized vanilla projectile name from <c>Projectiles.ProjectileName.*</c>.</summary>
+    public static string ProjectileNameFromId(int projectileId)
+    {
+        if (!VanillaProjectileNameKeys.TryGet(projectileId, out string suffix)) return string.Empty;
+        string key = "Projectiles.ProjectileName." + suffix;
+        string translated = TranslationServer.Translate(key).ToString();
+        // Vanilla Language.GetText returns a LocalizedText whose Value is the raw key
+        // when no translation exists (HallowBossDeathAurora 874 is such a key).
+        return string.IsNullOrEmpty(translated) || translated == key ? key : ResolveInlineReferences(translated, 0);
+    }
+
+    public static string ProjectileNameFromSprite(string? spriteName)
+    {
+        if (string.IsNullOrWhiteSpace(spriteName)) return string.Empty;
+        if (spriteName.StartsWith("Projectile_", StringComparison.Ordinal) &&
+            int.TryParse(spriteName.AsSpan("Projectile_".Length), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out int projectileId))
+            return ProjectileNameFromId(projectileId);
+        return ProjectileNameFromKeyOrSuffix(spriteName);
+    }
+
+    public static string ProjectileNameFromKeyOrSuffix(string? keyOrSuffix)
+    {
+        if (string.IsNullOrWhiteSpace(keyOrSuffix)) return string.Empty;
+        string key = keyOrSuffix.StartsWith("Projectiles.", StringComparison.Ordinal)
+            ? keyOrSuffix
+            : "Projectiles.ProjectileName." + keyOrSuffix;
+        string translated = TranslationServer.Translate(key).ToString();
+        if (string.IsNullOrEmpty(translated) || translated == key) return key;
+        return ResolveInlineReferences(translated, 0);
     }
 
     /// <summary>Localized NPC name for a vanilla NPC net ID (used by wave roster announcements).</summary>
@@ -222,6 +377,8 @@ public static class VanillaChat
             578 => "NPCs.NPCName.DD2LightningBugT3",
             _ => null,
         };
+        if (key == null && VanillaNpcNameKeys.TryGet(netId, out string mappedSuffix))
+            key = "NPCs.NPCName." + mappedSuffix;
         if (key != null) return Text(key);
         return netId.ToString(CultureInfo.InvariantCulture);
     }

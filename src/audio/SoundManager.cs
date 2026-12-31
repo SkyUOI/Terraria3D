@@ -26,6 +26,10 @@ public sealed class MusicRouteContext
     public bool Graveyard { get; set; }
     public bool Town { get; set; }
     public bool Space { get; set; }
+    /// <summary>Main.ShouldPlayRainbowBoulderMusic (frame counter > 0).</summary>
+    public bool RainbowBoulderActive { get; set; }
+    /// <summary>Main._finishedRainbowBoulderStart: first Music_102 play finished, switch to 103.</summary>
+    public bool RainbowBoulderStartFinished { get; set; }
     /// <summary>World clock in minutes since midnight (dawn 270, 7:30 AM = 450).</summary>
     public double Minutes { get; set; } = 600;
     public string ActiveInvasion { get; set; } = string.Empty;
@@ -82,6 +86,10 @@ public partial class SoundManager : Node
     private bool _legacyMusicSuppressed;
     private bool _musicRoutingDeferred;
     private string _musicDeferReason = string.Empty;
+    private bool _rainbowBoulderActive;
+    private bool _rainbowBoulderStartFinished;
+    private bool _rainbowBoulderStateChanged;
+    private float _activeCueElapsed;
 
     private bool _hasBiomeCache;
     private string _cachedBiome = "Forest";
@@ -90,9 +98,41 @@ public partial class SoundManager : Node
 
     private static string[]? _soundCatalogCache;
     private static string[]? _musicCatalogCache;
+    private readonly Dictionary<string, float> _singleInstanceRemaining = new();
+    private readonly Dictionary<string, float> _restartRemaining = new();
+    private readonly Dictionary<string, int> _restartVoiceIndex = new();
+    private readonly string[] _spatialChannelKeys = new string[Pool3DSize];
+    private readonly List<string> _singleInstanceKeysScratch = new(8);
 
     public static SoundManager? Instance { get; private set; }
     public int PlayedCount { get; private set; }
+    public int SingleInstanceSuppressedCount { get; private set; }
+    public int RestartPreviousCount { get; private set; }
+
+    /// <summary>Advance logical single-instance lifetimes for deterministic tests.</summary>
+    public void AdvanceSingleInstanceTimersForTest(float delta) => AdvanceSingleInstanceTimers(delta);
+    public void AdvanceSfxTimersForTest(float delta) => AdvanceSingleInstanceTimers(delta);
+
+    private void AdvanceSingleInstanceTimers(float delta)
+    {
+        AdvanceTimerMap(_singleInstanceRemaining, delta);
+        AdvanceTimerMap(_restartRemaining, delta);
+    }
+
+    private void AdvanceTimerMap(Dictionary<string, float> map, float delta)
+    {
+        if (delta <= 0f || map.Count == 0) return;
+        _singleInstanceKeysScratch.Clear();
+        foreach (string key in map.Keys)
+            _singleInstanceKeysScratch.Add(key);
+        for (int i = 0; i < _singleInstanceKeysScratch.Count; i++)
+        {
+            string key = _singleInstanceKeysScratch[i];
+            float remaining = map[key] - delta;
+            if (remaining <= 0f) map.Remove(key);
+            else map[key] = remaining;
+        }
+    }
     public string LastPlayedSound { get; private set; } = string.Empty;
     public float LastPlayedVolumeScale { get; private set; } = 1f;
     public float LastPlayedPitchOffset { get; private set; }
@@ -120,6 +160,8 @@ public partial class SoundManager : Node
     public int SpatialMissingCount { get; private set; }
     public string LastSpatialSound { get; private set; } = string.Empty;
     public Vector3 LastSpatialPosition { get; private set; }
+    public string PreviousSpatialSound { get; private set; } = string.Empty;
+    public Vector3 PreviousSpatialPosition { get; private set; }
     public float LastSpatialMaxDistance { get; private set; }
     /// <summary>Bus used by the most recent spatial SFX (Effects or Ambient).</summary>
     public string LastSpatialBus { get; private set; } = "Effects";
@@ -162,6 +204,8 @@ public partial class SoundManager : Node
     public string MusicDeferReason => _musicDeferReason;
     public int MusicTransitionCount { get; private set; }
     public MusicRouteContext LastMusicContext { get; private set; } = new();
+    public bool RainbowBoulderMusicActive => _rainbowBoulderActive;
+    public bool RainbowBoulderStartFinished => _rainbowBoulderStartFinished;
     /// <summary>Vanilla NPC.MaxMoonLordCountdown default (3600 ticks = 60 s).</summary>
     public const int MoonLordCountdownMaxTicks = 3600;
     public int MoonLordCountdownTicks { get; private set; }
@@ -180,6 +224,10 @@ public partial class SoundManager : Node
         if (countdownTicks <= maxTicks * 0.2f) return 0f;
         return ratio * ratio;
     }
+
+    /// <summary>Moon Lord countdown music gain derived from Main.SpawnManager state.</summary>
+    public static float ComputeMoonLordCountdownGain(Main? main) =>
+        ComputeMoonLordCountdownGain(ResolveMoonLordCountdownTicks(main));
     /// <summary>SoundManager-owned vanilla Music_28/45 rain/wind ambient layers.</summary>
     public VanillaAmbientAudio? AmbientAudio => _ambientAudio;
     public VanillaAmbientAudio? AmbientAudioForTest => _ambientAudio;
@@ -256,6 +304,10 @@ public partial class SoundManager : Node
         }
         if (_ambientAudio != null && GodotObject.IsInstanceValid(_ambientAudio))
             _ambientAudio.StopAllVoices();
+        _singleInstanceRemaining.Clear();
+        _restartRemaining.Clear();
+        _restartVoiceIndex.Clear();
+        Array.Fill(_spatialChannelKeys, string.Empty);
         if (Instance == this) Instance = null;
         base._ExitTree();
     }
@@ -393,7 +445,8 @@ public partial class SoundManager : Node
     }
 
     private void PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
-        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale, bool ambient = false)
+        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale,
+        bool ambient = false, string? restartKey = null)
     {
         if (string.IsNullOrEmpty(soundName)) return;
         PlayedCount++;
@@ -402,6 +455,8 @@ public partial class SoundManager : Node
         LastPlayedVolumeScale = volumeScale;
         LastPlayedPitchOffset = pitchOffset;
         LastPlayedPitchJitter = pitchJitter;
+        PreviousSpatialSound = LastSpatialSound;
+        PreviousSpatialPosition = LastSpatialPosition;
         LastSpatialSound = soundName;
         LastSpatialPosition = worldPosition;
         LastSpatialMaxDistance = maxDistance > 0f ? maxDistance : DefaultSpatialMaxDistance;
@@ -412,8 +467,12 @@ public partial class SoundManager : Node
             SpatialMissingCount++;
             return;
         }
-        var ch = _pool3D[_cursor3D];
+        int channelIndex = _cursor3D;
+        var ch = _pool3D[channelIndex];
         _cursor3D = (_cursor3D + 1) % Pool3DSize;
+        _spatialChannelKeys[channelIndex] = restartKey ?? string.Empty;
+        if (restartKey != null)
+            _restartVoiceIndex[restartKey] = channelIndex;
         if (!_audioEnabled) return;
         if (!GodotObject.IsInstanceValid(ch)) return;
 
@@ -477,17 +536,17 @@ public partial class SoundManager : Node
     {
         var resolution = VanillaLegacySoundCatalog.Resolve(type, style, nextInt);
         if (resolution == null) return null;
-        PlayResolution(
+        bool played = PlayResolution(
             resolution.Value,
             position,
             volumeScale,
             pitchOffset,
             volumeDb,
             ambient: VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type));
-        return resolution;
+        return played ? resolution : null;
     }
 
-    private void PlayResolution(
+    private bool PlayResolution(
         LegacySoundResolution resolution,
         Vector3? position,
         float volumeScale,
@@ -495,6 +554,42 @@ public partial class SoundManager : Node
         float volumeDb,
         bool ambient = false)
     {
+        string? restartKey = null;
+        if (resolution.SingleInstance)
+        {
+            string key = resolution.SingleInstanceGroup ?? resolution.Sound;
+            if (_singleInstanceRemaining.TryGetValue(key, out float activeRemaining) && activeRemaining > 0f)
+            {
+                SingleInstanceSuppressedCount++;
+                return false;
+            }
+            var stream = LocalAssets.Sound(resolution.Sound);
+            if (stream != null && stream.GetLength() > 0.0)
+                _singleInstanceRemaining[key] = (float)stream.GetLength();
+        }
+        else if (resolution.RestartPrevious)
+        {
+            restartKey = resolution.RestartGroup ?? resolution.Sound;
+            bool hadLiveVoice = false;
+            if (_restartVoiceIndex.TryGetValue(restartKey, out int oldIndex) &&
+                oldIndex >= 0 && oldIndex < Pool3DSize &&
+                _spatialChannelKeys[oldIndex] == restartKey)
+            {
+                var oldVoice = _pool3D[oldIndex];
+                if (GodotObject.IsInstanceValid(oldVoice))
+                {
+                    hadLiveVoice = oldVoice.Playing;
+                    oldVoice.Stop();
+                }
+                _spatialChannelKeys[oldIndex] = string.Empty;
+            }
+            bool hadLogicalVoice = _restartRemaining.TryGetValue(restartKey, out float oldRemaining) && oldRemaining > 0f;
+            if (hadLiveVoice || hadLogicalVoice)
+                RestartPreviousCount++;
+            var stream = LocalAssets.Sound(resolution.Sound);
+            if (stream != null && stream.GetLength() > 0.0)
+                _restartRemaining[restartKey] = (float)stream.GetLength();
+        }
         float totalScale = resolution.VolumeScale * volumeScale;
         float scaledDb = volumeDb + Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f));
         Vector3 origin = position ?? DefaultSpatialOrigin(preferBoss: false);
@@ -506,7 +601,9 @@ public partial class SoundManager : Node
             0f,
             pitchOffset + resolution.PitchOffset,
             totalScale,
-            ambient);
+            ambient,
+            restartKey);
+        return true;
     }
 
     /// <summary>
@@ -534,6 +631,8 @@ public partial class SoundManager : Node
         if (inst == null || !GodotObject.IsInstanceValid(inst)) return false;
         var resolution = VanillaItemUseSounds.Resolve(itemId, nextInt);
         if (resolution == null) return false;
+        // A single-instance suppression still resolves the item's UseSound; return true
+        // so callers do not fall back to a different legacy swing/magic sound.
         inst.PlayResolution(resolution.Value, position, volumeScale, pitchOffset, volumeDb);
         return true;
     }
@@ -741,7 +840,8 @@ public partial class SoundManager : Node
                 if (BossHas(c, "LunaticCultist")) return 94;
                 if (BossHas(c, "WallOfFlesh")) return 12;
                 if (BossHas(c, "EyeOfCthulhu")) return 5;
-                if (BossHas(c, "BrainOfCthulhu")) return 13;
+                // Vanilla flag4 (Brain of Cthulhu / Frost Legion) precedes Golem (flag5).
+                if (BossHas(c, "BrainOfCthulhu") || invasion == "FrostLegion") return 13;
                 if (BossHas(c, "Golem")) return 17;
                 if (BossHas(c, "DungeonGuardian")) return 5;
                 if (BossHas(c, "Skeletron")) return 104;
@@ -753,11 +853,17 @@ public partial class SoundManager : Node
                 if (BossHas(c, "Everscream", "IceQueen", "SantaNK1")) return 32;
             }
             if (invasion == "FrostLegion") return 13;
+            // Main.UpdateAudio: ShouldPlayRainbowBoulderMusic plays Music_102 first,
+            // then Music_103 after the start track has completed (before Pirate/Goblin/Old Ones).
+            if (c.RainbowBoulderActive) return c.RainbowBoulderStartFinished ? 103 : 102;
             if (invasion == "PirateInvasion" || (hasBosses && BossHas(c, "PirateShip"))) return 35;
             if (invasion == "GoblinArmy") return 39;
             if (invasion == "OldOnesArmy" || (hasBosses && BossHas(c, "Betsy", "DarkMage", "DarkMageT3", "Ogre", "OgreT3")))
                 return 41;
         }
+
+        if (c.RainbowBoulderActive)
+            return c.RainbowBoulderStartFinished ? 103 : 102;
 
         // 2. Solar Eclipse (surface only in vanilla), then Slime Rain (not graveyard/blood moon).
         if (c.SolarEclipse && c.Depth == DepthLayer.Surface) return 27;
@@ -844,9 +950,9 @@ public partial class SoundManager : Node
         return c.DayMusicCue == 18 ? 18 : 1;
     }
 
-    private static int ResolveMoonLordCountdownTicks(Main main)
+    public static int ResolveMoonLordCountdownTicks(Main? main)
     {
-        var spawn = main.SpawnManager;
+        var spawn = main?.SpawnManager;
         if (spawn == null || !spawn.HasPendingBossSpawn ||
             !string.Equals(spawn.PendingBossType, "MoonLord", StringComparison.Ordinal))
             return 0;
@@ -923,6 +1029,8 @@ public partial class SoundManager : Node
             Town = events?.PartyTownNpcCount >= 3,
             ActiveInvasion = events?.ActiveInvasion ?? string.Empty,
             MoonEvent = events?.ActiveMoonEvent ?? string.Empty,
+            RainbowBoulderActive = _rainbowBoulderActive,
+            RainbowBoulderStartFinished = _rainbowBoulderStartFinished,
         };
 
         if (main.Terrain != null && player != null)
@@ -1010,6 +1118,10 @@ public partial class SoundManager : Node
                 case "space": context.Space = true; break;
                 case "credits": context.Credits = true; break;
                 case "silence": context.Silence = true; break;
+                case "rainbow":
+                case "rainbowboulder": context.RainbowBoulderActive = true; break;
+                case "rainbowfinished":
+                case "rainbowboulderstartfinished": context.RainbowBoulderStartFinished = true; break;
             }
         }
         return SelectMusicCue(context);
@@ -1019,6 +1131,7 @@ public partial class SoundManager : Node
 
     public override void _Process(double delta)
     {
+        AdvanceSingleInstanceTimers((float)delta);
         if (!AutoMusicRouting) return;
         UpdateAutomaticMusic((float)delta, forceRouteEval: false);
     }
@@ -1033,6 +1146,13 @@ public partial class SoundManager : Node
         bool moonLordSilenced = MoonLordCountdownTicks > 0 && MoonLordCountdownGain <= 0f;
         bool moonLordStateChanged = moonLordSilenced != _moonLordSilenced;
         _moonLordSilenced = moonLordSilenced;
+
+        // Vanilla Main.ShouldPlayRainbowBoulderMusic: active while Projectile 1047 exists.
+        bool rainbowActive = GetTree() != null &&
+            GetTree().HasGroup(items.RainbowBoulderProjectile.GroupName);
+        bool rainbowActiveChanged = rainbowActive != _rainbowBoulderActive;
+        _rainbowBoulderActive = rainbowActive;
+        if (!rainbowActive) _rainbowBoulderStartFinished = false;
 
         bool boxActive = cycle.ActiveBoxCue >= 0;
         var swap = PartyGirlMusicSwap.Find(main);
@@ -1051,7 +1171,10 @@ public partial class SoundManager : Node
         _musicRoutingDeferred = false;
         _musicDeferReason = string.Empty;
         _routeEvalTimer -= delta;
-        if (forceRouteEval || moonLordStateChanged || !_hasBiomeCache || _routeEvalTimer <= 0f)
+        bool rainbowNeedsEval = rainbowActiveChanged || _rainbowBoulderStateChanged;
+        _rainbowBoulderStateChanged = false;
+        if (forceRouteEval || moonLordStateChanged || rainbowNeedsEval ||
+            !_hasBiomeCache || _routeEvalTimer <= 0f)
         {
             _routeEvalTimer = 0.2f;
             var context = BuildSceneContext(main, forceRouteEval ? delta : 0.2f, forceBiomeRefresh: forceRouteEval);
@@ -1078,6 +1201,20 @@ public partial class SoundManager : Node
                 cue = 0;
             if (cue != _activeMusicCue)
                 StartMusicSwitch(cue);
+        }
+        // Vanilla RainbowBoulderMusicPlayCallback: Music_102 plays once; once its
+        // first full play completes, _finishedRainbowBoulderStart routes to Music_103.
+        if (_activeMusicCue == 102)
+        {
+            _activeCueElapsed += Mathf.Max(0f, delta);
+            var activeStream = _musicVoices[_musicActiveIndex].Stream;
+            float trackLength = activeStream != null ? (float)activeStream.GetLength() : 0f;
+            if (!_rainbowBoulderStartFinished && trackLength > 0f &&
+                _activeCueElapsed >= trackLength)
+            {
+                _rainbowBoulderStartFinished = true;
+                _rainbowBoulderStateChanged = true;
+            }
         }
         _currentMusicGain = cycle.MusicGain * MoonLordCountdownGain;
         AdvanceMusicFades(delta, _currentMusicGain);
@@ -1124,6 +1261,7 @@ public partial class SoundManager : Node
         _musicActiveIndex = newIndex;
         _activeMusicCue = newCue;
         _activeMusicFade = 0f;
+        _activeCueElapsed = 0f;
         string file = ResolveMusicFileForCue(newCue);
         var stream = LoadMusicStream(file);
         if (stream == null)

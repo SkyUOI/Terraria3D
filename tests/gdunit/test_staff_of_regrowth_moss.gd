@@ -221,6 +221,7 @@ func test_staff_direct_aim_use_selected_item() -> void:
 
 	var cam: Camera3D = player.get_node("FollowPlayer")
 	var target_center: Vector3 = world.Terrain.to_global(Vector3(cell) + Vector3(0.5, 0.5, 0.5))
+	player.global_position = world.Terrain.to_global(Vector3(cell) + Vector3(0.5, 0.5, 3.5))
 	cam.global_position = world.Terrain.to_global(Vector3(cell) + Vector3(0.5, 0.5, 5.5))
 	cam.look_at(target_center, Vector3.UP)
 	_select(player, "StaffofRegrowth")

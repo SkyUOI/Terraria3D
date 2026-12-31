@@ -244,15 +244,15 @@
 			},
 			"MP": {
 				"Title": "Multiplayer",
-				"PendingHost": "Host selected: choose a character and world",
-				"PendingJoin": "Join {0}:{1}: choose a character and world",
+				"PendingHost": "Host mode chosen: choose your character, then pick a world in the lobby.",
+				"PendingJoin": "Joining {0}:{1}: choose your character to continue.",
 				"NoMode": "Status: no mode selected",
 				"IPPlaceholder": "Server IP",
 				"PortPlaceholder": "Port",
 				"HostButton": "Create Host",
 				"JoinButton": "Join Host",
 				"Cancelled": "Status: multiplayer cancelled",
-				"Hint": "Join with any world: if the host uses a different seed, your local copy resets to the host's seed and reconnects automatically.\nPlayer positions and block edits sync in-world.",
+				"Hint": "Join directly from the lobby — your local single-player worlds are never overwritten.\nUse the Host tab to open a world with port/password options.",
 				"HostFlow": "Host mode: server starts after choosing a character and world",
 				"JoinFlow": "Connecting {0}:{1}: joins after choosing a character and world",
 				"Status": {
@@ -269,7 +269,17 @@
 				},
 				"DefaultPlayer": "Player",
 				"PlayerFallback": "Player {0}",
-				"HostName": "Host"
+				"HostName": "Host",
+				"Failure": {
+					"PasswordRequired": "This server requires a password.",
+					"WrongPassword": "Incorrect password.",
+					"Full": "This server is full.",
+					"Banned": "You are banned from this server.",
+					"Kicked": "You were kicked from the server.",
+					"ConnectionFailed": "Could not connect to the server.",
+					"Disconnected": "The server closed the connection.",
+					"KickDefault": "Kicked from server."
+				}
 			},
 			"WorldCreate": {
 				"NamePlaceholder": "Enter world name...",
@@ -343,8 +353,8 @@
 				"WoodWall": "Background wall for houses",
 				"StoneWall": "Background wall for houses",
 				"WandOfSparking": "Uses 2 mana; shoots fiery sparks",
-				"AmethystStaff": "Uses 5 mana; shoots an amethyst bolt",
-				"DiamondStaff": "Uses 8 mana; shoots a piercing diamond bolt",
+				"AmethystStaff": "Uses 7 mana; shoots an amethyst bolt",
+				"DiamondStaff": "Uses 9 mana; shoots a diamond bolt",
 				"NightsEdge": "Forged from four dark blades",
 				"Excalibur": "Hardmode blade of hallowed light",
 				"TerraBlade": "Fires a piercing beam of pure terra energy",
@@ -562,7 +572,13 @@
 					"Reload": "Reloads TShock sidecar configuration files.",
 					"ServerInfo": "Displays server status and command statistics.",
 					"Off": "Saves state and stops the active multiplayer host.",
-					"Annoy": "Sends an attention ping to a player."
+					"Annoy": "Sends an attention ping to a player.",
+					"VanillaPlaying": "List all online players (vanilla /playing).",
+					"VanillaDeath": "Show your PvE death count (/death).",
+					"VanillaPvpDeath": "Show your PvP death count (/pvpdeath).",
+					"VanillaAllDeath": "Show everyone's PvE death count (/alldeath).",
+					"VanillaAllPvpDeath": "Show everyone's PvP death count (/allpvpdeath).",
+					"VanillaBossDamage": "Show recent boss damage contribution (/bossdamage)."
 				},
 				"Account": {
 					"Exists": "Account '{0}' already exists.",
@@ -752,7 +768,73 @@
 					"Teleported": "Warped to '{0}'.",
 					"Sent": "Sent {0} to warp '{1}'."
 				}
-			}
+			},
+			"Lobby": {
+				"Title": "Multiplayer",
+				"JoinTab": "Join",
+				"HostTab": "Host",
+				"Hint": "Pick a server to join, or host a world for your friends.",
+				"JoinHint": "Recent, favorite and LAN servers appear here. Addresses/passwords can be hidden for privacy.",
+				"HostHint": "Choose a world to host. Friends join with your IP and port.",
+				"DirectConnect": "Direct Connect",
+				"RefreshLan": "Refresh LAN",
+				"NoServers": "No saved or LAN servers yet. Click Direct Connect or host a game.",
+				"CreateOrSelectWorld": "Choose / Create World",
+				"RefreshWorlds": "Refresh",
+				"NoWorlds": "No worlds yet. Click Choose / Create World to make one.",
+				"ConnectTitle": "Join Server",
+				"AddressLabel": "Address",
+				"PortLabel": "Port",
+				"PasswordLabel": "Password",
+				"NameLabel": "Name",
+				"NamePlaceholder": "Optional server name",
+				"Favorite": "Favorite",
+				"PrivacyHide": "Hide address & password",
+				"SaveButton": "Save",
+				"ConnectButton": "Join",
+				"HostTitle": "Host Game",
+				"MaxPlayersLabel": "Max Players",
+				"MotdLabel": "Message of the Day",
+				"MotdPlaceholder": "Welcome to my world!",
+				"SecureChat": "Secure Chat",
+				"AutoShutdown": "Auto Shutdown",
+				"NoUpnp": "Disable UPnP",
+				"HostConfirm": "Host",
+				"HostingWorldLabel": "Hosting: {0}",
+				"StatusFormat": "Servers listed: {0} · LAN discovered: {1}",
+				"PasswordBadge": "Password",
+				"HiddenBadge": "Hidden",
+				"EditButton": "Edit",
+				"ShowButton": "Show",
+				"HideButton": "Hide",
+				"DeleteButton": "Delete",
+				"HostThisWorld": "Host",
+				"ErrAddressRequired": "Please enter a server address.",
+				"ErrPortInvalid": "Port must be between 1 and 65535.",
+				"ErrMaxPlayers": "Max players must be between 1 and 255."
+			},
+			"Multiplayer": {
+				"OnlineButton": "Online Players",
+				"OnlineButtonCount": "Online Players ({0})",
+				"OnlineTitle": "Online Players",
+				"Refresh": "Refresh",
+				"Disconnect": "Disconnect",
+				"Close": "Close",
+				"FailureTitle": "Connection Ended",
+				"Retry": "Retry",
+				"ReturnToLobby": "Return to Lobby",
+				"ReturnToMenu": "Main Menu",
+				"ReturnHint": "You can retry, return to the lobby, or go back to the main menu.",
+				"Hosting": "Hosting",
+				"Connected": "Connected",
+				"PvpOn": "PvP ON",
+				"PvpOff": "PvP OFF"
+			},
+			"BossDamage": {
+				"Line": "{0}: {1} total damage | {2}",
+				"Empty": "No recent boss damage has been recorded."
+			},
+			"Cooldown": "Team/PvP changes are on cooldown (5 seconds)."
 		}
 	},
 	"Items": {

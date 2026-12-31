@@ -49,6 +49,9 @@ public static class CommandLookups
         [33] = "Weak",
         [35] = "Silenced",
         [36] = "BrokenArmor",
+        [37] = "Horrified",
+        [38] = "TheTongue",
+        [43] = "PaladinsShield",
         [47] = "Frozen",
         [68] = "Suffocation",
         [71] = "WeaponImbueVenom",
@@ -60,6 +63,7 @@ public static class CommandLookups
         [78] = "WeaponImbueConfetti",
         [79] = "WeaponImbuePoison",
         [80] = "Blackout",
+        [88] = "ChaosState",
         [94] = "ManaSickness",
         [104] = "Mining",
         [105] = "Heartreach",
@@ -81,6 +85,7 @@ public static class CommandLookups
         [122] = "Sonar",
         [123] = "Crate",
         [124] = "Warmth",
+        [144] = "Electrified",
         [145] = "MoonBite",
         [147] = "MonsterBanner",
         [173] = "NebulaLife1",
@@ -99,10 +104,14 @@ public static class CommandLookups
         [207] = "WellFed3",
         [257] = "Lucky",
         [311] = "ScytheWhip",
+        [332] = "NeutralHunger",
+        [333] = "Hunger",
+        [334] = "Starving",
         [343] = "BiomeSight",
         [345] = "JunimoPet",
         [348] = "WarTable",
         [376] = "TorchGodPotion",
+        [397] = "ChlorophyteSpore",
     };
 
     // TShock boss shorthand aliases -> Terraria3D Boss TypeId(s).
@@ -179,7 +188,8 @@ public static class CommandLookups
         ["stardustpillar"] = ["StardustPillar"],
     };
 
-    private static readonly int[] KnownPrefixIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 21, 22, 23, 24];
+    private const int FirstPrefixId = 1;
+    private const int LastPrefixId = 97;
 
     public static List<string> FindItems(string query)
     {
@@ -239,7 +249,7 @@ public static class CommandLookups
         if (int.TryParse(q, out int numeric))
             return ItemPrefix.Get(numeric) != null ? numeric : -1;
 
-        foreach (int id in KnownPrefixIds)
+        for (int id = FirstPrefixId; id <= LastPrefixId; id++)
         {
             var info = ItemPrefix.Get(id);
             if (info == null) continue;

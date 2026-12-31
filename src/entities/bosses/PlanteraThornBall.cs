@@ -142,7 +142,8 @@ public partial class PlanteraThornBall : Node3D
                 ? _velPx.Normalized()
                 : (center - GlobalPosition).Normalized();
             TargetPlayer.TakeDamage(TargetPlayer.BannerDamage("", Damage, incoming: true),
-                knock, 3.0f, DamageType.Contact);
+                knock, 3.0f, DamageType.Contact,
+                VanillaDeathMessages.ForProjectileKey("ThornBall"));
             QueueFree();
         }
     }

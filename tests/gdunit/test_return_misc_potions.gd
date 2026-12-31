@@ -47,6 +47,7 @@ func _use_item(player: CharacterBody3D, item_id: String) -> void:
 	player.SelectHotbarSlot(0)
 	await get_tree().process_frame
 	player.UseSelectedItem()
+	player.AdvancePotionUseForTest(0.2)
 	await get_tree().process_frame
 	await get_tree().process_frame
 

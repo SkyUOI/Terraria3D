@@ -1,3 +1,5 @@
+using Terraria3D.world;
+
 namespace Terraria3D.content.vanilla.world;
 
 /// <summary>Block gameplay metadata for terrain, ores, plants and world-evil/hallowed tiles.</summary>
@@ -76,6 +78,9 @@ internal static class VanillaBlocks
         mod.AddBlock("JungleRose", new BlockInfo("JungleRose", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("Vines", new BlockInfo("Vines", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("JungleVines", new BlockInfo("JungleVines", Hardness: 0f, IsSolid: false, CanPlace: false));
+        // Vanilla Main.tileRope climbable tiles (Rope/Chain/VineRope/SilkRope/WebRope/Streamers).
+        foreach (var rope in RopeRules.RopeDefinitions)
+            mod.AddBlock(rope.BlockId, new BlockInfo(rope.BlockId, Hardness: 0f, IsSolid: false));
         mod.AddBlock("Larva", new BlockInfo("Larva", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("HallowedPlants", new BlockInfo("HallowedPlants", Hardness: 0f, IsSolid: false, CanPlace: false));
         mod.AddBlock("MushroomPlants", new BlockInfo("MushroomPlants", Hardness: 0f, IsSolid: false, CanPlace: false, BiomeAffiliation: "Mushroom"));

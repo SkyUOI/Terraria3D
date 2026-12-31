@@ -352,7 +352,8 @@ public partial class GolemPart : BossPart
                 Vector3 dir = _fistVelPx.LengthSquared() > 0.0001f
                     ? _fistVelPx.Normalized()
                     : (center - GlobalPosition).Normalized();
-                player.TakeDamage(ContactDamage, dir, 3.5f, DamageType.Contact);
+                player.TakeDamage(ContactDamage, dir, 3.5f, DamageType.Contact,
+                    VanillaDeathMessages.ForEntity(this));
             }
         }
         _fistPrevPos = GlobalPosition;

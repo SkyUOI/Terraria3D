@@ -57,10 +57,12 @@ public partial class Player
         // Vanilla Player.KillMe: ChatHelper.BroadcastChatMessage(deathText, new Color(225, 25, 25)).
         // OnPlayerDeath calls this once before restoring life, so broadcast here without
         // touching the locked Player.cs death flow.
-        string deadName = string.IsNullOrWhiteSpace(PlayerName)
-            ? TranslationServer.Translate("Main.Terraria3D.MP.DefaultPlayer").ToString()
-            : PlayerName;
-        VanillaChat.SayPlayerDeath(_main, deadName);
+        PlayerDeathResolution death = ResolvePlayerDeathMessage();
+        var deathNetwork = _main?.Network;
+        if (deathNetwork is { SessionActive: true })
+            deathNetwork.NotifyLocalPlayerDeath(false, DeathsPve, DeathsPvp, death.Key, death.Text);
+        else if (!string.IsNullOrWhiteSpace(death.Text))
+            VanillaChat.SayPlayerDeathText(_main, death.Text);
         QueueBedSpawnAfterDeath();
         LastDeathDroppedAllItems = !gemsOnly;
         LastDeathDropCount = 0;

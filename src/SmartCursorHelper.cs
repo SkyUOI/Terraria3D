@@ -80,8 +80,10 @@ public readonly record struct PaintSelection(int Color, int Coating);
 /// </summary>
 public sealed class SmartCursorHelper
 {
-    public const int BaseReachXZ = 6;
-    public const int BaseReachY = 5;
+    // Vanilla Player.DefaultTileRangeX/Y (accessory bonuses and Item.tileBoost are added
+    // per held item by Player.GetTileInteractionRegion).
+    public const int BaseReachXZ = Player.DefaultTileRangeX;
+    public const int BaseReachY = Player.DefaultTileRangeY;
     public const int TorchSpacingBlocks = 8;
 
     // 60-degree half-angle cone in front of camera for general 3D Smart Cursor scanning.
@@ -227,23 +229,12 @@ public sealed class SmartCursorHelper
             !isPaintScraper && !isBoulder && !isPigronata && !isLawnMower &&
             placeableBlockId != null && Blocks.Model(placeableBlockId) > 0 && Blocks.Info(placeableBlockId).IsSolid;
 
-        // Vanilla TileReachCheckSettings.Simple: tileRangeX/Y + held Item.tileBoost,
-        // capped at 20 tiles per axis. Toolbox adds +1/+1; Extendo Grip, Architect Gizmo
-        // Pack and Hand Of Creation add +3 X/+2 Y once. Non-tool placement uses the
-        // PlacementRangeBonusBlocks mapping (Builder/Toolbelt + Toolbox/tile range).
-        int reachXZ;
-        int reachY;
-        if (isTool)
-        {
-            reachXZ = player.SmartCursorReachX(heldId);
-            reachY = player.SmartCursorReachY(heldId);
-        }
-        else
-        {
-            int bonus = Mathf.RoundToInt(player.PlacementRangeBonusBlocks);
-            reachXZ = Mathf.Clamp(BaseReachXZ + bonus, 4, 20);
-            reachY = Math.Clamp(BaseReachY + bonus, 4, 20);
-        }
+        // Vanilla TileReachCheckSettings.Simple.GetTileRegion: Player.tileRangeX/Y
+        // (default 5/3 + Toolbox/Extendo/Architect/Hand bonuses, capped at 20 before TB)
+        // expanded around the player's occupied tile AABB, with Item.tileBoost + blockRange.
+        int smartBoost = Player.ItemTileBoost(heldId) +
+            (UsesBlockRangeBoost(heldId) ? player.BlockRangeBlocks : 0);
+        player.GetTileInteractionRegion(smartBoost, out Vector3I minReach, out Vector3I maxReach);
 
         // Player.GlobalPosition sits at the center of CapsuleShape3D (2x2x3 blocks: r=0.45m, h=1.45m).
         float bodyRadiusWorld = player.BodyShape?.Shape is CapsuleShape3D capsuleR ? capsuleR.Radius : 0.45f;
@@ -256,20 +247,18 @@ public sealed class SmartCursorHelper
         Vector3I playerBaseCell = new(Mathf.FloorToInt(playerLocal.X), feetY, Mathf.FloorToInt(playerLocal.Z));
         Vector3I centerCell = (Vector3I)playerCenterLocal.Floor();
 
-        Vector3I minReach = new(centerCell.X - reachXZ, centerCell.Y - reachY, centerCell.Z - reachXZ);
-        Vector3I maxReach = new(centerCell.X + reachXZ, centerCell.Y + reachY, centerCell.Z + reachXZ);
-
         Vector3 rayOriginLocal = terrain.ToLocal(aimOriginWorld);
         Vector3 rayDirLocal = (terrain.ToLocal(aimOriginWorld + dirWorld) - rayOriginLocal).Normalized();
 
-        float maxRayWorld = (Math.Max(reachXZ, reachY) + 1.5f) * Constants.BlockSize;
+        float maxRayWorld = (MaxRegionExtentFromPoint(rayOriginLocal, minReach, maxReach) + 1.5f) *
+            Constants.BlockSize;
         using var directHit = tool.Raycast(aimOriginWorld, dirWorld, maxRayWorld);
         bool hasDirectHit = directHit != null;
         Vector3I screenTarget = hasDirectHit ? directHit!.Position : centerCell;
         Vector3I screenPrev = hasDirectHit ? directHit!.PreviousPosition : centerCell;
         float hitDistLocal = hasDirectHit
             ? (((Vector3)screenTarget + Vector3.One * 0.5f) - rayOriginLocal).Dot(rayDirLocal)
-            : Math.Min(reachXZ, 6);
+            : Math.Min(Math.Max(player.TileRangeX + smartBoost, player.TileRangeY + smartBoost), 6);
 
         var ctx = new AimContext
         {
@@ -814,6 +803,38 @@ public sealed class SmartCursorHelper
     /// <summary>Vanilla TryFindingPaintInplayerInventory coating component.</summary>
     public static int ResolvePaintCoating(Player player) => ResolvePaintSelection(player).Coating;
 
+    /// <summary>
+    /// Vanilla SmartCursorHelper.SmartCursorLookup: blockRange is added to TB only for
+    /// Item.createWall/createTile/tileWand placement items (not tools or paint/buckets).
+    /// </summary>
+    private static bool UsesBlockRangeBoost(string? heldId)
+    {
+        if (string.IsNullOrEmpty(heldId)) return false;
+        return Blocks.BlockIdFromItem(heldId) != null ||
+            WallCatalog.IsWallItem(heldId) ||
+            TorchGodCatalog.IsTorchItem(heldId) ||
+            PlacedHouseItem.HasModel(heldId) ||
+            MoonBossTrophyCatalog.TryGet(heldId, out _) ||
+            PylonTypes.TypeForItem(heldId) != null ||
+            PlacedHouseItem.IsFishingCrate(heldId) ||
+            MossConversionSystem.IsMossItem(heldId) ||
+            heldId == "Actuator" ||
+            IsPlatformItem(heldId) || IsMinecartTrackItem(heldId) ||
+            IsGrassSeedItem(heldId) || IsMossSeedItem(heldId) || IsSaplingItem(heldId) ||
+            IsHerbSeedItem(heldId) || IsPumpkinSeedItem(heldId) || IsClayPotItem(heldId) ||
+            IsPlanterBoxItem(heldId) || IsBoulderItem(heldId) || IsPigronataItem(heldId) ||
+            IsStaffOfRegrowth(heldId) ||
+            (WiringSystem.IsWiringPlacementItem(heldId) && !WiringSystem.IsWiringToolItem(heldId));
+    }
+
+    private static float MaxRegionExtentFromPoint(Vector3 origin, Vector3I min, Vector3I max)
+    {
+        float dx = MathF.Max(MathF.Abs(origin.X - min.X), MathF.Abs(origin.X - (max.X + 1)));
+        float dy = MathF.Max(MathF.Abs(origin.Y - min.Y), MathF.Abs(origin.Y - (max.Y + 1)));
+        float dz = MathF.Max(MathF.Abs(origin.Z - min.Z), MathF.Abs(origin.Z - (max.Z + 1)));
+        return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
     private static bool InBounds(Vector3I p, Vector3I min, Vector3I max) =>
         p.X >= min.X && p.X <= max.X &&
         p.Y >= min.Y && p.Y <= max.Y &&
@@ -1278,7 +1299,8 @@ public sealed class SmartCursorHelper
                 return true;
             }
             int model = (int)tool.GetVoxel(ctx.ScreenTarget);
-            if (model > 0 && (Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model)))
+            if (model > 0 && (Blocks.IsSolidModel(model) || Blocks.IsPlatformModel(model) ||
+                BlockPalette.IsTrackBlock(Blocks.Id(model))))
             {
                 string blockId = Blocks.Id(model);
                 if (blockId != "DemonAltar" || hammerPower >= 80)
@@ -1792,7 +1814,9 @@ public sealed class SmartCursorHelper
         // Also check static macro-world ocean/pool water along the camera ray if no simulated cells matched.
         if (_targets.Count == 0)
         {
-            for (float d = 1.0f; d <= BaseReachXZ; d += 0.5f)
+            float maxRegionDistance = MaxRegionExtentFromPoint(
+                ctx.RayOriginLocal, ctx.MinReach, ctx.MaxReach);
+            for (float d = 1.0f; d <= maxRegionDistance; d += 0.5f)
             {
                 Vector3 sampleLocal = ctx.RayOriginLocal + ctx.RayDirLocal * d;
                 Vector3I cell = (Vector3I)sampleLocal.Floor();

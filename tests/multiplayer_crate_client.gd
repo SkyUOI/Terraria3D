@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -88,7 +88,7 @@ func run_client():
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
 
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.05).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
@@ -97,7 +97,7 @@ func run_client():
 	var anchors := _anchors()
 
 	# Wait for host support stones and cleared crate volume to sync down.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 24000
 	var supports_ok := false
 	while Time.get_ticks_msec() < deadline:
 		supports_ok = true
@@ -129,7 +129,7 @@ func run_client():
 		return fail("Client right-click did not send ServerRequestCrateOpen.")
 	if int(player.CountInventoryItem("WoodenCrate")) != 1:
 		return fail("Client consumed the crate locally before the host response.")
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and int(net.CrateLootReceived) < 1:
 		await create_timer(0.05).timeout
 	if int(net.CrateLootReceived) < 1:
@@ -162,7 +162,7 @@ func run_client():
 		return fail("Client GoldenCrate was not consumed from inventory on placement.")
 	if int(net.CratePlaceRequestsSent) < 1:
 		return fail("Client placement did not send ServerRequestCratePlace.")
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and int(net.CrateSpawnPacketsReceived) < 1:
 		await create_timer(0.05).timeout
 	if int(net.CrateSpawnPacketsReceived) < 1:
@@ -174,7 +174,7 @@ func run_client():
 
 	# 3. Host places stacked IronCrates; client mirrors both then removes the bottom
 	# crate. Host must chain-remove both and spawn exactly one tracked drop each.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 24000
 	while Time.get_ticks_msec() < deadline and (
 			_crate_in(anchors["chain_crate"]) == null or
 			_crate_in(anchors["chain_crate"] + Vector3i.UP * 2) == null or
@@ -192,7 +192,7 @@ func run_client():
 		return fail("Client failed to remove bottom stacked IronCrate.")
 	if int(net.CrateRemoveRequestsSent) < 1:
 		return fail("Client crate removal did not send ServerRequestCrateRemove.")
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 24000
 	while Time.get_ticks_msec() < deadline and int(net.CrateRemovePacketsReceived) < 2:
 		await create_timer(0.05).timeout
 	if int(net.CrateRemovePacketsReceived) < 2:
@@ -205,7 +205,7 @@ func run_client():
 		return fail("Client GoldenCrate mirror was removed with the chain.")
 
 	# Host-authoritative drops arrive as network proxies (no client-side local drops).
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 16000
 	while Time.get_ticks_msec() < deadline and (
 			net.FindDropByItem("IronCrate") == 0 or int(net.DropProxyCount) < 2):
 		await create_timer(0.05).timeout

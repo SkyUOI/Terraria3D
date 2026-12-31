@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Terraria3D.achievements;
+using Terraria3D.net;
 
 namespace Terraria3D.ui.start_game;
 
@@ -123,6 +124,23 @@ public partial class StartGame : Control
     public override void _Ready()
     {
         base._Ready();
+        // Terraria 1.4.6.2 style launch switches: dedicated server and direct client join.
+        var launch = ServerRuntime.InitializeOnce();
+        if (ServerRuntime.IsServerMode)
+        {
+            StartDedicatedServerFromLaunch(launch);
+            return;
+        }
+        if (!string.IsNullOrEmpty(launch.JoinAddress))
+        {
+            StartDirectClientJoinFromLaunch(launch);
+            return;
+        }
+        if (launch.Host)
+        {
+            StartDirectHostFromLaunch(launch);
+            return;
+        }
         InitializeTitleBackgrounds();
         RefreshMenuColors();
         PlayerChoose.UIManager = UIManager;
@@ -157,6 +175,14 @@ public partial class StartGame : Control
                 legacyVersion.Visible = false;
         }
         AddChild(new MenuFooter { Name = "MenuFooter", VersionText = TitleVersionText });
+
+        if (MultiplayerManager.ConsumeReturnToLobbyAfterDisconnect())
+        {
+            if (!string.IsNullOrEmpty(MultiplayerManager.LastSelectedPlayerName))
+                Main.SelectedPlayerName = MultiplayerManager.LastSelectedPlayerName;
+            MultiplayerManager.SetMenuFlow(MultiplayerManager.MenuFlowMode.InLobby);
+            Callable.From(() => UIManager.OpenMultiplayerLobby()).CallDeferred();
+        }
     }
 
     // ── WorldGen.RandomizeBackgrounds / SetForestBGSet / setBG ──
@@ -663,13 +689,116 @@ public partial class StartGame : Control
         GameSettings.Save();
     }
 
+    // ── Terraria 1.4.6.2 command line startup ────────────────
+    private void StartDedicatedServerFromLaunch(ServerLaunchOptions launch)
+    {
+        ServerRuntime.ApplyLanguage(launch);
+        string worldName = ServerRuntime.ResolveServerWorld(launch);
+        ServerRuntime.ResolvedWorldName = worldName;
+        ServerRuntime.ResolvedBanListPath = launch.BanList;
+        Main.SelectedWorldName = worldName;
+        Main.SelectedPlayerName = string.Empty;
+        Main.DeferEntryActivation = false;
+        CallDeferred(nameof(ChangeToMainScene));
+    }
+
+    private void StartDirectClientJoinFromLaunch(ServerLaunchOptions launch)
+    {
+        ServerRuntime.ApplyLanguage(launch);
+        int port = launch.JoinPort ?? launch.Port;
+        string address = string.IsNullOrWhiteSpace(launch.JoinAddress) ? "127.0.0.1" : launch.JoinAddress;
+        string cacheName = WorldFile.NewClientCacheName(address, port);
+        WorldFile.PrepareClientCacheWorld(cacheName);
+        MultiplayerManager.SetPendingJoin(address, port, launch.JoinPassword, string.Empty, cacheName, isolated: true);
+        Main.SelectedWorldName = cacheName;
+        Main.DeferEntryActivation = false;
+        CallDeferred(nameof(ChangeToMainScene));
+    }
+
+    private void StartDirectHostFromLaunch(ServerLaunchOptions launch)
+    {
+        var worlds = WorldFile.ListWorlds();
+        string worldName = !string.IsNullOrWhiteSpace(launch.World) ? launch.World
+            : !string.IsNullOrWhiteSpace(launch.WorldName) ? launch.WorldName
+            : worlds.Count > 0 ? worlds[0].WorldName : "Test";
+        if (!WorldFile.WorldExists(worldName))
+            WorldFile.CreateWorld(worldName, string.IsNullOrWhiteSpace(launch.Seed) ? null : launch.Seed,
+                ServerCommandLine.NormalizeWorldSize(launch.AutoCreate) is { Length: > 0 } size ? size : "Medium",
+                string.IsNullOrWhiteSpace(launch.Difficulty) ? "Classic" : launch.Difficulty, "Random");
+        ServerRuntime.ApplyLanguage(launch);
+        Main.SelectedWorldName = worldName;
+        Main.DeferEntryActivation = true;
+        MultiplayerManager.SetPendingHost(launch.Port, launch.Password, launch.MaxPlayers, launch.Motd,
+            launch.BanList, launch.Secure, launch.AutoShutdown, launch.NoUpnp, launch.WorldRollbacksToKeep);
+        CallDeferred(nameof(ChangeToMainScene));
+    }
+
+    private void ChangeToMainScene()
+    {
+        if (!IsInsideTree()) return;
+        GetTree().ChangeSceneToFile(WorldEnterLoadView.MainScenePath);
+    }
+
     // ── Player selection ────────────────────────────────────
+
+    private bool _choosingHostWorld;
 
     public void OnPlayerSelected(string playerName)
     {
         Main.SelectedPlayerName = playerName;
+        MultiplayerManager.LastSelectedPlayerName = playerName;
+        if (MultiplayerManager.MenuFlow == MultiplayerManager.MenuFlowMode.PlayerSelectForLobby)
+        {
+            MultiplayerManager.SetMenuFlow(MultiplayerManager.MenuFlowMode.InLobby);
+            UIManager.OpenMultiplayerLobby();
+            return;
+        }
         _worldChoose.LoadAndShow();
         UIManager.NavigateTo(UIManager.MenuPanel.WorldChoose);
+    }
+
+    /// <summary>Lobby "Host" tab world chooser: returns to lobby host options after picking a world.</summary>
+    public void OpenWorldChooseForHost()
+    {
+        _choosingHostWorld = true;
+        UIManager.MultiplayerPanel?.Hide();
+        _worldChoose.LoadAndShow();
+        UIManager.NavigateTo(UIManager.MenuPanel.WorldChoose);
+    }
+
+    public void BeginClientJoin(string cacheName)
+    {
+        WorldFile.PrepareClientCacheWorld(cacheName);
+        Main.SelectedWorldName = cacheName;
+        HideLobbyPanels();
+        UIManager.NavigateTo(UIManager.MenuPanel.WorldLoading);
+        _worldEnterLoadView.BeginLoadWorld(cacheName);
+    }
+
+    public void BeginHostWorld(string worldName)
+    {
+        if (string.IsNullOrWhiteSpace(worldName) || !WorldFile.WorldExists(worldName)) return;
+        Main.SelectedWorldName = worldName;
+        HideLobbyPanels();
+        UIManager.NavigateTo(UIManager.MenuPanel.WorldLoading);
+        _worldEnterLoadView.BeginLoadWorld(worldName);
+    }
+
+    public void ReturnToLobbyHostOptions(string worldName)
+    {
+        _worldChoose.Hide();
+        if (UIManager.CurrentPanel == UIManager.MenuPanel.WorldChoose)
+            UIManager.GoBack();
+        UIManager.MultiplayerPanel?.Show();
+        UIManager.OpenMultiplayerLobby();
+        (UIManager.MultiplayerPanel as StubPanel)?.Lobby?.OpenHostOptions(worldName);
+    }
+
+    private void HideLobbyPanels()
+    {
+        _worldChoose.Hide();
+        PlayerChoose?.Hide();
+        UIManager.MultiplayerPanel?.Hide();
     }
 
     public void OnWorldCreationRequested(
@@ -697,6 +826,12 @@ public partial class StartGame : Control
     public void OnWorldSelected(string worldName)
     {
         if (string.IsNullOrEmpty(worldName)) return;
+        if (_choosingHostWorld)
+        {
+            _choosingHostWorld = false;
+            ReturnToLobbyHostOptions(worldName);
+            return;
+        }
         _worldChoose.Hide();
         PlayerChoose?.Hide();
         UIManager.NavigateTo(UIManager.MenuPanel.WorldLoading);

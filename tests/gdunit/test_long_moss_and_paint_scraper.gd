@@ -332,12 +332,12 @@ func test_paint_scraper_smart_cursor_harvests_all_styles_and_1_in_9() -> void:
 	var player: CharacterBody3D = holder[1]
 	var ms = world.MossSystem
 	var tool = world.Terrain.get_voxel_tool()
-	var origin := _base(world, player) + Vector3i(-3, 1, 1)
-	_clear_box(tool, origin, 6, -1, 3, 6)
+	var origin := _base(world, player) + Vector3i(-3, 1, 2)
+	_clear_box(tool, origin, 7, -1, 3, 6)
 
 	# Smart Cursor Step_PaintScrapper finds unpainted LongMoss and scrapes every style.
 	for style in range(FAMILIES.size()):
-		var cell := origin + Vector3i((style % 4) * 2, (style / 4) * 2, 0)
+		var cell := origin + Vector3i(style % 6, (style / 6) * 2, 0)
 		var support := cell + Vector3i.DOWN
 		var support_block: String = str(FAMILIES[style]["brick"] if style % 2 == 1 else FAMILIES[style]["moss"])
 		_place(world, tool, support, support_block)
@@ -363,7 +363,7 @@ func test_paint_scraper_smart_cursor_harvests_all_styles_and_1_in_9() -> void:
 	player.PaintScraperLongMossRollOverrideForTest = -1
 
 	# Spectre Paint Scraper is also a Paint Scraper and uses the same style drop table.
-	var spectre_cell := origin + Vector3i(-2, 3, 2)
+	var spectre_cell := origin + Vector3i(0, 1, 2)
 	_place(world, tool, spectre_cell + Vector3i.DOWN, "LavaMoss")
 	assert_bool(ms.SetLongMossVariantForTest(spectre_cell, 5, 0, 1)).is_true()
 	var lava_before := _drop_count("LavaMoss")
@@ -381,7 +381,7 @@ func test_paint_scraper_smart_cursor_harvests_all_styles_and_1_in_9() -> void:
 
 	# Non-zero Next(9) rolls still consume the LongMoss but drop nothing.
 	for roll in range(1, 9):
-		var cell := origin + Vector3i(4, 1, 2)
+		var cell := origin + Vector3i(4, 1, 1)
 		_clear_box(tool, cell, 0, 0, 0, 0)
 		_place(world, tool, cell + Vector3i.DOWN, "GreenMoss")
 		assert_bool(ms.SetLongMossVariantForTest(cell, 0, 0, 0)).is_true()
@@ -399,7 +399,7 @@ func test_paint_scraper_smart_cursor_harvests_all_styles_and_1_in_9() -> void:
 	player.PaintScraperLongMossRollOverrideForTest = -1
 
 	# Wrong tool/no Paint Scraper selection cannot scrape LongMoss.
-	var guarded_cell := origin + Vector3i(4, 3, 2)
+	var guarded_cell := origin + Vector3i(5, 1, 1)
 	_clear_box(tool, guarded_cell, 1, -1, 1, 1)
 	_place(world, tool, guarded_cell + Vector3i.DOWN, "BlueMoss")
 	assert_bool(ms.SetLongMossVariantForTest(guarded_cell, 3, 0, 0)).is_true()
@@ -415,7 +415,7 @@ func test_paint_scraper_smart_cursor_harvests_all_styles_and_1_in_9() -> void:
 	player.PaintScraperLongMossRollOverrideForTest = -1
 
 	# Direct-aim (Smart Cursor off) UseSelectedItem also scrapes aimed LongMoss.
-	var direct_cell := origin + Vector3i(-3, 2, -2)
+	var direct_cell := origin + Vector3i(0, 2, 0)
 	_clear_box(tool, direct_cell, 2, -2, 2, 6)
 	_place(world, tool, direct_cell + Vector3i.DOWN, "XenonMoss")
 	assert_bool(ms.SetLongMossVariantForTest(direct_cell, 7, 0, 2)).is_true()

@@ -30,7 +30,9 @@ def candidates():
 
 def frame(style):
     sheet = lights.atlas("Tiles_19")
-    raw = sheet.crop((STANDALONE_COL * 18, style * 18, STANDALONE_COL * 18 + 16, style * 18 + 16))
+    raw = sheet.crop(
+        (STANDALONE_COL * 18, style * 18, STANDALONE_COL * 18 + 16, style * 18 + 16)
+    )
     q = raw.resize((8, 8), 0)
     bbox = q.getbbox()
     if bbox and bbox[1] > 0:

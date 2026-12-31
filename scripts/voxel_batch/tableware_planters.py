@@ -41,7 +41,10 @@ def frame(tile, style):
     elif tile == 103:
         raw = Image.new("RGBA", (32, 16))
         for tx in range(2):
-            raw.paste(sheet.crop(((style * 2 + tx) * 18, 0, (style * 2 + tx) * 18 + 16, 16)), (tx * 16, 0))
+            raw.paste(
+                sheet.crop(((style * 2 + tx) * 18, 0, (style * 2 + tx) * 18 + 16, 16)),
+                (tx * 16, 0),
+            )
     elif tile == 380:
         # Column 3 is the standalone planter box style.
         raw = sheet.crop((3 * 18, style * 18, 3 * 18 + 16, style * 18 + 16))
@@ -49,7 +52,10 @@ def frame(tile, style):
         # Tile 572: 6 rows x 36px (1x2 tiles), column 0 is frame 0.
         raw = Image.new("RGBA", (16, 32))
         for ty in range(2):
-            raw.paste(sheet.crop((0, (style * 2 + ty) * 18, 16, (style * 2 + ty) * 18 + 16)), (0, ty * 16))
+            raw.paste(
+                sheet.crop((0, (style * 2 + ty) * 18, 16, (style * 2 + ty) * 18 + 16)),
+                (0, ty * 16),
+            )
     q = raw.resize((raw.width // 2, raw.height // 2), 0)
     bbox = q.getbbox()
     if bbox and bbox[1] > 0:

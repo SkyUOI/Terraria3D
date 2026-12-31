@@ -304,14 +304,21 @@ public partial class DeerclopsBossProjectile : BossHazardProjectile
             if (flat.Length() > Radius + 0.55f || verticalDelta < -0.35f || verticalDelta > 2.5f)
                 return;
             HasHitPlayer = true;
-            TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Cold);
+            TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Cold, DeathSource);
             // Vanilla Projectile 961 applies Frozen (buff 47) for 20 ticks.
             TargetPlayer.ApplyBuff("Frozen", 20f / 60f);
             return; // spikes stay visible for their 20-tick lifetime
         }
         if (targetCenter.DistanceTo(GlobalPosition) > Radius + 0.95f) return;
         HasHitPlayer = true;
-        TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Cold);
+        TargetPlayer!.TakeDamage(Damage, knockDir, 4.5f, DamageType.Cold, DeathSource);
         QueueFree();
     }
+
+    private PlayerDeathSource DeathSource => Kind switch
+    {
+        "IceChunk" => VanillaDeathMessages.ForProjectileKey("DeerclopsRangedProjectile"),
+        "ShadowHand" => VanillaDeathMessages.ForProjectileKey("InsanityShadowHostile"),
+        _ => VanillaDeathMessages.ForProjectileKey("DeerclopsIceSpike"),
+    };
 }

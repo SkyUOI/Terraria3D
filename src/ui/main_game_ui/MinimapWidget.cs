@@ -293,6 +293,16 @@ public partial class MinimapWidget : Control
             if (mouse.ButtonIndex == MouseButton.Left && mouse.Pressed && FullscreenOpen)
             {
                 Vector2 globalClick = _full.GetGlobalTransformWithCanvas() * mouse.Position;
+                for (int i = _teammateMarkers.Count - 1; i >= 0; i--)
+                {
+                    var marker = _teammateMarkers[i].Marker;
+                    if (marker == null || !GodotObject.IsInstanceValid(marker) || !marker.Visible) continue;
+                    if (!marker.GetGlobalRect().HasPoint(globalClick)) continue;
+                    _dragging = false;
+                    Player?.TryWormholeTeleportToPeer(_teammateMarkers[i].PeerId);
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
                 for (int i = _pylonMarkers.Count - 1; i >= 0; i--)
                 {
                     var marker = _pylonMarkers[i].Marker;
@@ -600,6 +610,22 @@ public partial class MinimapWidget : Control
 
     private readonly List<TextureRect> _markers = [];
     private readonly List<(PlacedPylon Pylon, TextureRect Marker)> _pylonMarkers = [];
+    private readonly List<(long PeerId, TextureRect Marker, int Team)> _teammateMarkers = [];
+    private readonly List<TextureRect> _bossProxyMarkers = [];
+    private Texture2D? _teamFaceIcon;
+    public int TeammateMarkerCount => _teammateMarkers.Count;
+    public int BossProxyMarkerCount => _bossProxyMarkers.Count;
+    public long TeammateMarkerPeerIdAt(int index) =>
+        index >= 0 && index < _teammateMarkers.Count ? _teammateMarkers[index].PeerId : 0;
+    public int TeammateMarkerTeamAt(int index) =>
+        index >= 0 && index < _teammateMarkers.Count ? _teammateMarkers[index].Team : 0;
+    public Rect2 TeammateMarkerGlobalRect(long peerId)
+    {
+        foreach (var entry in _teammateMarkers)
+            if (entry.PeerId == peerId && GodotObject.IsInstanceValid(entry.Marker))
+                return entry.Marker.GetGlobalRect();
+        return default;
+    }
     private readonly Texture2D?[] _pylonIcons = new Texture2D?[11];
     private int _usedMarkers;
     private readonly List<Rect2> _occupied = new();
@@ -670,6 +696,8 @@ public partial class MinimapWidget : Control
     {
         _usedMarkers = 0;
         _pylonMarkers.Clear();
+        _teammateMarkers.Clear();
+        _bossProxyMarkers.Clear();
         bool section = CornerVisible;
         var view = section ? _terrain : FullscreenOpen ? _overhead : _overlay;
         _occupied.Clear();
@@ -755,8 +783,82 @@ public partial class MinimapWidget : Control
             marker.Modulate = pylonTint;
             _pylonMarkers.Add((pylon, marker));
         }
+        // Multiplayer: teammate player heads colored by team + network boss proxy icons.
+        var net = Player.MainScene?.Network;
+        if (net != null && net.SessionActive)
+        {
+            _teamFaceIcon ??= BuildTeamFaceIcon();
+            foreach (var teammate in net.GetRemotePlayerMarkers())
+            {
+                var voxel = terrain.ToLocal(teammate.Position);
+                if (section && Math.Abs(voxel.Z - _center.Z) > 9) continue;
+                var marker = Marker(view, voxel, _teamFaceIcon, section, section ? 15 : 24);
+                if (marker == null) continue;
+                marker.Modulate = teammate.Team > 0 ? PlayerAppearance.TeamColor(teammate.Team) : Colors.White;
+                marker.TooltipText = teammate.Name;
+                _teammateMarkers.Add((teammate.PeerId, marker, teammate.Team));
+            }
+        }
+        if (tree.HasGroup("network_proxy"))
+        {
+            foreach (var node in tree.GetNodesInGroup("network_proxy"))
+            {
+                if (node is not net.NetworkEntityProxy proxy || !GodotObject.IsInstanceValid(proxy) ||
+                    !proxy.IsBoss || proxy.IsDead) continue;
+                var voxel = terrain.ToLocal(proxy.GlobalPosition);
+                if (section && Math.Abs(voxel.Z - _center.Z) > 9) continue;
+                var icon = LocalAssets.Image(NetworkBossIconSprite(proxy.TypeId));
+                if (icon == null) continue;
+                var marker = Marker(view, voxel, icon, section, section ? 15 : 24);
+                if (marker != null) _bossProxyMarkers.Add(marker);
+            }
+        }
         for (int i = _usedMarkers; i < _markers.Count; i++) _markers[i].Visible = false;
     }
+
+    private Texture2D? BuildTeamFaceIcon()
+    {
+        using var doll = PlayerAppearance.BuildCompositeFrame0(null, null, null);
+        if (doll == null) return null;
+        using var crop = doll.GetRegion(new Rect2I(6, 0, 28, 26));
+        return ImageTexture.CreateFromImage(crop);
+    }
+
+    private static string NetworkBossIconSprite(string typeId) => typeId switch
+    {
+        "KingSlime" => "NPC_Head_Boss_7",
+        "EyeOfCthulhu" => "NPC_Head_Boss_0",
+        "EaterOfWorlds" => "NPC_Head_Boss_2",
+        "BrainOfCthulhu" => "NPC_Head_Boss_23",
+        "QueenBee" => "NPC_Head_Boss_14",
+        "Skeletron" or "DungeonGuardian" => "NPC_Head_Boss_19",
+        "WallOfFlesh" => "NPC_Head_Boss_22",
+        "TheDestroyer" => "NPC_Head_Boss_25",
+        "Retinazer" => "NPC_Head_Boss_15",
+        "Spazmatism" => "NPC_Head_Boss_20",
+        "SkeletronPrime" => "NPC_Head_Boss_18",
+        "Plantera" => "NPC_Head_Boss_11",
+        "Golem" => "NPC_Head_Boss_5",
+        "DukeFishron" => "NPC_Head_Boss_4",
+        "LunaticCultist" => "NPC_Head_Boss_24",
+        "MoonLord" => "NPC_Head_Boss_8",
+        "EmpressOfLight" => "NPC_Head_Boss_37",
+        "QueenSlime" => "NPC_Head_Boss_38",
+        "Deerclops" => "NPC_Head_Boss_39",
+        "Betsy" => "NPC_Head_Boss_34",
+        "MourningWood" => "NPC_Head_Boss_10",
+        "Pumpking" => "NPC_Head_Boss_13",
+        "Everscream" => "NPC_Head_Boss_3",
+        "IceQueen" => "NPC_Head_Boss_6",
+        "SantaNK1" => "NPC_Head_Boss_17",
+        "MartianSaucer" => "NPC_Head_Boss_9",
+        "SolarPillar" => "NPC_Head_Boss_27",
+        "VortexPillar" => "NPC_Head_Boss_28",
+        "NebulaPillar" => "NPC_Head_Boss_29",
+        "StardustPillar" => "NPC_Head_Boss_30",
+        "PirateShip" => "NPC_491",
+        _ => "NPC_Head_Boss_2",
+    };
 
     private TextureRect? Marker(TextureRect view, Vector3 voxel, Texture2D? texture, bool section, int size, bool townNpc = false)
     {
@@ -773,6 +875,7 @@ public partial class MinimapWidget : Control
         marker.Texture = texture;
         marker.Size = (texture.GetSize() * (size / (float)Math.Max(texture.GetWidth(), texture.GetHeight()))).Round();
         marker.Position = (pos - marker.Size * 0.5f).Round();
+        marker.Modulate = Colors.White;
         if (!townNpc) return marker;
 
         // Only displace overlapping portraits. Keep the player and world objects anchored.

@@ -320,6 +320,9 @@ public partial class PlayerSentry : Node3D
         QueueFree();
     }
 
+    private int SentryCritChancePercent =>
+        OwnerPlayer?.Equipment.HasGolemSentryBackpack == true ? 10 : 0;
+
     private void FirePortalLaser(Vector3 targetCenter, bool visualOnly)
     {
         var main = GetTree()?.CurrentScene as Main;
@@ -337,6 +340,8 @@ public partial class PlayerSentry : Node3D
             Name = "SentryLaser",
             OwnerPlayer = OwnerPlayer,
             Damage = BaseDamage,
+            CritChance = visualOnly ? 0 : SentryCritChancePercent,
+            ApplyDamageVariance = !visualOnly,
             VisualOnly = visualOnly,
             StartDirection = startDir,
             SweepRadians = Mathf.DegToRad(120f),
@@ -366,6 +371,8 @@ public partial class PlayerSentry : Node3D
                 Name = "RainbowCrystalBolt",
                 OwnerPlayer = OwnerPlayer,
                 Damage = BaseDamage,
+                CritChance = visualOnly ? 0 : SentryCritChancePercent,
+                ApplyDamageVariance = !visualOnly,
                 VisualOnly = visualOnly,
                 StartPosition = GlobalPosition,
                 TargetPosition = targetCenter + spread,
@@ -408,6 +415,8 @@ public partial class PlayerSentry : Node3D
             Position = origin,
             Velocity = aim * (12.5f * 0.03125f * 60f),
             Damage = visualOnly ? 0 : BaseDamage,
+            CritChance = visualOnly ? 0 : SentryCritChancePercent,
+            ApplyDamageVariance = !visualOnly,
             PierceRemaining = 1,
             BoltColor = new Color(1f, 0.55f, 0.55f),
             Kind = DamageType.Summon,

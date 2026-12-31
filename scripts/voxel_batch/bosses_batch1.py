@@ -110,9 +110,13 @@ def build_boss(rig, spec):
     elif mode == "jaw_eye":
         # Spazmatism Phase 2: 3D spherical mechanical eyeball with slender red tendrils on top
         # and ONE hinged pair of curved spherical jaws (no overhanging side-flaps / double mouths).
-        solid_counts = [sum(1 for x in range(w) if q.getpixel((x, y))[3] > 128) for y in range(h)]
+        solid_counts = [
+            sum(1 for x in range(w) if q.getpixel((x, y))[3] > 128) for y in range(h)
+        ]
         max_solid = max(solid_counts)
-        dome_y0 = next(y for y, cnt in enumerate(solid_counts) if cnt >= max_solid * 0.55)
+        dome_y0 = next(
+            y for y, cnt in enumerate(solid_counts) if cnt >= max_solid * 0.55
+        )
         for y in range(h):
             row_px = [q.getpixel((x, y)) for x in range(w)]
             wy = h - 1 - y - cy
@@ -128,7 +132,9 @@ def build_boss(rig, spec):
                         b += 1
                     span = b - a + 1
                     norm = (2 * x - a - b) / max(1, span)
-                    half = max(1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * span / 2.0))
+                    half = max(
+                        1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * span / 2.0)
+                    )
                     wx = x - cx
                     for dz in range(-half, half + 1):
                         occ[(wx, wy, dz)] = c[:3]
@@ -151,7 +157,9 @@ def build_boss(rig, spec):
                 fill = _row_fill(row_px, a, b, x)
                 # Follow the unified spherical eyeball radius so jaws continue the sphere seamlessly
                 norm = max(-1.0, min(1.0, (x - rcx) / outer_r))
-                sphere_half = max(1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * outer_r))
+                sphere_half = max(
+                    1, round(math.sqrt(max(0.0, 1.0 - norm * norm)) * outer_r)
+                )
                 if has_gap:
                     # Teeth pointing inward near the gap stay sharp & slender; outer jaw follows sphere
                     dist_to_outer = min(x - min_x, max_x - x)
@@ -195,7 +203,12 @@ def build_boss(rig, spec):
                 if mode == "skull":
                     if steel_px:
                         t = (x - a) / max(1, b - a)
-                        fill = steel_px[min(len(steel_px) - 1, max(0, round(t * (len(steel_px) - 1))))]
+                        fill = steel_px[
+                            min(
+                                len(steel_px) - 1,
+                                max(0, round(t * (len(steel_px) - 1))),
+                            )
+                        ]
                     else:
                         fill = (165, 170, 178, 255)
                 else:
@@ -241,7 +254,10 @@ def build_boss(rig, spec):
                     b += 1
                 fill = _row_fill(row_px, a, b, x)
                 norm_dist = min(1.0, dist[y][x] / max(1.0, max_d * 0.92))
-                half = max(1, round(math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2)) * max_half))
+                half = max(
+                    1,
+                    round(math.sqrt(max(0.0, 1.0 - (1.0 - norm_dist) ** 2)) * max_half),
+                )
                 wx = x - cx
                 for dz in range(-half, half + 1):
                     px_c = c if dz == half else fill
@@ -295,14 +311,19 @@ def build_boss(rig, spec):
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / f"{name}.blend"))
     bpy.ops.export_scene.gltf(filepath=str(OUT / f"{name}.glb"), export_format="GLB")
-    print(f"Exported Boss 3D: {name} ({len(occ)} voxels, {len(mesh.polygons)} quads)", flush=True)
+    print(
+        f"Exported Boss 3D: {name} ({len(occ)} voxels, {len(mesh.polygons)} quads)",
+        flush=True,
+    )
 
 
 def render_preview():
     import os
 
     names = [s[0] for s in BOSSES]
-    (OUT / "project.godot").write_text('config_version=5\n[application]\nconfig/name="bosses-batch1"\n')
+    (OUT / "project.godot").write_text(
+        'config_version=5\n[application]\nconfig/name="bosses-batch1"\n'
+    )
     (OUT / "manifest.json").write_text(json.dumps(names))
     (OUT / "render_bosses.gd").write_text("""extends SceneTree
 func _initialize():

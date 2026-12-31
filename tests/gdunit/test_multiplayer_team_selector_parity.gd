@@ -11,6 +11,10 @@ const TEAM_NAMES := ["None", "Red", "Green", "Blue", "Yellow", "Pink"]
 func _open_multiplayer_panel() -> Array:
 	if DisplayServer.get_name() == "headless":
 		get_tree().root.size = Vector2i(1536, 900)
+	DirAccess.make_dir_recursive_absolute("user://Players")
+	var pf := FileAccess.open("user://Players/TeamTester.plr", FileAccess.WRITE)
+	pf.store_string('{"Name":"TeamTester","Version":1,"Difficulty":"Classic","MainInventory":[{"Id":"CopperShortsword","Amount":1}]}')
+	pf.close()
 	var menu = load("res://src/ui/start_game/start_game.tscn").instantiate()
 	get_tree().root.add_child(menu)
 	get_tree().current_scene = menu
@@ -20,7 +24,12 @@ func _open_multiplayer_panel() -> Array:
 	panel.ClearPendingMultiplayer()
 	menu.get_node("Mask").hide()
 	await get_tree().process_frame
+	# Vanilla flow: Multiplayer -> character select -> lobby.
 	menu.get_node("MainButtons/MultiPlayer").emit_signal("pressed")
+	await get_tree().process_frame
+	var player_choose: Control = menu.get_node("PlayerChoose")
+	player_choose.SelectPlayerForTest("TeamTester")
+	player_choose.OnPlayPressed()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [menu, panel]
@@ -83,11 +92,20 @@ func test_multiplayer_panel_team_icon_selector_matches_vanilla_assets() -> void:
 			assert_bool(red.self_modulate.is_equal_approx(Color.WHITE)).is_false()
 			assert_str(red.tooltip_text).is_equal(_tr("Main.UI.TeamIconRed_Inactive"))
 
-	# Pending team survives Host action and clears when the flow is cancelled.
-	var host_btn := panel.find_child("HostServerBtn", true, false) as Button
-	assert_object(host_btn).is_not_null()
-	if host_btn != null:
-		host_btn.emit_signal("pressed")
+	# Pending team survives host confirmation, and clears when the flow is cancelled.
+	var host_tab := panel.find_child("HostTabBtn", true, false) as Button
+	assert_object(host_tab).override_failure_message("Missing HostTabBtn").is_not_null()
+	if host_tab != null:
+		host_tab.emit_signal("pressed")
+		await get_tree().process_frame
+		var host_world := panel.find_child("HostWorldBtn", true, false) as Button
+		if host_world != null:
+			host_world.emit_signal("pressed")
+			await get_tree().process_frame
+		var host_confirm := panel.find_child("HostConfirmBtn", true, false) as Button
+		assert_object(host_confirm).override_failure_message("Missing HostConfirmBtn").is_not_null()
+		if host_confirm != null:
+			host_confirm.emit_signal("pressed")
 		await get_tree().process_frame
 		assert_bool(bool(panel.PendingHostActive)).is_true()
 		assert_int(int(panel.PendingTeamValue)).is_equal(3)

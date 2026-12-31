@@ -173,6 +173,9 @@ public static class CritterCatalog
         // Vanilla Aether critter: NPC 677 Shimmerfly (AI_064, catch item 5350).
         C("Shimmerfly", "Shimmerfly", 677, 4, 10, 10, true, [], [],
             weight: 1),
+        // Vanilla Hallow critter: NPC 661 EmpressButterfly (AI_065, catch item 4961).
+        C("EmpressButterfly", "EmpressButterfly", 661, 3, 10, 10, true, [], [],
+            weight: 1),
     ];
 
     /// <summary>

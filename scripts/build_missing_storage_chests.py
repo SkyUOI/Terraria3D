@@ -129,9 +129,7 @@ def bake_state(folder: Path, entries, state: int, trapped: bool) -> None:
             or geo["bad_vertices"] != 0
             or geo["volume"] != expected_volume
         ):
-            raise SystemExit(
-                f"Geometry check failed for {name} (state={state}): {geo}"
-            )
+            raise SystemExit(f"Geometry check failed for {name} (state={state}): {geo}")
 
 
 def pack(study: Path, entries, trapped: bool) -> list[Path]:
@@ -202,8 +200,10 @@ def main() -> None:
     if not entries:
         print("No chest .res models matched the requested selection.")
         return
-    study = ROOT / ".godot" / (
-        "trapped-missing-study" if args.trapped else "chests-missing-study"
+    study = (
+        ROOT
+        / ".godot"
+        / ("trapped-missing-study" if args.trapped else "chests-missing-study")
     )
     if study.exists():
         shutil.rmtree(study)

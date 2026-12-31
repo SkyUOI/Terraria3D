@@ -129,14 +129,22 @@ public static class HammerRotationRules
         public static PressurePadNeighborhood Empty => default;
     }
 
+    /// <summary>Vanilla tile 442 possible support directions (canDown/Up/Left/Right).</summary>
+    public readonly record struct PressurePadSupport(
+        bool CanUp,
+        bool CanLeft,
+        bool CanRight,
+        bool CanDown)
+    {
+        public bool Any => CanUp || CanLeft || CanRight || CanDown;
+    }
+
     /// <summary>
-    /// Vanilla Player.ItemCheck_UseMiningTools_TryPoundingTile tile 442 branch:
-    /// choose the next supported facing (0=down, 1=up, 2=left, 3=right); -1 keeps
-    /// the current frame, and an invalid current frame normalizes to 0.
+    /// Vanilla WorldGen.CheckProjectilePressurePad_GetPossiblePlacementDirections:
+    /// shared support/direction test used by placement, hammer rotation and
+    /// neighbor revalidation for tile 442.
     /// </summary>
-    public static int NextProjectilePressurePadFrameX(
-        int currentFrameX,
-        in PressurePadNeighborhood neighbors)
+    public static PressurePadSupport GetPressurePadSupport(in PressurePadNeighborhood neighbors)
     {
         PressurePadNeighbor up = neighbors.Up;
         PressurePadNeighbor down = neighbors.Down;
@@ -154,38 +162,101 @@ public static class HammerRotationRules
         bool leftActive = left.Active && (left.Slope == 0 || left.Slope % 2 != 1);
         bool rightActive = right.Active && (right.Slope == 0 || right.Slope % 2 != 0);
 
-        bool flag4 = downActive && down.Solid &&
+        bool canDown = downActive && down.Solid &&
             (!down.NoAttach || down.Platform) &&
             (down.BottomSlope || down.Slope == 0) && !down.HalfBrick;
-        bool flag = upActive && up.Solid &&
+        bool canUp = upActive && up.Solid &&
             (!up.NoAttach || (up.Platform && up.HalfBrick)) &&
             (up.TopSlope || up.Slope == 0 || up.HalfBrick);
-        bool flag2 = (leftActive && left.Solid && !left.NoAttach &&
+        bool canLeft = (leftActive && left.Solid && !left.NoAttach &&
                 (left.LeftSlope || left.Slope == 0) && !left.HalfBrick) ||
             (leftActive && left.Beam) ||
             (leftActive && left.Tree && leftUp.Active && leftUp.Tree &&
                 leftDown.Active && leftDown.Tree);
-        bool flag3 = (rightActive && right.Solid && !right.NoAttach &&
+        bool canRight = (rightActive && right.Solid && !right.NoAttach &&
                 (right.RightSlope || right.Slope == 0) && !right.HalfBrick) ||
             (rightActive && right.Beam) ||
             (rightActive && right.Tree && rightUp.Active && rightUp.Tree &&
                 rightDown.Active && rightDown.Tree);
+        return new PressurePadSupport(canUp, canLeft, canRight, canDown);
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CanPlaceProjectilePressurePad: returns false when no direction
+    /// is supported or when the requested alternate (0=down, 1=up, 2=left, 3=right) is not.
+    /// </summary>
+    public static bool CanPlaceProjectilePressurePad(
+        in PressurePadNeighborhood neighbors, int alternate)
+    {
+        PressurePadSupport support = GetPressurePadSupport(neighbors);
+        if (!support.Any) return false;
+        return alternate switch
+        {
+            0 => support.CanDown,
+            1 => support.CanUp,
+            2 => support.CanLeft,
+            3 => support.CanRight,
+            _ => true,
+        };
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.CheckProjectilePressurePad on neighbor changes: keep a still
+    /// supported facing, otherwise normalize to the first available direction, or
+    /// return -1 when the tile has no support left (vanilla KillTile).
+    /// </summary>
+    public static int RevalidateProjectilePressurePadFrameX(
+        int currentFrameX,
+        in PressurePadNeighborhood neighbors)
+    {
+        PressurePadSupport support = GetPressurePadSupport(neighbors);
+        int current = currentFrameX / PressurePadFrameStep;
+        bool supported = current switch
+        {
+            0 => support.CanDown,
+            1 => support.CanUp,
+            2 => support.CanLeft,
+            3 => support.CanRight,
+            _ => false,
+        };
+        if (supported) return currentFrameX;
+        if (support.CanDown) return 0;
+        if (support.CanUp) return PressurePadFrameStep;
+        if (support.CanLeft) return PressurePadFrameStep * 2;
+        if (support.CanRight) return PressurePadFrameStep * 3;
+        return -1;
+    }
+
+    /// <summary>
+    /// Vanilla Player.ItemCheck_UseMiningTools_TryPoundingTile tile 442 branch:
+    /// choose the next supported facing (0=down, 1=up, 2=left, 3=right); -1 keeps
+    /// the current frame, and an invalid current frame normalizes to 0.
+    /// </summary>
+    public static int NextProjectilePressurePadFrameX(
+        int currentFrameX,
+        in PressurePadNeighborhood neighbors)
+    {
+        PressurePadSupport support = GetPressurePadSupport(neighbors);
+        bool canUp = support.CanUp;
+        bool canLeft = support.CanLeft;
+        bool canRight = support.CanRight;
+        bool canDown = support.CanDown;
 
         int current = currentFrameX / PressurePadFrameStep;
         int next = -2;
         switch (current)
         {
             case 0:
-                next = !flag2 ? (flag ? 1 : (!flag3 ? -1 : 3)) : 2;
+                next = !canLeft ? (canUp ? 1 : (!canRight ? -1 : 3)) : 2;
                 break;
             case 2:
-                next = flag ? 1 : (!flag3 ? (!flag4 ? -1 : 0) : 3);
+                next = canUp ? 1 : (!canRight ? (!canDown ? -1 : 0) : 3);
                 break;
             case 1:
-                next = !flag3 ? (!flag4 ? (!flag2 ? -1 : 2) : 0) : 3;
+                next = !canRight ? (!canDown ? (!canLeft ? -1 : 2) : 0) : 3;
                 break;
             case 3:
-                next = !flag4 ? (!flag2 ? (flag ? 1 : -1) : 2) : 0;
+                next = !canDown ? (!canLeft ? (canUp ? 1 : -1) : 2) : 0;
                 break;
         }
         if (next == -1) return currentFrameX;

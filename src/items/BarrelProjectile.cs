@@ -28,6 +28,10 @@ public partial class BarrelProjectile : Node3D
 
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 100;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float Knockback { get; set; } = 8f;
     public Player? OwnerPlayer { get; set; }
     public bool HasExploded { get; private set; }
@@ -244,7 +248,7 @@ public partial class BarrelProjectile : Node3D
             kb.Y = 0.15f;
             if (kb.LengthSquared() < 0.001f) kb = Vector3.Forward;
             kb = kb.Normalized();
-            entity.TakeDamage(EffectiveDamage, kb, Knockback, DamageType.Ranged);
+            entity.TakeDamage(EffectiveDamage, kb, Knockback, DamageType.Ranged, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             if (entity.Health == null || entity.Health.CurrentHealth < before)
                 HitCount++;
         }

@@ -190,7 +190,8 @@ public partial class BetsyBossProjectile : BossHazardProjectile
             if (center.DistanceTo(GlobalPosition) <= Radius + 0.95f)
             {
                 if (Damage > 0)
-                    TargetPlayer.TakeDamage(Damage, Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward, 4f, DamageType.Contact);
+                    TargetPlayer.TakeDamage(Damage, Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward, 4f,
+                        DamageType.Contact, DeathSource);
                 QueueFree();
             }
         }
@@ -254,6 +255,10 @@ public partial class BetsyBossProjectile : BossHazardProjectile
         Vector3 perpendicular = to - dir * along;
         perpendicular.Y *= 0.5f; // wider vertical tolerance for the 3D adaptation
         if (perpendicular.Length() > 1.0f) return;
-        TargetPlayer.TakeDamage(Damage, dir, 4f, DamageType.Contact);
+        TargetPlayer.TakeDamage(Damage, dir, 4f, DamageType.Contact, DeathSource);
     }
+
+    private PlayerDeathSource DeathSource => Kind == "FlameBreath"
+        ? VanillaDeathMessages.ForProjectileKey("DD2BetsyFlameBreath")
+        : VanillaDeathMessages.ForProjectileKey("DD2BetsyFireball");
 }

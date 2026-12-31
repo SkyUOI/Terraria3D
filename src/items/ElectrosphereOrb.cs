@@ -15,6 +15,10 @@ public partial class ElectrosphereOrb : Node3D
     public const float RepeatHitSeconds = 8f / 60f;
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 40;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float Knockback { get; set; } = 2f;
     public float LifeSeconds { get; set; } = 2.5f;
     public int HitCount { get; private set; }
@@ -81,7 +85,7 @@ public partial class ElectrosphereOrb : Node3D
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(Damage, kb, Knockback, DamageType.Ranged);
+            entity.TakeDamage(Damage, kb, Knockback, DamageType.Ranged, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
         }

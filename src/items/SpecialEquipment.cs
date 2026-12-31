@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.entities;
+using Terraria3D.world;
 
 namespace Terraria3D.items;
 
@@ -248,15 +249,102 @@ public partial class SpecialEquipmentController : Node3D
     // ── Minecart track state ────────────────────────────────────────────────────
     public const float TrackSurfaceLocalY = 0.145f;
     public bool IsOnMinecartTrack { get; private set; }
+    public bool IsOnBackTrackLayer => IsOnMinecartTrack && _trackActiveBack;
     public Vector3I CurrentTrackCell { get; private set; }
     public string CurrentTrackBlockId { get; private set; } = string.Empty;
+
+    // Test/debug accessors for the 36-frame track state encoded in voxel model IDs.
+    public int TrackFrameAtForTest(Vector3I cell)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        if (tool == null) return -1;
+        return Blocks.TrackFrameOf((int)tool.GetVoxel(cell));
+    }
+
+    public int TrackBackFrameAtForTest(Vector3I cell)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        if (tool == null) return -1;
+        return Blocks.TrackBackFrameOf((int)tool.GetVoxel(cell));
+    }
+
+    public bool TrackAlongZAtForTest(Vector3I cell)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        if (tool == null) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (Blocks.TryGetTrackFrame(model, out bool alongZ, out _)) return alongZ;
+        return Blocks.TryGetTrackCornerInfo(model, out _, out bool cornerAlongZ, out _, out _, out _) &&
+            cornerAlongZ;
+    }
+
+    public int TrackCornerMaskAtForTest(Vector3I cell)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        return tool == null ? 0 : Blocks.TrackCornerMaskOf((int)tool.GetVoxel(cell));
+    }
+
+    public bool HasTrackCornerPairedAtForTest(Vector3I cell)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        return tool != null && Blocks.IsTrackCornerPairedModel((int)tool.GetVoxel(cell));
+    }
+
+    public int TrackCornerPairedModelForTest(string blockId, bool alongZ, int cornerMask,
+        int front, int back) =>
+        Blocks.TrackCornerPairedModel(blockId, alongZ, cornerMask, front, back);
+
+    public int TrackFrameModelForTest(string blockId, bool alongZ, int frame) =>
+        Blocks.TrackFrameModel(blockId, alongZ, frame);
+
+    public int TrackPairedFrameModelForTest(string blockId, bool alongZ, int front, int back) =>
+        Blocks.TrackPairedFrameModel(blockId, alongZ, front, back);
+
+    public bool FlipTrackSwitchAtForTest(Vector3I cell)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        return tool != null &&
+            MinecartTrackSystem.TryFlipSwitchTrack(Player?.MainScene, tool, cell, out _);
+    }
+
+    public float TrackSurfaceAtForTest(Vector3I cell, float localX, float localZ)
+    {
+        using var tool = Player?.MainScene?.Terrain?.GetVoxelTool();
+        return tool == null ? float.NaN : TrackSurfaceAt(tool, cell, localX, localZ, 0);
+    }
     public int TrackBoostsTriggered { get; private set; }
     public int TrackPressurePulses { get; private set; }
     public bool TrackJumpedOffThisTick { get; private set; }
+    public bool TrackRampLaunchedThisTick { get; private set; }
+    public bool TrackBumperStoppedThisTick { get; private set; }
+    public bool TrackBumperBouncedThisTick { get; private set; }
+    public int TrackRegularBumperHits { get; private set; }
+    public int TrackBouncyBumperHits { get; private set; }
+    public int TrackRampLaunches { get; private set; }
+    public int TrackOpenEndsLeft { get; private set; }
     public float TrackSpeed { get; private set; }
+    /// <summary>Current rail pitch in radians from wheel samples (positive rises toward +axis).</summary>
+    public float TrackSlopeRadians { get; private set; }
+    public int TrackMagnetStepCount { get; private set; }
+    public int TrackLastMagnetColumn { get; private set; } = -1;
+    public int TrackLastMagnetTileX { get; private set; } = int.MinValue;
+    /// <summary>Visible screen-space cart roll applied from the wheel-sampled rail slope.</summary>
+    public float MinecartVisualRollRadians { get; private set; }
+    public bool MinecartVisualSlopeActive { get; private set; }
+    public bool MinecartVisualBillboardEnabled => _minecartMountSprite?.BillboardEnabled ?? true;
     private float _trackReattachCooldown;
     private Vector3I? _lastTrackCell;
     private int _trackAxis;
+    private bool _trackActiveBack;
+    private float _trackTurnInputDir;
+    private int _trackTurnAxis;
+    private Vector3I _trackTurnCell;
+    private Vector2 _trackMagnetLastBoost;
+    private const int TrackMagnetBiasTileX = 1024;
+    private const int TrackMagnetBiasTileY = 4096;
+    // 3D rail local height at TileHeight 0 in pixels: (RailBaseY + 6/16) * 16 = 8.24.
+    // Screen-down y = 8.24 - localY * 16 maps 3D voxel rails to vanilla tile pixels.
+    private const float TrackMagnetScreenBasePixels = 8.24f;
 
     // Light Pet state
     private Node3D _lightPetNode = null!;
@@ -990,6 +1078,81 @@ public partial class SpecialEquipmentController : Node3D
             _minecartMountSprite.GlobalPosition = MountSpritePosition(p, _minecartMountSprite.TotalFrames > 0 && ActiveMountItemId == "MinecartMech" ? 38f : 34f, 0.05f);
         if (_ufoMountSprite?.Visible == true) _ufoMountSprite.GlobalPosition = MountSpritePosition(p, 46f, 0.06f);
         if (_scutlixMountSprite?.Visible == true) _scutlixMountSprite.GlobalPosition = MountSpritePosition(p, 54f, 0.06f);
+        UpdateMinecartSlopeVisual();
+    }
+
+    /// <summary>
+    /// Vanilla Player.Update rotates the whole minecart/passenger draw by Minecart.TrackRotation.
+    /// In 3D the cart is a camera-facing sprite, so apply the wheel-sampled slope as a
+    /// screen-space roll weighted by how much the track axis projects onto camera-right.
+    /// The quad uses the camera's rotation-only basis (billboard disabled) and is restored to
+    /// FixedY billboarding as soon as the cart leaves a sloped rail.
+    /// </summary>
+    public float MinecartScreenRollForTest(float slopeRadians, int trackAxis, Basis cameraBasis) =>
+        ComputeMinecartScreenRoll(slopeRadians, trackAxis, cameraBasis);
+
+    public static float ComputeMinecartScreenRoll(float slopeRadians, int trackAxis, Basis cameraBasis)
+    {
+        if (Mathf.Abs(slopeRadians) <= 0.0001f) return 0f;
+        Vector3 axisWorld = trackAxis == 2 ? Vector3.Back : Vector3.Right;
+        Vector3 cameraRight = cameraBasis.X.Normalized();
+        float alignment = axisWorld.Dot(cameraRight);
+        if (Mathf.Abs(alignment) < 0.12f) return 0f;
+        return Mathf.Clamp(slopeRadians * Mathf.Sign(alignment) * Mathf.Abs(alignment), -1.1f, 1.1f);
+    }
+
+    private void UpdateMinecartSlopeVisual()
+    {
+        Hd2dSprite? activeCart = IsMounted
+            ? (ActiveMountKind == "PirateMinecart" ? _pirateMinecartSprite
+                : ActiveMountKind == "Minecart" ? _minecartMountSprite : null)
+            : null;
+        bool ridingSlope = activeCart != null && IsOnMinecartTrack &&
+            Mathf.Abs(TrackSlopeRadians) > 0.001f && (_trackAxis is 1 or 2);
+        if (!ridingSlope)
+        {
+            RestoreCartBillboard(_pirateMinecartSprite);
+            RestoreCartBillboard(_minecartMountSprite);
+            MinecartVisualRollRadians = 0f;
+            MinecartVisualSlopeActive = false;
+            return;
+        }
+        var camera = Player.GetViewport().GetCamera3D();
+        if (camera == null)
+        {
+            RestoreCartBillboard(_pirateMinecartSprite);
+            RestoreCartBillboard(_minecartMountSprite);
+            MinecartVisualRollRadians = 0f;
+            MinecartVisualSlopeActive = false;
+            return;
+        }
+        float roll = ComputeMinecartScreenRoll(TrackSlopeRadians, _trackAxis, camera.GlobalBasis);
+        if (Mathf.Abs(roll) <= 0.001f)
+        {
+            RestoreCartBillboard(_pirateMinecartSprite);
+            RestoreCartBillboard(_minecartMountSprite);
+            MinecartVisualRollRadians = 0f;
+            MinecartVisualSlopeActive = false;
+            return;
+        }
+        Hd2dSprite? otherCart = ReferenceEquals(activeCart, _pirateMinecartSprite)
+            ? _minecartMountSprite : _pirateMinecartSprite;
+        RestoreCartBillboard(otherCart);
+        if (activeCart == null) return;
+        activeCart.SetBillboardEnabled(false);
+        Basis cameraBasis = camera.GlobalBasis.Orthonormalized();
+        Basis rolled = cameraBasis * new Basis(Vector3.Back, roll);
+        activeCart.GlobalTransform = new Transform3D(rolled, activeCart.GlobalPosition);
+        MinecartVisualRollRadians = roll;
+        MinecartVisualSlopeActive = true;
+    }
+
+    private static void RestoreCartBillboard(Hd2dSprite? cart)
+    {
+        if (cart == null) return;
+        cart.SetBillboardEnabled(true);
+        if (!cart.GlobalBasis.IsEqualApprox(Basis.Identity))
+            cart.GlobalTransform = new Transform3D(Basis.Identity, cart.GlobalPosition);
     }
 
     /// <summary>
@@ -1120,9 +1283,67 @@ public partial class SpecialEquipmentController : Node3D
         return int.MinValue;
     }
 
-    private static float TrackSurfaceAt(VoxelTool tool, Vector3I cell, float localX, float localZ, int axis)
+    /// <summary>
+    /// Maps the pure vanilla 2D tile grid onto 3D track voxels along one axis:
+    /// logical 2D tile row = -cellY, so vanilla screen-up/down connection offsets
+    /// (num6--/num6++) hit 3D cellY+1 / cellY-1 neighbors.
+    /// </summary>
+    private sealed class VoxelMinecartTrackLookup : IMinecartTrackTileSource
+    {
+        public VoxelTool Tool = null!;
+        public int Axis; // 1 = X, 2 = Z
+        public int LateralX;
+        public int LateralZ;
+        public Vector3I CurrentCell;
+        public int CurrentActiveFrame = -1;
+        public bool UseBackLayer;
+
+        public bool TryGetTrackTile(int tileX, int tileY, out MinecartTrackTile tile)
+        {
+            int along = tileX - TrackMagnetBiasTileX;
+            int cellY = -(tileY - TrackMagnetBiasTileY);
+            Vector3I cell = Axis == 1
+                ? new Vector3I(along, cellY, LateralZ)
+                : new Vector3I(LateralX, cellY, along);
+            int model = (int)Tool.GetVoxel(cell);
+            if (!Blocks.TryGetTrackFrameInfo(model, out _, out bool alongZ, out int front, out int back))
+            {
+                tile = default;
+                return false;
+            }
+            if (alongZ != (Axis == 2) || front < 0)
+            {
+                tile = default;
+                return false;
+            }
+            if (cell == CurrentCell && CurrentActiveFrame >= 0)
+            {
+                tile = new MinecartTrackTile(CurrentActiveFrame, -1);
+                return true;
+            }
+            if (UseBackLayer && back >= 0)
+            {
+                tile = new MinecartTrackTile(back, -1);
+                return true;
+            }
+            tile = new MinecartTrackTile(front, -1);
+            return true;
+        }
+    }
+
+    private static float TrackSurfaceAt(VoxelTool tool, Vector3I cell, float localX, float localZ,
+        int axis, int overrideFrame = -1)
     {
         float baseY = cell.Y + TrackSurfaceLocalY;
+        int model = (int)tool.GetVoxel(cell);
+        if (Blocks.TryGetTrackFrameInfo(model, out _, out bool alongZ, out int frame, out _))
+        {
+            int useFrame = overrideFrame >= 0 ? overrideFrame : frame;
+            float s = alongZ ? localZ - cell.Z : localX - cell.X;
+            if (MinecartTrackRules.TryFrameRailHeightAt(useFrame, s, out float frameHeight))
+                return cell.Y + frameHeight;
+            axis = alongZ ? 2 : 1;
+        }
         if (axis == 0)
             axis = Mathf.Abs(localX - (cell.X + 0.5f)) >= Mathf.Abs(localZ - (cell.Z + 0.5f)) ? 1 : 2;
         if (axis == 1)
@@ -1160,13 +1381,87 @@ public partial class SpecialEquipmentController : Node3D
         return baseY;
     }
 
+    private static bool TryTrackPairedHeights(VoxelTool tool, Vector3I cell,
+        float localX, float localZ, out bool alongZ, out float frontHeight, out float backHeight)
+    {
+        alongZ = false;
+        frontHeight = backHeight = 0f;
+        int model = (int)tool.GetVoxel(cell);
+        if (!Blocks.TryGetTrackFrameInfo(model, out _, out alongZ, out int front, out int back) || back < 0)
+            return false;
+        float s = alongZ ? localZ - cell.Z : localX - cell.X;
+        if (!MinecartTrackRules.TryFrameRailHeightAt(front, s, out float frontLocal) ||
+            !MinecartTrackRules.TryFrameRailHeightAt(back, s, out float backLocal))
+            return false;
+        frontHeight = cell.Y + frontLocal;
+        backHeight = cell.Y + backLocal;
+        return true;
+    }
+
+    /// <summary>
+    /// Sample the rail height at an arbitrary along-axis coordinate using neighboring track
+    /// cells (wheel geometry spans 24px = 1.5 tiles in vanilla TrackCollision).
+    /// </summary>
+    private static bool TrySampleTrackSurfaceAlong(VoxelTool tool, Vector3I originCell, int axis,
+        float alongCoord, bool useBackLayer, out float height)
+    {
+        height = 0f;
+        if (axis is not (1 or 2)) return false;
+        int alongCell = Mathf.FloorToInt(alongCoord);
+        float s = alongCoord - alongCell;
+        int[] yOffsets = [0, 1, -1, 2, -2];
+        foreach (int dy in yOffsets)
+        {
+            Vector3I cell = axis == 1
+                ? new Vector3I(alongCell, originCell.Y + dy, originCell.Z)
+                : new Vector3I(originCell.X, originCell.Y + dy, alongCell);
+            int model = (int)tool.GetVoxel(cell);
+            if (!Blocks.TryGetTrackFrameInfo(model, out _, out bool alongZ, out int front, out int back))
+                continue;
+            if (alongZ != (axis == 2)) continue;
+            int frame = useBackLayer && back >= 0 ? back : front;
+            if (!MinecartTrackRules.TryFrameRailHeightAt(frame, s, out float localHeight)) continue;
+            height = cell.Y + localHeight;
+            return true;
+        }
+        return false;
+    }
+
+    private static float ComputeTrackSlopeRadians(VoxelTool tool, Vector3I cell, int axis,
+        float localCenterX, float localCenterZ, bool useBackLayer)
+    {
+        if (axis is not (1 or 2)) return 0f;
+        const float halfWheel = 12f / 16f; // vanilla WheelOffset.X = 12px; 16px per tile
+        float centerAlong = axis == 1 ? localCenterX : localCenterZ;
+        if (TrySampleTrackSurfaceAlong(tool, cell, axis, centerAlong - halfWheel, useBackLayer, out float leftHeight) &&
+            TrySampleTrackSurfaceAlong(tool, cell, axis, centerAlong + halfWheel, useBackLayer, out float rightHeight))
+            return Mathf.Atan2(rightHeight - leftHeight, halfWheel * 2f);
+        int model = (int)tool.GetVoxel(cell);
+        if (!Blocks.TryGetTrackFrameInfo(model, out _, out bool alongZ, out int front, out int back))
+            return 0f;
+        if (alongZ != (axis == 2)) return 0f;
+        int frame = useBackLayer && back >= 0 ? back : front;
+        float s = centerAlong - (axis == 1 ? cell.X : cell.Z);
+        float s0 = Mathf.Clamp(s - 0.25f, 0f, 1f);
+        float s1 = Mathf.Clamp(s + 0.25f, 0f, 1f);
+        if (s1 <= s0 + 0.0001f ||
+            !MinecartTrackRules.TryFrameRailHeightAt(frame, s0, out float h0) ||
+            !MinecartTrackRules.TryFrameRailHeightAt(frame, s1, out float h1))
+            return 0f;
+        return Mathf.Atan2(h1 - h0, s1 - s0);
+    }
+
     private void DetachTrack()
     {
         IsOnMinecartTrack = false;
         CurrentTrackBlockId = string.Empty;
         TrackSpeed = 0f;
         _lastTrackCell = null;
+        _trackTurnInputDir = 0f;
         _trackAxis = 0;
+        _trackActiveBack = false;
+        _trackMagnetLastBoost = Vector2.Zero;
+        TrackSlopeRadians = 0f;
         if (Player != null && GodotObject.IsInstanceValid(Player))
             Player.FloorSnapLength = 0.1f;
     }
@@ -1176,9 +1471,13 @@ public partial class SpecialEquipmentController : Node3D
     /// acceleration (vanilla 0.04 px/tick^2), Booster Track +4 speed impulse and Pressure
     /// Track wiring pulse. Returns true while riding a rail.
     /// </summary>
-    public bool UpdateMinecartTrackPhysics(Player player, float dt, Vector3 inputWorldDir, bool jumpPressed, ref Vector3 velocity)
+    public bool UpdateMinecartTrackPhysics(Player player, float dt, Vector3 inputWorldDir,
+        bool jumpPressed, ref Vector3 velocity, bool followDown = false, bool followUp = false)
     {
         TrackJumpedOffThisTick = false;
+        TrackRampLaunchedThisTick = false;
+        TrackBumperStoppedThisTick = false;
+        TrackBumperBouncedThisTick = false;
         if (_trackReattachCooldown > 0f)
             _trackReattachCooldown = Mathf.Max(0f, _trackReattachCooldown - dt);
         var terrain = player.MainScene?.Terrain;
@@ -1256,7 +1555,10 @@ public partial class SpecialEquipmentController : Node3D
         {
             IsOnMinecartTrack = true;
             _trackAxis = 0;
+            _trackActiveBack = false;
+            _trackMagnetLastBoost = Vector2.Zero;
             _lastTrackCell = null;
+            _trackTurnInputDir = 0f;
             // The capsule rides slightly above the terrain floor; disable floor snapping
             // so CharacterBody3D does not pull the cart down onto the ground under the rails.
             player.FloorSnapLength = 0f;
@@ -1264,7 +1566,25 @@ public partial class SpecialEquipmentController : Node3D
         CurrentTrackCell = trackCell;
         CurrentTrackBlockId = trackId;
         bool enteredNewCell = _lastTrackCell != trackCell;
+        bool modelHasFrame = Blocks.TryGetTrackFrameInfo((int)tool.GetVoxel(trackCell),
+            out _, out _, out int frontFrame, out int backFrame);
+        bool paired = modelHasFrame && backFrame >= 0;
+        if (paired && TryTrackPairedHeights(tool, trackCell, localCenter.X, localCenter.Z,
+                out _, out float frontHeight, out float backHeight))
+        {
+            if (followDown) _trackActiveBack = backHeight < frontHeight;
+            else if (followUp) _trackActiveBack = backHeight >= frontHeight;
+            else if (newlyAttached) _trackActiveBack = false;
+        }
+        else if (!paired)
+        {
+            _trackActiveBack = false;
+        }
+        int activeFrame = modelHasFrame
+            ? (_trackActiveBack && paired ? backFrame : frontFrame)
+            : -1;
         bool enteredBooster = false;
+        int boosterFrameSign = 0;
         if (enteredNewCell)
         {
             _lastTrackCell = trackCell;
@@ -1276,7 +1596,11 @@ public partial class SpecialEquipmentController : Node3D
             }
             else if (trackId == "BoosterTrack")
             {
-                enteredBooster = true;
+                // Vanilla TrackCollision only reports boost flags while the front layer is active.
+                enteredBooster = !_trackActiveBack;
+                // Vanilla Minecart._boostLeft: frame 30 boosts right (+axis), frame 31 left (-axis).
+                if (enteredBooster && modelHasFrame)
+                    boosterFrameSign = MinecartTrackRules.BoostLeftOfFrame(frontFrame) ? -1 : 1;
             }
         }
 
@@ -1302,6 +1626,60 @@ public partial class SpecialEquipmentController : Node3D
             else if (hasZ) axis = 2;
             else if (hasX) axis = 1;
         }
+
+        // 3D legacy mask corner: when the cart reaches a cell where its current axis has
+        // no connected neighbor ahead but the perpendicular axis does, follow the curved
+        // rail by transferring momentum magnitude onto the new axis.
+        float TurnSign(bool pos, bool neg, float dir, float vel)
+        {
+            if (pos && !neg) return 1f;
+            if (neg && !pos) return -1f;
+            if (Mathf.Abs(dir) > 0.05f) return Mathf.Sign(dir);
+            if (Mathf.Abs(vel) > 0.05f) return Mathf.Sign(vel);
+            return 1f;
+        }
+        float turnInputDir = 0f;
+        if (_trackTurnInputDir != 0f && _trackTurnAxis == axis &&
+            _trackTurnCell == trackCell && Mathf.Abs(axis == 1 ? dirX : dirZ) <= 0.05f)
+            turnInputDir = _trackTurnInputDir;
+        else if (_trackTurnInputDir != 0f && (axis != _trackTurnAxis || trackCell != _trackTurnCell))
+            _trackTurnInputDir = 0f;
+        if (axis == 1 && Mathf.Abs(velocity.X) > 0.05f && hasZ)
+        {
+            bool aheadX = velocity.X > 0f ? posX : negX;
+            if (!aheadX)
+            {
+                float speed = Mathf.Abs(velocity.X);
+                float zSign = TurnSign(posZ, negZ, dirZ, velocity.Z);
+                velocity = new Vector3(0f, 0f, zSign * speed);
+                if (Mathf.Abs(dirX) > 0.05f)
+                {
+                    turnInputDir = zSign;
+                    _trackTurnInputDir = zSign;
+                    _trackTurnAxis = 2;
+                    _trackTurnCell = trackCell;
+                }
+                axis = 2;
+            }
+        }
+        else if (axis == 2 && Mathf.Abs(velocity.Z) > 0.05f && hasX)
+        {
+            bool aheadZ = velocity.Z > 0f ? posZ : negZ;
+            if (!aheadZ)
+            {
+                float speed = Mathf.Abs(velocity.Z);
+                float xSign = TurnSign(posX, negX, dirX, velocity.X);
+                velocity = new Vector3(xSign * speed, 0f, 0f);
+                if (Mathf.Abs(dirZ) > 0.05f)
+                {
+                    turnInputDir = xSign;
+                    _trackTurnInputDir = xSign;
+                    _trackTurnAxis = 1;
+                    _trackTurnCell = trackCell;
+                }
+                axis = 1;
+            }
+        }
         _trackAxis = axis;
 
         float trackMaxSpeed = MountRunSpeedMeters(false);
@@ -1309,14 +1687,16 @@ public partial class SpecialEquipmentController : Node3D
         if (axis == 1)
         {
             float s = velocity.X;
-            float input = dirX;
+            float input = turnInputDir != 0f ? turnInputDir : dirX;
             float target = Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) * trackMaxSpeed : 0f;
             float rate = Mathf.Abs(input) > 0.05f && Mathf.Abs(s) > 0.05f && Mathf.Sign(s) != Mathf.Sign(input)
                 ? accel * 2f : accel;
             s = Mathf.MoveToward(s, target, rate * dt);
             if (enteredBooster)
             {
-                float boostDir = Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
+                float boostDir = boosterFrameSign != 0
+                    ? boosterFrameSign
+                    : Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
                 s += boostDir * 4f;
                 TrackBoostsTriggered++;
                 SoundManager.Play("Menu_Tick", -4f, 0.04f);
@@ -1329,14 +1709,16 @@ public partial class SpecialEquipmentController : Node3D
         else if (axis == 2)
         {
             float s = velocity.Z;
-            float input = dirZ;
+            float input = turnInputDir != 0f ? turnInputDir : dirZ;
             float target = Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) * trackMaxSpeed : 0f;
             float rate = Mathf.Abs(input) > 0.05f && Mathf.Abs(s) > 0.05f && Mathf.Sign(s) != Mathf.Sign(input)
                 ? accel * 2f : accel;
             s = Mathf.MoveToward(s, target, rate * dt);
             if (enteredBooster)
             {
-                float boostDir = Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
+                float boostDir = boosterFrameSign != 0
+                    ? boosterFrameSign
+                    : Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
                 s += boostDir * 4f;
                 TrackBoostsTriggered++;
                 SoundManager.Play("Menu_Tick", -4f, 0.04f);
@@ -1354,7 +1736,194 @@ public partial class SpecialEquipmentController : Node3D
             TrackSpeed = 0f;
         }
 
-        float surface = TrackSurfaceAt(tool, trackCell, localCenter.X, localCenter.Z, _trackAxis);
+        bool magnetApplied = false;
+        float magnetFeetLocalY = 0f;
+        if (activeFrame >= 0 && (axis == 1 || axis == 2))
+        {
+            var lookup = new VoxelMinecartTrackLookup
+            {
+                Tool = tool,
+                Axis = axis,
+                LateralX = trackCell.X,
+                LateralZ = trackCell.Z,
+                CurrentCell = trackCell,
+                CurrentActiveFrame = activeFrame,
+                UseBackLayer = _trackActiveBack,
+            };
+            float alongLocal = axis == 1 ? localCenter.X : localCenter.Z;
+            int alongPx = Mathf.FloorToInt(alongLocal * 16f);
+            int column = ((alongPx % 16) + 16) % 16 / 2;
+            int columnPixels = VanillaTrackFrames.TileHeight[activeFrame][column];
+            float inputFeetLocalY = columnPixels >= 0
+                ? trackCell.Y + MinecartTrackRules.RailHeightForPixels(columnPixels)
+                : feetY;
+            float inputMagnetX = alongLocal * 16f + TrackMagnetBiasTileX * 16f;
+            float inputMagnetY = TrackMagnetScreenBasePixels - inputFeetLocalY * 16f +
+                TrackMagnetBiasTileY * 16f;
+            var syntheticPos = new Vector2(inputMagnetX - 10f, inputMagnetY - 47f);
+            float alongSpeedWorld = axis == 1 ? velocity.X : velocity.Z;
+            var syntheticVel = new Vector2(
+                alongSpeedWorld * 16f / (Constants.BlockSize * 60f),
+                -velocity.Y * 16f / (Constants.BlockSize * 60f));
+            Vector2 lastBoost = _trackMagnetLastBoost;
+            var magnetResult = MinecartTrackCollision.Process(lookup,
+                ref syntheticPos, ref syntheticVel, ref lastBoost,
+                MinecartTrackCollision.DefaultWidth, MinecartTrackCollision.DefaultHeight,
+                followDown, followUp, fallStart: 0, trackOnly: false);
+            _trackMagnetLastBoost = magnetResult.LastBoost;
+            float pxTickToWorld = 60f * Constants.BlockSize / 16f;
+            if (magnetResult.UsedRamp)
+            {
+                float alongWorld = magnetResult.Velocity.X * pxTickToWorld;
+                float verticalWorld = -magnetResult.Velocity.Y * pxTickToWorld;
+                velocity = axis == 1
+                    ? new Vector3(alongWorld, verticalWorld, 0f)
+                    : new Vector3(0f, verticalWorld, alongWorld);
+                DetachTrack();
+                _trackReattachCooldown = 0.25f;
+                TrackRampLaunchedThisTick = true;
+                TrackRampLaunches++;
+                SoundManager.Play("Menu_Tick", -4f, 0.06f);
+                return false;
+            }
+            if (magnetResult.HitOpenEnd)
+            {
+                float alongWorld = magnetResult.Velocity.X * pxTickToWorld;
+                float verticalWorld = -magnetResult.Velocity.Y * pxTickToWorld;
+                velocity = axis == 1
+                    ? new Vector3(alongWorld, verticalWorld, velocity.Z)
+                    : new Vector3(velocity.X, verticalWorld, alongWorld);
+                DetachTrack();
+                _trackReattachCooldown = 0.2f;
+                TrackOpenEndsLeft++;
+                return false;
+            }
+            if (magnetResult.OnTrack)
+            {
+                float newAlong = magnetResult.Velocity.X * pxTickToWorld;
+                float deltaPx = magnetResult.Position.X - (inputMagnetX - 10f);
+                if (Mathf.Abs(deltaPx) > 0.0001f)
+                {
+                    float deltaWorld = deltaPx / 16f * Constants.BlockSize;
+                    player.GlobalPosition += axis == 1
+                        ? new Vector3(deltaWorld, 0f, 0f)
+                        : new Vector3(0f, 0f, deltaWorld);
+                }
+                if (magnetResult.HitRegularBumper)
+                {
+                    newAlong = 0f;
+                    TrackBumperStoppedThisTick = true;
+                    TrackRegularBumperHits++;
+                    SoundManager.Play("Menu_Tick", -6f, 0.05f);
+                }
+                else if (magnetResult.BouncyBumper)
+                {
+                    TrackBumperBouncedThisTick = true;
+                    TrackBouncyBumperHits++;
+                    SoundManager.Play("Menu_Tick", -4f, 0.05f);
+                }
+                velocity = axis == 1
+                    ? new Vector3(newAlong, 0f, velocity.Z)
+                    : new Vector3(velocity.X, 0f, newAlong);
+                TrackSpeed = Mathf.Abs(newAlong);
+                magnetFeetLocalY =
+                    (TrackMagnetScreenBasePixels - (magnetResult.MagnetPosition.Y -
+                        TrackMagnetBiasTileY * 16f)) / 16f;
+                magnetApplied = true;
+                TrackMagnetStepCount++;
+                TrackLastMagnetColumn = magnetResult.FinalColumn;
+                TrackLastMagnetTileX = magnetResult.FinalTileX - TrackMagnetBiasTileX;
+            }
+            else
+            {
+                // Pure port found no valid 36-frame tile (e.g. legacy mask corner).
+                // Fall back to the existing 3D heuristic path below.
+                _trackMagnetLastBoost = Vector2.Zero;
+            }
+        }
+
+        if (!magnetApplied && activeFrame >= 0 && (axis == 1 || axis == 2))
+        {
+            float alongSpeed = axis == 1 ? velocity.X : velocity.Z;
+            if (Mathf.Abs(alongSpeed) > 0.05f &&
+                MinecartTrackRules.TryGetApproachEndMarker(activeFrame, alongSpeed > 0f,
+                    out int marker, out float thresholdS))
+            {
+                float alongLocal = axis == 1 ? localCenter.X : localCenter.Z;
+                float cellAlong = axis == 1 ? trackCell.X : trackCell.Z;
+                float sAlong = alongLocal - cellAlong;
+                bool reached = alongSpeed > 0f ? sAlong >= thresholdS : sAlong <= thresholdS;
+                if (reached)
+                {
+                    if (marker == -3)
+                    {
+                        float speed = Mathf.Abs(alongSpeed);
+                        bool movingPositive = alongSpeed > 0f;
+                        int entryConnection = movingPositive
+                            ? MinecartTrackRules.LeftConnection(activeFrame)
+                            : MinecartTrackRules.RightConnection(activeFrame);
+                        bool launchUp = entryConnection == 2;
+                        float vertical = (launchUp ? 1f : -1f) * speed * 0.70710678f;
+                        velocity = axis == 1
+                            ? new Vector3(alongSpeed, vertical, 0f)
+                            : new Vector3(0f, vertical, alongSpeed);
+                        DetachTrack();
+                        _trackReattachCooldown = 0.25f;
+                        TrackRampLaunchedThisTick = true;
+                        TrackRampLaunches++;
+                        SoundManager.Play("Menu_Tick", -4f, 0.06f);
+                        return false;
+                    }
+                    if (marker == -4)
+                    {
+                        DetachTrack();
+                        _trackReattachCooldown = 0.2f;
+                        TrackOpenEndsLeft++;
+                        return false;
+                    }
+                    float inset = 0.02f;
+                    float clampedS = alongSpeed > 0f ? thresholdS - inset : thresholdS + inset;
+                    float deltaLocal = cellAlong + clampedS - alongLocal;
+                    if (Mathf.Abs(deltaLocal) > 0.0001f)
+                    {
+                        float deltaWorld = deltaLocal * Constants.BlockSize;
+                        player.GlobalPosition += axis == 1
+                            ? new Vector3(deltaWorld, 0f, 0f)
+                            : new Vector3(0f, 0f, deltaWorld);
+                    }
+                    if (marker == -2)
+                    {
+                        float bounced = -alongSpeed;
+                        velocity = axis == 1
+                            ? new Vector3(bounced, 0f, velocity.Z)
+                            : new Vector3(velocity.X, 0f, bounced);
+                        TrackSpeed = Mathf.Abs(bounced);
+                        TrackBumperBouncedThisTick = true;
+                        TrackBouncyBumperHits++;
+                        SoundManager.Play("Menu_Tick", -4f, 0.05f);
+                    }
+                    else
+                    {
+                        velocity = axis == 1
+                            ? new Vector3(0f, 0f, velocity.Z)
+                            : new Vector3(velocity.X, 0f, 0f);
+                        TrackSpeed = 0f;
+                        TrackBumperStoppedThisTick = true;
+                        TrackRegularBumperHits++;
+                        SoundManager.Play("Menu_Tick", -6f, 0.05f);
+                    }
+                }
+            }
+        }
+        if (activeFrame >= 0 && (axis == 1 || axis == 2))
+            TrackSlopeRadians = ComputeTrackSlopeRadians(tool, trackCell, axis,
+                localCenter.X, localCenter.Z, _trackActiveBack);
+        else
+            TrackSlopeRadians = 0f;
+        float surface = magnetApplied
+            ? magnetFeetLocalY
+            : TrackSurfaceAt(tool, trackCell, localCenter.X, localCenter.Z,
+                _trackAxis, activeFrame);
         float targetCenterLocalY = surface + feetOffsetLocal;
         float targetWorldY = terrain.ToGlobal(new Vector3(0f, targetCenterLocalY, 0f)).Y;
         player.GlobalPosition = new Vector3(player.GlobalPosition.X, targetWorldY, player.GlobalPosition.Z);

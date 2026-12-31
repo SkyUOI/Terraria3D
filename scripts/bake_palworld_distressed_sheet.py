@@ -8,6 +8,7 @@ custom type-696 path. The gameplay-relevant frames are three vertical runs of
 24 frames into resources/images/NPC_696_Distressed.png. The original
 resources/images/NPC_696.png is kept untouched for source parity.
 """
+
 from pathlib import Path
 
 from PIL import Image
@@ -27,11 +28,20 @@ def main() -> None:
     sheet = Image.open(SOURCE).convert("RGBA")
     assert sheet.size == (COLUMNS * CELL_W, ROWS * CELL_H), sheet.size
     columns = (1, 0, 5)  # idle, waiting, reward
-    output = Image.new("RGBA", (CELL_W, CELL_H * FRAMES_PER_COLUMN * len(columns)), (0, 0, 0, 0))
+    output = Image.new(
+        "RGBA", (CELL_W, CELL_H * FRAMES_PER_COLUMN * len(columns)), (0, 0, 0, 0)
+    )
     out_y = 0
     for column in columns:
         for row in range(FRAMES_PER_COLUMN):
-            frame = sheet.crop((column * CELL_W, row * CELL_H, (column + 1) * CELL_W, (row + 1) * CELL_H))
+            frame = sheet.crop(
+                (
+                    column * CELL_W,
+                    row * CELL_H,
+                    (column + 1) * CELL_W,
+                    (row + 1) * CELL_H,
+                )
+            )
             output.paste(frame, (0, out_y))
             out_y += CELL_H
     TARGET.parent.mkdir(parents=True, exist_ok=True)

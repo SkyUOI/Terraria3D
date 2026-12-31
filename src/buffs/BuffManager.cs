@@ -44,6 +44,9 @@ public class BuffManager
     public void Process(double delta, Player player)
     {
         float dt = (float)delta;
+        // Hunger, Electrified movement, Vampire sunlight and Wall of Flesh tongue state
+        // are driven by vanilla buff/world-state mechanics before expiration/DOT handling.
+        player.UpdateVanillaBuffMechanics(dt);
         var combined = GetCombinedEffects();
         player.Equipment.ApplyBuffEffects(combined);
 
@@ -79,7 +82,7 @@ public class BuffManager
             _damageAccumulator += combined.DamagePerSec * dt;
             int whole = WholeUnits(ref _damageAccumulator);
             if (whole != 0)
-                player.Health = Mathf.Max(0, player.Health - whole);
+                player.ApplyBuffDamage(whole);
         }
         else
         {

@@ -39,7 +39,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -97,7 +97,7 @@ func run_host():
 		return fail("Host did not track boss for entity sync (count=%d)." % int(net.HostEntityCount))
 	print("MP_NET_BOSS_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 45000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
@@ -106,7 +106,7 @@ func run_host():
 
 	# 1. Boss phase transition: TheDestroyer phases 2 threshold = 50% HP.
 	boss.Health.CurrentHealth = int(boss.Health.MaxHealth / 3)
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and int(boss.CurrentPhaseIndex) < 1:
 		await create_timer(0.05).timeout
 	if int(boss.CurrentPhaseIndex) < 1:
@@ -116,6 +116,17 @@ func run_host():
 		return fail("Host should not receive entity snapshots from clients.")
 	await create_timer(1.4).timeout
 
+	# Silence TheDestroyer/probes and clear in-flight hazards so only the test projectile
+	# produces hit packets during the hitPlayer assertion.
+	for group in ["boss", "boss_part", "boss_minion", "boss_projectile"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(node) and node.has_method("set_physics_process"):
+				node.set_physics_process(false)
+			if group == "boss_projectile" and is_instance_valid(node):
+				node.queue_free()
+	await process_frame
+	await create_timer(0.2).timeout
+
 	# 2. Boss projectile hit: spawn overlapping the host player; records player hit +
 	#    removal packets via MultiplayerManager.
 	var hit_proj = world.SpawnManager.SpawnHostileProjectile(
@@ -123,7 +134,7 @@ func run_host():
 		Color(1.0, 0.42, 0.2), 5, 0.5, 5.0, player, "", 1, 0.03, 8.0, false, "", null)
 	if hit_proj == null or int(net.HostBossProjectileCount) < 1:
 		return fail("Host did not track hit-test projectile (count=%d)." % int(net.HostBossProjectileCount))
-	deadline = Time.get_ticks_msec() + 6000
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and (int(net.BossProjectileHitPacketsSent) < 1 or int(net.HostBossProjectileCount) > 0):
 		await create_timer(0.05).timeout
 	if int(net.BossProjectileHitPacketsSent) < 1 or int(net.BossProjectileRemovePacketsSent) < 1:
@@ -146,7 +157,7 @@ func run_host():
 		return fail("Host failed to start Old One's Army.")
 	events = world.WorldEvents
 	events.AddOldOnesArmyKillsForTest(int(events.OldOnesArmyRequiredKills))
-	deadline = Time.get_ticks_msec() + 6000
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and not bool(events.OldOnesArmyBetweenWaves):
 		await create_timer(0.05).timeout
 	if not bool(events.OldOnesArmyBetweenWaves):

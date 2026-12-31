@@ -26,7 +26,16 @@ ROOT = Path(__file__).resolve().parents[1]
 VANILLA = ROOT / "vanilla-resource"
 SRC_CRACKS = VANILLA / "Images" / "TileCracks.png"
 DST_CRACKS = ROOT / "resources" / "images" / "TileCracks.png"
-SOUNDS = ["Item_27.wav", "Item_49.wav", "Item_50.wav", "Item_52.wav", "Item_127.wav", "Item_173.wav", "Shatter.wav", "NPC_Hit_25.wav"]
+SOUNDS = [
+    "Item_27.wav",
+    "Item_49.wav",
+    "Item_50.wav",
+    "Item_52.wav",
+    "Item_127.wav",
+    "Item_173.wav",
+    "Shatter.wav",
+    "NPC_Hit_25.wav",
+]
 
 
 def bake_cracks() -> None:
@@ -54,7 +63,9 @@ def copy_sounds() -> None:
         if not src.exists():
             raise SystemExit(f"Missing vanilla sound: {src}")
         shutil.copyfile(src, dst_dir / name)
-    print(f"Copied {len(SOUNDS)} vanilla mining/tile sound files to {dst_dir.relative_to(ROOT)}")
+    print(
+        f"Copied {len(SOUNDS)} vanilla mining/tile sound files to {dst_dir.relative_to(ROOT)}"
+    )
 
 
 def main() -> None:

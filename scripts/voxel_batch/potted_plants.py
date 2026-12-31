@@ -123,10 +123,7 @@ def sculpt(q, tile):
 
 def _components_2d(q):
     pts = {
-        (x, y)
-        for x in range(q.width)
-        for y in range(q.height)
-        if q.getpixel((x, y))[3]
+        (x, y) for x in range(q.width) for y in range(q.height) if q.getpixel((x, y))[3]
     }
     seen, count = set(), 0
     for p in pts:

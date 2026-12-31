@@ -98,6 +98,36 @@ typos
 
 ---
 
+## Multiplayer & Dedicated Server Quick Start
+
+- **Graphical flow:** Main Menu → **Multiplayer** → choose your character → **Multiplayer Lobby**. The **Join** tab lists history, favorites and LAN-discovered servers; **Direct Connect** opens the IP/port/password dialog. The **Host** tab lists local worlds and opens the host options dialog (port, max players, password, MOTD, secure chat, auto-shutdown, UPnP toggle).
+- **Local saves are protected:** clients joining through the lobby or CLI use an isolated cache under `user://MultiplayerCache/` and never overwrite single-player `.wld` or chunk saves.
+- **In-game multiplayer HUD:** bottom boss health bar works for network boss proxies; minimap/overlay/fullscreen map show team-colored teammate heads and boss icons; click a same-team teammate on the fullscreen map with a Wormhole Potion to teleport; the inventory sidebar shows the vanilla PvP toggle + six team icons (5 s cooldown); the **Online Players** button shows the live roster and disconnect/return controls.
+- **In-game chat commands:** `/playing`, `/death`, `/pvpdeath`, `/alldeath`, `/allpvpdeath`, `/bossdamage` (plus the existing TShock-compatible commands, default friends hosting needs no login).
+
+### Built-in headless server (Terraria 1.4.6.2 style CLI)
+
+```bash
+specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --path . -- \
+  -server -worldname MyWorld -autocreate 2 -seed 12345 -port 7777 \
+  -maxplayers 8 -pass secret -motd "Welcome!" -banlist banlist.txt -language en-US
+```
+
+Supported switches: `-config`, `-world`, `-worldname`, `-autocreate`, `-seed`, `-worldevil`, `-difficulty`, `-port`/`-p`, `-maxplayers`/`-players`, `-pass`/`-password`, `-motd`, `-banlist`, `-lang`/`-language`, `-worldrollbackstokeep`, `-autoshutdown`, `-secure`, `-noupnp`. When no world is supplied, the console launches the interactive world selection/creation wizard. Example `serverconfig.txt` keys: `worldname=`, `world=`, `autocreate=`, `seed=`, `worldevil=`, `difficulty=`, `port=`, `maxplayers=`, `password=`, `motd=`, `banlist=`, `language=`, `worldrollbackstokeep=`, `autoshutdown=`, `secure=`, `upnp=`. CLI flags override config values.
+
+Console commands: `help`, `playing`, `clear`, `exit`, `exit-nosave`, `save`, `kick`, `ban`, `password`, `version`, `time`, `port`, `maxplayers`, `say`, `motd`, `dawn`, `noon`, `dusk`, `midnight`, `settle`, `seed`, `fps`; unknown commands bridge to the existing TShock-compatible command registry.
+
+### Command-line client join
+
+```bash
+specified_godot/bin/godot.linuxbsd.editor.x86_64.mono --headless --path . -- \
+  -j 127.0.0.1 -p 7777 -pass secret -language zh-Hans
+```
+
+`-join`/`-j` also accepts `host:port`. Client connections use the isolated world cache and show password/full/ban/kick/disconnect overlays with retry or return-to-lobby/menu actions.
+
+---
+
 ## Contributing & Vanilla Reference
 
 - See **[CONTRIBUTING.md](CONTRIBUTING.md)** for contributor guidelines, verification checklists, and how to generate the local `vanilla-source/` (Terraria 1.4.6.2 decompiled source via [terraria-decompile-tool](https://github.com/SkyUOI/terraria-decompile-tool)) and `vanilla-resource/` (extracted vanilla assets via [TConvert](https://github.com/SkyUOI/TConvert)) reference directories.

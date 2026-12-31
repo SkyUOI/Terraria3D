@@ -36,6 +36,42 @@ public partial class Npc : Entity
 
     /// <summary>Vanilla NPC.townNpcVariationIndex == 1 shimmered town form (saved with world).</summary>
     public bool ShimmerVariant { get; set; }
+
+    /// <summary>Vanilla <c>NPC.townNpcVariationIndex</c> for town pets (6 breed/color variants).</summary>
+    public int TownPetVariationIndex { get; set; }
+    public const int VanillaTownPetVariantCount = 6;
+
+    private static readonly string[] TownCatNameKeys =
+    [
+        "Town.CatNames_Siamese.Zen", "Town.CatNames_Black.Luna",
+        "Town.CatNames_OrangeTabby.Linkle", "Town.CatNames_RussianBlue.Alexi",
+        "Town.CatNames_Silver.Roo", "Town.CatNames_White.Misty",
+    ];
+    private static readonly string[] TownDogNameKeys =
+    [
+        "Town.DogNames_Labrador.Penny", "Town.DogNames_PitBull.Max",
+        "Town.DogNames_Beagle.Zelda", "Town.DogNames_Corgi.Bella",
+        "Town.DogNames_Dalmation.Spot", "Town.DogNames_Husky.Rosalie",
+    ];
+    private static readonly string[] TownBunnyNameKeys =
+    [
+        "Town.BunnyNames_White.Bunnicula", "Town.BunnyNames_Angora.Breadbuns",
+        "Town.BunnyNames_Dutch.Oreo", "Town.BunnyNames_Flemish.Thumper",
+        "Town.BunnyNames_Lop.Bunbun", "Town.BunnyNames_Silver.Bugz",
+    ];
+
+    /// <summary>Localized vanilla name key for a town pet at the given variation index.</summary>
+    public static string TownPetNameKey(string typeId, int variation)
+    {
+        int index = ((variation % VanillaTownPetVariantCount) + VanillaTownPetVariantCount) % VanillaTownPetVariantCount;
+        return typeId switch
+        {
+            "TownCat" => TownCatNameKeys[index],
+            "TownDog" => TownDogNameKeys[index],
+            "TownBunny" => TownBunnyNameKeys[index],
+            _ => string.Empty,
+        };
+    }
     /// <summary>Seconds submerged in Shimmer toward the vanilla 90-tick (1.5s) transform.</summary>
     public float ShimmerExposure { get; private set; }
     public int ShimmerTransformCount { get; private set; }
@@ -138,9 +174,9 @@ public partial class Npc : Entity
         "TaxCollector" => Tr("Town.TaxCollectorNames.McKinly"),
         "TravellingMerchant" => Tr("Town.TravelingMerchantNames.Abraham"),
         "OldMan" => TranslateName("NPCs.NPCName.OldMan", "Old Man"),
-        "TownCat" => Tr("Town.CatNames_Siamese.Zen"),
-        "TownDog" => Tr("Town.DogNames_Labrador.Penny"),
-        "TownBunny" => Tr("Town.BunnyNames_White.Bunnicula"),
+        "TownCat" => TranslateName(TownPetNameKey("TownCat", TownPetVariationIndex), "Zen"),
+        "TownDog" => TranslateName(TownPetNameKey("TownDog", TownPetVariationIndex), "Penny"),
+        "TownBunny" => TranslateName(TownPetNameKey("TownBunny", TownPetVariationIndex), "Bunnicula"),
         "TownSlimeBlue" => Tr("Town.SlimeNames_Blue.Steve"),
         "TownSlimeGreen" => Tr("Town.SlimeNames_Green.Sylvester"),
         "TownSlimeOld" => Tr("Town.SlimeNames_Old.Stooge"),
@@ -708,6 +744,12 @@ public partial class Npc : Entity
                     "SleepingAngler" or "GolferRescue");
             if (announcesDeath)
                 VanillaChat.AnnounceTownNpcDeath(main, this);
+            // Vanilla NPC.checkDead: night Clothier death while a player holds
+            // ClothierVoodooDoll spawns Red Hat Skeletron (ai[3] = 1).
+            if (TypeId == "Clothier" && main.IsNight &&
+                main.Player?.Inventory.SelectedItem?.ItemId == "ClothierVoodooDoll" &&
+                main.SpawnManager != null && !main.SpawnManager.AnySkeletronAlive())
+                main.SpawnManager.SpawnRedHatSkeletron(GlobalPosition + Vector3.Up * 1.8f);
             if (main.SpawnManager != null)
             {
                 int Next(int max) => max <= 1 ? 0 : GD.RandRange(0, max - 1);

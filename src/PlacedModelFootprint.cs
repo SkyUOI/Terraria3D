@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.items;
 using Terraria3D.world;
 
 namespace Terraria3D;
@@ -201,6 +202,7 @@ public partial class PlacedHouseItem
                 net.NotifyHostEchoMonolithRemoved(VoxelPos);
             QueueFree();
             CrateSupportChangedForRemovedFloor(main, this);
+            SmallDecorSupportChangedForRemovedTable(main, this);
             EchoVisibility.Refresh(main);
             return true;
         }
@@ -211,16 +213,22 @@ public partial class PlacedHouseItem
                 return net.RequestFurnitureRemove(VoxelPos, FurnitureId);
             if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
                 return false;
+            if (FurnitureId == "RainbowBoulder")
+                RainbowBoulderProjectile.Spawn(main, ModelBounds.GetCenter() + Vector3.Up * 0.35f, main.Player);
+            if (FurnitureId == "LifeCrystalBoulder")
+                LifeCrystalBoulderProjectile.Spawn(main, ModelBounds.GetCenter(), main.Player, VoxelPos);
             if (net is { SessionActive: true, IsHosting: true })
                 net.NotifyHostFurnitureRemoved(VoxelPos, FurnitureId);
             QueueFree();
             CrateSupportChangedForRemovedFloor(main, this);
+            SmallDecorSupportChangedForRemovedTable(main, this);
             return true;
         }
         if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
             return false;
         QueueFree();
         CrateSupportChangedForRemovedFloor(main, this);
+        SmallDecorSupportChangedForRemovedTable(main, this);
         return true;
     }
 
@@ -237,6 +245,53 @@ public partial class PlacedHouseItem
         }
         PlacedStation.SupportChanged(main, cell);
         PlacedChest.SupportChanged(main, cell);
+        PlacedPylon.SupportChanged(main, cell);
+        SmallDecorSupportChanged(main, cell);
+    }
+
+    private static PlacedHouseItem? SmallDecorAtExactAnchor(Main main, Vector3I anchor)
+    {
+        foreach (Node node in main.GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || item.GetParent() != main ||
+                item.IsQueuedForDeletion() || !IsSmallDecorModel(item)) continue;
+            if (item.VoxelPos == anchor) return item;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Vanilla tile framing for non-floor decor fixtures (statues/vases/torches/golden
+    /// furniture fallback): losing their supporting floor/crate/table cell destroys them
+    /// and drops the furniture item.
+    /// </summary>
+    internal static void SmallDecorSupportChanged(Main main, Vector3I supportCell)
+    {
+        if (main?.Terrain == null) return;
+        PlacedHouseItem? floorItem = SmallDecorAtExactAnchor(main, supportCell + Vector3I.Up);
+        if (floorItem != null && !IsHangingFurniture(floorItem.FurnitureId) &&
+            !PlacedHouseItem.Supported(main, supportCell))
+        {
+            main.MiningSystem?.ClearFurnitureDamage(floorItem.VoxelPos, floorItem.FurnitureId);
+            floorItem.TakeSmallDecor(main);
+        }
+        PlacedHouseItem? hangingItem = SmallDecorAtExactAnchor(main, supportCell + Vector3I.Down);
+        if (hangingItem != null && IsHangingFurniture(hangingItem.FurnitureId) &&
+            !SupportsBanner(main.GetVoxelModel(supportCell)))
+        {
+            main.MiningSystem?.ClearFurnitureDamage(hangingItem.VoxelPos, hangingItem.FurnitureId);
+            hangingItem.TakeSmallDecor(main);
+        }
+    }
+
+    /// <summary>After a table floor model leaves the world, drop small decor on its top cells.</summary>
+    internal static void SmallDecorSupportChangedForRemovedTable(Main main, PlacedHouseItem table)
+    {
+        if (table.ModelCells == Vector2I.Zero || !HasTableTopSurface(table.FurnitureId)) return;
+        int baseX = table.VoxelPos.X - (table.ModelCells.X - 1) / 2;
+        int topCellY = table.VoxelPos.Y + table.ModelCells.Y - 1;
+        for (int dx = 0; dx < table.ModelCells.X; dx++)
+            SmallDecorSupportChanged(main, new Vector3I(baseX + dx, topCellY, table.VoxelPos.Z));
     }
 
     internal static PlacedHouseItem? TargetFloorModel(Main main, Vector3 from, Vector3 end, float best)
@@ -262,6 +317,35 @@ public partial class PlacedHouseItem
         !item.IsBanner &&
         !PlacedChest.IsStorage(item.FurnitureId) &&
         !PlacedChest.IsTrappedChestItem(item.FurnitureId);
+
+    private static bool IsHangingFurniture(string? id) =>
+        !string.IsNullOrEmpty(id) &&
+        (id.EndsWith("Chandelier", System.StringComparison.Ordinal) ||
+         id.EndsWith("Lantern", System.StringComparison.Ordinal) ||
+         id is "DiablostLamp" or "OilRagSconse" or "StarinaBottle" or "Jackelier");
+
+    internal static bool IsSmallDecorItemId(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId) || FloorSize(itemId) != Vector2I.Zero) return false;
+        if (itemId is "WoodenDoor" or "GoldenDoor") return false;
+        if (IsPanel(itemId) || IsDoorFurniture(itemId) || IsFishingCrate(itemId)) return false;
+        if (PlacedChest.IsStorage(itemId) || PlacedChest.IsTrappedChestItem(itemId)) return false;
+        if (MeshFor(itemId)?.HasMeta("hanging_banner") == true) return false;
+        if (IsHangingFurniture(itemId)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Non-floor small decor placement requires the same valid floor/crate/table support
+    /// used by support-loss framing; hanging fixtures require a solid ceiling above.
+    /// </summary>
+    internal static bool CanPlaceSmallDecor(Main main, Vector3I cell, string? itemId)
+    {
+        if (IsHangingFurniture(itemId))
+            return SupportsBanner(main.GetVoxelModel(cell + Vector3I.Up));
+        if (!IsSmallDecorItemId(itemId)) return true;
+        return Supported(main, cell + Vector3I.Down);
+    }
 
     // ── Player seating (vanilla PlayerSittingHelper mapping) ─────────────
     // All placed seats are authored front-on or side-profile rotated +90° so

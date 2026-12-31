@@ -30,20 +30,28 @@ public partial class Player
         if (bed == null || !GodotObject.IsInstanceValid(bed) || bed.IsQueuedForDeletion() ||
             bed.GetParent() != _main || !IsBedFurnitureId(bed.FurnitureId))
             return false;
-        if (!CanSnapToChair(bed))
-        {
-            VanillaChat.SayServerMessage(_main, "Main.Game.BedObstructed");
-            return true;
-        }
+        // Vanilla Player.CheckSpawn runs after the same-bed removal branch, so an
+        // existing spawn on this bed can always be cleared even if it became invalid.
         if (IsSameBedSpawn(bed))
         {
             ClearBedSpawnPoint(announce: true);
             return true;
         }
+        if (!CanSnapToChair(bed))
+        {
+            VanillaChat.SayServerMessageLocal(_main, "Main.Game.BedObstructed");
+            return true;
+        }
+        var room = HousingSystem.CheckBedroom(_main, bed.VoxelPos, 8f);
+        if (!room.IsValid)
+        {
+            VanillaChat.SayServerMessageLocal(_main, room.FailureKey);
+            return true;
+        }
         HasBedSpawnPoint = true;
         BedSpawnPosition = BedStandingPosition(bed);
         BedSpawnFurnitureId = bed.FurnitureId;
-        VanillaChat.SayServerMessage(_main, "Main.Game.SpawnPointSet");
+        VanillaChat.SayServerMessageLocal(_main, "Main.Game.SpawnPointSet");
         return true;
     }
 
@@ -54,7 +62,7 @@ public partial class Player
         BedSpawnPosition = Vector3.Zero;
         BedSpawnFurnitureId = string.Empty;
         if (announce && wasSet && _main != null)
-            VanillaChat.SayServerMessage(_main, "Main.Game.SpawnPointRemoved");
+            VanillaChat.SayServerMessageLocal(_main, "Main.Game.SpawnPointRemoved");
     }
 
     /// <summary>Restore the saved .plr bed spawn fields without world-side validation yet.</summary>
@@ -94,6 +102,10 @@ public partial class Player
         Enable = false;
         StartRunning();
     }
+
+    /// <summary>Test hook: expose vanilla Player.CheckSpawn bedroom failure key for a cell.</summary>
+    public string CheckBedroomFailureKeyForTest(Vector3I cell) =>
+        _main == null ? "Main.Game.BedRoomIsNotValid" : HousingSystem.CheckBedroom(_main, cell, 8f).FailureKey;
 
     /// <summary>Apply a valid saved bed spawn after PrepareSpawn (world load).</summary>
     public bool TryApplyBedSpawnPoint()

@@ -54,7 +54,9 @@ def frame(tile, col, w, h):
         for tx in range(w):
             for ty in range(h):
                 raw.paste(
-                    sheet.crop((x0 + tx * 18, ty * 18, x0 + tx * 18 + 16, ty * 18 + 16)),
+                    sheet.crop(
+                        (x0 + tx * 18, ty * 18, x0 + tx * 18 + 16, ty * 18 + 16)
+                    ),
                     (tx * 16, ty * 16),
                 )
     q = raw.resize((w * 8, h * 8), 0)
@@ -92,7 +94,16 @@ def _sculpt_horizontal_barrel(q, max_d=14):
             depth = min(span, max_d)
             half = max(1, round(rad * depth / 2.0))
             inner = [col_px[i] for i in range(a + 1, b) if col_px[i][3]]
-            fill = inner[min(len(inner) - 1, max(0, round((y - a) / max(1, b - a) * (len(inner) - 1))))] if inner else c
+            fill = (
+                inner[
+                    min(
+                        len(inner) - 1,
+                        max(0, round((y - a) / max(1, b - a) * (len(inner) - 1))),
+                    )
+                ]
+                if inner
+                else c
+            )
             for d in range(-half, half):
                 if d == -half:
                     col = c
@@ -133,8 +144,14 @@ def sculpt(q, name):
             rad = math.sqrt(max(0.0, 1.0 - norm * norm))
 
             if is_box:
-                max_half = 5 if name.endswith(("Cannon", "Station")) else (4 if name == "Trapdoor" else 3)
-                half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                max_half = (
+                    5
+                    if name.endswith(("Cannon", "Station"))
+                    else (4 if name == "Trapdoor" else 3)
+                )
+                half = (
+                    max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                )
             else:
                 if name in ("ChristmasTree", "Cannonball", "AntlionEggs"):
                     depth = span

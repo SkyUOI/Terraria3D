@@ -226,9 +226,19 @@ func test_achievement_popup_localization_and_resubscribe_cleanup() -> void:
 		assert_str(title2.text).is_equal(expected_zh)
 	var feed_count2 := int(ui2.StatusFeedCount)
 	assert_bool(feed_count2 >= 1).is_true()
-	if feed_count2 >= 1:
-		var feed_line := str(ui2.StatusFeedText(feed_count2 - 1))
-		assert_bool(feed_line.contains(expected_zh)).override_failure_message(
-			"Localized completed feed line should name the achievement, got " + feed_line).is_true()
+	var found_achievement_line := false
+	for i in range(feed_count2):
+		if str(ui2.StatusFeedText(i)).contains(expected_zh):
+			found_achievement_line = true
+			break
+	assert_bool(found_achievement_line).override_failure_message(
+		"Localized completed feed line should name the achievement").is_true()
+	# Vanilla Main.UpdateInvasion completes TIN_FOIL_HATTER (achievement chat line)
+	# before InvasionWarning() prints the invasion-defeated line.
+	if feed_count2 >= 2:
+		var defeat_line := str(ui2.StatusFeedText(feed_count2 - 1))
+		assert_str(defeat_line).override_failure_message(
+			"Martian defeat announcement should follow the achievement line, got " + defeat_line
+		).is_equal(str(TranslationServer.translate("Legacy.LegacyMisc.42")))
 	TranslationServer.set_locale(previous_locale)
 	await Helper.dispose_world(self, world2)

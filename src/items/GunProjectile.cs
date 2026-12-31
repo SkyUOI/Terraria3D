@@ -13,6 +13,10 @@ public partial class GunProjectile : Node3D
 {
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 85;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public Player? OwnerPlayer { get; set; }
     public DamageType Kind { get; set; } = DamageType.Ranged;
     public int PierceRemaining { get; set; } = 1;
@@ -203,7 +207,7 @@ public partial class GunProjectile : Node3D
                     continue;
                 Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 int before = target is Entity e ? e.Health?.CurrentHealth ?? 0 : 0;
-                target.TakeDamage(Damage, dir, Knockback, Kind);
+                target.TakeDamage(Damage, dir, Knockback, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                 if (target is not Entity hitEntity || (hitEntity.Health?.CurrentHealth ?? 0) < before)
                     HitCount++;
                 PierceRemaining--;
@@ -351,7 +355,7 @@ public partial class GunProjectile : Node3D
             Vector3 kb = center - position;
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
-            entity.TakeDamage(Damage, kb, Knockback, Kind);
+            entity.TakeDamage(Damage, kb, Knockback, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
         }

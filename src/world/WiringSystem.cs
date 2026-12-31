@@ -67,6 +67,8 @@ public partial class WiringSystem : Node3D
         public double CooldownUntilTick { get; internal set; }
         public float TimerRemainingTicks { get; internal set; }
         public bool Pressed { get; internal set; }
+        /// <summary>Vanilla Sign text for Announcement Box (tile 425) broadcasts.</summary>
+        public string MessageText { get; set; } = string.Empty;
     }
 
     private sealed record TrapSpec(
@@ -94,6 +96,8 @@ public partial class WiringSystem : Node3D
     private bool _wireVisionInitialized;
     private double _gameTicks;
     private Random _logicRng = new(1234567);
+    private readonly Dictionary<ulong, Vector3> _pressurePadProjectilePrev = new();
+    private readonly HashSet<ulong> _pressurePadProjectileSeen = new();
 
     public Main? MainScene { get; set; }
     public bool WireVisionEnhanced { get; private set; }
@@ -143,6 +147,7 @@ public partial class WiringSystem : Node3D
     public string LastTrapType { get; private set; } = string.Empty;
     public int TimerFires { get; private set; }
     public int PressurePlatePulses { get; private set; }
+    public int ProjectilePressurePadPulses { get; private set; }
     public int LogicPulses { get; private set; }
     public int LogicEvaluations { get; private set; }
     public int FaultyGateEvaluations { get; private set; }
@@ -476,7 +481,123 @@ public partial class WiringSystem : Node3D
     public override void _PhysicsProcess(double delta)
     {
         _statues.Advance(delta);
+        UpdateProjectilePressurePads(delta);
         AdvanceMechanisms(delta * 60.0, delta);
+    }
+
+    /// <summary>
+    /// Centrally watch local player/trap projectiles and trigger tile 442
+    /// ProjectilePressurePads when their AABB enters the oriented strip. This mirrors
+    /// vanilla Collision.SwitchTiles(objType 4) without requiring per-projectile hooks.
+    /// NetworkVisualOnly trap mirrors are skipped; client triggers use the existing
+    /// host-authoritative pulse request path in <see cref="TriggerAt"/>.
+    /// </summary>
+    private void UpdateProjectilePressurePads(double delta)
+    {
+        bool hasPad = false;
+        foreach (var dev in _devices.Values)
+            if (dev.DeviceType == "ProjectilePressurePad" && !dev.Disabled)
+            {
+                hasPad = true;
+                break;
+            }
+        if (!hasPad || MainScene?.Terrain == null)
+        {
+            _pressurePadProjectilePrev.Clear();
+            return;
+        }
+        var tree = GetTree();
+        if (tree == null) return;
+        _pressurePadProjectileSeen.Clear();
+        float dt = Math.Max(0f, (float)delta);
+
+        void Track(ulong id, Vector3 position, Vector3 velocity, float halfExtent)
+        {
+            _pressurePadProjectileSeen.Add(id);
+            if (_pressurePadProjectilePrev.TryGetValue(id, out Vector3 previous))
+            {
+                if ((position - previous).LengthSquared() > 1e-12f)
+                    CheckProjectilePressurePads(previous, position, halfExtent);
+            }
+            else
+            {
+                // First observed frame: approximate the start-of-tick position from velocity
+                // so a projectile crossing the pad on its spawn tick is not missed.
+                CheckProjectilePressurePads(position - velocity * dt, position, halfExtent);
+            }
+            _pressurePadProjectilePrev[id] = position;
+        }
+
+        foreach (Node node in tree.GetNodesInGroup("magic_projectile"))
+        {
+            if (node is not MagicProjectile projectile || projectile.NetworkVisualOnly ||
+                projectile.IsQueuedForDeletion())
+                continue;
+            Track(projectile.GetInstanceId(), projectile.GlobalPosition, projectile.Velocity,
+                ProjectilePressurePadRules.HalfExtentForWorldRadius(
+                    projectile.CollisionRadius, Constants.BlockSize));
+        }
+        foreach (Node node in tree.GetNodesInGroup("ranged_projectile"))
+        {
+            if (node is not GunProjectile projectile || projectile.IsQueuedForDeletion()) continue;
+            Track(projectile.GetInstanceId(), projectile.GlobalPosition, projectile.Velocity,
+                ProjectilePressurePadRules.DefaultProjectileHalfExtentCells);
+        }
+        foreach (Node node in tree.GetNodesInGroup("arrow_projectile"))
+        {
+            if (node is not ArrowProjectile projectile || projectile.IsQueuedForDeletion()) continue;
+            Track(projectile.GetInstanceId(), projectile.GlobalPosition, projectile.Velocity,
+                ProjectilePressurePadRules.ArrowProjectileHalfExtentCells);
+        }
+        if (_pressurePadProjectilePrev.Count > _pressurePadProjectileSeen.Count)
+        {
+            var stale = new List<ulong>();
+            foreach (ulong id in _pressurePadProjectilePrev.Keys)
+                if (!_pressurePadProjectileSeen.Contains(id)) stale.Add(id);
+            foreach (ulong id in stale) _pressurePadProjectilePrev.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla Collision.SwitchTiles tile 442 branch: scan cells touched by the swept
+    /// projectile segment; the first pad whose oriented strip is entered (new box
+    /// intersects and old box does not) triggers its wire pulse once and stops the scan.
+    /// </summary>
+    public bool CheckProjectilePressurePads(Vector3 oldWorldPos, Vector3 newWorldPos,
+        float halfExtentCells)
+    {
+        if (MainScene?.Terrain == null || _devices.Count == 0) return false;
+        Vector3 oldLocal = MainScene.Terrain.ToLocal(oldWorldPos);
+        Vector3 newLocal = MainScene.Terrain.ToLocal(newWorldPos);
+        float h = Math.Max(0f, halfExtentCells);
+        int minX = Mathf.FloorToInt(Mathf.Min(oldLocal.X, newLocal.X) - h) - 1;
+        int maxX = Mathf.FloorToInt(Mathf.Max(oldLocal.X, newLocal.X) + h) + 1;
+        int minY = Mathf.FloorToInt(Mathf.Min(oldLocal.Y, newLocal.Y) - h) - 1;
+        int maxY = Mathf.FloorToInt(Mathf.Max(oldLocal.Y, newLocal.Y) + h) + 1;
+        int minZ = Mathf.FloorToInt(Mathf.Min(oldLocal.Z, newLocal.Z) - h) - 1;
+        int maxZ = Mathf.FloorToInt(Mathf.Max(oldLocal.Z, newLocal.Z) + h) + 1;
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    if (!_devices.TryGetValue(cell, out var dev) ||
+                        dev.DeviceType != "ProjectilePressurePad" || dev.Disabled)
+                        continue;
+                    Vector3 oldCellLocal = oldLocal - (Vector3)cell;
+                    Vector3 newCellLocal = newLocal - (Vector3)cell;
+                    if (!ProjectilePressurePadRules.ShouldTrigger(
+                        dev.FrameX, oldCellLocal, newCellLocal, h))
+                        continue;
+                    ProjectilePressurePadPulses++;
+                    TriggerAt(cell);
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>Deterministic mechanism clock advance used by tests (seconds).</summary>
@@ -565,7 +686,9 @@ public partial class WiringSystem : Node3D
         deviceType.EndsWith("PressurePlatePink", StringComparison.Ordinal) ||
         deviceType.EndsWith("PressurePlateOrange", StringComparison.Ordinal) ||
         deviceType.EndsWith("PressurePlatePurple", StringComparison.Ordinal) ||
-        deviceType.EndsWith("PressurePlateCyan", StringComparison.Ordinal) ||
+        deviceType.EndsWith("PressurePlateCyan", StringComparison.Ordinal);
+
+    private static bool IsProjectilePressurePad(string deviceType) =>
         deviceType == "ProjectilePressurePad";
 
     private static bool IsTimer(string deviceType) => TimerIntervals.ContainsKey(deviceType);
@@ -628,6 +751,17 @@ public partial class WiringSystem : Node3D
     public int GetDevicePulseCount(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) ? dev.PulseCount : 0;
 
+    /// <summary>Announcement Box (tile 425) sign text editing/readback.</summary>
+    public void SetAnnouncementBoxText(Vector3I pos, string text)
+    {
+        if (_devices.TryGetValue(pos, out var dev) && dev.DeviceType == "AnnouncementBox")
+            dev.MessageText = text ?? string.Empty;
+    }
+
+    public string GetAnnouncementBoxText(Vector3I pos) =>
+        _devices.TryGetValue(pos, out var dev) && dev.DeviceType == "AnnouncementBox"
+            ? dev.MessageText : string.Empty;
+
     public int GetDeviceFireCount(Vector3I pos) =>
         _devices.TryGetValue(pos, out var dev) ? dev.FireCount : 0;
 
@@ -679,7 +813,7 @@ public partial class WiringSystem : Node3D
         PlaceWireColor(pos, colorIndex);
 
     public WiredDevice RestoreDevice(Vector3I pos, string deviceType, bool state,
-        int? frameX = null, int? frameY = null)
+        int? frameX = null, int? frameY = null, string? messageText = null)
     {
         string type = NormalizeDeviceType(deviceType);
         // New saves store the complete colored wire grid. Old saves omitted device cells,
@@ -688,6 +822,7 @@ public partial class WiringSystem : Node3D
         var dev = PlaceDeviceInternal(pos, type, autoColor);
         dev.FrameX = Math.Max(0, frameX ?? HammerRotationRules.DefaultFrameX(type));
         dev.FrameY = Math.Max(0, frameY ?? HammerRotationRules.DefaultFrameY(type));
+        dev.MessageText = messageText ?? string.Empty;
         dev.State = state;
         RefreshDeviceVisual(dev);
         return dev;
@@ -919,8 +1054,15 @@ public partial class WiringSystem : Node3D
     public bool PlaceDeviceItem(Vector3I pos, string itemId)
     {
         if (!DeviceItems.Contains(itemId)) return false;
-        PlaceDevice(pos, itemId);
-        return true;
+        // Vanilla TileObjectData tile 442 HookCheckIfCanPlace = CanPlaceProjectilePressurePad:
+        // default placement alternate 0 requires valid down support before the item is used.
+        if (NormalizeDeviceType(itemId) == "ProjectilePressurePad" && MainScene?.Terrain != null)
+        {
+            using var tool = MainScene.Terrain.GetVoxelTool();
+            if (tool == null || !PressurePadSupportSystem.CanPlacePressurePad(tool, pos))
+                return false;
+        }
+        return PlaceDevice(pos, itemId) != null;
     }
 
     private WiredDevice PlaceDeviceInternal(Vector3I pos, string deviceType, int? wireColorIndex)
@@ -1188,7 +1330,7 @@ public partial class WiringSystem : Node3D
         deviceType is "Switch" or "Lever" or "Detonator" or "Lamp" or "WireBulb" or
             "ConveyorBeltLeft" or "ConveyorBeltRight" or "AnnouncementBox" ||
         IsTimer(deviceType) || IsLogicLamp(deviceType) || IsLogicGate(deviceType) ||
-        IsPressurePlate(deviceType) ||
+        IsPressurePlate(deviceType) || IsProjectilePressurePad(deviceType) ||
         deviceType.StartsWith("LogicSensor", StringComparison.Ordinal);
 
     private Vector3 CellWorld(Vector3I pos)
@@ -1432,6 +1574,21 @@ public partial class WiringSystem : Node3D
         // One toggle per furniture object even if the same circuit crosses several tiles.
         if (MainScene != null && visited.Count > 0)
         {
+            // Vanilla Wiring.ToggleMechanism case 314: a wire pulse flips paired normal
+            // track layers or pound-cycles a booster track.
+            if (MainScene.Terrain != null)
+            {
+                using var trackTool = MainScene.Terrain.GetVoxelTool();
+                if (trackTool != null)
+                {
+                    foreach (var cell in visited)
+                    {
+                        if (MinecartTrackSystem.TryFlipSwitchTrack(MainScene, trackTool, cell, out bool trackChanged) &&
+                            trackChanged)
+                            activated++;
+                    }
+                }
+            }
             foreach (var node in GetTree().GetNodesInGroup("switchable_furniture"))
                 if (node is PlacedHouseItem fixture && !fixture.IsQueuedForDeletion() &&
                     fixture.GetParent() == MainScene && fixture.TouchesWire(visited))
@@ -1533,6 +1690,12 @@ public partial class WiringSystem : Node3D
             case "ConveyorBeltRight":
                 dev.State = !dev.State;
                 return true;
+            case "AnnouncementBox":
+                dev.State = !dev.State;
+                // Vanilla Wiring.cs tile 425: Main.NewTextMultiline(sign.text, force:false, pink, 460)
+                if (!string.IsNullOrWhiteSpace(dev.MessageText))
+                    VanillaChat.SayAnnouncementBox(MainScene, dev.MessageText);
+                return true;
             default:
                 if (IsTimer(type))
                 {
@@ -1546,7 +1709,7 @@ public partial class WiringSystem : Node3D
                     FireTrap(dev);
                     return true;
                 }
-                if (IsPressurePlate(type))
+                if (IsPressurePlate(type) || IsProjectilePressurePad(type))
                     return true;
                 dev.State = !dev.State;
                 return true;
@@ -2096,12 +2259,13 @@ public partial class WiringSystem : Node3D
 
     public WiredDevice RestoreNetworkDevice(Vector3I pos, string deviceType, bool state, bool disabled,
         int pulseCount, int fireCount, int bulbMask, float timerRemainingTicks, double cooldownUntilTick,
-        int logicLastOn, int logicLastTotal, int? frameX = null, int? frameY = null)
+        int logicLastOn, int logicLastTotal, int? frameX = null, int? frameY = null, string? messageText = null)
     {
         string type = NormalizeDeviceType(deviceType);
         var dev = PlaceDeviceInternal(pos, type, null);
         dev.FrameX = Math.Max(0, frameX ?? HammerRotationRules.DefaultFrameX(type));
         dev.FrameY = Math.Max(0, frameY ?? HammerRotationRules.DefaultFrameY(type));
+        if (messageText != null) dev.MessageText = messageText;
         dev.Disabled = disabled;
         dev.PulseCount = pulseCount;
         dev.FireCount = fireCount;
@@ -2165,6 +2329,9 @@ public partial class WiringSystem : Node3D
         TrapShotsFired = 0;
         TimerFires = 0;
         PressurePlatePulses = 0;
+        ProjectilePressurePadPulses = 0;
+        _pressurePadProjectilePrev.Clear();
+        _pressurePadProjectileSeen.Clear();
         LogicPulses = 0;
         LogicEvaluations = 0;
         FaultyGateEvaluations = 0;

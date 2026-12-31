@@ -106,7 +106,7 @@ func test_xeno_staff_laser_machinegun_and_charged_blaster_cannon() -> void:
 			assert_int(int(m.XenoShotCount)).override_failure_message(
 				"Xeno Staff minion did not fire Projectile 433").is_greater_equal(1)
 			assert_int(before - int(enemy.Health.CurrentHealth)).override_failure_message(
-				"Xeno Staff laser should deal 36 summon damage").is_equal(36)
+				"Xeno Staff laser should deal 36 ±15% (vanilla DamageVar) summon damage").is_between(31, 41)
 			enemy.queue_free()
 			await get_tree().process_frame
 	await _clear_groups(["summon_minion", "magic_projectile", "enemy"])
@@ -168,7 +168,7 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 	var forward: Vector3 = -cam.global_basis.z.normalized()
 	await _clear_groups(["magic_projectile", "martian_gear_projectile", "enemy"])
 
-	# Arc Surge (6173): 180 damage, 8 mana, instant lightning arc with visible segments.
+	# Arc Surge (6173): 180 damage, 18 mana, instant lightning arc with visible segments.
 	var target_point: Vector3 = cam.global_position + forward * 5.0
 	var enemy = _spawn_target(world, target_point - Vector3.UP * 0.7)
 	assert_object(enemy).is_not_null()
@@ -182,8 +182,8 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 		player.UseSelectedItem()
 		await get_tree().process_frame
 		assert_int(int(player.ArcSurgeCastCount)).is_equal(1)
-		assert_bool(absf(float(player.Mana) - 192.0) < 0.01).override_failure_message(
-			"Arc Surge should consume 8 mana").is_true()
+		assert_bool(absf(float(player.Mana) - 182.0) < 0.01).override_failure_message(
+			"Arc Surge should consume 18 mana").is_true()
 		assert_bool(float(player.UseCooldownRemaining) > 0.05).override_failure_message(
 			"Arc Surge should use vanilla 6-tick use time").is_true()
 		var arcs := _group_nodes("arc_surge_lightning")
@@ -192,7 +192,7 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 			assert_int(int(arcs[0].SegmentCount)).is_equal(8)
 			assert_int(int(arcs[0].HitCount)).is_greater_equal(1)
 		assert_int(before - int(enemy.Health.CurrentHealth)).override_failure_message(
-			"Arc Surge should deal 180 magic damage").is_equal(180)
+			"Arc Surge should deal 180 ±15% (vanilla DamageVar) magic damage").is_between(153, 207)
 		enemy.queue_free()
 		await get_tree().process_frame
 	await _clear_groups(["magic_projectile", "martian_gear_projectile", "enemy"])
@@ -221,7 +221,7 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 		while Engine.get_physics_frames() < deadline and int(enemy2.Health.CurrentHealth) >= before2:
 			await get_tree().physics_frame
 		assert_int(before2 - int(enemy2.Health.CurrentHealth)).override_failure_message(
-			"Influx Waver projectile should deal 100 melee damage").is_equal(100)
+			"Influx Waver projectile should deal 100 ±15% (vanilla DamageVar) melee damage").is_between(85, 115)
 		assert_int(int(player.InfluxWaverCastCount)).is_equal(1)
 		enemy2.queue_free()
 		await get_tree().process_frame
@@ -262,6 +262,7 @@ func test_arc_surge_influx_waver_and_laser_drill() -> void:
 	await get_tree().process_frame
 	assert_int(int(world.GetVoxelModel(cell))).override_failure_message(
 		"Second Laser Drill hit should break Adamantite Ore").is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("AdamantiteOre"))).is_equal(1)
 	await Helper.dispose_world(self, world)
 
@@ -341,7 +342,7 @@ func test_electrosphere_launcher_xenopopper_and_antigravity_hook() -> void:
 				assert_int(int(orbs[0].Damage)).is_equal(80)
 				assert_int(int(orbs[0].HitCount)).is_greater_equal(1)
 			assert_int(before - int(orb_enemy.Health.CurrentHealth)).override_failure_message(
-				"Electrosphere orb should deal the launcher's 80 ranged damage").is_equal(80)
+				"Electrosphere orb should deal the launcher's 80 ±15% ranged damage").is_between(68, 92)
 			orb_enemy.queue_free()
 			await get_tree().process_frame
 	await _clear_groups(["martian_gear_projectile", "ranged_projectile", "enemy"])
@@ -375,8 +376,10 @@ func test_electrosphere_launcher_xenopopper_and_antigravity_hook() -> void:
 			bullets.size(), expected_bullets]).is_equal(expected_bullets)
 	for bullet in bullets:
 		assert_int(int(bullet.Damage)).is_equal(52)
-		assert_bool(absf(bullet.Velocity.length() - 22.5) < 0.5).override_failure_message(
-			"Xenopopper bullets should travel at 12 px/tick = 22.5 units/s").is_true()
+		assert_int(int(bullet.ProjectileId)).is_equal(14)
+		var bullet_speed := float(bullet.Velocity.length())
+		assert_bool(absf(bullet_speed - 60.0) < 0.5).override_failure_message(
+			"Xenopopper bubbles should burst into Projectile 14 at 16 px/update (extraUpdates 1 -> 60 world/s), got %.3f" % bullet_speed).is_true()
 	assert_int(_group_nodes("xenopopper_bubble").size()).is_equal(0)
 	await Helper.dispose_world(self, world)
 

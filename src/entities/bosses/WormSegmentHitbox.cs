@@ -52,12 +52,24 @@ public partial class WormSegmentHitbox : StaticBody3D, IDamageable
         if (damage <= 0) return;
         ContactCooldown = 0.4f;
         Vector3 dir = (player.GlobalPosition - GlobalPosition).Normalized();
-        player.TakeDamage(player.BannerDamage(OwnerWorm.TypeId, damage, incoming: true), dir, 3.0f, DamageType.Contact);
+        player.TakeDamage(player.BannerDamage(OwnerWorm.TypeId, damage, incoming: true), dir, 3.0f,
+            DamageType.Contact, VanillaDeathMessages.ForEntity(OwnerWorm));
     }
 
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)
     {
         if (IsDead || OwnerWorm == null) return;
         OwnerWorm.ApplySegmentDamage(SegmentIndex, amount, knockbackDirection, knockbackForce, type);
+    }
+
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
+        bool crit, bool rollDamageVariance = false, int armorPenetration = 0)
+    {
+        if (IsDead || OwnerWorm == null) return;
+        int damage = amount;
+        if (rollDamageVariance && damage > 0)
+            damage = world.DamageVariance.Roll(damage, OwnerWorm.Player?.Luck ?? 0f);
+        OwnerWorm.ApplySegmentDamage(SegmentIndex, damage, knockbackDirection, knockbackForce, type,
+            crit, armorPenetration);
     }
 }

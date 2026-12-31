@@ -221,7 +221,10 @@ def sculpt(q, state, kind, k, closed=None):
                 continue
             for y in range(lo, hi):
                 color = c
-                if state and (5 if kind == "other" else 7 if k == 5886 else 8) <= r <= 13:
+                if (
+                    state
+                    and (5 if kind == "other" else 7 if k == 5886 else 8) <= r <= 13
+                ):
                     inner = 4 if (kind == "other" or k == 6051) else 2
                     # Openwork panels can have only one-pixel connections.
                     # Leave their edge posts continuous around the cutouts.
@@ -230,7 +233,10 @@ def sculpt(q, state, kind, k, closed=None):
                             continue
                     elif k == 5886:
                         # Keep StoneChest diagonal ajar lid (r<=7, x>=9) and right upright lid (x>=11) solid.
-                        if ((state == 1 and r >= 8 and 2 <= x <= 8) or (state == 2 and r >= 7 and 2 <= x <= 10)) and -4 <= y < 4:
+                        if (
+                            (state == 1 and r >= 8 and 2 <= x <= 8)
+                            or (state == 2 and r >= 7 and 2 <= x <= 10)
+                        ) and -4 <= y < 4:
                             continue
                     elif k == 6051:
                         if 5 <= x <= 10 and -2 <= y < 2:
@@ -238,12 +244,21 @@ def sculpt(q, state, kind, k, closed=None):
                     elif inner <= x <= 15 - inner and -4 <= y < 4:
                         continue
                 if lo < y < hi - 1:
-                    if state and r >= (7 if k == 5886 else 8) and (
-                        (-2 <= y <= 1 and 4 <= x <= 11) if k == 6051
-                        else (-5 <= y <= 4 and (
-                            (2 <= x <= 8 if state == 1 else 1 <= x <= 11) if k == 5886
-                            else 1 <= x <= 14
-                        ))
+                    if (
+                        state
+                        and r >= (7 if k == 5886 else 8)
+                        and (
+                            (-2 <= y <= 1 and 4 <= x <= 11)
+                            if k == 6051
+                            else (
+                                -5 <= y <= 4
+                                and (
+                                    (2 <= x <= 8 if state == 1 else 1 <= x <= 11)
+                                    if k == 5886
+                                    else 1 <= x <= 14
+                                )
+                            )
+                        )
                     ):
                         color = dark
                     elif edge == 0 and kind != "other":

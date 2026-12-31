@@ -335,15 +335,18 @@ public partial class WormBoss : Boss
     }
 
     /// <summary>Apply damage to one segment, splitting the worm if a middle segment dies.</summary>
-    public void ApplySegmentDamage(int index, int amount, Vector3 knockbackDir, float knockbackForce, DamageType type)
+    public void ApplySegmentDamage(int index, int amount, Vector3 knockbackDir, float knockbackForce,
+        DamageType type, bool crit = false, int armorPenetration = 0)
     {
         if (IsDead || index < 0 || index >= _segments.Count) return;
         var seg = _segments[index];
         if (!seg.Alive) return;
         if (seg.Invulnerability > 0f) return;
         int defense = SegmentDefense(index);
-        int effective = System.Math.Max(1, DamageCalculator.Calculate(amount, type, defense, 1f));
+        int effective = DamageCalculator.CalculateNpcHit(amount, defense, crit, armorPenetration);
+        int dealt = System.Math.Min(effective, System.Math.Max(0, seg.Hp));
         seg.Hp -= effective;
+        BossDamageTracker.RecordDamage(this, dealt, null, playerAttack: true);
         seg.Invulnerability = HealthComponent.InvincibilityDuration;
         SoundManager.PlayNpcHit();
         if (seg.Hp <= 0)

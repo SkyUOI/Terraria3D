@@ -16,8 +16,12 @@ public partial class MainGameUi
     private TextureRect _emoteBubble = null!;
     private TextureRect _expression = null!;
     private readonly Texture2D?[] _expressions = new Texture2D?[48];
+    private readonly Texture2D?[] _playerEmoteFrames = new Texture2D?[2];
     private float _emoteTime;
     private int _emoteIndex;
+    private int _playerEmoteId = -1;
+    public int PlayerEmoteIdForTest => _playerEmoteId;
+    public float EmoteTimeForTest => _emoteTime;
     private Label _ruler = null!;
     private bool _showDistance;
     private TextureButton _swap = null!;
@@ -882,6 +886,26 @@ public partial class MainGameUi
                 "TombCrawlerHead" => Frame("NPC_513", 1, 1, 0),
                 "Raven" => Frame("NPC_301", 1, 5, 0),
                 "Unicorn" => Frame("NPC_86", 1, 16, 0),
+                // Remaining registered entities (vanilla Main.npcFrameCount rows).
+                "ArmedZombie" => Frame("NPC_430", 1, 7, 0),
+                "BloodZombie" => Frame("NPC_489", 1, 9, 0),
+                "BlueJellyfish" => Frame("NPC_63", 1, 7, 0),
+                "BoneThrowingSkeleton" => Frame("NPC_449", 1, 19, 0),
+                "CaveBat" => Frame("NPC_49", 1, 5, 0),
+                "Crab" => Frame("NPC_67", 1, 8, 0),
+                "Drippler" => Frame("NPC_490", 1, 8, 0),
+                "FireImp" => Frame("NPC_24", 1, 10, 0),
+                "GraniteGolem" => Frame("NPC_482", 1, 20, 0),
+                "GreekSkeleton" => Frame("NPC_481", 1, 19, 0),
+                "Harpy" => Frame("NPC_48", 1, 6, 0),
+                "Medusa" => Frame("NPC_480", 1, 25, 0),
+                "Mimic" => Frame("NPC_85", 1, 18, 0),
+                "Piranha" => Frame("NPC_58", 1, 6, 0),
+                "Shark" => Frame("NPC_65", 1, 4, 0),
+                "Skeleton" => Frame("NPC_21", 1, 15, 0),
+                "UndeadViking" => Frame("NPC_167", 1, 15, 0),
+                "WallCreeper" => Frame("NPC_164", 1, 5, 0),
+                "WallCreeperWall" => Frame("NPC_164", 1, 5, 0),
                 _ => LocalAssets.Image("UI/Bestiary/Button_Filtering"),
             };
             var entryModel = new BestiaryEntryUi
@@ -935,6 +959,7 @@ public partial class MainGameUi
             var face = ImageAction(_emotes, $"Emote_{i}", Frame("Extra_48", 8, 39, 1),
                 16 + i % 8 * 45, 46 + i / 8 * 44, () =>
                 {
+                    _playerEmoteId = -1;
                     _emoteIndex = index * 2;
                     _emoteTime = 2.4f;
                     SetPlayerInventoryOpen(false);
@@ -1578,9 +1603,23 @@ public partial class MainGameUi
         if (_bestiaryFilterGrid != null) _bestiaryFilterGrid.Visible = false;
     }
 
+    /// <summary>
+    /// Vanilla <c>EmoteBubble.MakeLocalPlayerEmote</c> (e.g. /rps): show an Extra_48
+    /// emote frame pair for 360 ticks (6 s) in place of the local expression panel slot.
+    /// </summary>
+    public void ShowPlayerEmote(int emoteId)
+    {
+        if (emoteId < 0 || emoteId >= 151) return;
+        _playerEmoteId = emoteId;
+        for (int f = 0; f < 2; f++)
+            _playerEmoteFrames[f] = Frame("Extra_48", 8, 39, 8 + emoteId * 2 + f);
+        _emoteTime = 6f;
+    }
+
     private void UpdateTools(float dt)
     {
         _emoteTime = Math.Max(0, _emoteTime - dt);
+        if (_emoteTime <= 0f) _playerEmoteId = -1;
         _emoteBubble.Visible = _emoteTime > 0;
         if (_emoteTime > 0)
         {
@@ -1589,7 +1628,10 @@ public partial class MainGameUi
                 ? camera.UnprojectPosition(Player.GlobalPosition + Vector3.Up) / _hudRoot.Scale
                 : _hudRoot.Size * 0.5f - new Vector2(0, 92);
             _emoteBubble.Position = (anchor + new Vector2(25, -56)).Round();
-            _expression.Texture = _expressions[_emoteIndex + (int)(_emoteTime * 6) % 2];
+            int blink = (int)(_emoteTime * 6) % 2;
+            _expression.Texture = _playerEmoteId >= 0
+                ? _playerEmoteFrames[blink]
+                : _expressions[_emoteIndex + blink];
         }
         _ruler.Visible = (_showDistance || (Player != null && Player.RulerLineActive)) && !BlocksWorldInput;
         if (!_ruler.Visible) return;

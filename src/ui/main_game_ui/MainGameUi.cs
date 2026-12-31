@@ -53,6 +53,12 @@ public partial class MainGameUi : Control
     }
 
     private BossHealthBar _bossBar = null!;
+    private PvpTeamIconsWidget _pvpIcons = null!;
+    private MultiplayerHudOverlay _multiplayerOverlay = null!;
+    public MultiplayerHudOverlay MultiplayerOverlayForTest => _multiplayerOverlay;
+    public PvpTeamIconsWidget PvpTeamIconsForTest => _pvpIcons;
+    public MinimapWidget MinimapForTest => _minimap;
+    public Rect2 PvpIconsRectForTest => _pvpIcons != null ? new Rect2(_pvpIcons.Position, _pvpIcons.Size) : default;
     private JourneyMenu _journeyMenu = null!;
     public JourneyMenu JourneyPowersMenu => _journeyMenu;
 
@@ -79,6 +85,8 @@ public partial class MainGameUi : Control
         BuildChestUi();
         BuildSettingsModal();
         BuildBossHealthBar();
+        BuildPvpIcons();
+        BuildMultiplayerOverlay();
         BuildJourneyMenu();
         BuildTownUi();
         BuildPylonUi();
@@ -200,9 +208,46 @@ public partial class MainGameUi : Control
         _hudRoot.AddChild(_bossBar);
     }
 
+    private void BuildMultiplayerOverlay()
+    {
+        _multiplayerOverlay = new MultiplayerHudOverlay { Name = "MultiplayerHudOverlay", Player = Player };
+        AddChild(_multiplayerOverlay);
+    }
+
+    private void BuildPvpIcons()
+    {
+        _pvpIcons = new PvpTeamIconsWidget
+        {
+            Name = "PvpTeamIcons",
+            Player = Player,
+            Visible = false,
+            ZIndex = 2,
+        };
+        _hudRoot.AddChild(_pvpIcons);
+        _pvpIcons.StateChanged = () => RefreshAllHud();
+        LayoutPvpIcons();
+    }
+
+    private void LayoutPvpIcons()
+    {
+        if (_pvpIcons == null || _hudRoot == null) return;
+        // Vanilla Main.DrawPVPIcons anchor: num = 52*0.6 = 31; num2 = 707 - 4*num + screenWidth - 800;
+        // num3 = 114 + mH + num*2 + num/2 - 12, where mH = 256 when the corner minimap is open.
+        float screenWidth = _hudRoot.Size.X;
+        float mH = _minimap != null && _minimap.CornerVisible ? 256f : 0f;
+        const float invScale = 0.6f;
+        float num = 52f * invScale;
+        float num2 = 707f - num * 4f + screenWidth - 800f;
+        float num3 = 114f + mH + num * 2f + num / 2f - 12f;
+        _pvpIcons.Position = new Vector2(Mathf.Floor(num2 - 10f), Mathf.Floor(num3));
+    }
+
+    private net.NetworkEntityProxy? _bossProxyTargetForTest;
+
     private void UpdateBossHealthBar()
     {
         entities.bosses.Boss? target = null;
+        net.NetworkEntityProxy? proxyTarget = null;
         float nearest = float.PositiveInfinity;
         if (Player?.MainScene is { } main)
         {
@@ -217,10 +262,31 @@ public partial class MainGameUi : Control
                 nearest = distance;
                 target = boss;
             }
+            if (GetTree() != null && GetTree().HasGroup("network_proxy"))
+            {
+                foreach (var node in GetTree().GetNodesInGroup("network_proxy"))
+                {
+                    if (node is not net.NetworkEntityProxy proxy || !GodotObject.IsInstanceValid(proxy) ||
+                        !proxy.IsBoss || proxy.IsDead || proxy.IsQueuedForDeletion()) continue;
+                    float distance = Player.GlobalPosition.DistanceSquaredTo(proxy.GlobalPosition);
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    target = null;
+                    proxyTarget = proxy;
+                }
+            }
         }
+        _bossProxyTargetForTest = proxyTarget;
         _bossBar.Position = new Vector2(Mathf.Floor(_hudRoot.Size.X / 2f) - 260f, _hudRoot.Size.Y - 85f);
-        _bossBar.UpdateBoss(target);
+        if (proxyTarget != null)
+            _bossBar.UpdateBossProxy(proxyTarget.TypeId, proxyTarget.Health, proxyTarget.MaxHealth,
+                proxyTarget.BossPhaseIndex, proxyTarget.IsDead);
+        else
+            _bossBar.UpdateBoss(target);
     }
+
+    public bool BossBarShowsNetworkProxyForTest => _bossProxyTargetForTest != null && _bossBar.Visible;
+    public string BossBarTypeForTest => _bossProxyTargetForTest?.TypeId ?? string.Empty;
 
     public void TogglePlayerInventory() => SetPlayerInventoryOpen(!PlayerInventoryOpen);
     public void ToggleCraftingPanel() => TogglePlayerInventory();
@@ -228,6 +294,7 @@ public partial class MainGameUi : Control
     public void HandleEscape()
     {
         if (_settingsModal.Visible) CloseSettings();
+        else if (MultilinePromptOpen) CancelMultilinePrompt();
         else if (ChatOpen) CloseChat();
         else if (_journeyMenu?.Visible == true) ToggleJourneyMenu();
         else if (_bestiary.Visible || _emotes.Visible) CloseUtilities();
@@ -354,6 +421,11 @@ public partial class MainGameUi : Control
         }
         _minimap.LayoutMap(open);
         _expandedExtrasLayer.Visible = open;
+        if (_pvpIcons != null)
+        {
+            _pvpIcons.Visible = open && Player?.MainScene?.Network is { SessionActive: true };
+            if (_pvpIcons.Visible) _pvpIcons.QueueRedraw();
+        }
         _craftLayer.Visible = open;
         _equipLayer.Visible = open;
         _chestLayer.Visible = open && _openChest != null;
@@ -380,6 +452,15 @@ public partial class MainGameUi : Control
     public override void _UnhandledKeyInput(InputEvent ev)
     {
         if (ev is not InputEventKey { Pressed: true, Echo: false } key || _settingsModal.Visible) return;
+        if (MultilinePromptOpen)
+        {
+            if (key.Keycode == Key.Escape)
+            {
+                CancelMultilinePrompt();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         if (ChatOpen)
         {
             if (key.Keycode == Key.Escape)
@@ -699,6 +780,17 @@ public partial class MainGameUi : Control
             else if (Player.GlobalPosition.DistanceSquaredTo(_lastStationPosition) > 0.25f) RefreshCraftingStrip();
             if (PlayerInventoryOpen) UpdateBannerPage(delta);
             UpdateTools((float)delta);
+            if (_pvpIcons != null)
+            {
+                bool shouldShow = PlayerInventoryOpen && Player.MainScene?.Network is { SessionActive: true };
+                if (_pvpIcons.Visible != shouldShow)
+                {
+                    _pvpIcons.Visible = shouldShow;
+                    if (shouldShow) { _pvpIcons.QueueRedraw(); RefreshAllHud(); }
+                }
+                if (_pvpIcons.Visible) _pvpIcons.QueueRedraw();
+                LayoutPvpIcons();
+            }
             UpdateHover((float)delta);
             ApplyInventoryBackPulse();
             UpdateStatusHud((float)delta);
@@ -748,6 +840,45 @@ public partial class MainGameUi : Control
                 }
             return h;
         }
+    }
+
+    // ── Showcase/test helpers for rendered multiplayer HUD screenshots ──
+    public void StageMultiplayerHudShowcaseForTest()
+    {
+        if (Player?.MainScene?.Network is not { } net) return;
+        net.SetupShowcaseSessionForTest();
+        Player.Team = 3;
+        Player.PvpEnabled = true;
+        if (Player.Profile != null) Player.Profile.Team = 3;
+        SetPlayerInventoryOpen(true);
+        RefreshAllHud();
+        LayoutHud();
+        if (_pvpIcons != null) { _pvpIcons.Visible = true; _pvpIcons.QueueRedraw(); }
+        if (_minimap != null) _minimap.RefreshMapForTest();
+    }
+
+    public void ShowOnlinePanelForTest()
+    {
+        if (_multiplayerOverlay == null) return;
+        if (!_multiplayerOverlay.OnlinePanelVisible) _multiplayerOverlay.ToggleOnlinePanel();
+    }
+
+    public void ShowFailureOverlayForTest(string code)
+    {
+        _multiplayerOverlay?.ShowFailure(code, string.Empty);
+    }
+
+    public void HideFailureOverlayForTest() => _multiplayerOverlay?.ClearFailureForTest();
+
+    public void OpenFullscreenMapForTest()
+    {
+        if (_minimap != null && !_minimap.FullscreenOpen) _minimap.ToggleFullscreenMap();
+        if (_minimap != null) _minimap.RefreshMapForTest();
+    }
+
+    public void CloseFullscreenMapForTest()
+    {
+        if (_minimap != null && _minimap.FullscreenOpen) _minimap.ToggleFullscreenMap();
     }
 
     public bool PointInUi(Vector2 point) =>

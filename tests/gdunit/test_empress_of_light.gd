@@ -619,7 +619,7 @@ func test_empress_drop_weapons_behaviors() -> void:
 	assert_int(magic.size()).is_equal(1)
 	if magic.size() == 1:
 		assert_str(magic[0].SpriteName).is_equal("Projectile_856")
-		assert_int(magic[0].PierceRemaining).is_equal(2)
+		assert_int(magic[0].PierceRemaining).is_equal(1)
 		var dmg_g: int = int(magic[0].Damage)
 		assert_bool(dmg_g == 85 or dmg_g == 170).override_failure_message(
 			"Stellar Tune damage should be 85 (or crit 170), got %d" % dmg_g).is_true()

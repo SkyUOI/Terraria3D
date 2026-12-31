@@ -86,7 +86,7 @@ func test_sentry_slots_and_staff_summoning_evict_oldest() -> void:
 			rainbow = s
 	assert_object(rainbow).override_failure_message("Rainbow Crystal sentry missing").is_not_null()
 	if rainbow != null:
-		assert_int(rainbow.BaseDamage).is_equal(216) # 130 * 1.66
+		assert_int(rainbow.BaseDamage).is_equal(215) # (int)(130 * 1.66) vanilla GetWeaponDamage truncation
 		var r_sprite = rainbow.get_node_or_null("SentrySprite")
 		assert_object(r_sprite).is_not_null()
 		if r_sprite != null:
@@ -171,8 +171,9 @@ func test_lunar_portal_sentry_sweeps_laser_and_damages_enemy() -> void:
 	assert_int(target.Health.CurrentHealth).override_failure_message(
 		"Lunar Portal laser did not damage the nearby enemy").is_less(before)
 	var dealt := before - int(target.Health.CurrentHealth)
-	# 100 base * 1.0 summon * defense 20/2 reduction = 90+ per hit.
-	assert_int(dealt).override_failure_message("Lunar Portal laser damage too low: %d" % dealt).is_greater_equal(90)
+	# 100 base * 1.0 summon, health 20 defense reduction = 10, vanilla ±15%
+	# DamageVar -> 75..105 non-crit or 150..210 crit per hit.
+	assert_int(dealt).override_failure_message("Lunar Portal laser damage out of vanilla range: %d" % dealt).is_greater_equal(75)
 	assert_int(laser_hits).override_failure_message("Laser reported no hits").is_greater_equal(1)
 
 	Engine.time_scale = 1.0
@@ -238,11 +239,11 @@ func test_rainbow_crystal_sentry_bolts_explode_for_aoe_summon_damage() -> void:
 	assert_bool(valid_bolt_sprite).override_failure_message("Projectile_644 bolt sprite missing").is_true()
 	assert_bool(saw_explosion).override_failure_message("Rainbow Crystal bolts did not explode").is_true()
 	assert_int(sentry.AttacksPerformed).override_failure_message("Rainbow Crystal sentry did not attack").is_greater_equal(1)
-	# Rainbow Crystal deals 130 * 1.22 (Stardust Helmet) = 159 before defense 20/2 = 149+.
+	# Rainbow Crystal deals (int)(130 * 1.22) = 158 (Stardust Helmet) before defense 20/2 = 149+.
 	assert_int(target_a.Health.CurrentHealth).override_failure_message("Rainbow Crystal bolt missed primary target").is_less(before_a)
 	assert_int(target_b.Health.CurrentHealth).override_failure_message("Rainbow Crystal AoE burst missed nearby second target").is_less(before_b)
 	assert_int(bolt_hits).override_failure_message("Rainbow Crystal bolt reported no hits").is_greater_equal(1)
-	assert_int(sentry.BaseDamage).is_equal(159) # 130 * 1.22 Stardust Helmet
+	assert_int(sentry.BaseDamage).is_equal(158) # (int)(130 * 1.22) Stardust Helmet
 
 	Engine.time_scale = 1.0
 	await Helper.dispose_world(self, world)

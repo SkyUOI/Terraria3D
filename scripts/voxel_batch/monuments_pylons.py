@@ -74,7 +74,9 @@ def frame(tile, style, w, h):
     for tx in range(w):
         for ty in range(h):
             raw.paste(
-                sheet.crop((x_off + tx * 18, ty * 18, x_off + tx * 18 + 16, ty * 18 + 16)),
+                sheet.crop(
+                    (x_off + tx * 18, ty * 18, x_off + tx * 18 + 16, ty * 18 + 16)
+                ),
                 (tx * 16, ty * 16),
             )
     q = raw.resize((w * 8, h * 8), 0)
@@ -96,7 +98,9 @@ def sculpt(q, fam, name=""):
     """Sculpt rotational 3D monoliths/trophies/potted plants and architectural 3D altars/picnic tables."""
     w, h = q.size
     vox = []
-    round_style = fam == "monolith" or name.startswith(("GolfTrophy", "Potted", "ShadowOrb", "CrimsonHeart"))
+    round_style = fam == "monolith" or name.startswith(
+        ("GolfTrophy", "Potted", "ShadowOrb", "CrimsonHeart")
+    )
     for y in range(h):
         row = [q.getpixel((x, y)) for x in range(w)]
         for x, c in enumerate(row):
@@ -119,7 +123,9 @@ def sculpt(q, fam, name=""):
                 half = 6 if dist_edge >= 2 else (5 if dist_edge == 1 else 4)
             else:
                 max_half = 5 if w >= 24 else 4
-                half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                half = (
+                    max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                )
 
             fill = _row_fill(row, a, b, x)
             for d in range(-half, half):

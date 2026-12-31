@@ -1,0 +1,123 @@
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+# Regression for AUDIO-RAINBOW-BOULDER-PET-1090:
+# ItemID 5654 Friendly Rainbow Boulder pet (Projectile 1090): carrying the item
+# shows the Projectile_1090 sprite companion, follows behind the player, snaps from
+# far distance, and hides when the item is removed.
+
+func _spawn_world() -> Array:
+	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_path):
+		DirAccess.remove_absolute(state_path)
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player floor.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	var cycle = world.DayCycleNode
+	var events = world.WorldEvents
+	world.SetWorldDifficulty("Classic")
+	cycle.TimeFrozen = true
+	cycle.SetMinutes(600.0)
+	cycle.set_process(false)
+	events.AutoWeatherEnabled = false
+	events.set_process(false)
+	events.SetRain(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [world, player]
+
+func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var pet = player.get_node_or_null("RainbowBoulderPet")
+	assert_object(pet).override_failure_message("Player missing RainbowBoulderPet companion").is_not_null()
+	if pet == null:
+		await Helper.dispose_world(self, world)
+		return
+	pet.set_process(false)
+	player.ClearMainInventory()
+	pet.AdvanceForTest(0.1)
+	assert_bool(bool(pet.CompanionVisible)).is_false()
+	assert_bool(bool(pet.HasPetItem)).is_false()
+
+	player.GiveItem("RainbowBoulderPet", 1)
+	pet.AdvanceForTest(0.1)
+	assert_bool(bool(pet.CompanionVisible)).override_failure_message(
+		"Carrying RainbowBoulderPet should show the companion").is_true()
+	assert_bool(bool(pet.HasPetItem)).is_true()
+	assert_bool(player.HasBuff("RainbowBoulderPet")).override_failure_message(
+		"Rainbow Boulder pet should apply permanent Buff 382").is_true()
+	var buff_name := str(TranslationServer.translate("Game.BuffName.RainbowBoulderPet"))
+	assert_bool(buff_name != "Game.BuffName.RainbowBoulderPet" and not buff_name.is_empty()).override_failure_message(
+		"Buff 382 name localization missing, got: " + buff_name).is_true()
+	assert_str(str(pet.CompanionSpriteName)).is_equal("Projectile_1090")
+	assert_int(int(pet.CompanionFrameCount)).is_equal(1)
+	var sprite = pet.get_node_or_null("RainbowBoulderPetSprite")
+	assert_object(sprite).is_not_null()
+	if sprite != null:
+		assert_bool(bool(sprite.visible)).is_true()
+		assert_float(float(sprite.PixelWorldSize)).is_equal_approx(0.03125, 0.0001)
+		assert_str(str(sprite.SpriteName)).is_equal("Projectile_1090")
+
+	# Follows a point behind the owner instead of sitting at the player origin.
+	pet.global_position = player.global_position + Vector3(8.0, 0.0, 0.0)
+	var dist_before: float = pet.global_position.distance_to(player.global_position)
+	pet.AdvanceForTest(0.5)
+	var dist_after: float = pet.global_position.distance_to(player.global_position)
+	assert_bool(dist_after < dist_before).override_failure_message(
+		"Companion should smoothly follow the player, before=%f after=%f" % [dist_before, dist_after]).is_true()
+	assert_bool(dist_after > 0.2).override_failure_message(
+		"Companion should trail behind, not overlap the player").is_true()
+	assert_float(float(pet.SpinRadians)).override_failure_message(
+		"Rolling pet should accumulate spin while moving").is_greater(0.0)
+
+	# AI_067 terrain physics: a fast downward landing (> 5 px/tick) bounces upward
+	# at 5.1 px/tick and leaves the ground.
+	var bounce_before: int = int(pet.BounceCount)
+	pet.global_position = player.global_position + Vector3(0.0, 1.2, 0.0)
+	pet.Velocity = Vector3(0.0, -12.0, 0.0)
+	var bounced := false
+	for _i in range(60):
+		pet.AdvanceForTest(1.0 / 60.0)
+		if int(pet.BounceCount) > bounce_before:
+			bounced = true
+			assert_bool(bool(pet.Grounded)).is_false()
+			assert_bool(Vector3(pet.Velocity).y > 0.0).override_failure_message(
+				"Fast terrain impact should launch the pet upward").is_true()
+			break
+	assert_bool(bounced).override_failure_message(
+		"Pet should bounce off voxel terrain after a fast fall").is_true()
+
+	# Far beyond 2000 px (62.5 world units) snaps to the follow target.
+	var snaps_before: int = int(pet.SnapCount)
+	pet.global_position = player.global_position + Vector3(70.0, 0.0, 0.0)
+	pet.AdvanceForTest(0.1)
+	assert_int(int(pet.SnapCount)).is_equal(snaps_before + 1)
+	assert_bool(pet.global_position.distance_to(player.global_position) < 2.0).override_failure_message(
+		"Companion should snap near the player from 70u away").is_true()
+
+	# Removing the item hides the companion again.
+	player.ClearMainInventory()
+	pet.AdvanceForTest(0.1)
+	assert_bool(bool(pet.CompanionVisible)).is_false()
+	assert_bool(bool(pet.HasPetItem)).is_false()
+	assert_bool(player.HasBuff("RainbowBoulderPet")).is_false()
+	assert_bool(ResourceLoader.exists("res://resources/images/Buff_382.png")).is_true()
+	assert_object(load("res://resources/images/Buff_382.png")).is_not_null()
+	await Helper.dispose_world(self, world)

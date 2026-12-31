@@ -329,13 +329,9 @@ public partial class SummonMinion : Node3D
                 "BabySlime" => "BabySlimeHop",
                 _ => "MeleeHit",
             };
-            int damage = BaseDamage;
-            if (MinionKind == "EnchantedDagger" && target.Health != null)
-            {
-                int ignored = Math.Min(25, Math.Max(0, target.Health.Defense));
-                damage += (int)Math.Ceiling(ignored * 0.5f);
-            }
-            DealMinionHit(target, toTarget.Normalized(), damage, cooldown, out _);
+            int armorPenetration = MinionKind == "EnchantedDagger" ? 25 : 0;
+            DealMinionHit(target, toTarget.Normalized(), BaseDamage, cooldown, out _,
+                armorPenetration);
         }
     }
 
@@ -424,6 +420,7 @@ public partial class SummonMinion : Node3D
             OwnerPlayer = OwnerPlayer,
             Velocity = dir * speed,
             Damage = Mathf.Max(1, Mathf.RoundToInt(BaseDamage * damageScale)),
+            ApplyDamageVariance = true,
             PierceRemaining = 1,
             BoltColor = color,
             Kind = DamageType.Summon,
@@ -462,6 +459,7 @@ public partial class SummonMinion : Node3D
             OwnerPlayer = OwnerPlayer,
             Velocity = dir.Normalized() * 19f,
             Damage = Mathf.Max(1, Mathf.RoundToInt(BaseDamage * 0.75f)),
+            ApplyDamageVariance = true,
             PierceRemaining = 1,
             BoltColor = new Color(0.72f, 0.86f, 1f),
             Kind = DamageType.Summon,
@@ -479,22 +477,20 @@ public partial class SummonMinion : Node3D
     }
 
     private void DealMinionHit(Entity target, Vector3 direction, int baseDamage, float localCooldown,
-        out int tagBonus)
+        out int tagBonus, int armorPenetration = 0)
     {
         tagBonus = ReadWhipTagBonus(target, out int tagCritChance);
         int damage = baseDamage + tagBonus;
         WhipTagBonusApplied = tagBonus;
-        if (tagCritChance > 0 && GD.Randf() * 100f < tagCritChance)
-        {
-            damage *= 2;
-            WhipTagCritProcs++;
-        }
+        bool crit = tagCritChance > 0 && GD.Randf() * 100f < tagCritChance;
         LastAttackDamage = damage;
         if (WeaponHitImmunity.AllowLocal(target.GetInstanceId(), GetInstanceId(), localCooldown))
         {
+            if (crit) WhipTagCritProcs++;
             target.ReceiveDamage(damage, direction.LengthSquared() > 0.001f ? direction.Normalized() : Vector3.Forward,
                 3.5f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) ? OwnerPlayer.MinionKnockbackBonus : 0f),
-                DamageType.Summon, playerAttack: true, respectInvincibility: false);
+                DamageType.Summon, playerAttack: true, respectInvincibility: false, crit: crit,
+                rollDamageVariance: true, armorPenetration: armorPenetration);
             HitsDealt++;
         }
         // Dark Harvest (ScytheWhip): minion hits on a Dark Harvest-tagged target proc
@@ -584,6 +580,7 @@ public partial class SummonMinion : Node3D
             Position = origin,
             Velocity = dir * 7.5f, // vanilla Projectile 433 speed 4 px/tick
             Damage = BaseDamage + bonus,
+            ApplyDamageVariance = true,
             PierceRemaining = 1,
             BoltColor = new Color(0.62f, 1f, 0.46f),
             Kind = DamageType.Summon,

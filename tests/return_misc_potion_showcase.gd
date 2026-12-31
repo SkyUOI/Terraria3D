@@ -128,6 +128,7 @@ func run() -> void:
 	player.SelectHotbarSlot(1)
 	await process_frame
 	player.UseSelectedItem()
+	player.AdvancePotionUseForTest(0.2)
 	await process_frame
 	await process_frame
 	var home_portal := world.get_node_or_null("PotionOfReturnHomePortal")

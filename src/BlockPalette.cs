@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -576,6 +577,20 @@ internal static class BlockPalette
         ("WillowLeaves", 616, "d9c75c", true),
     ];
 
+    // Vanilla Main.tileRope climbable tiles appended after every existing atlas row and
+    // voxel model so all legacy numeric model IDs remain stable.
+    private static readonly (string Id, int Tile, string Color)[] RopeRows =
+    [
+        ("Rope", 213, "9c7a3c"),
+        ("Chain", 214, "77777f"),
+        ("VineRope", 353, "2fa83a"),
+        ("SilkRope", 365, "7b72c9"),
+        ("WebRope", 366, "c9cfd8"),
+        ("SillyStreamerBlue", 449, "2f8be0"),
+        ("SillyStreamerGreen", 450, "55c84a"),
+        ("SillyStreamerPink", 451, "d84a9a"),
+    ];
+
     public static string HerbBlockId(int style, int stage) =>
         style >= 0 && style < 7 && stage >= 0 && stage < 3
             ? HerbRows[style * 3 + stage].Id : string.Empty;
@@ -634,6 +649,7 @@ internal static class BlockPalette
         foreach (var row in LivingWoodRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in SaplingRows) TileIdsById[row.Id] = row.Tile;
         foreach (var row in SaplingTreeRows) TileIdsById[row.Id] = row.Tile;
+        foreach (var row in RopeRows) TileIdsById[row.Id] = row.Tile;
         TileIdsById["RadioThingMonolith"] = 733;
     }
 
@@ -981,10 +997,11 @@ internal static class BlockPalette
         if (_installed) return;
         const int pixels = 16;
         _echoBlocksVisible = false;
-        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows + LivingWoodRows.Length + SaplingRows.Length * 2 + SaplingTreeRows.Length);
+        var size = new Vector2I(3, Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length + TrackRows.Length + EchoRows.Length + TintedIceRows.Length + InfectedHardenedSandRows.Length + CrackedBrickRows.Length + GlowPlantRows.Length + AshPlantRows.Length * AshPlantFrameCount + LatePlantRows.Length + MossAndChlorophyteRows.Length + LongMossAtlasRowCount + EvilPlantRows.Length + HerbRows.Length + FrontierGrassRows.Length + ThornRows.Length + HallowedPlantFlowerAtlasRows + LivingWoodRows.Length + SaplingRows.Length * 2 + SaplingTreeRows.Length + RopeRows.Length);
+        int ropeRowStart = size.Y - RopeRows.Length;
         int trailingSaplingRows = SaplingRows.Length * 2 + SaplingTreeRows.Length;
-        int hallowedPlantFlowerRow = size.Y - trailingSaplingRows - LivingWoodRows.Length - HallowedPlantFlowerAtlasRows;
-        int livingWoodRowStart = size.Y - trailingSaplingRows - LivingWoodRows.Length;
+        int hallowedPlantFlowerRow = size.Y - RopeRows.Length - trailingSaplingRows - LivingWoodRows.Length - HallowedPlantFlowerAtlasRows;
+        int livingWoodRowStart = size.Y - RopeRows.Length - trailingSaplingRows - LivingWoodRows.Length;
         int saplingRowStart = livingWoodRowStart + LivingWoodRows.Length;
         int saplingTreeRowStart = saplingRowStart + SaplingRows.Length * 2;
         int echoRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
@@ -1094,6 +1111,7 @@ internal static class BlockPalette
         FillLivingWoodAtlasRows(atlas, pixels, livingWoodRowStart);
         FillSaplingAtlasRows(atlas, pixels, saplingRowStart);
         FillSaplingTreeAtlasRows(atlas, pixels, saplingTreeRowStart);
+        FillRopeAtlasRows(atlas, pixels, ropeRowStart);
         var atlasTexture = ImageTexture.CreateFromImage(atlas);
         material.SetShaderParameter("atlas", atlasTexture);
         var cutoutMaterial = new ShaderMaterial
@@ -1852,6 +1870,36 @@ internal static class BlockPalette
             library.AddModel(model);
         }
         AppendTreeCactusFrameVariantModels(library);
+        AppendTrackFrameModels(library, material, size);
+        // Append climbable rope-family cutout models after every earlier model so existing
+        // voxel model IDs, atlas rows and echo-coated aliases stay fixed.
+        for (int ropeIndex = 0; ropeIndex < RopeRows.Length; ropeIndex++)
+        {
+            string id = RopeRows[ropeIndex].Id;
+            string name = id.ToLowerInvariant();
+            if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+            int row = ropeRowStart + ropeIndex;
+            var model = new VoxelBlockyModelMesh
+            {
+                ResourceName = name,
+                Mesh = BuildPlantMesh(row, size),
+                CollisionAabbs = new Godot.Collections.Array<Aabb> { new Aabb(0, 0, 0, 1, 1, 1) },
+                CollisionMask = 1,
+                CullsNeighbors = false,
+                TransparencyIndex = 1,
+                LodSkirtsEnabled = false,
+            };
+            model.SetMeshCollisionEnabled(0, false);
+            model.SetMaterialOverride(0, cutoutMaterial);
+            library.AddModel(model);
+        }
+        AppendEchoCoatedTrackFrameVariants(library, coatedMaterial);
+        // Paired FrontTrack/BackTrack models are appended after every existing track/rope/echo model
+        // so every earlier numeric voxel model ID stays unchanged.
+        AppendPairedTrackFrameModels(library, material, size);
+        AppendEchoCoatedPairedTrackFrameVariants(library, coatedMaterial);
+        AppendCornerPairedTrackFrameModels(library, material, size);
+        AppendEchoCoatedCornerPairedTrackFrameVariants(library, coatedMaterial);
         RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;
@@ -2906,6 +2954,47 @@ internal static class BlockPalette
         }
     }
 
+    private static void FillRopeAtlasRows(Image atlas, int pixels, int rowStart)
+    {
+        for (int i = 0; i < RopeRows.Length; i++)
+        {
+            var row = RopeRows[i];
+            int atlasRow = rowStart + i;
+            for (int variant = 0; variant < AtlasVariants; variant++)
+                for (int col = 0; col < 3; col++)
+                    for (int y = 0; y < pixels; y++)
+                        for (int x = 0; x < pixels; x++)
+                            SetAtlasCell(atlas, variant, col, atlasRow, x, y, new Color(0, 0, 0, 0), pixels);
+            using var source = LocalAssets.Image($"Tiles_{row.Tile}")?.GetImage();
+            if (source == null) continue;
+            // Tiles_213/214/353/365/366/449-451 store rope frames as 18px cells; column 5
+            // rows 0..2 are the three vertical segment braid variants (DrawTile_BackRope).
+            var fallback = new Color(row.Color);
+            for (int variant = 0; variant < AtlasVariants; variant++)
+            {
+                int srcX0 = 5 * 18;
+                int srcY0 = variant * 18;
+                for (int y = 0; y < pixels; y++)
+                    for (int x = 0; x < pixels; x++)
+                    {
+                        int sx = srcX0 + x;
+                        int sy = srcY0 + y;
+                        Color pixel = new Color(0, 0, 0, 0);
+                        if (sx < source.GetWidth() && sy < source.GetHeight())
+                        {
+                            var sample = source.GetPixel(sx, sy);
+                            if (sample.A >= 0.5f) pixel = sample;
+                        }
+                        else if (sx - srcX0 < 8 && x >= 4)
+                        {
+                            pixel = fallback;
+                        }
+                        SetAtlasCell(atlas, variant, 0, atlasRow, x, y, pixel, pixels);
+                    }
+            }
+        }
+    }
+
     private static void FillExtraAtlasRows(Image atlas, int pixels)
     {
         for (int i = 0; i < ExtraRows.Length; i++)
@@ -3012,6 +3101,307 @@ internal static class BlockPalette
             "Larva" or "RadioThingMonolith" or "CobwebBlock" or "MinecartTrack" or "PressureTrack" or "BoosterTrack");
 
     public static bool IsTrackBlock(string id) => id is "MinecartTrack" or "PressureTrack" or "BoosterTrack";
+
+    public static string TrackFrameResourceName(string id, bool alongZ, int frame) =>
+        $"{id.ToLowerInvariant()}_{(alongZ ? "z" : "x")}{frame}";
+
+    /// <summary>Append-only resource name for a paired FrontTrack/BackTrack voxel model.</summary>
+    public static string TrackPairedFrameResourceName(string id, bool alongZ, int front, int back) =>
+        $"{id.ToLowerInvariant()}_{(alongZ ? "z" : "x")}{front}_b{back}";
+
+    /// <summary>Append-only resource name for a 3D dual-axis corner carrying a paired track state.</summary>
+    public static string TrackCornerPairedResourceName(string id, bool alongZ, int cornerMask, int front, int back) =>
+        $"{id.ToLowerInvariant()}_c{cornerMask}_{(alongZ ? "z" : "x")}{front}_b{back}";
+
+    /// <summary>Paired back layers render slightly below the front rail to avoid coplanar z-fighting.</summary>
+    public const float PairedBackLayerYOffset = -0.012f;
+
+    private static void AppendTrackFrameModels(VoxelBlockyLibrary library, Material material, Vector2I atlasSize)
+    {
+        int trackRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length;
+        for (int trackIndex = 0; trackIndex < TrackRows.Length; trackIndex++)
+        {
+            var (id, _) = TrackRows[trackIndex];
+            int row = trackRowStart + trackIndex;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                bool alongZ = axis == 1;
+                for (int frame = 0; frame < MinecartTrackRules.FrameCount; frame++)
+                {
+                    string name = TrackFrameResourceName(id, alongZ, frame);
+                    if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                    var model = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = name,
+                        Mesh = BuildTrackFrameMesh(id, alongZ, frame, row, atlasSize),
+                        CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                        CollisionMask = 0,
+                        CullsNeighbors = false,
+                        LodSkirtsEnabled = false,
+                    };
+                    model.SetMeshCollisionEnabled(0, false);
+                    model.SetMaterialOverride(0, material);
+                    library.AddModel(model);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Append echo-coated clones of the 36-frame minecart track models after every
+    /// existing model so legacy numeric model IDs stay fixed (the main echo coated
+    /// pass ran before tracks were appended). Coated models share the frame mesh and
+    /// decode back to the same track/frame through Blocks.BaseModel.
+    /// </summary>
+    private static void AppendEchoCoatedTrackFrameVariants(VoxelBlockyLibrary library, Material coatedMaterial)
+    {
+        foreach (var (id, _) in TrackRows)
+        {
+            for (int axis = 0; axis < 2; axis++)
+            {
+                bool alongZ = axis == 1;
+                for (int frame = 0; frame < MinecartTrackRules.FrameCount; frame++)
+                {
+                    string name = TrackFrameResourceName(id, alongZ, frame);
+                    int baseIndex = library.GetModelIndexFromResourceName(name);
+                    if (baseIndex <= 0 || EchoCoatedByBase.ContainsKey(baseIndex)) continue;
+                    if (library.GetModel((uint)baseIndex) is not VoxelBlockyModelMesh meshModel ||
+                        meshModel.Mesh == null || meshModel.Mesh.GetSurfaceCount() == 0) continue;
+                    string coatedName = name + "_echo_coated";
+                    int existingCoated = library.GetModelIndexFromResourceName(coatedName);
+                    if (existingCoated > 0)
+                    {
+                        EchoCoatedByBase[baseIndex] = existingCoated;
+                        EchoBaseByCoated[existingCoated] = baseIndex;
+                        continue;
+                    }
+                    var copy = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = coatedName,
+                        Mesh = meshModel.Mesh,
+                        MeshOrthoRotationIndex = meshModel.MeshOrthoRotationIndex,
+                        SideVertexTolerance = meshModel.SideVertexTolerance,
+                        SideCutoutEnabled = meshModel.SideCutoutEnabled,
+                        Color = meshModel.Color,
+                        TransparencyIndex = meshModel.TransparencyIndex,
+                        CullsNeighbors = meshModel.CullsNeighbors,
+                        LodSkirtsEnabled = meshModel.LodSkirtsEnabled,
+                        CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                        CollisionMask = meshModel.CollisionMask,
+                    };
+                    for (int surf = 0; surf < meshModel.Mesh.GetSurfaceCount(); surf++)
+                        copy.SetMeshCollisionEnabled(surf, meshModel.IsMeshCollisionEnabled(surf));
+                    copy.SetMaterialOverride(0, coatedMaterial);
+                    int coatedIndex = library.AddModel(copy);
+                    EchoCoatedByBase[baseIndex] = coatedIndex;
+                    EchoBaseByCoated[coatedIndex] = baseIndex;
+                }
+            }
+        }
+    }
+
+    private static void AppendPairedTrackFrameModels(VoxelBlockyLibrary library, Material material, Vector2I atlasSize)
+    {
+        int trackRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length;
+        for (int trackIndex = 0; trackIndex < TrackRows.Length; trackIndex++)
+        {
+            var (id, _) = TrackRows[trackIndex];
+            int trackType = MinecartTrackRules.TrackTypeForBlockId(id);
+            int row = trackRowStart + trackIndex;
+            foreach (var pair in MinecartTrackRules.PairedBackFrames)
+            {
+                if (pair.TrackType != trackType) continue;
+                for (int axis = 0; axis < 2; axis++)
+                {
+                    bool alongZ = axis == 1;
+                    string name = TrackPairedFrameResourceName(id, alongZ, pair.FrontFrame, pair.BackFrame);
+                    if (library.GetModelIndexFromResourceName(name) >= 0) continue;
+                    var model = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = name,
+                        Mesh = BuildPairedTrackFrameMesh(alongZ, pair.FrontFrame, pair.BackFrame, row, atlasSize),
+                        CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                        CollisionMask = 0,
+                        CullsNeighbors = false,
+                        LodSkirtsEnabled = false,
+                    };
+                    model.SetMeshCollisionEnabled(0, false);
+                    model.SetMaterialOverride(0, material);
+                    library.AddModel(model);
+                }
+            }
+        }
+    }
+
+    private static void AppendEchoCoatedPairedTrackFrameVariants(VoxelBlockyLibrary library, Material coatedMaterial)
+    {
+        foreach (var (id, _) in TrackRows)
+        {
+            int trackType = MinecartTrackRules.TrackTypeForBlockId(id);
+            foreach (var pair in MinecartTrackRules.PairedBackFrames)
+            {
+                if (pair.TrackType != trackType) continue;
+                for (int axis = 0; axis < 2; axis++)
+                {
+                    bool alongZ = axis == 1;
+                    string name = TrackPairedFrameResourceName(id, alongZ, pair.FrontFrame, pair.BackFrame);
+                    int baseIndex = library.GetModelIndexFromResourceName(name);
+                    if (baseIndex <= 0 || EchoCoatedByBase.ContainsKey(baseIndex)) continue;
+                    if (library.GetModel((uint)baseIndex) is not VoxelBlockyModelMesh meshModel ||
+                        meshModel.Mesh == null || meshModel.Mesh.GetSurfaceCount() == 0) continue;
+                    string coatedName = name + "_echo_coated";
+                    int existingCoated = library.GetModelIndexFromResourceName(coatedName);
+                    if (existingCoated > 0)
+                    {
+                        EchoCoatedByBase[baseIndex] = existingCoated;
+                        EchoBaseByCoated[existingCoated] = baseIndex;
+                        continue;
+                    }
+                    var copy = new VoxelBlockyModelMesh
+                    {
+                        ResourceName = coatedName,
+                        Mesh = meshModel.Mesh,
+                        MeshOrthoRotationIndex = meshModel.MeshOrthoRotationIndex,
+                        SideVertexTolerance = meshModel.SideVertexTolerance,
+                        SideCutoutEnabled = meshModel.SideCutoutEnabled,
+                        Color = meshModel.Color,
+                        TransparencyIndex = meshModel.TransparencyIndex,
+                        CullsNeighbors = meshModel.CullsNeighbors,
+                        LodSkirtsEnabled = meshModel.LodSkirtsEnabled,
+                        CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                        CollisionMask = meshModel.CollisionMask,
+                    };
+                    for (int surf = 0; surf < meshModel.Mesh.GetSurfaceCount(); surf++)
+                        copy.SetMeshCollisionEnabled(surf, meshModel.IsMeshCollisionEnabled(surf));
+                    copy.SetMaterialOverride(0, coatedMaterial);
+                    int coatedIndex = library.AddModel(copy);
+                    EchoCoatedByBase[baseIndex] = coatedIndex;
+                    EchoBaseByCoated[coatedIndex] = baseIndex;
+                }
+            }
+        }
+    }
+
+    private static Dictionary<string, int> BuildModelNameIndex(VoxelBlockyLibrary library)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var models = library.Models;
+        for (int i = 0; i < models.Count; i++)
+        {
+            var model = models[i];
+            if (model == null) continue;
+            string name = model.ResourceName;
+            if (!string.IsNullOrEmpty(name)) index[name] = i;
+        }
+        return index;
+    }
+
+    private static HashSet<string> BuildModelNameSet(VoxelBlockyLibrary library) =>
+        new(BuildModelNameIndex(library).Keys, StringComparer.Ordinal);
+
+    private static void AppendCornerPairedTrackFrameModels(VoxelBlockyLibrary library,
+        Material material, Vector2I atlasSize)
+    {
+        int trackRowStart = Palette.Length + ExtraRows.Length + PostRows.Length + LateExtraRows.Length
+            + TerrainRows.Length + TerrainPlatformRows.Length + VanillaOverhaulRows.Length;
+        for (int trackIndex = 0; trackIndex < TrackRows.Length; trackIndex++)
+        {
+            var (id, _) = TrackRows[trackIndex];
+            int trackType = MinecartTrackRules.TrackTypeForBlockId(id);
+            int row = trackRowStart + trackIndex;
+            var meshCache = new Dictionary<(int Mask, bool AlongZ, int Back), ArrayMesh>();
+            var existingNames = BuildModelNameSet(library);
+            foreach (var pair in MinecartTrackRules.PairedBackFrames)
+            {
+                if (pair.TrackType != trackType) continue;
+                foreach (int cornerMask in MinecartTrackRules.CornerMasks)
+                {
+                    for (int axis = 0; axis < 2; axis++)
+                    {
+                        bool alongZ = axis == 1;
+                        string name = TrackCornerPairedResourceName(
+                            id, alongZ, cornerMask, pair.FrontFrame, pair.BackFrame);
+                        if (existingNames.Contains(name)) continue;
+                        var meshKey = (cornerMask, alongZ, pair.BackFrame);
+                        if (!meshCache.TryGetValue(meshKey, out var mesh))
+                        {
+                            mesh = BuildCornerPairedTrackFrameMesh(alongZ, cornerMask,
+                                pair.BackFrame, row, atlasSize);
+                            meshCache[meshKey] = mesh;
+                        }
+                        var model = new VoxelBlockyModelMesh
+                        {
+                            ResourceName = name,
+                            Mesh = mesh,
+                            CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                            CollisionMask = 0,
+                            CullsNeighbors = false,
+                            LodSkirtsEnabled = false,
+                        };
+                        model.SetMeshCollisionEnabled(0, false);
+                        model.SetMaterialOverride(0, material);
+                        library.AddModel(model);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void AppendEchoCoatedCornerPairedTrackFrameVariants(VoxelBlockyLibrary library,
+        Material coatedMaterial)
+    {
+        var modelNameIndex = BuildModelNameIndex(library);
+        foreach (var (id, _) in TrackRows)
+        {
+            int trackType = MinecartTrackRules.TrackTypeForBlockId(id);
+            foreach (var pair in MinecartTrackRules.PairedBackFrames)
+            {
+                if (pair.TrackType != trackType) continue;
+                foreach (int cornerMask in MinecartTrackRules.CornerMasks)
+                {
+                    for (int axis = 0; axis < 2; axis++)
+                    {
+                        bool alongZ = axis == 1;
+                        string name = TrackCornerPairedResourceName(
+                            id, alongZ, cornerMask, pair.FrontFrame, pair.BackFrame);
+                        if (!modelNameIndex.TryGetValue(name, out int baseIndex) || baseIndex <= 0 ||
+                            EchoCoatedByBase.ContainsKey(baseIndex)) continue;
+                        if (library.GetModel((uint)baseIndex) is not VoxelBlockyModelMesh meshModel ||
+                            meshModel.Mesh == null || meshModel.Mesh.GetSurfaceCount() == 0) continue;
+                        string coatedName = name + "_echo_coated";
+                        if (modelNameIndex.TryGetValue(coatedName, out int existingCoated) && existingCoated > 0)
+                        {
+                            EchoCoatedByBase[baseIndex] = existingCoated;
+                            EchoBaseByCoated[existingCoated] = baseIndex;
+                            continue;
+                        }
+                        var copy = new VoxelBlockyModelMesh
+                        {
+                            ResourceName = coatedName,
+                            Mesh = meshModel.Mesh,
+                            MeshOrthoRotationIndex = meshModel.MeshOrthoRotationIndex,
+                            SideVertexTolerance = meshModel.SideVertexTolerance,
+                            SideCutoutEnabled = meshModel.SideCutoutEnabled,
+                            Color = meshModel.Color,
+                            TransparencyIndex = meshModel.TransparencyIndex,
+                            CullsNeighbors = meshModel.CullsNeighbors,
+                            LodSkirtsEnabled = meshModel.LodSkirtsEnabled,
+                            CollisionAabbs = new Godot.Collections.Array<Aabb>(),
+                            CollisionMask = meshModel.CollisionMask,
+                        };
+                        for (int surf = 0; surf < meshModel.Mesh.GetSurfaceCount(); surf++)
+                            copy.SetMeshCollisionEnabled(surf, meshModel.IsMeshCollisionEnabled(surf));
+                        copy.SetMaterialOverride(0, coatedMaterial);
+                        int coatedIndex = library.AddModel(copy);
+                        EchoCoatedByBase[baseIndex] = coatedIndex;
+                        EchoBaseByCoated[coatedIndex] = baseIndex;
+                    }
+                }
+            }
+        }
+    }
 
     public static bool IsCutoutPlant(string id) =>
         id.EndsWith("Sapling", StringComparison.Ordinal) ||
@@ -3158,6 +3548,27 @@ internal static class BlockPalette
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        AppendTrackMeshGeometry(st, mask, row, atlasSize);
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildCornerPairedTrackFrameMesh(bool alongZ, int mask, int backFrame,
+        int row, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        AppendTrackMeshGeometry(st, mask, row, atlasSize);
+        if (backFrame >= 0)
+            AppendTrackFrameMeshGeometry(st, alongZ, backFrame, row, atlasSize, PairedBackLayerYOffset);
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static void AppendTrackMeshGeometry(SurfaceTool st, int mask, int row, Vector2I atlasSize)
+    {
         const int MetalCol = 0, WoodCol = 1, AccentCol = 2;
         const float RailBottom = 0.085f, RailTop = 0.14f;
         const float Gauge = 0.14f, RailHalf = 0.032f;
@@ -3217,9 +3628,186 @@ internal static class BlockPalette
         }
         // Accent plate between the rails: plain dark iron / gold pressure plate / booster pad.
         Box(AccentCol, 0.5f - 0.22f, 0.5f + 0.22f, 0.035f, 0.075f, 0.5f - 0.22f, 0.5f + 0.22f);
+    }
+
+    private static ArrayMesh BuildTrackFrameMesh(string trackId, bool alongZ, int frame, int row,
+        Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        AppendTrackFrameMeshGeometry(st, alongZ, frame, row, atlasSize, 0f);
         st.Index();
         st.GenerateTangents();
         return st.Commit();
+    }
+
+    private static float TrackFrameBoundaryHeight(int connection) => 0.14f + (6 - connection switch
+    {
+        0 => 0,
+        1 => 6,
+        2 => 16,
+        _ => 6,
+    }) / 16f;
+
+    private static float TrackFrameHeightFromPixels(int pixels) => 0.14f + (6 - pixels) / 16f;
+
+    private static ArrayMesh BuildPairedTrackFrameMesh(bool alongZ, int frontFrame, int backFrame,
+        int row, Vector2I atlasSize)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        AppendTrackFrameMeshGeometry(st, alongZ, frontFrame, row, atlasSize, 0f);
+        if (backFrame >= 0 && backFrame != frontFrame)
+            AppendTrackFrameMeshGeometry(st, alongZ, backFrame, row, atlasSize, PairedBackLayerYOffset);
+        st.Index();
+        st.GenerateTangents();
+        return st.Commit();
+    }
+
+    private static void AppendTrackFrameMeshGeometry(SurfaceTool st, bool alongZ, int frame,
+        int row, Vector2I atlasSize, float yOffset)
+    {
+        const int MetalCol = 0, WoodCol = 1, AccentCol = 2;
+        const float RailHalfWidth = 0.032f;
+        const float RailThickness = 0.055f;
+        const float Gauge = 0.14f;
+        Vector3 latUnit = alongZ ? Vector3.Right : Vector3.Back;
+
+        Vector3 P(float s, float y, float lateral = 0f) =>
+            alongZ ? new Vector3(0.5f + lateral, y + yOffset, s) : new Vector3(s, y + yOffset, 0.5f + lateral);
+
+        float HeightFromPixels(int h) => TrackFrameHeightFromPixels(h);
+        float BoundaryHeight(int connection) => TrackFrameBoundaryHeight(connection);
+
+        int[] heights = VanillaTrackFrames.TileHeight[frame];
+        var pts = new List<(float S, float Y)>(10);
+        int leftConn = VanillaTrackFrames.LeftConnection[frame];
+        int rightConn = VanillaTrackFrames.RightConnection[frame];
+        if (leftConn >= 0) pts.Add((0f, BoundaryHeight(leftConn)));
+        for (int i = 0; i < 8; i++)
+        {
+            if (heights[i] < 0) continue;
+            pts.Add(((i + 0.5f) / 8f, HeightFromPixels(heights[i])));
+        }
+        if (rightConn >= 0) pts.Add((1f, BoundaryHeight(rightConn)));
+        if (pts.Count == 0) return;
+
+        void Quad(int col, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, bool top)
+        {
+            Func<Vector3, Vector2> uv = top
+                ? TopUv
+                : p => SideUv(p, alongZ);
+            AddQuad(st, col, row, atlasSize, a, b, c, d, normal, uv(a), uv(b), uv(c), uv(d));
+        }
+
+        void RailSegment(Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a;
+            Vector3 topN = latUnit.Cross(d);
+            if (topN.LengthSquared() < 1e-8f) topN = Vector3.Up;
+            else
+            {
+                topN = topN.Normalized();
+                if (topN.Y < 0f) topN = -topN;
+            }
+            Vector3 down = Vector3.Down * RailThickness;
+            Vector3 aL = a - latUnit * RailHalfWidth, aR = a + latUnit * RailHalfWidth;
+            Vector3 bL = b - latUnit * RailHalfWidth, bR = b + latUnit * RailHalfWidth;
+            Quad(MetalCol, aL, bL, bR, aR, topN, true);
+            Quad(MetalCol, aL + down, bL + down, aL, bL, -latUnit, false);
+            Quad(MetalCol, aR + down, bR + down, aR, bR, latUnit, false);
+            Quad(MetalCol, aL + down, bL + down, bR + down, aR + down, -topN, false);
+        }
+
+        void TieBox(float s, float y)
+        {
+            float halfAlong = 0.035f, halfLat = 0.33f, halfY = 0.0225f;
+            Vector3 center = P(s, y - 0.085f);
+            Vector3 alongUnit = alongZ ? Vector3.Back : Vector3.Right;
+            // Eight corners of an axis-aligned wooden tie.
+            Vector3 p000 = center - alongUnit * halfAlong - latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p100 = center + alongUnit * halfAlong - latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p010 = center - alongUnit * halfAlong + latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p110 = center + alongUnit * halfAlong + latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p001 = center - alongUnit * halfAlong - latUnit * halfLat + Vector3.Up * halfY;
+            Vector3 p101 = center + alongUnit * halfAlong - latUnit * halfLat + Vector3.Up * halfY;
+            Vector3 p011 = center - alongUnit * halfAlong + latUnit * halfLat + Vector3.Up * halfY;
+            Vector3 p111 = center + alongUnit * halfAlong + latUnit * halfLat + Vector3.Up * halfY;
+            Quad(WoodCol, p001, p101, p111, p011, Vector3.Up, true);
+            Quad(WoodCol, p000, p100, p101, p001, -latUnit, false);
+            Quad(WoodCol, p010, p110, p111, p011, latUnit, false);
+            Quad(WoodCol, p001, p011, p111, p101, alongUnit, false);
+            Quad(WoodCol, p000, p010, p110, p100, -alongUnit, false);
+        }
+
+        float InterpolatedY(float s)
+        {
+            if (s <= pts[0].S) return pts[0].Y;
+            for (int i = 1; i < pts.Count; i++)
+            {
+                if (s > pts[i].S) continue;
+                float t = (s - pts[i - 1].S) / Mathf.Max(0.0001f, pts[i].S - pts[i - 1].S);
+                return Mathf.Lerp(pts[i - 1].Y, pts[i].Y, t);
+            }
+            return pts[^1].Y;
+        }
+
+        // Steel rails follow every contiguous height-profile column and both boundary connections.
+        for (int i = 1; i < pts.Count; i++)
+        {
+            if (pts[i].S <= pts[i - 1].S) continue;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lateral = side * Gauge;
+                Vector3 a = P(pts[i - 1].S, pts[i - 1].Y, lateral);
+                Vector3 b = P(pts[i].S, pts[i].Y, lateral);
+                RailSegment(a, b);
+            }
+        }
+
+        // Wooden ties at quarter-cell intervals where the track profile exists.
+        float sMin = pts[0].S, sMax = pts[^1].S;
+        for (float s = 0.125f; s < 0.999f; s += 0.25f)
+        {
+            if (s < sMin - 0.001f || s > sMax + 0.001f) continue;
+            bool hasTrack = false;
+            for (int i = 1; i < pts.Count; i++)
+                if (s >= pts[i - 1].S && s <= pts[i].S) { hasTrack = true; break; }
+            if (!hasTrack) continue;
+            TieBox(s, InterpolatedY(s));
+        }
+
+        // Accent bed: plain iron / gold pressure plate / orange booster strip between the rails.
+        int trackType = MinecartTrackRules.TrackTypeOfFrame(frame);
+        bool boostLeft = MinecartTrackRules.BoostLeftOfFrame(frame);
+        for (int i = 1; i < pts.Count; i++)
+        {
+            float span = pts[i].S - pts[i - 1].S;
+            if (span <= 0.001f) continue;
+            float sMid = (pts[i - 1].S + pts[i].S) * 0.5f;
+            float yMid = (pts[i - 1].Y + pts[i].Y) * 0.5f - 0.075f;
+            float halfAlong = Mathf.Min(0.22f, span * 0.45f);
+            float halfLat = trackType == MinecartTrackRules.PressureTrackType ? 0.22f : 0.17f;
+            Vector3 alongUnit = alongZ ? Vector3.Back : Vector3.Right;
+            Vector3 center = P(sMid, yMid);
+            // Keep booster arrows directional by offsetting accent blocks slightly along boost direction.
+            if (trackType == MinecartTrackRules.BoosterTrackType)
+                center += alongUnit * (boostLeft ? -0.02f : 0.02f);
+            const float halfY = 0.018f;
+            Vector3 p000 = center - alongUnit * halfAlong - latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p100 = center + alongUnit * halfAlong - latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p010 = center - alongUnit * halfAlong + latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p110 = center + alongUnit * halfAlong + latUnit * halfLat - Vector3.Up * halfY;
+            Vector3 p001 = center - alongUnit * halfAlong - latUnit * halfLat + Vector3.Up * halfY;
+            Vector3 p101 = center + alongUnit * halfAlong - latUnit * halfLat + Vector3.Up * halfY;
+            Vector3 p011 = center - alongUnit * halfAlong + latUnit * halfLat + Vector3.Up * halfY;
+            Vector3 p111 = center + alongUnit * halfAlong + latUnit * halfLat + Vector3.Up * halfY;
+            Quad(AccentCol, p001, p101, p111, p011, Vector3.Up, true);
+            Quad(AccentCol, p000, p100, p101, p001, -latUnit, false);
+            Quad(AccentCol, p010, p110, p111, p011, latUnit, false);
+            Quad(AccentCol, p001, p011, p111, p101, alongUnit, false);
+            Quad(AccentCol, p000, p010, p110, p100, -alongUnit, false);
+        }
     }
 
     private static ArrayMesh BuildPlatformMesh(int shape, int row, Vector2I atlasSize)

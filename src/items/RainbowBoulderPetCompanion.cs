@@ -1,0 +1,275 @@
+using Godot;
+using Terraria3D.buffs;
+using Terraria3D.entities;
+
+namespace Terraria3D.items;
+
+/// <summary>
+/// Vanilla Item 5654 Friendly Rainbow Boulder pet (Buff 382, Projectile 1090):
+/// - 34x36 single-frame Projectile_1090 sprite at vanilla scale 0.5 -> 0.03125 world
+///   units per source pixel.
+/// - Vanilla Projectile AI_067 rolls/bounces on terrain behind the owner (15 +
+///   player.width/2 px behind), accelerates at 0.5 px/tick² up to 4 px/tick, drags
+///   horizontally by 0.9/tick within 50 px, hops upward at 5.1 px/tick when a fast
+///   impact/obstacle sets flag19, and teleports when more than 2000 px away.
+/// - 3D mapping: horizontal XZ steering toward the ground point behind the player,
+///   vertical gravity/collision via VoxelTool raycasts (32 px = 0.5 world-unit radius),
+///   fast-impact terrain bounce, wall hop, rolling spin and 62.5u (2000 px) snap.
+///   While active it applies permanent Buff 382 (Buff_382.png).
+/// </summary>
+public partial class RainbowBoulderPetCompanion : Node3D
+{
+    public const string ItemId = "RainbowBoulderPet";
+    public const string BuffId = "RainbowBoulderPet";
+    public const int VanillaProjectileId = 1090;
+    public const string SpriteName = "Projectile_1090";
+    public const float PixelWorldSize = 0.03125f;
+    /// <summary>1 px/tick expressed in world units/sec (16 px = 0.5 world units).</summary>
+    public const float PxTickToWorld = PixelWorldSize * 60f;
+    public const float FollowDistance = 0.85f;
+    public const float SnapDistance = 62.5f; // 2000 px
+    public const float BodyRadius = 0.5f; // 32 px width/height * scale 0.5 -> 16px radius
+    public const float AccelerationPxTick2 = 0.5f;
+    public const float MaxHorizontalSpeedPxTick = 4f;
+    public const float NearTargetPx = 50f;
+    public const float GravityPxTick2 = 0.4f;
+    public const float JumpSpeedPxTick = 5.1f;
+    public const float FastImpactPxTick = 5f;
+    public const float StopSpeedPxTick = 0.3f;
+
+    public Player? OwnerPlayer { get; set; }
+    public bool CompanionVisible => _sprite != null && _sprite.Visible;
+    public string CompanionSpriteName => _sprite?.SpriteName ?? string.Empty;
+    public int CompanionFrameCount => _sprite?.TotalFrames ?? 1;
+    public bool HasPetItem { get; private set; }
+    public int SnapCount { get; private set; }
+    public int BounceCount { get; private set; }
+    public int TerrainWallHits { get; private set; }
+    public bool Grounded { get; private set; }
+    public Vector3 Velocity { get; set; }
+    public float SpinRadians { get; private set; }
+
+    private Hd2dSprite? _sprite;
+
+    public override void _Ready()
+    {
+        TopLevel = true;
+        _sprite = new Hd2dSprite
+        {
+            Name = "RainbowBoulderPetSprite",
+            SpriteName = SpriteName,
+            TotalFrames = 1,
+            SheetColumns = 1,
+            SheetRows = 1,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 1,
+            AnimationFps = 1f,
+            PixelWorldSize = PixelWorldSize,
+            BottomOffsetY = -36f * PixelWorldSize * 0.5f,
+            AlwaysAnimate = false,
+            Visible = false,
+        };
+        AddChild(_sprite);
+        _sprite.SetProcess(false);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer) || _sprite == null) return;
+        Advance((float)delta);
+    }
+
+    /// <summary>Deterministic test hook: advance companion visibility and AI_067 physics.</summary>
+    public void AdvanceForTest(float delta) => Advance(delta);
+
+    private void Advance(float delta)
+    {
+        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer) || _sprite == null) return;
+        bool hasPet = HasEquippedOrCarriedPet(OwnerPlayer);
+        HasPetItem = hasPet;
+        _sprite.Visible = hasPet;
+        SyncPetBuff(OwnerPlayer, hasPet);
+        if (!hasPet)
+        {
+            Velocity = Vector3.Zero;
+            Grounded = false;
+            SpinRadians = 0f;
+            return;
+        }
+
+        var main = OwnerPlayer.MainScene ?? GetTree()?.CurrentScene as Main;
+        Vector3 target = ComputeFollowTarget(OwnerPlayer, main);
+        if (GlobalPosition.DistanceTo(target) >= SnapDistance)
+        {
+            GlobalPosition = target;
+            Velocity = Vector3.Zero;
+            Grounded = true;
+            SnapCount++;
+            return;
+        }
+
+        float remaining = Mathf.Max(0f, delta);
+        if (remaining <= 0f) return;
+        // Substeps at the 60 Hz tick rate prevent falling through voxel terrain on
+        // large frame deltas (vanilla AI_067/Projectile physics are per-tick).
+        while (remaining > 0.00001f)
+        {
+            float step = Mathf.Min(remaining, 1f / 60f);
+            StepPhysics(main, target, step);
+            remaining -= step;
+        }
+    }
+
+    private void StepPhysics(Main? main, Vector3 target, float dt)
+    {
+        float preStepSpeedPx = Velocity.Length() / PxTickToWorld;
+        bool fastBeforeMove = preStepSpeedPx > FastImpactPxTick;
+        float accel = AccelerationPxTick2 * PixelWorldSize * 3600f;
+        float maxSpeed = MaxHorizontalSpeedPxTick * PxTickToWorld;
+
+        // Horizontal steering toward the point behind the player.
+        Vector3 toTarget = new(target.X - GlobalPosition.X, 0f, target.Z - GlobalPosition.Z);
+        float distance = toTarget.Length();
+        Vector3 horizontal = new(Velocity.X, 0f, Velocity.Z);
+        if (distance > NearTargetPx * PixelWorldSize)
+        {
+            Vector3 dir = distance > 0.001f ? toTarget / distance : Vector3.Zero;
+            horizontal += dir * accel * dt;
+            float along = horizontal.Dot(dir);
+            if (along > maxSpeed)
+                horizontal -= dir * (along - maxSpeed);
+            else if (along < -maxSpeed)
+                horizontal -= dir * (along + maxSpeed);
+        }
+        else
+        {
+            horizontal *= Mathf.Pow(0.9f, dt * 60f);
+            if (horizontal.Length() / PxTickToWorld <= StopSpeedPxTick)
+                horizontal = Vector3.Zero;
+        }
+
+        // Gravity (vanilla projectile gravity ~0.4 px/tick²).
+        float verticalVelocity = Velocity.Y - GravityPxTick2 * PixelWorldSize * 3600f * dt;
+
+        // Horizontal move with solid wall detection (AI_067 flag19 hop on obstacle).
+        Vector3 horizontalStep = horizontal * dt;
+        float horizontalDistance = horizontalStep.Length();
+        bool hitWall = false;
+        using (var tool = main?.Terrain?.GetVoxelTool())
+        {
+            if (tool != null && horizontalDistance > 0.0001f)
+            {
+                Vector3 dir = horizontalStep / horizontalDistance;
+                var hit = tool.Raycast(GlobalPosition, dir, horizontalDistance + BodyRadius);
+                if (hit != null && Mathf.Abs(hit.Normal.Y) < 0.5f)
+                {
+                    hitWall = true;
+                    TerrainWallHits++;
+                    horizontal = Vector3.Zero;
+                }
+            }
+        }
+        if (!hitWall)
+            GlobalPosition += new Vector3(horizontal.X, 0f, horizontal.Z) * dt;
+
+        // Vertical move and voxel ground collision.
+        GlobalPosition = new Vector3(GlobalPosition.X, GlobalPosition.Y + verticalVelocity * dt, GlobalPosition.Z);
+        bool landed = false;
+        float groundTopY = 0f;
+        using (var groundTool = main?.Terrain?.GetVoxelTool())
+        {
+            if (groundTool != null)
+            {
+                Vector3 castOrigin = GlobalPosition + Vector3.Up * (BodyRadius + 0.1f);
+                var hit = groundTool.Raycast(castOrigin, Vector3.Down, BodyRadius + 1.1f);
+                if (hit != null)
+                {
+                    groundTopY = castOrigin.Y - hit.Distance;
+                    if (GlobalPosition.Y <= groundTopY + BodyRadius + 0.02f)
+                    {
+                        GlobalPosition = new Vector3(GlobalPosition.X, groundTopY + BodyRadius, GlobalPosition.Z);
+                        landed = true;
+                    }
+                }
+            }
+        }
+
+        if (landed)
+        {
+            // Vanilla AI_067: flag19 (fast velocity > 5 px/tick or obstacle) launches
+            // the grounded pet upward at 5.1 px/tick; otherwise it rests/rolls on ground.
+            bool launch = fastBeforeMove || hitWall || verticalVelocity < -FastImpactPxTick * PxTickToWorld;
+            if (launch)
+            {
+                Velocity = new Vector3(horizontal.X, JumpSpeedPxTick * PxTickToWorld, horizontal.Z);
+                Grounded = false;
+                BounceCount++;
+            }
+            else
+            {
+                Velocity = new Vector3(horizontal.X, 0f, horizontal.Z);
+                Grounded = true;
+            }
+        }
+        else
+        {
+            Velocity = new Vector3(horizontal.X, verticalVelocity, horizontal.Z);
+            Grounded = false;
+        }
+
+        // Rolling spin from horizontal speed (AI_067 rotation += velocity.X / 16 * 0.5).
+        Vector3 flatVelocity = new(Velocity.X, 0f, Velocity.Z);
+        float rollSpeed = flatVelocity.Length();
+        if (rollSpeed > 0.0001f)
+        {
+            SpinRadians += rollSpeed / BodyRadius * dt;
+            if (_sprite != null)
+                _sprite.Rotation = new Vector3(0f, 0f, SpinRadians);
+        }
+    }
+
+    private static Vector3 ComputeFollowTarget(Player player, Main? main)
+    {
+        Vector3 forward = player.LastMoveDirection;
+        if (forward.LengthSquared() < 0.0001f)
+        {
+            forward = player.AimDirection;
+            forward.Y = 0f;
+        }
+        if (forward.LengthSquared() < 0.0001f) forward = Vector3.Forward;
+        forward = forward.Normalized();
+        Vector3 flatTarget = player.GlobalPosition - forward * FollowDistance;
+        float groundY = ResolveGroundY(main, flatTarget, player.GlobalPosition.Y);
+        return new Vector3(flatTarget.X, groundY + BodyRadius, flatTarget.Z);
+    }
+
+    private static float ResolveGroundY(Main? main, Vector3 position, float fallbackY)
+    {
+        using var tool = main?.Terrain?.GetVoxelTool();
+        if (tool == null) return fallbackY;
+        Vector3 origin = new(position.X, fallbackY + 1.0f, position.Z);
+        var hit = tool.Raycast(origin, Vector3.Down, 3.0f);
+        return hit != null ? origin.Y - hit.Distance : fallbackY;
+    }
+
+    private static bool HasEquippedOrCarriedPet(Player player)
+    {
+        var equipped = player.Equipment.Pet;
+        if (!equipped.IsEmpty && equipped.ItemId == ItemId) return true;
+        return player.Inventory.HasItem(ItemId, 1);
+    }
+
+    private static void SyncPetBuff(Player player, bool hasPet)
+    {
+        if (!BuffRegistry.Exists(BuffId)) return;
+        if (hasPet)
+        {
+            if (!player.HasBuff(BuffId)) player.ApplyBuff(BuffId, 0f);
+        }
+        else if (player.HasBuff(BuffId))
+        {
+            player.RemoveBuff(BuffId);
+        }
+    }
+}

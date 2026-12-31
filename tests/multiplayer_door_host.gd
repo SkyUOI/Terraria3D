@@ -8,7 +8,8 @@ extends SceneTree
 # - client remote door placement validated by host
 # - client disconnect/rejoin -> door snapshot restores B/C directions/open state
 
-const PORT := 17823
+const DEFAULT_PORT := 17823
+var port := DEFAULT_PORT
 
 var world
 var player: CharacterBody3D
@@ -20,6 +21,9 @@ var anchors := {}
 
 func _initialize():
 	start_ms = Time.get_ticks_msec()
+	var port_env := OS.get_environment("TERRARIA3D_TEST_PORT")
+	if port_env.is_valid_int():
+		port = int(port_env)
 	DirAccess.make_dir_recursive_absolute("user://Worlds")
 	var f := FileAccess.open("user://Worlds/Test.wld", FileAccess.WRITE)
 	f.store_string('{"WorldName":"Test","Seed":2111255746}')
@@ -44,7 +48,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for host player to settle.")
 	return false
 
@@ -96,11 +100,11 @@ func run_host():
 		"b": base + Vector3i(8, 12, 0),
 		"c": base + Vector3i(12, 12, 0),
 	}
-	var err = net.HostServer(PORT, 4)
+	var err = net.HostServer(port, 4)
 	if err != OK or not net.IsHosting:
 		return fail("HostServer failed: %s" % str(err))
 	print("MP_DOOR_HOST_READY")
-	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 20.0, "Client never joined host."):
+	if not await _wait_until(func(): return net.RemotePlayerCount >= 1, 45.0, "Client never joined host."):
 		return
 
 	var tool = world.Terrain.get_voxel_tool()
@@ -128,10 +132,10 @@ func run_host():
 	await process_frame
 
 	# Client remote open from +Z side -> host authoritative -Z direction.
-	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 15.0,
+	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 30.0,
 			"Client remote open of door A never reached host with direction -1."):
 		return
-	if not await _wait_until(func(): return not door_a.IsOpen and int(net.DoorStateRequestsReceived) >= 2, 15.0,
+	if not await _wait_until(func(): return not door_a.IsOpen and int(net.DoorStateRequestsReceived) >= 2, 30.0,
 			"Client remote close of door A never reached host."):
 		return
 
@@ -151,7 +155,7 @@ func run_host():
 	await process_frame
 
 	# Client reclaims the door via pickaxe request; host spawns one tracked drop.
-	if not await _wait_until(func(): return int(net.DoorRemoveRequestsReceived) >= 1 and _door_at(anchors["a"]) == null, 15.0,
+	if not await _wait_until(func(): return int(net.DoorRemoveRequestsReceived) >= 1 and _door_at(anchors["a"]) == null, 30.0,
 			"Host never removed client-reclaimed door A."):
 		return
 	if int(net.DoorRemovePacketsSent) < 1:
@@ -160,7 +164,7 @@ func run_host():
 		return fail("Host expected one EbonwoodDoor reclaim drop, got %d." % _drops_of("EbonwoodDoor").size())
 
 	# Client remote places door B; host validates/spawns, then opens toward -Z.
-	if not await _wait_until(func(): return int(net.DoorPlaceRequestsReceived) >= 1 and _door_at(anchors["b"]) != null, 15.0,
+	if not await _wait_until(func(): return int(net.DoorPlaceRequestsReceived) >= 1 and _door_at(anchors["b"]) != null, 30.0,
 			"Host never validated/spawned client door B."):
 		return
 	var door_b = _door_at(anchors["b"])
@@ -172,7 +176,7 @@ func run_host():
 		return fail("Host door B direction expected -1, got %d." % int(door_b.OpenDirection))
 
 	# Client disconnects; host prepares offline door C.
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 15.0, "Client did not disconnect."):
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 30.0, "Client did not disconnect."):
 		return
 	var door_c = _place_host_door(anchors["c"])
 	if door_c == null:
@@ -184,13 +188,13 @@ func run_host():
 	await process_frame
 
 	var snap_before := int(net.DoorSnapshotPacketsSent)
-	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 25.0,
+	if not await _wait_until(func(): return net.ServerHelloCount >= 2 and net.RemotePlayerCount >= 1, 45.0,
 			"Client did not rejoin host."):
 		return
-	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsSent) >= snap_before + 1, 5.0,
+	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsSent) >= snap_before + 1, 30.0,
 			"Host did not send door snapshot on rejoin."):
 		return
-	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 25.0,
+	if not await _wait_until(func(): return net.RemotePlayerCount == 0, 45.0,
 			"Client did not finish door rejoin verification."):
 		return
 

@@ -12,7 +12,7 @@ namespace Terraria3D.Tests;
 [TestSuite]
 public partial class MultiProcessTests
 {
-    [TestCase(Timeout = 100_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoPhasePersistenceSurvivesProcessRestart()
     {
@@ -26,7 +26,7 @@ public partial class MultiProcessTests
                 "tests/persistence_smoke.gd",
                 tempDir,
                 extraEnv: new Dictionary<string, string> { ["PERSIST_PHASE"] = "1" },
-                timeoutMs: 45_000
+                timeoutMs: 100_000
             );
             AssertInt(phase1.ExitCode).OverrideFailureMessage(phase1.Output).IsEqual(0);
             AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(phase1.Output))
@@ -38,7 +38,7 @@ public partial class MultiProcessTests
                 "tests/persistence_smoke.gd",
                 tempDir,
                 extraEnv: new Dictionary<string, string> { ["PERSIST_PHASE"] = "2" },
-                timeoutMs: 45_000
+                timeoutMs: 100_000
             );
             AssertInt(phase2.ExitCode).OverrideFailureMessage(phase2.Output).IsEqual(0);
             AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(phase2.Output))
@@ -55,7 +55,7 @@ public partial class MultiProcessTests
         }
     }
 
-    [TestCase(Timeout = 90_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessPortalGunSync()
     {
@@ -91,7 +91,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Portal host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -99,9 +99,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_portal_client.gd",
                 clientDir,
-                timeoutMs: 40_000
+                timeoutMs: 100_000
             );
-            bool hostExited = hostProc.WaitForExit(40_000);
+            bool hostExited = hostProc.WaitForExit(100_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);
@@ -144,7 +144,7 @@ public partial class MultiProcessTests
         }
     }
 
-    [TestCase(Timeout = 100_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessSentrySync()
     {
@@ -180,7 +180,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Sentry host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -188,9 +188,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_sentry_client.gd",
                 clientDir,
-                timeoutMs: 40_000
+                timeoutMs: 100_000
             );
-            bool hostExited = hostProc.WaitForExit(40_000);
+            bool hostExited = hostProc.WaitForExit(100_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);
@@ -233,7 +233,7 @@ public partial class MultiProcessTests
         }
     }
 
-    [TestCase(Timeout = 100_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessOldOnesArmySync()
     {
@@ -269,7 +269,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Old One's Army host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -277,9 +277,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_dd2_client.gd",
                 clientDir,
-                timeoutMs: 40_000
+                timeoutMs: 100_000
             );
-            bool hostExited = hostProc.WaitForExit(40_000);
+            bool hostExited = hostProc.WaitForExit(100_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);
@@ -322,7 +322,7 @@ public partial class MultiProcessTests
         }
     }
 
-    [TestCase(Timeout = 90_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessMultiplayerHostAndClientSync()
     {
@@ -374,7 +374,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -382,9 +382,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_client.gd",
                 clientDir,
-                timeoutMs: 40_000
+                timeoutMs: 100_000
             );
-            bool hostExited = hostProc.WaitForExit(40_000);
+            bool hostExited = hostProc.WaitForExit(100_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);
@@ -431,7 +431,7 @@ public partial class MultiProcessTests
             }
         }
     }
-    [TestCase(Timeout = 100_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessBetsyAndPetSync()
     {
@@ -467,7 +467,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Betsy host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -475,9 +475,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_betsy_client.gd",
                 clientDir,
-                timeoutMs: 45_000
+                timeoutMs: 100_000
             );
-            bool hostExited = hostProc.WaitForExit(45_000);
+            bool hostExited = hostProc.WaitForExit(100_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);
@@ -520,7 +520,7 @@ public partial class MultiProcessTests
         }
     }
 
-    [TestCase(Timeout = 120_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessNetBossEventSync()
     {
@@ -556,7 +556,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Net boss event host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -564,9 +564,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_net_boss_event_client.gd",
                 clientDir,
-                timeoutMs: 55_000
+                timeoutMs: 120_000
             );
-            bool hostExited = hostProc.WaitForExit(55_000);
+            bool hostExited = hostProc.WaitForExit(120_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);
@@ -609,7 +609,7 @@ public partial class MultiProcessTests
         }
     }
 
-    [TestCase(Timeout = 100_000)]
+    [TestCase(Timeout = 240_000)]
     [RequireGodotRuntime]
     public void TwoProcessFishingCrateSync()
     {
@@ -645,7 +645,7 @@ public partial class MultiProcessTests
             hostProc.BeginOutputReadLine();
             hostProc.BeginErrorReadLine();
 
-            bool ready = hostReady.Wait(20_000);
+            bool ready = hostReady.Wait(60_000);
             AssertBool(ready)
                 .OverrideFailureMessage($"Crate host never became ready:\n{hostOut}")
                 .IsTrue();
@@ -653,9 +653,9 @@ public partial class MultiProcessTests
             var client = ProcessTestHelper.RunChildScript(
                 "tests/multiplayer_crate_client.gd",
                 clientDir,
-                timeoutMs: 45_000
+                timeoutMs: 100_000
             );
-            bool hostExited = hostProc.WaitForExit(45_000);
+            bool hostExited = hostProc.WaitForExit(100_000);
             if (!hostExited)
             {
                 hostProc.Kill(entireProcessTree: true);

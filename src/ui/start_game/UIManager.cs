@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.net;
 
 namespace Terraria3D.ui.start_game;
 
@@ -38,6 +39,26 @@ public partial class UIManager : Node
 
     /// <summary>Current top panel in the menu navigation stack (Main = title screen).</summary>
     public MenuPanel CurrentPanel => _history.Count > 0 ? _history[^1] : MenuPanel.Main;
+
+    public StartGame? Host => GetParent() as StartGame;
+    public Control? MultiplayerPanel => _panels.TryGetValue(MenuPanel.Multiplayer, out var panel) ? panel : null;
+    public void OpenMultiplayerCharacterSelect()
+    {
+        MultiplayerManager.ClearPending();
+        MultiplayerManager.BeginMultiplayerMenu();
+        if (PlayerChoosePanel is PlayerChoose playerChoose)
+            playerChoose.LoadAndShow();
+        if (CurrentPanel == MenuPanel.Main)
+            NavigateTo(MenuPanel.PlayerChoose);
+    }
+
+    public void OpenMultiplayerLobby()
+    {
+        if (!_panels.ContainsKey(MenuPanel.Multiplayer)) return;
+        if (CurrentPanel != MenuPanel.Multiplayer)
+            NavigateTo(MenuPanel.Multiplayer);
+        else _panels[MenuPanel.Multiplayer].Show();
+    }
 
     public bool IsSubmenuDimmerVisibleForTest => _submenuDimmer?.Visible == true;
     public float SubmenuDimmerAlphaForTest => _submenuDimmer?.Color.A ?? 0f;

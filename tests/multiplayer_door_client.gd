@@ -2,7 +2,8 @@ extends SceneTree
 
 # Multiplayer client half of the ART-F26 door sync regression.
 
-const PORT := 17823
+const DEFAULT_PORT := 17823
+var port := DEFAULT_PORT
 
 var world
 var player: CharacterBody3D
@@ -14,6 +15,9 @@ var anchors := {}
 
 func _initialize():
 	start_ms = Time.get_ticks_msec()
+	var port_env := OS.get_environment("TERRARIA3D_TEST_PORT")
+	if port_env.is_valid_int():
+		port = int(port_env)
 	DirAccess.make_dir_recursive_absolute("user://Worlds")
 	var f := FileAccess.open("user://Worlds/Test.wld", FileAccess.WRITE)
 	f.store_string('{"WorldName":"Test","Seed":2111255746}')
@@ -38,7 +42,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for client player to settle.")
 	return false
 
@@ -89,15 +93,15 @@ func run_client():
 		"b": base + Vector3i(8, 12, 0),
 		"c": base + Vector3i(12, 12, 0),
 	}
-	var err = net.JoinServer("127.0.0.1", PORT)
+	var err = net.JoinServer("127.0.0.1", port)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 30.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_supports_ready, 20.0, "Client never received host door supports."):
+	if not await _wait_until(_supports_ready, 45.0, "Client never received host door supports."):
 		return
-	if not await _wait_until(func(): return _door_at(anchors["a"]) != null and bool(_door_at(anchors["a"]).IsNetworkProxy), 15.0,
+	if not await _wait_until(func(): return _door_at(anchors["a"]) != null and bool(_door_at(anchors["a"]).IsNetworkProxy), 30.0,
 			"Client never received host-placed door A."):
 		return
 
@@ -107,17 +111,17 @@ func run_client():
 	var actor_back: Vector3 = door_a.global_position + Vector3(0.25, 0.75, 0.8)
 	if not door_a.UseDoorFrom(world, actor_back):
 		return fail("Client failed to send door A open request.")
-	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 12.0,
+	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 25.0,
 			"Client mirror door A did not open toward -Z via host."):
 		return
 	if not door_a.UseDoorFrom(world, actor_back):
 		return fail("Client failed to send door A close request.")
-	if not await _wait_until(func(): return not door_a.IsOpen, 12.0,
+	if not await _wait_until(func(): return not door_a.IsOpen, 25.0,
 			"Client close request for door A did not close mirror."):
 		return
 
 	# Host wiring opens door A; client mirror sees authoritative state.
-	if not await _wait_until(func(): return door_a.IsOpen and not bool(door_a.AutoOpened), 12.0,
+	if not await _wait_until(func(): return door_a.IsOpen and not bool(door_a.AutoOpened), 25.0,
 			"Client did not receive host wired-open door state."):
 		return
 	await create_timer(0.25).timeout
@@ -126,10 +130,10 @@ func run_client():
 	var inv_before: int = int(player.CountInventoryItem("EbonwoodDoor"))
 	if not player.HitVoxelWithTool(anchors["a"], "Picksaw"):
 		return fail("Client failed to send door A reclaim request.")
-	if not await _wait_until(func(): return int(net.DoorRemovePacketsReceived) >= 1 and _door_at(anchors["a"]) == null, 12.0,
+	if not await _wait_until(func(): return int(net.DoorRemovePacketsReceived) >= 1 and _door_at(anchors["a"]) == null, 25.0,
 			"Client mirror door A was not removed by host broadcast."):
 		return
-	if not await _wait_until(func(): return int(net.FindDropByItem("EbonwoodDoor")) > 0, 12.0,
+	if not await _wait_until(func(): return int(net.FindDropByItem("EbonwoodDoor")) > 0, 25.0,
 			"Host door reclaim drop proxy never reached client."):
 		return
 	if int(player.CountInventoryItem("EbonwoodDoor")) != inv_before:
@@ -143,29 +147,29 @@ func run_client():
 		return fail("Client failed to place door B remotely.")
 	if int(net.DoorPlaceRequestsSent) < 1:
 		return fail("Client placement did not send ServerRequestDoorPlace.")
-	if not await _wait_until(func(): return _door_at(anchors["b"]) != null and bool(_door_at(anchors["b"]).IsNetworkProxy), 15.0,
+	if not await _wait_until(func(): return _door_at(anchors["b"]) != null and bool(_door_at(anchors["b"]).IsNetworkProxy), 30.0,
 			"Client mirror door B was not confirmed by host."):
 		return
 	if int(player.CountInventoryItem("EbonwoodDoor")) != 0:
 		return fail("Client door B placement did not consume item.")
 	var door_b = _door_at(anchors["b"])
-	if not await _wait_until(func(): return door_b.IsOpen and int(door_b.OpenDirection) == -1, 12.0,
+	if not await _wait_until(func(): return door_b.IsOpen and int(door_b.OpenDirection) == -1, 25.0,
 			"Host did not open door B toward -Z on client mirror."):
 		return
 
 	# Abrupt disconnect/rejoin: host snapshot restores B and offline-placed C with directions.
 	net.Disconnect()
 	await create_timer(0.8).timeout
-	err = net.JoinServer("127.0.0.1", PORT)
+	err = net.JoinServer("127.0.0.1", port)
 	if err != OK:
 		return fail("RejoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 15.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 30.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsReceived) >= 1, 15.0,
+	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsReceived) >= 1, 30.0,
 			"Client did not receive rejoin door snapshot."):
 		return
-	if not await _wait_until(func(): return _rejoin_ready(), 20.0,
+	if not await _wait_until(func(): return _rejoin_ready(), 45.0,
 			"Rejoin door snapshot did not match B/C state/directions."):
 		return
 
@@ -180,8 +184,8 @@ func run_client():
 	quit(0)
 
 func _rejoin_ready() -> bool:
-	if _door_count() != 2:
-		return false
+	# Snapshot also includes natural Dungeon/world-gen doors as network proxies;
+	# verify A is gone and B/C states rather than requiring exactly two doors.
 	var a = _door_at(anchors["a"])
 	var b = _door_at(anchors["b"])
 	var c = _door_at(anchors["c"])

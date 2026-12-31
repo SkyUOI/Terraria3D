@@ -1,0 +1,104 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading;
+using GdUnit4;
+using static GdUnit4.Assertions;
+
+namespace Terraria3D.Tests;
+
+[TestSuite]
+public partial class ConstantIdentityMultiProcessTests
+{
+    [TestCase(Timeout = 120_000)]
+    [RequireGodotRuntime]
+    public void TwoProcessConstantIdentitySync()
+    {
+        string tempDir = Path.Combine(
+            Path.GetTempPath(),
+            $"terraria3d_gdunit_const_{Guid.NewGuid():N}"
+        );
+        string hostDir = Path.Combine(tempDir, "host");
+        string clientDir = Path.Combine(tempDir, "client");
+        Process? hostProc = null;
+        try
+        {
+            var hostPsi = ProcessTestHelper.CreateHeadlessScriptStartInfo(
+                "tests/multiplayer_constant_host.gd",
+                hostDir
+            );
+            var hostOut = new StringBuilder();
+            using var hostReady = new ManualResetEventSlim(false);
+            hostProc = new Process { StartInfo = hostPsi };
+            hostProc.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                lock (hostOut) hostOut.AppendLine(e.Data);
+                if (e.Data.Contains("MP_CONST_HOST_READY", StringComparison.Ordinal))
+                    hostReady.Set();
+            };
+            hostProc.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                lock (hostOut) hostOut.AppendLine(e.Data);
+            };
+            hostProc.Start();
+            hostProc.BeginOutputReadLine();
+            hostProc.BeginErrorReadLine();
+
+            bool ready = hostReady.Wait(30_000);
+            AssertBool(ready)
+                .OverrideFailureMessage($"Constant host never became ready:\n{hostOut}")
+                .IsTrue();
+            if (!ready) return;
+
+            var client = ProcessTestHelper.RunChildScript(
+                "tests/multiplayer_constant_client.gd",
+                clientDir,
+                timeoutMs: 60_000
+            );
+            bool hostExited = hostProc.WaitForExit(60_000);
+            if (!hostExited)
+            {
+                hostProc.Kill(entireProcessTree: true);
+                hostProc.WaitForExit(5_000);
+            }
+            else
+            {
+                hostProc.WaitForExit();
+            }
+
+            string hostLog = hostOut.ToString();
+            AssertBool(hostExited).OverrideFailureMessage($"Constant host timed out:\n{hostLog}").IsTrue();
+            AssertInt(hostProc.ExitCode).OverrideFailureMessage(hostLog).IsEqual(0);
+            AssertInt(client.ExitCode).OverrideFailureMessage(client.Output).IsEqual(0);
+            AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(hostLog))
+                .OverrideFailureMessage($"Constant host error:\n{hostLog}")
+                .IsFalse();
+            AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(client.Output))
+                .OverrideFailureMessage($"Constant client error:\n{client.Output}")
+                .IsFalse();
+            AssertString(hostLog).Contains("MP_CONST_HOST_OK");
+            AssertString(client.Output).Contains("MP_CONST_CLIENT_OK");
+        }
+        finally
+        {
+            if (hostProc != null)
+            {
+                try
+                {
+                    if (!hostProc.HasExited)
+                        hostProc.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Process already exited.
+                }
+                hostProc.Dispose();
+            }
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+}

@@ -136,6 +136,50 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	sm.PlaySound3D("Dig_0", pos, -4.0, 0.08, 0.0)
 	assert_str(str(sm.LastSpatialBus)).is_equal("Effects")
 
+	# Default legacy item styles stop/restart the previous instance; overlap-exception
+	# styles and single-instance styles do not increment RestartPreviousCount.
+	sm.AdvanceSfxTimersForTest(100.0)
+	var restart_before := int(sm.RestartPreviousCount)
+	var played_restart_before := int(sm.PlayedCount)
+	sm.PlayLegacy(2, 5, pos)
+	sm.PlayLegacy(2, 5, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(played_restart_before + 2)
+	assert_int(int(sm.RestartPreviousCount)).is_equal(restart_before + 1)
+	sm.PlayLegacy(2, 9, pos)
+	sm.PlayLegacy(2, 9, pos)
+	assert_int(int(sm.RestartPreviousCount)).is_equal(restart_before + 1)
+	sm.AdvanceSfxTimersForTest(100.0)
+	sm.PlayLegacy(2, 5, pos)
+	assert_int(int(sm.RestartPreviousCount)).is_equal(restart_before + 1)
+	# Types 47-52 share group Item_133_138: 48 restarts 47's instance.
+	sm.AdvanceSfxTimersForTest(100.0)
+	sm.PlayLegacy(47, 0, pos)
+	sm.PlayLegacy(48, 0, pos)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_134")
+	assert_int(int(sm.RestartPreviousCount)).is_equal(restart_before + 2)
+
+	# Single-instance legacy styles (e.g. Item 53/55) suppress repeats while the
+	# previous stream is active, then accept playback after its duration elapses.
+	sm.AdvanceSingleInstanceTimersForTest(100.0)
+	var single_before := int(sm.PlayedCount)
+	var suppressed_before := int(sm.SingleInstanceSuppressedCount)
+	sm.PlayLegacy(2, 53, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(single_before + 1)
+	sm.PlayLegacy(2, 53, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(single_before + 1)
+	assert_int(int(sm.SingleInstanceSuppressedCount)).is_equal(suppressed_before + 1)
+	sm.PlayLegacy(2, 55, pos)
+	sm.PlayLegacy(2, 55, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(single_before + 2)
+	assert_int(int(sm.SingleInstanceSuppressedCount)).is_equal(suppressed_before + 2)
+	# Non-single item style 1 still starts each call.
+	sm.PlayLegacy(2, 1, pos)
+	sm.PlayLegacy(2, 1, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(single_before + 4)
+	sm.AdvanceSingleInstanceTimersForTest(10.0)
+	sm.PlayLegacy(2, 53, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(single_before + 5)
+
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()
 
@@ -303,6 +347,98 @@ func test_moon_lord_countdown_ducks_and_silences_music() -> void:
 	assert_int(int(sm.ActiveMusicCue)).is_equal(1)
 	assert_float(float(sm.ActiveMusicVolumeLinear)).is_equal_approx(0.45, 0.001)
 	spawn.ClearPendingBossSpawn()
+	await Helper.dispose_world(self, world)
+
+func test_party_girl_swap_ducks_during_moon_lord_countdown() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var spawn = world.get_node("SpawnManager")
+	spawn.set_process(false)
+	spawn.ClearPendingBossSpawn()
+	assert_bool(world.TogglePartyGirlMusicSwapForTest()).is_true()
+	var swap = world.DayCycleNode.get_node("MusicSwapController")
+	swap.set_process(false)
+	# Let the swap controller fade in daytime Music_63 (cue 63, 0.9 volume correction).
+	for _i in range(40):
+		swap._process(0.1)
+	assert_bool(bool(swap.SwapActive)).is_true()
+	assert_str(str(swap.SelectedSwapTrack)).is_equal("Music_63.ogg")
+	assert_float(float(swap.MoonLordDuckGain)).is_equal_approx(1.0, 0.0001)
+	var swap_day: AudioStreamPlayer = swap.get_node("SwapDay")
+	assert_float(float(swap_day.volume_linear)).is_equal_approx(0.45 * 0.9, 0.001)
+
+	# 30 s remaining Moon Lord countdown -> gain 0.25 applied to swap tracks.
+	spawn.ScheduleBossSpawn("MoonLord", 30.0)
+	swap._process(0.1)
+	assert_float(float(swap.MoonLordDuckGain)).is_equal_approx(0.25, 0.0001)
+	assert_float(float(swap_day.volume_linear)).is_equal_approx(0.45 * 0.9 * 0.25, 0.0005)
+
+	# Final 20% (12 s / 720 ticks) -> gain 0.
+	spawn.ScheduleBossSpawn("MoonLord", 12.0)
+	swap._process(0.1)
+	assert_float(float(swap.MoonLordDuckGain)).is_zero()
+	assert_float(float(swap_day.volume_linear)).is_zero()
+
+	# Clearing pending countdown restores full swap volume.
+	spawn.ClearPendingBossSpawn()
+	swap._process(0.1)
+	assert_float(float(swap.MoonLordDuckGain)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(swap_day.volume_linear)).is_equal_approx(0.45 * 0.9, 0.001)
+	world.TogglePartyGirlMusicSwapForTest()
+	await Helper.dispose_world(self, world)
+
+func test_music_box_track_ducks_during_moon_lord_countdown() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var cycle = holder[1]
+	var spawn = world.get_node("SpawnManager")
+	spawn.set_process(false)
+	spawn.ClearPendingBossSpawn()
+	var player: CharacterBody3D = world.get_node("Player")
+	var tool = world.Terrain.get_voxel_tool()
+	var cell := Vector3i((player.global_position / 0.5).floor()) + Vector3i(0, 2, -3)
+	tool.set_voxel(cell, 0)
+	tool.set_voxel(cell + Vector3i(0, -1, 0), int(world.GetBlockModel("Stone")))
+	player.ClearMainInventory()
+	player.GiveItem("MusicBoxUnderground", 1)
+	assert_bool(player.SelectItemById("MusicBoxUnderground")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(cell)).is_true()
+	var box = get_tree().get_nodes_in_group("placed_furniture").back()
+	assert_int(int(box.MusicCue)).is_equal(4)
+	box.ToggleFixture()
+	cycle._process(4.0)
+	assert_int(int(cycle.ActiveBoxCue)).is_equal(4)
+	var box_player: AudioStreamPlayer = null
+	for child in cycle.get_children():
+		if child is AudioStreamPlayer and child.stream != null and str(child.stream.resource_path).ends_with("Music_4.ogg"):
+			box_player = child
+			break
+	assert_object(box_player).override_failure_message("DayCycle missing Music_4 box voice").is_not_null()
+	if box_player == null:
+		box.free()
+		await Helper.dispose_world(self, world)
+		return
+	assert_float(float(cycle.MoonLordDuckGain)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(box_player.volume_linear)).is_equal_approx(0.45, 0.001)
+
+	# 30 s remaining Moon Lord countdown -> gain 0.25 applied to DayCycle music-box track.
+	spawn.ScheduleBossSpawn("MoonLord", 30.0)
+	cycle._process(0.1)
+	assert_float(float(cycle.MoonLordDuckGain)).is_equal_approx(0.25, 0.0001)
+	assert_float(float(box_player.volume_linear)).is_equal_approx(0.45 * 0.25, 0.0005)
+
+	# Final 20% (12 s / 720 ticks) -> gain 0; the music box voice is silent.
+	spawn.ScheduleBossSpawn("MoonLord", 12.0)
+	cycle._process(0.1)
+	assert_float(float(cycle.MoonLordDuckGain)).is_zero()
+	assert_float(float(box_player.volume_linear)).is_zero()
+
+	# Clearing the countdown restores full music-box volume.
+	spawn.ClearPendingBossSpawn()
+	cycle._process(0.1)
+	assert_float(float(cycle.MoonLordDuckGain)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(box_player.volume_linear)).is_equal_approx(0.45, 0.001)
+	box.free()
 	await Helper.dispose_world(self, world)
 
 func test_music_complete_catalog_and_alternate_rotation() -> void:

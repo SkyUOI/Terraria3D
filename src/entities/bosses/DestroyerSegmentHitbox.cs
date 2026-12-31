@@ -45,7 +45,8 @@ public partial class DestroyerSegmentHitbox : StaticBody3D, IDamageable
         if (IsDead || body is not Player player || player.IsDead) return;
         if (player.IsInGroup("network_proxy") || player.IsDead) return;
         Vector3 dir = (player.GlobalPosition - GlobalPosition).Normalized();
-        player.TakeDamage(ContactDamage, dir, 3.0f, DamageType.Contact);
+        player.TakeDamage(ContactDamage, dir, 3.0f, DamageType.Contact,
+            VanillaDeathMessages.ForEntity(OwnerBoss));
     }
 
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)
@@ -55,7 +56,26 @@ public partial class DestroyerSegmentHitbox : StaticBody3D, IDamageable
         if (!canTakeHit) return;
         if (!IsTail)
             OwnerBoss.TrySpawnDestroyerProbeFromHit(this, false);
-        int effective = DamageCalculator.Calculate(amount, type, Defense, 1f);
-        OwnerBoss.TakeDamage(System.Math.Max(1, effective), knockbackDirection, knockbackForce * 0.25f, type);
+        int effective = DamageCalculator.CalculateNpcHit(amount, Defense);
+        // Destroyer boss defense is 0, so forwarding the post-segment amount applies
+        // exactly one defense step (the segment's) and records the boss attempt damage.
+        OwnerBoss.TakeDamage(System.Math.Max(1, effective), knockbackDirection,
+            knockbackForce * 0.25f, type);
+    }
+
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
+        bool crit, bool rollDamageVariance = false, int armorPenetration = 0)
+    {
+        if (IsDead || OwnerBoss == null) return;
+        bool canTakeHit = OwnerBoss.Health != null && !OwnerBoss.Health.IsInvincible && !OwnerBoss.IsDead;
+        if (!canTakeHit) return;
+        if (!IsTail)
+            OwnerBoss.TrySpawnDestroyerProbeFromHit(this, false);
+        int damage = amount;
+        if (rollDamageVariance && damage > 0)
+            damage = world.DamageVariance.Roll(damage, OwnerBoss.Player?.Luck ?? 0f);
+        int effective = DamageCalculator.CalculateNpcHit(damage, Defense, crit, armorPenetration);
+        OwnerBoss.TakeDamage(System.Math.Max(1, effective), knockbackDirection,
+            knockbackForce * 0.25f, type);
     }
 }

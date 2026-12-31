@@ -207,8 +207,13 @@ func test_status_hud() -> void:
 	await process_frame
 	await process_frame
 	check(ui.StatusFeedCount > feed_before, "Status feed did not receive Blood Moon message")
-	check(str(ui.StatusFeedText(ui.StatusFeedCount - 1)) == str(TranslationServer.translate("Legacy.LegacyMisc.8")),
-		"Blood Moon chat line must use Legacy.LegacyMisc.8")
+	var blood_moon_text := str(TranslationServer.translate("Legacy.LegacyMisc.8"))
+	var blood_moon_found := false
+	for i in range(feed_before, ui.StatusFeedCount):
+		if str(ui.StatusFeedText(i)) == blood_moon_text:
+			blood_moon_found = true
+			break
+	check(blood_moon_found, "Blood Moon chat line must use Legacy.LegacyMisc.8")
 	var newest = widget("StatusLine_%d" % (ui.StatusFeedCount - 1))
 	check(newest != null and newest.visible and not str(newest.text).is_empty(), "Newest status feed line is not visible")
 	check(view.encloses(bounds("StatusLine_%d" % (ui.StatusFeedCount - 1))), "Status feed line out of viewport")

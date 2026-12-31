@@ -42,5 +42,7 @@ specified_godot/
 /vanilla-resource/
 /vanilla-source/
 
+.agent/
+
 # Vidar 原始运行日志（不入库）
 .agent/runs/

@@ -120,7 +120,7 @@ public partial class PlacedHouseItem
         return false;
     }
 
-    private static bool Supported(Main main, Vector3I cell)
+    internal static bool Supported(Main main, Vector3I cell)
     {
         int model = main.GetVoxelModel(cell);
         return SupportsBanner(model) ||

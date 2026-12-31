@@ -6,8 +6,8 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Regression for endgame weapon fidelity (COM-07):
 # - MusketBall / RocketI are proper Ammo items (7 / 40 ammo damage), MusketBall sold by Arms Dealer.
 # - SDMG is a bullet gun: requires MusketBall ammo, fires fast Ranged projectiles, damage = 85 + 7 (x2 on crit).
-# - Celebration Mk2 is a rocket launcher: requires RocketI ammo, fires Projectile_714 rockets that
-#   explode for (50 + 40) Ranged damage in an AoE hitting multiple enemies.
+# - Celebration Mk2 is a channeled rocket launcher: held Projectile_714 fires 715-718 rockets
+#   every 8 ticks that explode for (50 + 40) Ranged damage in an AoE hitting multiple enemies.
 # - Terrarian spawns an authentic Projectile_603 yoyo that flies out, deals Melee damage and returns.
 # - Additional boss Magic weapons (LaserRifle, HeatRay, WaspGun, ...) cast with real mana specs and
 #   PygmyStaff summons a Pygmy minion instead of melee swinging.
@@ -109,7 +109,7 @@ func test_sdmg_requires_musket_balls_and_fires_ranged_bullets() -> void:
 		var dmg: int = int(bullet.Damage)
 		assert_bool(dmg == 92 or dmg == 184).override_failure_message(
 			"SDMG bullet damage should be (85 + 7) = 92 or crit 184, got %d" % dmg).is_true()
-		assert_str(str(bullet.SpriteName)).is_equal("")
+		assert_str(str(bullet.SpriteName)).is_equal("Projectile_14")
 		assert_int(int(bullet.SpriteFrames)).is_equal(1)
 		assert_bool(float(bullet.ExplosionRadius) <= 0.001).is_true()
 	# SDMG has a 2/3 chance not to consume ammo; at most one ball may be consumed.
@@ -122,7 +122,11 @@ func test_sdmg_requires_musket_balls_and_fires_ranged_bullets() -> void:
 	while Engine.get_physics_frames() < deadline_frame and target.Health.CurrentHealth == before:
 		await get_tree().physics_frame
 	var dealt := before - int(target.Health.CurrentHealth)
-	assert_int(dealt).override_failure_message("SDMG bullet did not damage the aligned enemy").is_greater_equal(80)
+	# 92 ranged damage rolls vanilla ±15% DamageVar, then target defense reduces
+	# half its value (critical hits double the post-defense result).
+	var sdm_min_hit := maxi(1, int(round(92.0 * 0.85)) - int(int(target.Health.Defense) * 0.5))
+	assert_int(dealt).override_failure_message(
+		"SDMG bullet damage out of vanilla range: %d (min %d)" % [dealt, sdm_min_hit]).is_greater_equal(sdm_min_hit)
 
 	Engine.time_scale = 1.0
 	await Helper.dispose_world(self, world)
@@ -153,28 +157,44 @@ func test_celebration_mk2_fires_authentic_rockets_with_aoe() -> void:
 	var before_b: int = target_b.Health.CurrentHealth
 
 	player.GiveItem("RocketI", 5)
+	player.CelebrationForcedModeForTest = 0
+	var rockets_before: int = int(player.CountInventoryItem("RocketI"))
 	_use_item(player, "Celeb2")
-	var rockets := get_tree().get_nodes_in_group("ranged_projectile")
-	assert_int(rockets.size()).override_failure_message("Celebration Mk2 did not fire a rocket").is_equal(1)
-	var rocket_valid := false
+	var held := get_tree().get_nodes_in_group("celebration_held_projectile")
+	assert_int(held.size()).override_failure_message(
+		"Celebration Mk2 should spawn held Projectile 714").is_equal(1)
+	var rockets: Array = []
+	var deadline_frame: int = Engine.get_physics_frames() + 60
+	while Engine.get_physics_frames() < deadline_frame:
+		await get_tree().physics_frame
+		rockets.clear()
+		for r in get_tree().get_nodes_in_group("celebration_rocket_projectile"):
+			if is_instance_valid(r) and not r.is_queued_for_deletion() and not bool(r.Finished) and not bool(r.HasExploded):
+				rockets.append(r)
+		if rockets.size() > 0:
+			break
+	assert_int(rockets.size()).override_failure_message(
+		"Celebration Mk2 held projectile should fire one rocket").is_equal(1)
 	if rockets.size() == 1:
 		var rocket = rockets[0]
-		var dmg: int = int(rocket.Damage)
-		if (dmg == 90 or dmg == 180) and str(rocket.SpriteName) == "Projectile_714" and int(rocket.SpriteFrames) == 7 \
-				and float(rocket.ExplosionRadius) > 2.0:
-			rocket_valid = true
-		var rsprite = rocket.get_node_or_null("ProjectileSprite")
+		rocket.Crit = false
+		rocket.CritChance = 0
+		rocket.ApplyDamageVariance = false
+		assert_int(int(rocket.ProjectileId)).is_between(715, 718)
+		assert_int(int(rocket.Mode)).is_equal(0)
+		assert_int(int(rocket.Damage)).is_equal(90)
+		assert_float(float(rocket.ExplosionRadius)).is_greater(1.9)
+		var rsprite = rocket.get_node_or_null("FestiveLauncherSprite")
 		if rsprite != null:
-			assert_str(rsprite.SpriteName).is_equal("Projectile_714")
-			assert_int(rsprite.TotalFrames).is_equal(7)
-	assert_bool(rocket_valid).override_failure_message("Celebration Mk2 rocket metadata mismatch").is_true()
+			assert_bool(str(rsprite.SpriteName).begins_with("Projectile_71")).is_true()
 	var rockets_after: int = int(player.CountInventoryItem("RocketI"))
-	assert_bool(rockets_after >= 4 and rockets_after <= 5).is_true()
+	assert_bool(rockets_after >= rockets_before - 1 and rockets_after <= rockets_before).override_failure_message(
+		"Celebration Mk2 50% ammo save should consume 0 or 1 RocketI").is_true()
 
 	var saw_explosion := false
-	var deadline_frame: int = Engine.get_physics_frames() + 150
+	deadline_frame = Engine.get_physics_frames() + 150
 	while Engine.get_physics_frames() < deadline_frame:
-		for r in get_tree().get_nodes_in_group("ranged_projectile"):
+		for r in get_tree().get_nodes_in_group("celebration_rocket_projectile"):
 			if is_instance_valid(r) and not r.is_queued_for_deletion() and bool(r.HasExploded):
 				saw_explosion = true
 		if target_a.Health.CurrentHealth < before_a and target_b.Health.CurrentHealth < before_b and saw_explosion:
@@ -227,8 +247,8 @@ func test_terrarian_yoyo_hits_returns_and_uses_projectile_603_sprite() -> void:
 		await get_tree().physics_frame
 	assert_int(target.Health.CurrentHealth).override_failure_message("Terrarian yoyo did not damage the enemy").is_less(before)
 	var dealt := before - int(target.Health.CurrentHealth)
-	# 190 melee - 20/2 defense = 180 per hit.
-	assert_int(dealt).override_failure_message("Terrarian yoyo damage too low: %d" % dealt).is_greater_equal(175)
+	# 190 melee rolls vanilla ±15% DamageVar (162..218), then 20/2 defense -> 152..208.
+	assert_int(dealt).override_failure_message("Terrarian yoyo damage too low: %d" % dealt).is_greater_equal(152)
 	if is_instance_valid(yoyo):
 		assert_int(int(yoyo.HitCount)).is_greater_equal(1)
 
@@ -249,19 +269,20 @@ func test_boss_magic_weapon_specs_and_pygmy_staff_minion() -> void:
 	var player: CharacterBody3D = holder[1]
 	player.ManaMax = 100
 	player.Mana = 100
-	assert_int(player.GetMagicManaCost("LaserRifle")).is_equal(6)
+	assert_int(player.GetMagicManaCost("LaserRifle")).is_equal(8)
 	assert_int(player.GetMagicManaCost("HeatRay")).is_equal(8)
-	assert_int(player.GetMagicManaCost("WaspGun")).is_equal(6)
+	assert_int(player.GetMagicManaCost("WaspGun")).is_equal(10)
 	assert_int(player.GetMagicManaCost("NettleBurst")).is_equal(12)
 	assert_int(player.GetMagicManaCost("BeeGun")).is_equal(5)
-	assert_int(player.GetMagicManaCost("StaffofEarth")).is_equal(10)
+	assert_int(player.GetMagicManaCost("StaffofEarth")).is_equal(18)
 	assert_int(player.GetMagicManaCost("LeafBlower")).is_equal(5)
-	assert_int(player.GetMagicManaCost("HiveWand")).is_equal(6)
+	# Hive Wand (Item 1129) is a vanilla tile wand, not a magic weapon.
+	assert_int(player.GetMagicManaCost("HiveWand")).is_equal(-1)
 
 	var mana_before: int = player.Mana
 	_use_item(player, "LaserRifle")
 	await get_tree().process_frame
-	assert_int(player.Mana).override_failure_message("LaserRifle should consume 6 mana").is_equal(mana_before - 6)
+	assert_int(player.Mana).override_failure_message("LaserRifle should consume 8 mana").is_equal(mana_before - 8)
 	assert_int(get_tree().get_nodes_in_group("magic_projectile").size()).override_failure_message(
 		"LaserRifle did not fire a magic projectile").is_equal(1)
 
@@ -275,4 +296,31 @@ func test_boss_magic_weapon_specs_and_pygmy_staff_minion() -> void:
 			pygmy_found = true
 	assert_bool(pygmy_found).override_failure_message("PygmyStaff did not summon a Pygmy minion").is_true()
 
+	await Helper.dispose_world(self, world)
+
+
+func test_hive_wand_places_hive_block_and_consumes_hive() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var cell := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(4, 12, 4)
+	tool.set_voxel(cell, 0)
+	player.ClearMainInventory()
+	player.GiveItem("HiveWand", 1)
+	player.GiveItem("Hive", 2)
+	assert_bool(player.SelectItemById("HiveWand")).is_true()
+	assert_int(player.SelectedItemBaseDamage).is_equal(0)
+	assert_bool(player.PlaceHiveBlockAt(cell)).override_failure_message(
+		"HiveWand should place HiveBlock with Hive in inventory").is_true()
+	assert_int(world.GetVoxelModel(cell)).is_not_equal(0)
+	assert_int(int(player.CountInventoryItem("Hive"))).is_equal(1)
+	# No Hive left: placement must fail without changing the world.
+	tool.set_voxel(cell, 0)
+	player.ClearMainInventory()
+	player.GiveItem("HiveWand", 1)
+	assert_bool(player.SelectItemById("HiveWand")).is_true()
+	assert_bool(player.PlaceHiveBlockAt(cell)).override_failure_message(
+		"HiveWand must require Hive to place HiveBlock").is_false()
+	assert_int(world.GetVoxelModel(cell)).is_equal(0)
 	await Helper.dispose_world(self, world)

@@ -15,6 +15,10 @@ public partial class ArcSurgeLightning : Node3D
     public Vector3 StartPoint { get; set; }
     public Vector3 EndPoint { get; set; }
     public int Damage { get; set; } = 180;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float Knockback { get; set; } = 4f;
     public float LifeSeconds { get; set; } = 0.35f;
     public int HitCount { get; private set; }
@@ -69,7 +73,7 @@ public partial class ArcSurgeLightning : Node3D
             Vector3 kb = center - StartPoint;
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
-            entity.TakeDamage(Damage, kb, Knockback, DamageType.Magic);
+            entity.TakeDamage(Damage, kb, Knockback, DamageType.Magic, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             HitCount++;
         }
     }

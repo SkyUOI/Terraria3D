@@ -305,6 +305,7 @@ func test_player_breath_drowning_lava_and_bucket_logic() -> void:
 		player.ClearMainInventory()
 		player.GiveItem("EmptyBucket", 1)
 		assert_bool(player.SelectItemById("EmptyBucket")).is_true()
+		player.global_position = entry[1]
 		cam.global_position = entry[1]
 		cam.look_at(cam.global_position + Vector3(0.0, 0.0, -1.0), Vector3.UP)
 		await get_tree().physics_frame
@@ -316,6 +317,7 @@ func test_player_breath_drowning_lava_and_bucket_logic() -> void:
 	player.ClearMainInventory()
 	player.GiveItem("EmptyBucket", 1)
 	assert_bool(player.SelectItemById("EmptyBucket")).is_true()
+	player.global_position = shimmer_center
 	cam.global_position = shimmer_center
 	cam.look_at(shimmer_center + Vector3(0.0, 0.0, -1.0), Vector3.UP)
 	await get_tree().physics_frame
@@ -328,6 +330,8 @@ func test_player_breath_drowning_lava_and_bucket_logic() -> void:
 	player.GiveItem("WaterBucket", 1)
 	assert_bool(player.SelectItemById("WaterBucket")).is_true()
 	fluids.ClearSimulation()
+	var pour_look_dir := (Vector3(0.3, 100.5, -1.0) - Vector3(0.0, 100.0, 0.0)).normalized()
+	player.global_position = Vector3(0.0, 100.0, 0.0) + pour_look_dir * 1.5
 	cam.global_position = Vector3(0.0, 100.0, 0.0)
 	cam.look_at(Vector3(0.3, 100.5, -1.0), Vector3.UP)
 	await get_tree().physics_frame

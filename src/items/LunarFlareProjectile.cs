@@ -18,6 +18,11 @@ public partial class LunarFlareProjectile : Node3D
     public Vector3 StartPosition { get; set; }
     public Vector3 TargetPosition { get; set; }
     public int Damage { get; set; } = 100;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
+    public float Knockback { get; set; } = 4.5f;
     public bool HasExploded { get; private set; }
     public int HitCount { get; private set; }
 
@@ -124,7 +129,7 @@ public partial class LunarFlareProjectile : Node3D
             Vector3 kb = center - TargetPosition;
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
-            entity.TakeDamage(Damage, kb, 4.5f, DamageType.Magic);
+            entity.TakeDamage(Damage, kb, Knockback, DamageType.Magic, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
             {
                 HitCount++;

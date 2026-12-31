@@ -128,7 +128,7 @@ func run_checks():
 		return fail("Expected ReforgeSelectedItem to assign PrefixId > 0, got %d." % rolled)
 	var def_before: int = player.EffectiveDefense
 	player.GiveItem("HermesBoots", 1)
-	if not player.EquipAccessoryWithPrefix("HermesBoots", 20): # 20 = Warding (+4 def)
+	if not player.EquipAccessoryWithPrefix("HermesBoots", 65): # 65 = Warding (+4 def)
 		return fail("Failed to equip Warding HermesBoots.")
 	if player.EffectiveDefense != def_before + 4:
 		return fail("Expected Warding accessory to grant +4 defense (before=%d after=%d)." % [def_before, player.EffectiveDefense])

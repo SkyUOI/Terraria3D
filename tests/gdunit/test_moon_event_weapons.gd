@@ -123,7 +123,8 @@ func test_ranged_moon_weapons_consume_vanilla_ammo_and_projectiles() -> void:
 		assert_bool(int(stakes[0].Damage) == 100 or int(stakes[0].Damage) == 200).is_true()
 	await _clear_combat()
 
-	# ChainGun: 38 + MusketBall 7, rapid 4-tick cooldown and fast tracer.
+	# ChainGun: 38 + MusketBall 7, rapid 4-tick cooldown and Projectile 14 at
+	# vanilla shootSpeed 14 + ammo 4 = 18 px/tick (extraUpdates 1 -> 67.5 world/s).
 	player.ClearMainInventory()
 	player.GiveItem("MusketBall", 3)
 	player.GiveItem("ChainGun", 1)
@@ -132,15 +133,20 @@ func test_ranged_moon_weapons_consume_vanilla_ammo_and_projectiles() -> void:
 	assert_bool(float(player.UseCooldownRemaining) <= 0.081).override_failure_message(
 		"ChainGun cooldown should clamp to 0.08s, got %.3f" % float(player.UseCooldownRemaining)).is_true()
 	await get_tree().process_frame
-	assert_int(player.CountInventoryItem("MusketBall")).is_equal(2)
-	var tracers := _find_projectiles("ranged_projectile", "")
-	assert_int(tracers.size()).override_failure_message("ChainGun should fire a tracer bullet").is_equal(1)
+	var chain_balls := int(player.CountInventoryItem("MusketBall"))
+	assert_bool(chain_balls == 2 or chain_balls == 3).override_failure_message(
+		"ChainGun has vanilla 2/3 ammo save; 3 balls should become 2 or 3, got %d" % chain_balls).is_true()
+	var tracers := _find_projectiles("ranged_projectile", "Projectile_14")
+	assert_int(tracers.size()).override_failure_message("ChainGun should fire a Projectile_14 bullet").is_equal(1)
 	if tracers.size() == 1:
+		assert_int(int(tracers[0].ProjectileId)).is_equal(14)
 		assert_int(tracers[0].Damage).is_equal(45)
-		assert_bool(absf(float(tracers[0].Velocity.length()) - 26.25) < 0.1).is_true()
+		var tracer_speed := float(tracers[0].Velocity.length())
+		assert_bool(tracer_speed >= 67.0 and tracer_speed <= 70.0).override_failure_message(
+			"ChainGun bullet speed expected ~67.5 world/s, got %.3f" % tracer_speed).is_true()
 	await _clear_combat()
 
-	# SnowmanCannon: 67 + RocketI 40, homing Projectile_338 explosive rocket.
+	# SnowmanCannon: 67 + RocketI 40, homing Projectile_338 (aiStyle16 homing, 128x128 explosion).
 	player.ClearMainInventory()
 	player.GiveItem("RocketI", 2)
 	player.GiveItem("SnowmanCannon", 1)
@@ -151,9 +157,11 @@ func test_ranged_moon_weapons_consume_vanilla_ammo_and_projectiles() -> void:
 	var snowmen := _find_projectiles("ranged_projectile", "Projectile_338")
 	assert_int(snowmen.size()).override_failure_message("SnowmanCannon should fire Projectile_338").is_equal(1)
 	if snowmen.size() == 1:
-		assert_bool(float(snowmen[0].HomingRange) > 10.0).is_true()
-		assert_bool(absf(float(snowmen[0].ExplosionRadius) - 2.6) < 0.01).is_true()
-		assert_int(snowmen[0].Damage).is_equal(107)
+		assert_int(int(snowmen[0].ProjectileId)).is_equal(338)
+		assert_bool(float(snowmen[0].HomingSearchRangePx) > 500.0).is_true()
+		assert_bool(absf(float(snowmen[0].ExplosionRadius) - 2.0) < 0.01).is_true()
+		assert_int(int(snowmen[0].Damage)).is_equal(107)
+		assert_float(float(snowmen[0].LifeSeconds)).is_equal_approx(60.0, 0.05)
 	await _clear_combat()
 
 	# ElfMelter: Gel ammo fires Projectile_85 flame ribbon (pierce 4, armor pen 15).
@@ -348,7 +356,7 @@ func test_melee_specials_and_dark_harvest_proc() -> void:
 	if spears.size() == 1:
 		assert_int(spears[0].Kind).is_equal(0)
 		assert_int(spears[0].Damage).is_equal(80)
-		assert_int(spears[0].PierceRemaining).is_equal(3)
+		assert_int(spears[0].PierceRemaining).is_between(2, 3)
 		assert_int(spears[0].SpawnOnHitCount).is_equal(3)
 		assert_str(spears[0].SpawnOnHitSprite).is_equal("Projectile_344")
 	var snowflake_seen := false

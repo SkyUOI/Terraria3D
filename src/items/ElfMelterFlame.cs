@@ -13,6 +13,9 @@ public partial class ElfMelterFlame : Node3D
     public Player? OwnerPlayer { get; set; }
     public Vector3 Velocity { get; set; } = Vector3.Forward;
     public int Damage { get; set; } = 57;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
     public float Knockback { get; set; } = 0.425f;
     public float LifeSeconds { get; set; } = 1.2f;
     public int PierceRemaining { get; set; } = 4;
@@ -100,16 +103,14 @@ public partial class ElfMelterFlame : Node3D
                     continue;
                 if (!_hitIds.Add(collider.GetInstanceId()))
                     continue;
-                int applied = Damage;
-                if (ArmorPenetration > 0 && collider is Entity hitEntity && hitEntity.Health != null &&
-                    hitEntity.Health.Defense > 0)
-                {
-                    int ignored = System.Math.Min(ArmorPenetration, hitEntity.Health.Defense);
-                    applied += (int)System.Math.Ceiling(ignored * 0.5f);
-                }
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 int before = collider is Entity e ? e.Health?.CurrentHealth ?? 0 : 0;
-                target.TakeDamage(applied, kb, Knockback, DamageType.Ranged);
+                if (collider is Entity hitEntity)
+                    hitEntity.ReceiveDamage(Damage, kb, Knockback, DamageType.Ranged, playerAttack: true,
+                        respectInvincibility: true, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                        rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
+                else
+                    target.TakeDamage(Damage, kb, Knockback, DamageType.Ranged, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                 if (collider is not Entity afterEntity || (afterEntity.Health?.CurrentHealth ?? 0) < before)
                     HitCount++;
                 PierceRemaining--;

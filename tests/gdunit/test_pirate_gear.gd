@@ -211,7 +211,7 @@ func test_coin_gun_coin_ammo_projectiles_and_damage() -> void:
 		while Engine.get_physics_frames() < deadline and int(enemy.Health.CurrentHealth) >= before:
 			await get_tree().physics_frame
 		assert_int(before - int(enemy.Health.CurrentHealth)).override_failure_message(
-			"Gold Coin shot should deal 100 damage to defense-0 target").is_equal(100)
+			"Gold Coin shot should deal 100 ±15% (vanilla DamageVar) to defense-0 target").is_between(85, 115)
 	await Helper.dispose_world(self, world)
 
 func test_pirate_staff_minions_and_cutlass_use_time() -> void:

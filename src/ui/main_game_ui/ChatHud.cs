@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Terraria3D.commands;
 using static Terraria3D.ui.main_game_ui.HudElements;
@@ -24,6 +25,13 @@ public partial class MainGameUi
     private const int ChatFontSize = 18;
     private const int ChatMaxSentHistory = 100;
     private const float ChatCaretBlinkPeriod = 20f / 60f; // Vanilla 20 ticks @ 60 Hz
+    private const int MaxChatColorRuns = 8;
+
+    private sealed class ChatWrappedLine
+    {
+        public string PlainText = string.Empty;
+        public List<VanillaChatColorRun> Runs = [];
+    }
 
     private sealed class ChatMessageEntry
     {
@@ -31,19 +39,22 @@ public partial class MainGameUi
         public Color Color = Colors.White;
         public float TimeLeft;
         public float WrappedWidth;
-        public readonly List<string> WrappedLines = [];
+        public List<VanillaChatColorRun> Runs = [];
+        public readonly List<ChatWrappedLine> WrappedLines = [];
     }
 
     private readonly struct VisibleChatLine
     {
         public readonly string Text;
         public readonly Color Color;
+        public readonly IReadOnlyList<VanillaChatColorRun> Runs;
         public readonly float Alpha;
 
-        public VisibleChatLine(string text, Color color, float alpha)
+        public VisibleChatLine(string text, Color color, IReadOnlyList<VanillaChatColorRun> runs, float alpha)
         {
             Text = text;
             Color = color;
+            Runs = runs;
             Alpha = alpha;
         }
     }
@@ -52,6 +63,15 @@ public partial class MainGameUi
     private NinePatchRect _chatInputBack = null!;
     private LineEdit _chatLineEdit = null!;
     private Label _chatInputDisplay = null!;
+    private Control _multilinePromptBar = null!;
+    private NinePatchRect _multilinePromptBack = null!;
+    private TextEdit _multilinePromptEdit = null!;
+    private Label _multilinePromptLabel = null!;
+    private Button _multilinePromptSubmitButton = null!;
+    private Button _multilinePromptCancelButton = null!;
+    private Action<string>? _multilinePromptSubmit;
+    private bool _multilinePromptOpen;
+    private bool _suppressMultilinePromptSound;
     private readonly List<ChatMessageEntry> _chatMessages = [];
     private readonly List<VisibleChatLine> _visibleChatLines = [];
     private readonly List<string> _sentChatHistory = [];
@@ -62,8 +82,11 @@ public partial class MainGameUi
     private bool _chatCaretVisible = true;
     private bool _suppressChatTickSound;
     private TShockCommandService? _commandService;
+    private Action<string>? _chatPromptSubmit;
+    private Label[,]? _statusRunLabels;
 
     public bool ChatOpen { get; private set; }
+    public bool MultilinePromptOpen => _multilinePromptOpen;
     public int ChatHistoryCount => _chatMessages.Count;
     public int ChatScrollOffset => _chatScrollOffset;
     public int VisibleChatLineCount => _visibleChatLines.Count;
@@ -192,8 +215,171 @@ public partial class MainGameUi
         _chatInputDisplay.ClipText = true;
         _chatInputDisplay.MouseFilter = MouseFilterEnum.Ignore;
 
+        BuildMultilineSignPrompt();
+
         ChatCommandHandler = raw => CommandService.TryHandleLocalChatInput(raw);
         ChatTabCompleter = partial => CommandService.CompleteInput(partial);
+    }
+
+    private void BuildMultilineSignPrompt()
+    {
+        _multilinePromptBar = Layer(_hudRoot, "MultilinePromptBar");
+        _multilinePromptBar.Visible = false;
+        _multilinePromptBar.ZIndex = 25;
+        _multilinePromptBar.MouseFilter = MouseFilterEnum.Stop;
+
+        _multilinePromptBack = new NinePatchRect
+        {
+            Name = "MultilinePromptBack",
+            Texture = LocalAssets.Image("Text_Back"),
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            PatchMarginLeft = 100,
+            PatchMarginRight = 100,
+            PatchMarginTop = 6,
+            PatchMarginBottom = 6,
+            AxisStretchHorizontal = NinePatchRect.AxisStretchMode.Tile,
+            SelfModulate = new Color(1f, 1f, 1f, 100f / 255f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _multilinePromptBar.AddChild(_multilinePromptBack);
+        _multilinePromptBack.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        _multilinePromptLabel = Caption(_multilinePromptBar, "MultilinePromptLabel",
+            Tr("Main.UI.EnterMessage"), 14f, 8f, ChatFontSize, 2, Colors.White);
+        _multilinePromptLabel.Size = new Vector2(532f, 24f);
+        _multilinePromptLabel.ClipText = true;
+        _multilinePromptLabel.MouseFilter = MouseFilterEnum.Ignore;
+
+        _multilinePromptEdit = new TextEdit
+        {
+            Name = "MultilinePromptEdit",
+            Position = new Vector2(14f, 36f),
+            Size = new Vector2(532f, 150f),
+            WrapMode = TextEdit.LineWrappingMode.Boundary,
+            CaretBlink = true,
+            ContextMenuEnabled = true,
+            ShortcutKeysEnabled = true,
+            ScrollFitContentHeight = false,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+        };
+        var transparent = new StyleBoxEmpty();
+        _multilinePromptEdit.AddThemeStyleboxOverride("normal", transparent);
+        _multilinePromptEdit.AddThemeStyleboxOverride("focus", transparent);
+        _multilinePromptEdit.AddThemeStyleboxOverride("read_only", transparent);
+        _multilinePromptEdit.AddThemeFontSizeOverride("font_size", ChatFontSize);
+        _multilinePromptEdit.AddThemeColorOverride("font_color", Colors.White);
+        _multilinePromptEdit.AddThemeColorOverride("font_selected_color", Colors.White);
+        _multilinePromptEdit.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _multilinePromptEdit.AddThemeColorOverride("caret_color", Colors.White);
+        _multilinePromptEdit.AddThemeColorOverride("selection_color", new Color(0.28f, 0.42f, 0.85f, 0.55f));
+        _multilinePromptEdit.AddThemeConstantOverride("outline_size", 2);
+        _multilinePromptEdit.GuiInput += OnMultilinePromptGuiInput;
+        _multilinePromptEdit.TextChanged += OnMultilinePromptTextChanged;
+        _multilinePromptBar.AddChild(_multilinePromptEdit);
+
+        _multilinePromptSubmitButton = TerrariaUiKit.CreateBigPanelButton(
+            "MultilinePromptSubmit", Tr("Main.UI.Save"), 17);
+        _multilinePromptSubmitButton.Position = new Vector2(14f, 194f);
+        _multilinePromptSubmitButton.Size = new Vector2(258f, 48f);
+        _multilinePromptSubmitButton.Pressed += SubmitMultilinePrompt;
+        _multilinePromptBar.AddChild(_multilinePromptSubmitButton);
+
+        _multilinePromptCancelButton = TerrariaUiKit.CreateBigPanelButton(
+            "MultilinePromptCancel", Tr("Main.UI.Cancel"), 17);
+        _multilinePromptCancelButton.Position = new Vector2(288f, 194f);
+        _multilinePromptCancelButton.Size = new Vector2(258f, 48f);
+        _multilinePromptCancelButton.Pressed += CancelMultilinePrompt;
+        _multilinePromptBar.AddChild(_multilinePromptCancelButton);
+    }
+
+    /// <summary>
+    /// Vanilla Sign / Announcement Box text entry (Sign.ReadSign, max 1200 chars, multi-line).
+    /// Enter inserts a newline; Save (or Ctrl+Enter) submits, Cancel/Esc discards.
+    /// </summary>
+    public void OpenMultilinePrompt(string initialText, Action<string> onSubmit)
+    {
+        if (_multilinePromptBar == null || _multilinePromptEdit == null) return;
+        if (ChatOpen) CloseChatInternal(playSound: false);
+        _multilinePromptSubmit = onSubmit;
+        _multilinePromptOpen = true;
+        _multilinePromptBar.Visible = true;
+        _suppressMultilinePromptSound = true;
+        _multilinePromptEdit.Text = initialText ?? string.Empty;
+        _suppressMultilinePromptSound = false;
+        int lastLine = Math.Max(0, _multilinePromptEdit.GetLineCount() - 1);
+        _multilinePromptEdit.SetCaretLine(lastLine);
+        _multilinePromptEdit.SetCaretColumn(_multilinePromptEdit.GetLine(lastLine).Length);
+        _multilinePromptEdit.GrabFocus();
+        Sound("Menu_Open");
+        SyncMouseMode();
+    }
+
+    public void SubmitMultilinePrompt()
+    {
+        if (!_multilinePromptOpen || _multilinePromptEdit == null) return;
+        string text = _multilinePromptEdit.Text ?? string.Empty;
+        var submit = _multilinePromptSubmit;
+        CloseMultilinePromptInternal(playSound: true);
+        submit?.Invoke(text);
+    }
+
+    public void CancelMultilinePrompt()
+    {
+        if (!_multilinePromptOpen) return;
+        CloseMultilinePromptInternal(playSound: true);
+    }
+
+    private void CloseMultilinePromptInternal(bool playSound)
+    {
+        if (!_multilinePromptOpen) return;
+        _multilinePromptOpen = false;
+        if (_multilinePromptEdit != null)
+        {
+            _suppressMultilinePromptSound = true;
+            _multilinePromptEdit.Text = string.Empty;
+            _suppressMultilinePromptSound = false;
+            if (_multilinePromptEdit.HasFocus())
+                _multilinePromptEdit.ReleaseFocus();
+        }
+        if (_multilinePromptBar != null)
+            _multilinePromptBar.Visible = false;
+        _multilinePromptSubmit = null;
+        if (playSound)
+            Sound("Menu_Close");
+        SyncMouseMode();
+    }
+
+    private void OnMultilinePromptGuiInput(InputEvent ev)
+    {
+        if (!_multilinePromptOpen) return;
+        if (ev is not InputEventKey { Pressed: true } key) return;
+        if (key.Keycode == Key.Escape)
+        {
+            CancelMultilinePrompt();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (key.CtrlPressed && key.Keycode is Key.Enter or Key.KpEnter)
+        {
+            SubmitMultilinePrompt();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    private void OnMultilinePromptTextChanged()
+    {
+        if (!_multilinePromptOpen || _suppressMultilinePromptSound || _multilinePromptEdit == null) return;
+        // Vanilla UIVirtualKeyboard sign context maxLength = 1200.
+        if (_multilinePromptEdit.Text.Length > 1200)
+        {
+            int line = _multilinePromptEdit.GetCaretLine();
+            int column = _multilinePromptEdit.GetCaretColumn();
+            _suppressMultilinePromptSound = true;
+            _multilinePromptEdit.Text = _multilinePromptEdit.Text[..1200];
+            _multilinePromptEdit.SetCaretLine(Math.Min(line, _multilinePromptEdit.GetLineCount() - 1));
+            _multilinePromptEdit.SetCaretColumn(column);
+            _suppressMultilinePromptSound = false;
+        }
+        Sound("Menu_Tick");
     }
 
     private float ChatLineWidthLimitPixels()
@@ -229,6 +415,37 @@ public partial class MainGameUi
             }
         }
 
+        if (_multilinePromptBar != null)
+        {
+            float panelW = Mathf.Min(560f, Mathf.Max(320f, width - 64f));
+            const float panelH = 250f;
+            _multilinePromptBar.Position = new Vector2(
+                Mathf.Max(0f, (width - panelW) * 0.5f),
+                Mathf.Max(0f, (height - panelH) * 0.5f + 30f)).Round();
+            _multilinePromptBar.Size = new Vector2(panelW, panelH);
+            if (_multilinePromptLabel != null)
+            {
+                _multilinePromptLabel.Position = new Vector2(14f, 8f);
+                _multilinePromptLabel.Size = new Vector2(panelW - 28f, 24f);
+            }
+            if (_multilinePromptEdit != null)
+            {
+                _multilinePromptEdit.Position = new Vector2(14f, 36f);
+                _multilinePromptEdit.Size = new Vector2(panelW - 28f, 150f);
+            }
+            float buttonW = Mathf.Max(80f, (panelW - 40f) * 0.5f);
+            if (_multilinePromptSubmitButton != null)
+            {
+                _multilinePromptSubmitButton.Position = new Vector2(14f, 194f);
+                _multilinePromptSubmitButton.Size = new Vector2(buttonW, 48f);
+            }
+            if (_multilinePromptCancelButton != null)
+            {
+                _multilinePromptCancelButton.Position = new Vector2(14f + buttonW + 12f, 194f);
+                _multilinePromptCancelButton.Size = new Vector2(buttonW, 48f);
+            }
+        }
+
         if (_statusFeed != null)
         {
             float wrapWidth = ChatLineWidthLimitPixels();
@@ -253,8 +470,8 @@ public partial class MainGameUi
 
     public bool CanOpenChat()
     {
-        if (ChatOpen || _settingsModal?.Visible == true || DresserOpen || IsTalking || HairWindowOpen ||
-            _journeyMenu?.Visible == true)
+        if (ChatOpen || MultilinePromptOpen || _settingsModal?.Visible == true || DresserOpen || IsTalking ||
+            HairWindowOpen || _journeyMenu?.Visible == true)
             return false;
         var focused = GetViewport()?.GuiGetFocusOwner();
         if (focused is LineEdit or TextEdit)
@@ -263,6 +480,16 @@ public partial class MainGameUi
     }
 
     public void OpenChat() => OpenChatWithText(string.Empty);
+
+    /// <summary>
+    /// Vanilla Sign/Sign.ReadSign text entry reuses the chat input bar: Enter submits the
+    /// trimmed text to <paramref name="onSubmit"/>, Esc cancels without invoking it.
+    /// </summary>
+    public void OpenChatPrompt(string initialText, Action<string> onSubmit)
+    {
+        _chatPromptSubmit = onSubmit;
+        OpenChatWithText(initialText ?? string.Empty);
+    }
 
     public void OpenChatWithText(string initialText)
     {
@@ -292,6 +519,7 @@ public partial class MainGameUi
 
     private void CloseChatInternal(bool playSound)
     {
+        _chatPromptSubmit = null;
         if (!ChatOpen) return;
         ChatOpen = false;
         _chatScrollOffset = 0;
@@ -317,6 +545,16 @@ public partial class MainGameUi
     public void SubmitChatText(string overrideText)
     {
         string raw = overrideText ?? string.Empty;
+        var prompt = _chatPromptSubmit;
+        if (prompt != null)
+        {
+            // Clear before CloseChatInternal so the prompt is consumed exactly once.
+            _chatPromptSubmit = null;
+            if (ChatOpen)
+                CloseChatInternal(playSound: true);
+            prompt(raw.Trim());
+            return;
+        }
         if (ChatOpen)
             CloseChatInternal(playSound: true);
 
@@ -362,10 +600,15 @@ public partial class MainGameUi
         {
             string lineText = rawLine.TrimEnd();
             if (lineText.Length == 0) continue;
+            var runs = VanillaChatMarkup.ParseColorTags(lineText, tint).ToList();
+            if (runs.Count == 0) continue;
+            string plainText = string.Concat(runs.Select(run => run.Text));
+            if (string.IsNullOrWhiteSpace(plainText)) continue;
             var entry = new ChatMessageEntry
             {
-                OriginalText = lineText,
-                Color = tint,
+                OriginalText = plainText,
+                Color = runs[0].Color,
+                Runs = runs,
                 TimeLeft = ChatMessageVisibleSeconds,
             };
             RewrapChatEntry(entry, wrapWidth);
@@ -507,7 +750,12 @@ public partial class MainGameUi
                     skip--;
                     continue;
                 }
-                collectedFromBottom.Add(new VisibleChatLine(entry.WrappedLines[lineIdx], entry.Color, alpha));
+                var wrapped = entry.WrappedLines[lineIdx];
+                collectedFromBottom.Add(new VisibleChatLine(
+                    wrapped.PlainText,
+                    wrapped.Runs.Count > 0 ? wrapped.Runs[0].Color : entry.Color,
+                    wrapped.Runs,
+                    alpha));
             }
         }
 
@@ -516,24 +764,77 @@ public partial class MainGameUi
         for (int i = collectedFromBottom.Count - 1; i >= 0; i--)
             _visibleChatLines.Add(collectedFromBottom[i]);
 
+        EnsureStatusRunLabels();
         int visibleCount = _visibleChatLines.Count;
         for (int i = 0; i < _statusLabels.Length; i++)
         {
             var label = _statusLabels[i];
             if (label == null) continue;
+            HideStatusRunLabels(i);
             if (i >= visibleCount)
             {
                 label.Visible = false;
                 continue;
             }
             var line = _visibleChatLines[i];
+            int rowFromBottom = visibleCount - 1 - i;
+            int slotRow = ChatVisibleLineCountMax - 1 - rowFromBottom;
+            if (line.Runs.Count > 1 && line.Runs.Count <= MaxChatColorRuns)
+            {
+                label.Visible = false;
+                ShowStatusRunLabels(i, line, slotRow);
+                continue;
+            }
             label.Visible = true;
             if (label.Text != line.Text)
                 label.Text = line.Text;
             label.SelfModulate = new Color(line.Color.R, line.Color.G, line.Color.B, line.Alpha);
-            int rowFromBottom = visibleCount - 1 - i;
-            int slotRow = ChatVisibleLineCountMax - 1 - rowFromBottom;
             label.Position = new Vector2(0f, slotRow * ChatLineStepY);
+        }
+    }
+
+    private void EnsureStatusRunLabels()
+    {
+        if (_statusRunLabels != null || _statusFeed == null) return;
+        _statusRunLabels = new Label[_statusLabels.Length, MaxChatColorRuns];
+        for (int i = 0; i < _statusLabels.Length; i++)
+        {
+            for (int j = 0; j < MaxChatColorRuns; j++)
+            {
+                var runLabel = Caption(_statusFeed, $"StatusLine_{i}_Run_{j}", "", 0, 0, ChatFontSize, 2);
+                runLabel.Size = new Vector2(1f, ChatLineStepY);
+                runLabel.Visible = false;
+                _statusRunLabels[i, j] = runLabel;
+            }
+        }
+    }
+
+    private void HideStatusRunLabels(int row)
+    {
+        if (_statusRunLabels == null) return;
+        for (int j = 0; j < MaxChatColorRuns; j++)
+            _statusRunLabels[row, j].Visible = false;
+    }
+
+    private void ShowStatusRunLabels(int row, VisibleChatLine line, int slotRow)
+    {
+        if (_statusRunLabels == null) return;
+        Font? font = _statusLabels[row]?.GetThemeFont("font") ?? TerrariaUiKit.GetFont();
+        float x = 0f;
+        for (int j = 0; j < line.Runs.Count; j++)
+        {
+            var run = line.Runs[j];
+            var runLabel = _statusRunLabels[row, j];
+            runLabel.Visible = true;
+            if (runLabel.Text != run.Text)
+                runLabel.Text = run.Text;
+            runLabel.Position = new Vector2(x, slotRow * ChatLineStepY);
+            float runWidth = font != null
+                ? font.GetStringSize(run.Text, HorizontalAlignment.Left, -1, ChatFontSize).X
+                : run.Text.Length * ChatFontSize * 0.55f;
+            runLabel.Size = new Vector2(Mathf.Max(1f, runWidth + 4f), ChatLineStepY);
+            runLabel.SelfModulate = new Color(run.Color.R, run.Color.G, run.Color.B, line.Alpha);
+            x += runWidth;
         }
     }
 
@@ -541,7 +842,7 @@ public partial class MainGameUi
     {
         entry.WrappedLines.Clear();
         entry.WrappedWidth = maxWidth;
-        if (string.IsNullOrEmpty(entry.OriginalText))
+        if (entry.Runs.Count == 0)
             return;
 
         Font? font = _statusLabels.Length > 0 && _statusLabels[0] != null
@@ -551,32 +852,64 @@ public partial class MainGameUi
             ? font.GetStringSize(s, HorizontalAlignment.Left, -1, ChatFontSize).X
             : s.Length * ChatFontSize * 0.55f;
 
-        if (Measure(entry.OriginalText) <= maxWidth)
+        string fullText = string.Concat(entry.Runs.Select(run => run.Text));
+        if (fullText.Length == 0)
+            return;
+        var colors = new Color[fullText.Length];
+        int colorOffset = 0;
+        foreach (var run in entry.Runs)
         {
-            entry.WrappedLines.Add(entry.OriginalText);
+            for (int i = 0; i < run.Text.Length; i++)
+                colors[colorOffset + i] = run.Color;
+            colorOffset += run.Text.Length;
+        }
+
+        ChatWrappedLine BuildLine(int start, int end)
+        {
+            var runs = new List<VanillaChatColorRun>();
+            int i = start;
+            while (i < end)
+            {
+                Color runColor = colors[i];
+                int j = i + 1;
+                while (j < end && colors[j].IsEqualApprox(runColor)) j++;
+                runs.Add(new VanillaChatColorRun(fullText[i..j], runColor));
+                i = j;
+            }
+            return new ChatWrappedLine { PlainText = fullText[start..end], Runs = runs };
+        }
+
+        if (Measure(fullText) <= maxWidth)
+        {
+            entry.WrappedLines.Add(BuildLine(0, fullText.Length));
             return;
         }
 
-        string remaining = entry.OriginalText;
-        while (remaining.Length > 0 && entry.WrappedLines.Count < ChatMaxLinesPerMessage)
+        int start = 0;
+        while (start < fullText.Length && entry.WrappedLines.Count < ChatMaxLinesPerMessage)
         {
+            string remaining = fullText[start..];
             if (Measure(remaining) <= maxWidth || entry.WrappedLines.Count == ChatMaxLinesPerMessage - 1)
             {
-                entry.WrappedLines.Add(remaining);
+                int end = fullText.Length;
+                while (end > start && char.IsWhiteSpace(fullText[end - 1])) end--;
+                if (end > start) entry.WrappedLines.Add(BuildLine(start, end));
                 break;
             }
 
             int fit = FindFittingCharCount(remaining, maxWidth, Measure);
-            int breakAt = fit;
-            if (fit < remaining.Length)
+            int consumed = fit;
+            if (start + fit < fullText.Length)
             {
                 int lastSpace = remaining.LastIndexOf(' ', Math.Max(0, fit - 1));
-                if (lastSpace > 0)
-                    breakAt = lastSpace;
+                if (lastSpace > 0) consumed = lastSpace;
             }
-            breakAt = Math.Max(1, breakAt);
-            entry.WrappedLines.Add(remaining[..breakAt].TrimEnd());
-            remaining = remaining[breakAt..].TrimStart();
+            consumed = Math.Max(1, consumed);
+            int lineEnd = start + consumed;
+            while (lineEnd > start && char.IsWhiteSpace(fullText[lineEnd - 1])) lineEnd--;
+            if (lineEnd > start) entry.WrappedLines.Add(BuildLine(start, lineEnd));
+            start += consumed;
+            while (start < fullText.Length && char.IsWhiteSpace(fullText[start])) start++;
         }
     }
 

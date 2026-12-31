@@ -31,7 +31,6 @@ ITEM_ID_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemI
 SOUND_ID_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "SoundID.cs"
 ITEMS_JSON = ROOT / "resources/data/vanilla/items.json"
 
-base.TRACKED_FIELDS = ("UseSound",)
 _UNKNOWN = object()
 
 
@@ -108,8 +107,13 @@ def eval_value(tokens: list[str], env: dict[str, object]) -> object:
 
 class UseSoundInterpreter(base.Interpreter):
     def __init__(self, lines: list[str], is_food: set[int]):
-        super().__init__(lines, is_food)
-        self._collect_use_sound_helpers()
+        previous_fields = base.TRACKED_FIELDS
+        base.TRACKED_FIELDS = ("UseSound",)
+        try:
+            super().__init__(lines, is_food)
+            self._collect_use_sound_helpers()
+        finally:
+            base.TRACKED_FIELDS = previous_fields
 
     def _collect_use_sound_helpers(self) -> None:
         """Parse SetDefaultsN plus helpers that assign or forward UseSound."""
@@ -174,8 +178,8 @@ class UseSoundInterpreter(base.Interpreter):
     ) -> str | None:
         kind = node[0]
         if kind == "assign":
-            _, field, rhs = node
-            if field == "UseSound":
+            _, field, op, rhs = node
+            if field == "UseSound" and op == "=":
                 value = eval_value(rhs, env)
                 simulation.state[field] = None if value is _UNKNOWN else value
                 return None

@@ -36,7 +36,9 @@ def candidates():
 @cache
 def _scanner():
     data = (SRC / "Graphics/Light/TileLightScanner.cs").read_text()
-    return data.split("\n\t\t\t\tcase 215:")[-1].split("\n\t\t\t\t\tbreak;\n\t\t\t\tcase ")[0]
+    return data.split("\n\t\t\t\tcase 215:")[-1].split(
+        "\n\t\t\t\t\tbreak;\n\t\t\t\tcase "
+    )[0]
 
 
 def color(style):
@@ -83,10 +85,7 @@ def frames(style):
 
 def _components_2d(q):
     pts = {
-        (x, y)
-        for x in range(q.width)
-        for y in range(q.height)
-        if q.getpixel((x, y))[3]
+        (x, y) for x in range(q.width) for y in range(q.height) if q.getpixel((x, y))[3]
     }
     seen, count = set(), 0
     for p in pts:
@@ -156,9 +155,16 @@ def _sculpt_campfire(q, off, pose):
                     )
                     sx = max(a, min(b, sx))
                     col = row[sx] if row[sx][3] else inner[len(inner) // 2]
-                    if is_log and col[3] == 255 and sum(col[:3]) < 90 and len(inner) > 2:
+                    if (
+                        is_log
+                        and col[3] == 255
+                        and sum(col[:3]) < 90
+                        and len(inner) > 2
+                    ):
                         # Avoid plastering dark front outline pixels onto side log surfaces.
-                        col = inner[min(len(inner) - 1, max(0, (x - a) * len(inner) // span))]
+                        col = inner[
+                            min(len(inner) - 1, max(0, (x - a) * len(inner) // span))
+                        ]
                 hex_col = (
                     bytes(col).hex()
                     if (pose == "on" and 0 < col[3] < 255)

@@ -43,6 +43,16 @@ public static class Blocks
     private static FrozenDictionary<string, int> _models = FrozenDictionary<string, int>.Empty;
     private static FrozenDictionary<(string Id, int Shape), int> _shapeModels = FrozenDictionary<(string, int), int>.Empty;
     private static FrozenDictionary<(string Id, int Mask), int> _trackModels = FrozenDictionary<(string, int), int>.Empty;
+    private static FrozenDictionary<(string Id, bool AlongZ, int Frame), int> _trackFrameModels =
+        FrozenDictionary<(string, bool, int), int>.Empty;
+    private static FrozenDictionary<(string Id, bool AlongZ, int Front, int Back), int> _trackPairedFrameModels =
+        FrozenDictionary<(string, bool, int, int), int>.Empty;
+    private static FrozenDictionary<(string Id, bool AlongZ, int Mask, int Front, int Back), int> _trackCornerModels =
+        FrozenDictionary<(string, bool, int, int, int), int>.Empty;
+    private static FrozenDictionary<int, (string Id, bool AlongZ, int Frame, int BackFrame)> _trackFrameInfo =
+        FrozenDictionary<int, (string, bool, int, int)>.Empty;
+    private static FrozenDictionary<int, (string Id, bool AlongZ, int Mask, int Front, int Back)> _trackCornerInfo =
+        FrozenDictionary<int, (string, bool, int, int, int)>.Empty;
     private static FrozenDictionary<int, string> _ids = FrozenDictionary<int, string>.Empty;
     private static FrozenDictionary<int, int> _modelShapes = FrozenDictionary<int, int>.Empty;
     private static FrozenDictionary<int, LongMossVariant> _longMossVariants = FrozenDictionary<int, LongMossVariant>.Empty;
@@ -63,9 +73,28 @@ public static class Blocks
     {
         // Read Godot resources on the main thread, before the generator workers start.
         BlockPalette.Install(Library);
+        // Build a resource-name index once: VoxelBlockyLibrary.GetModelIndexFromResourceName is
+        // a linear scan, which becomes expensive with thousands of appended track state models.
+        var modelNameIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        var libraryModels = Library.Models;
+        for (int modelIndex = 0; modelIndex < libraryModels.Count; modelIndex++)
+        {
+            var libraryModel = libraryModels[modelIndex];
+            if (libraryModel == null) continue;
+            string resourceName = libraryModel.ResourceName;
+            if (!string.IsNullOrEmpty(resourceName))
+                modelNameIndex[resourceName] = modelIndex;
+        }
+        int FindModel(string resourceName) =>
+            modelNameIndex.TryGetValue(resourceName, out int index) ? index : -1;
         var models = new Dictionary<string, int>();
         var shapeModels = new Dictionary<(string Id, int Shape), int>();
         var trackModels = new Dictionary<(string Id, int Mask), int>();
+        var trackFrameModels = new Dictionary<(string Id, bool AlongZ, int Frame), int>();
+        var trackPairedFrameModels = new Dictionary<(string Id, bool AlongZ, int Front, int Back), int>();
+        var trackCornerModels = new Dictionary<(string Id, bool AlongZ, int Mask, int Front, int Back), int>();
+        var trackFrameInfo = new Dictionary<int, (string Id, bool AlongZ, int Frame, int BackFrame)>();
+        var trackCornerInfo = new Dictionary<int, (string Id, bool AlongZ, int Mask, int Front, int Back)>();
         var ids = new Dictionary<int, string>();
         var modelShapes = new Dictionary<int, int>();
         var longMossVariants = new Dictionary<int, LongMossVariant>();
@@ -75,14 +104,14 @@ public static class Blocks
         foreach (var id in registry.Keys)
         {
             string resourceName = id.ToLowerInvariant();
-            int model = Library.GetModelIndexFromResourceName(resourceName);
+            int model = FindModel(resourceName);
             if (model < 0) continue;
             models[id] = model;
             ids[model] = id;
             if (!BlockPalette.SupportsShaping(id)) continue;
             for (int shape = 1; shape <= 5; shape++)
             {
-                int shaped = Library.GetModelIndexFromResourceName(resourceName + BlockPalette.ShapeSuffix(shape));
+                int shaped = FindModel(resourceName + BlockPalette.ShapeSuffix(shape));
                 if (shaped < 0) continue;
                 shapeModels[(id, shape)] = shaped;
                 ids[shaped] = id;
@@ -95,11 +124,58 @@ public static class Blocks
             for (int mask = 0; mask < 16; mask++)
             {
                 string resourceName = mask == 0 ? baseName : baseName + "_m" + mask;
-                int trackModel = Library.GetModelIndexFromResourceName(resourceName);
+                int trackModel = FindModel(resourceName);
                 if (trackModel < 0) continue;
                 trackModels[(trackId, mask)] = trackModel;
                 ids[trackModel] = trackId;
                 modelShapes[trackModel] = 0;
+            }
+            // Appended 36-frame vanilla track states (X and rotated Z axis) after all legacy models.
+            for (int frame = 0; frame < MinecartTrackRules.FrameCount; frame++)
+            {
+                for (int axis = 0; axis < 2; axis++)
+                {
+                    bool alongZ = axis == 1;
+                    string resourceName = BlockPalette.TrackFrameResourceName(trackId, alongZ, frame);
+                    int frameModel = FindModel(resourceName);
+                    if (frameModel < 0) continue;
+                    trackFrameModels[(trackId, alongZ, frame)] = frameModel;
+                    trackFrameInfo[frameModel] = (trackId, alongZ, frame, -1);
+                    ids[frameModel] = trackId;
+                    modelShapes[frameModel] = 0;
+                }
+            }
+            int trackType = MinecartTrackRules.TrackTypeForBlockId(trackId);
+            foreach (var pair in MinecartTrackRules.PairedBackFrames)
+            {
+                if (pair.TrackType != trackType) continue;
+                for (int axis = 0; axis < 2; axis++)
+                {
+                    bool alongZ = axis == 1;
+                    string resourceName = BlockPalette.TrackPairedFrameResourceName(
+                        trackId, alongZ, pair.FrontFrame, pair.BackFrame);
+                    int pairedModel = FindModel(resourceName);
+                    if (pairedModel < 0) continue;
+                    trackPairedFrameModels[(trackId, alongZ, pair.FrontFrame, pair.BackFrame)] = pairedModel;
+                    trackFrameInfo[pairedModel] = (trackId, alongZ, pair.FrontFrame, pair.BackFrame);
+                    ids[pairedModel] = trackId;
+                    modelShapes[pairedModel] = 0;
+                }
+                foreach (int cornerMask in MinecartTrackRules.CornerMasks)
+                {
+                    for (int axis = 0; axis < 2; axis++)
+                    {
+                        bool alongZ = axis == 1;
+                        string resourceName = BlockPalette.TrackCornerPairedResourceName(
+                            trackId, alongZ, cornerMask, pair.FrontFrame, pair.BackFrame);
+                        int cornerModel = FindModel(resourceName);
+                        if (cornerModel < 0) continue;
+                        trackCornerModels[(trackId, alongZ, cornerMask, pair.FrontFrame, pair.BackFrame)] = cornerModel;
+                        trackCornerInfo[cornerModel] = (trackId, alongZ, cornerMask, pair.FrontFrame, pair.BackFrame);
+                        ids[cornerModel] = trackId;
+                        modelShapes[cornerModel] = 0;
+                    }
+                }
             }
         }
         foreach (var (coated, baseModel) in BlockPalette.CoatedModelAliases)
@@ -110,7 +186,7 @@ public static class Blocks
         }
         foreach (var (resourceName, blockId) in BlockPalette.PlantVariantModelAliases)
         {
-            int variantModel = Library.GetModelIndexFromResourceName(resourceName);
+            int variantModel = FindModel(resourceName);
             if (variantModel >= 0 && registry.ContainsKey(blockId))
             {
                 models[resourceName] = variantModel;
@@ -122,7 +198,7 @@ public static class Blocks
         {
             foreach (var (resourceName, style, supportFace, frameVariant) in BlockPalette.LongMossModelAliases)
             {
-                int variantModel = Library.GetModelIndexFromResourceName(resourceName);
+                int variantModel = FindModel(resourceName);
                 if (variantModel >= 0)
                     longMossVariants[variantModel] = new LongMossVariant(style, supportFace, frameVariant);
             }
@@ -130,7 +206,7 @@ public static class Blocks
         foreach (var (resourceName, blockId, frameKind) in BlockPalette.TreeCactusFrameAliases)
         {
             if (!registry.ContainsKey(blockId)) continue;
-            int variantModel = Library.GetModelIndexFromResourceName(resourceName);
+            int variantModel = FindModel(resourceName);
             if (variantModel < 0) continue;
             ids[variantModel] = blockId;
             modelShapes[variantModel] = 0;
@@ -141,6 +217,11 @@ public static class Blocks
         _models = models.ToFrozenDictionary();
         _shapeModels = shapeModels.ToFrozenDictionary();
         _trackModels = trackModels.ToFrozenDictionary();
+        _trackFrameModels = trackFrameModels.ToFrozenDictionary();
+        _trackPairedFrameModels = trackPairedFrameModels.ToFrozenDictionary();
+        _trackCornerModels = trackCornerModels.ToFrozenDictionary();
+        _trackFrameInfo = trackFrameInfo.ToFrozenDictionary();
+        _trackCornerInfo = trackCornerInfo.ToFrozenDictionary();
         _ids = ids.ToFrozenDictionary();
         _modelShapes = modelShapes.ToFrozenDictionary();
         _longMossVariants = longMossVariants.ToFrozenDictionary();
@@ -230,7 +311,103 @@ public static class Blocks
     public static int TrackModel(string id, int mask) =>
         _trackModels.GetValueOrDefault((id, mask), 0);
 
-    /// <summary>Whether a voxel model is any minecart track connection variant.</summary>
+    /// <summary>Voxel model for a vanilla 36-frame track frame along the X or Z axis.</summary>
+    public static int TrackFrameModel(string id, bool alongZ, int frame) =>
+        _trackFrameModels.GetValueOrDefault((id, alongZ, frame), 0);
+
+    /// <summary>Voxel model for a paired vanilla FrontTrack/BackTrack state.</summary>
+    public static int TrackPairedFrameModel(string id, bool alongZ, int frontFrame, int backFrame)
+    {
+        if (backFrame < 0) return TrackFrameModel(id, alongZ, frontFrame);
+        return _trackPairedFrameModels.GetValueOrDefault((id, alongZ, frontFrame, backFrame), 0);
+    }
+
+    /// <summary>Voxel model for a 3D dual-axis corner carrying a paired track state.</summary>
+    public static int TrackCornerPairedModel(string id, bool alongZ, int cornerMask,
+        int frontFrame, int backFrame)
+    {
+        if (backFrame < 0) return 0;
+        return _trackCornerModels.GetValueOrDefault((id, alongZ, cornerMask, frontFrame, backFrame), 0);
+    }
+
+    /// <summary>Decode a corner paired model into its block, stored pair axis, corner mask and frames.</summary>
+    public static bool TryGetTrackCornerInfo(int model, out string blockId, out bool alongZ,
+        out int cornerMask, out int frontFrame, out int backFrame)
+    {
+        if (_trackCornerInfo.TryGetValue(BaseModel(model), out var info))
+        {
+            blockId = info.Id;
+            alongZ = info.AlongZ;
+            cornerMask = info.Mask;
+            frontFrame = info.Front;
+            backFrame = info.Back;
+            return true;
+        }
+        blockId = string.Empty;
+        alongZ = false;
+        cornerMask = 0;
+        frontFrame = -1;
+        backFrame = -1;
+        return false;
+    }
+
+    public static bool IsTrackCornerPairedModel(int model) =>
+        _trackCornerInfo.ContainsKey(BaseModel(model));
+
+    public static int TrackCornerMaskOf(int model) =>
+        TryGetTrackCornerInfo(model, out _, out _, out int mask, out _, out _) ? mask : 0;
+
+    /// <summary>Decode a 36-frame track model into its block ID, axis and vanilla frame ID.</summary>
+    public static bool TryGetTrackFrameInfo(int model, out string blockId, out bool alongZ, out int frame)
+        => TryGetTrackFrameInfo(model, out blockId, out alongZ, out frame, out _);
+
+    /// <summary>Decode a single or paired track model (BackFrame is -1 for single-layer tracks).</summary>
+    public static bool TryGetTrackFrameInfo(int model, out string blockId, out bool alongZ,
+        out int frame, out int backFrame)
+    {
+        if (_trackFrameInfo.TryGetValue(BaseModel(model), out var info))
+        {
+            blockId = info.Id;
+            alongZ = info.AlongZ;
+            frame = info.Frame;
+            backFrame = info.BackFrame;
+            return true;
+        }
+        blockId = string.Empty;
+        alongZ = false;
+        frame = -1;
+        backFrame = -1;
+        return false;
+    }
+
+    public static bool TryGetTrackFrame(int model, out bool alongZ, out int frame)
+    {
+        if (_trackFrameInfo.TryGetValue(BaseModel(model), out var info))
+        {
+            alongZ = info.AlongZ;
+            frame = info.Frame;
+            return true;
+        }
+        alongZ = false;
+        frame = -1;
+        return false;
+    }
+
+    public static int TrackFrameOf(int model)
+    {
+        if (TryGetTrackFrame(model, out _, out int frame)) return frame;
+        return TryGetTrackCornerInfo(model, out _, out _, out _, out int cornerFront, out _)
+            ? cornerFront : -1;
+    }
+
+    public static int TrackBackFrameOf(int model)
+    {
+        if (TryGetTrackFrameInfo(model, out _, out _, out _, out int back)) return back;
+        return TryGetTrackCornerInfo(model, out _, out _, out _, out _, out int cornerBack)
+            ? cornerBack : -1;
+    }
+
+    /// <summary>Whether a voxel model is any minecart track connection/frame variant.</summary>
     public static bool IsTrackModel(int model) => BlockPalette.IsTrackBlock(Id(model));
 
     /// <summary>Whether a voxel model is a hammerable Terraria platform.</summary>
@@ -422,6 +599,15 @@ public static class Blocks
         "PinkIceBlock" => "PinkIceBlock",
         "RedIceBlock" => "RedIceBlock",
         "Mud" => "MudBlock",
+        // Vanilla Main.tileRope KillTile_GetItemDrops cases 213/214/353/365/366/449-451.
+        "Rope" => "Rope",
+        "Chain" => "Chain",
+        "VineRope" => "VineRope",
+        "SilkRope" => "SilkRope",
+        "WebRope" => "WebRope",
+        "SillyStreamerBlue" => "SillyStreamerBlue",
+        "SillyStreamerGreen" => "SillyStreamerGreen",
+        "SillyStreamerPink" => "SillyStreamerPink",
         "Trunk" or "Wood" => "Wood",
         // Vanilla WorldGen.KillTile_GetItemDrops case 191 LivingWood drops ItemID 9 Wood.
         "LivingWood" => "Wood",
@@ -680,6 +866,14 @@ public static class Blocks
     public static string? BlockIdFromItem(string itemId) => itemId switch
     {
         "DirtBlock" => "Dirt",
+        "Rope" => "Rope",
+        "Chain" => "Chain",
+        "VineRope" => "VineRope",
+        "SilkRope" => "SilkRope",
+        "WebRope" => "WebRope",
+        "SillyStreamerBlue" => "SillyStreamerBlue",
+        "SillyStreamerGreen" => "SillyStreamerGreen",
+        "SillyStreamerPink" => "SillyStreamerPink",
         "StoneBlock" => "Stone",
         "SandBlock" => "Sand",
         "Sandstone" => "Sandstone",

@@ -12,6 +12,9 @@ public partial class RainbowCrystalBolt : Node3D
 {
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 130;
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; } = true;
+    public int ArmorPenetration { get; set; }
     public bool VisualOnly { get; set; }
     public Vector3 StartPosition { get; set; }
     public Vector3 TargetPosition { get; set; }
@@ -104,7 +107,8 @@ public partial class RainbowCrystalBolt : Node3D
             Vector3 kb = center - TargetPosition;
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
-            entity.TakeDamage(Damage, kb, 5.0f, DamageType.Summon);
+            entity.TakeDamage(Damage, kb, 5.0f, DamageType.Summon,
+                DamageCalculator.RollHitCrit(false, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
         }

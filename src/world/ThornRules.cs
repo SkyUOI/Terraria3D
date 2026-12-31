@@ -93,6 +93,10 @@ public static class DamageVariance
 {
     public const int SpreadPercent = 15;
 
+    /// <summary>Vanilla roll pattern: Main.rand.Next(1, 101) &lt;= chance.</summary>
+    public static bool RollCritical(int chance) =>
+        chance > 0 && GD.RandRange(1, 100) <= chance;
+
     public static int Roll(float damage, float luck,
         Func<int, int, int>? nextInt = null, Func<float>? nextFloat = null)
     {

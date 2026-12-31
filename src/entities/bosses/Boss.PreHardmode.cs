@@ -82,7 +82,16 @@ public partial class Boss
     private float _skelSpinClock;
     private bool _skelSpawnedHands;
     private float _skelNextSkullTick = 80f;
+    private bool _redHatSkeletronMode;
     public int SkeletronState => _skelState;
+    public bool RedHatSkeletronMode => _redHatSkeletronMode;
+    public int RedHatTauntRollOverrideForTest { get; set; } = -1;
+
+    /// <summary>Vanilla NPC ai[3] == 1: Red Hat Skeletron (1.3x damage/speed and taunts).</summary>
+    public void EnableRedHatSkeletronMode()
+    {
+        if (TypeId == "Skeletron") _redHatSkeletronMode = true;
+    }
     public int DungeonGuardianState => TypeId == "DungeonGuardian" ? _skelState : 0;
     public float SkeletronStateTimer => _skelStateTimer;
     public int SkeletronSpins { get; private set; }
@@ -111,6 +120,8 @@ public partial class Boss
     public int WallOfFleshHungryAlive => CountBossParts("WallOfFleshHungry");
     public int WallOfFleshExtraHungrySpawned => _wofExtraHungrySpawned;
     public int WallOfFleshHungryIISpawned { get; private set; }
+    public int WallOfFleshTongueApplications { get; private set; }
+    public int WallOfFleshHorrifiedApplications { get; private set; }
     internal void NotifyWallOfFleshHungryII() => WallOfFleshHungryIISpawned++;
     public float WallOfFleshHealthFraction =>
         Health != null && Health.MaxHealth > 0 ? Health.CurrentHealth / (float)Health.MaxHealth : 1f;
@@ -1416,6 +1427,14 @@ public partial class Boss
                             _skelStateTimer = 0f;
                             SkeletronSpins++;
                             SoundManager.PlayBossRoar();
+                            // Vanilla NPC.cs 18798: Red Hat Skeletron taunt 2..5 each spin cycle.
+                            if (_redHatSkeletronMode)
+                            {
+                                int tauntNumber = RedHatTauntRollOverrideForTest >= 0
+                                    ? Mathf.Clamp(RedHatTauntRollOverrideForTest, 2, 5)
+                                    : GD.RandRange(2, 5);
+                                VanillaChat.SaySkeletronTaunt(MainScene, tauntNumber);
+                            }
                         }
                     }
                     Vector3 target = Player.GlobalPosition + Vector3.Up * (250f * PreHardPixelMeters);
@@ -1551,6 +1570,13 @@ public partial class Boss
             model.Rotation = new Vector3(model.Rotation.X, model.Rotation.Y,
                 Mathf.LerpAngle(model.Rotation.Z, 0f, 0.08f * td));
         }
+    }
+
+    /// <summary>Test hook: set the state-0 hover timer (ticks) to reach the 800-tick spin.</summary>
+    public void SetSkeletronStateTimerForTest(float ticks)
+    {
+        if (TypeId == "Skeletron" && _skelState == 0)
+            _skelStateTimer = ticks;
     }
 
     /// <summary>Force a Skeletron / Dungeon Guardian AI state (tests/showcase).</summary>
@@ -1788,6 +1814,8 @@ public partial class Boss
         GlobalPosition = new Vector3(GlobalPosition.X,
             Mathf.MoveToward(GlobalPosition.Y, targetY, 3.0f * dt), GlobalPosition.Z);
 
+        TickWallOfFleshTongue();
+
         if (hpFrac <= 0.45f && CurrentPhaseIndex == 0 && Phases.Length > 1)
             EnterPhase(1);
         Velocity = Vector3.Zero;
@@ -1804,6 +1832,55 @@ public partial class Boss
             int denom = Mathf.Max(1, (int)(threshold * 0.7f));
             if (aliveHungry < 10 && GD.RandRange(0, denom - 1) == 0)
                 TrySpawnWallOfFleshExtraHungry();
+        }
+    }
+
+    private void TickWallOfFleshTongue()
+    {
+        if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
+        bool inUnderworld = false;
+        if (MainScene?.Terrain != null)
+        {
+            Vector3 local = MainScene.Terrain.ToLocal(Player.GlobalPosition);
+            var cell = new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y),
+                Mathf.FloorToInt(local.Z));
+            inUnderworld = BiomeDetector.GetDepthLayerAt(cell.X, cell.Y, cell.Z) == DepthLayer.Underworld;
+        }
+
+        // Vanilla Player.WOFTongue: in the Underworld near the wall, AddBuff(37, 10) Horrified;
+        // while the Wall of Flesh is alive, UpdateBuffs keeps gross/Horrified active.
+        if (inUnderworld || Player.Buffs.HasBuff("Horrified"))
+        {
+            if (!Player.Buffs.HasBuff("Horrified"))
+                WallOfFleshHorrifiedApplications++;
+            Player.Buffs.ApplyBuff("Horrified", 10f / 60f + 0.001f, log: false);
+        }
+        bool gross = inUnderworld || Player.Buffs.HasBuff("Horrified") ||
+            Player.Buffs.HasBuff("TheTongue");
+        if (!gross) return;
+
+        // Vanilla gross branch: player.Y < UnderworldLayer*16 (mapped to not in Underworld)
+        // or behind the wall center by more than 40 px -> AddBuff(38, 10) The Tongue.
+        bool above = !inUnderworld;
+        bool behind = (Player.GlobalPosition - GlobalPosition).Dot(_wofDirection) < -40f * PreHardPixelMeters;
+        if (above || behind)
+        {
+            if (!Player.Buffs.HasBuff("TheTongue"))
+                WallOfFleshTongueApplications++;
+            Player.Buffs.ApplyBuff("TheTongue", 10f / 60f + 0.001f, log: false);
+        }
+
+        // Vanilla WOFTongue hit slab (140 px wide centered on the wall): 50 contact damage
+        // scaled by difficulty with PlayerDeathReason.LegacyDefault() (ByOther 255).
+        float planeOffset = Mathf.Abs((Player.GlobalPosition - GlobalPosition).Dot(_wofDirection));
+        if (planeOffset <= 70f * PreHardPixelMeters)
+        {
+            int damage = PreHardScaledDamage(50f, 50f * 1.5f);
+            Vector3 knockDir = Player.GlobalPosition - GlobalPosition;
+            knockDir.Y = 0f;
+            knockDir = knockDir.LengthSquared() > 0.001f ? knockDir.Normalized() : -_wofDirection;
+            Player.TakeDamage(damage, knockDir, 6f, DamageType.Contact,
+                PlayerDeathSource.ByOther(Player.VanillaDeathOtherLegacySlain));
         }
     }
 

@@ -16,7 +16,23 @@ namespace Terraria3D.commands;
 /// </summary>
 public static class TShockGameplayCommands
 {
-    private const int HelpPageSize = 8;
+    // Vanilla Chat/Commands/HelpCommand iterates Language.FindAll("ChatCommandDescription.")
+    // in its localization registration order and prints each description in ServerMessage.
+    private static readonly string[] VanillaHelpDescriptionKeys =
+    [
+        "Game.ChatCommandDescription.Party",
+        "Game.ChatCommandDescription.Emote",
+        "Game.ChatCommandDescription.Playing",
+        "Game.ChatCommandDescription.Roll",
+        "Game.ChatCommandDescription.Emoji",
+        "Game.ChatCommandDescription.RPS",
+        "Game.ChatCommandDescription.Death",
+        "Game.ChatCommandDescription.PVPDeath",
+        "Game.ChatCommandDescription.AllDeath",
+        "Game.ChatCommandDescription.BossDamage",
+        "Game.ChatCommandDescription.AllPVPDeath",
+        "Game.ChatCommandDescription.Help",
+    ];
 
     public static void RegisterAll(CommandRegistry registry)
     {
@@ -35,12 +51,9 @@ public static class TShockGameplayCommands
             Name = "help",
             Aliases = ["?"],
             Category = "general",
-            Usage = "/help [page|command]",
+            Usage = "/help",
             DescriptionKey = "Main.Terraria3D.Command.Desc.Help",
             Execute = HandleHelp,
-            Complete = ctx => ctx.Service.Registry.All
-                .Where(c => string.IsNullOrEmpty(c.Permission) || ctx.Service.HasPermission(ctx.Sender, c.Permission))
-                .Select(c => c.Name),
         });
 
         registry.Register(new CommandDefinition
@@ -137,12 +150,10 @@ public static class TShockGameplayCommands
             Execute = ctx =>
             {
                 string action = ctx.Remainder(0);
-                if (string.IsNullOrWhiteSpace(action))
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", ctx.Command.Usage));
-                    return;
-                }
-                ctx.Sender.Broadcast($"* {ctx.Sender.PlayerName} {action}", new Color("cd96ff"));
+                // Vanilla Chat/Commands/EmoteCommand: empty text is silently ignored.
+                if (string.IsNullOrWhiteSpace(action)) return;
+                // Vanilla Chat/Commands/EmoteCommand: "*{name} {text}" in (200,100,0).
+                ctx.Sender.Broadcast($"*{ctx.Sender.PlayerName} {action}", Color.Color8(200, 100, 0));
             },
         });
 
@@ -177,17 +188,7 @@ public static class TShockGameplayCommands
             Category = "social",
             Usage = "/p <message>",
             DescriptionKey = "Main.Terraria3D.Command.Desc.PartyChat",
-            Execute = ctx =>
-            {
-                string msg = ctx.Remainder(0);
-                if (string.IsNullOrWhiteSpace(msg))
-                {
-                    ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Usage", ctx.Command.Usage));
-                    return;
-                }
-                ctx.Sender.Broadcast($"[{ctx.Tr("Main.Terraria3D.Command.PartyTag")}] <{ctx.Sender.PlayerName}> {msg}",
-                    new Color("9be7ff"));
-            },
+            Execute = HandlePartyChat,
         });
 
         registry.Register(new CommandDefinition
@@ -219,8 +220,11 @@ public static class TShockGameplayCommands
             Execute = ctx =>
             {
                 int roll = Random.Shared.Next(1, 101);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Roll.Result", ctx.Sender.PlayerName, roll),
-                    new Color("fff099"));
+                // Vanilla Chat/Commands/RollCommand: "*{0} {1} {2}" using LegacyMultiplayer.9
+                // in ChatColors.ServerMessage (255,240,20).
+                string line = string.Format("*{0} {1} {2}", ctx.Sender.PlayerName,
+                    VanillaChat.Text("Legacy.LegacyMultiplayer.9"), roll);
+                ctx.Sender.Broadcast(line, VanillaChat.ServerMessage);
             },
         });
 
@@ -232,57 +236,60 @@ public static class TShockGameplayCommands
             DescriptionKey = "Main.Terraria3D.Command.Desc.Rps",
             Execute = ctx =>
             {
-                string[] keys =
-                [
-                    "Main.Terraria3D.Command.Rps.Rock",
-                    "Main.Terraria3D.Command.Rps.Paper",
-                    "Main.Terraria3D.Command.Rps.Scissors",
-                ];
-                string pick = ctx.Tr(keys[Random.Shared.Next(keys.Length)]);
-                ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Rps.Result", ctx.Sender.PlayerName, pick),
-                    new Color("fff099"));
+                // Vanilla Chat/Commands/RockPaperScissorsCommand: a dead local player's RPS
+                // command is silently consumed; otherwise show an emote bubble with no chat line.
+                if (ctx.Sender.Player?.IsDead == true) return;
+                int pick = Random.Shared.Next(3);
+                int emoteId = pick == 0 ? 37 : pick == 1 ? 38 : 36;
+                (ctx.Sender.Ui ?? ctx.Service.Ui)?.ShowPlayerEmote(emoteId);
             },
         });
     }
 
+    /// <summary>
+    /// Vanilla Chat/Commands/HelpCommand: one client-only message per ChatCommandDescription
+    /// entry (inline {$ChatCommand.*} references resolved) in ChatColors.ServerMessage.
+    /// Extra arguments are ignored like the original command.
+    /// </summary>
     private static void HandleHelp(CommandContext ctx)
     {
-        var allowed = ctx.Service.Registry.All
-            .Where(c => string.IsNullOrEmpty(c.Permission) || ctx.Service.HasPermission(ctx.Sender, c.Permission))
-            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        foreach (string key in VanillaHelpDescriptionKeys)
+            ctx.Sender.Reply(VanillaChat.Text(key), VanillaChat.ServerMessage);
+    }
 
-        if (ctx.Args.Count > 0 && !int.TryParse(ctx.Args[0], out _))
+    /// <summary>
+    /// Vanilla Chat/Commands/PartyChatCommand: singleplayer or team 0 prints
+    /// LegacyMultiplayer.10 in ChatColors.ServerMessage; otherwise sends the raw
+    /// message as "&lt;name&gt; text" to each online teammate in Main.teamColor[team].
+    /// </summary>
+    private static void HandlePartyChat(CommandContext ctx)
+    {
+        var net = ctx.Service.Network;
+        bool multiplayer = net is { SessionActive: true };
+        int team = 0;
+        if (multiplayer)
         {
-            string query = ctx.Args[0].TrimStart('/', '!');
-            if (!ctx.Service.Registry.TryGet(query, out var target))
-            {
-                ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.Err.Unknown", query));
-                return;
-            }
-            string desc = string.IsNullOrEmpty(target.DescriptionKey) ? target.Name : ctx.Tr(target.DescriptionKey);
-            string aliases = target.Aliases.Count > 0 ? $" ({string.Join(", ", target.Aliases.Select(a => "/" + a))})" : "";
-            ctx.Sender.ReplyInfo($"/{target.Name}{aliases}: {desc}");
-            if (!string.IsNullOrEmpty(target.Usage))
-                ctx.Sender.ReplyInfo(ctx.TrFmt("Main.Terraria3D.Command.Help.Usage", target.Usage));
-            if (!string.IsNullOrEmpty(target.Permission))
-                ctx.Sender.ReplyInfo(ctx.TrFmt("Main.Terraria3D.Command.Help.Permission", target.Permission));
+            team = ctx.Sender.PeerId == 1
+                ? (ctx.Sender.Player ?? ctx.Service.LocalPlayer)?.Team ?? 0
+                : net!.GetPeerTeam(ctx.Sender.PeerId);
+        }
+        if (!multiplayer || team == 0)
+        {
+            ctx.Sender.Reply(VanillaChat.Text("Legacy.LegacyMultiplayer.10"), VanillaChat.ServerMessage);
             return;
         }
-
-        int page = 1;
-        if (ctx.Args.Count > 0 && int.TryParse(ctx.Args[0], out int requestedPage))
-            page = Math.Max(1, requestedPage);
-
-        int totalPages = Math.Max(1, (allowed.Count + HelpPageSize - 1) / HelpPageSize);
-        page = Math.Clamp(page, 1, totalPages);
-        var slice = allowed.Skip((page - 1) * HelpPageSize).Take(HelpPageSize).ToList();
-
-        ctx.Sender.ReplyInfo(ctx.TrFmt("Main.Terraria3D.Command.Help.Header", page, totalPages));
-        foreach (var cmd in slice)
+        string msg = ctx.Remainder(0);
+        if (msg.Length == 0) return;
+        Color color = PlayerAppearance.TeamColor(team);
+        string line = $"<{ctx.Sender.PlayerName}> {msg}";
+        foreach (var target in CommandLookups.GetOnlinePlayers(ctx))
         {
-            string desc = string.IsNullOrEmpty(cmd.DescriptionKey) ? cmd.Usage : ctx.Tr(cmd.DescriptionKey);
-            ctx.Sender.Reply($"/{cmd.Name} - {desc}", new Color("e8f4ff"));
+            int targetTeam = target.PeerId == 1
+                ? ctx.Service.LocalPlayer?.Team ?? 0
+                : net!.GetPeerTeam(target.PeerId);
+            if (targetTeam != team) continue;
+            if (net!.IsHosting || target.PeerId == 1)
+                net.SendChatMessageToPeer(target.PeerId, line, color);
         }
     }
 
@@ -694,13 +701,7 @@ public static class TShockGameplayCommands
                 if (target.Value.PeerId == 1 || ctx.Service.Network == null || !ctx.Service.Network.SessionActive)
                 {
                     var player = ctx.Service.LocalPlayer;
-                    if (player != null)
-                    {
-                        bool prevGod = player.Godmode;
-                        player.Godmode = false;
-                        player.ApplyDrowningDamage(Math.Max(player.EffectiveMaxHealth + 100, 9999));
-                        player.Godmode = prevGod;
-                    }
+                    player?.ApplyAdminKill();
                 }
                 else
                 {
@@ -735,7 +736,7 @@ public static class TShockGameplayCommands
                     return;
                 }
                 if (target.Value.PeerId == 1 || ctx.Service.Network == null || !ctx.Service.Network.SessionActive)
-                    ctx.Service.LocalPlayer?.TakeDamage(damage, Vector3.Up, 6f, DamageType.Contact);
+                    ctx.Service.LocalPlayer?.ApplyAdminDamage(damage);
                 else
                     ctx.Service.Network.SendDamageToPeer(target.Value.PeerId, damage);
                 ctx.Sender.Broadcast(ctx.TrFmt("Main.Terraria3D.Command.Slap.Done",

@@ -37,7 +37,14 @@ public partial class Boss : Entity
     {
         base._Ready();
         AddToGroup("boss");
+        BossDamageTracker.RegisterMember(this);
         MainScene?.SpatialIndex.RegisterBoss(this);
+        // Bosses fly through the player in vanilla Terraria; they must never act as a solid
+        // body that shoves CharacterBody3D players into terrain. Keep physics hit queries
+        // working while excluding direct player-boss body collision.
+        EnsurePlayerCollisionException();
+        if (HitCollider?.Shape != null)
+            ConfigureContactDamageShape(HitCollider.Shape);
 
         // Sort phases by threshold descending so we match highest threshold first
         System.Array.Sort(Phases, (a, b) => b.HealthThreshold.CompareTo(a.HealthThreshold));
@@ -731,6 +738,17 @@ public partial class Boss : Entity
 
     protected Main? MainScene => GetTree()?.CurrentScene as Main;
 
+    private bool _playerCollisionExceptionApplied;
+
+    private void EnsurePlayerCollisionException()
+    {
+        if (_playerCollisionExceptionApplied || Player == null || !GodotObject.IsInstanceValid(Player))
+            return;
+        AddCollisionExceptionWith(Player);
+        Player.AddCollisionExceptionWith(this);
+        _playerCollisionExceptionApplied = true;
+    }
+
     public override void _Process(double delta)
     {
         base._Process(delta);
@@ -754,6 +772,7 @@ public partial class Boss : Entity
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        EnsurePlayerCollisionException();
         EnsureComInitialized();
         if (_moonLordDeathStarted)
         {
@@ -986,17 +1005,22 @@ public partial class Boss : Entity
         UpdateMidDestroyerVisuals();
     }
 
-    private void SpawnHazard(Vector3 origin, Vector3 velocity, Color color, int damage, float radius = 0.35f, float life = 5f)
+    private void SpawnHazard(Vector3 origin, Vector3 velocity, Color color, int damage,
+        float radius = 0.35f, float life = 5f, string vanillaProjectileName = "", string vanillaNpcName = "")
     {
         var main = MainScene;
         if (main == null || main.Network?.IsClient == true) return;
         float difficultyScale = BossCatalog.ClassicDamageMultiplier(main.WorldDifficulty);
         int scaledDamage = System.Math.Max(1, (int)System.Math.Round(damage * difficultyScale));
-        if (main.SpawnManager != null)
-            main.SpawnManager.SpawnHostileProjectile(origin, velocity, color, scaledDamage, radius, life, Player);
+        if (main.SpawnManager == null) return;
+        var projectile = main.SpawnManager.SpawnHostileProjectile(
+            origin, velocity, color, scaledDamage, radius, life, Player);
+        projectile.VanillaProjectileName = vanillaProjectileName;
+        projectile.VanillaNpcName = vanillaNpcName;
     }
 
-    private void SpawnAimedHazard(Color color, float speed, int damage, float radius = 0.35f, float spreadRadians = 0f)
+    private void SpawnAimedHazard(Color color, float speed, int damage, float radius = 0.35f,
+        float spreadRadians = 0f, string vanillaProjectileName = "", string vanillaNpcName = "")
     {
         if (Player == null) return;
         Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
@@ -1005,15 +1029,16 @@ public partial class Boss : Entity
         dir = dir.Normalized();
         if (spreadRadians != 0f)
             dir = dir.Rotated(Vector3.Up, spreadRadians);
-        SpawnHazard(origin, dir * speed, color, damage, radius);
+        SpawnHazard(origin, dir * speed, color, damage, radius, 5f, vanillaProjectileName, vanillaNpcName);
     }
 
-    private void SpawnSpreadHazard(Color color, int count, float speed, int damage, float radius, float spread)
+    private void SpawnSpreadHazard(Color color, int count, float speed, int damage, float radius, float spread,
+        string vanillaProjectileName = "", string vanillaNpcName = "")
     {
         for (int i = 0; i < count; i++)
         {
             float angle = count <= 1 ? 0f : (i - (count - 1) * 0.5f) * spread;
-            SpawnAimedHazard(color, speed, damage, radius, angle);
+            SpawnAimedHazard(color, speed, damage, radius, angle, vanillaProjectileName, vanillaNpcName);
         }
     }
 
@@ -1142,17 +1167,22 @@ public partial class Boss : Entity
         switch (kind)
         {
             case "Fireball":
-                SpawnSpreadHazard(new Color(1f, 0.32f, 0.12f), 3, 9.5f, 30, 0.4f, 0.22f);
+                SpawnSpreadHazard(new Color(1f, 0.32f, 0.12f), 3, 9.5f, 30, 0.4f, 0.22f,
+                    vanillaProjectileName: "CultistBossFireBall");
                 break;
             case "IceMist":
-                SpawnSpreadHazard(new Color(0.62f, 0.9f, 1f), 5, 7.6f, 25, 0.34f, 0.25f);
+                SpawnSpreadHazard(new Color(0.62f, 0.9f, 1f), 5, 7.6f, 25, 0.34f, 0.25f,
+                    vanillaProjectileName: "CultistBossIceMist");
                 break;
             case "Lightning":
-                SpawnSpreadHazard(new Color(0.68f, 0.42f, 1f), 3, 13.5f, 32, 0.3f, 0.18f);
-                SpawnHazard(target, Vector3.Zero, new Color(0.72f, 0.5f, 1f), 30, 1.25f, 0.55f);
+                SpawnSpreadHazard(new Color(0.68f, 0.42f, 1f), 3, 13.5f, 32, 0.3f, 0.18f,
+                    vanillaProjectileName: "CultistBossLightningOrb");
+                SpawnHazard(target, Vector3.Zero, new Color(0.72f, 0.5f, 1f), 30, 1.25f, 0.55f,
+                    vanillaProjectileName: "CultistBossLightningOrb");
                 break;
             case "AncientLight":
-                SpawnSpreadHazard(new Color(1f, 0.9f, 0.42f), 5, 8.8f, 28, 0.32f, 0.42f);
+                SpawnSpreadHazard(new Color(1f, 0.9f, 0.42f), 5, 8.8f, 28, 0.32f, 0.42f,
+                    vanillaNpcName: "AncientLight");
                 break;
             case "AncientDoom":
                 for (int i = 0; i < 4; i++)
@@ -1161,7 +1191,8 @@ public partial class Boss : Entity
                     Vector3 pos = Player.GlobalPosition + new Vector3(Mathf.Cos(angle) * 4.2f, 1.6f + (i % 2) * 0.9f, Mathf.Sin(angle) * 4.2f);
                     Vector3 inward = (target - pos);
                     if (inward.LengthSquared() < 0.001f) inward = Vector3.Forward;
-                    SpawnHazard(pos, inward.Normalized() * 6.2f, new Color(0.42f, 0.2f, 0.72f), 30, 0.42f, 4.5f);
+                    SpawnHazard(pos, inward.Normalized() * 6.2f, new Color(0.42f, 0.2f, 0.72f), 30, 0.42f, 4.5f,
+                        vanillaNpcName: "AncientDoom");
                 }
                 break;
         }
@@ -1775,7 +1806,11 @@ public partial class Boss : Entity
 
     public override void OnDeath()
     {
+        BossDamageTracker.MarkKilled(this);
         GD.Print($"[Boss] {TypeId} defeated!");
+        // Vanilla NPC.checkDead: Red Hat Skeletron (ai[3] == 1) prints Taunt1 in red on death.
+        if (TypeId == "Skeletron" && _redHatSkeletronMode)
+            VanillaChat.SaySkeletronTaunt(GetTree()?.CurrentScene as Main, 1);
         CleanupPreHardmodeBoss();
         CleanupMidHardmodeBoss();
         var main = GetTree()?.CurrentScene as Main;

@@ -439,26 +439,45 @@ func test_pick_speed_equipment_cooldowns_animation_and_reach() -> void:
 	assert_bool(absf(float(player.UseCooldownRemaining) - 12.0 / 60.0) < 0.002).override_failure_message(
 		"WoodenHammer wall hit cooldown expected useTime/2=12 ticks, got %f" % float(player.UseCooldownRemaining)).is_true()
 
-	# 5. tileBoost reach mapping: camera ray 36 + tileBoost + tileRangeX bonus,
-	#    Smart Cursor base 6/5 + tileBoost + tileRangeX/Y bonus (cap 20).
-	assert_bool(absf(float(player.MiningRayReachBlocks("CopperPickaxe")) - 35.0) < 0.001).is_true()
-	assert_bool(absf(float(player.MiningRayReachBlocks("LaserDrill")) - 47.0) < 0.001).is_true()
-	assert_bool(absf(float(player.MiningRayReachBlocks("TheAxe")) - 37.0) < 0.001).is_true()
-	assert_bool(absf(float(player.MiningRayReachBlocks("CopperHammer")) - 35.0) < 0.001).is_true()
-	assert_int(int(player.SmartCursorReachX("CopperPickaxe"))).is_equal(5)
-	assert_int(int(player.SmartCursorReachY("CopperPickaxe"))).is_equal(4)
-	assert_int(int(player.SmartCursorReachX("LaserDrill"))).is_equal(17)
-	assert_int(int(player.SmartCursorReachY("LaserDrill"))).is_equal(16)
+	# 5. Vanilla TileReachCheckSettings.Simple mapping: tileRangeX/Y 5/3 + accessory bonus
+	#    capped at 20 before held Item.tileBoost (no invented 6/5 base or 36-block ray).
+	assert_bool(absf(float(player.MiningRayReachBlocks("CopperPickaxe")) - 4.0) < 0.001).is_true()
+	assert_bool(absf(float(player.MiningRayReachBlocks("LaserDrill")) - 16.0) < 0.001).is_true()
+	assert_bool(absf(float(player.MiningRayReachBlocks("TheAxe")) - 6.0) < 0.001).is_true()
+	assert_bool(absf(float(player.MiningRayReachBlocks("CopperHammer")) - 4.0) < 0.001).is_true()
+	assert_int(int(player.SmartCursorReachX("CopperPickaxe"))).is_equal(4)
+	assert_int(int(player.SmartCursorReachY("CopperPickaxe"))).is_equal(2)
+	assert_int(int(player.SmartCursorReachX("LaserDrill"))).is_equal(16)
+	assert_int(int(player.SmartCursorReachY("LaserDrill"))).is_equal(14)
 	player.GiveItem("Toolbox", 1)
 	assert_bool(player.EquipAccessory("Toolbox")).is_true()
-	assert_bool(absf(float(player.MiningRayReachBlocks("LaserDrill")) - 48.0) < 0.001).is_true()
-	assert_int(int(player.SmartCursorReachX("LaserDrill"))).is_equal(18)
-	assert_int(int(player.SmartCursorReachY("LaserDrill"))).is_equal(17)
+	assert_bool(absf(float(player.MiningRayReachBlocks("LaserDrill")) - 17.0) < 0.001).is_true()
+	assert_int(int(player.SmartCursorReachX("LaserDrill"))).is_equal(17)
+	assert_int(int(player.SmartCursorReachY("LaserDrill"))).is_equal(15)
 	player.GiveItem("HandOfCreation", 1)
 	assert_bool(player.EquipAccessory("HandOfCreation")).is_true()
-	assert_bool(absf(float(player.MiningRayReachBlocks("LaserDrill")) - 51.0) < 0.001).is_true()
-	assert_int(int(player.SmartCursorReachX("LaserDrill"))).is_equal(20) # 6 + 11 + 4 = 21 clamped to 20
-	assert_int(int(player.SmartCursorReachY("LaserDrill"))).is_equal(19) # 5 + 11 + 3 = 19
+	assert_bool(absf(float(player.MiningRayReachBlocks("LaserDrill")) - 20.0) < 0.001).is_true()
+	assert_int(int(player.SmartCursorReachX("LaserDrill"))).is_equal(20) # 5 + 1 + 3 + 11 = 20
+	assert_int(int(player.SmartCursorReachY("LaserDrill"))).is_equal(17) # 3 + 1 + 2 + 11 = 17
+	# Placement range uses Item.tileBoost + blockRange (Builder/Toolbelt) on the same box.
+	assert_int(int(player.TileInteractionBoost("Wood", false))).is_equal(0)
+	assert_int(int(player.TileInteractionBoost("Wood", true))).is_equal(0)
+	assert_bool(player.IsInTileInteractionRange(base + Vector3i(8, 0, 0), 0)).is_true()
+	assert_bool(player.IsInTileInteractionRange(base + Vector3i(12, 0, 0), 0)).is_false()
+	player.ClearEquippedGear()
+	player.ApplyBuff("Builder", 60.0)
+	await get_tree().process_frame
+	assert_int(int(player.BlockRangeBlocks)).is_equal(1)
+	assert_int(int(player.TileInteractionBoost("Wood", true))).is_equal(1)
+	player.GiveItem("Toolbelt", 1)
+	assert_bool(player.EquipAccessory("Toolbelt")).is_true()
+	assert_int(int(player.BlockRangeBlocks)).is_equal(2)
+	assert_int(int(player.TileInteractionBoost("Wood", true))).is_equal(2)
+	assert_int(int(player.TileInteractionBoost("Wrench", false))).is_equal(20) # vanilla wiring tool Item.tileBoost
+	assert_int(int(player.TileInteractionBoost("Wrench", true))).is_equal(22)
+	assert_int(int(player.TileInteractionBoost("MinecartTrack", false))).is_equal(5)
+	player.RemoveBuff("Builder")
+	player.ClearEquippedGear()
 
 	# Real Smart Cursor reach: 9-block distant wall unreachable by CopperPickaxe (reach 5)
 	# but reachable by Laser Drill (+11 tileBoost).
@@ -487,6 +506,34 @@ func test_pick_speed_equipment_cooldowns_animation_and_reach() -> void:
 		"LaserDrill Smart Cursor target should be the far wall, got %s" % str(player.SmartCursorTargetVoxel)).is_equal(wall_x)
 	player.ClearSmartCursorAimForTest()
 	player.SetSmartCursorWanted(false, false)
+
+	# 6. Real direct-use placement obeys the vanilla tile interaction box: an adjacent
+	#    air cell in reach succeeds, while a target beyond 5 blocks is rejected.
+	var cam: Camera3D = get_tree().root.get_camera_3d()
+	assert_object(cam).is_not_null()
+	var stone_model := int(world.GetBlockModel("Stone"))
+	var in_target := base + Vector3i(4, 1, 0)
+	var in_support := in_target + Vector3i.RIGHT
+	_clear_box(tool, base + Vector3i(7, 1, 0), 10, -6, 4, 3)
+	tool.set_voxel(in_support, stone_model)
+	_select_tool(player, "Wood")
+	cam.global_position = world.Terrain.to_global(Vector3(in_target) + Vector3(-1.0, 0.5, 0.5))
+	cam.look_at(world.Terrain.to_global(Vector3(in_support) + Vector3(0.5, 0.5, 0.5)), Vector3.UP)
+	player.UseSelectedItem()
+	assert_str(str(world.GetVoxelBlockId(in_target))).override_failure_message(
+		"Wood placement inside vanilla 5-block reach should succeed").is_equal("Wood")
+
+	var out_target := base + Vector3i(8, 1, 0)
+	var out_support := out_target + Vector3i.RIGHT
+	tool.set_voxel(out_target, 0)
+	tool.set_voxel(out_support, stone_model)
+	_select_tool(player, "Wood")
+	cam.global_position = world.Terrain.to_global(Vector3(out_target) + Vector3(-1.0, 0.5, 0.5))
+	cam.look_at(world.Terrain.to_global(Vector3(out_support) + Vector3(0.5, 0.5, 0.5)), Vector3.UP)
+	player.UseSelectedItem()
+	assert_str(str(world.GetVoxelBlockId(out_target))).override_failure_message(
+		"Wood placement beyond vanilla 5-block reach must be rejected").is_equal("Air")
+	assert_int(int(player.CountInventoryItem("Wood"))).is_equal(1)
 
 	tool = null
 	await Helper.dispose_world(self, world)

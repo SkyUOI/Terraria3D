@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Terraria3D.net;
 
 namespace Terraria3D.ui.loading;
 
@@ -31,6 +32,14 @@ public partial class Loading : Control
 
     public override void _Ready()
     {
+        var launch = ServerRuntime.InitializeOnce();
+        if (launch.ServerMode || !string.IsNullOrEmpty(launch.JoinAddress) || launch.Host)
+        {
+            // Headless server / command-line join never waits on the title splash.
+            Mask.Color = new Color(0, 0, 0, 1);
+            CallDeferred(nameof(SwitchToNextSceneImmediate));
+            return;
+        }
         // Vanilla Main.DrawSplash draws Back -> Tree -> Front (the Re-Logic logo).
         // Keep the biome tree behind the logo so tall trees (e.g. the ocean palm)
         // never cover the lettering; Mask stays on top for the black fade.
@@ -68,6 +77,18 @@ public partial class Loading : Control
             tween.TweenProperty(Mask, "color", new Color(0, 0, 0, 1), 2);
             tween.Finished += Next;
         });
+    }
+
+    private void SwitchToNextSceneImmediate()
+    {
+        if (!IsInsideTree() || NextScene == null) return;
+        var tree = GetTree();
+        var oldScene = tree.CurrentScene;
+        var nextScene = NextScene.Instantiate();
+        if (oldScene != null) oldScene.ProcessMode = ProcessModeEnum.Disabled;
+        tree.Root.AddChild(nextScene);
+        tree.CurrentScene = nextScene;
+        if (oldScene != null && oldScene != nextScene) oldScene.QueueFree();
     }
 
     private async void Next()

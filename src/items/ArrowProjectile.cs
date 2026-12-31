@@ -12,6 +12,10 @@ public partial class ArrowProjectile : Node3D
 {
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 9;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float Knockback { get; set; } = 3.5f;
     public Player? OwnerPlayer { get; set; }
     public float Gravity { get; set; } = 12.0f;
@@ -90,7 +94,7 @@ public partial class ArrowProjectile : Node3D
             if (collider is not entities.npcs.Npc && collider is IDamageable target && target != OwnerPlayer && !target.IsDead)
             {
                 Vector3 dir = Velocity.Normalized();
-                target.TakeDamage(Damage, dir, Knockback, DamageType.Ranged);
+                target.TakeDamage(Damage, dir, Knockback, DamageType.Ranged, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             }
             QueueFree();
             return;

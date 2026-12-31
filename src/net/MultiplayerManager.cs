@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Godot;
@@ -22,6 +23,8 @@ public partial class MultiplayerManager : Node
     private const float TransformSyncInterval = 0.08f;
     private const float WorldSnapshotInterval = 0.5f;
     private const float AppearanceSyncInterval = 0.25f;
+    private const float ProgressSyncInterval = 1.0f;
+    private const float ActionSyncInterval = 0.1f;
     private const float MiningToolStateSyncInterval = 0.25f;
     private const float DropPickupValidationRadius = 2.6f;
 
@@ -30,26 +33,90 @@ public partial class MultiplayerManager : Node
     public static int PendingHostPort { get; private set; } = DefaultPort;
     public static string PendingJoinAddress { get; private set; } = string.Empty;
     public static int PendingJoinPort { get; private set; } = DefaultPort;
+    public static string PendingJoinPassword { get; private set; } = string.Empty;
+    public static string PendingJoinHostName { get; private set; } = string.Empty;
+    /// <summary>Isolated cache world name used by clients joining through the lobby/CLI.</summary>
+    public static string PendingJoinCacheWorld { get; private set; } = string.Empty;
+    public static string PendingHostPassword { get; private set; } = string.Empty;
+    public static int PendingHostMaxPlayers { get; private set; } = 8;
+    public static string PendingHostMotd { get; private set; } = string.Empty;
+    public static string PendingHostBanList { get; private set; } = string.Empty;
+    public static bool PendingHostBanListSpecified { get; private set; }
+    public static bool PendingHostSecure { get; private set; }
+    public static bool PendingHostAutoShutdown { get; private set; }
+    public static bool PendingHostNoUpnp { get; private set; }
+    public static int PendingHostRollbacksToKeep { get; private set; } = 2;
+    /// <summary>Client launched from the lobby/CLI: isolated cache world, never touch local saves.</summary>
+    public static bool PendingJoinIsolated { get; private set; }
     /// <summary>Vanilla player.team selected in the multiplayer menu (0 None .. 5 Pink).</summary>
     public static int PendingTeam { get; private set; }
     /// <summary>Team applied to the local player when a pending session starts.</summary>
     public static int SessionTeam { get; private set; }
 
+    public static string SessionJoinPassword { get; private set; } = string.Empty;
+    public static string SessionJoinHostName { get; private set; } = string.Empty;
+    public static string SessionJoinCacheWorld { get; private set; } = string.Empty;
+    public static bool SessionJoinIsolated { get; private set; }
+    public static string SessionHostPassword { get; private set; } = string.Empty;
+    public static int SessionHostMaxPlayers { get; private set; } = 8;
+    public static string SessionHostMotd { get; private set; } = string.Empty;
+    public static string SessionHostBanList { get; private set; } = string.Empty;
+    public static bool SessionHostSecure { get; private set; }
+    public static bool SessionHostAutoShutdown { get; private set; }
+    public static bool SessionHostNoUpnp { get; private set; }
+    public static int SessionHostRollbacksToKeep { get; private set; } = 2;
+    public static bool SessionIsolatedClientCache { get; private set; }
+
+    public enum MenuFlowMode
+    {
+        None,
+        PlayerSelectForLobby,
+        InLobby,
+    }
+
+    public static MenuFlowMode MenuFlow { get; private set; } = MenuFlowMode.None;
+    public static bool ReturnToLobbyAfterDisconnect { get; private set; }
+    public static string LastSelectedPlayerName { get; set; } = string.Empty;
+    public static void SetReturnToLobbyAfterDisconnect() => ReturnToLobbyAfterDisconnect = true;
+    public static bool ConsumeReturnToLobbyAfterDisconnect()
+    {
+        bool value = ReturnToLobbyAfterDisconnect;
+        ReturnToLobbyAfterDisconnect = false;
+        return value;
+    }
+    public static void SetMenuFlow(MenuFlowMode mode) => MenuFlow = mode;
+    public static void BeginMultiplayerMenu() => MenuFlow = MenuFlowMode.PlayerSelectForLobby;
+
     public static void SetPendingTeam(int team) => PendingTeam = Math.Clamp(team, 0, 5);
 
-    public static void SetPendingHost(int port)
+    public static void SetPendingHost(int port, string password = "", int maxPlayers = 8, string motd = "",
+        string banList = "", bool secure = false, bool autoShutdown = false, bool noUpnp = false, int rollbacks = 2)
     {
         PendingHost = true;
         PendingHostPort = port;
         PendingJoinAddress = string.Empty;
+        PendingHostPassword = password ?? string.Empty;
+        PendingHostMaxPlayers = Math.Clamp(maxPlayers, 1, 255);
+        PendingHostMotd = motd ?? string.Empty;
+        PendingHostBanList = banList ?? string.Empty;
+        PendingHostBanListSpecified = !string.IsNullOrWhiteSpace(banList);
+        PendingHostSecure = secure;
+        PendingHostAutoShutdown = autoShutdown;
+        PendingHostNoUpnp = noUpnp;
+        PendingHostRollbacksToKeep = Math.Clamp(rollbacks, 0, 20);
     }
 
-    public static void SetPendingJoin(string address, int port)
+    public static void SetPendingJoin(string address, int port, string password = "",
+        string hostName = "", string cacheWorld = "", bool isolated = false)
     {
         PendingHost = false;
         PendingHostPort = DefaultPort;
         PendingJoinAddress = string.IsNullOrWhiteSpace(address) ? "127.0.0.1" : address.Trim();
         PendingJoinPort = port;
+        PendingJoinPassword = password ?? string.Empty;
+        PendingJoinHostName = hostName ?? string.Empty;
+        PendingJoinCacheWorld = cacheWorld ?? string.Empty;
+        PendingJoinIsolated = isolated;
     }
 
     public static void ClearPending()
@@ -58,8 +125,35 @@ public partial class MultiplayerManager : Node
         PendingJoinAddress = string.Empty;
         PendingHostPort = DefaultPort;
         PendingJoinPort = DefaultPort;
+        PendingJoinPassword = string.Empty;
+        PendingJoinHostName = string.Empty;
+        PendingJoinCacheWorld = string.Empty;
+        PendingJoinIsolated = false;
+        PendingHostPassword = string.Empty;
+        PendingHostMaxPlayers = 8;
+        PendingHostMotd = string.Empty;
+        PendingHostBanList = string.Empty;
+        PendingHostBanListSpecified = false;
+        PendingHostSecure = false;
+        PendingHostAutoShutdown = false;
+        PendingHostNoUpnp = false;
+        PendingHostRollbacksToKeep = 2;
         PendingTeam = 0;
         SessionTeam = 0;
+        SessionJoinPassword = string.Empty;
+        SessionJoinHostName = string.Empty;
+        SessionJoinCacheWorld = string.Empty;
+        SessionJoinIsolated = false;
+        SessionHostPassword = string.Empty;
+        SessionHostMaxPlayers = 8;
+        SessionHostMotd = string.Empty;
+        SessionHostBanList = string.Empty;
+        SessionHostSecure = false;
+        SessionHostAutoShutdown = false;
+        SessionHostNoUpnp = false;
+        SessionHostRollbacksToKeep = 2;
+        SessionIsolatedClientCache = false;
+        MenuFlow = MenuFlowMode.None;
     }
 
     private static void ClearPendingRequest()
@@ -68,6 +162,19 @@ public partial class MultiplayerManager : Node
         PendingJoinAddress = string.Empty;
         PendingHostPort = DefaultPort;
         PendingJoinPort = DefaultPort;
+        PendingJoinPassword = string.Empty;
+        PendingJoinHostName = string.Empty;
+        PendingJoinCacheWorld = string.Empty;
+        PendingJoinIsolated = false;
+        PendingHostPassword = string.Empty;
+        PendingHostMaxPlayers = 8;
+        PendingHostMotd = string.Empty;
+        PendingHostBanList = string.Empty;
+        PendingHostBanListSpecified = false;
+        PendingHostSecure = false;
+        PendingHostAutoShutdown = false;
+        PendingHostNoUpnp = false;
+        PendingHostRollbacksToKeep = 2;
     }
 
     public static bool HasPending => PendingHost || !string.IsNullOrEmpty(PendingJoinAddress);
@@ -81,6 +188,15 @@ public partial class MultiplayerManager : Node
         {
             port = PendingHostPort;
             SessionTeam = PendingTeam;
+            SessionHostPassword = PendingHostPassword;
+            SessionHostMaxPlayers = PendingHostMaxPlayers;
+            SessionHostMotd = PendingHostMotd;
+            SessionHostBanList = PendingHostBanList;
+            SessionHostSecure = PendingHostSecure;
+            SessionHostAutoShutdown = PendingHostAutoShutdown;
+            SessionHostNoUpnp = PendingHostNoUpnp;
+            SessionHostRollbacksToKeep = PendingHostRollbacksToKeep;
+            SessionIsolatedClientCache = false;
             PendingTeam = 0;
             ClearPendingRequest();
             return true;
@@ -89,12 +205,22 @@ public partial class MultiplayerManager : Node
         {
             port = PendingJoinPort;
             SessionTeam = PendingTeam;
+            SessionJoinPassword = PendingJoinPassword;
+            SessionJoinHostName = PendingJoinHostName;
+            SessionJoinCacheWorld = PendingJoinCacheWorld;
+            SessionJoinIsolated = PendingJoinIsolated;
+            SessionIsolatedClientCache = PendingJoinIsolated;
             PendingTeam = 0;
             ClearPendingRequest();
             return true;
         }
         port = DefaultPort;
         SessionTeam = 0;
+        SessionJoinPassword = string.Empty;
+        SessionJoinHostName = string.Empty;
+        SessionJoinCacheWorld = string.Empty;
+        SessionJoinIsolated = false;
+        SessionIsolatedClientCache = false;
         return false;
     }
 
@@ -105,6 +231,7 @@ public partial class MultiplayerManager : Node
     public bool IsHandshakeComplete => IsHosting || HandshakeCompleted;
     public HashSet<long> ConnectedPeers { get; } = new();
     public int RemotePlayerCount => _remotes.Count;
+    public int ConnectedPeerCount => ConnectedPeers.Count;
     public int Port { get; private set; } = DefaultPort;
 
     public Main? MainScene { get; set; }
@@ -114,6 +241,12 @@ public partial class MultiplayerManager : Node
     private ENetMultiplayerPeer? _peer;
     private readonly Dictionary<long, RemotePlayerAvatar> _remotes = new();
     private readonly Dictionary<long, string> _peerNames = new();
+    private readonly Dictionary<long, (string Code, string Message)> _pendingRejections = new();
+    private readonly Dictionary<long, (int Pve, int Pvp)> _peerDeaths = new();
+    private readonly Dictionary<long, int> _peerTeams = new();
+    private readonly Dictionary<long, bool> _peerPvp = new();
+    public int TeamPvpPacketsSent { get; private set; }
+    public int TeamPvpPacketsReceived { get; private set; }
     private readonly List<(Vector3I Pos, int ModelId)> _pendingRemoteEdits = new();
     private readonly Dictionary<(Vector3I Solid, Vector3I Normal), string> _clientWallBreakAuthorized = new();
     private readonly Dictionary<long, NetworkEntityProxy> _proxies = new();
@@ -128,6 +261,35 @@ public partial class MultiplayerManager : Node
     private readonly Dictionary<long, PlayerSentry> _hostSentries = new();
     private readonly Dictionary<long, PlayerSentry> _sentryProxies = new();
     private string _joinAddress = string.Empty;
+    private string _joinPassword = string.Empty;
+    private string _serverPassword = string.Empty;
+    private int _maxPlayers = 8;
+    private bool _maxPlayersConfigured;
+    private string _serverMotd = string.Empty;
+    private bool _hadRemotePlayers;
+    private readonly HashSet<string> _bannedNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _bannedIps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ulong> _lastChatMs = new();
+    public string BanListPath { get; private set; } = string.Empty;
+    public bool SecureMode { get; private set; }
+    public bool ServerAutoShutdown { get; set; }
+    public int RejectedJoinCount { get; private set; }
+    public int PasswordRejectionsSent { get; private set; }
+    public int FullRejectionsSent { get; private set; }
+    public int BanRejectionsSent { get; private set; }
+    public int SecureChatRejections { get; private set; }
+    public string LastRejectedReason { get; private set; } = string.Empty;
+    public string LastRejectedPlayer { get; private set; } = string.Empty;
+    public string LastJoinFailureCode { get; private set; } = string.Empty;
+    public string LastJoinFailureDetail { get; private set; } = string.Empty;
+    public bool LastJoinFailureHadPassword { get; private set; }
+    public event Action<string, string>? JoinFailed;
+    public event Action? AutoShutdownRequested;
+    public string ServerPassword => _serverPassword;
+    public int MaxPlayers => _maxPlayers;
+    public string ServerMotd => _serverMotd;
+    public bool HasServerPassword => !string.IsNullOrEmpty(_serverPassword);
+    public int BannedEntryCount => _bannedNames.Count + _bannedIps.Count;
     private readonly Dictionary<long, VoxelViewer> _remoteViewers = new();
     private readonly Dictionary<long, string> _peerAppearances = new();
     private sealed record MiningInventorySlot(string ItemId, int Amount);
@@ -160,6 +322,17 @@ public partial class MultiplayerManager : Node
     private float _entitySyncTimer;
     private float _worldSyncTimer;
     private float _appearanceSyncTimer;
+    private float _progressSyncTimer;
+    private string _lastProgressSnapshot = string.Empty;
+    private float _actionSyncTimer;
+    private string _lastActionPayload = string.Empty;
+    private readonly Dictionary<long, string> _peerActionStates = new();
+    public int PlayerActionPacketsSent { get; private set; }
+    public int PlayerActionPacketsReceived { get; private set; }
+    public int RemoteProjectilePacketsSent { get; private set; }
+    public int RemoteProjectilesSpawned { get; private set; }
+    public int RemoteProjectilePacketsReceived { get; private set; }
+    public string LastRemoteProjectileSprite { get; private set; } = string.Empty;
     private bool _signalsBound;
 
     /// <summary>Test/staging override simulating a connected multiplayer client without a socket.</summary>
@@ -221,6 +394,10 @@ public partial class MultiplayerManager : Node
     public int Dd2SkipWaitRequestsReceived { get; private set; }
     public int Dd2SkipWaitRequestsAccepted { get; private set; }
     public bool WorldInfoSynced { get; private set; }
+    public bool WorldProgressSynced { get; private set; }
+    public int WorldProgressPacketsSent { get; private set; }
+    public int WorldProgressPacketsReceived { get; private set; }
+    public int TownNpcSnapshotCount { get; private set; }
     public int WorldResetCount { get; private set; }
     public int ServerHelloCount { get; private set; }
     public int RemoteViewerCount => _remoteViewers.Count;
@@ -456,8 +633,47 @@ public partial class MultiplayerManager : Node
     public int MiningOwnershipRejectionsSent { get; private set; }
     public int MiningDistanceRejectionsSent { get; private set; }
 
+    public bool ForceSessionActiveForTest { get; set; }
     public bool SessionActive =>
-        _peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer);
+        ForceSessionActiveForTest ||
+        (_peer != null && Multiplayer.MultiplayerPeer != null && (IsHosting || IsConnectedToServer));
+
+    /// <summary>Stage a local host session with remote avatars + boss proxy for rendered HUD screenshots/tests.</summary>
+    public void SetupShowcaseSessionForTest()
+    {
+        ForceSessionActiveForTest = true;
+        ForceClientModeForTest = false;
+        IsHosting = true;
+        IsConnectedToServer = true;
+        Port = DefaultPort;
+        _joinAddress = "127.0.0.1";
+        ConnectedPeers.Clear();
+        _peerNames.Clear();
+        _peerNames[1] = "You";
+        _peerTeams[1] = 3;
+        _peerPvp[1] = true;
+        ConnectedPeers.Add(1);
+        Vector3 spawn = MainScene?.Player?.GlobalPosition ?? Vector3.Zero;
+        void AddRemote(long id, string name, Vector3 offset, int team, bool pvp, string held)
+        {
+            EnsureRemote(id, name);
+            ConnectedPeers.Add(id);
+            _peerNames[id] = name;
+            _peerTeams[id] = team;
+            _peerPvp[id] = pvp;
+            var avatar = GetRemoteAvatarForTest(id);
+            if (avatar == null) return;
+            avatar.SetTarget(spawn + offset, 0.4f, snap: true);
+            avatar.SetTeamColor(team);
+            avatar.PvpEnabled = pvp;
+            avatar.ApplyActionState(held, true, 0.5f, team == 1 ? "Slime" : string.Empty, false, Vector3.Zero,
+                new[] { "Imp" });
+        }
+        AddRemote(2, "Alice", new Vector3(3.5f, 0f, -2.5f), 1, true, "CopperShortsword");
+        AddRemote(3, "Bob", new Vector3(-4.0f, 0f, -1.5f), 2, false, "Torch");
+        var proxy = EnsureProxy(9001, "EyeOfCthulhu", true);
+        proxy.ApplyNetworkState(spawn + new Vector3(5f, 2.2f, 3f), 0f, 1800, 2800, true);
+    }
 
     public Error HostServer(int port = DefaultPort, int maxClients = 8)
     {
@@ -475,19 +691,170 @@ public partial class MultiplayerManager : Node
         IsHosting = true;
         IsConnectedToServer = true;
         _joinAddress = string.Empty;
+        _hadRemotePlayers = false;
         Port = port;
+        if (!_maxPlayersConfigured) _maxPlayers = Math.Clamp(maxClients, 1, 255);
         ConnectedPeers.Clear();
         ConnectedPeers.Add(1);
+        _peerDeaths.Clear();
+        _peerTeams.Clear();
+        _peerPvp.Clear();
+        _pendingRejections.Clear();
+        _peerNames.Clear();
         _peerNames[1] = string.IsNullOrWhiteSpace(LocalDisplayName) ? Tr("Main.Terraria3D.MP.HostName") : LocalDisplayName;
+        _peerTeams[1] = Player?.Team ?? SessionTeam;
+        _peerPvp[1] = Player?.PvpEnabled ?? false;
         StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.Hosting"), port);
         GD.Print($"[Multiplayer] Server hosted on port {port}");
         return Error.Ok;
     }
 
-    public Error JoinServer(string address = "127.0.0.1", int port = DefaultPort)
+    /// <summary>Configure the server password/max players/MOTD/ban list before or while hosting.</summary>
+    public void ConfigureServer(string password = "", int maxPlayers = 8, string motd = "", string banListPath = "",
+        bool secure = false)
+    {
+        _serverPassword = password ?? string.Empty;
+        _maxPlayers = Math.Clamp(maxPlayers, 1, 255);
+        _maxPlayersConfigured = true;
+        _serverMotd = motd ?? string.Empty;
+        SecureMode = secure;
+        if (!string.IsNullOrWhiteSpace(banListPath)) BanListPath = banListPath;
+        LoadBanList();
+    }
+
+    public void SetServerPassword(string password) => _serverPassword = password ?? string.Empty;
+    public void SetMaxPlayers(int maxPlayers) => _maxPlayers = Math.Clamp(maxPlayers, 1, 255);
+    public void SetServerMotd(string motd) => _serverMotd = motd ?? string.Empty;
+    public void SetServerSecureMode(bool enabled) => SecureMode = enabled;
+
+    public bool IsBanned(string name, string ip)
+    {
+        if (!string.IsNullOrWhiteSpace(name) && _bannedNames.Contains(name.Trim())) return true;
+        return !string.IsNullOrWhiteSpace(ip) && _bannedIps.Contains(ip.Trim());
+    }
+
+    public void LoadBanList()
+    {
+        _bannedNames.Clear();
+        _bannedIps.Clear();
+        if (string.IsNullOrWhiteSpace(BanListPath) || !File.Exists(BanListPath)) return;
+        try
+        {
+            foreach (string raw in File.ReadAllLines(BanListPath))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith('#')) continue;
+                if (line.StartsWith("name:", StringComparison.OrdinalIgnoreCase))
+                    _bannedNames.Add(line[5..].Trim());
+                else if (line.StartsWith("ip:", StringComparison.OrdinalIgnoreCase))
+                    _bannedIps.Add(line[3..].Trim());
+                else if (System.Net.IPAddress.TryParse(line, out _))
+                    _bannedIps.Add(line);
+                else
+                    _bannedNames.Add(line);
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Multiplayer] Failed to read ban list '{BanListPath}': {ex.Message}");
+        }
+    }
+
+    public bool SaveBanList()
+    {
+        if (string.IsNullOrWhiteSpace(BanListPath)) return false;
+        try
+        {
+            var lines = new List<string> { "# Terraria3D server ban list (name:<player> or ip:<address>)" };
+            foreach (string name in _bannedNames) lines.Add("name:" + name);
+            foreach (string ip in _bannedIps) lines.Add("ip:" + ip);
+            string? dir = Path.GetDirectoryName(Path.GetFullPath(BanListPath));
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllLines(BanListPath, lines);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Multiplayer] Failed to write ban list '{BanListPath}': {ex.Message}");
+            return false;
+        }
+    }
+
+    public bool BanPlayer(string target, string? reason = null)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return false;
+        string trimmed = target.Trim();
+        if (System.Net.IPAddress.TryParse(trimmed, out _))
+            _bannedIps.Add(trimmed);
+        else
+            _bannedNames.Add(trimmed);
+        SaveBanList();
+        long peerId = FindPeerIdByName(trimmed);
+        if (peerId > 0 && peerId != 1)
+        {
+            LastRejectedReason = reason ?? string.Empty;
+            _pendingRejections[peerId] = ("Banned", reason ?? string.Empty);
+            RelayRejection(peerId);
+            SchedulePeerDisconnect(peerId);
+        }
+        return true;
+    }
+
+    public bool UnbanPlayer(string target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return false;
+        string trimmed = target.Trim();
+        bool removed = _bannedIps.Remove(trimmed) | _bannedNames.Remove(trimmed);
+        if (removed) SaveBanList();
+        return removed;
+    }
+
+    public long FindPeerIdByName(string name)
+    {
+        foreach (var (id, peerName) in _peerNames)
+            if (string.Equals(peerName, name, StringComparison.OrdinalIgnoreCase))
+                return id;
+        return 0;
+    }
+
+    public sealed record OnlinePlayerInfo(long PeerId, string Name, string Address, bool IsHost);
+
+    public List<OnlinePlayerInfo> GetOnlinePlayers()
+    {
+        var list = new List<OnlinePlayerInfo>();
+        if (!IsHosting || !SessionActive) return list;
+        foreach (long id in ConnectedPeers)
+        {
+            if (!_peerNames.TryGetValue(id, out string? name)) continue;
+            list.Add(new OnlinePlayerInfo(id, name, id == 1 ? "local" : GetPeerAddressFor(id), id == 1));
+        }
+        return list;
+    }
+
+    public string GetPeerAddressFor(long peerId)
+    {
+        if (peerId == 1) return "local";
+        try
+        {
+            if (_peer is ENetMultiplayerPeer enet && enet.GetPeer((int)peerId) is { } packetPeer) return packetPeer.GetRemoteAddress();
+        }
+        catch
+        {
+            // Peer already disconnected.
+        }
+        return string.Empty;
+    }
+
+    public Error JoinServer(string address = "127.0.0.1", int port = DefaultPort) =>
+        JoinServerWithPassword(address, port, SessionJoinPassword);
+
+    public Error JoinServerWithPassword(string address, int port, string password)
     {
         DisconnectInternal(Tr("Main.Terraria3D.MP.Status.Disconnected"), clearStatus: false);
         PortalGate.RemoveAll(MainScene);
+        ClearJoinFailure();
+        LastJoinFailureHadPassword = !string.IsNullOrEmpty(password);
+        _joinPassword = password ?? string.Empty;
         _peer = new ENetMultiplayerPeer();
         var err = _peer.CreateClient(address, port);
         if (err != Error.Ok)
@@ -509,12 +876,14 @@ public partial class MultiplayerManager : Node
 
     public void Disconnect()
     {
+        _joinPassword = string.Empty;
         DisconnectInternal(Tr("Main.Terraria3D.MP.Status.Disconnected"), clearStatus: true);
     }
 
     private void DisconnectInternal(string status, bool clearStatus)
     {
         UnbindSignals();
+        LanDiscovery.StopBroadcast();
         _hasSentTransform = false;
         _transformKeepaliveTimer = 0f;
         var closingPeer = _peer;
@@ -572,6 +941,9 @@ public partial class MultiplayerManager : Node
         _hostBossProjectiles.Clear();
         _nextNetId = 0;
         _peerNames.Clear();
+        _peerDeaths.Clear();
+        _peerTeams.Clear();
+        _peerPvp.Clear();
         _pendingRemoteEdits.Clear();
         _clientWallBreakAuthorized.Clear();
         _peerAppearances.Clear();
@@ -822,7 +1194,23 @@ public partial class MultiplayerManager : Node
         MiningToolStateRejectionsSent = 0;
         MiningOwnershipRejectionsSent = 0;
         MiningDistanceRejectionsSent = 0;
+        ForceSessionActiveForTest = false;
         WorldInfoSynced = false;
+        WorldProgressSynced = false;
+        WorldProgressPacketsSent = 0;
+        WorldProgressPacketsReceived = 0;
+        TownNpcSnapshotCount = 0;
+        _lastProgressSnapshot = string.Empty;
+        _progressSyncTimer = 0f;
+        _actionSyncTimer = 0f;
+        _lastActionPayload = string.Empty;
+        _peerActionStates.Clear();
+        PlayerActionPacketsSent = 0;
+        PlayerActionPacketsReceived = 0;
+        RemoteProjectilePacketsSent = 0;
+        RemoteProjectilesSpawned = 0;
+        RemoteProjectilePacketsReceived = 0;
+        LastRemoteProjectileSprite = string.Empty;
         ServerHelloCount = 0;
         IsHosting = false;
         IsConnectedToServer = false;
@@ -862,7 +1250,7 @@ public partial class MultiplayerManager : Node
         ConnectedPeers.Add(id);
         Vector3 viewerPos = MainScene?.Player != null ? MainScene.Player.GlobalPosition : Vector3.Zero;
         EnsureRemoteViewer(id, viewerPos);
-        StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, ConnectedPeers.Count);
+        StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, Math.Max(0, _peerNames.Count - 1));
         GD.Print($"[Multiplayer] Peer connected: {id}");
     }
 
@@ -872,6 +1260,7 @@ public partial class MultiplayerManager : Node
         string? departedName = _peerNames.GetValueOrDefault(id);
         _bannerGrants.Remove(id);
         _peerNames.Remove(id);
+        _pendingRejections.Remove(id);
         _peerMiningToolStates.Remove(id);
         ReleaseAllChestLocksForPeer(id);
         RemoveRemoteViewer(id);
@@ -884,8 +1273,13 @@ public partial class MultiplayerManager : Node
         if (IsHosting)
         {
             RemoveHostSentriesForOwner(id);
-            StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, ConnectedPeers.Count);
+            StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, Math.Max(0, _peerNames.Count - 1));
             Rpc("ClientPeerLeft", id);
+            if (ServerAutoShutdown && _hadRemotePlayers && _peerNames.Count <= 1)
+            {
+                _hadRemotePlayers = false;
+                AutoShutdownRequested?.Invoke();
+            }
         }
         GD.Print($"[Multiplayer] Peer disconnected: {id}");
     }
@@ -900,34 +1294,70 @@ public partial class MultiplayerManager : Node
         GD.Print("[Multiplayer] Connected to server");
         var hostName = string.IsNullOrWhiteSpace(_peerNames.GetValueOrDefault(1)) ? Tr("Main.Terraria3D.MP.HostName") : _peerNames[1];
         EnsureRemote(1, hostName);
-        RpcId(1, "ServerHello", string.IsNullOrWhiteSpace(LocalDisplayName) ? Tr("Main.Terraria3D.MP.DefaultPlayer") : LocalDisplayName);
+        RpcId(1, "ServerHello", string.IsNullOrWhiteSpace(LocalDisplayName) ? Tr("Main.Terraria3D.MP.DefaultPlayer") : LocalDisplayName,
+            _joinPassword ?? string.Empty);
+        if (Player != null)
+            RpcId(1, nameof(ServerRequestTeamAndPvp), Player.Team, Player.PvpEnabled);
     }
 
     private void OnConnectionFailed()
     {
         GD.Print("[Multiplayer] Connection failed");
         IsConnectedToServer = false;
-        StatusText = Tr("Main.Terraria3D.MP.Status.ConnectionFailed");
+        LastJoinFailureCode = "ConnectionFailed";
+        LastJoinFailureDetail = string.Empty;
+        string message = Tr("Main.Terraria3D.MP.Failure.ConnectionFailed");
+        StatusText = message;
+        JoinFailed?.Invoke(LastJoinFailureCode, LastJoinFailureDetail);
+        DisconnectInternal(message, clearStatus: true);
     }
 
     private void OnServerDisconnected()
     {
         if (IsHosting) return;
         GD.Print("[Multiplayer] Server disconnected");
-        DisconnectInternal(Tr("Main.Terraria3D.MP.Status.ServerDisconnected"), clearStatus: true);
+        string message = Tr("Main.Terraria3D.MP.Failure.Disconnected");
+        LastJoinFailureCode = LastJoinFailureCode is "Kicked" or "Banned" ? LastJoinFailureCode : "Disconnected";
+        StatusText = message;
+        JoinFailed?.Invoke(LastJoinFailureCode, LastJoinFailureDetail);
+        DisconnectInternal(message, clearStatus: true);
     }
 
     // ── Client -> Host handshake & relay RPCs ──────────────────────────
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ServerHello(string displayName)
+    public void ServerHello(string displayName, string password)
     {
         if (!IsHosting) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
 
         string name = SanitizeName(displayName, sender);
+        string address = GetPeerAddressFor(sender);
+        if (IsBanned(name, address))
+        {
+            RejectJoin(sender, "Banned", Tr("Main.Terraria3D.MP.Failure.Banned"));
+            return;
+        }
+        if (!string.IsNullOrEmpty(_serverPassword) &&
+            !string.Equals(password ?? string.Empty, _serverPassword, StringComparison.Ordinal))
+        {
+            string code = string.IsNullOrEmpty(password) ? "PasswordRequired" : "WrongPassword";
+            string message = Tr(code == "PasswordRequired"
+                ? "Main.Terraria3D.MP.Failure.PasswordRequired"
+                : "Main.Terraria3D.MP.Failure.WrongPassword");
+            RejectJoin(sender, code, message);
+            return;
+        }
+        int acceptedRemote = Math.Max(0, _peerNames.Count - 1);
+        if (acceptedRemote >= _maxPlayers)
+        {
+            RejectJoin(sender, "Full", Tr("Main.Terraria3D.MP.Failure.Full"));
+            return;
+        }
+
         ServerHelloCount++;
+        _hadRemotePlayers = true;
         _peerNames[sender] = name;
         ConnectedPeers.Add(sender);
         EnsureRemote(sender, name);
@@ -943,23 +1373,74 @@ public partial class MultiplayerManager : Node
         Rpc("ClientPeerJoined", sender, name);
         AnnounceVanillaPlayerJoined(sender, name);
         SendWorldStateTo(sender);
-        StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, ConnectedPeers.Count);
+        StatusText = string.Format(Tr("Main.Terraria3D.MP.Status.HostingOnline"), Port, Math.Max(0, _peerNames.Count - 1));
         GD.Print($"[Multiplayer] Hello from peer {sender} ({name})");
+    }
+
+    private void RejectJoin(long peerId, string code, string message)
+    {
+        RejectedJoinCount++;
+        LastRejectedReason = code;
+        LastRejectedPlayer = _peerNames.GetValueOrDefault(peerId, GetPeerAddressFor(peerId));
+        switch (code)
+        {
+            case "PasswordRequired":
+            case "WrongPassword":
+                PasswordRejectionsSent++;
+                break;
+            case "Full":
+                FullRejectionsSent++;
+                break;
+            case "Banned":
+                BanRejectionsSent++;
+                break;
+        }
+        _pendingRejections[peerId] = (code, message);
+        RelayRejection(peerId);
+        SchedulePeerDisconnect(peerId);
+        GD.Print($"[Multiplayer] Rejected peer {peerId}: {code}");
+    }
+
+    private void RelayRejection(long peerId)
+    {
+        if (!_pendingRejections.TryGetValue(peerId, out var rejection)) return;
+        RpcId(peerId, nameof(ClientJoinRejected), rejection.Code, rejection.Message);
+    }
+
+    /// <summary>Server -> client join rejection (password, full, banned, kicked).</summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientJoinRejected(string code, string detail)
+    {
+        if (IsHosting) return;
+        LastJoinFailureCode = string.IsNullOrWhiteSpace(code) ? "Rejected" : code;
+        LastJoinFailureDetail = detail ?? string.Empty;
+        string key = LastJoinFailureCode switch
+        {
+            "PasswordRequired" => "Main.Terraria3D.MP.Failure.PasswordRequired",
+            "WrongPassword" => "Main.Terraria3D.MP.Failure.WrongPassword",
+            "Full" => "Main.Terraria3D.MP.Failure.Full",
+            "Banned" => "Main.Terraria3D.MP.Failure.Banned",
+            "Kicked" => "Main.Terraria3D.MP.Failure.Kicked",
+            _ => "Main.Terraria3D.MP.Failure.ConnectionFailed",
+        };
+        string message = Tr(key);
+        if (!string.IsNullOrWhiteSpace(detail) && LastJoinFailureCode is "Kicked" or "Banned")
+            message = string.IsNullOrEmpty(Tr(key)) ? detail : $"{Tr(key)} {detail}";
+        StatusText = message;
+        JoinFailed?.Invoke(LastJoinFailureCode, LastJoinFailureDetail);
+        DisconnectInternal(message, clearStatus: true);
+        _joinPassword = string.Empty;
     }
 
     /// <summary>
     /// Vanilla NetMessage.greetPlayer + SyncConnectedPlayer chat lines in ChatColors.ServerMessage:
-    /// the joining client receives "Welcome to {world}!" and "Current players: ...",
-    /// while the host and other existing clients receive "{name} has joined.".
+    /// the joining client receives the configured MOTD (or "Welcome to {world}!" when no
+    /// MOTD is set) and "Current players: ...", while the host and other existing clients
+    /// receive "{name} has joined.".
     /// </summary>
     private void AnnounceVanillaPlayerJoined(long peerId, string name)
     {
-        string worldName = MainScene?.WorldName ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(worldName))
-        {
-            string welcome = $"{VanillaChat.Text("Legacy.LegacyMultiplayer.18")} {worldName}!";
-            SendChatMessageToPeer(peerId, welcome, VanillaChat.ServerMessage);
-        }
+        string worldName = string.IsNullOrEmpty(MainScene?.WorldDisplayName) ? MainScene?.WorldName ?? string.Empty : MainScene.WorldDisplayName;
         var names = new List<string> { GetPeerDisplayName(1) };
         foreach (long id in ConnectedPeers)
         {
@@ -968,9 +1449,10 @@ public partial class MultiplayerManager : Node
                 names.Add(peerName);
         }
         names.Sort(StringComparer.Ordinal);
-        SendChatMessageToPeer(peerId,
-            VanillaChat.Format("Main.Game.JoinGreeting", string.Join(", ", names)),
-            VanillaChat.ServerMessage);
+        // Vanilla greetPlayer: Main.motd replaces the "Welcome to {world}!" line verbatim
+        // when non-empty; both are sent in ChatColors.ServerMessage to the joining client.
+        foreach (string line in VanillaChat.GreetPlayerLines(worldName, _serverMotd, names))
+            SendChatMessageToPeer(peerId, line, VanillaChat.ServerMessage);
 
         string joined = VanillaChat.Format("Legacy.LegacyMultiplayer.19", name);
         MainScene?.MainGameUi?.AddChatMessage(joined, VanillaChat.ServerMessage);
@@ -988,14 +1470,14 @@ public partial class MultiplayerManager : Node
 
         // Host-authoritative world identity: clients with a different seed/evil/difficulty
         // reset their local replica and rejoin automatically before receiving world state.
-        RpcId(peerId, "ClientWorldInfo", (long)MainScene.WorldSeed, BiomeDetector.WorldEvil,
-            MainScene.WorldDifficulty, MainScene.WorldName ?? string.Empty);
+        RpcId(peerId, "ClientWorldIdentity", BuildWorldIdentityJson());
         RpcId(peerId, nameof(ClientClearAllMiningHits));
         RpcId(peerId, nameof(ClientResetBanners));
         foreach (var (item, kills) in MainScene.Persistence.Banners.BannerKills)
             RpcId(peerId, nameof(ClientBannerState), item, kills, MainScene.Player.BannerClaims(item), "", false);
 
         SendWorldSnapshotToPeer(peerId);
+        SendProgressSnapshotToPeer(peerId);
         SendChestSnapshotToPeer(peerId);
         SendDoorSnapshotToPeer(peerId);
         SendWallSnapshotToPeer(peerId);
@@ -1053,6 +1535,27 @@ public partial class MultiplayerManager : Node
             }
         }
 
+        if (_peerNames.Keys.Count > 1 || _peerTeams.Count > 0)
+        {
+            var states = new Dictionary<string, string>();
+            foreach (long id in _peerNames.Keys)
+                states[id.ToString()] = $"{_peerTeams.GetValueOrDefault(id, 0)}|{(_peerPvp.GetValueOrDefault(id, false) ? 1 : 0)}";
+            RpcId(peerId, nameof(ClientApplyAllTeamAndPvp), JsonSerializer.Serialize(states));
+        }
+        if (_peerActionStates.Count > 0 || MainScene.Player != null)
+        {
+            string hostAction = BuildLocalPlayerActionJson();
+            if (!string.IsNullOrEmpty(hostAction))
+            {
+                _peerActionStates[1] = hostAction;
+                RpcId(peerId, nameof(ClientApplyPlayerAction), 1L, hostAction);
+            }
+            foreach (var (pid, actionJson) in _peerActionStates)
+            {
+                if (pid == 1 || pid == peerId) continue;
+                RpcId(peerId, nameof(ClientApplyPlayerAction), pid, actionJson);
+            }
+        }
         if (MainScene.Player != null)
             _peerAppearances[1] = BuildAppearancePayload(MainScene.Player);
         foreach (var (pid, payload) in _peerAppearances)
@@ -1061,6 +1564,229 @@ public partial class MultiplayerManager : Node
             RpcId(peerId, "ClientApplyAppearance", pid, payload);
         }
     }
+
+    private string BuildProgressSnapshotJson()
+    {
+        if (MainScene == null) return "{}";
+        return JsonSerializer.Serialize(MainScene.Persistence.BuildProgressSnapshot(MainScene));
+    }
+
+    private void SendProgressSnapshotToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null) return;
+        string json = BuildProgressSnapshotJson();
+        RpcId(peerId, nameof(ClientWorldProgress), json);
+        WorldProgressPacketsSent++;
+    }
+
+    private void BroadcastProgressIfChanged(bool force = false)
+    {
+        if (!IsHosting || MainScene == null || ConnectedPeers.Count <= 1) return;
+        string json = BuildProgressSnapshotJson();
+        if (!force && json == _lastProgressSnapshot) return;
+        _lastProgressSnapshot = json;
+        Rpc(nameof(ClientWorldProgress), json);
+        WorldProgressPacketsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWorldProgress(string json)
+    {
+        if (IsHosting || MainScene == null || string.IsNullOrWhiteSpace(json)) return;
+        try
+        {
+            var snapshot = JsonSerializer.Deserialize<WorldProgressSnapshot>(json);
+            if (snapshot == null) return;
+            MainScene.Persistence.ApplyProgressSnapshot(MainScene, snapshot);
+            WorldProgressSynced = true;
+            WorldProgressPacketsReceived++;
+            TownNpcSnapshotCount = snapshot.TownNpcs?.Count ?? 0;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Multiplayer] Ignored malformed world progress snapshot: {ex.Message}");
+        }
+    }
+
+    // ── Remote player held item / swing / mount / grapple / minion / projectile sync ──
+
+    private string BuildLocalPlayerActionJson()
+    {
+        if (MainScene?.Player == null) return string.Empty;
+        var p = MainScene.Player;
+        var payload = new PlayerActionPayload
+        {
+            Held = p.SyncedHeldItemId,
+            Swing = p.IsSwingingForSync,
+            Phase = p.SwingPhaseForSync,
+            Mount = p.MountKindForSync,
+            Hook = p.HasGrappleForSync,
+            Ax = p.GrappleAnchorForSync.X,
+            Ay = p.GrappleAnchorForSync.Y,
+            Az = p.GrappleAnchorForSync.Z,
+            Minions = p.ActiveMinionKindsForSync(),
+        };
+        return JsonSerializer.Serialize(payload, CamelCaseJsonOptions);
+    }
+
+    private static readonly JsonSerializerOptions CamelCaseJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    public string BuildLocalPlayerActionJsonForTest() => BuildLocalPlayerActionJson();
+
+    private void SendLocalPlayerActionIfChanged(bool force = false)
+    {
+        if (!SessionActive) return;
+        if (!IsHosting && !HandshakeCompleted) return;
+        string json = BuildLocalPlayerActionJson();
+        if (string.IsNullOrEmpty(json)) return;
+        if (!force && json == _lastActionPayload) return;
+        _lastActionPayload = json;
+        if (IsHosting)
+        {
+            _peerActionStates[1] = json;
+            if (ConnectedPeers.Count > 1)
+            {
+                Rpc(nameof(ClientApplyPlayerAction), 1L, json);
+                PlayerActionPacketsSent++;
+            }
+        }
+        else
+        {
+            RpcId(1, nameof(ServerSubmitPlayerAction), json);
+            PlayerActionPacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
+    public void ServerSubmitPlayerAction(string json)
+    {
+        if (!IsHosting || !SessionActive || string.IsNullOrEmpty(json)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1 || !_peerNames.ContainsKey(sender)) return;
+        PlayerActionPacketsReceived++;
+        _peerActionStates[sender] = json;
+        if (ConnectedPeers.Count > 1)
+            Rpc(nameof(ClientApplyPlayerAction), sender, json);
+        if (_remotes.TryGetValue(sender, out var avatar) && GodotObject.IsInstanceValid(avatar))
+            avatar.ApplyActionStatePayload(json);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
+    public void ClientApplyPlayerAction(long peerId, string json)
+    {
+        if (IsHosting || string.IsNullOrEmpty(json)) return;
+        if (peerId == Multiplayer.GetUniqueId()) return;
+        PlayerActionPacketsReceived++;
+        _peerActionStates[peerId] = json;
+        if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+            avatar.ApplyActionStatePayload(json);
+    }
+
+    public void NotifyLocalPlayerProjectile(items.MagicProjectile projectile)
+    {
+        if (!SessionActive || projectile == null || projectile.NetworkVisualOnly) return;
+        if (!IsHosting && !HandshakeCompleted) return;
+        var payload = new PlayerProjectilePayload
+        {
+            Px = projectile.GlobalPosition.X,
+            Py = projectile.GlobalPosition.Y,
+            Pz = projectile.GlobalPosition.Z,
+            Vx = projectile.Velocity.X,
+            Vy = projectile.Velocity.Y,
+            Vz = projectile.Velocity.Z,
+            Sprite = projectile.SpriteName,
+            Frames = projectile.SpriteFrames,
+            Columns = projectile.SpriteColumns,
+            Rows = projectile.SpriteRows,
+            Pixel = projectile.SpritePixelWorldSize,
+            Fps = projectile.SpriteFps,
+            Life = projectile.LifeSeconds,
+            Gravity = projectile.GravityScale,
+            GravityDelay = projectile.GravityDelaySeconds,
+            R = projectile.BoltColor.R,
+            G = projectile.BoltColor.G,
+            B = projectile.BoltColor.B,
+            Source = projectile.SourceItemId,
+        };
+        string json = JsonSerializer.Serialize(payload);
+        if (IsHosting)
+        {
+            if (ConnectedPeers.Count > 1)
+            {
+                Rpc(nameof(ClientRemoteProjectile), 1L, json);
+                RemoteProjectilePacketsSent++;
+            }
+        }
+        else
+        {
+            RpcId(1, nameof(ServerPlayerProjectile), json);
+            RemoteProjectilePacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerPlayerProjectile(string json)
+    {
+        if (!IsHosting || !SessionActive || string.IsNullOrEmpty(json)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1 || !_peerNames.ContainsKey(sender)) return;
+        SpawnRemoteProjectileVisual(sender, json);
+        if (ConnectedPeers.Count > 1)
+        {
+            Rpc(nameof(ClientRemoteProjectile), sender, json);
+            RemoteProjectilePacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemoteProjectile(long ownerPeerId, string json)
+    {
+        if (IsHosting || MainScene == null || string.IsNullOrEmpty(json)) return;
+        if (ownerPeerId == Multiplayer.GetUniqueId()) return;
+        SpawnRemoteProjectileVisual(ownerPeerId, json);
+    }
+
+    private void SpawnRemoteProjectileVisual(long ownerPeerId, string json)
+    {
+        if (MainScene == null || string.IsNullOrEmpty(json)) return;
+        long localId = IsHosting ? 1 : Multiplayer.GetUniqueId();
+        if (ownerPeerId == localId) return;
+        PlayerProjectilePayload? payload;
+        try { payload = JsonSerializer.Deserialize<PlayerProjectilePayload>(json); }
+        catch { payload = null; }
+        if (payload == null || string.IsNullOrEmpty(payload.Sprite)) return;
+        var projectile = new items.MagicProjectile
+        {
+            Name = "RemotePlayerProjectile",
+            NetworkVisualOnly = true,
+            Position = new Vector3(payload.Px, payload.Py, payload.Pz),
+            Velocity = new Vector3(payload.Vx, payload.Vy, payload.Vz),
+            SpriteName = payload.Sprite,
+            SpriteFrames = payload.Frames,
+            SpriteColumns = payload.Columns,
+            SpriteRows = payload.Rows,
+            SpritePixelWorldSize = payload.Pixel,
+            SpriteFps = payload.Fps,
+            LifeSeconds = payload.Life,
+            GravityScale = payload.Gravity,
+            GravityDelaySeconds = payload.GravityDelay,
+            BoltColor = new Color(payload.R, payload.G, payload.B),
+            SourceItemId = payload.Source,
+            Damage = 0,
+            PierceRemaining = 0,
+        };
+        MainScene.AddChild(projectile);
+        projectile.GlobalPosition = new Vector3(payload.Px, payload.Py, payload.Pz);
+        RemoteProjectilesSpawned++;
+        RemoteProjectilePacketsReceived++;
+        LastRemoteProjectileSprite = payload.Sprite;
+    }
+
+    public RemotePlayerAvatar? GetRemoteAvatarForTest(long peerId) =>
+        _remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar) ? avatar : null;
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     public void ClientPeerJoined(long peerId, string displayName)
@@ -1090,6 +1816,12 @@ public partial class MultiplayerManager : Node
         if (!IsHosting || string.IsNullOrEmpty(payload)) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
+        if (_pendingRejections.ContainsKey(sender))
+        {
+            RelayRejection(sender);
+            return;
+        }
+        if (!_peerNames.ContainsKey(sender)) return;
         _peerAppearances[sender] = payload;
         if (!_remotes.ContainsKey(sender))
             EnsureRemote(sender, _peerNames.GetValueOrDefault(sender, string.Format(TranslationServer.Translate("Main.Terraria3D.MP.PlayerFallback").ToString(), sender)));
@@ -1124,40 +1856,187 @@ public partial class MultiplayerManager : Node
 
     // ── Host-authoritative world identity / seed mismatch reset ─────────
 
-    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ClientWorldInfo(long hostSeed, string hostWorldEvil, string hostDifficulty, string hostWorldName)
+    private string BuildWorldIdentityJson()
     {
-        if (IsHosting || MainScene == null) return;
-        uint seed = unchecked((uint)hostSeed);
-        string difficulty = string.IsNullOrEmpty(hostDifficulty) ? "Classic" : hostDifficulty;
-        string evil = hostWorldEvil == "Crimson" ? "Crimson" : "Corruption";
-        if (MainScene.WorldSeed == seed &&
-            string.Equals(BiomeDetector.WorldEvil, evil, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(MainScene.WorldDifficulty, difficulty, StringComparison.OrdinalIgnoreCase))
+        var identity = new WorldIdentityPayload
+        {
+            Seed = MainScene?.WorldSeed ?? 0,
+            WorldEvil = BiomeDetector.WorldEvil,
+            Difficulty = MainScene?.WorldDifficulty ?? "Classic",
+            WorldName = string.IsNullOrEmpty(MainScene?.WorldDisplayName) ? MainScene?.WorldName ?? string.Empty : MainScene.WorldDisplayName,
+            HostWorldName = MainScene?.WorldName ?? string.Empty,
+            WorldSize = MainScene?.WorldSize ?? "Medium",
+            DrunkWorld = WorldPlan.DrunkWorld,
+            GetGoodWorld = WorldPlan.GetGoodWorld,
+            RemixWorld = WorldPlan.RemixWorld,
+            NotTheBeesWorld = WorldPlan.NotTheBeesWorld,
+            NoTrapsWorld = WorldPlan.NoTrapsWorld,
+            TenthAnniversaryWorld = WorldPlan.TenthAnniversaryWorld,
+            InfectedWorld = WorldPlan.InfectedSeed,
+            DontStarveWorld = WorldPlan.DontStarveWorld,
+            VampireWorld = WorldPlan.VampireWorld,
+        };
+        return JsonSerializer.Serialize(identity);
+    }
+
+    public string BuildWorldIdentityJsonForTest() => BuildWorldIdentityJson();
+
+    /// <summary>Regression access to host identity matching (including DontStarveWorld).</summary>
+    public bool WorldIdentityMatchesForTest(string json)
+    {
+        try
+        {
+            var identity = JsonSerializer.Deserialize<WorldIdentityPayload>(json);
+            return identity != null && IdentityMatches(identity);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Regression probe: ToWldData identity transfer into an isolated client cache.</summary>
+    public string ProbeClientCacheIdentityTransferForTest(string cacheName, string json)
+    {
+        WorldIdentityPayload? identity;
+        try { identity = JsonSerializer.Deserialize<WorldIdentityPayload>(json); }
+        catch { return "bad"; }
+        if (identity == null) return "bad";
+        WorldFile.DeleteClientCache(cacheName);
+        WorldFile.PrepareClientCacheWorld(cacheName, ToWldData(identity));
+        var data = WorldFile.ReadWorldData(cacheName);
+        WorldFile.DeleteClientCache(cacheName);
+        return data == null
+            ? "missing"
+            : $"{(data.DontStarveWorld ? 1 : 0)}:{(data.GetGoodWorld ? 1 : 0)}:{data.WorldSize}";
+    }
+
+    /// <summary>Regression probe: ToWldData identity transfer into the legacy world reset path.</summary>
+    public string ResetLegacyWorldFromIdentityForTest(string worldName, string json)
+    {
+        WorldIdentityPayload? identity;
+        try { identity = JsonSerializer.Deserialize<WorldIdentityPayload>(json); }
+        catch { return "bad"; }
+        if (identity == null) return "bad";
+        WorldFile.ResetWorldForMultiplayer(worldName, identity.Seed, identity.WorldEvil,
+            identity.Difficulty, ToWldData(identity));
+        var data = WorldFile.ReadWorldData(worldName);
+        return data == null
+            ? "missing"
+            : $"{(data.DontStarveWorld ? 1 : 0)}:{(data.GetGoodWorld ? 1 : 0)}:{data.WorldSize}";
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWorldIdentity(string json)
+    {
+        if (IsHosting || MainScene == null || string.IsNullOrWhiteSpace(json)) return;
+        WorldIdentityPayload? identity;
+        try { identity = JsonSerializer.Deserialize<WorldIdentityPayload>(json); }
+        catch { identity = null; }
+        if (identity == null) return;
+        bool matches = IdentityMatches(identity);
+        if (matches)
         {
             WorldInfoSynced = true;
             return;
         }
-
+        if (WorldFile.IsClientCacheName(MainScene.WorldName))
+        {
+            // Isolated lobby/CLI client: rebuild only the cache directory and rejoin.
+            // Local single-player .wld/chunk saves are never touched.
+            WorldResetCount++;
+            WorldInfoSynced = false;
+            string cacheName = MainScene.WorldName;
+            string address = string.IsNullOrEmpty(_joinAddress) ? "127.0.0.1" : _joinAddress;
+            int port = Port;
+            string password = _joinPassword;
+            string hostName = SessionJoinHostName;
+            string? playerName = MainScene.Player?.PlayerName;
+            GD.Print($"[Multiplayer] Isolated cache identity mismatch; rebuilding '{cacheName}' and rejoining.");
+            WorldFile.PrepareClientCacheWorld(cacheName, ToWldData(identity));
+            if (!string.IsNullOrEmpty(playerName) && playerName != "guest") Main.SelectedPlayerName = playerName;
+            Main.SelectedWorldName = cacheName;
+            DisconnectInternal(Tr("Main.Terraria3D.MP.Status.ResettingWorld"), clearStatus: false);
+            SetPendingJoin(address, port, password, hostName, cacheName, isolated: true);
+            CallDeferred(nameof(ReloadSceneAfterWorldReset));
+            return;
+        }
+        // Legacy direct-join path used by integration scripts: keep resetting local world.
         WorldResetCount++;
         WorldInfoSynced = false;
         string localWorldName = string.IsNullOrEmpty(MainScene.WorldName) ? "Test" : MainScene.WorldName;
-        string address = string.IsNullOrEmpty(_joinAddress) ? "127.0.0.1" : _joinAddress;
-        int port = Port;
-        GD.Print($"[Multiplayer] World mismatch (local seed={MainScene.WorldSeed}, host seed={seed}, evil={BiomeDetector.WorldEvil}->{evil}, difficulty={MainScene.WorldDifficulty}->{difficulty}); resetting local world and rejoining.");
-        WorldFile.ResetWorldForMultiplayer(localWorldName, seed, evil, difficulty);
+        string oldAddress = string.IsNullOrEmpty(_joinAddress) ? "127.0.0.1" : _joinAddress;
+        int oldPort = Port;
+        string oldPassword = _joinPassword;
+        string oldPlayerName = MainScene.Player?.PlayerName;
+        GD.Print($"[Multiplayer] World mismatch (local seed={MainScene.WorldSeed}, host seed={identity.Seed}, evil={BiomeDetector.WorldEvil}->{identity.WorldEvil}, difficulty={MainScene.WorldDifficulty}->{identity.Difficulty}); resetting local world and rejoining.");
+        WorldFile.ResetWorldForMultiplayer(localWorldName, identity.Seed, identity.WorldEvil,
+            identity.Difficulty, ToWldData(identity));
+        if (!string.IsNullOrEmpty(oldPlayerName) && oldPlayerName != "guest") Main.SelectedPlayerName = oldPlayerName;
         Main.SelectedWorldName = localWorldName;
         DisconnectInternal(Tr("Main.Terraria3D.MP.Status.ResettingWorld"), clearStatus: false);
-        SetPendingJoin(address, port);
+        SetPendingJoin(oldAddress, oldPort, oldPassword);
         CallDeferred(nameof(ReloadSceneAfterWorldReset));
+    }
+
+    private bool IdentityMatches(WorldIdentityPayload identity)
+    {
+        if (MainScene == null) return false;
+        return MainScene.WorldSeed == identity.Seed &&
+            string.Equals(MainScene.WorldSize, string.IsNullOrEmpty(identity.WorldSize) ? "Medium" : identity.WorldSize, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(BiomeDetector.WorldEvil, identity.WorldEvil == "Crimson" ? "Crimson" : "Corruption", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(MainScene.WorldDifficulty, string.IsNullOrEmpty(identity.Difficulty) ? "Classic" : identity.Difficulty, StringComparison.OrdinalIgnoreCase) &&
+            WorldPlan.DrunkWorld == identity.DrunkWorld &&
+            WorldPlan.GetGoodWorld == identity.GetGoodWorld &&
+            WorldPlan.RemixWorld == identity.RemixWorld &&
+            WorldPlan.NotTheBeesWorld == identity.NotTheBeesWorld &&
+            WorldPlan.NoTrapsWorld == identity.NoTrapsWorld &&
+            WorldPlan.TenthAnniversaryWorld == identity.TenthAnniversaryWorld &&
+            WorldPlan.InfectedSeed == identity.InfectedWorld &&
+            WorldPlan.DontStarveWorld == identity.DontStarveWorld &&
+            WorldPlan.VampireWorld == identity.VampireWorld;
+    }
+
+    private static WldData ToWldData(WorldIdentityPayload identity) => new(identity.Seed)
+    {
+        WorldName = identity.HostWorldName,
+        HostWorldName = string.IsNullOrEmpty(identity.WorldName) ? identity.HostWorldName : identity.WorldName,
+        WorldSize = string.IsNullOrEmpty(identity.WorldSize) ? "Medium" : identity.WorldSize,
+        Difficulty = string.IsNullOrEmpty(identity.Difficulty) ? "Classic" : identity.Difficulty,
+        WorldEvil = identity.WorldEvil == "Crimson" ? "Crimson" : "Corruption",
+        DrunkWorld = identity.DrunkWorld,
+        GetGoodWorld = identity.GetGoodWorld,
+        RemixWorld = identity.RemixWorld,
+        NotTheBeesWorld = identity.NotTheBeesWorld,
+        NoTrapsWorld = identity.NoTrapsWorld,
+        TenthAnniversaryWorld = identity.TenthAnniversaryWorld,
+        InfectedWorld = identity.InfectedWorld,
+        DontStarveWorld = identity.DontStarveWorld,
+        SkyblockWorld = identity.SkyblockWorld,
+        VampireWorld = identity.VampireWorld,
+    };
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientWorldInfo(long hostSeed, string hostWorldEvil, string hostDifficulty, string hostWorldName)
+    {
+        // Legacy 4-field RPC only transported seed/evil/difficulty and therefore could reset
+        // a special-seed world (e.g. The Constant) without copying its seed flags. It has no
+        // sender; authoritative identity now flows exclusively through ClientWorldIdentity
+        // with the full WorldIdentityPayload (including DontStarveWorld).
     }
 
     private void ReloadSceneAfterWorldReset()
     {
         var tree = GetTree();
         if (tree == null) return;
-        // Free the old terrain before the scene reload so its voxel volume is invalidated
-        // immediately (cancelling pending voxel mesh tasks cleanly), then reload the scene.
+        // Free torches before the old terrain so their _ExitTree unregister reads a live
+        // VoxelTerrain; then free the terrain to invalidate its voxel volume immediately
+        // (cancelling pending voxel mesh tasks cleanly) before reloading the scene.
+        foreach (Node node in tree.GetNodesInGroup("placed_torch"))
+        {
+            if (node is PlacedTorch torch && GodotObject.IsInstanceValid(torch) && !torch.IsQueuedForDeletion())
+                torch.Free();
+        }
         var terrain = MainScene?.Terrain;
         if (terrain != null && GodotObject.IsInstanceValid(terrain))
             terrain.Free();
@@ -1322,6 +2201,12 @@ public partial class MultiplayerManager : Node
         if (!IsHosting) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
+        if (_pendingRejections.ContainsKey(sender))
+        {
+            RelayRejection(sender);
+            return;
+        }
+        if (!_peerNames.ContainsKey(sender)) return;
         if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z) || !float.IsFinite(yaw))
             return;
         if (!_remotes.ContainsKey(sender))
@@ -1596,16 +2481,23 @@ public partial class MultiplayerManager : Node
             return false;
         Vector3 origin = avatar.TargetPosition;
         if (origin == Vector3.Zero) return false;
-        // Host does not decode full remote accessory state for every hit; allow the maximum
-        // vanilla tileRangeX accessory bonus (Toolbox +1 and Extendo/Architect/Hand +3) plus
-        // 2 blocks of body/network interpolation tolerance.
-        const float BaseReachBlocks = 36f;
+        // Host does not decode full remote accessory state for every hit; use the vanilla
+        // TileReachCheckSettings.Simple box (tileRangeX/Y 5/3 + max accessory bonuses
+        // Toolbox +1/+1 and Extendo/Architect/Hand +3/+2) plus body/network tolerance.
         const float MaxTileRangeXBonusBlocks = 4f;
+        const float MaxTileRangeYBonusBlocks = 3f;
+        const float BodyHalfWidthBlocks = 1f;
+        const float BodyHalfHeightBlocks = 2f;
         const float ToleranceBlocks = 2f;
-        float maxBlocks = BaseReachBlocks + MaxTileRangeXBonusBlocks +
-            MiningSystem.GetToolTileBoost(toolId) + ToleranceBlocks;
-        float distanceBlocks = origin.DistanceTo(targetWorld) / Constants.BlockSize;
-        return distanceBlocks <= maxBlocks;
+        int tileBoost = MiningSystem.GetItemTileBoost(toolId);
+        float horizontalReach = Player.DefaultTileRangeX + MaxTileRangeXBonusBlocks +
+            BodyHalfWidthBlocks + ToleranceBlocks + tileBoost;
+        float verticalReach = Player.DefaultTileRangeY + MaxTileRangeYBonusBlocks +
+            BodyHalfHeightBlocks + ToleranceBlocks + tileBoost;
+        Vector3 deltaBlocks = (targetWorld - origin) / Constants.BlockSize;
+        return Math.Abs(deltaBlocks.X) <= horizontalReach &&
+               Math.Abs(deltaBlocks.Z) <= horizontalReach &&
+               Math.Abs(deltaBlocks.Y) <= verticalReach;
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1811,12 +2703,13 @@ public partial class MultiplayerManager : Node
         MainScene.MiningSystem.ClearAllTransientHits();
     }
 
-    private void ApplyHostEntityDamage(long netId, int amount, int damageType)
+    private void ApplyHostEntityDamage(long netId, int amount, int damageType, bool crit = false)
     {
         if (!IsHosting) return;
         if (!_hostEntities.TryGetValue(netId, out var entity) || !GodotObject.IsInstanceValid(entity) || entity.IsDead)
             return;
-        entity.TakeDamage(Mathf.Max(1, amount), Vector3.Zero, 2f, (DamageType)Mathf.Clamp(damageType, 0, 6));
+        entity.TakeDamage(Mathf.Max(1, amount), Vector3.Zero, 2f,
+            (DamageType)Mathf.Clamp(damageType, 0, 6), crit);
     }
 
     private readonly record struct BossSyncState(int Phase, int State);
@@ -1887,7 +2780,7 @@ public partial class MultiplayerManager : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    public void ServerRequestEntityDamage(long netId, int amount, int damageType)
+    public void ServerRequestEntityDamage(long netId, int amount, int damageType, bool crit = false)
     {
         if (!IsHosting) return;
         long sender = Multiplayer.GetRemoteSenderId();
@@ -1896,7 +2789,7 @@ public partial class MultiplayerManager : Node
         int clampedAmount = Math.Clamp(amount, 1, 10000);
         BannerAttacker = _peerNames.GetValueOrDefault(sender);
         BannerAttackPosition = avatar.TargetPosition;
-        try { ApplyHostEntityDamage(netId, clampedAmount, damageType); }
+        try { ApplyHostEntityDamage(netId, clampedAmount, damageType, crit); }
         finally { BannerAttacker = null; BannerAttackPosition = null; }
     }
 
@@ -2262,6 +3155,8 @@ public partial class MultiplayerManager : Node
                 else
                     FallingBlockSystem.Ensure(MainScene).NotifyPlacedBlock(tool, voxelPos);
             }
+            MinecartTrackSystem.RefreshAround(MainScene, tool, voxelPos, recordEdits: true,
+                notifyNetwork: false);
         }
         else
         {
@@ -2383,6 +3278,22 @@ public partial class MultiplayerManager : Node
                 _worldSyncTimer = 0f;
                 BroadcastWorldSnapshot();
             }
+            _progressSyncTimer += (float)delta;
+            if (_progressSyncTimer >= ProgressSyncInterval)
+            {
+                _progressSyncTimer = 0f;
+                BroadcastProgressIfChanged();
+            }
+            int worldSizeIndex = MainScene?.WorldSize switch { "Small" => 1, "Large" => 3, _ => 2 };
+            LanDiscovery.Broadcast(GetPeerDisplayName(1), MainScene?.WorldDisplayName ?? MainScene?.WorldName ?? string.Empty,
+                Port, Math.Max(0, _peerNames.Count - 1), _maxPlayers, HasServerPassword, worldSizeIndex,
+                (long)Time.GetTicksMsec());
+        }
+        _actionSyncTimer += (float)delta;
+        if (_actionSyncTimer >= ActionSyncInterval)
+        {
+            _actionSyncTimer = 0f;
+            SendLocalPlayerActionIfChanged();
         }
 
         PumpPendingRemoteEdits();
@@ -2437,6 +3348,8 @@ public partial class MultiplayerManager : Node
                 else
                     FallingBlockSystem.Ensure(MainScene).NotifyPlacedBlock(tool, pos);
             }
+            MinecartTrackSystem.RefreshAround(MainScene, tool, pos, recordEdits: true,
+                notifyNetwork: false);
             _pendingRemoteEdits.RemoveAt(i);
         }
     }
@@ -2457,6 +3370,8 @@ public partial class MultiplayerManager : Node
         };
         parent.AddChild(avatar);
         _remotes[peerId] = avatar;
+        if (_peerActionStates.TryGetValue(peerId, out string? savedAction))
+            avatar.ApplyActionStatePayload(savedAction);
     }
 
     private void RemoveRemote(long peerId)
@@ -2502,14 +3417,26 @@ public partial class MultiplayerManager : Node
         _remoteViewers[peerId] = viewer;
     }
 
+    private void DetachRemoteViewer(VoxelViewer viewer)
+    {
+        var parent = viewer.GetParent();
+        if (parent == null) return;
+        // Called from ENet signal callbacks where the scene tree may be mid-mutation;
+        // defer detaching so VoxelTerrain unregisters the viewer safely on the next idle step.
+        Callable.From(() =>
+        {
+            if (GodotObject.IsInstanceValid(parent) && GodotObject.IsInstanceValid(viewer) &&
+                viewer.GetParent() == parent)
+                parent.RemoveChild(viewer);
+        }).CallDeferred();
+        viewer.QueueFree();
+    }
+
     private void RemoveRemoteViewer(long peerId)
     {
         if (!_remoteViewers.Remove(peerId, out var viewer)) return;
         if (!GodotObject.IsInstanceValid(viewer)) return;
-        // Detach immediately so VoxelTerrain unregisters the viewer before any edit
-        // later in the same frame can try to send an area to this departed peer.
-        viewer.GetParent()?.RemoveChild(viewer);
-        viewer.QueueFree();
+        DetachRemoteViewer(viewer);
     }
 
     private void ClearRemoteViewers()
@@ -2517,8 +3444,7 @@ public partial class MultiplayerManager : Node
         foreach (var viewer in _remoteViewers.Values)
         {
             if (!GodotObject.IsInstanceValid(viewer)) continue;
-            viewer.GetParent()?.RemoveChild(viewer);
-            viewer.QueueFree();
+            DetachRemoteViewer(viewer);
         }
         _remoteViewers.Clear();
     }
@@ -2576,6 +3502,16 @@ public partial class MultiplayerManager : Node
 
     private void HandleHostPlayerChat(long senderPeerId, string text)
     {
+        if (SecureMode && senderPeerId != 1)
+        {
+            ulong now = Time.GetTicksMsec();
+            if (_lastChatMs.TryGetValue(senderPeerId.ToString(), out ulong last) && now - last < 250)
+            {
+                SecureChatRejections++;
+                return;
+            }
+            _lastChatMs[senderPeerId.ToString()] = now;
+        }
         if (HostChatHandler != null && HostChatHandler(senderPeerId, text))
             return;
         string senderName = GetPeerDisplayName(senderPeerId);
@@ -2671,12 +3607,368 @@ public partial class MultiplayerManager : Node
             RpcId(peerId, nameof(RpcReceiveAdminTeleport), worldPos);
     }
 
+    // ── Vanilla MessageBuffer teleport entity chat (NetMessage 65 / 73) ──
+
+    /// <summary>
+    /// Vanilla MessageBuffer case 65 type 2: the server broadcasts
+    /// Game.HasTeleportedTo {user} {nearest other player} in ChatColors.Command (250,250,0).
+    /// </summary>
+    public void NotifyLocalTeleportationPotion(Vector3 destination)
+    {
+        if (!SessionActive) return;
+        if (IsHosting)
+        {
+            AnnounceTeleportationPotion(1, destination);
+            return;
+        }
+        RpcId(1, nameof(ServerReportTeleportationPotion), destination);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerReportTeleportationPotion(Vector3 destination)
+    {
+        if (!IsHosting || !SessionActive) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1 || !_peerNames.ContainsKey(sender)) return;
+        AnnounceTeleportationPotion(sender, destination);
+    }
+
+    private void AnnounceTeleportationPotion(long userPeerId, Vector3 destination)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        long nearestPeerId = 0;
+        float bestDistance = float.PositiveInfinity;
+        foreach (long peerId in ConnectedPeers)
+        {
+            if (peerId == userPeerId) continue;
+            Vector3 pos = peerId == 1
+                ? (Player?.GlobalPosition ?? Vector3.Zero)
+                : GetRemotePosition(peerId);
+            if (pos == Vector3.Zero) continue;
+            float distance = destination.DistanceSquaredTo(pos);
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            nearestPeerId = peerId;
+        }
+        if (nearestPeerId == 0) return;
+        string text = VanillaChat.Format("Main.Game.HasTeleportedTo",
+            GetPeerDisplayName(userPeerId), GetPeerDisplayName(nearestPeerId));
+        BroadcastChatMessage(text, VanillaChat.Command);
+    }
+
+    // ── Vanilla player death counters & death chat broadcasts ──────────
+
+    public void NotifyLocalPlayerDeath(bool pvp, int deathsPve, int deathsPvp, string deathTextKey,
+        string deathText = "")
+    {
+        if (!SessionActive)
+        {
+            if (!string.IsNullOrWhiteSpace(deathText))
+                VanillaChat.SayPlayerDeathText(MainScene, deathText);
+            else
+                VanillaChat.SayPlayerDeath(MainScene, GetPeerDisplayName(1), deathTextKey);
+            return;
+        }
+        if (IsHosting)
+        {
+            _peerDeaths[1] = (deathsPve, deathsPvp);
+            AnnouncePlayerDeath(1, GetPeerDisplayName(1), deathsPve, deathsPvp, deathTextKey, deathText);
+        }
+        else
+        {
+            RpcId(1, nameof(ServerReportPlayerDeath), pvp, deathsPve, deathsPvp, deathTextKey, deathText);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerReportPlayerDeath(bool pvp, int deathsPve, int deathsPvp, string deathTextKey,
+        string deathText)
+    {
+        if (!IsHosting || !_peerNames.ContainsKey(Multiplayer.GetRemoteSenderId())) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        _peerDeaths[sender] = (deathsPve, deathsPvp);
+        AnnouncePlayerDeath(sender, GetPeerDisplayName(sender), deathsPve, deathsPvp, deathTextKey, deathText);
+        Rpc(nameof(ClientApplyPeerDeaths), sender, deathsPve, deathsPvp);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientApplyPeerDeaths(long peerId, int deathsPve, int deathsPvp)
+    {
+        if (IsHosting || MainScene == null) return;
+        _peerDeaths[peerId] = (deathsPve, deathsPvp);
+        if (peerId == 1) Player?.SetDeathCountersForLoad(deathsPve, deathsPvp);
+    }
+
+    public void AnnouncePlayerDeath(long peerId, string playerName, int deathsPve, int deathsPvp,
+        string deathTextKey = "Main.DeathText.Slain", string deathText = "")
+    {
+        if (!IsHosting) return;
+        string text = string.IsNullOrWhiteSpace(deathText)
+            ? VanillaChat.Format(string.IsNullOrWhiteSpace(deathTextKey) ? "Main.DeathText.Slain" : deathTextKey, playerName)
+            : deathText;
+        BroadcastChatMessage(text, VanillaChat.PlayerDeath);
+        if (ConnectedPeers.Count > 1)
+            Rpc(nameof(ClientApplyPeerDeaths), peerId, deathsPve, deathsPvp);
+    }
+
+    public (int Pve, int Pvp) GetPeerDeathCounts(long peerId)
+    {
+        if (peerId == 1 && ModeIsHostOrLocal() && MainScene?.Player != null)
+            return (MainScene.Player.DeathsPve, MainScene.Player.DeathsPvp);
+        return _peerDeaths.TryGetValue(peerId, out var counts) ? counts : (0, 0);
+    }
+
+    private bool ModeIsHostOrLocal() => !SessionActive || IsHosting;
+
+    public List<string> GetStoredPeerDeathNames() => _peerNames.Values.ToList();
+
+    public List<long> GetStoredPeerIds() => _peerNames.Keys.ToList();
+
+    public int HostLocalDeathsPve { get; set; }
+    public int HostLocalDeathsPvp { get; set; }
+    public bool IsHostPlayer(long peerId) => peerId == 1;
+
+    // ── Vanilla multiplayer team / PvP toggle (NetMessage 30/157) ─────
+
+    public void RequestLocalTeamAndPvp(int team, bool hostile)
+    {
+        team = Math.Clamp(team, 0, 5);
+        if (!SessionActive)
+        {
+            Player?.ApplyNetworkTeamAndPvp(team, hostile);
+            return;
+        }
+        if (IsHosting)
+        {
+            ApplyHostTeamAndPvp(1, team, hostile);
+            Rpc(nameof(ClientApplyTeamAndPvp), 1L, team, hostile);
+            TeamPvpPacketsSent++;
+        }
+        else
+        {
+            Player?.ApplyNetworkTeamAndPvp(team, hostile);
+            RpcId(1, nameof(ServerRequestTeamAndPvp), team, hostile);
+            TeamPvpPacketsSent++;
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestTeamAndPvp(int team, bool hostile)
+    {
+        if (!IsHosting || !SessionActive) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 0 || sender == 1) return;
+        if (_pendingRejections.ContainsKey(sender))
+        {
+            RelayRejection(sender);
+            return;
+        }
+        if (!_peerNames.ContainsKey(sender)) return;
+        TeamPvpPacketsReceived++;
+        team = Math.Clamp(team, 0, 5);
+        ApplyHostTeamAndPvp(sender, team, hostile);
+        Rpc(nameof(ClientApplyTeamAndPvp), sender, team, hostile);
+        TeamPvpPacketsSent++;
+        BroadcastTeamAndPvpState();
+    }
+
+    private void ApplyHostTeamAndPvp(long peerId, int team, bool hostile)
+    {
+        int oldTeam = _peerTeams.GetValueOrDefault(peerId, 0);
+        bool oldPvp = _peerPvp.GetValueOrDefault(peerId, false);
+        string name = GetPeerDisplayName(peerId);
+        _peerTeams[peerId] = team;
+        _peerPvp[peerId] = hostile;
+        if (peerId == 1 && Player != null)
+            Player.ApplyNetworkTeamAndPvp(team, hostile);
+        if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+        {
+            avatar.SetTeamColor(team);
+            avatar.PvpEnabled = hostile;
+        }
+        if (oldPvp != hostile)
+        {
+            // MessageBuffer packet 30: broadcast in Main.teamColor[player.team].
+            BroadcastChatMessage(VanillaChat.Format(VanillaChat.PvpStateChangeKey(hostile), name),
+                PlayerAppearance.TeamColor(team));
+        }
+        if (oldTeam != team)
+            AnnounceTeamChange(peerId, name, oldTeam, team);
+    }
+
+    /// <summary>
+    /// Vanilla MessageBuffer packet 157: team change line in Main.teamColor[newTeam], sent
+    /// only to the changing player, players still on their old team, and players on the new team.
+    /// </summary>
+    private void AnnounceTeamChange(long peerId, string name, int oldTeam, int newTeam)
+    {
+        string line = VanillaChat.Format(VanillaChat.TeamChangeKey(newTeam), name);
+        Color color = PlayerAppearance.TeamColor(newTeam);
+        int hostTeam = _peerTeams.GetValueOrDefault(1, Player?.Team ?? 0);
+        bool hostReceives = peerId == 1 ||
+            (oldTeam > 0 && hostTeam == oldTeam) ||
+            (newTeam > 0 && hostTeam == newTeam);
+        if (hostReceives)
+            MainScene?.MainGameUi?.AddChatMessage(line, color);
+
+        bool senderDelivered = peerId == 1;
+        foreach (long id in ConnectedPeers)
+        {
+            if (id == 1) continue;
+            int peerTeam = _peerTeams.GetValueOrDefault(id, 0);
+            bool receives = id == peerId ||
+                (oldTeam > 0 && peerTeam == oldTeam) ||
+                (newTeam > 0 && peerTeam == newTeam);
+            if (!receives) continue;
+            SendChatMessageToPeer(id, line, color);
+            if (id == peerId) senderDelivered = true;
+        }
+        if (!senderDelivered)
+            SendChatMessageToPeer(peerId, line, color);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientApplyTeamAndPvp(long peerId, int team, bool hostile)
+    {
+        if (IsHosting) return;
+        TeamPvpPacketsReceived++;
+        _peerTeams[peerId] = team;
+        _peerPvp[peerId] = hostile;
+        long localId = Multiplayer.GetUniqueId();
+        if (peerId == localId)
+            Player?.ApplyNetworkTeamAndPvp(team, hostile);
+        else if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+        {
+            avatar.SetTeamColor(team);
+            avatar.PvpEnabled = hostile;
+        }
+    }
+
+    private void BroadcastTeamAndPvpState()
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        string json = JsonSerializer.Serialize(new SortedDictionary<string, string>(
+            _peerNames.Keys.ToDictionary(id => id.ToString(),
+                id => $"{_peerTeams.GetValueOrDefault(id, 0)}|{(_peerPvp.GetValueOrDefault(id, false) ? 1 : 0)}")));
+        Rpc(nameof(ClientApplyAllTeamAndPvp), json);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientApplyAllTeamAndPvp(string json)
+    {
+        if (IsHosting || string.IsNullOrWhiteSpace(json)) return;
+        try
+        {
+            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            if (map == null) return;
+            long localId = Multiplayer.GetUniqueId();
+            foreach (var (idText, state) in map)
+            {
+                if (!long.TryParse(idText, out long peerId)) continue;
+                var parts = state.Split('|');
+                int team = parts.Length > 0 && int.TryParse(parts[0], out int t) ? Math.Clamp(t, 0, 5) : 0;
+                bool hostile = parts.Length > 1 && parts[1] == "1";
+                _peerTeams[peerId] = team;
+                _peerPvp[peerId] = hostile;
+                if (peerId == localId)
+                    Player?.ApplyNetworkTeamAndPvp(team, hostile);
+                if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+                {
+                    avatar.SetTeamColor(team);
+                    avatar.PvpEnabled = hostile;
+                }
+            }
+        }
+        catch { /* ignore malformed */ }
+    }
+
+    public sealed record RemotePlayerMarker(long PeerId, string Name, Vector3 Position, int Team, bool Pvp);
+
+    public List<RemotePlayerMarker> GetRemotePlayerMarkers()
+    {
+        var list = new List<RemotePlayerMarker>();
+        if (!SessionActive) return list;
+        foreach (var (peerId, avatar) in _remotes)
+        {
+            if (!GodotObject.IsInstanceValid(avatar)) continue;
+            list.Add(new RemotePlayerMarker(peerId, avatar.DisplayName, avatar.GlobalPosition,
+                _peerTeams.GetValueOrDefault(peerId, avatar.Team),
+                _peerPvp.GetValueOrDefault(peerId, avatar.PvpEnabled)));
+        }
+        return list;
+    }
+
+    public (int Team, bool Pvp) GetPeerTeamAndPvp(long peerId) =>
+        (_peerTeams.GetValueOrDefault(peerId, _remotes.TryGetValue(peerId, out var av) && GodotObject.IsInstanceValid(av) ? av.Team : 0),
+         _peerPvp.GetValueOrDefault(peerId, _remotes.TryGetValue(peerId, out var av2) && GodotObject.IsInstanceValid(av2) && av2.PvpEnabled));
+
+    public int GetPeerTeam(long peerId) => GetPeerTeamAndPvp(peerId).Team;
+    public bool GetPeerPvP(long peerId) => GetPeerTeamAndPvp(peerId).Pvp;
+    public string JoinAddress => _joinAddress;
+    public int JoinPort => Port;
+
+    public void ClearJoinFailure()
+    {
+        LastJoinFailureCode = string.Empty;
+        LastJoinFailureDetail = string.Empty;
+    }
+
+    public sealed record RosterEntry(long PeerId, string Name, int Team, bool Pvp, bool IsLocal, bool IsHost);
+
+    public List<RosterEntry> GetPlayerRoster()
+    {
+        var list = new List<RosterEntry>();
+        if (!SessionActive) return list;
+        long localId = IsHosting ? 1 : Multiplayer.GetUniqueId();
+        var ids = new HashSet<long>(_peerNames.Keys) { 1, localId };
+        foreach (long id in ids)
+        {
+            if (id <= 0) continue;
+            string name = id == localId && !IsHosting
+                ? SanitizeName(Player?.PlayerName ?? LocalDisplayName, id)
+                : GetPeerDisplayName(id);
+            var (team, pvp) = GetPeerTeamAndPvp(id);
+            if (id == localId && Player != null)
+            {
+                team = Player.Team;
+                pvp = Player.PvpEnabled;
+            }
+            if (id == 1 && IsHosting && Player != null)
+            {
+                team = Player.Team;
+                pvp = Player.PvpEnabled;
+            }
+            list.Add(new RosterEntry(id, name, team, pvp, id == localId, id == 1));
+        }
+        return list.OrderBy(e => e.PeerId == 1 ? 0 : e.PeerId == localId ? 1 : 2).ThenBy(e => e.Name).ToList();
+    }
+
     public void KickPeer(long peerId, string reason)
     {
         if (!IsHosting || !SessionActive || peerId == 1) return;
-        if (!string.IsNullOrWhiteSpace(reason))
-            SendChatMessageToPeer(peerId, reason, new Color("ff7b7b"));
-        _peer?.DisconnectPeer((int)peerId, false);
+        string detail = string.IsNullOrWhiteSpace(reason) ? Tr("Main.Terraria3D.MP.Failure.KickDefault") : reason;
+        _pendingRejections[peerId] = ("Kicked", detail);
+        RelayRejection(peerId);
+        SchedulePeerDisconnect(peerId);
+    }
+
+    private void SchedulePeerDisconnect(long peerId)
+    {
+        // Let the reliable rejection packet arrive before ENet tears down the connection.
+        var tree = GetTree();
+        if (tree == null)
+        {
+            _peer?.DisconnectPeer((int)peerId, false);
+            return;
+        }
+        tree.CreateTimer(15.0).Timeout += () =>
+        {
+            if (!GodotObject.IsInstanceValid(this) || !IsHosting || _peer == null) return;
+            _pendingRejections.Remove(peerId);
+            if (ConnectedPeers.Contains(peerId))
+                _peer.DisconnectPeer((int)peerId, false);
+        };
     }
 
     private readonly Dictionary<long, bool> _peerGodmode = new();
@@ -2721,16 +4013,9 @@ public partial class MultiplayerManager : Node
     {
         if (Player == null) return;
         if (damage >= 99999)
-        {
-            bool prev = Player.Godmode;
-            Player.Godmode = false;
-            Player.ApplyDrowningDamage(Math.Max(Player.EffectiveMaxHealth + 100, 9999));
-            Player.Godmode = prev;
-        }
+            Player.ApplyAdminKill();
         else
-        {
-            Player.TakeDamage(damage, Vector3.Up, 6f, DamageType.Contact);
-        }
+            Player.ApplyAdminDamage(damage);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -2753,4 +4038,61 @@ public partial class MultiplayerManager : Node
         Disconnect();
         base._ExitTree();
     }
+}
+
+/// <summary>Full host world identity used by multiplayer client matching.</summary>
+public sealed class WorldIdentityPayload
+{
+    public uint Seed { get; set; }
+    public string WorldEvil { get; set; } = "Corruption";
+    public string Difficulty { get; set; } = "Classic";
+    public string WorldName { get; set; } = string.Empty;
+    public string HostWorldName { get; set; } = string.Empty;
+    public string WorldSize { get; set; } = "Medium";
+    public bool DrunkWorld { get; set; }
+    public bool GetGoodWorld { get; set; }
+    public bool RemixWorld { get; set; }
+    public bool NotTheBeesWorld { get; set; }
+    public bool NoTrapsWorld { get; set; }
+    public bool TenthAnniversaryWorld { get; set; }
+    public bool InfectedWorld { get; set; }
+    public bool DontStarveWorld { get; set; }
+    public bool SkyblockWorld { get; set; }
+    public bool VampireWorld { get; set; }
+}
+
+public sealed class PlayerActionPayload
+{
+    public string Held { get; set; } = string.Empty;
+    public bool Swing { get; set; }
+    public float Phase { get; set; }
+    public string Mount { get; set; } = string.Empty;
+    public bool Hook { get; set; }
+    public float Ax { get; set; }
+    public float Ay { get; set; }
+    public float Az { get; set; }
+    public List<string> Minions { get; set; } = [];
+}
+
+public sealed class PlayerProjectilePayload
+{
+    public float Px { get; set; }
+    public float Py { get; set; }
+    public float Pz { get; set; }
+    public float Vx { get; set; }
+    public float Vy { get; set; }
+    public float Vz { get; set; }
+    public string Sprite { get; set; } = string.Empty;
+    public int Frames { get; set; } = 1;
+    public int Columns { get; set; } = 1;
+    public int Rows { get; set; } = 1;
+    public float Pixel { get; set; } = 0.03f;
+    public float Fps { get; set; } = 8f;
+    public float Life { get; set; } = 3.5f;
+    public float Gravity { get; set; }
+    public float GravityDelay { get; set; }
+    public float R { get; set; } = 1f;
+    public float G { get; set; } = 1f;
+    public float B { get; set; } = 1f;
+    public string Source { get; set; } = string.Empty;
 }

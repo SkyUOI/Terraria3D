@@ -419,7 +419,8 @@ public partial class WorldEventManager
             if (delta.LengthSquared() <= radiusSq)
             {
                 Vector3 dir = delta.LengthSquared() > 0.0001f ? delta.Normalized() : Vector3.Up;
-                player.TakeDamage(damage, dir, 5f, DamageType.Contact);
+                player.TakeDamage(damage, dir, 5f, DamageType.Contact,
+                    VanillaDeathMessages.ForProjectileKey("MeteorOre"));
                 player.ApplyBuff("OnFire", (float)GD.RandRange(5.0f, 10.0f));
                 MeteorShowerPlayerHits++;
             }

@@ -77,10 +77,18 @@ func save_phase():
 	saved["base"] = vec_to_arr(base)
 
 	# 0. Biome torch style persistence (Torch God's Favor Ice Torch style 9).
+	# Place on natural solid ground and set position before AddChild so _Ready resolves
+	# Floor support at the final cell (vanilla WorldGen.CheckTorch support rules).
+	var torch_probe_y: int = base.y
+	while torch_probe_y > base.y - 16 and current_scene.GetVoxelModel(
+			Vector3i(base.x + 2, torch_probe_y, base.z + 2)) == 0:
+		torch_probe_y -= 1
+	var torch_cell := Vector3i(base.x + 2, torch_probe_y + 1, base.z + 2)
 	var style_torch = load("res://src/PlacedTorch.cs").new()
 	style_torch.TorchStyle = 9
+	style_torch.position = current_scene.to_local(current_scene.Terrain.to_global(
+		Vector3(torch_cell.x + 0.5, torch_cell.y, torch_cell.z + 0.5)))
 	current_scene.add_child(style_torch)
-	style_torch.global_position = player.global_position + Vector3(1.5, 1.0, 1.5)
 	style_torch.add_to_group("placed_torch")
 	saved["style_torch_pos"] = [style_torch.global_position.x, style_torch.global_position.y, style_torch.global_position.z]
 

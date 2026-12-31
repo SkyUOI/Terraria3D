@@ -14,6 +14,10 @@ public partial class ElectrosphereRocket : Node3D
     public Player? OwnerPlayer { get; set; }
     public Vector3 Velocity { get; set; }
     public int Damage { get; set; } = 40;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float Knockback { get; set; } = 2f;
     public float LifeSeconds { get; set; } = 2.5f;
     public bool HasDetonated { get; private set; }
@@ -97,7 +101,7 @@ public partial class ElectrosphereRocket : Node3D
                 GlobalPosition = next;
                 Vector3 kb = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 int before = target is Entity body ? body.Health?.CurrentHealth ?? 0 : 0;
-                target.TakeDamage(Damage, kb, Knockback, DamageType.Ranged);
+                target.TakeDamage(Damage, kb, Knockback, DamageType.Ranged, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                 HitEntity = target is not Entity hitBody || (hitBody.Health?.CurrentHealth ?? 0) < before;
                 Detonate();
                 return;
@@ -130,6 +134,10 @@ public partial class ElectrosphereRocket : Node3D
             Position = GlobalPosition,
             OwnerPlayer = OwnerPlayer,
             Damage = Damage,
+            Crit = Crit,
+            CritChance = CritChance,
+            ApplyDamageVariance = ApplyDamageVariance,
+            ArmorPenetration = ArmorPenetration,
             Knockback = Knockback,
         };
         parent.AddChild(orb);

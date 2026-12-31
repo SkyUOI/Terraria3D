@@ -54,10 +54,12 @@ public partial class Player
         {
             Name = itemId + "Shot",
             Velocity = forward * spec.Speed,
-            Damage = ComputeRangedDamage(baseDamage + ammoDamage, RollCritical(RangedCritChance + spec.CritBonus)),
+            Damage = ComputeRangedDamage(baseDamage + ammoDamage),
+            CritChance = RangedCritChance + spec.CritBonus + SelectedItemPrefixCritBonus,
+            ApplyDamageVariance = true,
             OwnerPlayer = this,
             Kind = DamageType.Ranged,
-            Knockback = spec.Knockback,
+            Knockback = ApplySelectedPrefixKnockback(spec.Knockback),
             BoltColor = spec.Color,
             ExplosionColor = spec.ExplosionColor,
             ExplosionRadius = spec.ExplosionRadius,
@@ -88,8 +90,10 @@ public partial class Player
             Name = "ElfMelterFlame",
             OwnerPlayer = this,
             Velocity = forward * 11f,
-            Damage = ComputeRangedDamage(baseDamage, RollCritical(RangedCritChance)),
-            Knockback = 0.425f,
+            Damage = ComputeRangedDamage(baseDamage),
+            CritChance = RangedCritChance + SelectedItemCriticalBonus,
+            ApplyDamageVariance = true,
+            Knockback = ApplySelectedPrefixKnockback(0.425f),
             LifeSeconds = 1.2f,
             PierceRemaining = 4,
             ArmorPenetration = 15,
@@ -109,9 +113,9 @@ public partial class Player
             _ => 0,
         };
         if (baseCost <= 0) return false;
-        int manaCost = Math.Max(1, (int)(baseCost * ManaCostMultiplier));
-        if (_camera3D == null || _main == null) return true;
-        if (Mana < manaCost) return true;
+        int manaCost = ApplySelectedItemManaCost(baseCost);
+        if (_camera3D == null || _main == null) return false;
+        if (Mana < manaCost) return false;
         Mana -= manaCost;
 
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
@@ -124,7 +128,10 @@ public partial class Player
                 Name = "BatScepterBat",
                 Position = spawnPos,
                 Velocity = forward * 18.75f,
-                Damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance)),
+                Damage = ComputeMagicDamage(baseDamage),
+                CritChance = MagicCritChance + SelectedItemCriticalBonus,
+                ApplyDamageVariance = true,
+                Knockback = ApplySelectedPrefixKnockback(3f),
                 PierceRemaining = 1,
                 BoltColor = new Color(0.72f, 0.5f, 1f),
                 Kind = DamageType.Magic,
@@ -152,7 +159,10 @@ public partial class Player
                 Name = "RazorpineNeedle",
                 Position = spawnPos,
                 Velocity = forward * 22.5f,
-                Damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance)),
+                Damage = ComputeMagicDamage(baseDamage),
+                CritChance = MagicCritChance + SelectedItemCriticalBonus,
+                ApplyDamageVariance = true,
+                Knockback = ApplySelectedPrefixKnockback(3.25f),
                 PierceRemaining = 1,
                 BoltColor = new Color(0.4f, 0.95f, 0.65f),
                 Kind = DamageType.Magic,
@@ -183,7 +193,10 @@ public partial class Player
             {
                 Name = "BlizzardStaffIcicle",
                 Velocity = Vector3.Down * 18.75f,
-                Damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance)),
+                Damage = ComputeMagicDamage(baseDamage),
+                CritChance = MagicCritChance + SelectedItemCriticalBonus,
+                ApplyDamageVariance = true,
+                Knockback = ApplySelectedPrefixKnockback(4.5f),
                 PierceRemaining = 1,
                 BoltColor = new Color(0.55f, 0.88f, 1f),
                 Kind = DamageType.Magic,
@@ -210,12 +223,16 @@ public partial class Player
         {
             // Item 1826: noMelee broadsword that fires Projectile_997 every swing; each enemy hit
             // spawns a homing Projectile_321 flaming pumpkin head (vanilla HorsemansBlade_SpawnPumpkin).
-            int dmg = ComputeMeleeDamage(baseDamage, RollCritical(critBonus + MeleeCritChance));
+            int dmg = ComputeMeleeDamage(baseDamage);
+            int critChance = critBonus + MeleeCritChance;
             var blade = new MagicProjectile
             {
                 Name = "HorsemansBladeProjectile",
                 Velocity = forward * 16f,
                 Damage = dmg,
+                CritChance = critChance,
+                ApplyDamageVariance = true,
+                Knockback = ApplySelectedPrefixKnockback(7.5f),
                 PierceRemaining = 3,
                 Kind = DamageType.Melee,
                 OwnerPlayer = this,
@@ -231,7 +248,7 @@ public partial class Player
                 SpawnOnHitFrames = 3,
                 SpawnOnHitPixel = 0.032f,
                 SpawnOnHitFps = 12f,
-                SpawnOnHitDamage = ComputeMeleeDamage(baseDamage, RollCritical(critBonus + MeleeCritChance)),
+                SpawnOnHitDamage = ComputeMeleeDamage(baseDamage),
                 SpawnOnHitKind = DamageType.Melee,
                 SpawnOnHitSpeed = 9f,
                 SpawnOnHitLife = 4.0f,
@@ -251,12 +268,16 @@ public partial class Player
         {
             // Item 1928: swings Projectile_907 OrnamentStar (penetrate 2) that every 10 ticks launches
             // alternating side Projectile_335 ornament shards for its first 50 ticks.
-            int dmg = ComputeMeleeDamage(baseDamage, RollCritical(critBonus + MeleeCritChance));
+            int dmg = ComputeMeleeDamage(baseDamage);
+            int critChance = critBonus + MeleeCritChance;
             var star = new MagicProjectile
             {
                 Name = "ChristmasTreeOrnamentStar",
                 Velocity = forward * 9.375f,
                 Damage = dmg,
+                CritChance = critChance,
+                ApplyDamageVariance = true,
+                Knockback = ApplySelectedPrefixKnockback(7f),
                 PierceRemaining = 2,
                 Kind = DamageType.Melee,
                 OwnerPlayer = this,
@@ -271,7 +292,7 @@ public partial class Player
                 PeriodicChildFrames = 4,
                 PeriodicChildPixel = 0.032f,
                 PeriodicChildInterval = 10f / 60f,
-                PeriodicChildDamage = ComputeMeleeDamage(baseDamage, RollCritical(critBonus + MeleeCritChance)),
+                PeriodicChildDamage = ComputeMeleeDamage(baseDamage),
                 PeriodicChildSpeed = 9f,
                 PeriodicChildGravity = 0.5f,
                 PeriodicChildLife = 2.2f,
@@ -286,12 +307,16 @@ public partial class Player
         {
             // Item 1947: spear projectile 342 (3 pierce); striking an enemy spawns the frost burst
             // Projectile_343/344 snowflakes (3 spawned here at 0.8 * 0.7 = 56% spear damage).
-            int dmg = ComputeMeleeDamage(baseDamage, RollCritical(critBonus + MeleeCritChance));
+            int dmg = ComputeMeleeDamage(baseDamage);
+            int critChance = critBonus + MeleeCritChance;
             var spear = new MagicProjectile
             {
                 Name = "NorthPoleSpear",
                 Velocity = forward * 8.9f,
                 Damage = dmg,
+                CritChance = critChance,
+                ApplyDamageVariance = true,
+                Knockback = ApplySelectedPrefixKnockback(6.7f),
                 PierceRemaining = 3,
                 Kind = DamageType.Melee,
                 OwnerPlayer = this,
@@ -308,8 +333,7 @@ public partial class Player
                 SpawnOnHitPixel = 0.032f,
                 SpawnOnHitFps = 12f,
                 SpawnOnHitDamage = ComputeMeleeDamage(
-                    Mathf.Max(1, Mathf.RoundToInt(baseDamage * 0.56f)),
-                    RollCritical(critBonus + MeleeCritChance)),
+                    Mathf.Max(1, Mathf.RoundToInt(baseDamage * 0.56f))),
                 SpawnOnHitKind = DamageType.Melee,
                 SpawnOnHitSpeed = 6f,
                 SpawnOnHitGravity = 0.5f,

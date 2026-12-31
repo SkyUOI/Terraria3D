@@ -481,6 +481,20 @@ public partial class MartianEnemy : Entity
             },
             DisableTerrainCollision = true,
         };
+        if (NpcId == 387)
+        {
+            // Vanilla Projectile 435 MartianTurretBolt: 2/3 chance Electrified 300 ticks.
+            proj.HitBuffId = "Electrified";
+            proj.HitBuffDurationSeconds = 5f;
+            proj.HitBuffChance = 2f / 3f;
+        }
+        else if (NpcId == 389)
+        {
+            // Vanilla Projectile 437 GigaZapperSpear: Electrified for 4..8 seconds.
+            proj.HitBuffId = "Electrified";
+            proj.HitBuffDurationSeconds = GD.RandRange(4, 8);
+            proj.HitBuffChance = 1f;
+        }
         proj.AddToGroup("martian_projectile");
         main.AddChild(proj);
         proj.GlobalPosition = origin;

@@ -144,7 +144,8 @@ public partial class MartianDeathrayHazard : Node3D
             if (flat.Length() <= 1.05f && p.Y <= GlobalPosition.Y + 0.5f &&
                 p.Y >= GlobalPosition.Y - height - 0.5f)
             {
-                TargetPlayer.TakeDamage(Damage, Vector3.Down, 2.5f, DamageType.Contact);
+                TargetPlayer.TakeDamage(Damage, Vector3.Down, 2.5f, DamageType.Contact,
+                    VanillaDeathMessages.ForProjectileKey("SaucerDeathray"));
             }
         }
     }

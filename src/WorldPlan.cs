@@ -414,6 +414,10 @@ public static class WorldPlan
     public static bool TenthAnniversaryWorld { get; private set; }
     /// <summary>Vanilla GenVars/Main.infectedSeed: worldIsInfected secret seed ("purify this").</summary>
     public static bool InfectedSeed { get; private set; }
+    /// <summary>Vanilla Main.dontStarveWorld: The Constant (Don't Starve) secret seed darkness damage.</summary>
+    public static bool DontStarveWorld { get; private set; }
+    /// <summary>Vanilla Main.vampireSeed: Vampirism secret seed ("what a horrible night to have a curse").</summary>
+    public static bool VampireWorld { get; private set; }
     /// <summary>Vanilla Main.skyblockWorld (WorldSeedOption_Skyblock).</summary>
     public static bool SkyblockWorld { get; private set; }
     /// <summary>Vanilla WorldGen.Skyblock.lowTiles: Skyblock worlds with active tile density below 10%.</summary>
@@ -440,7 +444,9 @@ public static class WorldPlan
         bool NoTraps,
         bool TenthAnniversary,
         bool Infected,
-        bool Skyblock);
+        bool DontStarve,
+        bool Skyblock,
+        bool Vampire = false);
 
     /// <summary>
     /// Canonical vanilla special-seed text detection. Returns Drunk, For the Worthy
@@ -459,8 +465,12 @@ public static class WorldPlan
         bool tenthAnniversary = norm is "celebrationmk10" ||
             numericSeed is 5162021u or 5162011u;
         bool infected = norm == "purifythis";
+        // WorldSeedOption_DontStarve SpecialSeedNames: constant, theconstant, eye4aneye, eyeforaneye.
+        bool dontStarve = norm is "constant" or "theconstant" or "eye4aneye" or "eyeforaneye";
         // WorldSeedOption_Skyblock SpecialSeedNames: skyblock (no numeric SpecialSeedValues).
         bool skyblock = norm == "skyblock";
+        // Vanilla SecretSeed.vampirism plaintext normalized from "what a horrible night to have a curse".
+        bool vampire = norm == "whatahorriblenighttohaveacurse";
         if (norm is "getfixedboi" or "everything" or "zenith")
         {
             getGood = true;
@@ -468,9 +478,10 @@ public static class WorldPlan
             notTheBees = true;
             noTraps = true;
             tenthAnniversary = true;
+            dontStarve = true;
         }
         return new SpecialSeedFlags(drunk, getGood, remix, notTheBees, noTraps, tenthAnniversary, infected,
-            skyblock);
+            dontStarve, skyblock, vampire);
     }
 
     /// <summary>Legacy 4-tuple view used by existing UI/test callers.</summary>
@@ -482,7 +493,8 @@ public static class WorldPlan
     }
 
     public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix, bool notTheBees = false,
-        bool noTraps = false, bool tenthAnniversary = false, bool infectedSeed = false, bool skyblock = false)
+        bool noTraps = false, bool tenthAnniversary = false, bool infectedSeed = false, bool dontStarve = false,
+        bool skyblock = false, bool vampire = false)
     {
         DrunkWorld = drunk;
         GetGoodWorld = getGood;
@@ -491,9 +503,15 @@ public static class WorldPlan
         NoTrapsWorld = noTraps;
         TenthAnniversaryWorld = tenthAnniversary;
         InfectedSeed = infectedSeed;
+        DontStarveWorld = dontStarve;
         SetSkyblockWorld(skyblock);
+        VampireWorld = vampire;
     }
 
+    public static void SetVampireWorld(bool enabled) => VampireWorld = enabled;
+    public static void SetVampireWorldForTest(bool enabled) => VampireWorld = enabled;
+
+    public static void SetDontStarveWorldForTest(bool enabled) => DontStarveWorld = enabled;
     /// <summary>
     /// Set vanilla Main.skyblockWorld and WorldGen.Skyblock.lowTiles. Vanilla derives lowTiles from
     /// a world-wide active-tile scan (&lt;10% density in a Skyblock world); Terraria3D has no
@@ -507,6 +525,8 @@ public static class WorldPlan
 
     public static void SetSkyblockLowTilesForTest(bool lowTiles) =>
         SkyblockLowTiles = SkyblockWorld && lowTiles;
+    public static void SetGetGoodWorldForTest(bool enabled) => GetGoodWorld = enabled;
+    public static void SetBoundedForTest(bool bounded) => IsBounded = bounded;
 
     public static int AetherX { get; private set; }
     public static int AetherZ { get; private set; }
@@ -687,7 +707,7 @@ public static class WorldPlan
     public static void Configure(int seed, string evil, bool drunkWorld = false,
         bool getGoodWorld = false, bool remixWorld = false, bool notTheBeesWorld = false,
         bool noTrapsWorld = false, bool tenthAnniversaryWorld = false, string worldSize = "Medium",
-        bool infectedWorld = false, bool skyblockWorld = false)
+        bool infectedWorld = false, bool dontStarveWorld = false, bool skyblockWorld = false)
     {
         ApplyWorldSizeProfile(worldSize);
         Seed = seed;
@@ -697,7 +717,7 @@ public static class WorldPlan
         // Mechdusa tests do not reshape an already-loaded world.
         RemixTerrainActive = remixWorld;
         SetSpecialSeedFlags(drunkWorld, getGoodWorld, remixWorld, notTheBeesWorld,
-            noTrapsWorld, tenthAnniversaryWorld, infectedWorld, skyblockWorld);
+            noTrapsWorld, tenthAnniversaryWorld, infectedWorld, dontStarveWorld, skyblockWorld);
         VHallowRight = (HashSeed(seed, 0x56A1u) & 1u) == 0;
 
         // Vanilla 50/50 alt-ore rolls per tier (WorldGen.cs:9431-9455).

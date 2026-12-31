@@ -97,6 +97,9 @@ const BATCH3_BOSSES := [
 	"NebulaPillar",
 	"StardustPillar",
 ]
+const DUNGEON_GUARDIAN_MODELS := [
+	"DungeonGuardian",
+]
 
 func test_boss_batch1_models_load_with_valid_meshes() -> void:
 	_assert_models(BATCH1_MODELS)
@@ -109,6 +112,28 @@ func test_boss_batch3_models_load_with_valid_meshes() -> void:
 
 func test_boss_batch_a_parts_and_dd2_models_load_with_valid_meshes() -> void:
 	_assert_models(BATCH_A_PART_MODELS)
+
+func test_dungeon_guardian_3d_skull_model_loads_with_real_depth() -> void:
+	_assert_models(DUNGEON_GUARDIAN_MODELS)
+	var scene: PackedScene = load("%s/DungeonGuardian.scn" % MODEL_DIR)
+	assert_object(scene).is_not_null()
+	var inst: Node3D = scene.instantiate()
+	var skull := inst.get_node_or_null("DungeonGuardian/DungeonGuardianSkull") as MeshInstance3D
+	assert_object(skull).override_failure_message("DungeonGuardianSkull MeshInstance3D missing").is_not_null()
+	if skull != null:
+		var aabb: AABB = skull.mesh.get_aabb()
+		# Matches the NPC_68 billboard footprint (80x102 at 0.04 m/px) with ~1.4 m of real depth.
+		assert_float(aabb.size.x).is_equal_approx(3.2, 0.01)
+		assert_float(aabb.size.y).is_equal_approx(4.08, 0.01)
+		assert_float(aabb.size.z).is_greater(1.2)
+		assert_int(skull.mesh.get_surface_count()).is_equal(3)
+		var front_mat := skull.mesh.surface_get_material(0) as BaseMaterial3D
+		assert_object(front_mat).override_failure_message("DungeonGuardian front material missing").is_not_null()
+		if front_mat != null:
+			assert_object(front_mat.albedo_texture).override_failure_message(
+				"DungeonGuardian front must use the authentic NPC_68 texture").is_not_null()
+			assert_int(front_mat.texture_filter).is_equal(BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS)
+	inst.free()
 
 func _assert_models(names: Array) -> void:
 	for model_name in names:
@@ -324,6 +349,45 @@ func test_boss_batch_a_parts_attach_3d_models_at_runtime() -> void:
 	wof.queue_free()
 
 	await get_tree().process_frame
+	for group in ["boss", "boss_minion", "boss_part", "boss_projectile"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(node) and not node.is_queued_for_deletion():
+				node.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	await Helper.dispose_world(self, world)
+
+func test_dungeon_guardian_spawn_attaches_3d_model_and_hides_billboard() -> void:
+	var world = Helper.spawn_world(self)
+	var player = world.Player
+	assert_bool(await Helper.wait_for_player_floor(self, player)).is_true()
+	world.SpawnManager.SpawnTimer.stop()
+	var pos: Vector3 = player.global_position + Vector3(0.0, 8.0, -12.0)
+	var guardian = world.SpawnManager.SpawnBossAt("DungeonGuardian", pos)
+	assert_object(guardian).is_not_null()
+	if guardian != null:
+		assert_str(guardian.MainSprite.SpriteName).is_equal("NPC_68")
+		var holder = guardian.get_node_or_null("Model/Model3D")
+		assert_object(holder).override_failure_message(
+			"DungeonGuardian must attach its dedicated 3D model under Model/Model3D").is_not_null()
+		if holder != null:
+			var skull = holder.get_node_or_null("Phase1/DungeonGuardian/DungeonGuardianSkull") as MeshInstance3D
+			assert_object(skull).override_failure_message(
+				"DungeonGuardian Phase1 must contain the sculpted DungeonGuardianSkull mesh").is_not_null()
+			if skull != null:
+				assert_float(skull.mesh.get_aabb().size.z).is_greater(1.2)
+		var quad = guardian.MainSprite.get_node_or_null("Hd2dQuad") as MeshInstance3D
+		assert_object(quad).is_not_null()
+		if quad != null:
+			assert_bool(quad.visible).override_failure_message(
+				"Legacy NPC_68 billboard quad must stay hidden once the 3D skull is attached").is_false()
+		for _i in range(2):
+			await get_tree().physics_frame
+		var model = guardian.get_node("Model") as Node3D
+		assert_float(absf(model.rotation.z)).override_failure_message(
+			"Vanilla Dungeon Guardian spin should still roll the 3D model holder").is_greater(0.01)
+		guardian.queue_free()
+		await get_tree().process_frame
 	for group in ["boss", "boss_minion", "boss_part", "boss_projectile"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if is_instance_valid(node) and not node.is_queued_for_deletion():

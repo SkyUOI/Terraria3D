@@ -58,6 +58,7 @@ func _place_stand_and_start(world: Node, player: CharacterBody3D) -> Array:
 	player.SelectItemById("DD2ElderCrystal")
 	player.UseSelectedItem()
 	await get_tree().process_frame
+	world.WorldEvents.SkipOldOnesArmyInitialHoldForTest()
 	await get_tree().physics_frame
 	var crystal: Node = null
 	var crystals := get_tree().get_nodes_in_group("eternia_crystal")

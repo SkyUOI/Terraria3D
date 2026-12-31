@@ -1256,6 +1256,14 @@ public partial class PlacedHouseItem : Node3D
     public string FurnitureId { get; set; } = "WoodenTable";
     public Vector3I VoxelPos { get; set; }
     public bool IsOpen { get; private set; }
+    /// <summary>Vanilla Sign text for editable sign furniture (Sign/TatteredWoodSign/etc.).</summary>
+    public string SignText { get; set; } = string.Empty;
+    /// <summary>WorldGen shadow orb / crimson heart furniture that broadcasts LegacyMisc.10/11.</summary>
+    public bool IsWorldShadowOrb { get; set; }
+    public string WorldOrbKey { get; set; } = string.Empty;
+    public bool WorldOrbCrimson { get; set; }
+    public static bool IsSignFurniture(string? id) =>
+        id is "Sign" or "TatteredWoodSign" or "ArrowSign" or "PaintedArrowSign" or "NecromanticSign";
     private Node3D? _doorPivot;
     private Enemy? _trainingDummy;
 

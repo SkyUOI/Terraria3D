@@ -59,7 +59,16 @@ ITEMS = [
     (3743, "SillyBalloonTiedPink", 453, 2, 2, 3, "contraption"),
 ]
 
-BOX_NAMES = {"Safe", "Throne", "Present", "Sign", "SnowballLauncher", "BubbleMachine", "InletPump", "OutletPump"}
+BOX_NAMES = {
+    "Safe",
+    "Throne",
+    "Present",
+    "Sign",
+    "SnowballLauncher",
+    "BubbleMachine",
+    "InletPump",
+    "OutletPump",
+}
 
 
 def candidates():
@@ -77,7 +86,9 @@ def frame(tile, style, w, h):
     for tx in range(w):
         for ty in range(h):
             raw.paste(
-                sheet.crop((x0 + tx * 18, y0 + ty * 18, x0 + tx * 18 + 16, y0 + ty * 18 + 16)),
+                sheet.crop(
+                    (x0 + tx * 18, y0 + ty * 18, x0 + tx * 18 + 16, y0 + ty * 18 + 16)
+                ),
                 (tx * 16, ty * 16),
             )
     q = raw.resize((w * 8, h * 8), 0)
@@ -116,8 +127,14 @@ def sculpt(q, name):
             rad = math.sqrt(max(0.0, 1.0 - norm * norm))
 
             if is_box:
-                max_half = 5 if name in ("Throne", "SnowballLauncher", "BubbleMachine") else (3 if name == "Sign" else 4)
-                half = max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                max_half = (
+                    5
+                    if name in ("Throne", "SnowballLauncher", "BubbleMachine")
+                    else (3 if name == "Sign" else 4)
+                )
+                half = (
+                    max_half if dist_edge >= 2 else max(2, max_half - (2 - dist_edge))
+                )
             else:
                 depth = span if name == "JackOLantern" else min(span, 10)
                 half = max(1, round(rad * depth / 2.0))

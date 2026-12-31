@@ -124,16 +124,20 @@ public partial class Player
             MoonBossTrophyCatalog.TryGet(id, out _) ||
             id is "Actuator" || MossConversionSystem.IsMossItem(id);
         if (!placeable) return false;
-        float reach = 36f + PlacementRangeBonusBlocks;
+        int tileBoost = TileInteractionBoost(id, placement: true);
+        float reach = TileInteractionRayDistanceBlocks(tileBoost);
         using var hit = RaycastTerrain(reach);
         if (hit == null) return false;
         if (MossConversionSystem.IsMossItem(id) || id == "Actuator")
         {
+            if (!IsInTileInteractionRange(hit.Position, tileBoost)) return false;
             cell = hit.Position;
             return true;
         }
         int hitModel = _main.GetVoxelModel(hit.Position);
-        cell = Blocks.IsCuttableModel(hitModel) ? hit.Position : hit.PreviousPosition;
+        Vector3I target = Blocks.IsCuttableModel(hitModel) ? hit.Position : hit.PreviousPosition;
+        if (!IsInTileInteractionRange(target, tileBoost)) return false;
+        cell = target;
         return true;
     }
     public bool BuildingGridActive => RulerGridActive || GameSettings.MouseShowBuildingGrid;
@@ -149,8 +153,9 @@ public partial class Player
             normal = _rulerGridTestNormal;
             return normal != Vector3I.Zero;
         }
-        using var hit = RaycastTerrain(36f + PlacementRangeBonusBlocks);
-        if (hit == null) return false;
+        int tileBoost = TileInteractionBoost(null, placement: true);
+        using var hit = RaycastTerrain(TileInteractionRayDistanceBlocks(tileBoost));
+        if (hit == null || !IsInTileInteractionRange(hit.Position, tileBoost)) return false;
         solidCell = hit.Position;
         normal = hit.PreviousPosition - hit.Position;
         return normal != Vector3I.Zero;

@@ -443,6 +443,7 @@ func test_minecart_tracks_snap_boost_pressure_and_jump_release() -> void:
 			break
 		player.HitVoxelWithTool(break_cell, "IronPickaxe")
 	assert_int(int(world.GetVoxelModel(break_cell))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
 	assert_int(int(player.CountInventoryItem("MinecartTrack"))).override_failure_message(
 		"Breaking a Minecart Track should drop a MinecartTrack item").is_equal(before_drop + 1)
 	assert_int(int(world.GetVoxelModel(Vector3i(5, feet_y, track_z)))).override_failure_message(

@@ -536,17 +536,19 @@ public partial class WorldChoose : Control
     {
         string text = _seedInput.Text.Trim();
         uint? numeric = uint.TryParse(text, out uint parsed) ? parsed : null;
-        var (drunk, getGood, remix, notTheBees) = WorldPlan.DetectSpecialSeedText(text, numeric);
-        if (drunk)
+        var flags = WorldPlan.DetectSpecialSeedFlags(text, numeric);
+        if (flags.Drunk)
             SetDesc(Tr("Main.UI.Seed_Drunk_Title") + "\n" + Tr("Main.UI.Seed_Drunk"));
-        else if (getGood && remix)
+        else if (flags.GetGood && flags.Remix)
             SetDesc(Tr("Main.UI.Seed_Everything_Title") + "\n" + Tr("Main.UI.Seed_Everything"));
-        else if (getGood)
+        else if (flags.GetGood)
             SetDesc(Tr("Main.UI.Seed_ForTheWorthy_Title") + "\n" + Tr("Main.UI.Seed_ForTheWorthy"));
-        else if (remix)
+        else if (flags.Remix)
             SetDesc(Tr("Main.UI.Seed_Remix_Title") + "\n" + Tr("Main.UI.Seed_Remix"));
-        else if (notTheBees)
+        else if (flags.NotTheBees)
             SetDesc(Tr("Main.UI.Seed_NotTheBees_Title") + "\n" + Tr("Main.UI.Seed_NotTheBees"));
+        else if (flags.DontStarve)
+            SetDesc(Tr("Main.UI.Seed_TheConstant_Title") + "\n" + Tr("Main.UI.Seed_TheConstant"));
         else
             SetDesc(Tr("Main.Terraria3D.WorldCreate.SeedDesc"));
     }

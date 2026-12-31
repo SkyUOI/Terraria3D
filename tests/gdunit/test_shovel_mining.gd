@@ -66,21 +66,28 @@ func _build_floor(tool, world: Node, center: Vector3i, block_id: String, center_
 
 func _aim_wall(world: Node, center: Vector3i) -> void:
 	var camera: Camera3D = get_tree().root.get_camera_3d()
+	var player: Node3D = world.get_node("Player")
 	assert_object(camera).is_not_null()
 	if camera == null:
 		return
+	# Keep player/camera inside the vanilla tile interaction box (5x3 + body).
+	player.global_position = world.Terrain.to_global(
+		Vector3(center.x + 0.5, center.y + 0.5, center.z + 3.5))
 	var aim: Vector3 = world.Terrain.to_global(Vector3(center.x + 0.5, center.y + 0.5, center.z + 0.5))
-	var cam_pos: Vector3 = world.Terrain.to_global(Vector3(center.x + 0.5, center.y + 0.5, center.z + 7.0))
+	var cam_pos: Vector3 = world.Terrain.to_global(Vector3(center.x + 0.5, center.y + 0.5, center.z + 4.5))
 	camera.global_position = cam_pos
 	camera.look_at(aim, Vector3.UP)
 
 func _aim_floor(world: Node, center: Vector3i) -> void:
 	var camera: Camera3D = get_tree().root.get_camera_3d()
+	var player: Node3D = world.get_node("Player")
 	assert_object(camera).is_not_null()
 	if camera == null:
 		return
+	player.global_position = world.Terrain.to_global(
+		Vector3(center.x + 0.5, center.y + 4.5, center.z + 3.0))
 	var aim: Vector3 = world.Terrain.to_global(Vector3(center.x + 0.5, center.y + 1.0, center.z + 0.5))
-	var cam_pos: Vector3 = world.Terrain.to_global(Vector3(center.x + 0.5, center.y + 8.0, center.z + 3.0))
+	var cam_pos: Vector3 = world.Terrain.to_global(Vector3(center.x + 0.5, center.y + 4.5, center.z + 3.0))
 	camera.global_position = cam_pos
 	camera.look_at(aim, Vector3.UP)
 

@@ -16,6 +16,10 @@ public partial class MagicHazardProjectile : Node3D
     public Player? OwnerPlayer { get; set; }
     public string SourceItemId { get; set; } = "";
     public int Damage { get; set; }
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public DamageType Kind { get; set; } = DamageType.Magic;
     public float Knockback { get; set; } = 4.5f;
     public Color Color { get; set; } = new(0.6f, 0.8f, 1.0f);
@@ -383,6 +387,10 @@ public partial class MagicHazardProjectile : Node3D
             Position = origin,
             Velocity = Vector3.Down * NimbusRainFallSpeed,
             Damage = Damage,
+            Crit = Crit,
+            CritChance = CritChance,
+            ApplyDamageVariance = ApplyDamageVariance,
+            ArmorPenetration = ArmorPenetration,
             PierceRemaining = 5,
             BoltColor = new Color(0.4f, 0.72f, 1f),
             Kind = Kind,
@@ -436,11 +444,12 @@ public partial class MagicHazardProjectile : Node3D
             if (target is Entity victim)
             {
                 victim.ReceiveDamage(Damage, kb, Knockback, Kind, playerAttack: true,
-                    respectInvincibility: false);
+                    respectInvincibility: false, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                    rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
             }
             else
             {
-                target.TakeDamage(Damage, kb, Knockback, Kind);
+                target.TakeDamage(Damage, kb, Knockback, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
             }
             HitCount++;
         }
@@ -519,7 +528,8 @@ public partial class MagicHazardProjectile : Node3D
         if (target is Entity victim)
         {
             victim.ReceiveDamage(Damage, kb, Knockback, Kind, playerAttack: true,
-                respectInvincibility: false);
+                respectInvincibility: false, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
         }
         LightningStrikes++;
         LastLightningTarget = target.GlobalPosition;

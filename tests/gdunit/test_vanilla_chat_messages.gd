@@ -186,17 +186,22 @@ func test_invasion_old_ones_army_and_moon_event_chat_messages() -> void:
 	var cycle = world.DayCycleNode
 	ui.ClearChatMonitor()
 
+	events.InvasionApproachSideOverrideForTest = 0
 	var rows := [
-		["GoblinArmy", "Legacy.LegacyMisc.3", "Legacy.LegacyMisc.0"],
-		["FrostLegion", "Legacy.LegacyMisc.7", "Legacy.LegacyMisc.4"],
-		["PirateInvasion", "Legacy.LegacyMisc.27", "Legacy.LegacyMisc.24"],
-		["MartianMadness", "Legacy.LegacyMisc.41", "Legacy.LegacyMisc.42"],
+		["GoblinArmy", "Legacy.LegacyMisc.3", "Legacy.LegacyMisc.0", "Legacy.LegacyMisc.1"],
+		["FrostLegion", "Legacy.LegacyMisc.7", "Legacy.LegacyMisc.4", "Legacy.LegacyMisc.5"],
+		["PirateInvasion", "Legacy.LegacyMisc.27", "Legacy.LegacyMisc.24", "Legacy.LegacyMisc.25"],
+		["MartianMadness", "Legacy.LegacyMisc.41", "Legacy.LegacyMisc.42", ""],
 	]
 	for row in rows:
 		ui.ClearChatMonitor()
 		events.StartInvasion(str(row[0]))
 		await get_tree().process_frame
 		await get_tree().process_frame
+		if str(row[3]) != "":
+			assert_bool(_has_line_with_color(ui, _tr(str(row[3])), BOSS_OR_EVENT)).override_failure_message(
+				"%s must print directional approach warning %s before arrival; feed: %s" % [
+					str(row[0]), str(row[3]), _feed_dump(ui)]).is_true()
 		assert_str(_last_text(ui)).override_failure_message(
 			"%s start line" % str(row[0])).is_equal(_tr(str(row[1])))
 		assert_bool(_last_color(ui).is_equal_approx(BOSS_OR_EVENT)).override_failure_message(
@@ -219,6 +224,13 @@ func test_invasion_old_ones_army_and_moon_event_chat_messages() -> void:
 		"Old One's Army start must print DD2Event.InvasionStart in World").is_true()
 	var wave_one := _fmt("Main.Game.InvasionWave_Type1",
 		[_tr("Main.Game.FirstWave"), _tr("NPCs.NPCName.DD2GoblinT1")])
+	# Vanilla DD2Event.StartInvasion holds wave 1 spawning/text for 300 ticks (5 s).
+	assert_bool(bool(events.OldOnesArmyInitialHoldActive)).is_true()
+	assert_bool(_has_line_with_color(ui, wave_one, DD2_WAVE)).override_failure_message(
+		"Wave 1 roster must wait for the 5 s DD2 initial spawning hold").is_false()
+	events.SkipOldOnesArmyInitialHoldForTest()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	assert_str(_last_text(ui)).is_equal(wave_one)
 	assert_bool(_last_color(ui).is_equal_approx(DD2_WAVE)).is_true()
 	events.AddOldOnesArmyKillsForTest(int(events.OldOnesArmyRequiredKills))
@@ -264,6 +276,8 @@ func test_invasion_old_ones_army_and_moon_event_chat_messages() -> void:
 	ui.ClearChatMonitor()
 	events.StartInvasion("OldOnesArmy")
 	await get_tree().process_frame
+	events.SkipOldOnesArmyInitialHoldForTest()
+	await get_tree().process_frame
 	var tier2_wave_one := _fmt("Main.Game.InvasionWave_Type2", [
 		_tr("Main.Game.FirstWave"),
 		_tr("NPCs.NPCName.DD2GoblinT1"),
@@ -276,6 +290,8 @@ func test_invasion_old_ones_army_and_moon_event_chat_messages() -> void:
 	world.MarkBossDefeated("Golem")
 	ui.ClearChatMonitor()
 	events.StartInvasion("OldOnesArmy")
+	await get_tree().process_frame
+	events.SkipOldOnesArmyInitialHoldForTest()
 	await get_tree().process_frame
 	var tier3_wave_one := _fmt("Main.Game.InvasionWave_Type3", [
 		_tr("Main.Game.FirstWave"),
@@ -401,14 +417,28 @@ func test_bed_spawn_point_chat_and_respawn() -> void:
 	var base := Vector3i(terrain.to_local(player.global_position).floor()) + Vector3i(0, 3, 0)
 	var tool = terrain.get_voxel_tool()
 	var stone: int = int(world.GetBlockModel("Stone"))
-	for x in range(base.x - 8, base.x + 9):
-		for z in range(base.z - 8, base.z + 9):
-			tool.set_voxel(Vector3i(x, base.y, z), stone)
-			for y in range(base.y + 1, base.y + 8):
-				tool.set_voxel(Vector3i(x, y, z), 0)
+	# Enclosed 9x5x9 bedroom (vanilla Player.CheckSpawn StartRoomCheck): 405 interior cells.
+	var room_origin := base + Vector3i(-4, 1, -4)
+	var room_size := Vector3i(9, 5, 9)
+	for x in range(room_origin.x - 1, room_origin.x + room_size.x + 1):
+		for y in range(room_origin.y - 1, room_origin.y + room_size.y + 1):
+			for z in range(room_origin.z - 1, room_origin.z + room_size.z + 1):
+				var inside: bool = x >= room_origin.x and x < room_origin.x + room_size.x \
+					and y >= room_origin.y and y < room_origin.y + room_size.y \
+					and z >= room_origin.z and z < room_origin.z + room_size.z
+				tool.set_voxel(Vector3i(x, y, z), 0 if inside else stone)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var bed_cell := base + Vector3i(2, 1, 2)
+	# House wall panels on the room boundary faces (vanilla house walls).
+	var bedroom_walls := [
+		[room_origin + Vector3i(-1, 2, 4), Vector3i.RIGHT],
+		[room_origin + Vector3i(room_size.x, 2, 4), Vector3i.LEFT],
+		[room_origin + Vector3i(4, 2, -1), Vector3i.BACK],
+		[room_origin + Vector3i(4, 2, room_size.z), Vector3i.FORWARD],
+	]
+	for entry in bedroom_walls:
+		assert_bool(world.Walls.PlaceWall(entry[0], entry[1], "WoodWall")).is_true()
+	var bed_cell := room_origin + Vector3i(4, 0, 4)
 	assert_bool(player.PlaceSelectedBlockAt(bed_cell)).override_failure_message(
 		"GoldenBed should place at test cell").is_true()
 	var bed: Node3D = null
@@ -424,6 +454,7 @@ func test_bed_spawn_point_chat_and_respawn() -> void:
 	player.rotation = Vector3.ZERO
 	player.global_position = bed.global_position + Vector3(0.0, float(player.FeetOffsetY), 0.85)
 	player.velocity = Vector3.ZERO
+	player.SetThirdPersonView(false)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var camera := get_tree().root.get_camera_3d()
@@ -458,6 +489,26 @@ func test_bed_spawn_point_chat_and_respawn() -> void:
 		"Player did not respawn at the bed spawn point; pos=%s spawn=%s" % [
 			str(player.global_position), str(saved_spawn)]).is_true()
 	assert_bool(bool(player.HasBedSpawnPoint)).is_true()
+
+	# Vanilla Player.CheckSpawn bedroom failure lines (ChatColors.ServerMessage).
+	player.ClearBedSpawnPoint(false)
+	var natural_cell := room_origin + Vector3i(-1, 2, 3)
+	assert_bool(world.Walls.PlaceWall(natural_cell, Vector3i.RIGHT, "CaveWallUnsafe")).is_true()
+	await get_tree().process_frame
+	ui.ClearChatMonitor()
+	assert_bool(player.TryUseChairAt(click_point)).is_true()
+	assert_bool(bool(player.HasBedSpawnPoint)).is_false()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Game.BedRoomHasUnsafeWalls"))
+	assert_bool(_last_color(ui).is_equal_approx(SERVER_MESSAGE)).is_true()
+	assert_bool(world.Walls.RemoveWall(natural_cell, Vector3i.RIGHT)).is_true()
+	for entry in bedroom_walls:
+		assert_bool(world.Walls.RemoveWall(entry[0], entry[1])).is_true()
+	await get_tree().process_frame
+	ui.ClearChatMonitor()
+	assert_bool(player.TryUseChairAt(click_point)).is_true()
+	assert_bool(bool(player.HasBedSpawnPoint)).is_false()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Game.BedRoomHasHolesInWall"))
+	assert_bool(_last_color(ui).is_equal_approx(SERVER_MESSAGE)).is_true()
 	await Helper.dispose_world(self, world)
 
 
@@ -495,9 +546,19 @@ func test_travelling_merchant_and_homeless_departure_chat() -> void:
 	assert_str(_last_text(ui)).is_equal(_fmt("Game.Announcement.HasArrived", [merchant_full_name]))
 	assert_bool(_last_color(ui).is_equal_approx(npc_travel_color)).is_true()
 
-	# Travelling Merchant departs after vanilla 18:00 (time > 48600).
+	# Vanilla UnspawnTravelNPC keeps the merchant while the player is inside its
+	# no-despawn rectangle (1920x1200 px -> 32 m x 20 m in 3D).
 	ui.ClearChatMonitor()
 	cycle.SetMinutes(1081.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(merchant) and not merchant.is_queued_for_deletion()).override_failure_message(
+		"Travelling Merchant must not depart while the player is nearby").is_true()
+
+	# Moving out of range after vanilla 18:00 (time > 48600) departs with LegacyMisc.35.
+	player.global_position += Vector3(0.0, 40.0, 0.0)
+	ui.ClearChatMonitor()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -859,12 +920,14 @@ func test_boss_town_npc_player_death_housing_and_endgame_chat() -> void:
 			"Wall of Flesh defeat line missing; feed: %s" % _feed_dump(ui2)).is_true()
 
 	ui2.ClearChatMonitor()
+	player2.DeathTextRollOverrideForTest = 2
+	player2.Breath = 0.0
 	player2.Health = 1
 	player2.ApplyDrowningDamage(5)
 	await get_tree().process_frame
 	assert_str(_last_text(ui2)).override_failure_message(
-		"Player death must print DeathText.Slain").is_equal(
-			_fmt("Main.DeathText.Slain", [str(player2.PlayerName)]))
+		"Player drowning death must print DeathText.Drowned_2").is_equal(
+			_fmt("Main.DeathText.Drowned_2", [str(player2.PlayerName)]))
 	assert_bool(_last_color(ui2).is_equal_approx(PLAYER_DEATH)).override_failure_message(
 		"Player death chat must use (225, 25, 25)").is_true()
 
@@ -909,3 +972,659 @@ func test_boss_town_npc_player_death_housing_and_endgame_chat() -> void:
 	world2.SpawnManager.ClearPendingBossSpawn()
 
 	await Helper.dispose_world(self, world2)
+
+
+func test_player_death_text_causes_by_damage_source() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	player.Godmode = false
+	player.DeathTextRollOverrideForTest = 2
+	var player_name := str(player.PlayerName)
+	var red := Color8(255, 0, 0)
+
+	# Drowning (PlayerDeathReason.ByOther(1)): vanilla Drowned_1..7.
+	ui.ClearChatMonitor()
+	player.Health = 1
+	player.Breath = 0.0
+	player.ApplyDrowningDamage(5)
+	await get_tree().process_frame
+	assert_int(int(player.LastDeathCauseForTest)).is_equal(1)
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Drowned_2")
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Drowned_2", [player_name]))
+	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	var death_lines := 0
+	for i in range(int(ui.StatusFeedCount)):
+		if str(ui.StatusFeedText(i)) == _fmt("Main.DeathText.Drowned_2", [player_name]):
+			death_lines += 1
+	assert_int(death_lines).override_failure_message(
+		"Player death must print exactly one vanilla death chat line").is_equal(1)
+
+	# Suffocation (ByOther(7)): vanilla Suffocated_1..2.
+	player.Health = 1
+	player.Breath = 200.0
+	player.ApplyBuff("Suffocation", 5.0)
+	ui.ClearChatMonitor()
+	player.ApplySuffocationDamage(5)
+	await get_tree().process_frame
+	assert_int(int(player.LastDeathCauseForTest)).is_equal(7)
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Suffocated_2")
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Suffocated_2", [player_name]))
+	player.RemoveBuff("Suffocation")
+
+	# Lava (ByOther(2)): vanilla Lava_1..5.
+	player.Health = 1
+	player.Breath = 200.0
+	player.SetFallStateForTest(false, player.global_position.y)
+	player.ResetDamageInvincibilityForTest()
+	var lava_cell := Vector3i(
+		floori(player.global_position.x / 0.5),
+		floori(player.global_position.y / 0.5),
+		floori(player.global_position.z / 0.5))
+	world.FluidSystem.SetSimulationCell(lava_cell, 2, 255)
+	ui.ClearChatMonitor()
+	player.TakeDamage(50, Vector3.ZERO, 0.0, 5)
+	await get_tree().process_frame
+	world.FluidSystem.ClearSimulation()
+	assert_int(int(player.LastDeathCauseForTest)).is_equal(2)
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Lava_2")
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Lava_2", [player_name]))
+
+	# Fall (ByOther(0)): vanilla Fell_1..9.
+	player.Health = 1
+	player.Breath = 200.0
+	player.ResetDamageInvincibilityForTest()
+	player.SetFallStateForTest(true, player.global_position.y + 20.0)
+	ui.ClearChatMonitor()
+	player.TakeDamage(50, Vector3.ZERO, 0.0, 4)
+	await get_tree().process_frame
+	player.SetFallStateForTest(false, player.global_position.y)
+	assert_int(int(player.LastDeathCauseForTest)).is_equal(0)
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Fell_2")
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Fell_2", [player_name]))
+	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+
+	# OnFire/Frostburn DoT death -> ByOther(8) Burned_1..4.
+	player.Health = 1
+	player.Breath = 200.0
+	player.SetFallStateForTest(false, player.global_position.y)
+	player.ApplyBuff("OnFire", 5.0)
+	ui.ClearChatMonitor()
+	player.ApplyBuffDamage(6)
+	await get_tree().process_frame
+	player.RemoveBuff("OnFire")
+	assert_int(int(player.LastDeathCauseForTest)).is_equal(8)
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Burned_2")
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Burned_2", [player_name]))
+
+	# Poisoned DoT death -> ByOther(9) DeathText.Poisoned.
+	player.Health = 1
+	player.ApplyBuff("Poisoned", 5.0)
+	ui.ClearChatMonitor()
+	player.ApplyBuffDamage(3)
+	await get_tree().process_frame
+	player.RemoveBuff("Poisoned")
+	assert_int(int(player.LastDeathCauseForTest)).is_equal(9)
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Poisoned")
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Poisoned", [player_name]))
+
+	# Generic contact damage has no mapped ByOther cause -> DeathText.Slain.
+	player.Health = 1
+	player.Breath = 200.0
+	player.ResetDamageInvincibilityForTest()
+	player.SetFallStateForTest(false, player.global_position.y)
+	ui.ClearChatMonitor()
+	player.TakeDamage(50, Vector3.ZERO, 0.0, 6)
+	await get_tree().process_frame
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Slain", [player_name]))
+
+	# NPC contact damage -> DeathSource.NPC using vanilla DeathTextGeneric + NPC name.
+	player.DeathTextGenericRollOverrideForTest = 1
+	var world_name := str(world.WorldDisplayName)
+	if world_name.is_empty():
+		world_name = str(world.WorldName)
+	player.Health = 1
+	player.Breath = 200.0
+	player.ResetDamageInvincibilityForTest()
+	player.SetFallStateForTest(false, player.global_position.y)
+	var zombie = load("res://src/entities/enemies/green_slime.tscn").instantiate()
+	zombie.TypeId = "Zombie"
+	zombie.Player = player
+	zombie.position = player.global_position + Vector3.UP * 5.0
+	world.add_child(zombie)
+	zombie.set_physics_process(false)
+	zombie.Ai.set_physics_process(false)
+	zombie.ContactDamage = 999
+	ui.ClearChatMonitor()
+	for child in zombie.get_children():
+		if child is Area3D and child.name == "ContactArea":
+			child.body_entered.emit(player)
+	await get_tree().process_frame
+	var zombie_name := _tr("NPCs.NPCName.Zombie")
+	var generic_slain := _fmt("Main.DeathTextGeneric.Slain", [player_name, world_name])
+	var expected_npc := _fmt("Main.DeathSource.NPC", [generic_slain, zombie_name])
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathSource.NPC")
+	assert_int(int(player.LastDeathSourceKindForTest)).is_equal(1)
+	assert_str(str(player.LastDeathNpcNameForTest)).is_equal(zombie_name)
+	assert_str(str(player.LastDeathTextForTest)).is_equal(expected_npc)
+	assert_str(_last_text(ui)).is_equal(expected_npc)
+	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	zombie.queue_free()
+	await get_tree().process_frame
+
+	# Hostile projectile damage -> DeathSource.Projectile with vanilla ProjectileName.
+	player.Health = 1
+	player.Breath = 200.0
+	player.ResetDamageInvincibilityForTest()
+	player.SetFallStateForTest(false, player.global_position.y)
+	ui.ClearChatMonitor()
+	var projectile = load("res://src/items/BossHazardProjectile.cs").new()
+	projectile.Damage = 999
+	projectile.TargetPlayer = player
+	projectile.SpriteName = "Projectile_83"
+	projectile.Radius = 1.5
+	projectile.DisableTerrainCollision = true
+	world.add_child(projectile)
+	projectile.global_position = player.global_position + Vector3.UP * 0.7
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var eye_laser := _tr("Projectiles.ProjectileName.EyeLaser")
+	var expected_proj := _fmt("Main.DeathSource.Projectile", [generic_slain, eye_laser])
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathSource.Projectile")
+	assert_int(int(player.LastDeathSourceKindForTest)).is_equal(2)
+	assert_str(str(player.LastDeathProjectileNameForTest)).is_equal(eye_laser)
+	assert_str(str(player.LastDeathTextForTest)).is_equal(expected_proj)
+	assert_str(_last_text(ui)).is_equal(expected_proj)
+	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+
+	# Unowned mechanism trap projectile (MagicProjectile) -> DeathSource.Projectile.
+	player.Health = 1
+	player.Breath = 200.0
+	player.ResetDamageInvincibilityForTest()
+	player.SetFallStateForTest(false, player.global_position.y)
+	ui.ClearChatMonitor()
+	var trap = load("res://src/items/MagicProjectile.cs").new()
+	trap.name = "TrapProjectile_DartTrap"
+	trap.OwnerPlayer = null
+	trap.Damage = 999
+	trap.CollisionRadius = 1.5
+	trap.LifeSeconds = 2.0
+	trap.Velocity = Vector3.ZERO
+	trap.Kind = 1
+	world.add_child(trap)
+	trap.global_position = player.global_position + Vector3.UP * 0.7
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	var dart_name := _tr("Projectiles.ProjectileName.PoisonDart")
+	var expected_trap := _fmt("Main.DeathSource.Projectile", [generic_slain, dart_name])
+	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathSource.Projectile")
+	assert_int(int(player.LastDeathSourceKindForTest)).is_equal(2)
+	assert_str(str(player.LastDeathProjectileNameForTest)).is_equal(dart_name)
+	assert_str(str(player.LastDeathTextForTest)).is_equal(expected_trap)
+	assert_str(_last_text(ui)).is_equal(expected_trap)
+	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	if is_instance_valid(trap) and not trap.is_queued_for_deletion():
+		trap.queue_free()
+
+	await Helper.dispose_world(self, world)
+
+
+func _find_world_shadow_orbs() -> Array:
+	var result: Array = []
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion() and bool(node.IsWorldShadowOrb):
+			result.append(node)
+	return result
+
+
+func test_announcement_box_pink_chat_and_shadow_orb_smash_lines() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var pink := Color8(255, 175, 255)
+
+	# Announcement Box (Wiring.cs tile 425): wire pulse prints MessageText in XNA Color.Pink.
+	var wiring = world.Wiring
+	var box_cell := Vector3i(0, 6, 0)
+	wiring.AddDevice(box_cell, "AnnouncementBox")
+	wiring.SetAnnouncementBoxText(box_cell, "Line One\nLine Two")
+	var box_wire_source := box_cell + Vector3i.RIGHT
+	wiring.PlaceWireColor(box_cell, 0)
+	wiring.PlaceWireColor(box_wire_source, 0)
+	ui.ClearChatMonitor()
+	assert_bool(wiring.TriggerAtColor(box_wire_source, 0) > 0).is_true()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_str(_last_text(ui)).is_equal("Line Two")
+	assert_bool(_has_line_with_color(ui, "Line One", pink)).override_failure_message(
+		"Announcement Box line 1 must use XNA Color.Pink; feed: %s" % _feed_dump(ui)).is_true()
+	assert_bool(_has_line_with_color(ui, "Line Two", pink)).is_true()
+
+	# Empty/whitespace box text is silent.
+	wiring.SetAnnouncementBoxText(box_cell, "   ")
+	ui.ClearChatMonitor()
+	wiring.TriggerAtColor(box_wire_source, 0)
+	await get_tree().process_frame
+	assert_int(int(ui.StatusFeedCount)).is_equal(0)
+
+	# WorldGen.KillTile tile 31: first/second orb smash print LegacyMisc.10/11 in World;
+	# third smash summons Eater of Worlds (Corruption world) and resets the count.
+	var orbs := _find_world_shadow_orbs()
+	assert_int(orbs.size()).override_failure_message(
+		"World should contain 3 breakable Shadow Orbs / Crimson Hearts; found %d" % orbs.size()).is_greater_equal(3)
+	if orbs.size() >= 3:
+		var first: Node = orbs[0]
+		var second: Node = orbs[1]
+		var third: Node = orbs[2]
+		var crimson := bool(first.WorldOrbCrimson)
+		var boss_id := "BrainOfCthulhu" if crimson else "EaterOfWorlds"
+		player.ClearMainInventory()
+		player.GiveItem("Picksaw", 1)
+		player.SelectItemById("Picksaw")
+		ui.ClearChatMonitor()
+		for _hit in range(4):
+			if not is_instance_valid(first) or first.is_queued_for_deletion(): break
+			player.HitVoxelWithTool(first.VoxelPos, "Picksaw")
+			await get_tree().process_frame
+		await get_tree().process_frame
+		assert_bool(not is_instance_valid(first) or first.is_queued_for_deletion()).override_failure_message(
+			"Pickaxe must break the Shadow Orb furniture").is_true()
+		assert_str(_last_text(ui)).is_equal(_tr("Legacy.LegacyMisc.10"))
+		assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+		assert_bool(bool(world.ShadowOrbSmashedForTest)).is_true()
+		ui.ClearChatMonitor()
+		for _hit in range(4):
+			if not is_instance_valid(second) or second.is_queued_for_deletion(): break
+			player.HitVoxelWithTool(second.VoxelPos, "Picksaw")
+			await get_tree().process_frame
+		await get_tree().process_frame
+		assert_str(_last_text(ui)).is_equal(_tr("Legacy.LegacyMisc.11"))
+		assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+		# Third smash summons the evil boss and prints its vanilla awoken line; no 10/11 line.
+		ui.ClearChatMonitor()
+		for _hit in range(4):
+			if not is_instance_valid(third) or third.is_queued_for_deletion(): break
+			player.HitVoxelWithTool(third.VoxelPos, "Picksaw")
+			await get_tree().process_frame
+		await get_tree().process_frame
+		var orb_boss: Node = null
+		for node in get_tree().get_nodes_in_group("boss"):
+			if is_instance_valid(node) and str(node.TypeId) == boss_id:
+				orb_boss = node
+				break
+		assert_object(orb_boss).override_failure_message(
+			"Third Shadow Orb smash must summon %s" % boss_id).is_not_null()
+		assert_int(int(world.ShadowOrbSmashCountForTest)).is_equal(0)
+		assert_bool(ui.StatusFeedCount == 0 or
+			_last_text(ui) != _tr("Legacy.LegacyMisc.10") and _last_text(ui) != _tr("Legacy.LegacyMisc.11")).is_true()
+	await Helper.dispose_world(self, world)
+
+
+func _use_item_by_id(player: CharacterBody3D, item_id: String) -> void:
+	player.ResetItemUseCooldownForTest()
+	player.ClearMainInventory()
+	player.GiveItem(item_id, 1)
+	assert_bool(player.SelectItemById(item_id)).override_failure_message(
+		"Could not select " + item_id).is_true()
+	player.UseSelectedItem()
+
+
+func test_vanilla_unlock_books_satchel_and_pet_licenses_chat() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var npc_travel := Color8(50, 125, 255)
+	world.ResetVanillaWorldUnlocksForTest()
+
+	# Advanced Combat Techniques (4382): first use sets NPC.combatBookWasUsed and
+	# prints Misc.CombatBookUsed in ChatColors.World; later uses are silent and not consumed.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "CombatBook")
+	assert_bool(bool(world.CombatBookUsed)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.CombatBookUsed"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+	assert_int(int(player.CountInventoryItem("CombatBook"))).is_equal(0)
+
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "CombatBook")
+	assert_int(int(ui.StatusFeedCount)).override_failure_message(
+		"Using an already-used Combat Book must be silent").is_equal(0)
+	assert_int(int(player.CountInventoryItem("CombatBook"))).override_failure_message(
+		"Already-used Combat Book must not be consumed").is_equal(1)
+
+	# Volume Two (5336): Misc.CombatBookVolumeTwoUsed resolves {$Misc.CombatBookUsed}.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "CombatBookVolumeTwo")
+	assert_bool(bool(world.CombatBookVolumeTwoUsed)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.CombatBookUsed"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+
+	# Peddler's Satchel (5343): sets NPC.peddlersSatchelWasUsed and prints Misc.PeddlersSatchelUsed.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "PeddlersSatchel")
+	assert_bool(bool(world.PeddlersSatchelUsed)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.PeddlersSatchelUsed"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+	assert_int(int(player.CountInventoryItem("PeddlersSatchel"))).is_equal(0)
+
+	# Cat License (4829): first use unlocks the cat and prints Misc.LicenseCatUsed;
+	# the cat then moves in with the vanilla HasArrived line in ChatColors.NPCTravel.
+	world.PetExchangeRollOverrideForTest = -1
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "LicenseCat")
+	assert_bool(bool(world.BoughtCat)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.LicenseCatUsed"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+	assert_int(int(player.CountInventoryItem("LicenseCat"))).is_equal(0)
+
+	world.AdvanceTownNpcArrivalsForTest(20.0)
+	await get_tree().process_frame
+	var cat: Node = world.FindTownPet("TownCat")
+	assert_object(cat).override_failure_message("Purchased TownCat did not arrive").is_not_null()
+	if cat != null:
+		var cat_full_name := _fmt("Main.Game.NPCTitle", [
+			str(cat.GivenName), _tr("NPCs.NPCName.TownCat")])
+		assert_str(_last_text(ui)).is_equal(_fmt("Game.Announcement.HasArrived", [cat_full_name]))
+		assert_bool(_last_color(ui).is_equal_approx(npc_travel)).is_true()
+
+		# Reusing the license with an existing pet rerolls its variation (PetExchangeSuccess).
+		world.PetExchangeRollOverrideForTest = 1
+		ui.ClearChatMonitor()
+		_use_item_by_id(player, "LicenseCat")
+		assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.PetExchangeSuccess"))
+		assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+		assert_int(int(cat.TownPetVariationIndex)).is_equal(1)
+		assert_str(str(cat.GivenName)).is_equal(_tr("Town.CatNames_Black.Luna"))
+
+		# Same rolled variation fails (PetExchangeFail) and the license is still consumed.
+		ui.ClearChatMonitor()
+		_use_item_by_id(player, "LicenseCat")
+		assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.PetExchangeFail"))
+		assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+		assert_int(int(cat.TownPetVariationIndex)).is_equal(1)
+		assert_int(int(player.CountInventoryItem("LicenseCat"))).is_equal(0)
+
+	# Dog License (4830) and Bunny License (4910) print their vanilla unlock lines.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "LicenseDog")
+	assert_bool(bool(world.BoughtDog)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.LicenseDogUsed"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+	# Bought flag set but dog not yet arrived: vanilla leaves a second license unused.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "LicenseDog")
+	assert_int(int(ui.StatusFeedCount)).is_equal(0)
+	assert_int(int(player.CountInventoryItem("LicenseDog"))).is_equal(1)
+
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "LicenseBunny")
+	assert_bool(bool(world.BoughtBunny)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Main.Misc.LicenseBunnyUsed"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+
+	await Helper.dispose_world(self, world)
+
+
+func test_sign_multiline_editor_preserves_newlines_and_cancel() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var stone: int = int(world.GetBlockModel("Stone"))
+	var base := Vector3i(terrain.to_local(player.global_position).floor()) + Vector3i(0, 3, 0)
+	for x in range(base.x - 4, base.x + 5):
+		for z in range(base.z - 4, base.z + 5):
+			tool.set_voxel(Vector3i(x, base.y, z), stone)
+			for y in range(base.y + 1, base.y + 7):
+				tool.set_voxel(Vector3i(x, y, z), 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var sign_cell := base + Vector3i(0, 1, 2)
+	player.ClearMainInventory()
+	player.GiveItem("Sign", 1)
+	assert_bool(player.SelectItemById("Sign")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(sign_cell)).is_true()
+	var sign: Node3D = null
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "Sign" and node.VoxelPos == sign_cell:
+			sign = node
+			break
+	assert_object(sign).is_not_null()
+	if sign == null:
+		await Helper.dispose_world(self, world)
+		return
+	player.SitUp()
+	player.rotation = Vector3.ZERO
+	player.global_position = sign.global_position + Vector3(0.0, float(player.FeetOffsetY), 1.5)
+	player.velocity = Vector3.ZERO
+	player.SetThirdPersonView(false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var camera := get_tree().root.get_camera_3d()
+	assert_object(camera).is_not_null()
+	# Player faces -Z with the Sign 1.5 units ahead; the screen-center raycaster hits it.
+	var click_point: Vector2 = get_tree().root.get_visible_rect().size * 0.5
+
+	# Right-clicking a sign opens the multiline Sign.ReadSign editor; Save preserves
+	# newlines, Cancel leaves the previous sign text untouched.
+	ui.ClearChatMonitor()
+	assert_bool(player.TryUseChairAt(click_point)).override_failure_message(
+		"Clicking Sign should open the multiline editor").is_true()
+	assert_bool(bool(ui.MultilinePromptOpen)).is_true()
+	var edit := ui.find_child("MultilinePromptEdit", true, false) as TextEdit
+	assert_object(edit).is_not_null()
+	if edit != null:
+		edit.text = "Line 1\nLine 2\nLine 3"
+	var submit := ui.find_child("MultilinePromptSubmit", true, false)
+	assert_object(submit).is_not_null()
+	if submit != null:
+		submit.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(bool(ui.MultilinePromptOpen)).is_false()
+	assert_str(str(sign.SignText)).is_equal("Line 1\nLine 2\nLine 3")
+
+	assert_bool(player.TryUseChairAt(click_point)).is_true()
+	assert_bool(bool(ui.MultilinePromptOpen)).is_true()
+	var edit2 := ui.find_child("MultilinePromptEdit", true, false) as TextEdit
+	if edit2 != null:
+		edit2.text = "Should not be saved"
+	ui.HandleEscape()
+	await get_tree().process_frame
+	assert_bool(bool(ui.MultilinePromptOpen)).is_false()
+	assert_str(str(sign.SignText)).is_equal("Line 1\nLine 2\nLine 3")
+	await Helper.dispose_world(self, world)
+
+
+func test_solar_tablet_bloody_tear_and_beach_ball_chat() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	events.HardmodeOverrideForTest = 1
+
+	# Vanilla Player.ItemCheck_UseEventItems: Solar Tablet during the day starts the
+	# eclipse and prints LegacyMisc.20 in ChatColors.World.
+	cycle.SetMinutes(600.0)
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "SolarTablet")
+	await get_tree().process_frame
+	assert_bool(bool(events.IsSolarEclipse)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Legacy.LegacyMisc.20"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+	assert_int(int(player.CountInventoryItem("SolarTablet"))).is_equal(0)
+
+	# Already eclipsing: no duplicate line and the tablet is not consumed.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "SolarTablet")
+	await get_tree().process_frame
+	assert_int(int(ui.StatusFeedCount)).is_equal(0)
+	assert_int(int(player.CountInventoryItem("SolarTablet"))).is_equal(1)
+	events.StopEclipse()
+
+	# Bloody Tear (Item 4271 "BloodMoonStarter") at night starts the Blood Moon and
+	# prints LegacyMisc.8 in ChatColors.World.
+	cycle.SetMinutes(1300.0)
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "BloodMoonStarter")
+	await get_tree().process_frame
+	assert_bool(bool(events.IsBloodMoon)).is_true()
+	assert_str(_last_text(ui)).is_equal(_tr("Legacy.LegacyMisc.8"))
+	assert_bool(_last_color(ui).is_equal_approx(WORLD)).is_true()
+	assert_int(int(player.CountInventoryItem("BloodMoonStarter"))).is_equal(0)
+
+	# Already a Blood Moon: no duplicate line and the item is not consumed.
+	ui.ClearChatMonitor()
+	_use_item_by_id(player, "BloodMoonStarter")
+	await get_tree().process_frame
+	assert_int(int(ui.StatusFeedCount)).is_equal(0)
+	assert_int(int(player.CountInventoryItem("BloodMoonStarter"))).is_equal(1)
+	events.EndBloodMoon()
+	cycle.SetMinutes(600.0)
+	events.HardmodeOverrideForTest = -1
+
+	# Beach Ball (Item 859 -> Projectile 155): ai[1] > 10 on terrain contact broadcasts
+	# Game.BallBounceResult in ChatColors.ServerMessage, then resets.
+	_use_item_by_id(player, "BeachBall")
+	await get_tree().process_frame
+	var ball: Node = null
+	for node in get_tree().get_nodes_in_group("beach_ball_projectile"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
+			ball = node
+			break
+	assert_object(ball).override_failure_message("Beach Ball use should spawn Projectile 155").is_not_null()
+	assert_int(int(player.CountInventoryItem("BeachBall"))).is_equal(0)
+	if ball != null:
+		ui.ClearChatMonitor()
+		for _i in range(10):
+			ball.RegisterEntityHitForTest()
+		ball.ContactTerrainForTest()
+		await get_tree().process_frame
+		assert_int(int(ui.StatusFeedCount)).override_failure_message(
+			"10 hits must not broadcast BallBounceResult (vanilla requires >10)").is_equal(0)
+		for _i in range(11):
+			ball.RegisterEntityHitForTest()
+		ball.ContactTerrainForTest()
+		await get_tree().process_frame
+		assert_str(_last_text(ui)).is_equal(_fmt("Main.Game.BallBounceResult", [
+			_tr("Projectiles.ProjectileName.BeachBall"), 11]))
+		assert_bool(_last_color(ui).is_equal_approx(SERVER_MESSAGE)).override_failure_message(
+			"Game.BallBounceResult must use ChatColors.ServerMessage").is_true()
+
+	await Helper.dispose_world(self, world)
+
+
+func test_multiplayer_teleportation_potion_command_chat() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var command_color := Color8(250, 250, 0)
+
+	# No multiplayer session: Teleportation Potion prints nothing.
+	ui.ClearChatMonitor()
+	world.Network.NotifyLocalTeleportationPotion(player.global_position)
+	await get_tree().process_frame
+	assert_int(int(ui.StatusFeedCount)).is_equal(0)
+
+	# Host session with remote peers: MessageBuffer case 65 type 2 broadcasts
+	# Game.HasTeleportedTo {user} {nearest other player} in ChatColors.Command.
+	world.Network.SetupShowcaseSessionForTest()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var pa: Vector3 = world.Network.GetRemotePosition(2)
+	var pb: Vector3 = world.Network.GetRemotePosition(3)
+	var nearest_name := "Alice"
+	if player.global_position.distance_squared_to(pb) < player.global_position.distance_squared_to(pa):
+		nearest_name = "Bob"
+	ui.ClearChatMonitor()
+	world.Network.NotifyLocalTeleportationPotion(player.global_position)
+	await get_tree().process_frame
+	assert_str(_last_text(ui)).is_equal(_fmt("Main.Game.HasTeleportedTo", [
+		str(player.PlayerName), nearest_name]))
+	assert_bool(_last_color(ui).is_equal_approx(command_color)).override_failure_message(
+		"Game.HasTeleportedTo must use ChatColors.Command (250,250,0)").is_true()
+
+	await Helper.dispose_world(self, world)
+
+
+func test_red_hat_skeletron_bench_taunts_and_death_line() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Node = holder[2]
+	var terrain: VoxelTerrain = world.get_node("Terrarin")
+	world.DayCycleNode.SetMinutes(1300.0)
+	var red := Color8(255, 0, 0)
+
+	# Build a flat arena so the Bench can be placed next to the player.
+	var base := Vector3i(terrain.to_local(player.global_position).floor())
+	var floor_cell := base + Vector3i(0, 3, 0)
+	var tool := terrain.get_voxel_tool()
+	var stone := int(world.GetBlockModel("Stone"))
+	for x in range(floor_cell.x - 6, floor_cell.x + 7):
+		for z in range(floor_cell.z - 6, floor_cell.z + 7):
+			tool.set_voxel(Vector3i(x, floor_cell.y, z), stone)
+			for y in range(floor_cell.y + 1, floor_cell.y + 7):
+				tool.set_voxel(Vector3i(x, y, z), 0)
+	await get_tree().process_frame
+
+	var bench_cell := floor_cell + Vector3i(2, 1, 2)
+	player.ClearMainInventory()
+	player.GiveItem("Bench", 1)
+	assert_bool(player.SelectItemById("Bench")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(bench_cell)).is_true()
+	var bench: Node3D = null
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "Bench" and node.VoxelPos == bench_cell:
+			bench = node
+			break
+	assert_object(bench).override_failure_message("Bench placement missing").is_not_null()
+	if bench == null:
+		await Helper.dispose_world(self, world)
+		return
+	player.global_position = bench.global_position + Vector3(0.7, float(player.FeetOffsetY), 0.0)
+	player.rotation = Vector3.ZERO
+	player.velocity = Vector3.ZERO
+
+	# Holding ClothierVoodooDoll with the Clothier nearby at night and sitting on a Bench
+	# spawns Red Hat Skeletron (NPC.ai[3] = 1).
+	Helper.ensure_town_npc(get_tree(), "Clothier", world, 6, -4)
+	player.ClearMainInventory()
+	player.GiveItem("ClothierVoodooDoll", 1)
+	assert_bool(player.SelectItemById("ClothierVoodooDoll")).is_true()
+	assert_bool(player.TrySitOnChair(bench)).is_true()
+	ui.ClearChatMonitor()
+	player.UpdateSittingForTest()
+	await get_tree().process_frame
+	var skeletron: Node = null
+	for node in get_tree().get_nodes_in_group("boss"):
+		if is_instance_valid(node) and str(node.TypeId) == "Skeletron":
+			skeletron = node
+			break
+	assert_object(skeletron).override_failure_message(
+		"Bench + doll + Clothier at night must spawn Red Hat Skeletron").is_not_null()
+	if skeletron != null:
+		assert_bool(bool(skeletron.RedHatSkeletronMode)).is_true()
+		skeletron.RedHatTauntRollOverrideForTest = 3
+		ui.ClearChatMonitor()
+		skeletron.SetSkeletronStateTimerForTest(799.0)
+		for _i in range(4):
+			await get_tree().physics_frame
+		assert_bool(_has_line_with_color(ui, _tr("Game.SkeletronText.Taunt3"), red)).override_failure_message(
+			"Red Hat Skeletron spin must print Taunt3 in (255,0,0); feed: %s" % _feed_dump(ui)).is_true()
+		ui.ClearChatMonitor()
+		skeletron.Health.Kill()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_bool(_has_line_with_color(ui, _tr("Game.SkeletronText.Taunt1"), red)).override_failure_message(
+			"Red Hat Skeletron death must print Taunt1 in (255,0,0); feed: %s" % _feed_dump(ui)).is_true()
+	await Helper.dispose_world(self, world)

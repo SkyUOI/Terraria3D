@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities.bosses;
 
 namespace Terraria3D.entities.npcs;
@@ -24,6 +25,8 @@ public partial class MusicSwapController : Node
         new(IsNight: false, Depth: DepthLayer.Surface);
     public bool RegularTracksPaused { get; private set; }
     public int RegularPlayerCount { get; private set; }
+    /// <summary>Main.UpdateAudio Moon Lord impending-doom countdown gain applied to swap tracks.</summary>
+    public float MoonLordDuckGain { get; private set; } = 1f;
 
     private AudioStreamPlayer? _swapDay;
     private AudioStreamPlayer? _swapNight;
@@ -120,6 +123,11 @@ public partial class MusicSwapController : Node
     {
         var cycle = GetParent<DayCycle>();
         if (cycle == null) return;
+        var main = cycle.GetParent() as Main;
+        // Vanilla Main.UpdateAudio multiplies every music track (including swapMusic)
+        // by the Moon Lord impending-doom countdown gain.
+        MoonLordDuckGain = SoundManager.ComputeMoonLordCountdownGain(main);
+        float gain = cycle.MusicGain * MoonLordDuckGain;
         bool boxActive = cycle.ActiveBoxCue >= 0;
         bool pauseRegular = SwapActive && !boxActive;
         SetRegularPaused(cycle, pauseRegular);
@@ -129,22 +137,21 @@ public partial class MusicSwapController : Node
         {
             SelectedSwapTrack = string.Empty;
             SelectedSwapCue = 0;
-            UpdatePlayer(_swapDay, ref _dayFade, false, cycle.MusicGain, delta, 63);
-            UpdatePlayer(_swapNight, ref _nightFade, false, cycle.MusicGain, delta, 64);
-            UpdateOtherTracks(0, cycle.MusicGain, delta);
+            UpdatePlayer(_swapDay, ref _dayFade, false, gain, delta, 63);
+            UpdatePlayer(_swapNight, ref _nightFade, false, gain, delta, 64);
+            UpdateOtherTracks(0, gain, delta);
             return;
         }
 
-        var main = cycle.GetParent() as Main;
         var context = BuildContext(main, cycle, (float)delta);
         LastContext = context;
         int cue = OtherworldMusicSelector.SelectCue(context);
         SelectedSwapCue = cue;
         SelectedSwapTrack = $"Music_{cue}.ogg";
-        UpdatePlayer(_swapDay, ref _dayFade, cue == 63, cycle.MusicGain, delta, 63);
-        UpdatePlayer(_swapNight, ref _nightFade, cue == 64, cycle.MusicGain, delta, 64);
+        UpdatePlayer(_swapDay, ref _dayFade, cue == 63, gain, delta, 63);
+        UpdatePlayer(_swapNight, ref _nightFade, cue == 64, gain, delta, 64);
         if (cue is not (63 or 64)) EnsureOtherTrack(cue);
-        UpdateOtherTracks(cue, cycle.MusicGain, delta);
+        UpdateOtherTracks(cue, gain, delta);
     }
 
     private readonly List<int> _otherTrackKeysScratch = new();
@@ -189,48 +196,48 @@ public partial class MusicSwapController : Node
                 var boss = bosses[i];
                 if (boss.IsDead || boss.IsQueuedForDeletion()) continue;
                 switch (boss.TypeId)
-            {
-                case "MoonLord":
-                    moonLord = true;
-                    break;
-                case "Plantera":
-                    plantera = true;
-                    break;
-                case "WallOfFlesh":
-                    wallOfFlesh = true;
-                    break;
-                case "SolarPillar":
-                case "VortexPillar":
-                case "NebulaPillar":
-                case "StardustPillar":
-                    lunarPillars = true;
-                    break;
-                case "Betsy":
-                case "DarkMage":
-                case "DarkMageT3":
-                case "Ogre":
-                case "OgreT3":
-                case "MartianSaucer":
-                case "PirateShip":
-                    invasion = true;
-                    break;
-                case "Retinazer":
-                case "Spazmatism":
-                case "TheDestroyer":
-                case "SkeletronPrime":
-                case "Golem":
-                case "LunaticCultist":
-                case "DukeFishron":
-                case "EmpressOfLight":
-                case "QueenSlime":
-                case "Deerclops":
-                    boss2 = true;
-                    break;
-                default:
-                    if (boss.IsCelestialPillar) lunarPillars = true;
-                    else boss1 = true;
-                    break;
-            }
+                {
+                    case "MoonLord":
+                        moonLord = true;
+                        break;
+                    case "Plantera":
+                        plantera = true;
+                        break;
+                    case "WallOfFlesh":
+                        wallOfFlesh = true;
+                        break;
+                    case "SolarPillar":
+                    case "VortexPillar":
+                    case "NebulaPillar":
+                    case "StardustPillar":
+                        lunarPillars = true;
+                        break;
+                    case "Betsy":
+                    case "DarkMage":
+                    case "DarkMageT3":
+                    case "Ogre":
+                    case "OgreT3":
+                    case "MartianSaucer":
+                    case "PirateShip":
+                        invasion = true;
+                        break;
+                    case "Retinazer":
+                    case "Spazmatism":
+                    case "TheDestroyer":
+                    case "SkeletronPrime":
+                    case "Golem":
+                    case "LunaticCultist":
+                    case "DukeFishron":
+                    case "EmpressOfLight":
+                    case "QueenSlime":
+                    case "Deerclops":
+                        boss2 = true;
+                        break;
+                    default:
+                        if (boss.IsCelestialPillar) lunarPillars = true;
+                        else boss1 = true;
+                        break;
+                }
             }
         }
         if (cycle.BossActive && !moonLord && !plantera && !wallOfFlesh && !lunarPillars && !boss1 && !boss2)

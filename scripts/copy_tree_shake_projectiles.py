@@ -31,7 +31,9 @@ def main() -> None:
         if not src.exists():
             raise SystemExit(f"Missing vanilla projectile sprite: {src}")
         shutil.copyfile(src, DEST / name)
-    print(f"Copied {len(NAMES)} Tree Shake projectile sprites to {DEST.relative_to(ROOT)}")
+    print(
+        f"Copied {len(NAMES)} Tree Shake projectile sprites to {DEST.relative_to(ROOT)}"
+    )
 
 
 if __name__ == "__main__":

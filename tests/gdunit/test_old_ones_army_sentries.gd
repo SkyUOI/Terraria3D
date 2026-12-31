@@ -407,7 +407,7 @@ func test_dd2_tower_combat_aura_ballista_flameburst_and_trap() -> void:
 		for _i in range(4):
 			await get_tree().physics_frame
 		assert_int(int(enemy1.Health.CurrentHealth)).override_failure_message(
-			"Lightning Aura should pierce defense and deal 4 unmitigated damage").is_equal(26)
+			"Lightning Aura should pierce defense and deal 4 ±15%% unmitigated damage").is_between(25, 27)
 		if tower1 != null:
 			assert_int(int(tower1.AttackCount)).is_greater_equal(1)
 		enemy1.queue_free()

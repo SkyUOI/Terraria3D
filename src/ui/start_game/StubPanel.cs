@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using Terraria3D.modding;
 
@@ -57,158 +58,24 @@ public partial class StubPanel : Control
             BuildCreditsPanel();
     }
 
+    public UIMultiplayerLobby? Lobby { get; private set; }
+
     private void BuildMultiplayerPanel()
     {
-        var vbox = GetNodeOrNull<VBoxContainer>("PanelContainer/Panel/VBoxContainer");
-        if (vbox == null) return;
-        vbox.GetNodeOrNull<Label>("MessageLabel")?.QueueFree();
-
-        var title = vbox.GetNodeOrNull<Label>("TitleLabel");
-        if (title != null)
-        {
-            title.Text = Tr("Main.Terraria3D.MP.Title");
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            TerrariaUiKit.StyleLabel(title, 26, TerrariaUiKit.HoverGold, outline: 3);
-        }
-        else
-        {
-            title = new Label { Text = Tr("Main.Terraria3D.MP.Title"), HorizontalAlignment = HorizontalAlignment.Center };
-            TerrariaUiKit.StyleLabel(title, 26, TerrariaUiKit.HoverGold, outline: 3);
-            vbox.AddChild(title);
-        }
-        vbox.AddThemeConstantOverride("separation", 10);
-
-        string initialStatus = Terraria3D.net.MultiplayerManager.PendingHost
-            ? Tr("Main.Terraria3D.MP.PendingHost")
-            : !string.IsNullOrEmpty(Terraria3D.net.MultiplayerManager.PendingJoinAddress)
-                ? string.Format(Tr("Main.Terraria3D.MP.PendingJoin"), Terraria3D.net.MultiplayerManager.PendingJoinAddress, Terraria3D.net.MultiplayerManager.PendingJoinPort)
-                : Tr("Main.Terraria3D.MP.NoMode");
-        var statusLbl = new Label { Name = "MpStatusLabel", Text = initialStatus, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        TerrariaUiKit.StyleLabel(statusLbl, 16, Colors.White, outline: 2);
-        vbox.AddChild(statusLbl);
-
-        var addrRow = new HBoxContainer();
-        addrRow.AddThemeConstantOverride("separation", 8);
-        var ipEdit = new LineEdit { Name = "MpAddressInput", Text = "127.0.0.1", PlaceholderText = Tr("Main.Terraria3D.MP.IPPlaceholder"), SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 34) };
-        var portEdit = new LineEdit { Name = "MpPortInput", Text = Terraria3D.net.MultiplayerManager.DefaultPort.ToString(), PlaceholderText = Tr("Main.Terraria3D.MP.PortPlaceholder"), CustomMinimumSize = new Vector2(84, 34) };
-        TerrariaUiKit.StyleLineEdit(ipEdit, 16);
-        TerrariaUiKit.StyleLineEdit(portEdit, 16);
-        addrRow.AddChild(ipEdit);
-        addrRow.AddChild(portEdit);
-        vbox.AddChild(addrRow);
-
-        // Vanilla team selector icons (Main.DrawPVPIcons uses Images/UI/PVP_1 for the
-        // six 18px team choices and PVP_2 as the 20px hover border) adapted into the
-        // multiplayer panel so TeamHairDye / team state can be chosen before hosting.
-        string[] teamNames = ["None", "Red", "Green", "Blue", "Yellow", "Pink"];
-        var teamRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        teamRow.AddThemeConstantOverride("separation", 6);
-        var teamLabel = new Label { Name = "MpTeamLabel", VerticalAlignment = VerticalAlignment.Center };
-        TerrariaUiKit.StyleLabel(teamLabel, 14, Colors.White, outline: 2);
-        teamRow.AddChild(teamLabel);
-        var iconsRow = new HBoxContainer();
-        iconsRow.AddThemeConstantOverride("separation", 2);
-        teamRow.AddChild(iconsRow);
-        var teamButtons = new TextureButton[6];
-        void RefreshTeamUi()
-        {
-            string selectedName = teamNames[Terraria3D.net.MultiplayerManager.PendingTeam];
-            teamLabel.Text = Tr("Main.UI.TeamIcon" + selectedName + "_Active");
-            for (int i = 0; i < teamButtons.Length; i++)
-            {
-                if (teamButtons[i] == null) continue;
-                bool selected = i == Terraria3D.net.MultiplayerManager.PendingTeam;
-                teamButtons[i].SelfModulate = selected
-                    ? Colors.White
-                    : new Color(0.62f, 0.62f, 0.62f, 0.82f);
-                teamButtons[i].TooltipText = Tr("Main.UI.TeamIcon" + teamNames[i] + (selected ? "_Active" : "_Inactive"));
-            }
-        }
-        var pvpTexture = LocalAssets.Image("UI/PVP_1");
-        for (int i = 0; i < 6; i++)
-        {
-            int team = i;
-            var frame = new AtlasTexture
-            {
-                Atlas = pvpTexture,
-                Region = new Rect2(i * 18, 0, 16, 18),
-                FilterClip = true,
-            };
-            var icon = new TextureButton
-            {
-                Name = $"TeamBtn{i}",
-                TextureNormal = frame,
-                IgnoreTextureSize = true,
-                StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
-                CustomMinimumSize = new Vector2(18, 18),
-                FocusMode = FocusModeEnum.None,
-                MouseDefaultCursorShape = CursorShape.PointingHand,
-                TooltipText = Tr("Main.UI.TeamIcon" + teamNames[i] + "_Inactive"),
-            };
-            var hover = new TextureRect
-            {
-                Name = "Hover",
-                Texture = LocalAssets.Image("UI/PVP_2"),
-                Position = new Vector2(-1, -1),
-                Size = new Vector2(20, 20),
-                MouseFilter = MouseFilterEnum.Ignore,
-                Visible = false,
-            };
-            icon.AddChild(hover);
-            icon.MouseEntered += () => hover.Visible = true;
-            icon.MouseExited += () => hover.Visible = false;
-            icon.Pressed += () =>
-            {
-                Terraria3D.net.MultiplayerManager.SetPendingTeam(team);
-                RefreshTeamUi();
-            };
-            teamButtons[i] = icon;
-            iconsRow.AddChild(icon);
-        }
-        RefreshTeamUi();
-        vbox.AddChild(teamRow);
-
-        var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        btnRow.AddThemeConstantOverride("separation", 10);
-        var hostBtn = TerrariaUiKit.CreateOptionButton("HostServerBtn", Tr("Main.Terraria3D.MP.HostButton"), null);
-        hostBtn.Pressed += () =>
-        {
-            int port = int.TryParse(portEdit.Text, out int p) && p > 0 && p < 65536 ? p : Terraria3D.net.MultiplayerManager.DefaultPort;
-            Terraria3D.net.MultiplayerManager.SetPendingHost(port);
-            StartMultiplayerFlow();
-        };
-        var joinBtn = TerrariaUiKit.CreateOptionButton("JoinServerBtn", Tr("Main.Terraria3D.MP.JoinButton"), null);
-        joinBtn.Pressed += () =>
-        {
-            int port = int.TryParse(portEdit.Text, out int p) && p > 0 && p < 65536 ? p : Terraria3D.net.MultiplayerManager.DefaultPort;
-            string address = ipEdit.Text.StripEdges();
-            if (string.IsNullOrEmpty(address)) address = "127.0.0.1";
-            Terraria3D.net.MultiplayerManager.SetPendingJoin(address, port);
-            StartMultiplayerFlow();
-        };
-        var stopBtn = TerrariaUiKit.CreateOptionButton("StopMpBtn", Tr("Main.UI.Cancel"), null);
-        stopBtn.Pressed += () =>
-        {
-            Terraria3D.net.MultiplayerManager.ClearPending();
-            RefreshTeamUi();
-            statusLbl.Text = Tr("Main.Terraria3D.MP.Cancelled");
-        };
-        btnRow.AddChild(hostBtn);
-        btnRow.AddChild(joinBtn);
-        btnRow.AddChild(stopBtn);
-        vbox.AddChild(btnRow);
-
-        var hint = new Label
-        {
-            Text = Tr("Main.Terraria3D.MP.Hint"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        };
-        TerrariaUiKit.StyleLabel(hint, 14, new Color(0.78f, 0.84f, 1f), outline: 2);
-        vbox.AddChild(hint);
-
+        // Keep the legacy scene container hidden (scene file is not hand-edited) and host
+        // the full 1.4.6.2-style lobby built in code.
+        var legacy = GetNodeOrNull<Control>("PanelContainer");
+        if (legacy != null)
+            legacy.Visible = false;
         if (BackButton != null)
-            vbox.MoveChild(BackButton, vbox.GetChildCount());
+            BackButton.Visible = false;
+        Lobby = new UIMultiplayerLobby
+        {
+            Name = "UIMultiplayerLobby",
+            UiManager = UIManager,
+            Panel = this,
+        };
+        AddChild(Lobby);
     }
 
     // Read-only diagnostics for the multiplayer UI integration test.
@@ -218,16 +85,43 @@ public partial class StubPanel : Control
     public int PendingJoinPortValue => Terraria3D.net.MultiplayerManager.PendingJoinPort;
     public int PendingTeamValue => Terraria3D.net.MultiplayerManager.PendingTeam;
     public void ClearPendingMultiplayer() => Terraria3D.net.MultiplayerManager.ClearPending();
-
-    private void StartMultiplayerFlow()
+    public void RefreshLobbyForTest() => Lobby?.RefreshAll();
+    public bool MenuFlowIsPlayerSelectForLobby => Terraria3D.net.MultiplayerManager.MenuFlow == Terraria3D.net.MultiplayerManager.MenuFlowMode.PlayerSelectForLobby;
+    public bool MenuFlowIsInLobby => Terraria3D.net.MultiplayerManager.MenuFlow == Terraria3D.net.MultiplayerManager.MenuFlowMode.InLobby;
+    public void SetServerStorePathForTest(string path)
     {
-        if (UIManager == null) return;
-        if (UIManager.PlayerChoosePanel is PlayerChoose playerChoose)
-        {
-            UIManager.ResetToMain();
-            playerChoose.LoadAndShow();
-            UIManager.NavigateTo(UIManager.MenuPanel.PlayerChoose);
-        }
+        Terraria3D.net.MultiplayerServerStore.PathOverrideForTest = path;
+        Terraria3D.net.MultiplayerServerStore.Reload();
+    }
+    public int SavedServerCount => Terraria3D.net.MultiplayerServerStore.List().Count;
+    public void AddSavedServerForTest(string address, int port, string name, string password, bool favorite, bool hidden)
+    {
+        Terraria3D.net.MultiplayerServerStore.AddOrUpdate(address, port, name, password, favorite, hidden);
+        Lobby?.RefreshAll();
+    }
+    public void ClearSavedServersForTest()
+    {
+        foreach (var entry in Terraria3D.net.MultiplayerServerStore.List().ToList())
+            Terraria3D.net.MultiplayerServerStore.Delete(entry.Id);
+        Lobby?.RefreshAll();
+    }
+    public bool SavedServerAt(int index, string address, int port, bool favorite, bool hidden)
+    {
+        var list = Terraria3D.net.MultiplayerServerStore.List();
+        if (index < 0 || index >= list.Count) return false;
+        var e = list[index];
+        return e.Address == address && e.Port == port && e.Favorite == favorite && e.Hidden == hidden;
+    }
+    public bool SavedServerHiddenAt(int index)
+    {
+        var list = Terraria3D.net.MultiplayerServerStore.List();
+        return index >= 0 && index < list.Count && list[index].Hidden;
+    }
+    public void DeleteSavedServerAt(int index)
+    {
+        var list = Terraria3D.net.MultiplayerServerStore.List();
+        if (index >= 0 && index < list.Count)
+            Terraria3D.net.MultiplayerServerStore.Delete(list[index].Id);
     }
 
     private void BuildCreditsPanel()
@@ -267,8 +161,16 @@ public partial class StubPanel : Control
         AddChild(view);
     }
 
-    private void OnBackPressed()
+    public void OnBackPressed()
     {
+        if (Name == "MultiplayerPanel" &&
+            Terraria3D.net.MultiplayerManager.MenuFlow == Terraria3D.net.MultiplayerManager.MenuFlowMode.InLobby)
+        {
+            Terraria3D.net.MultiplayerManager.ClearPending();
+            Terraria3D.net.MultiplayerManager.SetMenuFlow(Terraria3D.net.MultiplayerManager.MenuFlowMode.PlayerSelectForLobby);
+            if (UIManager.PlayerChoosePanel is PlayerChoose playerChoose)
+                playerChoose.LoadAndShow();
+        }
         UIManager.GoBack();
     }
 

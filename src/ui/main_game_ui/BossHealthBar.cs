@@ -81,13 +81,27 @@ public partial class BossHealthBar : Control
         int current = Math.Clamp(boss.DisplayHealthCurrent, 0, maximum);
         int shieldMax = boss.IsCelestialPillar ? boss.MaxShieldStrength : 0;
         int shieldCurrent = shieldMax > 0 ? Math.Clamp(boss.ShieldStrength, 0, shieldMax) : 0;
-        if (current == _current && maximum == _maximum && boss.TypeId == _type &&
-            boss.CurrentPhaseIndex == _phase && shieldCurrent == _shieldCurrent && shieldMax == _shieldMaximum)
+        ApplyBossState(boss.TypeId, current, maximum, boss.CurrentPhaseIndex, shieldCurrent, shieldMax);
+    }
+
+    /// <summary>Client-side networked boss proxy (authoritative HP comes from host snapshots).</summary>
+    public void UpdateBossProxy(string typeId, int health, int maxHealth, int phase, bool dead)
+    {
+        Visible = !dead && health > 0 && !string.IsNullOrEmpty(typeId);
+        if (!Visible) return;
+        _separator.Visible = _currentLabel.Visible = _maxLabel.Visible = GameSettings.BossNumbers;
+        ApplyBossState(typeId, Math.Clamp(health, 0, Math.Max(1, maxHealth)), Math.Max(1, maxHealth), phase, 0, 0);
+    }
+
+    private void ApplyBossState(string typeId, int current, int maximum, int phase, int shieldCurrent, int shieldMax)
+    {
+        if (current == _current && maximum == _maximum && typeId == _type &&
+            phase == _phase && shieldCurrent == _shieldCurrent && shieldMax == _shieldMaximum)
             return;
         _current = current;
         _maximum = maximum;
-        _type = boss.TypeId;
-        _phase = boss.CurrentPhaseIndex;
+        _type = typeId;
+        _phase = phase;
         _shieldCurrent = shieldCurrent;
         _shieldMaximum = shieldMax;
         _currentLabel.Text = (shieldCurrent > 0 ? shieldCurrent : current).ToString();

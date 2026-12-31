@@ -75,7 +75,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	var tool: VoxelTool = terrain.get_voxel_tool()
 	var base := Vector3i(terrain.to_local(player.global_position).floor())
 	# Clear a large arena around the player so only the fixture under test qualifies.
-	_clear_box(tool, base + Vector3i(2, 0, 0), 8, -2, 7)
+	_clear_box(tool, base + Vector3i(2, 0, 0), 8, -8, 7)
 	var spot := base + Vector3i(4, 1, 0)
 	var stone: int = int(world.GetBlockModel("Stone"))
 	var dirt: int = int(world.GetBlockModel("Dirt"))
@@ -84,7 +84,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	var ash: int = int(world.GetBlockModel("AshBlock"))
 
 	# 1. Step_StaffOfRegrowth: visible exposed Dirt -> use converts Dirt to Grass.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	tool.set_voxel(spot, dirt)
 	_select(player, "StaffofRegrowth")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
@@ -98,7 +98,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	assert_str(str(player.SmartCursorStepName)).is_equal("Step_StaffOfRegrowth")
 
 	# 2. Step_GrassSeeds: Dirt/Mud/Ash ground and consumes one seed.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	tool.set_voxel(spot, dirt)
 	_select(player, "GrassSeeds", 2)
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
@@ -120,14 +120,14 @@ func test_remaining_smart_cursor_steps() -> void:
 	assert_str(str(world.GetVoxelBlockId(spot))).is_equal("AshGrass")
 
 	# 3. Step_Moss: exposed Stone / MudstoneBlock target.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	tool.set_voxel(spot, stone)
 	_select(player, "GreenMoss")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
 	_expect_step(player, "Step_Moss", spot, "Moss")
 
 	# 4. Step_Acorns: sapling cell above valid grass with vertical clearance.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	tool.set_voxel(spot + Vector3i.DOWN, grass)
 	_select(player, "Acorn")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
@@ -146,7 +146,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	_expect_step(player, "Step_AlchemySeeds", spot, "Alchemy Seeds")
 
 	# 7. Step_ClayPots: empty cell above solid floor; use places a 3D ClayPot.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	tool.set_voxel(spot + Vector3i.DOWN, stone)
 	_select(player, "ClayPot")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
@@ -160,7 +160,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	await get_tree().process_frame
 
 	# 8. Step_PlanterBox: empty cell next to an existing placed planter box.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var box_cell := spot
 	var next_box := spot + Vector3i.RIGHT
 	tool.set_voxel(box_cell + Vector3i.DOWN, stone)
@@ -182,7 +182,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	await get_tree().process_frame
 
 	# 9. Step_PumpkinSeeds: 2-wide grass patch with 2x2 clear planting space.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	tool.set_voxel(spot + Vector3i.DOWN, grass)
 	tool.set_voxel(spot + Vector3i.RIGHT + Vector3i.DOWN, grass)
 	_select(player, "PumpkinSeed")
@@ -190,7 +190,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	_expect_step(player, "Step_PumpkinSeeds", spot, "Pumpkin Seeds")
 
 	# 10. Step_MinecartTracks: adjacent track candidate; use places connected track voxel.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var track_cell := spot
 	tool.set_voxel(track_cell, world.GetBlockModel("MinecartTrack"))
 	var new_track := track_cell + Vector3i.RIGHT
@@ -202,7 +202,7 @@ func test_remaining_smart_cursor_steps() -> void:
 		"Smart Cursor should place MinecartTrack at the snapped neighbor").is_equal("MinecartTrack")
 
 	# 11. Step_Actuators + Step_ActuationRod: wire cell -> actuator -> toggle.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var actuator_cell := spot
 	tool.set_voxel(actuator_cell, stone)
 	assert_bool(world.Wiring.PlaceWireColor(actuator_cell, 0)).is_true()
@@ -223,7 +223,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	assert_bool(world.Wiring.ClearInactiveBlock(actuator_cell)).is_true()
 
 	# 12. Paint brush / roller / scraper with GlowPaint (illuminant coating).
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var paint_cell := spot
 	tool.set_voxel(paint_cell, stone)
 	assert_bool(world.Walls.PlaceWall(paint_cell, Vector3i.BACK, "WoodWall")).is_true()
@@ -257,7 +257,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	player.ClearPaintForTest()
 
 	# 13. Step_Boulders: valid 2x2 Boulder footprint on solid ground.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var boulder_origin := spot
 	tool.set_voxel(boulder_origin + Vector3i.DOWN, stone)
 	tool.set_voxel(boulder_origin + Vector3i.RIGHT + Vector3i.DOWN, stone)
@@ -273,7 +273,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	await get_tree().process_frame
 
 	# 14. Step_Pigronata: supported cell with vertical clearance.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var pig_cell := spot
 	tool.set_voxel(pig_cell + Vector3i.DOWN, stone)
 	_select(player, "Pigronata")
@@ -288,7 +288,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	await get_tree().process_frame
 
 	# 15. Step_LawnMower: grass/hallowed targets mow to GolfGrass variants and cut nearby flora.
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var mow_cell := spot
 	tool.set_voxel(mow_cell, grass)
 	var tall_grass: int = int(world.GetBlockModel("TallGrass"))
@@ -302,7 +302,7 @@ func test_remaining_smart_cursor_steps() -> void:
 	assert_int(int(world.GetVoxelModel(mow_cell))).override_failure_message(
 		"Vanilla Player.MowGrassTile turns Grass (2) into GolfGrass (477)").is_equal(
 			int(world.GetBlockModel("GolfGrass")))
-	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -2, 5)
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
 	var hallowed_mow_cell := spot
 	tool.set_voxel(hallowed_mow_cell, int(world.GetBlockModel("HallowedGrass")))
 	_select(player, "LawnMower")

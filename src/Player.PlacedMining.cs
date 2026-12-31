@@ -100,6 +100,19 @@ public partial class Player
         if (item == null || !GodotObject.IsInstanceValid(item) ||
             _main?.Terrain == null || _main.MiningSystem == null)
             return FloorFurnitureMiningOutcome.NotHandled;
+        if (item.IsWorldShadowOrb)
+        {
+            if (!TryStrikePlacedFurnitureNode(item.VoxelPos, item.FurnitureId, item, toolId, out bool orbBroke))
+                return FloorFurnitureMiningOutcome.NotHandled;
+            if (!orbBroke) return FloorFurnitureMiningOutcome.InProgress;
+            _main.MiningSystem.ClearFurnitureDamage(item.VoxelPos, item.FurnitureId);
+            string orbKey = item.WorldOrbKey;
+            bool crimson = item.WorldOrbCrimson;
+            Vector3 orbPosition = item.GlobalPosition;
+            item.QueueFree();
+            _main.SmashWorldShadowOrb(orbKey, orbPosition, crimson);
+            return FloorFurnitureMiningOutcome.Removed;
+        }
         if (!smallDecor && MiningSystem.IsPlacedBoulderBlockedByAbove(_main, item))
             return FloorFurnitureMiningOutcome.NotHandled;
         bool occupiedMulti = item.IsMultiSlotDisplayFurniture && item.HasMultiSlotDisplayContent;

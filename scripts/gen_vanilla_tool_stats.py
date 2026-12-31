@@ -18,6 +18,13 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    from gen_vanilla_use_sounds import serialize_items_pack
+except (
+    ImportError
+):  # pragma: no cover - when imported as scripts.gen_vanilla_tool_stats
+    from scripts.gen_vanilla_use_sounds import serialize_items_pack
+
 ROOT = Path(__file__).resolve().parents[1]
 ITEM_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "Item.cs"
 ITEM_ID_CS = ROOT / "vanilla-source" / "decompiled" / "Terraria" / "ID" / "ItemID.cs"
@@ -144,22 +151,30 @@ def load_internal_ids() -> dict[int, str]:
     return mapping
 
 
-def update_items_pack(tools: dict[str, dict[str, int]]) -> bool:
+def update_items_pack(
+    tools: dict[str, dict[str, int]],
+    placement_tile_boosts: dict[str, int],
+) -> bool:
     data = json.loads(ITEMS_JSON.read_text(encoding="utf-8"))
     items: dict[str, dict] = data["items"]
-    current = {k: v["tool"] for k, v in items.items() if "tool" in v}
-    desired = {
+    current_tools = {k: v["tool"] for k, v in items.items() if "tool" in v}
+    desired_tools = {
         name: {field: stats[field] for field in FIELDS if stats[field] != 0}
         for name, stats in tools.items()
     }
-    if current == desired:
+    current_boosts = {k: v["tileBoost"] for k, v in items.items() if "tileBoost" in v}
+    if current_tools == desired_tools and current_boosts == placement_tile_boosts:
         return False
     for name, entry in items.items():
-        if name in desired:
-            entry["tool"] = desired[name]
+        if name in desired_tools:
+            entry["tool"] = desired_tools[name]
         else:
             entry.pop("tool", None)
-    ITEMS_JSON.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        if name in placement_tile_boosts:
+            entry["tileBoost"] = placement_tile_boosts[name]
+        else:
+            entry.pop("tileBoost", None)
+    ITEMS_JSON.write_text(serialize_items_pack(data), encoding="utf-8")
     return True
 
 
@@ -176,34 +191,45 @@ def main() -> int:
     vanilla_names = load_item_names()
     internal_ids = load_internal_ids()
     tools: dict[str, dict[str, int]] = {}
+    placement_tile_boosts: dict[str, int] = {}
     missing_names: list[tuple[int, str]] = []
     for item_id in sorted(vanilla_names):
         stats = parse_item_stats(lines, functions, item_id)
-        if not any(stats.get(field, 0) > 0 for field in ("pick", "axe", "hammer")):
+        has_tool_power = any(
+            stats.get(field, 0) > 0 for field in ("pick", "axe", "hammer")
+        )
+        tile_boost = stats.get("tileBoost", 0)
+        if not has_tool_power and tile_boost == 0:
             continue
         internal = internal_ids.get(item_id)
         if internal is None:
             missing_names.append((item_id, vanilla_names[item_id]))
             continue
-        tools[internal] = {
-            "pick": stats.get("pick", 0),
-            "axe": stats.get("axe", 0),
-            "hammer": stats.get("hammer", 0),
-            "useTime": stats.get("useTime", 0),
-            "useAnimation": stats.get("useAnimation", 0),
-            "tileBoost": stats.get("tileBoost", 0),
-        }
+        if has_tool_power:
+            tools[internal] = {
+                "pick": stats.get("pick", 0),
+                "axe": stats.get("axe", 0),
+                "hammer": stats.get("hammer", 0),
+                "useTime": stats.get("useTime", 0),
+                "useAnimation": stats.get("useAnimation", 0),
+                "tileBoost": tile_boost,
+            }
+        elif tile_boost != 0:
+            placement_tile_boosts[internal] = tile_boost
 
     if missing_names:
-        print("Vanilla tools without a project internal ID mapping:", file=sys.stderr)
+        print(
+            "Vanilla tools/tileBoost items without a project internal ID mapping:",
+            file=sys.stderr,
+        )
         for item_id, name in missing_names:
             print(f"  {item_id} {name}", file=sys.stderr)
         return 1
 
-    changed = update_items_pack(tools)
+    changed = update_items_pack(tools, placement_tile_boosts)
     print(
         f"{'Updated' if changed else 'Unchanged'} {ITEMS_JSON.relative_to(ROOT)}: "
-        f"{len(tools)} vanilla tool items"
+        f"{len(tools)} vanilla tool items, {len(placement_tile_boosts)} tileBoost items"
     )
     return 0
 

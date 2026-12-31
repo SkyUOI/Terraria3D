@@ -19,6 +19,10 @@ public partial class InfluxWaverBlade : Node3D
     public Player? OwnerPlayer { get; set; }
     public Vector3 Direction { get; set; } = Vector3.Forward;
     public int Damage { get; set; } = 100;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float Knockback { get; set; } = 4.5f;
     public int TargetsRemaining { get; set; } = 3;
     public int TeleportCount { get; private set; }
@@ -161,7 +165,7 @@ public partial class InfluxWaverBlade : Node3D
         if (dir.LengthSquared() < 0.001f) dir = Direction;
         else dir = dir.Normalized();
         int before = entity.Health?.CurrentHealth ?? 0;
-        entity.TakeDamage(Damage, dir, Knockback, DamageType.Melee);
+        entity.TakeDamage(Damage, dir, Knockback, DamageType.Melee, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
         if ((entity.Health?.CurrentHealth ?? 0) < before)
             HitCount++;
         TargetsRemaining--;

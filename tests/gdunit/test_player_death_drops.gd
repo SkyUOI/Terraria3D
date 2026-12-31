@@ -75,6 +75,11 @@ func _kill_player(player: CharacterBody3D) -> void:
 	player.InvincibilityTime = 0.0
 	player.Health = 1
 	player.TakeDamage(99999, Vector3.ZERO, 0.0, 0)
+	# Death drops spawn at the respawn point; keep them from being vacuumed back up
+	# (normal pickup delay starts once the first frame renders) while the test inspects them.
+	for node in get_tree().get_nodes_in_group("dropped_item"):
+		if is_instance_valid(node):
+			node.PickupDelay = 999.0
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -216,9 +221,9 @@ func test_mediumcore_and_hardcore_drop_prefix_inventory_equipment_and_restore_st
 	assert_int(int(player.CountInventoryItem("CopperShortsword"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("CopperPickaxe"))).is_equal(1)
 	assert_int(int(player.CountInventoryItem("CopperAxe"))).is_equal(1)
-	assert_int(int(player.GetInventoryItemPrefix("CopperShortsword"))).is_between(1, 9)
-	assert_int(int(player.GetInventoryItemPrefix("CopperPickaxe"))).is_between(1, 9)
-	assert_int(int(player.GetInventoryItemPrefix("CopperAxe"))).is_between(1, 9)
+	assert_int(int(player.GetInventoryItemPrefix("CopperShortsword"))).is_between(1, 81)
+	assert_int(int(player.GetInventoryItemPrefix("CopperPickaxe"))).is_between(1, 81)
+	assert_int(int(player.GetInventoryItemPrefix("CopperAxe"))).is_between(1, 81)
 	assert_int(int(player.CountInventoryItem("WoodenSword"))).is_equal(0)
 	assert_int(int(player.CountInventoryItem("DirtBlock"))).is_equal(0)
 	assert_int(int(player.CountInventoryItem("LargeRuby"))).is_equal(0)

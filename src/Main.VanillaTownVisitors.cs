@@ -116,11 +116,24 @@ public partial class Main
         return true;
     }
 
+    /// <summary>
+    /// Vanilla WorldGen.UnspawnHomelessNPC / UnspawnTravelNPC keep the NPC while any player
+    /// intersects its 1920x1200px (+safeRange) no-despawn rectangle: ~32 m x 20 m in 3D.
+    /// </summary>
+    private bool IsPlayerNearNpcForDespawn(Npc npc)
+    {
+        var player = Player;
+        if (player == null || !GodotObject.IsInstanceValid(player)) return false;
+        Vector3 delta = player.GlobalPosition - npc.GlobalPosition;
+        return Mathf.Abs(delta.X) <= 32f && Mathf.Abs(delta.Z) <= 32f && Mathf.Abs(delta.Y) <= 20f;
+    }
+
     private void TryDepartTravellingMerchant()
     {
         var merchant = FindTownNpcByType("TravellingMerchant");
         if (merchant == null || !GodotObject.IsInstanceValid(merchant) || merchant.IsQueuedForDeletion())
             return;
+        if (IsPlayerNearNpcForDespawn(merchant)) return;
         VanillaChat.SayNpcTravel(this, "Legacy.LegacyMisc.35", VanillaChat.NpcFullName(merchant));
         merchant.QueueFree();
     }
@@ -132,6 +145,7 @@ public partial class Main
             if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead ||
                 npc.IsQueuedForDeletion() || !npc.VanillaHomelessDespawn || npc.HasMovedIn)
                 continue;
+            if (IsPlayerNearNpcForDespawn(npc)) continue;
             VanillaChat.SayNpcTravel(this, "Legacy.LegacyMisc.35", VanillaChat.NpcFullName(npc));
             npc.VanillaHomelessDespawn = false;
             npc.QueueFree();

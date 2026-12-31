@@ -194,7 +194,7 @@ public partial class Enemy
         // Projectile 299: damage 25, speed 6 px/tick, extraUpdates=2 (12 px/tick), tileCollide false.
         // Mapped to a straight purple BossHazardProjectile (generic hazard; piercing/Cursed
         // Inferno buff/vanilla dust are not modeled).
-        spawner.SpawnHostileProjectile(
+        var shot = spawner.SpawnHostileProjectile(
             center,
             direction * (6f * 2f * CursedSkullPixel * 60f),
             new Color(0.72f, 0.25f, 1f),
@@ -209,6 +209,7 @@ public partial class Enemy
             true,
             TypeId,
             this);
+        shot.VanillaProjectileName = "Shadowflames";
         GiantCursedSkullShadowflamesSpawned++;
     }
 

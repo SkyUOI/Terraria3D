@@ -100,7 +100,7 @@ public partial class PlanteraSpore : Node3D
                 ? _velPx.Normalized()
                 : (center - GlobalPosition).Normalized();
             TargetPlayer.TakeDamage(TargetPlayer.BannerDamage("", Damage, incoming: true),
-                knock, 3.0f, DamageType.Contact);
+                knock, 3.0f, DamageType.Contact, VanillaDeathMessages.ForNpcType("Spore"));
         }
     }
 }

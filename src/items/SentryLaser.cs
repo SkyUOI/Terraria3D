@@ -11,6 +11,9 @@ public partial class SentryLaser : Node3D
 {
     public Player? OwnerPlayer { get; set; }
     public int Damage { get; set; } = 100;
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; } = true;
+    public int ArmorPenetration { get; set; }
     public bool VisualOnly { get; set; }
     public Vector3 StartDirection { get; set; } = Vector3.Forward;
     public float SweepRadians { get; set; } = Mathf.DegToRad(120f);
@@ -127,7 +130,8 @@ public partial class SentryLaser : Node3D
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : _currentDirection;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(Damage, kb, 4.0f, DamageType.Summon);
+            entity.TakeDamage(Damage, kb, 4.0f, DamageType.Summon,
+                DamageCalculator.RollHitCrit(false, CritChance), ApplyDamageVariance, ArmorPenetration);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
                 HitCount++;
         }

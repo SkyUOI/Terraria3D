@@ -127,8 +127,8 @@ func run_host():
 		return fail("Host could not select StoneBlock.")
 	# Support rows for every placed footprint: host WorkBench(2), Furnace(3),
 	# WarTables(5 each), offline/stale WorkBenches(2 each), DemonAltar(3).
-	var support_columns := [0, 1, 10, 11, 12, 13, 14, 15, 16, 17,
-		26, 27, 28, 29, 30, 32, 33, 44, 45, 47, 48, 49]
+	var support_columns := [0, 1, 4, 10, 11, 12, 13, 14, 15, 16, 17, 20,
+		26, 27, 28, 29, 30, 32, 33, 40, 44, 45, 47, 48, 49]
 	for col in support_columns:
 		var support := base + Vector3i(col, -1, 0)
 		if not player.PlaceSelectedBlockAt(support):

@@ -29,8 +29,15 @@ Hel = "Hel"
 # Official Terraria 1.4.6.2 item name/id ("Mrs. Claus Hat", ItemID MrsClauseHat 1932).
 Claus = "Claus"
 
+# Universal Plug and Play acronym (Terraria / serverconfig UPnP switch).
+UPnP = "UPnP"
+# Official Terraria 1.4.6.2 dog name localization key ("Dalmation").
+Dalmation = "Dalmation"
+
 [default.extend-identifiers]
 PNGs = "PNGs"
 SantaClaus = "SantaClaus"
+UPnP = "UPnP"
+UPNP = "UPNP"
 # Official Terraria 1.4.6.2 NPC.DOTTally method name spelling.
 AddFlamable = "AddFlamable"

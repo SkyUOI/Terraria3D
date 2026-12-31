@@ -124,7 +124,7 @@ public class Equipment
 
     /// <summary>Cumulative speed bonus from equipment (including Quick-style prefixes).</summary>
     public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus) +
-        SumAccessoryPrefix(info => info.SpeedBonus) + (HasNinjaSet ? 0.20f : 0f);
+        SumAccessoryPrefix(info => info.MoveSpeedBonus) + (HasNinjaSet ? 0.20f : 0f);
 
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);
@@ -159,12 +159,14 @@ public class Equipment
     public bool HasChiselSpeed => HasAccessory("AncientChisel") || HasAccessory("HandOfCreation");
 
     public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
-    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + _buffEffects.CritBonus;
+    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + _buffEffects.CritBonus + AccessoryPrefixCritBonus;
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus;
-    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus;
+    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus;
     public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus;
-    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus;
-    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) + _buffEffects.MeleeSpeedBonus;
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus;
+    public int AccessoryPrefixCritBonus => (int)SumAccessoryPrefix(info => info.AllCritBonus);
+    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) + _buffEffects.MeleeSpeedBonus +
+        SumAccessoryPrefix(info => info.MeleeSpeedBonus);
     public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus);
 
     /// <summary>Vanilla dd2Accessory flag: any of the four Old One's Army accessories grants +1 sentry and +10% summon once.</summary>

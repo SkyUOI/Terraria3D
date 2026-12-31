@@ -15,6 +15,6 @@ public partial class MultiPlayerButton : ButtonBase
 
     private void OnPressed()
     {
-        UiManager.NavigateTo(UIManager.MenuPanel.Multiplayer);
+        UiManager.OpenMultiplayerCharacterSelect();
     }
 }

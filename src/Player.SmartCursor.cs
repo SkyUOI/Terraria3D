@@ -294,6 +294,56 @@ public partial class Player
     /// <summary>Run vanilla Smart Cursor item-use steps against the resolved highlight cell.</summary>
     private bool TryUseSmartCursorSpecialAction(items.ItemStack selected)
     {
+        // PerformAttack invokes this first for every held item: route vanilla one-shot
+        // special items (Combat Books, Peddler's Satchel, pet licenses, event items,
+        // Beach Ball) here even when Smart Cursor is hidden.
+        if (selected?.ItemId != null && TryUseVanillaUnlockItem(selected.ItemId))
+            return true;
+        // Yoyo weapons (Projectile.cs aiStyle 99 / AI_099_2_Yoyos) are also dispatched
+        // from this early held-item entry so all 17 catalog yoyos work through UseSelectedItem.
+        if (selected?.ItemId != null &&
+            TryUseVanillaYoyoWeapon(selected.ItemId, selected.Type?.Damage ?? 1, selected.Type?.CritBonus ?? 0))
+            return true;
+        // Channeled flails (Projectile.cs aiStyle 15 / AI_015_Flails).
+        if (selected?.ItemId != null &&
+            TryUseVanillaFlailWeapon(selected.ItemId, selected.Type?.Damage ?? 1, selected.Type?.CritBonus ?? 0))
+            return true;
+        // Special chain weapons: Golem Fist, KO Cannon, Chain Knife, Anchor, Chain Guillotines.
+        if (selected?.ItemId != null &&
+            TryUseVanillaChainWeapon(selected.ItemId, selected.Type?.Damage ?? 1, selected.Type?.CritBonus ?? 0))
+            return true;
+        // Sword projectile weapons: beams, sickles, Seedler pod, Bladetongue ichor on hit.
+        if (selected?.ItemId != null &&
+            TryUseVanillaSwordWeapon(selected.ItemId, selected.Type?.Damage ?? 1, selected.Type?.CritBonus ?? 0))
+            return true;
+        // Special ranged weapons: Shotguns, Minishark/Megashark, Sniper/Uzi, Pulse Bow.
+        if (selected?.ItemId != null && TryUseVanillaSpecialRangedWeapon(selected.ItemId))
+            return true;
+        // Generic bows: consume any Arrow ammo and spawn vanilla arrow projectiles
+        // (Flaming/Unholy/Jesters/Hellfire/Holy/Cursed/Frostburn/Chlorophyte/Ichor/
+        // Venom/Bone/Moonlord/Shimmer/Endless + WoodenArrow baseline).
+        if (selected?.ItemId != null && TryUseVanillaSpecialArrowBow(selected.ItemId))
+            return true;
+        // Legacy bullet-ammo weapons: SDMG, Chain Gun and Pew-matic Horn resolve any
+        // Bullet ammo (special bullet projectiles, ammo stats, ammo-save chances).
+        if (selected?.ItemId != null && TryUseVanillaLegacyBulletGun(selected.ItemId))
+            return true;
+        // Vortex Beater (3475): channeled held Projectile 615 + special bullets + 616 bursts.
+        if (selected?.ItemId != null && TryUseVanillaVortexBeater(selected.ItemId))
+            return true;
+        // Launchers: Grenade Launcher, Rocket Launcher, Proximity Mine Launcher.
+        if (selected?.ItemId != null && TryUseVanillaSpecialLauncherWeapon(selected.ItemId))
+            return true;
+        // Festive launchers: Snowman Cannon (homing rockets) and Celebration Mk2.
+        if (selected?.ItemId != null && TryUseVanillaFestiveLauncherWeapon(selected.ItemId))
+            return true;
+        // Sandgun (266) and consumable Confetti Gun (1000).
+        if (selected?.ItemId != null && TryUseVanillaSandgunConfettiWeapon(selected.ItemId))
+            return true;
+        // Special-ammo guns: Star/Super Star Cannon, Piranha Gun, Dart Pistol/Rifle,
+        // Nail Gun and Stynger.
+        if (selected?.ItemId != null && TryUseVanillaSpecialGunWeapon(selected.ItemId))
+            return true;
         if (!SmartCursorShowing || selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId))
             return false;
         string itemId = selected.ItemId!;
@@ -571,7 +621,8 @@ public partial class Player
         Vector3 dirWorld = -_camera3D.GlobalBasis.Z.Normalized();
         Vector3 originLocal = _main.Terrain.ToLocal(originWorld);
         Vector3 dirLocal = (_main.Terrain.ToLocal(originWorld + dirWorld) - originLocal).Normalized();
-        float maxBlocks = 36f + PlacementRangeBonusBlocks;
+        int paintBoost = TileInteractionBoost(itemId, placement: true);
+        float maxBlocks = TileInteractionRayDistanceBlocks(paintBoost);
         using var tool = _main.Terrain.GetVoxelTool();
         if (tool == null) return false;
         Vector3I? lastCell = null;
@@ -582,6 +633,7 @@ public partial class Player
             lastCell = cell;
             int model = (int)tool.GetVoxel(cell);
             if (model <= 0) continue;
+            if (!IsInTileInteractionRange(cell, paintBoost)) return false;
             if (Blocks.IsLongMossModel(model))
                 return TryScrapeLongMossAtWithTool(cell, itemId);
             if (Blocks.IsSolidModel(model) && !Blocks.IsPlatformModel(model))

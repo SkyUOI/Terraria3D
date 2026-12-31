@@ -99,8 +99,13 @@ func _aim_from_front(world: Node, cell: Vector3i) -> void:
 	assert_object(camera).is_not_null()
 	if camera == null:
 		return
+	# Keep the player and camera inside the vanilla tile interaction box (5x3 + body).
+	# The original 7.5-block camera offset relied on the removed 36-block ray baseline.
+	var player: Node3D = world.get_node("Player")
+	player.global_position = world.Terrain.to_global(
+		Vector3(cell.x + 0.5, cell.y + 0.62, cell.z + 3.5))
 	var aim: Vector3 = world.Terrain.to_global(Vector3(cell.x + 0.5, cell.y + 0.62, cell.z + 0.5))
-	var cam_pos: Vector3 = world.Terrain.to_global(Vector3(cell.x + 0.5, cell.y + 0.62, cell.z + 7.5))
+	var cam_pos: Vector3 = world.Terrain.to_global(Vector3(cell.x + 0.5, cell.y + 0.62, cell.z + 4.5))
 	camera.global_position = cam_pos
 	camera.look_at(aim, Vector3.UP)
 

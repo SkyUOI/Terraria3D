@@ -258,15 +258,8 @@ public partial class Dd2SentryTower : Node3D
         DustBurstsSpawned++;
     }
 
-    private int RollSentryDamage()
-    {
-        if (SentryCritChanceBonus > 0f && GD.Randf() < SentryCritChanceBonus)
-        {
-            CriticalHits++;
-            return BaseDamage * 2;
-        }
-        return BaseDamage;
-    }
+    private int SentryCritChancePercent =>
+        SentryCritChanceBonus > 0f ? (int)System.Math.Round(SentryCritChanceBonus * 100f) : 0;
 
     public void PrimeForTest()
     {
@@ -364,7 +357,8 @@ public partial class Dd2SentryTower : Node3D
             OwnerPlayer = OwnerPlayer,
             Kind = "Flameburst",
             SpriteName = $"Projectile_{Spec.ProjectileSprite}",
-            Damage = RollSentryDamage(),
+            Damage = BaseDamage,
+            CritChance = SentryCritChancePercent,
             Velocity = aim * FlameburstShotSpeed,
             Radius = 0.4f,
             LifeSeconds = 2.2f,
@@ -432,7 +426,8 @@ public partial class Dd2SentryTower : Node3D
             OwnerPlayer = OwnerPlayer,
             Kind = "Ballista",
             SpriteName = "Projectile_680",
-            Damage = RollSentryDamage(),
+            Damage = BaseDamage,
+            CritChance = SentryCritChancePercent,
             Velocity = aim * (16f * PixelWorldSize * 60f),
             Radius = 0.35f,
             LifeSeconds = 1.5f,
@@ -462,19 +457,19 @@ public partial class Dd2SentryTower : Node3D
             Vector3 delta = center - origin;
             if (Mathf.Abs(delta.Y) > auraRadius) continue;
             if (delta.X * delta.X + delta.Z * delta.Z > auraRadius * auraRadius) continue;
+            // Vanilla DD2 Lightning Aura sets armorPenetrationPercent = 1f
+            // (Projectile.Damage_PVE_Inner -> checkArmorPenetration): passing the target's
+            // defense as flat penetration yields the same defense/2 bonus.
             int defense = entity.Health?.Defense ?? 0;
-            int rawDamage = BaseDamage + (defense - defense / 2); // negate vanilla defense*0.5 reduction
-            bool crit = LightningCritChance > 0f && GD.Randf() < LightningCritChance;
-            if (crit)
-            {
-                rawDamage = (int)System.Math.Round(rawDamage * 2f * (1f - 0f));
-                // Doubling raw damage after the defense offset mirrors vanilla projectile crit doubling.
-                rawDamage = BaseDamage * 2 + (defense - defense / 2);
-            }
+            int critChancePercent = LightningCritChance > 0f
+                ? (int)System.Math.Round(LightningCritChance * 100f)
+                : 0;
+            bool crit = DamageCalculator.RollHitCrit(false, critChancePercent);
             Vector3 kb = new(delta.X, 0f, delta.Z);
             kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : Vector3.Forward;
             int before = entity.Health?.CurrentHealth ?? 0;
-            entity.TakeDamage(rawDamage, kb, 0f, DamageType.Summon);
+            entity.TakeDamage(BaseDamage, kb, 0f, DamageType.Summon, crit,
+                rollDamageVariance: true, armorPenetration: defense);
             if ((entity.Health?.CurrentHealth ?? 0) < before)
             {
                 hitAny = true;
@@ -515,7 +510,8 @@ public partial class Dd2SentryTower : Node3D
         {
             Name = "Dd2TrapExplosion",
             OwnerPlayer = OwnerPlayer,
-            Damage = RollSentryDamage(),
+            Damage = BaseDamage,
+            CritChance = SentryCritChancePercent,
             Radius = 2.25f,
             SpriteName = $"Projectile_{Spec.ProjectileSprite}",
             Frames = Spec.Tier == 3 ? 5 : 4,

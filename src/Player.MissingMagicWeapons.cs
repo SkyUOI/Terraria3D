@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Terraria3D.entities;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -15,17 +16,41 @@ public partial class Player
     /// <summary>
     /// Casts any magic weapon in <see cref="MagicWeaponCatalog"/> (Space Gun, Demon Scythe,
     /// gem staves, Flower of Frost, Golden Shower, Inferno Fork, Spectre Staff, Sky Fracture, ...).
-    /// Returns false only when <paramref name="itemId"/> is not a catalog weapon.
+    /// Returns false when <paramref name="itemId"/> is not a catalog weapon, the camera/main
+    /// is unavailable, or mana is insufficient (vanilla ItemCheck_PayMana fails the use).
     /// </summary>
     internal bool TryCastMissingMagicWeapon(string itemId, int baseDamage)
     {
+        // Vanilla Item 1129 Hive Wand is a tileWand (tileWand = 1124 Hive, createTile 225
+        // HiveBlock), not a magic weapon despite the "Wand" name.
+        if (itemId == "HiveWand")
+        {
+            TryUseHiveWand();
+            return true;
+        }
         if (!MagicWeaponCatalog.TryGet(itemId, out var def)) return false;
-        if (_camera3D == null || _main == null) return true;
+        if (_camera3D == null || _main == null) return false;
 
-        int manaCost = Math.Max(1, (int)(def.ManaCost * ManaCostMultiplier));
-        if (Mana < manaCost) return true;
+        int manaCost = ApplySelectedItemManaCost(def.ManaCost);
+        if (Mana < manaCost) return false;
         Mana -= manaCost;
 
+        if (def.HazardKind == MagicHazardKind.ShadowbeamBeam)
+        {
+            Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+            SpawnShadowbeamBeam(def, baseDamage, _camera3D.GlobalPosition, forward);
+            return true;
+        }
+        if (def.ItemId == "MagicalHarp")
+        {
+            SpawnMagicalHarp(def, baseDamage, _camera3D.GlobalPosition);
+            return true;
+        }
+        if (def.ItemId == "SoulDrain")
+        {
+            SpawnSoulDrain(def, baseDamage);
+            return true;
+        }
         if (def.HazardKind != MagicHazardKind.None)
         {
             SpawnCatalogMagicHazard(def, baseDamage, _camera3D.GlobalPosition);
@@ -46,6 +71,183 @@ public partial class Player
         return true;
     }
 
+    public int SoulDrainStacks { get; private set; }
+    public int SoulDrainHealingTotal { get; private set; }
+    private float _soulDrainHealAccumulator;
+
+    /// <summary>
+    /// Vanilla Life Drain (item 3006) soul-drain regeneration bookkeeping: while the item
+    /// is selected, every hostile within 1100 px (34.375 units) carrying the SoulDrain
+    /// debuff (applied by Projectile 476) adds regeneration stacks. The 3D port converts
+    /// those stacks into 4 HP/s per stack (vanilla feeds Player.lifeRegen/lifeRegenTime).
+    /// </summary>
+    private void UpdateSoulDrainRegen(float dt)
+    {
+        if (dt <= 0f) return;
+        if (IsDead || Inventory.SelectedItem?.ItemId != "SoulDrain")
+        {
+            SoulDrainStacks = 0;
+            _soulDrainHealAccumulator = 0f;
+            return;
+        }
+        const float range = 1100f * (0.5f / 16f);
+        int stacks = 0;
+        foreach (Entity entity in PlayerSentry.EnumerateHostiles(this, this))
+        {
+            if (entity.IsDead || !entity.HasDebuff("SoulDrain")) continue;
+            if (entity.GlobalPosition.DistanceTo(GlobalPosition) <= range)
+                stacks++;
+        }
+        SoulDrainStacks = stacks;
+        if (stacks <= 0)
+        {
+            _soulDrainHealAccumulator = 0f;
+            return;
+        }
+        _soulDrainHealAccumulator += stacks * 4f * dt;
+        int heal = (int)_soulDrainHealAccumulator;
+        if (heal > 0)
+        {
+            _soulDrainHealAccumulator -= heal;
+            int before = Health;
+            Health = Math.Min(EffectiveMaxHealth, Health + heal);
+            SoulDrainHealingTotal += Math.Max(0, Health - before);
+        }
+    }
+
+    private MagicBeamProjectile SpawnShadowbeamBeam(
+        MagicWeaponDefinition def, int baseDamage, Vector3 cameraPosition, Vector3 forward)
+    {
+        int damage = ComputeMagicDamage(baseDamage);
+        int critChance = MagicCritChance + SelectedItemCriticalBonus;
+        Vector3 spawnPos = cameraPosition + forward * 0.85f;
+        var beam = new MagicBeamProjectile
+        {
+            Name = "ShadowbeamStaffBeam",
+            OwnerPlayer = this,
+            SourceItemId = def.ItemId,
+            Damage = damage,
+            CritChance = critChance,
+            ApplyDamageVariance = true,
+            Kind = DamageType.Magic,
+            Direction = forward,
+            MaxDistance = 56.25f,
+            CollisionRadius = 0.7f,
+            Knockback = ApplySelectedPrefixKnockback(def.Knockback),
+            Color = def.Color,
+            VisualDuration = def.LifeSeconds,
+        };
+        _main!.AddChild(beam);
+        beam.GlobalPosition = spawnPos;
+        return beam;
+    }
+
+    private MagicProjectile? SpawnMagicalHarp(
+        MagicWeaponDefinition def, int baseDamage, Vector3 cameraPosition)
+    {
+        if (_camera3D == null || _main == null) return null;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 right = _camera3D.GlobalBasis.X.Normalized();
+        Vector3 up = _camera3D.GlobalBasis.Y.Normalized();
+        Vector3 target = ResolveMagicAimPoint(40f, 14f);
+        Vector3 playerCenter = GlobalPosition + Vector3.Up * 1.2f;
+        Vector3 toTarget = target - playerCenter;
+        // Vanilla: vector8 += random vector in 40px circle, then velocity =
+        // (vector8 / remap(dist, 540, 960, 20, 60)) * 2, ai[2] = |velocity| / remap.
+        float angle = GD.Randf() * Mathf.Tau;
+        float radius = Mathf.Sqrt(GD.Randf()) * (40f * (0.5f / 16f));
+        toTarget += (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)) * radius;
+        float distance = toTarget.Length();
+        if (distance < 0.05f) return null;
+        float distancePx = distance / (0.5f / 16f);
+        float remapTicks = Mathf.Lerp(20f, 60f, Mathf.Clamp((distancePx - 540f) / (960f - 540f), 0f, 1f));
+        float pitchNormalized = Mathf.Clamp(distancePx / 900f, 0f, 1f);
+        float ai0Pitch = pitchNormalized * 2f - 1f;
+        float targetSpeedPx = 3f * Mathf.Abs(ai0Pitch / 2f + 0.5f);
+        float targetSpeedWorld = targetSpeedPx * (0.5f / 16f) * 60f;
+        float initialSpeedWorld = distance * 120f / remapTicks;
+        float decelPerTick = initialSpeedWorld / remapTicks;
+        int spriteId = 76 + GD.RandRange(0, 2);
+        int damage = ComputeMagicDamage(baseDamage);
+        var bolt = new MagicProjectile
+        {
+            Name = "MagicalHarpNote",
+            Position = cameraPosition + forward * 0.85f,
+            Velocity = toTarget / distance * initialSpeedWorld,
+            Damage = damage,
+            CritChance = MagicCritChance + SelectedItemCriticalBonus,
+            ApplyDamageVariance = true,
+            Knockback = ApplySelectedPrefixKnockback(def.Knockback),
+            PierceRemaining = def.Pierce,
+            BoltColor = def.Color,
+            Kind = DamageType.Magic,
+            OwnerPlayer = this,
+            SpriteName = $"Projectile_{spriteId}",
+            SpriteFrames = 1,
+            SpriteColumns = 1,
+            SpriteRows = 1,
+            SpritePixelWorldSize = def.SpritePixelWorldSize,
+            SpriteFps = def.SpriteFps,
+            LifeSeconds = def.LifeSeconds,
+            CollisionRadius = def.CollisionRadius,
+            BounceOnTerrain = def.BounceOnTerrain,
+            MaxTerrainBounces = def.MaxTerrainBounces,
+            TerrainBounceDamping = def.TerrainBounceDamping,
+            DieOnTerrain = def.DieOnTerrain,
+            UsesLocalNPCImmunity = def.UsesLocalImmunity,
+            LocalHitCooldownSeconds = def.LocalHitCooldownSeconds,
+            LinearDecelerationPerTick = decelPerTick,
+            LinearDecelerationFloor = targetSpeedWorld,
+            TrailColor = new Color(def.Color.R, def.Color.G, def.Color.B, 0.45f),
+            TrailIntervalSeconds = 0.07f,
+        };
+        bolt.SourceItemId = def.ItemId;
+        _main.AddChild(bolt);
+        bolt.GlobalPosition = bolt.Position;
+        return bolt;
+    }
+
+    private MagicProjectile? SpawnSoulDrain(MagicWeaponDefinition def, int baseDamage)
+    {
+        if (_camera3D == null || _main == null) return null;
+        // Player.Shoot item 3006: GetFarthestSpawnPositionOnLine toward the cursor; the
+        // first terrain hit along the camera ray is the farthest reachable 3D point.
+        Vector3 target = ResolveMagicAimPoint(48f, 12f);
+        int damage = ComputeMagicDamage(baseDamage);
+        var field = new MagicProjectile
+        {
+            Name = "SoulDrainField",
+            Position = target,
+            Velocity = Vector3.Zero,
+            Damage = damage,
+            CritChance = MagicCritChance + SelectedItemCriticalBonus,
+            ApplyDamageVariance = true,
+            Knockback = ApplySelectedPrefixKnockback(def.Knockback),
+            PierceRemaining = def.Pierce,
+            BoltColor = def.Color,
+            Kind = DamageType.Magic,
+            OwnerPlayer = this,
+            SpriteName = def.SpriteName,
+            SpriteFrames = 1,
+            SpriteColumns = 1,
+            SpriteRows = 1,
+            SpritePixelWorldSize = def.SpritePixelWorldSize,
+            SpriteFps = def.SpriteFps,
+            LifeSeconds = def.LifeSeconds,
+            CollisionRadius = def.CollisionRadius,
+            InitialScale = def.InitialScale,
+            DieOnTerrain = false,
+            HitBuffId = def.HitBuffId,
+            HitBuffSeconds = def.HitBuffSeconds,
+            TrailColor = new Color(def.Color.R, def.Color.G, def.Color.B, 0.5f),
+            TrailIntervalSeconds = 0.06f,
+        };
+        field.SourceItemId = def.ItemId;
+        _main.AddChild(field);
+        field.GlobalPosition = target;
+        return field;
+    }
+
     private Vector3 ResolveMagicAimPoint(float maxBlocks, float fallbackDistance)
     {
         if (_main?.Terrain != null)
@@ -62,7 +264,8 @@ public partial class Player
         MagicWeaponDefinition def, int baseDamage, Vector3 cameraPosition)
     {
         Vector3 forward = -_camera3D!.GlobalBasis.Z.Normalized();
-        int damage = ComputeMagicDamage(baseDamage, RollCritical(MagicCritChance));
+        int damage = ComputeMagicDamage(baseDamage);
+        int critChance = MagicCritChance + SelectedItemCriticalBonus;
         Vector3 spawnPos = cameraPosition + forward * 0.85f;
         Vector3 target = Vector3.Zero;
         bool hasTarget = false;
@@ -84,8 +287,11 @@ public partial class Player
             OwnerPlayer = this,
             SourceItemId = def.ItemId,
             Damage = damage,
+            CritChance = critChance,
+            ApplyDamageVariance = true,
+            ArmorPenetration = Mathf.RoundToInt(def.ArmorPenetration),
             Kind = DamageType.Magic,
-            Knockback = def.Knockback,
+            Knockback = ApplySelectedPrefixKnockback(def.Knockback),
             Color = def.Color,
             SpriteName = def.SpriteName,
             SpriteFrames = def.SpriteFrames,
@@ -111,6 +317,51 @@ public partial class Player
         TryCastMissingMagicWeapon(itemId, baseDamage);
 
     public float GetUseCooldownForTest() => _useCooldown;
+
+    // Vanilla Hive Wand (Item 1129): tileWand 1124 Hive consumed, places tile 225 HiveBlock.
+    private bool TryUseHiveWand()
+    {
+        _useCooldown = Mathf.Max(_useCooldown, 10f / 60f); // vanilla useTime 10
+        if (_main?.Terrain == null || _camera3D == null || Inventory.CountItem("Hive") <= 0)
+            return false;
+        int tileBoost = TileInteractionBoost("HiveWand", placement: true);
+        float reach = TileInteractionRayDistanceBlocks(tileBoost);
+        using var hit = RaycastTerrain(reach);
+        if (hit == null) return false;
+        int hitModel = _main.GetVoxelModel(hit.Position);
+        Vector3I target = Blocks.IsCuttableModel(hitModel) ? hit.Position : hit.PreviousPosition;
+        if (!IsInTileInteractionRange(target, tileBoost)) return false;
+        return PlaceHiveBlockAt(target);
+    }
+
+    /// <summary>Place a HiveBlock voxel through the Hive Wand (consumes one Hive item).</summary>
+    public bool PlaceHiveBlockAt(Vector3I voxelPos)
+    {
+        if (_main?.Terrain == null || Inventory.CountItem("Hive") <= 0) return false;
+        string blockId = Blocks.BlockIdFromItem("Hive") ?? "HiveBlock";
+        int modelId = Blocks.Model(blockId);
+        if (modelId <= 0) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int existingModel = (int)tool.GetVoxel(voxelPos);
+        if (existingModel != 0 && !Blocks.IsCuttableModel(existingModel)) return false;
+        Vector3 worldCenter = _main.Terrain.ToGlobal((Vector3)voxelPos + Vector3.One * 0.5f);
+        Vector3 delta = worldCenter - GlobalPosition;
+        float halfW = GetBodyRadius() + 0.1f;
+        float halfH = GetFeetOffsetY() + 0.05f;
+        if (Mathf.Abs(delta.X) < halfW && Mathf.Abs(delta.Z) < halfW && delta.Y > -halfH && delta.Y < halfH)
+            return false;
+        if (!Inventory.ConsumeItem("Hive", 1)) return false;
+        tool.SetVoxel(voxelPos, (ulong)modelId);
+        _main.MiningSystem?.ClearBlockDamage(voxelPos);
+        _main.Persistence?.RecordVoxelEdit(voxelPos, modelId);
+        _main.Network?.NotifyLocalVoxelEdit(voxelPos, modelId);
+        _main.MossSystem?.NotifyBlockChanged(voxelPos, modelId);
+        if (BlockPalette.IsTrackBlock(blockId))
+            RefreshTrackConnectivity(voxelPos);
+        FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxelPos);
+        return true;
+    }
 
     private MagicProjectile SpawnCatalogMagicWeapon(
         MagicWeaponDefinition def, int baseDamage, Vector3 cameraPosition, float phase)
@@ -168,13 +419,16 @@ public partial class Player
         // (and +1 knockback) to that staff's bolts.
         if (MatchingGemRobe(def.ItemId) is { } robeId && Equipment.BodyArmor?.ItemId == robeId)
             scaledBaseDamage += 4;
-        int damage = ComputeMagicDamage(scaledBaseDamage, RollCritical(MagicCritChance));
+        int damage = ComputeMagicDamage(scaledBaseDamage);
         var projectile = new MagicProjectile
         {
             Name = def.ItemId + "Projectile",
             Position = spawnPos,
             Velocity = direction * def.SpeedWorldPerSec,
             Damage = damage,
+            CritChance = MagicCritChance + SelectedItemCriticalBonus,
+            ApplyDamageVariance = true,
+            Knockback = ApplySelectedPrefixKnockback(def.Knockback),
             PierceRemaining = def.Pierce,
             BoltColor = def.Color,
             Kind = DamageType.Magic,
@@ -233,6 +487,7 @@ public partial class Player
             UsesStaticNPCImmunity = def.UsesStaticImmunity,
             StaticHitCooldownSeconds = def.StaticHitCooldownSeconds,
             ArmorPenetration = Mathf.RoundToInt(def.ArmorPenetration),
+            MaxFallSpeed = def.ItemId == "ToxicFlask" ? 32f * (0.5f / 16f) * 60f : 0f,
             TrailColor = new Color(def.Color.R, def.Color.G, def.Color.B, 0.55f),
             TrailIntervalSeconds = 0.06f,
         };

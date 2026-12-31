@@ -72,14 +72,17 @@ public partial class Player
         Vector3 spawnPos = _camera3D.GlobalPosition + forward * 0.9f;
         float speed = (CoinGunShootSpeedPx + ammo.SpeedPx) / BarrelProjectile.PixelsPerTile *
             Constants.BlockSize * 60f;
+        int critChance = RangedCritChance + SelectedItemCriticalBonus;
         var projectile = new GunProjectile
         {
             Name = "CoinGunShot",
             Velocity = forward * speed,
-            Damage = ComputeRangedDamage(ammo.Damage, RollCritical(RangedCritChance)),
+            Damage = ComputeRangedDamage(ammo.Damage),
+            CritChance = critChance,
+            ApplyDamageVariance = true,
             OwnerPlayer = this,
             Kind = DamageType.Ranged,
-            Knockback = 2f,
+            Knockback = ApplySelectedPrefixKnockback(2f),
             BoltColor = ammo.Color,
             LifeSeconds = 10f,
             PierceRemaining = 1,
@@ -99,12 +102,15 @@ public partial class Player
         if (_camera3D == null || _main == null) return false;
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         Vector3 spawnPos = _camera3D.GlobalPosition + forward * 0.95f;
+        int critChance = RangedCritChance + SelectedItemCriticalBonus;
         var projectile = new BarrelProjectile
         {
             Name = "BarrelLauncherShot",
             Velocity = forward * BarrelProjectile.SpeedUnitsPerSecond,
-            Damage = ComputeRangedDamage(baseDamage, RollCritical(RangedCritChance)),
-            Knockback = 8f,
+            Damage = ComputeRangedDamage(baseDamage),
+            CritChance = critChance,
+            ApplyDamageVariance = true,
+            Knockback = ApplySelectedPrefixKnockback(8f),
             OwnerPlayer = this,
         };
         _main.AddChild(projectile);

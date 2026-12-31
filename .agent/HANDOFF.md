@@ -1,7 +1,7 @@
 # Latest Delivery Handoff
-- **Run ID**: `init`
-- **Worker**: `none`
-- **Changed Files**: `none`
-- **Verification**: `not run`
-- **Summary**: 已就绪，等待首轮任务派发。
-- **Open Risks**: None
+- **Run ID**: `stateless-builder`
+- **Worker**: `implement`
+- **Changed Files**: `src/net/MultiplayerManager.cs`, `src/net/RemotePlayerAvatar.cs`, `src/net/MultiplayerServerStore.cs`, `src/net/ServerCommandLine.cs`, `src/net/ServerConsole.cs`, `src/net/ServerRuntime.cs`, `src/ui/start_game/UIMultiplayerLobby.cs`, `src/ui/start_game/UIMultiplayerConnectOptions.cs`, `src/ui/start_game/UIMultiplayerHostOptions.cs`, `src/ui/start_game/StubPanel.cs`, `src/ui/start_game/UIManager.cs`, `src/ui/start_game/StartGame.cs`, `src/ui/start_game/MultiPlayerButton.cs`, `src/ui/start_game/PlayerChoose.cs`, `src/ui/main_game_ui/MultiplayerHudOverlay.cs`, `src/ui/main_game_ui/PvpTeamIconsWidget.cs`, `src/ui/main_game_ui/BossHealthBar.cs`, `src/ui/main_game_ui/MinimapWidget.cs`, `src/ui/main_game_ui/MainGameUi.cs`, `src/ui/main_game_ui/InventoryHud.cs`, `src/commands/VanillaChatCommands.cs`, `src/commands/CommandCore.cs`, `src/entities/bosses/BossDamageTracker.cs`, `src/entities/Entity.cs`, `src/items/MagicProjectile.cs`, `src/Main.cs`, `src/Player.cs`, `src/PlayerPersistence.cs`, `src/WorldFile.cs`, `src/WorldPersistence.cs`, `src/ui/loading/Loading.cs`, `resources/locales/overrides/*.json`, `resources/locales/*.translation`, `resources/images/UI/PVP_0.png`, `README.md`, `README.zh-CN.md`, `_typos.toml`, `tests/gdunit/MultiplayerFeatureTests.cs`, `tests/multiplayer_ui_smoke.gd`, `tests/gdunit/test_multiplayer_team_selector_parity.gd`, `tests/multiplayer_social_*.gd`, `tests/multiplayer_guard_*.gd`, `tests/multiplayer_lobby_showcase.gd`, `tests/multiplayer_hud_showcase.gd`
+- **Verification**: `dotnet build --nologo` 0 warnings/0 errors; `python scripts/pre-commit.py` passed; `typos` passed; `tests/gdunit/MultiplayerFeatureTests.cs` 10/10 passed (report_7440); `tests/multiplayer_ui_smoke.gd` passed; `test_multiplayer_team_selector_parity.gd` passed; `test_i18n.gd` 3/3 passed; rendered captures for lobby + HUD at 1536x900 / 1280x720 / 1024x768 saved under `.godot/continuation/mp_*`.
+- **Summary**: 实现 1.4.6.2 风格联机大厅（角色选择后加入/主持双页签、历史收藏与隐私隐藏、LAN、开房/直连弹窗）、隔离客户端世界缓存与完整世界身份同步、密码/满员/封禁握手与断线覆盖层、原版服务器 CLI/serverconfig/控制台与交互向导、游戏内聊天指令、联机 Boss 血条、地图队友与 Boss 标记、虫洞地图传送、PvP/队伍侧栏、世界进度/城镇 NPC 及远程玩家动作/弹幕/召唤物同步；类 TShock 超范围能力已登记全局 Tracker 8 单。
+- **Open Risks**: 局域网 UDP 同端口多开受单机端口复用限制；专用服务端以 Godot `--headless` 主场景方式启动（非独立二进制，已登记 Tracker）；并发工作区下最终全量 `specified_godot.py test` 未整体重跑，仅跑了本次新增/相关回归与门禁。

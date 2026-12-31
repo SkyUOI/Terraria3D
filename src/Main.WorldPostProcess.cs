@@ -213,6 +213,7 @@ public partial class Main
             }
             AddStructureStationIfMissing("CrimsonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
         }
+        EnsureWorldShadowOrbs();
 
         // Living Tree underground treasure room chest (LivingWoodWand + LeafWand).
         int ltx = WorldFeatures.LivingTreeCenterX, ltz = WorldFeatures.LivingTreeCenterZ;

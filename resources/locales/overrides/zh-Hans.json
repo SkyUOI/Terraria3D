@@ -244,15 +244,15 @@
 			},
 			"MP": {
 				"Title": "多人联机",
-				"PendingHost": "主机模式已选择：请选择角色与世界",
-				"PendingJoin": "加入 {0}:{1}：请选择角色与世界",
+				"PendingHost": "已选择主持游戏：请先选择角色，再在大厅选择世界。",
+				"PendingJoin": "正在加入 {0}:{1}：请选择角色后继续。",
 				"NoMode": "状态: 未选择联机模式",
 				"IPPlaceholder": "服务器 IP",
 				"PortPlaceholder": "端口",
 				"HostButton": "创建主机",
 				"JoinButton": "加入主机",
 				"Cancelled": "状态: 已取消联机",
-				"Hint": "使用任意世界加入：若主机种子不同，本地世界会自动重置为主机种子并重新连接。\n进入世界后自动同步玩家位置与方块改动。",
+				"Hint": "从大厅直连不会覆盖或改动你的本地单人世界。\n在“主持游戏”页签可选择世界并设置端口与密码。",
 				"HostFlow": "主机模式：选择角色和世界后将自动开启服务器",
 				"JoinFlow": "连接 {0}:{1}：选择角色和世界后将自动加入",
 				"Status": {
@@ -269,7 +269,17 @@
 				},
 				"DefaultPlayer": "玩家",
 				"PlayerFallback": "玩家 {0}",
-				"HostName": "主机"
+				"HostName": "主机",
+				"Failure": {
+					"PasswordRequired": "此服务器需要密码。",
+					"WrongPassword": "密码错误。",
+					"Full": "服务器已满员。",
+					"Banned": "你已被此服务器封禁。",
+					"Kicked": "你已被服务器踢出。",
+					"ConnectionFailed": "无法连接到服务器。",
+					"Disconnected": "服务器已断开连接。",
+					"KickDefault": "已被服务器踢出。"
+				}
 			},
 			"WorldCreate": {
 				"NamePlaceholder": "输入世界名称...",
@@ -343,8 +353,8 @@
 				"WoodWall": "用于房屋的背景墙",
 				"StoneWall": "用于房屋的背景墙",
 				"WandOfSparking": "消耗 2 点魔力，射出炽热火花",
-				"AmethystStaff": "消耗 5 点魔力，射出紫晶魔弹",
-				"DiamondStaff": "消耗 8 点魔力，射出可穿透的钻石魔弹",
+				"AmethystStaff": "消耗 7 点魔力，射出紫晶魔弹",
+				"DiamondStaff": "消耗 9 点魔力，射出钻石魔弹",
 				"NightsEdge": "由四把暗黑之剑锻造而成",
 				"Excalibur": "困难模式下的神圣之光利刃",
 				"TerraBlade": "发射可穿透的纯净泰拉能量剑气",
@@ -562,7 +572,13 @@
 					"Reload": "重新加载 TShock 指令配置文件。",
 					"ServerInfo": "显示服务器状态与指令统计信息。",
 					"Off": "保存状态并关闭当前联机房主服务。",
-					"Annoy": "向指定玩家发送提示消息。"
+					"Annoy": "向指定玩家发送提示消息。",
+					"VanillaPlaying": "列出所有在线玩家（原版 /playing）。",
+					"VanillaDeath": "显示你的 PvE 死亡次数（/death）。",
+					"VanillaPvpDeath": "显示你的 PvP 死亡次数（/pvpdeath）。",
+					"VanillaAllDeath": "显示所有玩家的 PvE 死亡次数（/alldeath）。",
+					"VanillaAllPvpDeath": "显示所有玩家的 PvP 死亡次数（/allpvpdeath）。",
+					"VanillaBossDamage": "显示最近的 Boss 伤害贡献（/bossdamage）。"
 				},
 				"Account": {
 					"Exists": "账号 '{0}' 已存在。",
@@ -752,7 +768,73 @@
 					"Teleported": "已传送至传送点 '{0}'。",
 					"Sent": "已将 {0} 传送至 '{1}'。"
 				}
-			}
+			},
+			"Lobby": {
+				"Title": "多人游戏",
+				"JoinTab": "加入",
+				"HostTab": "主持游戏",
+				"Hint": "选择服务器加入，或主持一个世界邀请好友。",
+				"JoinHint": "这里会显示历史、收藏和局域网发现的服务器；可隐藏地址与密码保护隐私。",
+				"HostHint": "选择要主持的世界，好友通过你的 IP 与端口加入。",
+				"DirectConnect": "直接连接",
+				"RefreshLan": "刷新局域网",
+				"NoServers": "还没有保存或发现的服务器。点击“直接连接”或主持游戏。",
+				"CreateOrSelectWorld": "选择 / 创建世界",
+				"RefreshWorlds": "刷新",
+				"NoWorlds": "还没有世界。点击“选择 / 创建世界”新建一个。",
+				"ConnectTitle": "加入服务器",
+				"AddressLabel": "地址",
+				"PortLabel": "端口",
+				"PasswordLabel": "密码",
+				"NameLabel": "名称",
+				"NamePlaceholder": "可选服务器名称",
+				"Favorite": "收藏",
+				"PrivacyHide": "隐藏地址与密码",
+				"SaveButton": "保存",
+				"ConnectButton": "加入",
+				"HostTitle": "主持游戏",
+				"MaxPlayersLabel": "人数上限",
+				"MotdLabel": "欢迎公告",
+				"MotdPlaceholder": "欢迎来到我的世界！",
+				"SecureChat": "安全聊天",
+				"AutoShutdown": "自动关闭",
+				"NoUpnp": "禁用 UPnP",
+				"HostConfirm": "开房",
+				"HostingWorldLabel": "主持世界：{0}",
+				"StatusFormat": "服务器数量：{0} · 局域网发现：{1}",
+				"PasswordBadge": "密码",
+				"HiddenBadge": "已隐藏",
+				"EditButton": "编辑",
+				"ShowButton": "显示",
+				"HideButton": "隐藏",
+				"DeleteButton": "删除",
+				"HostThisWorld": "主持",
+				"ErrAddressRequired": "请输入服务器地址。",
+				"ErrPortInvalid": "端口必须在 1 到 65535 之间。",
+				"ErrMaxPlayers": "人数上限必须在 1 到 255 之间。"
+			},
+			"Multiplayer": {
+				"OnlineButton": "在线玩家",
+				"OnlineButtonCount": "在线玩家 ({0})",
+				"OnlineTitle": "在线玩家",
+				"Refresh": "刷新",
+				"Disconnect": "断开连接",
+				"Close": "关闭",
+				"FailureTitle": "连接已断开",
+				"Retry": "重试",
+				"ReturnToLobby": "返回大厅",
+				"ReturnToMenu": "返回主菜单",
+				"ReturnHint": "可以重试连接、返回联机大厅或回到主菜单。",
+				"Hosting": "主持中",
+				"Connected": "已连接",
+				"PvpOn": "PvP 开",
+				"PvpOff": "PvP 关"
+			},
+			"BossDamage": {
+				"Line": "{0}：总伤害 {1} | {2}",
+				"Empty": "最近没有记录到 Boss 伤害。"
+			},
+			"Cooldown": "切换队伍/PvP 冷却中（5 秒）。"
 		}
 	},
 	"Items": {

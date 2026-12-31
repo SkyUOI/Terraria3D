@@ -175,6 +175,8 @@ func test_combat_utility_potion_buffs_and_quickbuff() -> void:
 	assert_bool(absf(float(player.PickSpeedMultiplier) - 1.0) < 0.0001).is_true()
 
 	# 8) Endurance: -10% damage taken after defense, Buff_114 icon/tooltip.
+	# Neutralize incoming DamageVar so the defense/endurance formula is deterministic.
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	player.Health = 100000
 	player.TakeDamage(100, Vector3.ZERO, 0.0, 0)
 	var baseline_loss := 100000 - int(player.Health)
@@ -184,9 +186,11 @@ func test_combat_utility_potion_buffs_and_quickbuff() -> void:
 	await _assert_active_icon(ui, "Buff_114.png", "Game.BuffName.Endurance", "Game.BuffDescription.Endurance")
 	player.Health = 100000
 	player.TakeDamage(100, Vector3.ZERO, 0.0, 0)
+	# Vanilla Player.Hurt: (int)((1f - 0.1f) * 100) truncates float 89.99999 to 89.
 	assert_int(int(player.Health)).override_failure_message(
-		"Endurance should reduce 100 damage to 90").is_equal(99910)
+		"Endurance should reduce 100 damage to vanilla (int)(0.9f * 100) = 89").is_equal(99911)
 	player.RemoveBuff("Endurance")
+	player.IncomingDamageVarianceRollOverrideForTest = -2147483648
 	await get_tree().process_frame
 	await get_tree().process_frame
 

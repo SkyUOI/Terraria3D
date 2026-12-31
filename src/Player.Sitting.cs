@@ -1,5 +1,7 @@
 using System;
 using Godot;
+using Terraria3D.entities.npcs;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -155,6 +157,39 @@ public partial class Player
         Vector3 seatFloor = _sittingChair!.GlobalPosition;
         GlobalPosition = new Vector3(seatFloor.X, seatFloor.Y + FeetOffsetY, seatFloor.Z);
         Velocity = Vector3.Zero;
+        TryTriggerRedHatSkeletronOnBench();
+    }
+
+    private static bool IsBenchFurniture(string id) =>
+        id.EndsWith("Sofa", StringComparison.Ordinal) ||
+        id is "Bench" or "PalmWoodBench" or "MushroomBench" or
+            "CrystalSofaHowDoesThatEvenWork" or "ChippysCouch";
+
+    /// <summary>
+    /// Vanilla PlayerSittingHelper.UpdateSitting: sitting on a Bench at night while holding
+    /// ClothierVoodooDoll with the Clothier nearby invokes NPC.RedHatSkeletron (ai[3] = 1).
+    /// 3D mapping: the standing Clothier within 32 m substitutes for Collision.CanHit.
+    /// </summary>
+    private void TryTriggerRedHatSkeletronOnBench()
+    {
+        if (_main == null || _sittingChair == null || _main.Network?.IsClient == true) return;
+        if (!IsBenchFurniture(_sittingChair.FurnitureId) || !_main.IsNight) return;
+        if (Inventory.SelectedItem?.ItemId != "ClothierVoodooDoll") return;
+        if (_main.SpawnManager == null || _main.SpawnManager.AnySkeletronAlive()) return;
+        Npc? clothier = null;
+        float bestDistance = float.PositiveInfinity;
+        foreach (Node node in GetTree().GetNodesInGroup("npc"))
+        {
+            if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead ||
+                npc.IsQueuedForDeletion() || npc.TypeId != "Clothier")
+                continue;
+            float distance = npc.GlobalPosition.DistanceSquaredTo(GlobalPosition);
+            if (distance >= bestDistance || distance > 32f * 32f) continue;
+            bestDistance = distance;
+            clothier = npc;
+        }
+        if (clothier == null) return;
+        _main.SpawnManager.SpawnRedHatSkeletron(clothier.GlobalPosition + Vector3.Up * 1.8f);
     }
 
     private void ApplySittingView()
@@ -189,9 +224,13 @@ public partial class Player
         PlacedHouseItem? best = null;
         PlacedHouseItem? bestClock = null;
         PlacedHouseItem? bestBed = null;
+        PlacedHouseItem? bestSign = null;
         float bestDistance = float.PositiveInfinity;
         float bestClockDistance = float.PositiveInfinity;
         float bestBedDistance = float.PositiveInfinity;
+        float bestSignDistance = float.PositiveInfinity;
+        WiringSystem.WiredDevice? bestAnnouncement = null;
+        float bestAnnouncementDistance = float.PositiveInfinity;
         foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
         {
             if (node is not PlacedHouseItem chair || !GodotObject.IsInstanceValid(chair) ||
@@ -225,12 +264,70 @@ public partial class Player
                 bestClockDistance = distance;
                 bestClock = chair;
             }
+            else if (PlacedHouseItem.IsSignFurniture(chair.FurnitureId))
+            {
+                Aabb bounds = chair.ModelBounds;
+                if (!bounds.IntersectsSegment(from, end)) continue;
+                float distance = from.DistanceSquaredTo(bounds.GetCenter());
+                if (distance >= bestSignDistance) continue;
+                bestSignDistance = distance;
+                bestSign = chair;
+            }
+        }
+        if (_main.Wiring != null)
+        {
+            foreach (var device in _main.Wiring.Devices)
+            {
+                if (device.DeviceType != "AnnouncementBox") continue;
+                Vector3 center = _main.Terrain.ToGlobal((Vector3)device.VoxelPos + Vector3.One * 0.5f);
+                var bounds = new Aabb(center - Vector3.One * 0.5f, Vector3.One);
+                if (!bounds.IntersectsSegment(from, end)) continue;
+                float distance = from.DistanceSquaredTo(center);
+                if (distance >= bestAnnouncementDistance) continue;
+                bestAnnouncementDistance = distance;
+                bestAnnouncement = device;
+            }
         }
         if (bestBed != null) return TryToggleBedSpawn(bestBed);
         if (best != null) return TrySitOnChair(best);
-        if (bestClock == null) return false;
-        SendVanillaClockMessage();
-        return true;
+        float bestOtherDistance = Mathf.Min(bestSignDistance, bestAnnouncementDistance);
+        if (bestClock != null && bestClockDistance <= bestOtherDistance)
+        {
+            SendVanillaClockMessage();
+            return true;
+        }
+        if (bestSign != null && bestSignDistance <= bestAnnouncementDistance)
+        {
+            OpenSignEditor(bestSign);
+            return true;
+        }
+        if (bestAnnouncement != null)
+        {
+            OpenAnnouncementBoxEditor(bestAnnouncement);
+            return true;
+        }
+        if (bestClock != null)
+        {
+            SendVanillaClockMessage();
+            return true;
+        }
+        return false;
+    }
+
+    private void OpenSignEditor(PlacedHouseItem sign)
+    {
+        if (_mainGameUi == null) return;
+        _mainGameUi.OpenMultilinePrompt(sign.SignText, text =>
+        {
+            if (!GodotObject.IsInstanceValid(sign)) return;
+            sign.SignText = text;
+        });
+    }
+
+    private void OpenAnnouncementBoxEditor(WiringSystem.WiredDevice device)
+    {
+        if (_mainGameUi == null) return;
+        _mainGameUi.OpenMultilinePrompt(device.MessageText, text => device.MessageText = text);
     }
 
     private static bool IsClockFurnitureId(string furnitureId) =>
@@ -250,7 +347,7 @@ public partial class Player
         int h12 = h24 % 12;
         if (h12 == 0) h12 = 12;
         string timeText = $"{h12}:{minute:D2} {suffix}";
-        VanillaChat.SayServerMessage(_main, "Main.Game.Time", timeText);
+        VanillaChat.SayServerMessageLocal(_main, "Main.Game.Time", timeText);
     }
 
     /// <summary>Deterministic test tick for the sitting update (normally called from Move).</summary>

@@ -11,6 +11,105 @@ public class WorldFile
 {
     public const string WldDir = "user://Worlds";
     public const string ChunksDir = "Chunks";
+    /// <summary>Prefix for isolated multiplayer client cache worlds (never listed as single-player worlds).</summary>
+    public const string ClientCachePrefix = "__mpcache_";
+    public const string ClientCacheRoot = "user://MultiplayerCache";
+
+    public static bool IsClientCacheName(string? name) =>
+        !string.IsNullOrEmpty(name) && name.StartsWith(ClientCachePrefix, StringComparison.Ordinal);
+
+    public static string NewClientCacheName(string address, int port)
+    {
+        string key = (address ?? "127.0.0.1").Trim().ToLowerInvariant() + ":" + port;
+        unchecked
+        {
+            uint hash = 2166136261u;
+            foreach (char c in key) hash = (hash ^ c) * 16777619u;
+            return $"{ClientCachePrefix}{port}_{hash:x8}";
+        }
+    }
+
+    /// <summary>Create/load an isolated client cache world. Never touches normal Worlds saves.</summary>
+    public static void PrepareClientCacheWorld(string cacheName, WldData? hostIdentity = null)
+    {
+        if (!IsClientCacheName(cacheName)) return;
+        string dir = GetWorldDataPath(cacheName);
+        string wldPath = GetWldFilePath(cacheName);
+        bool exists = File.Exists(wldPath);
+        if (exists && hostIdentity == null) return;
+        // Rebuild from scratch whenever the authoritative host identity changes.
+        if (exists)
+        {
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+            catch { /* best-effort; stale files are overwritten below */ }
+            Directory.CreateDirectory(dir);
+        }
+        Directory.CreateDirectory(dir);
+        var data = hostIdentity != null
+            ? new WldData(hostIdentity.Seed)
+            {
+                WorldName = cacheName,
+                HostWorldName = string.IsNullOrEmpty(hostIdentity.HostWorldName)
+                    ? hostIdentity.WorldName : hostIdentity.HostWorldName,
+                Seed = hostIdentity.Seed,
+                RandomState = hostIdentity.RandomState,
+                WorldSize = string.IsNullOrEmpty(hostIdentity.WorldSize) ? "Medium" : hostIdentity.WorldSize,
+                Difficulty = string.IsNullOrEmpty(hostIdentity.Difficulty) ? "Classic" : hostIdentity.Difficulty,
+                WorldEvil = hostIdentity.WorldEvil == "Crimson" ? "Crimson" : "Corruption",
+                DrunkWorld = hostIdentity.DrunkWorld,
+                GetGoodWorld = hostIdentity.GetGoodWorld,
+                RemixWorld = hostIdentity.RemixWorld,
+                NotTheBeesWorld = hostIdentity.NotTheBeesWorld,
+                NoTrapsWorld = hostIdentity.NoTrapsWorld,
+                TenthAnniversaryWorld = hostIdentity.TenthAnniversaryWorld,
+                InfectedWorld = hostIdentity.InfectedWorld,
+                DontStarveWorld = hostIdentity.DontStarveWorld,
+                SkyblockWorld = hostIdentity.SkyblockWorld,
+                VampireWorld = hostIdentity.VampireWorld,
+                CreatedAt = hostIdentity.CreatedAt,
+            }
+            : new WldData(2111255746u)
+            {
+                WorldName = cacheName,
+                HostWorldName = cacheName,
+                WorldSize = "Medium",
+                Difficulty = "Classic",
+                WorldEvil = "Corruption",
+            };
+        try
+        {
+            SaveFiles.Write(wldPath, data);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[WorldFile] Failed to prepare isolated client cache '{cacheName}': {ex.Message}");
+        }
+    }
+
+    public static void DeleteClientCache(string cacheName)
+    {
+        if (!IsClientCacheName(cacheName)) return;
+        string dir = GetWorldDataPath(cacheName);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+    }
+
+    public static WldData? ReadWorldDataRaw(string worldName)
+    {
+        try
+        {
+            string path = GetWldFilePath(worldName);
+            if (!File.Exists(path)) return null;
+            using var f = File.OpenRead(path);
+            return JsonSerializer.Deserialize<WldData>(f);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     public static List<WldData> ListWorlds()
     {
@@ -69,6 +168,7 @@ public class WorldFile
     {
         if (data == null) return;
         main.WorldName = data.WorldName;
+        main.WorldDisplayName = string.IsNullOrEmpty(data.HostWorldName) ? data.WorldName : data.HostWorldName;
         main.SetWorldSeed(data.Seed);
         main.WorldDifficulty = string.IsNullOrEmpty(data.Difficulty) ? "Classic" : data.Difficulty;
         string normalizedSize = WorldPlan.NormalizeWorldSize(data.WorldSize);
@@ -81,9 +181,10 @@ public class WorldFile
         BiomeDetector.WorldEvil = string.IsNullOrEmpty(data.WorldEvil) ? "Corruption" : data.WorldEvil;
         BiomeDetector.SeedAll((int)data.Seed, data.DrunkWorld, data.GetGoodWorld, data.RemixWorld,
             data.NotTheBeesWorld, data.NoTrapsWorld, data.TenthAnniversaryWorld, normalizedSize,
-            data.InfectedWorld);
+            data.InfectedWorld, data.DontStarveWorld);
         // Vanilla Main.skyblockWorld / WorldGen.Skyblock.lowTiles (weather SceneMetrics 300 branch).
         WorldPlan.SetSkyblockWorld(data.SkyblockWorld);
+        WorldPlan.SetVampireWorld(data.VampireWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -132,7 +233,9 @@ public class WorldFile
             NoTrapsWorld = special.NoTraps,
             TenthAnniversaryWorld = special.TenthAnniversary,
             InfectedWorld = special.Infected,
+            DontStarveWorld = special.DontStarve,
             SkyblockWorld = special.Skyblock,
+            VampireWorld = special.Vampire,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
     }
@@ -159,7 +262,8 @@ public class WorldFile
     /// Host-authoritative multiplayer reset: adopt the host world's seed, evil, and difficulty
     /// for the local replica and clear stale local chunks/state before the scene reloads.
     /// </summary>
-    public static void ResetWorldForMultiplayer(string localWorldName, uint seed, string worldEvil, string difficulty)
+    public static void ResetWorldForMultiplayer(string localWorldName, uint seed, string worldEvil, string difficulty,
+        WldData? hostIdentity = null)
     {
         string name = string.IsNullOrEmpty(localWorldName) ? "Test" : localWorldName;
         string dataDir = GetWorldDataPath(name);
@@ -182,9 +286,21 @@ public class WorldFile
         var data = new WldData(seed)
         {
             WorldName = name,
-            WorldSize = "Medium",
+            HostWorldName = string.IsNullOrEmpty(hostIdentity?.HostWorldName)
+                ? hostIdentity?.WorldName ?? string.Empty : hostIdentity!.HostWorldName,
+            WorldSize = WorldPlan.NormalizeWorldSize(hostIdentity?.WorldSize ?? "Medium"),
             Difficulty = resolvedDifficulty,
             WorldEvil = resolvedEvil,
+            DrunkWorld = hostIdentity?.DrunkWorld ?? false,
+            GetGoodWorld = hostIdentity?.GetGoodWorld ?? false,
+            RemixWorld = hostIdentity?.RemixWorld ?? false,
+            NotTheBeesWorld = hostIdentity?.NotTheBeesWorld ?? false,
+            NoTrapsWorld = hostIdentity?.NoTrapsWorld ?? false,
+            TenthAnniversaryWorld = hostIdentity?.TenthAnniversaryWorld ?? false,
+            InfectedWorld = hostIdentity?.InfectedWorld ?? false,
+            DontStarveWorld = hostIdentity?.DontStarveWorld ?? false,
+            SkyblockWorld = hostIdentity?.SkyblockWorld ?? false,
+            VampireWorld = hostIdentity?.VampireWorld ?? false,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
         };
         SaveWorldMeta(data);
@@ -306,11 +422,15 @@ public class WorldFile
 
     public static string GetWorldDataPath(string worldName)
     {
+        if (IsClientCacheName(worldName))
+            return ProjectSettings.GlobalizePath(ClientCacheRoot.PathJoin(worldName));
         return ProjectSettings.GlobalizePath(WldDir.PathJoin(worldName));
     }
 
     public static string GetWldFilePath(string worldName)
     {
+        if (IsClientCacheName(worldName))
+            return GetWorldDataPath(worldName).PathJoin("world.wld");
         return ProjectSettings.GlobalizePath(WldDir.PathJoin(worldName + ".wld"));
     }
 
@@ -331,6 +451,8 @@ public readonly record struct WorldListProgress(bool IsHardMode, bool DefeatedMo
 public class WldData
 {
     public string WorldName { get; set; } = "";
+    /// <summary>Original host world name for isolated multiplayer client cache worlds.</summary>
+    public string HostWorldName { get; set; } = "";
     public uint Seed { get; set; }
     public ulong RandomState;
     public string WorldSize { get; set; } = "Medium";
@@ -344,8 +466,10 @@ public class WldData
     public bool NoTrapsWorld { get; set; }
     public bool TenthAnniversaryWorld { get; set; }
     public bool InfectedWorld { get; set; }
+    public bool DontStarveWorld { get; set; }
     /// <summary>Vanilla WorldFileData.SkyblockWorld (WorldSeedOption_Skyblock).</summary>
     public bool SkyblockWorld { get; set; }
+    public bool VampireWorld { get; set; }
     public bool IsFavorite { get; set; }
     public string CreatedAt { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
     // Multi-pass blueprint summary computed during world creation (WorldGenRunner).

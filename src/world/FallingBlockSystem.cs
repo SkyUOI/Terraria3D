@@ -73,6 +73,7 @@ public partial class FallingBlockSystem : Node3D
     private sealed class FallingBlock : FallingBody
     {
         public string BlockId = string.Empty;
+        public int ProjectileId;
         public int Model;
         public int TileId;
         public float Offset;
@@ -190,6 +191,15 @@ public partial class FallingBlockSystem : Node3D
         int tileId = Blocks.TileId(id);
         return tileId >= 0 && SandfallDestroyedTileIds.Contains(tileId);
     }
+
+    /// <summary>
+    /// Vanilla AI_010 also destroys placed tiles 105 (Statues) and 665 (LifeCrystalBoulder);
+    /// in 3D these are floor-furniture nodes rather than voxel models.
+    /// </summary>
+    public static bool IsSandfallDestroyedPlacedFurniture(string? furnitureId) =>
+        !string.IsNullOrEmpty(furnitureId) &&
+        (furnitureId.EndsWith("Statue", StringComparison.Ordinal) ||
+         furnitureId == "LifeCrystalBoulder");
 
     /// <summary>
     /// Vanilla AI_010 topSlope() branch: slopes 1/2 (BlockShape.Slope1=2 / Slope2=3)
@@ -421,6 +431,7 @@ public partial class FallingBlockSystem : Node3D
         var fall = new FallingBlock
         {
             BlockId = blockId,
+            ProjectileId = FallingBlockProjectileId(blockId),
             Model = model,
             TileId = tileId,
             Cell = cell,
@@ -440,6 +451,18 @@ public partial class FallingBlockSystem : Node3D
         Vector3 center = MainScene.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
         MiningDust.Spawn(this, center, tileId, false, blockId);
     }
+
+    /// <summary>Vanilla WorldGen.GetSandfallProjData tile-to-projectile ids for the six sandfall blocks.</summary>
+    private static int FallingBlockProjectileId(string blockId) => blockId switch
+    {
+        "Sand" => 31,
+        "EbonsandBlock" => 56,
+        "CrimsandBlock" => 241,
+        "Pearlsand" => 67,
+        "SiltBlock" => 71,
+        "SlushBlock" => 179,
+        _ => 31,
+    };
 
     private MeshInstance3D? CreateFallingVisual(string blockId)
     {
@@ -598,6 +621,7 @@ public partial class FallingBlockSystem : Node3D
                     int nextModel = (int)tool.GetVoxel(nextCell);
                     if (nextModel == 0)
                     {
+                        TryDestroySandfallPlacedFurniture(nextCell);
                         fall.Cell = nextCell;
                         fall.Offset -= 1f;
                         if (fall.Cell.Y < MinWorldY)
@@ -697,6 +721,23 @@ public partial class FallingBlockSystem : Node3D
         SoundManager.PlayTileImpact(tileId, false, center);
         MiningDust.Spawn(this, center, tileId, false, blockId);
         TotalSmoothedSlopes++;
+    }
+
+    private bool TryDestroySandfallPlacedFurniture(Vector3I cell)
+    {
+        if (MainScene?.GetTree() == null) return false;
+        PlacedHouseItem? item = PlacedHouseItem.FloorAt(MainScene, cell);
+        if (item == null || item.IsQueuedForDeletion() ||
+            !IsSandfallDestroyedPlacedFurniture(item.FurnitureId)) return false;
+        string furnitureId = item.FurnitureId;
+        int tileId = furnitureId == "LifeCrystalBoulder" ? 665 : 105;
+        Vector3 center = MainScene.Terrain!.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
+        MainScene.MiningSystem?.ClearFurnitureDamage(item.VoxelPos, furnitureId);
+        if (!item.TakeFloorModel(MainScene)) return false;
+        SoundManager.PlayTileImpact(tileId, true, center);
+        MiningDust.Spawn(this, center, tileId, true, furnitureId);
+        TotalSandfallDestroyedBlocks++;
+        return true;
     }
 
     private void BreakSandfallDestroyedBlock(VoxelTool tool, Vector3I cell, int model)
@@ -1194,7 +1235,8 @@ public partial class FallingBlockSystem : Node3D
             {
                 fall.HitPlayer = true;
                 TotalDamageEvents++;
-                player.TakeDamage(FallingBlockDamage, Vector3.Down, 1.5f, DamageType.Contact);
+                player.TakeDamage(FallingBlockDamage, Vector3.Down, 1.5f, DamageType.Contact,
+                    VanillaDeathMessages.ForProjectileId(fall.ProjectileId));
             }
         }
 

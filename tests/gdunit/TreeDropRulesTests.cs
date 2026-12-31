@@ -108,4 +108,46 @@ public partial class TreeDropRulesTests
         AssertInt(TreeDropRules.PalmTenthAnniversaryExtra(2)).IsEqual(4);
         AssertInt(TreeDropRules.PalmTenthAnniversaryExtra(5)).IsEqual(4);
     }
+
+    [TestCase]
+    public void GemTreeCellAndSeedDropsMatchVanillaSetGemTreeDrops()
+    {
+        (TreeKind Kind, string Gem, string Seed)[] gems =
+        [
+            (TreeKind.GemTopaz, "Topaz", "GemTreeTopazSeed"),
+            (TreeKind.GemAmethyst, "Amethyst", "GemTreeAmethystSeed"),
+            (TreeKind.GemSapphire, "Sapphire", "GemTreeSapphireSeed"),
+            (TreeKind.GemEmerald, "Emerald", "GemTreeEmeraldSeed"),
+            (TreeKind.GemRuby, "Ruby", "GemTreeRubySeed"),
+            (TreeKind.GemDiamond, "Diamond", "GemTreeDiamondSeed"),
+            (TreeKind.GemAmber, "Amber", "GemTreeAmberSeed"),
+        ];
+        foreach (var (kind, gem, seed) in gems)
+        {
+            AssertString(TreeDropRules.GemItemId(kind)).IsEqual(gem);
+            AssertString(TreeDropRules.GemSeedItemId(kind)).IsEqual(seed);
+            // Next(10)==0 -> gem item stack 1 regardless of stone stack roll.
+            var gemDrop = TreeDropRules.RollGemTreeCellDrop(kind, 0, 2);
+            AssertString(gemDrop.ItemId).IsEqual(gem);
+            AssertInt(gemDrop.Stack).IsEqual(1);
+            // Other 9/10 outcomes -> StoneBlock with Next(1,3) stack 1 or 2.
+            var stone1 = TreeDropRules.RollGemTreeCellDrop(kind, 1, 1);
+            AssertString(stone1.ItemId).IsEqual("StoneBlock");
+            AssertInt(stone1.Stack).IsEqual(1);
+            var stone2 = TreeDropRules.RollGemTreeCellDrop(kind, 9, 2);
+            AssertString(stone2.ItemId).IsEqual("StoneBlock");
+            AssertInt(stone2.Stack).IsEqual(2);
+        }
+        AssertBool(TreeDropRules.IsGemTreeKind(TreeKind.Forest)).IsFalse();
+        AssertString(TreeDropRules.GemItemId(TreeKind.Forest)).IsNull();
+        AssertString(TreeDropRules.GemSeedItemId(TreeKind.Forest)).IsNull();
+        AssertString(TreeDropRules.RollGemTreeCellDrop(TreeKind.Forest, 0, 1).ItemId).IsEqual(string.Empty);
+        AssertInt(TreeDropRules.RollGemTreeCellDrop(TreeKind.Sakura, 0, 1).Stack).IsEqual(0);
+        AssertString(TreeDropRules.RollGemTreeCellDrop(TreeKind.Willow, 5, 1).ItemId).IsEqual(string.Empty);
+
+        // Only bottom-root cells roll the 1/2 gem seed secondary drop.
+        AssertBool(TreeDropRules.ShouldDropGemTreeSeed(true, 0)).IsTrue();
+        AssertBool(TreeDropRules.ShouldDropGemTreeSeed(true, 1)).IsFalse();
+        AssertBool(TreeDropRules.ShouldDropGemTreeSeed(false, 0)).IsFalse();
+    }
 }

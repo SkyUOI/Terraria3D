@@ -18,7 +18,13 @@ public partial class XenopopperBubble : Node3D
     public Vector3 Velocity { get; set; }
     public Vector3 AimDirection { get; set; } = Vector3.Forward;
     public int Damage { get; set; } = 45;
+    public bool Crit { get; set; }
+    public int CritChance { get; set; }
+    public bool ApplyDamageVariance { get; set; }
+    public int ArmorPenetration { get; set; }
     public float BulletSpeed { get; set; } = 12f * 0.03125f * 60f;
+    public int AmmoProjectileId { get; set; }
+    public string AmmoSourceItemId { get; set; } = "Xenopopper";
     public float Knockback { get; set; } = 3f;
     public float LifeSeconds { get; set; } = VanillaLifetimeSeconds;
     public int BulletsFired { get; private set; }
@@ -110,21 +116,38 @@ public partial class XenopopperBubble : Node3D
         Vector3 dir = AimDirection;
         if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
         dir = dir.Normalized();
-        var bullet = new GunProjectile
+        if (AmmoProjectileId > 0 && OwnerPlayer != null &&
+            GodotObject.IsInstanceValid(OwnerPlayer))
         {
-            Name = "XenopopperBullet",
-            Position = GlobalPosition,
-            Velocity = dir * BulletSpeed,
-            Damage = Damage,
-            OwnerPlayer = OwnerPlayer,
-            Kind = DamageType.Ranged,
-            PierceRemaining = 1,
-            Knockback = Knockback,
-            BoltColor = new Color(0.45f, 0.95f, 1f),
-            LifeSeconds = 1.8f,
-        };
-        parent.AddChild(bullet);
-        bullet.GlobalPosition = GlobalPosition;
+            // Vanilla Projectile 444 stores projToShoot in localAI[0] and speed in
+            // localAI[1]; on burst it spawns that ammo projectile toward the aim.
+            OwnerPlayer.SpawnSpecialAmmoProjectileWithStats(AmmoProjectileId,
+                string.IsNullOrEmpty(AmmoSourceItemId) ? "Xenopopper" : AmmoSourceItemId,
+                Damage, CritChance, Knockback, dir * BulletSpeed, GlobalPosition,
+                ArmorPenetration);
+        }
+        else
+        {
+            var bullet = new GunProjectile
+            {
+                Name = "XenopopperBullet",
+                Position = GlobalPosition,
+                Velocity = dir * BulletSpeed,
+                Damage = Damage,
+                Crit = Crit,
+                CritChance = CritChance,
+                ApplyDamageVariance = ApplyDamageVariance,
+                ArmorPenetration = ArmorPenetration,
+                OwnerPlayer = OwnerPlayer,
+                Kind = DamageType.Ranged,
+                PierceRemaining = 1,
+                Knockback = Knockback,
+                BoltColor = new Color(0.45f, 0.95f, 1f),
+                LifeSeconds = 1.8f,
+            };
+            parent.AddChild(bullet);
+            bullet.GlobalPosition = GlobalPosition;
+        }
         BulletsFired = 1;
         SoundManager.Play("Item_96", -8f, 0.08f);
         QueueFree();

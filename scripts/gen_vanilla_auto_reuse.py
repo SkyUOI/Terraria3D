@@ -31,7 +31,30 @@ DEFAULTS_FUNCTIONS = (
     "SetDefaults4",
     "SetDefaults5",
 )
-TRACKED_FIELDS = ("autoReuse", "channel")
+TRACKED_FIELDS = (
+    "autoReuse",
+    "channel",
+    "damage",
+    "knockBack",
+    "useTime",
+    "useAnimation",
+    "mana",
+    "shootSpeed",
+    "crit",
+    "shoot",
+)
+DEFAULT_STATE: dict[str, object] = {
+    "autoReuse": False,
+    "channel": False,
+    "damage": -1,
+    "knockBack": 0.0,
+    "useTime": 100,
+    "useAnimation": 100,
+    "mana": 0,
+    "shootSpeed": 0.0,
+    "crit": 0,
+    "shoot": 0,
+}
 TOKEN_RE = re.compile(
     r'\s+|//[^\n]*|/\*.*?\*/|@"(?:[^"]|"")*"|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|'
     r"\d+\.\d+[fFdD]?|\d+[fFdDlLuU]*|[A-Za-z_]\w*|"
@@ -246,22 +269,28 @@ class Parser:
             return None
 
         depth = 0
-        equals_index: int | None = None
+        op_index: int | None = None
+        op = "="
         for index, current in enumerate(tokens):
             if current in ("(", "[", "{"):
                 depth += 1
             elif current in (")", "]", "}"):
                 depth -= 1
-            elif current == "=" and depth == 0:
-                equals_index = index
+            elif current in ("=", "+=", "-=", "*=", "/=") and depth == 0:
+                op_index = index
+                op = current
                 break
-        if equals_index is not None:
-            lhs = tokens[:equals_index]
-            rhs = tokens[equals_index + 1 :]
+        if op_index is not None:
+            lhs = tokens[:op_index]
+            rhs = tokens[op_index + 1 :]
             identifiers = [item for item in lhs if re.match(r"^[A-Za-z_]\w*$", item)]
             field = identifiers[-1] if identifiers else None
             if field in TRACKED_FIELDS:
-                return ("assign", field, rhs)
+                if len(rhs) >= 3 and rhs[0] == "(" and rhs[-1] == ")":
+                    inner = parse_assignment_tokens(rhs[1:-1])
+                    if inner is not None and inner[0] == "assign":
+                        return ("block", [inner, ("assign", field, op, inner[3])])
+                return ("assign", field, op, rhs)
             return None
 
         if "(" in tokens:
@@ -361,7 +390,7 @@ def parse_params(params_str: str) -> list[tuple[str, str | None, str]]:
     return params
 
 
-def parse_literal(tokens: list[str]) -> bool | int | None:
+def parse_literal(tokens: list[str]) -> bool | int | float | None:
     if len(tokens) == 1:
         token = tokens[0]
         if token == "true":
@@ -370,6 +399,10 @@ def parse_literal(tokens: list[str]) -> bool | int | None:
             return False
         if re.match(r"^-?\d+$", token):
             return int(token)
+        if re.match(r"^-?\d+[fFdD]$", token):
+            return float(token[:-1])
+        if re.match(r"^-?\d+\.\d+[fFdD]?$", token):
+            return float(token.rstrip("fFdD"))
     return None
 
 
@@ -420,6 +453,10 @@ def eval_tokens(tokens: list[str], env: dict[str, object]) -> object | None:
             ")",
         ) or re.match(r"^\d+$", token):
             pieces.append(token)
+        elif re.match(r"^\d+[fFdD]$", token):
+            pieces.append(token[:-1])
+        elif re.match(r"^\d+\.\d+[fFdD]?$", token):
+            pieces.append(token.rstrip("fFdD"))
         elif re.match(r"^[A-Za-z_]\w*$", token):
             if token in env:
                 value = env[token]
@@ -439,7 +476,7 @@ def eval_tokens(tokens: list[str], env: dict[str, object]) -> object | None:
 @dataclass
 class Simulation:
     item_type: int
-    state: dict[str, bool]
+    state: dict[str, object]
     steps: int = 0
 
 
@@ -467,7 +504,10 @@ class Interpreter:
                 continue
             for _, body in overloads:
                 source = "\n".join(body)
-                if re.search(r"(?<![\w.])(?:this\.)?(autoReuse|channel)\s*=", source):
+                fields = "|".join(re.escape(field) for field in TRACKED_FIELDS)
+                if re.search(
+                    rf"(?<![\w.])(?:this\.)?(?:{fields})\s*(?:\+|-|\*|/)?=", source
+                ):
                     relevant.add(name)
         changed = True
         excluded = {"ResetStats", "OnCreated", "ChangeItemType", "Prefix", "Clone"}
@@ -491,12 +531,14 @@ class Interpreter:
                         break
         return relevant
 
-    def resolve(self, item_id: int) -> tuple[bool, bool]:
-        simulation = Simulation(
-            item_type=item_id, state={"autoReuse": False, "channel": False}
-        )
+    def resolve_stats(self, item_id: int) -> dict[str, object]:
+        simulation = Simulation(item_type=item_id, state=dict(DEFAULT_STATE))
         self._run_defaults(simulation, item_id)
-        return simulation.state["autoReuse"], simulation.state["channel"]
+        return dict(simulation.state)
+
+    def resolve(self, item_id: int) -> tuple[bool, bool]:
+        state = self.resolve_stats(item_id)
+        return bool(state["autoReuse"]), bool(state["channel"])
 
     def _run_defaults(self, simulation: Simulation, item_type: int) -> None:
         if item_type == 0:
@@ -617,12 +659,39 @@ class Interpreter:
         if kind == "block":
             return self._exec_statements(simulation, node[1], env)
         if kind == "assign":
-            _, field, rhs = node
+            _, field, op, rhs = node
             value = eval_tokens(rhs, env)
             if value is None:
                 value = parse_literal(rhs)
-            if isinstance(value, bool):
-                simulation.state[field] = value
+            if value is not None and field in simulation.state:
+                current = simulation.state[field]
+                if op == "=":
+                    simulation.state[field] = value
+                elif (
+                    op == "+="
+                    and isinstance(current, (int, float))
+                    and isinstance(value, (int, float))
+                ):
+                    simulation.state[field] = current + value
+                elif (
+                    op == "-="
+                    and isinstance(current, (int, float))
+                    and isinstance(value, (int, float))
+                ):
+                    simulation.state[field] = current - value
+                elif (
+                    op == "*="
+                    and isinstance(current, (int, float))
+                    and isinstance(value, (int, float))
+                ):
+                    simulation.state[field] = current * value
+                elif (
+                    op == "/="
+                    and isinstance(current, (int, float))
+                    and isinstance(value, (int, float))
+                    and value
+                ):
+                    simulation.state[field] = current / value
             return None
         if kind == "if":
             _, condition, then_branch, else_branch = node
@@ -728,6 +797,31 @@ def update_items_pack(auto_reuse: set[str], channels: set[str]) -> bool:
         items[name].pop("channel", None)
     ITEMS_JSON.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return True
+
+
+def parse_assignment_tokens(tokens: list[str]):
+    """Parse a single parenthesized nested assignment expression like (useTime = 12)."""
+    depth = 0
+    op_index = None
+    op = "="
+    for index, current in enumerate(tokens):
+        if current in ("(", "[", "{"):
+            depth += 1
+        elif current in (")", "]", "}"):
+            depth -= 1
+        elif current in ("=", "+=", "-=", "*=", "/=") and depth == 0:
+            op_index = index
+            op = current
+            break
+    if op_index is None:
+        return None
+    lhs = tokens[:op_index]
+    rhs = tokens[op_index + 1 :]
+    identifiers = [item for item in lhs if re.match(r"^[A-Za-z_]\w*$", item)]
+    field = identifiers[-1] if identifiers else None
+    if field not in TRACKED_FIELDS:
+        return None
+    return ("assign", field, op, rhs)
 
 
 def main() -> int:

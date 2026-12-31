@@ -279,7 +279,8 @@ public partial class PhantasmalDeathray : Node3D
         kb.Y = 0f;
         kb = kb.LengthSquared() > 0.001f ? kb.Normalized() : CurrentDirection;
         int before = player.Health;
-        player.TakeDamage(Damage, kb, 4.5f, DamageType.Contact);
+        player.TakeDamage(Damage, kb, 4.5f, DamageType.Contact,
+            VanillaDeathMessages.ForProjectileKey("PhantasmalDeathray"));
         if (player.Health < before) HitCount++;
     }
 

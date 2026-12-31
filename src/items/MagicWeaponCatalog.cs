@@ -10,6 +10,7 @@ public enum MagicHazardKind
     NimbusCloud,
     ClingerWall,
     MagnetSphere,
+    ShadowbeamBeam,
 }
 
 /// <summary>
@@ -167,7 +168,7 @@ public static class MagicWeaponCatalog
             // Projectile 20: penetrate 3, timeLeft 600, extraUpdates 2, gravity none.
             new()
             {
-                ItemId = "SpaceGun", ManaCost = 6, UseTimeTicks = 17, ProjectileId = 20,
+                ItemId = "SpaceGun", Knockback = 0.75f, ManaCost = 6, UseTimeTicks = 17, ProjectileId = 20,
                 Color = new Color(0.35f, 0.9f, 1.0f), Pierce = 3, ShootSpeedPxPerTick = 10f,
                 ExtraUpdates = 2, LifeSeconds = 600f / (3f * 60f), CollisionRadius = 0.55f,
                 SpriteName = "Projectile_20", SpritePixelWorldSize = 0.032f, SpriteFps = 30f,
@@ -179,7 +180,7 @@ public static class MagicWeaponCatalog
             // ticks up to tick 100, penetrate 5, tileCollide.
             new()
             {
-                ItemId = "DemonScythe", ManaCost = 14, UseTimeTicks = 20, ProjectileId = 45,
+                ItemId = "DemonScythe", Knockback = 5f, ManaCost = 14, UseTimeTicks = 20, ProjectileId = 45,
                 Color = new Color(0.68f, 0.28f, 0.92f), Pierce = 5, ShootSpeedPxPerTick = 0.2f,
                 LifeSeconds = 60f, CollisionRadius = 0.85f,
                 AccelerationStartTicks = 30f, AccelerationEndTicks = 100f, AccelerationPerTick = 1.06f,
@@ -191,7 +192,7 @@ public static class MagicWeaponCatalog
             // Projectile 93: penetrate 3, usesLocalNPCImmunity cooldown 20 ticks.
             new()
             {
-                ItemId = "MagicDagger", ManaCost = 6, UseTimeTicks = 8, ProjectileId = 93,
+                ItemId = "MagicDagger", Knockback = 3.75f, ManaCost = 6, UseTimeTicks = 8, ProjectileId = 93,
                 Color = new Color(0.78f, 0.45f, 1.0f), Pierce = 3, ShootSpeedPxPerTick = 12f,
                 LifeSeconds = 60f, CollisionRadius = 0.4f,
                 UsesLocalImmunity = true, LocalHitCooldownSeconds = 20f / 60f,
@@ -204,7 +205,7 @@ public static class MagicWeaponCatalog
             // 130 ticks from scale 1.2 to 0.2 and dies, penetrate 1.
             new()
             {
-                ItemId = "CrystalStorm", ManaCost = 5, UseTimeTicks = 7, ProjectileId = 94,
+                ItemId = "CrystalStorm", Knockback = 5f, ManaCost = 5, UseTimeTicks = 7, ProjectileId = 94,
                 Color = new Color(0.86f, 0.4f, 1.0f), Pierce = 1, ShootSpeedPxPerTick = 16f,
                 LifeSeconds = 10f, CollisionRadius = 0.35f, InitialScale = 1.2f,
                 AirDragPerTick = 0.985f, ShrinkAfterTicks = 130f, ShrinkPerTick = 0.05f,
@@ -218,7 +219,7 @@ public static class MagicWeaponCatalog
             // applies Cursed Inferno (buff 39) for 420 ticks.
             new()
             {
-                ItemId = "CursedFlames", ManaCost = 9, UseTimeTicks = 15, ProjectileId = 95,
+                ItemId = "CursedFlames", Knockback = 6.5f, ManaCost = 9, UseTimeTicks = 15, ProjectileId = 95,
                 Color = new Color(0.45f, 1.0f, 0.25f), Pierce = 2, ShootSpeedPxPerTick = 10f,
                 LifeSeconds = 60f, CollisionRadius = 0.45f,
                 GravityPxPerTick2 = 0.2f, GravityDelayTicks = 20f,
@@ -232,7 +233,7 @@ public static class MagicWeaponCatalog
             // decays x0.98/update and dies below 1 px/tick.
             new()
             {
-                ItemId = "UnholyTrident", ManaCost = 19, UseTimeTicks = 27, ProjectileId = 114,
+                ItemId = "UnholyTrident", Knockback = 6.66f, ManaCost = 19, UseTimeTicks = 27, ProjectileId = 114,
                 Color = new Color(1.0f, 0.32f, 0.22f), Pierce = 1, ShootSpeedPxPerTick = 13f,
                 ExtraUpdates = 2, LifeSeconds = 180f / (3f * 60f), CollisionRadius = 0.55f,
                 DecelerationStartTicks = 20f / 3f,
@@ -246,7 +247,7 @@ public static class MagicWeaponCatalog
             // Projectile 359: penetrate 2, applies Frostburn (buff 324) 420 ticks.
             new()
             {
-                ItemId = "FrostStaff", ManaCost = 12, UseTimeTicks = 12, ProjectileId = 359,
+                ItemId = "FrostStaff", Knockback = 5f, ManaCost = 12, UseTimeTicks = 12, ProjectileId = 359,
                 Color = new Color(0.55f, 0.9f, 1.0f), Pierce = 2, ShootSpeedPxPerTick = 16f,
                 LifeSeconds = 60f, CollisionRadius = 0.45f,
                 HitBuffId = "Frostburn", HitBuffSeconds = 7f,
@@ -260,7 +261,7 @@ public static class MagicWeaponCatalog
             // 126 Diamond bigger hitbox.
             new()
             {
-                ItemId = "AmethystStaff", ManaCost = 7, UseTimeTicks = 37, ProjectileId = 121,
+                ItemId = "AmethystStaff", Knockback = 3.25f, ManaCost = 7, UseTimeTicks = 37, ProjectileId = 121,
                 Color = new Color(0.78f, 0.38f, 1.0f), ShootSpeedPxPerTick = 6f,
                 LifeSeconds = 60f, CollisionRadius = 0.5f,
                 HomingRange = 500f * WorldUnitsPerPixel, HomingSpeed = 8f * WorldUnitsPerPixel * 60f,
@@ -270,7 +271,7 @@ public static class MagicWeaponCatalog
             },
             new()
             {
-                ItemId = "TopazStaff", ManaCost = 7, UseTimeTicks = 36, ProjectileId = 122,
+                ItemId = "TopazStaff", Knockback = 3.5f, ManaCost = 7, UseTimeTicks = 36, ProjectileId = 122,
                 Color = new Color(1.0f, 0.74f, 0.2f), ShootSpeedPxPerTick = 6.5f,
                 LifeSeconds = 60f, CollisionRadius = 0.5f,
                 ExplodeOnDeath = true, ExplosionRadius = 160f * 0.5f * WorldUnitsPerPixel,
@@ -280,7 +281,7 @@ public static class MagicWeaponCatalog
             },
             new()
             {
-                ItemId = "SapphireStaff", ManaCost = 8, UseTimeTicks = 34, ProjectileId = 123,
+                ItemId = "SapphireStaff", Knockback = 4f, ManaCost = 8, UseTimeTicks = 34, ProjectileId = 123,
                 Color = new Color(0.28f, 0.58f, 1.0f), ShootSpeedPxPerTick = 7.5f,
                 LifeSeconds = 60f, CollisionRadius = 0.45f, DamageMultiplier = 0.6f,
                 ProjectileCount = 2, SwirlAmplitude = 6f * WorldUnitsPerPixel,
@@ -290,7 +291,7 @@ public static class MagicWeaponCatalog
             },
             new()
             {
-                ItemId = "EmeraldStaff", ManaCost = 8, UseTimeTicks = 32, ProjectileId = 124,
+                ItemId = "EmeraldStaff", Knockback = 4.25f, ManaCost = 8, UseTimeTicks = 32, ProjectileId = 124,
                 Color = new Color(0.25f, 0.95f, 0.55f), Pierce = 2,
                 ShootSpeedPxPerTick = 8f * 5f, // Player.Shoot multiplies FastThenSlow by 5.
                 LifeSeconds = 10f, CollisionRadius = 0.85f,
@@ -301,7 +302,7 @@ public static class MagicWeaponCatalog
             },
             new()
             {
-                ItemId = "AmberStaff", ManaCost = 9, UseTimeTicks = 28, ProjectileId = 597,
+                ItemId = "AmberStaff", Knockback = 4.75f, ManaCost = 9, UseTimeTicks = 28, ProjectileId = 597,
                 Color = new Color(1.0f, 0.62f, 0.15f), Pierce = 3, ShootSpeedPxPerTick = 9f * 1.25f,
                 LifeSeconds = 60f, CollisionRadius = 0.5f, DamageMultiplier = 0.8f,
                 BounceOnTerrain = true, MaxTerrainBounces = 2, TerrainBounceDamping = 0.8f,
@@ -310,7 +311,7 @@ public static class MagicWeaponCatalog
             },
             new()
             {
-                ItemId = "RubyStaff", ManaCost = 9, UseTimeTicks = 28, ProjectileId = 125,
+                ItemId = "RubyStaff", Knockback = 4.75f, ManaCost = 9, UseTimeTicks = 28, ProjectileId = 125,
                 Color = new Color(1.0f, 0.25f, 0.28f), ShootSpeedPxPerTick = 9f,
                 LifeSeconds = 60f, CollisionRadius = 0.5f, DamageMultiplier = 0.5f,
                 ArmorPenetration = 4f, RandomSpawnOffsetMinPx = 12f, RandomSpawnOffsetMaxPx = 12f,
@@ -319,7 +320,7 @@ public static class MagicWeaponCatalog
             },
             new()
             {
-                ItemId = "DiamondStaff", ManaCost = 9, UseTimeTicks = 26, ProjectileId = 126,
+                ItemId = "DiamondStaff", Knockback = 5.5f, ManaCost = 9, UseTimeTicks = 26, ProjectileId = 126,
                 Color = new Color(0.84f, 0.95f, 1.0f), ShootSpeedPxPerTick = 9.5f,
                 LifeSeconds = 60f, CollisionRadius = 30f * WorldUnitsPerPixel + 0.55f,
                 SpriteName = "Projectile_126", SpritePixelWorldSize = 0.022f, SpriteFps = 10f,
@@ -330,7 +331,7 @@ public static class MagicWeaponCatalog
             // Projectile 253 aiStyle 8: gravity after 20 ticks, 8 bounces, Frostburn for 480 ticks.
             new()
             {
-                ItemId = "FlowerofFrost", ManaCost = 11, UseTimeTicks = 12, ProjectileId = 253,
+                ItemId = "FlowerofFrost", Knockback = 6.5f, ManaCost = 11, UseTimeTicks = 12, ProjectileId = 253,
                 Color = new Color(0.6f, 0.9f, 1.0f), ShootSpeedPxPerTick = 9f,
                 LifeSeconds = 60f, CollisionRadius = 0.45f,
                 GravityPxPerTick2 = 0.2f, GravityDelayTicks = 20f,
@@ -343,7 +344,7 @@ public static class MagicWeaponCatalog
             // Projectile 265: penetrate 3, local immunity 10 ticks, timeLeft 37, Poisoned 1800 ticks.
             new()
             {
-                ItemId = "PoisonStaff", ManaCost = 22, UseTimeTicks = 36, ProjectileId = 265,
+                ItemId = "PoisonStaff", Knockback = 5.6f, ManaCost = 22, UseTimeTicks = 36, ProjectileId = 265,
                 Color = new Color(0.45f, 0.92f, 0.25f), Pierce = 3, ShootSpeedPxPerTick = 13.5f,
                 LifeSeconds = 37f / 60f, CollisionRadius = 0.45f,
                 UsesLocalImmunity = true, LocalHitCooldownSeconds = 10f / 60f,
@@ -357,7 +358,7 @@ public static class MagicWeaponCatalog
             // (500 updates), gravity 0.075/update^2 after 3 updates, Ichor (buff 69) 600 ticks.
             new()
             {
-                ItemId = "GoldenShower", ManaCost = 7, UseTimeTicks = 6, ProjectileId = 280,
+                ItemId = "GoldenShower", Knockback = 4f, ManaCost = 7, UseTimeTicks = 6, ProjectileId = 280,
                 Color = new Color(1.0f, 0.82f, 0.2f), Pierce = 5, ShootSpeedPxPerTick = 10f,
                 ExtraUpdates = 2, LifeSeconds = 500f / (3f * 60f), CollisionRadius = 0.55f,
                 GravityPxPerTick2 = 0.075f, GravityDelayTicks = 3f / 3f,
@@ -371,7 +372,7 @@ public static class MagicWeaponCatalog
             // (150x150 px hitbox, 75% damage) with the same OnFire3.
             new()
             {
-                ItemId = "InfernoFork", ManaCost = 18, UseTimeTicks = 30, ProjectileId = 295,
+                ItemId = "InfernoFork", Knockback = 5f, ManaCost = 18, UseTimeTicks = 30, ProjectileId = 295,
                 Color = new Color(1.0f, 0.38f, 0.1f), Pierce = 1, ShootSpeedPxPerTick = 8f,
                 LifeSeconds = 60f, CollisionRadius = 0.5f,
                 HitBuffId = "OnFire3", HitBuffSeconds = 8f, HitBuffSecondsMax = 16f,
@@ -386,7 +387,7 @@ public static class MagicWeaponCatalog
             // homing (400 px, 6 px/tick, 20/21 velocity blend).
             new()
             {
-                ItemId = "SpectreStaff", ManaCost = 15, UseTimeTicks = 24, ProjectileId = 297,
+                ItemId = "SpectreStaff", Knockback = 6f, ManaCost = 15, UseTimeTicks = 24, ProjectileId = 297,
                 Color = new Color(0.55f, 0.85f, 1.0f), Pierce = 3, ShootSpeedPxPerTick = 6f,
                 ExtraUpdates = 1, LifeSeconds = 60f, CollisionRadius = 0.55f,
                 HomingRange = 400f * WorldUnitsPerPixel,
@@ -400,7 +401,7 @@ public static class MagicWeaponCatalog
             // Projectile 355: penetrate 5, local immunity 10 ticks, timeLeft 58, Venom 1800 ticks.
             new()
             {
-                ItemId = "VenomStaff", ManaCost = 25, UseTimeTicks = 30, ProjectileId = 355,
+                ItemId = "VenomStaff", Knockback = 7f, ManaCost = 25, UseTimeTicks = 30, ProjectileId = 355,
                 Color = new Color(0.66f, 0.36f, 0.96f), Pierce = 5, ShootSpeedPxPerTick = 14f,
                 LifeSeconds = 58f / 60f, CollisionRadius = 0.45f,
                 UsesLocalImmunity = true, LocalHitCooldownSeconds = 10f / 60f,
@@ -415,7 +416,7 @@ public static class MagicWeaponCatalog
             // drops Projectile 239 raindrops every 9 ticks at random x +-14 px, y speed 5 px/tick.
             new()
             {
-                ItemId = "NimbusRod", ManaCost = 30, UseTimeTicks = 22, ProjectileId = 237,
+                ItemId = "NimbusRod", Knockback = 0f, ManaCost = 30, UseTimeTicks = 22, ProjectileId = 237,
                 Color = new Color(0.35f, 0.75f, 1.0f), ShootSpeedPxPerTick = 16f,
                 LifeSeconds = 300f, HazardKind = MagicHazardKind.NimbusCloud,
                 SpriteName = "Projectile_238", SpriteFrames = 6, SpriteColumns = 1, SpriteRows = 6,
@@ -428,7 +429,7 @@ public static class MagicWeaponCatalog
             // a random enemy within 300 px (9.375 units) for the same damage.
             new()
             {
-                ItemId = "MagnetSphere", ManaCost = 14, UseTimeTicks = 20, ProjectileId = 254,
+                ItemId = "MagnetSphere", Knockback = 6f, ManaCost = 14, UseTimeTicks = 20, ProjectileId = 254,
                 Color = new Color(0.72f, 0.55f, 1.0f), ShootSpeedPxPerTick = 1.2f,
                 LifeSeconds = 15f, HazardKind = MagicHazardKind.MagnetSphere,
                 SpriteName = "Projectile_254", SpriteFrames = 5, SpriteColumns = 1, SpriteRows = 5,
@@ -440,9 +441,9 @@ public static class MagicWeaponCatalog
             // owner, newer replaces older), usesIDStaticNPCImmunity idStaticNPCHitCooldown 10.
             new()
             {
-                ItemId = "ClingerStaff", ManaCost = 40, UseTimeTicks = 24, ProjectileId = 482,
+                ItemId = "ClingerStaff", Knockback = 8f, ManaCost = 40, UseTimeTicks = 24, ProjectileId = 482,
                 Color = new Color(1.0f, 0.45f, 0.12f), LifeSeconds = 300f,
-                HazardKind = MagicHazardKind.ClingerWall, Knockback = 8f,
+                HazardKind = MagicHazardKind.ClingerWall,
                 SpriteName = "", SpritePixelWorldSize = 0.03f, SpriteFps = 8f,
             },
 
@@ -452,7 +453,7 @@ public static class MagicWeaponCatalog
             // shard lasting 48 ticks (8 segments) with no terrain collision.
             new()
             {
-                ItemId = "CrystalVileShard", ManaCost = 13, UseTimeTicks = 33, ProjectileId = 494,
+                ItemId = "CrystalVileShard", Knockback = 3f, ManaCost = 13, UseTimeTicks = 33, ProjectileId = 494,
                 Color = new Color(0.78f, 0.45f, 1.0f), Pierce = int.MaxValue,
                 ShootSpeedPxPerTick = 32f, LifeSeconds = 48f / 60f, CollisionRadius = 0.8f,
                 ArmorPenetration = 10f, DieOnTerrain = false,
@@ -464,7 +465,7 @@ public static class MagicWeaponCatalog
             // speed capped at 16 px/tick, lifetime ~44 ticks, ShadowFlame 240-480 ticks.
             new()
             {
-                ItemId = "ShadowFlameHexDoll", ManaCost = 6, UseTimeTicks = 7, ProjectileId = 496,
+                ItemId = "ShadowFlameHexDoll", Knockback = 3.75f, ManaCost = 6, UseTimeTicks = 7, ProjectileId = 496,
                 Color = new Color(0.62f, 0.22f, 0.95f), Pierce = 3, ShootSpeedPxPerTick = 9f,
                 LifeSeconds = 44f / 60f, CollisionRadius = 0.65f,
                 UsesLocalImmunity = true, LocalHitCooldownSeconds = 60f,
@@ -483,12 +484,63 @@ public static class MagicWeaponCatalog
             // extraUpdates 1, timeLeft 600, penetrate 1.
             new()
             {
-                ItemId = "SkyFracture", ManaCost = 17, UseTimeTicks = 4, ProjectileId = 660,
+                ItemId = "SkyFracture", Knockback = 6f, ManaCost = 17, UseTimeTicks = 4, ProjectileId = 660,
                 Color = new Color(1.0f, 0.88f, 0.42f), Pierce = 1, ShootSpeedPxPerTick = 8.75f,
                 ExtraUpdates = 1, LifeSeconds = 600f / (2f * 60f), CollisionRadius = 0.5f,
                 RandomSpawnOffsetMinPx = 20f, RandomSpawnOffsetMaxPx = 60f,
                 SpriteName = "Projectile_660", SpriteFrames = 14, SpriteColumns = 14, SpriteRows = 1,
                 SpritePixelWorldSize = 0.03125f, SpriteFps = 12f,
+                DieOnTerrain = true,
+            },
+
+            // Item 494 Magical Harp: mana 5, shoot 76/77/78, shootSpeed 4.5, useTime 12.
+            // Projectile aiStyle 21: timeLeft 180, penetrate 5, local immunity 30 ticks,
+            // cursor-distance scaled initial speed/linear decel/pitch and unlimited tile bounce.
+            new()
+            {
+                ItemId = "MagicalHarp", Knockback = 1.5f, ManaCost = 5, UseTimeTicks = 12, ProjectileId = 76,
+                Color = new Color(1.0f, 0.45f, 0.9f), Pierce = 5, ShootSpeedPxPerTick = 4.5f,
+                LifeSeconds = 3f, CollisionRadius = 0.5f,
+                BounceOnTerrain = true, MaxTerrainBounces = -1, TerrainBounceDamping = 1f,
+                DieOnTerrain = true,
+                UsesLocalImmunity = true, LocalHitCooldownSeconds = 30f / 60f,
+                SpriteName = "Projectile_76", SpritePixelWorldSize = 0.04f, SpriteFps = 10f,
+            },
+
+            // Item 1444 Shadowbeam Staff: mana 7, shoot 294, shootSpeed 6, useTime 15.
+            // Projectile 294 aiStyle 48: extraUpdates 100, timeLeft 300, penetrate -1,
+            // 56.25-unit ricocheting hitscan beam; applied to enemies along the path once.
+            new()
+            {
+                ItemId = "ShadowbeamStaff", Knockback = 6f, ManaCost = 7, UseTimeTicks = 15, ProjectileId = 294,
+                Color = new Color(0.72f, 0.35f, 1.0f), Pierce = int.MaxValue,
+                ShootSpeedPxPerTick = 6f, ExtraUpdates = 100,
+                LifeSeconds = 0.2f, HazardKind = MagicHazardKind.ShadowbeamBeam,
+                DieOnTerrain = false,
+            },
+
+            // Item 3006 Soul Drain: mana 10, shoot 476, shootSpeed 10, useTime 12.
+            // Projectile 476 aiStyle 185: 200x200px field at the farthest reachable aim
+            // point, timeLeft 3, applies SoulDrain debuff (30 ticks) and fuels regen stacks.
+            new()
+            {
+                ItemId = "SoulDrain", Knockback = 2.5f, ManaCost = 10, UseTimeTicks = 12, ProjectileId = 476,
+                Color = new Color(0.68f, 0.32f, 1.0f), Pierce = int.MaxValue,
+                ShootSpeedPxPerTick = 10f, LifeSeconds = 3f / 60f, CollisionRadius = 100f * WorldUnitsPerPixel,
+                HitBuffId = "SoulDrain", HitBuffSeconds = 0.5f, DieOnTerrain = false,
+                InitialScale = 5f, SpritePixelWorldSize = 0.04f, SpriteFps = 8f,
+            },
+
+            // Item 3105 Toxic Flask: mana 30, shoot 510, shootSpeed 14, useTime 45.
+            // Projectile 510 aiStyle 2: gravity 0.4 px/tick^2 and drag 0.97 after 20 ticks;
+            // on Kill shatters into 20-30 gas clouds (Projectiles 511-513, aiStyle 92).
+            new()
+            {
+                ItemId = "ToxicFlask", Knockback = 4f, ManaCost = 30, UseTimeTicks = 45, ProjectileId = 510,
+                Color = new Color(0.55f, 0.95f, 0.3f), Pierce = 1, ShootSpeedPxPerTick = 14f,
+                LifeSeconds = 60f, CollisionRadius = 0.5f,
+                GravityPxPerTick2 = 0.4f, GravityDelayTicks = 20f, AirDragPerTick = 0.97f,
+                SpriteName = "Projectile_510", SpritePixelWorldSize = 0.04f, SpriteFps = 8f,
                 DieOnTerrain = true,
             },
         };

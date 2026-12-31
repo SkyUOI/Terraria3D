@@ -411,6 +411,7 @@ public static class DataPackLoader
             LifeRegenBonus = GetFloat(el, "lifeRegenBonus", baseItem.LifeRegenBonus),
             HealAmount = GetInt(el, "healAmount", baseItem.HealAmount),
             ManaAmount = GetInt(el, "manaAmount", baseItem.ManaAmount),
+            TileBoost = GetInt(el, "tileBoost", baseItem.TileBoost),
         };
         return true;
     }

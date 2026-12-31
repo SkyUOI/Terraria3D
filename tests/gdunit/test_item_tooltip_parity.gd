@@ -197,7 +197,7 @@ func test_item_tooltip_layout_background_colors_held_and_price_lines() -> void:
 	player.ClearMainInventory()
 	player.ClearEquippedGear()
 	player.GiveItem("Shackle", 1)
-	assert_bool(player.EquipAccessoryWithPrefix("Shackle", 20)).override_failure_message("Could not equip Warding Shackle").is_true()
+	assert_bool(player.EquipAccessoryWithPrefix("Shackle", 65)).override_failure_message("Could not equip Warding Shackle").is_true()
 	await _open_inventory(ui)
 	var tip_bonus := await _hover_named(ui, "EquipSlot_3") as Control
 	var bonus_lbl := tip_bonus.find_child("TooltipBonus", false, false) as Label if tip_bonus != null else null
@@ -209,7 +209,7 @@ func test_item_tooltip_layout_background_colors_held_and_price_lines() -> void:
 	_assert_tooltip_geometry(ui, hud, tip_bonus, false, "positive prefix", _node_center(ui, "EquipSlot_3") / hud.scale.x)
 	player.ClearEquippedGear()
 	player.GiveItem("Shackle", 1)
-	assert_bool(player.EquipAccessoryWithPrefix("Shackle", 9)).override_failure_message("Could not equip Broken Shackle").is_true()
+	assert_bool(player.EquipAccessoryWithPrefix("Shackle", 39)).override_failure_message("Could not equip Broken Shackle").is_true()
 	await _open_inventory(ui)
 	var tip_pen := await _hover_named(ui, "EquipSlot_3") as Control
 	var bonus2 := tip_pen.find_child("TooltipBonus", false, false) as Label if tip_pen != null else null

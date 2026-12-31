@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.world;
 
 namespace Terraria3D.entities.components;
 
@@ -26,6 +27,13 @@ public partial class HealthComponent : Node
 
     /// <summary>Current health. Starts at MaxHealth on _Ready.</summary>
     public int CurrentHealth { get; set; }
+
+    /// <summary>
+    /// Post-defense damage computed by the most recent TakeDamage/TakeImmortalHit call.
+    /// Needed because some bosses (Moon Lord core death sequence) reset CurrentHealth
+    /// inside their Damaged handler, so deriving dealt damage from HP difference is wrong.
+    /// </summary>
+    public int LastDamageTaken { get; private set; }
 
     /// <summary>True while the entity cannot take damage.</summary>
     public bool IsInvincible { get; private set; }
@@ -64,12 +72,16 @@ public partial class HealthComponent : Node
     }
 
     /// <summary>
-    /// Apply damage with knockback. Respects invincibility frames and defence.
+    /// Apply damage with knockback. Respects invincibility frames and vanilla NPC defense.
+    /// Critical strikes are applied after defense; weapon hits may optionally roll the
+    /// vanilla Main.DamageVar ±15% variance before defense.
     /// Returns true if damage was actually applied.
     /// </summary>
     public bool TakeDamage(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce,
-        bool respectInvincibility = true)
+        bool respectInvincibility = true, bool crit = false, bool rollDamageVariance = false,
+        float attackerLuck = 0f, int armorPenetration = 0)
     {
+        LastDamageTaken = 0;
         if (IsDead || (respectInvincibility && IsInvincible))
             return false;
 
@@ -79,7 +91,13 @@ public partial class HealthComponent : Node
             amount = modding.hooks.HookManager.FireWithReturn<int>(
                 "ModifyEntityDamage", entity, amount, type, amount);
 
-        int actualDamage = DamageCalculator.Calculate(amount, type, Mathf.Max(0, Defense - DefensePenalty), KnockbackResistance);
+        if (rollDamageVariance && amount > 0)
+            amount = DamageVariance.Roll(amount, attackerLuck);
+
+        int totalArmorPenetration = armorPenetration + Mathf.Max(0, DefensePenalty);
+        int actualDamage = DamageCalculator.CalculateNpcHit(
+            amount, Mathf.Max(0, Defense), crit, totalArmorPenetration);
+        LastDamageTaken = actualDamage;
         float actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
 
         CurrentHealth = Mathf.Max(0, CurrentHealth - actualDamage);
@@ -105,8 +123,10 @@ public partial class HealthComponent : Node
     /// frames and emit the Damaged signal, but never reduce CurrentHealth or die.
     /// </summary>
     public bool TakeImmortalHit(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce,
-        bool respectInvincibility, out int actualDamage, out float actualKnockback)
+        bool respectInvincibility, out int actualDamage, out float actualKnockback,
+        bool crit = false, bool rollDamageVariance = false, float attackerLuck = 0f, int armorPenetration = 0)
     {
+        LastDamageTaken = 0;
         actualDamage = 0;
         actualKnockback = 0f;
         if (IsDead || (respectInvincibility && IsInvincible)) return false;
@@ -116,8 +136,12 @@ public partial class HealthComponent : Node
             amount = modding.hooks.HookManager.FireWithReturn<int>(
                 "ModifyEntityDamage", entity, amount, type, amount);
 
-        actualDamage = Mathf.Max(1, DamageCalculator.Calculate(
-            amount, type, Mathf.Max(0, Defense - DefensePenalty), KnockbackResistance));
+        if (rollDamageVariance && amount > 0)
+            amount = DamageVariance.Roll(amount, attackerLuck);
+        int totalArmorPenetration = armorPenetration + Mathf.Max(0, DefensePenalty);
+        actualDamage = DamageCalculator.CalculateNpcHit(
+            amount, Mathf.Max(0, Defense), crit, totalArmorPenetration);
+        LastDamageTaken = actualDamage;
         actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
         if (respectInvincibility)
         {

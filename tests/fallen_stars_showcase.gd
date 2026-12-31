@@ -4,6 +4,8 @@ extends SceneTree
 # 01: Night sky with falling gold Projectile_12 stars (glow/trail) above the canopy.
 # 02: Landed Item_75 animated Fallen Star pickup glowing on the grass.
 # 03: Inventory with cropped Fallen Star icon and crafted Mana Crystal icon.
+# 04: Daybreak despawn burst: vanilla DustID 15 x10 + GoreID 16/17 x3 (immediate).
+# 05: Same daybreak burst ~0.5s later (Gore 16/17 lasts 78 ticks = 1.3s, Dust 15 shrinks out by ~2.2s).
 # Run via capture-game.sh at 1536x900, 1280x720 and 1024x768.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -20,6 +22,48 @@ func shot(file_name: String) -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(output.path_join(file_name + ".png"))
+
+func shot_fast(file_name: String) -> void:
+	if output.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(output.path_join(file_name + ".png"))
+
+func shot_delayed(file_name: String, delay: float) -> void:
+	if output.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	await create_timer(delay).timeout
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(output.path_join(file_name + ".png"))
+
+func clear_daybreak_camera_offset(world: Node, target: Vector3) -> Vector3:
+	var candidates := [
+		Vector3(1.9, 1.5, 1.9), Vector3(-1.9, 1.5, 1.9),
+		Vector3(1.9, 1.5, -1.9), Vector3(-1.9, 1.5, -1.9),
+		Vector3(2.4, 1.7, 0.0), Vector3(-2.4, 1.7, 0.0),
+		Vector3(0.0, 1.7, 2.4), Vector3(0.0, 1.7, -2.4),
+		Vector3(1.3, 2.2, 1.3), Vector3(-1.3, 2.2, -1.3),
+	]
+	var terrain = world.Terrain
+	var progress = world.get_node("WorldProgress")
+	var target_local: Vector3 = terrain.to_local(target)
+	for offset in candidates:
+		var cam_world: Vector3 = target + offset
+		var cam_local: Vector3 = terrain.to_local(cam_world)
+		var clear := true
+		for i in range(1, 7):
+			var p: Vector3 = target_local.lerp(cam_local, float(i) / 6.0)
+			var surf: int = int(progress.GetPlayableSurfaceHeightAt(int(floor(p.x)), int(floor(p.z))))
+			if p.y < float(surf) + 1.5:
+				clear = false
+				break
+		if clear:
+			return offset
+	return candidates[4]
 
 func run() -> void:
 	var world = load("res://src/main.tscn").instantiate()
@@ -75,8 +119,10 @@ func run() -> void:
 	sky_cam.current = false
 	cam.current = true
 	var pickups := get_nodes_in_group("fallen_star_pickup")
+	var demo_pickup = null
 	if pickups.size() > 0:
 		var pickup = pickups[0]
+		demo_pickup = pickup
 		var pickup_pos: Vector3 = pickup.global_position
 		player.global_position = pickup_pos + Vector3(3.4, 1.6, 3.4)
 		await create_timer(0.45).timeout
@@ -99,8 +145,29 @@ func run() -> void:
 	await create_timer(0.35).timeout
 	await shot("03_fallen_star_and_mana_crystal_inventory")
 
-	print("Fallen Stars showcase complete: spawned=%d landed=%d collected=%d" % [
-		int(events.FallenStarsSpawned), int(events.FallenStarsLanded), int(events.FallenStarsCollected)])
+	# Daybreak: vanilla Item 75 despawns with 10x DustID 15 (JesterSparkleBlue)
+	# and 3x GoreID 16/17 (gold/blue star fragments), no sound. Keep the player
+	# away (outside the magnet pull radius) and use a close free camera.
+	ui.SetPlayerInventoryOpen(false)
+	player.ClearMainInventory()
+	if is_instance_valid(demo_pickup):
+		var demo_pos: Vector3 = demo_pickup.global_position
+		var camera_offset := clear_daybreak_camera_offset(world, demo_pos)
+		sky_cam.current = true
+		sky_cam.global_position = demo_pos + camera_offset
+		sky_cam.look_at(demo_pos + Vector3.UP * 0.35, Vector3.UP)
+		await create_timer(0.25).timeout
+		world.DayCycleNode.SetMinutes(300.0)
+		await process_frame
+		await shot_fast("04_fallen_star_daybreak_dust_gore_poof")
+		await shot_delayed("05_fallen_star_daybreak_dust_gore_spread", 0.35)
+		sky_cam.current = false
+		cam.current = true
+
+	var despawn_effects := get_nodes_in_group("fallen_star_despawn")
+	print("Fallen Stars showcase complete: spawned=%d landed=%d collected=%d daybreak_effects=%d" % [
+		int(events.FallenStarsSpawned), int(events.FallenStarsLanded), int(events.FallenStarsCollected),
+		despawn_effects.size()])
 	world.queue_free()
 	await create_timer(0.3).timeout
 	quit(0)

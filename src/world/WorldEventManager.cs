@@ -291,6 +291,7 @@ public partial class WorldEventManager : Node3D
         {
             OldOnesArmyBetweenWaves = false;
             OldOnesArmyWaveDelayLeft = 0f;
+            _oldOnesArmyInitialHoldLeft = 0f;
             OldOnesArmyWaveKills = 0;
             OldOnesArmyRequiredKills = 0;
             OldOnesArmyTotalKills = 0;
@@ -1134,17 +1135,21 @@ public partial class WorldEventManager : Node3D
         }
         else if (invasionId == "PirateInvasion")
         {
+            AnnounceInvasionApproach("PirateInvasion");
             VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.27");
             InitializePirateInvasion();
         }
         else if (invasionId == "FrostLegion")
         {
-            // Simplified immediate-arrival mapping: Main.InvasionWarning arrival line.
+            // Main.StartInvasion(2) + InvasionWarning: directional approach (misc 5/6),
+            // then arrival (misc 7) in ChatColors.BossOrEvent.
+            AnnounceInvasionApproach("FrostLegion");
             VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.7");
             InitializeFrostLegion();
         }
         else if (invasionId == "GoblinArmy")
         {
+            AnnounceInvasionApproach("GoblinArmy");
             VanillaChat.SayBossOrEvent(MainScene, "Legacy.LegacyMisc.3");
         }
         GD.Print($"[Event] Invasion started: {invasionId}");
@@ -1332,7 +1337,9 @@ public partial class WorldEventManager : Node3D
                     node.QueueFree();
         SpawnOldOnesArmyPortals();
         SpawnStarterEtherianMana();
-        AnnounceOldOnesArmyWave();
+        // Vanilla DD2Event.StartInvasion SetEnemySpawningOnHold(300): wave 1 roster text
+        // and enemy spawning begin when the 5 second hold elapses in UpdateTime.
+        _oldOnesArmyInitialHoldLeft = OldOnesArmyInitialWaveDelaySeconds;
     }
 
     private int MaxWaveForTier(int tier) => tier == 1 ? 5 : 7;
@@ -1492,6 +1499,14 @@ public partial class WorldEventManager : Node3D
     {
         // Host-authoritative in multiplayer: clients consume wave state from world snapshots.
         if (MainScene?.Network?.IsClient == true) return;
+        if (_oldOnesArmyInitialHoldLeft > 0f)
+        {
+            _oldOnesArmyInitialHoldLeft -= dt;
+            if (_oldOnesArmyInitialHoldLeft > 0f) return;
+            _oldOnesArmyInitialHoldLeft = 0f;
+            _dd2SpawnTimer = 0f;
+            AnnounceOldOnesArmyWave();
+        }
         if (OldOnesArmyBetweenWaves)
         {
             OldOnesArmyWaveDelayLeft -= dt;
@@ -1637,6 +1652,11 @@ public partial class WorldEventManager : Node3D
     /// <summary>Test/showcase helper: immediately end the current wave's 30 second wait.</summary>
     public void SkipOldOnesArmyWaveDelayForTest()
     {
+        if (_oldOnesArmyInitialHoldLeft > 0f)
+        {
+            _oldOnesArmyInitialHoldLeft = 0f;
+            _dd2SpawnTimer = 0f;
+        }
         if (OldOnesArmyBetweenWaves)
             OldOnesArmyWaveDelayLeft = 0f;
     }
@@ -1739,6 +1759,7 @@ public partial class WorldEventManager : Node3D
         OldOnesArmyWaveKills = Mathf.Clamp(data.WaveKills, 0, Mathf.Max(0, OldOnesArmyRequiredKills - (OldOnesArmyBetweenWaves ? 0 : 1)));
         OldOnesArmyTotalKills = Mathf.Max(0, data.TotalKills);
         OldOnesArmyWaveDelayLeft = data.BetweenWaves ? Mathf.Clamp(data.WaveDelayLeft, 0f, OldOnesArmyWaveDelaySeconds) : 0f;
+        _oldOnesArmyInitialHoldLeft = 0f;
         OldOnesArmyBossSpawned = data.BossSpawned;
         _t3DarkMageSpawned = data.DarkMageT3Spawned;
         _t3OgreSpawned = data.OgreT3Spawned;
@@ -1887,6 +1908,8 @@ public partial class WorldEventManager : Node3D
             return;
         if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
             return;
+        // Simulated kill hooks can complete wave 1 before the 5 s initial hold elapses.
+        _oldOnesArmyInitialHoldLeft = 0f;
         OldOnesArmyWaveKills = OldOnesArmyRequiredKills;
         DropOldOnesArmyWaveMedals();
         if (OldOnesArmyWave >= MaxWaveForTier(OldOnesArmyTier))
@@ -1961,6 +1984,7 @@ public partial class WorldEventManager : Node3D
                 projectile.QueueFree();
         OldOnesArmyBetweenWaves = false;
         OldOnesArmyWaveDelayLeft = 0f;
+        _oldOnesArmyInitialHoldLeft = 0f;
         foreach (Node node in tree.GetNodesInGroup("boss"))
             if (node is Boss boss && boss.TypeId is "Betsy" or "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" &&
                 !boss.IsDead && !boss.IsQueuedForDeletion())

@@ -353,7 +353,9 @@ public partial class OldOnesArmyEnemy : Entity
             DustBurstsSpawned++;
             if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead &&
                 Player.GlobalPosition.DistanceTo(GlobalPosition) < 2.5f)
-                Player.TakeDamage(Player.BannerDamage(TypeId, Data.Damage, incoming: true), (Player.GlobalPosition - GlobalPosition).Normalized(), 4f, DamageType.Contact);
+                Player.TakeDamage(Player.BannerDamage(TypeId, Data.Damage, incoming: true),
+                    (Player.GlobalPosition - GlobalPosition).Normalized(), 4f, DamageType.Contact,
+                    VanillaDeathMessages.ForEntity(this));
             if (_target is IDamageable damageable && _target is Node3D node && !node.IsQueuedForDeletion() &&
                 node.GlobalPosition.DistanceTo(GlobalPosition) < 2.5f)
                 damageable.TakeDamage(Data.Damage, Vector3.Zero, 0f, DamageType.Contact);

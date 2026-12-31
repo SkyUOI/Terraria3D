@@ -57,6 +57,10 @@ func test_builder_potion_buff_icon_reach_and_placement_speed() -> void:
 	player.GiveItem("StoneBlock", 2)
 	assert_bool(player.SelectItemById("StoneBlock")).is_true()
 	await get_tree().process_frame
+	var cam: Camera3D = get_tree().root.get_camera_3d()
+	assert_object(cam).is_not_null()
+	cam.rotation_degrees = Vector3(-35.0, 0.0, 0.0)
+	await get_tree().physics_frame
 	var before_count := int(player.CountInventoryItem("StoneBlock"))
 	player.UseSelectedItem()
 	var cd_baseline := float(player.UseCooldownRemaining)
@@ -105,6 +109,9 @@ func test_builder_potion_buff_icon_reach_and_placement_speed() -> void:
 	player.GiveItem("StoneBlock", 2)
 	assert_bool(player.SelectItemById("StoneBlock")).is_true()
 	await get_tree().process_frame
+	cam = get_tree().root.get_camera_3d()
+	cam.rotation_degrees = Vector3(-35.0, 0.0, 0.0)
+	await get_tree().physics_frame
 	before_count = int(player.CountInventoryItem("StoneBlock"))
 	player.UseSelectedItem()
 	var cd_builder := float(player.UseCooldownRemaining)

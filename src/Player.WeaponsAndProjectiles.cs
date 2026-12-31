@@ -131,6 +131,42 @@ public partial class Player
     {
         if (_main == null) return null;
         _activeMinions.RemoveAll(m => !GodotObject.IsInstanceValid(m));
+        int maxMinions = Math.Max(1, MaxMinionCount);
+        if (staffId == "StormTigerStaff")
+        {
+            SummonMinion? existingTiger = null;
+            foreach (var existing in _activeMinions)
+            {
+                if (existing == null || !GodotObject.IsInstanceValid(existing) ||
+                    existing.IsQueuedForDeletion() || existing.MinionKind != "DesertTiger")
+                    continue;
+                existingTiger = existing;
+                break;
+            }
+            if (existingTiger != null)
+            {
+                // Vanilla Desert Tiger: every cast adds one hidden 831 gem minion slot;
+                // the rank changes at 4 and 7 gems and the rules stay one minion.
+                if (TotalMinionSlotCost() >= maxMinions)
+                {
+                    SummonMinion? donor = null;
+                    foreach (var m in _activeMinions)
+                    {
+                        if (m == null || m == existingTiger || !GodotObject.IsInstanceValid(m) ||
+                            m.IsQueuedForDeletion()) continue;
+                        donor = m;
+                        break;
+                    }
+                    if (donor == null) return existingTiger;
+                    _activeMinions.Remove(donor);
+                    donor.QueueFree();
+                }
+                existingTiger.AddStormTigerStack(baseDamage);
+                if (playSound && !TryPlayItemUseSound(staffId))
+                    SoundManager.PlayMagic();
+                return existingTiger;
+            }
+        }
         if (staffId == "StardustDragonStaff")
         {
             foreach (var existing in _activeMinions)
@@ -144,8 +180,7 @@ public partial class Player
                 return existing;
             }
         }
-        int maxMinions = Math.Max(1, MaxMinionCount);
-        while (_activeMinions.Count >= maxMinions && _activeMinions.Count > 0)
+        while (TotalMinionSlotCost() + 1 > maxMinions && _activeMinions.Count > 0)
         {
             _activeMinions[0].QueueFree();
             _activeMinions.RemoveAt(0);
@@ -167,6 +202,9 @@ public partial class Player
             "DeadlySphereStaff" => "DeadlySphere",
             "StardustCellStaff" => "StardustCell",
             "StardustDragonStaff" => "StardustDragon",
+            "BabyBirdStaff" => "Finch",
+            "VampireFrogStaff" => "VampireFrog",
+            "StormTigerStaff" => "DesertTiger",
             _ => "BabySlime",
         };
         int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;
@@ -185,6 +223,19 @@ public partial class Player
         if (playSound && !TryPlayItemUseSound(staffId))
             SoundManager.PlayMagic();
         return minion;
+    }
+
+    private int TotalMinionSlotCost()
+    {
+        int total = 0;
+        for (int i = 0; i < _activeMinions.Count; i++)
+        {
+            SummonMinion? minion = _activeMinions[i];
+            if (minion == null || !GodotObject.IsInstanceValid(minion) || minion.IsQueuedForDeletion())
+                continue;
+            total += Math.Max(1, minion.MinionSlotCost);
+        }
+        return total;
     }
 
     /// <summary>Classic Terraria Goblin Tinkerer Reforge: spends 50 copper and rolls a new prefix on the selected item.</summary>

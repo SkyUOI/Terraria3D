@@ -17,6 +17,29 @@ public partial class SummonMinion : Node3D
     public int SlotIndex { get; set; }
     /// <summary>Spider Staff cycles Projectiles 390/391/392 via 0..2 variant.</summary>
     public int SpriteVariant { get; set; }
+    /// <summary>Vanilla minionSlots consumed by this summon (Desert Tiger equals its gem count).</summary>
+    public int MinionSlotCost { get; set; } = 1;
+    public int StormTigerStacks { get; private set; } = 1;
+    public int StormTigerRank => StormTigerStacks >= 7 ? 3 : StormTigerStacks >= 4 ? 2 : 1;
+    public string StormTigerRankSpriteName => StormTigerRank switch
+    {
+        3 => "Projectile_835",
+        2 => "Projectile_834",
+        _ => "Projectile_833",
+    };
+    public int StormTigerScaledDamage => Mathf.Max(1,
+        (int)(BaseDamage * (1f + Mathf.Max(0, StormTigerStacks - 1) * 0.4f)));
+    public int StormTigerPounceDamage => Mathf.Max(1,
+        (int)(BaseDamage * (1.5f + Mathf.Max(0, StormTigerStacks - 1) * 0.4f)));
+    public int StormTigerPounceIntervalTicks => StormTigerRank switch
+    {
+        3 => 240,
+        2 => 300,
+        _ => 360,
+    };
+    public float StormTigerPounceCooldown => _tigerPounceCooldown;
+    public int StormTigerPounceCount { get; private set; }
+    public void SetStormTigerPounceCooldownForTest(float seconds) => _tigerPounceCooldown = seconds;
     public string ActiveSpriteName { get; private set; } = string.Empty;
     public int XenoShotCount { get; private set; }
     public int HitsDealt { get; private set; }
@@ -60,6 +83,9 @@ public partial class SummonMinion : Node3D
         "DeadlySphere" => "ChargeMelee",
         "StardustCell" => "RangedDashCell",
         "StardustDragon" => "ChainDragon",
+        "Finch" => "BirdPeck",
+        "VampireFrog" => "FrogLeap",
+        "DesertTiger" => "TigerPounce",
         _ => "HopMelee",
     };
     /// <summary>Last Hornet stinger interval in ticks: 90 normally, 70 with Hive Pack strongBees.</summary>
@@ -85,6 +111,8 @@ public partial class SummonMinion : Node3D
     private Vector3 _dragonVelocity;
     private int _dragonSpriteSerial;
     private const int MaxStardustDragonSegments = 100;
+    private float _tigerPounceCooldown;
+    private readonly List<Hd2dSprite> _tigerRankSprites = new();
 
     public override void _Ready()
     {
@@ -308,6 +336,63 @@ public partial class SummonMinion : Node3D
                 return;
             }
         }
+        if (MinionKind == "Finch")
+        {
+            // Vanilla BabyBirdStaff (item 4281) summons Projectile 759
+            // (projFrames 5, 30x24 per frame vertical sheet).
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_759", 5);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_759";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "FinchMinionSprite",
+                    SpriteName = "Projectile_759",
+                    TotalFrames = 5,
+                    SheetColumns = 1,
+                    SheetRows = 5,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 5,
+                    AnimationFps = 10f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+        if (MinionKind == "VampireFrog")
+        {
+            // Vanilla VampireFrogStaff (item 4273) summons Projectile 758
+            // (projFrames 24, 136x54 per frame vertical sheet).
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_758", 24);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_758";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "VampireFrogMinionSprite",
+                    SpriteName = "Projectile_758",
+                    TotalFrames = 24,
+                    SheetColumns = 1,
+                    SheetRows = 24,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 24,
+                    AnimationFps = 12f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+        if (MinionKind == "DesertTiger")
+        {
+            BuildDesertTigerVisuals();
+            return;
+        }
         if (MinionKind == "StardustCell")
         {
             // Vanilla Stardust Cell Staff (item 3474) summons Projectile 613
@@ -404,6 +489,7 @@ public partial class SummonMinion : Node3D
         if (_attackCooldown > 0f) _attackCooldown -= dt;
         if (_stardustCounterCooldown > 0f) _stardustCounterCooldown -= dt;
         if (_stardustDashCooldown > 0f) _stardustDashCooldown -= dt;
+        if (_tigerPounceCooldown > 0f) _tigerPounceCooldown -= dt;
 
         if (MinionKind == "StardustDragon")
         {
@@ -416,7 +502,8 @@ public partial class SummonMinion : Node3D
             return;
         }
         // Avoid getting left behind after teleports / long falls (vanilla minion catch-up).
-        float catchupRange = MinionKind == "StardustCell" ? 62.5f : 24f;
+        float catchupRange = MinionKind is "StardustCell" or "Finch" or "VampireFrog" or "DesertTiger"
+            ? 62.5f : 24f;
         if (OwnerPlayer.GlobalPosition.DistanceTo(GlobalPosition) > catchupRange)
         {
             Vector3 catchup = OwnerPlayer.GlobalPosition + Vector3.Up * 1.4f;
@@ -437,6 +524,8 @@ public partial class SummonMinion : Node3D
             "Flinx" => 800f * 0.03125f,
             // Stardust Cell (613 AI_062): 2000 px scan measured from the owner.
             "StardustCell" => 2000f * 0.03125f,
+            // Finch (759 AI_158), Vampire Frog (758 AI_067), Desert Tiger (833-835 AI_067): 800 px.
+            "Finch" or "VampireFrog" or "DesertTiger" => 800f * 0.03125f,
             _ => 16f,
         };
         Entity? target = FindNearestHostile(searchRange);
@@ -485,10 +574,189 @@ public partial class SummonMinion : Node3D
             case "StardustCell":
                 UpdateStardustCellMinion(dt, target, targetCenter);
                 break;
+            case "Finch":
+                UpdateFinchMinion(dt, target, targetCenter);
+                break;
+            case "VampireFrog":
+                UpdateVampireFrogMinion(dt, target, targetCenter);
+                break;
+            case "DesertTiger":
+                UpdateDesertTigerMinion(dt, target, targetCenter);
+                break;
             default:
                 UpdateMeleeMinion(dt, target, targetCenter);
                 break;
         }
+    }
+
+    private void UpdateFinchMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla AI_158_BabyBird Projectile 759: 800 px owner-range target scan,
+        // 6 px/tick approach, 8 px/tick near target, 15-tick local NPC immunity.
+        const float pxWorld = 0.5f / 16f;
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        Vector3 dir = dist > 0.0001f ? toTarget / dist : Vector3.Forward;
+        float speed = (dist > 150f * pxWorld ? 6f : 8f) * pxWorld * 60f;
+        if (dist > 0.75f)
+            GlobalPosition += dir * Mathf.Min(dist - 0.65f, speed * dt);
+        if (dist <= 1.4f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 15f / 60f;
+            LastAiAction = "FinchPeck";
+            DealMinionHit(target, dir, BaseDamage, 15f / 60f, out _);
+        }
+    }
+
+    private void UpdateVampireFrogMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla AI_067 flag2 Projectile 758: 800 px target scan, 6 px/tick chase,
+        // static 10-tick NPC immunity (usesIDStaticNPCImmunity idStaticNPCHitCooldown 10).
+        const float pxWorld = 0.5f / 16f;
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        Vector3 dir = dist > 0.0001f ? toTarget / dist : Vector3.Forward;
+        float speed = 6f * pxWorld * 60f;
+        if (dist > 0.85f)
+            GlobalPosition += dir * Mathf.Min(dist - 0.75f, speed * dt);
+        if (dist <= 1.6f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 10f / 60f;
+            LastAiAction = "VampireFrogLeap";
+            if (WeaponHitImmunity.AllowStatic(target.GetInstanceId(), "Projectile_758", 10f / 60f))
+                DealMinionHit(target, dir, BaseDamage, 0.02f, out _);
+        }
+    }
+
+    private void UpdateDesertTigerMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla Desert Tiger (Projectiles 833/834/835, AI_067 flag3):
+        // - 800 px target scan; chase speed 8 px/tick; 10-tick local NPC immunity.
+        // - Every 360/300/240 ticks (rank 1/2/3) pounces up to gems+1 targets in the
+        //   1600x800 owner rectangle for 1.5 + 0.4*(gems-1) damage multiplier.
+        const float pxWorld = 0.5f / 16f;
+        if (_tigerPounceCooldown <= 0f)
+        {
+            if (TryDesertTigerPounce())
+                _tigerPounceCooldown = StormTigerPounceIntervalTicks / 60f;
+            else
+                _tigerPounceCooldown = 10f / 60f;
+            if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+            targetCenter = target.GlobalPosition + Vector3.Up * 0.6f;
+        }
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        Vector3 dir = dist > 0.0001f ? toTarget / dist : Vector3.Forward;
+        float speed = 8f * pxWorld * 60f;
+        if (dist > 1.1f)
+            GlobalPosition += dir * Mathf.Min(dist - 1.0f, speed * dt);
+        if (dist <= 1.8f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 10f / 60f;
+            LastAiAction = "DesertTigerMaul";
+            DealMinionHit(target, dir, StormTigerScaledDamage, 10f / 60f, out _);
+        }
+    }
+
+    private bool TryDesertTigerPounce()
+    {
+        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer)) return false;
+        const float pxWorld = 0.5f / 16f;
+        var candidates = new List<Entity>();
+        foreach (Entity hostile in PlayerSentry.EnumerateHostiles(OwnerPlayer, OwnerPlayer))
+        {
+            if (hostile == null || hostile.IsDead || hostile.IsQueuedForDeletion()) continue;
+            Vector3 delta = hostile.GlobalPosition - OwnerPlayer.GlobalPosition;
+            if (Mathf.Abs(delta.X) > 800f * pxWorld || Mathf.Abs(delta.Z) > 800f * pxWorld ||
+                Mathf.Abs(delta.Y) > 400f * pxWorld)
+                continue;
+            candidates.Add(hostile);
+        }
+        if (candidates.Count == 0) return false;
+        Vector3 ownerPos = OwnerPlayer.GlobalPosition;
+        candidates.Sort((a, b) => a.GlobalPosition.DistanceSquaredTo(ownerPos)
+            .CompareTo(b.GlobalPosition.DistanceSquaredTo(ownerPos)));
+        int maxTargets = Mathf.Min(candidates.Count, StormTigerStacks + 1);
+        ulong pounceSource = GetInstanceId() ^ 0x9E3779B97F4A7C15UL;
+        Entity finalTarget = candidates[0];
+        for (int i = 0; i < maxTargets; i++)
+        {
+            Entity victim = candidates[i];
+            Vector3 hitPos = victim.GlobalPosition + Vector3.Up * 0.6f;
+            Vector3 dir = hitPos - GlobalPosition;
+            if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
+            DealMinionHitCore(victim, dir, StormTigerPounceDamage, 0.2f, out _,
+                pounceSource, 0);
+            if (i == 0) finalTarget = victim;
+        }
+        GlobalPosition = finalTarget.GlobalPosition + Vector3.Up * 0.6f;
+        StormTigerPounceCount++;
+        LastAiAction = "DesertTigerPounce";
+        return true;
+    }
+
+    private void BuildDesertTigerVisuals()
+    {
+        _tigerRankSprites.Clear();
+        (string spriteName, int frames, float pixel)[] specs =
+        [
+            ("Projectile_833", 10, 0.034f),
+            ("Projectile_834", 12, 0.034f),
+            ("Projectile_835", 12, 0.034f),
+        ];
+        foreach (var spec in specs)
+        {
+            var frames = Hd2dSprite.GetOrBuildSheet(spec.spriteName, spec.frames);
+            Hd2dSprite? sprite = null;
+            if (frames.Length > 0)
+            {
+                sprite = new Hd2dSprite
+                {
+                    Name = "DesertTiger" + spec.spriteName,
+                    SpriteName = spec.spriteName,
+                    TotalFrames = spec.frames,
+                    SheetColumns = 1,
+                    SheetRows = spec.frames,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = spec.frames,
+                    AnimationFps = 12f,
+                    PixelWorldSize = spec.pixel,
+                    BottomOffsetY = -frames[0].Height * spec.pixel * 0.5f,
+                    AlwaysAnimate = true,
+                };
+                AddChild(sprite);
+            }
+            _tigerRankSprites.Add(sprite!);
+        }
+        _tigerPounceCooldown = 60f / 60f;
+        RefreshDesertTigerVisuals();
+    }
+
+    private void RefreshDesertTigerVisuals()
+    {
+        int activeRank = StormTigerRank - 1;
+        ActiveSpriteName = StormTigerRankSpriteName;
+        for (int i = 0; i < _tigerRankSprites.Count; i++)
+        {
+            var sprite = _tigerRankSprites[i];
+            if (sprite == null || !GodotObject.IsInstanceValid(sprite)) continue;
+            sprite.Visible = i == activeRank;
+            float scale = 1f + i * 0.10f;
+            sprite.Scale = Vector3.One * scale;
+        }
+    }
+
+    public void AddStormTigerStack(int newCastDamage)
+    {
+        if (MinionKind != "DesertTiger") return;
+        int oldRank = StormTigerRank;
+        StormTigerStacks++;
+        MinionSlotCost = StormTigerStacks;
+        BaseDamage = Mathf.Max(1, newCastDamage);
+        RefreshDesertTigerVisuals();
+        if (StormTigerRank != oldRank)
+            _tigerPounceCooldown = 60f / 60f;
     }
 
     private void UpdateStardustCellMinion(float dt, Entity target, Vector3 targetCenter)
@@ -1137,7 +1405,12 @@ public partial class SummonMinion : Node3D
     }
 
     private bool DealMinionHit(Entity target, Vector3 direction, int baseDamage, float localCooldown,
-        out int tagBonus, int armorPenetration = 0)
+        out int tagBonus, int armorPenetration = 0) =>
+        DealMinionHitCore(target, direction, baseDamage, localCooldown, out tagBonus,
+            GetInstanceId(), armorPenetration);
+
+    private bool DealMinionHitCore(Entity target, Vector3 direction, int baseDamage, float localCooldown,
+        out int tagBonus, ulong immunitySourceId, int armorPenetration = 0)
     {
         tagBonus = 0;
         bool hitLanded = false;
@@ -1152,7 +1425,7 @@ public partial class SummonMinion : Node3D
         int damage = baseDamage + tagBonus;
         WhipTagBonusApplied = tagBonus;
         LastAttackDamage = damage;
-        if (WeaponHitImmunity.AllowLocal(target.GetInstanceId(), GetInstanceId(), localCooldown))
+        if (WeaponHitImmunity.AllowLocal(target.GetInstanceId(), immunitySourceId, localCooldown))
         {
             if (crit) WhipTagCritProcs++;
             target.ReceiveDamage(damage, direction.LengthSquared() > 0.001f ? direction.Normalized() : Vector3.Forward,

@@ -489,9 +489,7 @@ public partial class MoonEventEnemy : Entity
             sprite.ShowFrame(0);
         }
         AttackCount++;
-        AttackSoundCount++;
         LastAttackName = "NutcrackerTransform";
-        PlayLegacyMoonEventCue("Item_1");
         SpawnDust(10, new Color(0.95f, 0.84f, 0.46f), 2.0f, 0.11f);
     }
 

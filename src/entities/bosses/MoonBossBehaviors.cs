@@ -151,15 +151,6 @@ public partial class Boss
         _ => "NPC_Killed_1",
     };
 
-    private string MoonBossAttackSound(int mode)
-    {
-        if (TypeId == "SantaNK1") return "Item_14";
-        if (TypeId == "Pumpking" && mode == 1) return "Roar_0";
-        if (TypeId == "Pumpking" && mode == 2) return "Item_1";
-        if (TypeId == "MourningWood" && mode == 3) return "Roar_0";
-        return "Item_8";
-    }
-
     private void PlayMoonBossSound(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
@@ -312,8 +303,6 @@ public partial class Boss
         _moonShotCounter = 0;
         LastMoonEventAttack = name;
         MoonEventAttackCount++;
-        PlayMoonBossSound(MoonBossAttackSound(mode));
-        MoonEventAttackSoundCount++;
         SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.2f, 4, 1.5f);
     }
 
@@ -526,8 +515,6 @@ public partial class Boss
         _moonAttackMode = mode;
         LastMoonEventAttack = name;
         MoonEventAttackCount++;
-        PlayMoonBossSound(MoonBossAttackSound(mode));
-        MoonEventAttackSoundCount++;
         SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.2f, 4, 1.5f);
     }
 

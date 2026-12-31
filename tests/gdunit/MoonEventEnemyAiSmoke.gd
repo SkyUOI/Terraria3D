@@ -72,7 +72,8 @@ func test_present_mimic_elf_copter_flocko_and_poltergeist_vanilla_ai() -> void:
 		assert_bool(bool(mimic.IsDormant)).is_false()
 		assert_str(str(mimic.LastAttackName)).is_equal("PresentMimicJump")
 		assert_float(float(mimic.PresentMimicVelocityPx.x)).is_less(0.0)
-		assert_int(int(mimic.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(mimic.AttackSoundCount)).override_failure_message(
+			"Present Mimic jump has no vanilla sound cue").is_equal(0)
 		assert_bool(int(mimic.DustBurstsSpawned) >= 1).is_true()
 		mimic.queue_free()
 		await get_tree().process_frame
@@ -119,7 +120,8 @@ func test_present_mimic_elf_copter_flocko_and_poltergeist_vanilla_ai() -> void:
 		assert_bool(float(flocko.FlockoAi0) > 0.0).is_true()
 		assert_int(int(flocko.AIStateCode)).is_greater_equal(1)
 		assert_str(str(flocko.LastAttackName)).is_equal("FlockoSpin")
-		assert_int(int(flocko.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(flocko.AttackSoundCount)).override_failure_message(
+			"Flocko spin has no vanilla sound cue").is_equal(0)
 		flocko.queue_free()
 		await get_tree().process_frame
 	await _clear_moon_enemies()
@@ -143,7 +145,8 @@ func test_present_mimic_elf_copter_flocko_and_poltergeist_vanilla_ai() -> void:
 			"Poltergeist should not be idle during Pumpkin Moon").is_false()
 		assert_float(float(ghost.PoltergeistCycle)).is_less(-100.0)
 		assert_str(str(ghost.LastAttackName)).is_equal("SpectralShift")
-		assert_int(int(ghost.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(ghost.AttackSoundCount)).override_failure_message(
+			"Poltergeist spectral shift has no vanilla sound cue").is_equal(0)
 		assert_bool(int(ghost.DustBurstsSpawned) >= 1).is_true()
 		assert_bool(absf(Vector3(ghost.PoltergeistVelocityPx).length()) > 0.0).is_true()
 		ghost.queue_free()

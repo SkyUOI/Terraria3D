@@ -52,7 +52,8 @@ func test_ai026_hellhound_and_headless_horseman_vanilla_runtime() -> void:
 		assert_bool(leaped).override_failure_message(
 			"Hellhound did not execute its AI_026 close leap").is_true()
 		assert_str(str(hound.LastAttackName)).is_equal("HellhoundLeap")
-		assert_int(int(hound.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(hound.AttackSoundCount)).override_failure_message(
+			"Hellhound leap has no vanilla sound cue").is_equal(0)
 		assert_int(int(hound.DustBurstsSpawned)).is_greater_equal(1)
 		assert_bool(bool(hound.Ai026DespawnEncouraged)).is_false()
 		assert_bool(float(hound.Ai026VelocityPx.y) > 0.0).override_failure_message(
@@ -76,7 +77,8 @@ func test_ai026_hellhound_and_headless_horseman_vanilla_runtime() -> void:
 		assert_int(int(horseman.HorsemanPumpkinsSpawned)).is_equal(1)
 		assert_int(int(horseman.LastHorsemanPumpkinDamage)).is_equal(40)
 		assert_bool(float(horseman.LastHorsemanPumpkinSpeed) > 0.0).is_true()
-		assert_int(int(horseman.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(horseman.AttackSoundCount)).override_failure_message(
+			"Headless Horseman pumpkin has no vanilla sound cue").is_equal(0)
 		assert_int(int(horseman.DustBurstsSpawned)).is_greater_equal(1)
 		assert_bool(bool(horseman.Ai026DespawnEncouraged)).is_false()
 		var pumpkin: Node = null

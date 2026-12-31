@@ -450,9 +450,7 @@ public partial class MoonEventEnemy
         {
             _jumpCount++;
             AttackCount++;
-            AttackSoundCount++;
             LastAttackName = "PresentMimicJump";
-            PlayLegacyMoonEventCue("Item_1");
             SpawnDust(4, FactionDustColor(NpcId), 1.2f, 0.08f);
         }
 
@@ -551,14 +549,11 @@ public partial class MoonEventEnemy
             QueueFree();
             return;
         }
-        // The vanilla positive-cycle wrap to -200 is the spectral phase shift;
-        // keep the showcase/telemetry cue on that transition.
+        // The vanilla positive-cycle wrap to -200 is the spectral phase shift.
         if (prevCycle >= 0f && _vanillaAi022State.Cycle < 0f)
         {
             AttackCount++;
-            AttackSoundCount++;
             LastAttackName = "SpectralShift";
-            PlayLegacyMoonEventCue("Roar_0");
             SpawnDust(4, FactionDustColor(NpcId), 1.2f, 0.075f);
         }
         GlobalPosition += _vanillaAi022State.VelocityPx * Enemy.Ai022Pixel;
@@ -704,9 +699,7 @@ public partial class MoonEventEnemy
         if (_vanillaAi063State.SpinEnteredThisTick)
         {
             AttackCount++;
-            AttackSoundCount++;
             LastAttackName = "FlockoSpin";
-            PlayLegacyMoonEventCue("Roar_0");
             SpawnDust(4, FactionDustColor(NpcId), 1.4f, 0.075f);
         }
     }
@@ -815,9 +808,7 @@ public partial class MoonEventEnemy
         if (leaped)
         {
             AttackCount++;
-            AttackSoundCount++;
             LastAttackName = "HellhoundLeap";
-            PlayLegacyMoonEventCue("Roar_0");
             SpawnDust(5, FactionDustColor(NpcId), 1.6f, 0.09f);
         }
     }
@@ -887,9 +878,7 @@ public partial class MoonEventEnemy
         LastHorsemanPumpkinDamage = damage;
         LastHorsemanPumpkinSpeed = velocity.Length();
         AttackCount++;
-        AttackSoundCount++;
         LastAttackName = "HorsemanPumpkin";
-        PlayLegacyMoonEventCue("Roar_0");
         SpawnDust(4, FactionDustColor(NpcId), 1.6f, 0.09f);
     }
 }

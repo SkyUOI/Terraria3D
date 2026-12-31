@@ -147,7 +147,8 @@ func test_variant_stats_nutcracker_transform_and_audio_dust() -> void:
 	assert_int(int(nut.Health.Defense)).is_equal(42)
 	assert_int(int(nut.ContactDamage)).is_equal(100)
 	assert_int(int(nut.AttackCount)).is_greater_equal(1)
-	assert_int(int(nut.AttackSoundCount)).is_greater_equal(1)
+	assert_int(int(nut.AttackSoundCount)).override_failure_message(
+		"Nutcracker transform has no vanilla sound cue").is_equal(0)
 	assert_bool(int(nut.DustBurstsSpawned) >= 1).is_true()
 	var nut_sprite = nut.get_node("Hd2dSprite")
 	assert_str(str(nut_sprite.SpriteName)).is_equal("NPC_349")
@@ -187,7 +188,8 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 		assert_int(int(mimic.JumpCount)).override_failure_message(
 			"Present Mimic did not jump").is_greater_equal(1)
 		assert_str(str(mimic.LastAttackName)).is_equal("PresentMimicJump")
-		assert_int(int(mimic.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(mimic.AttackSoundCount)).override_failure_message(
+			"Present Mimic jump has no vanilla sound cue").is_equal(0)
 		assert_bool(int(mimic.DustBurstsSpawned) >= 1).is_true()
 		mimic.queue_free()
 		await get_tree().process_frame
@@ -202,7 +204,8 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 				break
 		assert_str(str(hound.LastAttackName)).override_failure_message(
 			"Hellhound should leap-charge its target").is_equal("HellhoundLeap")
-		assert_int(int(hound.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(hound.AttackSoundCount)).override_failure_message(
+			"Hellhound leap has no vanilla sound cue").is_equal(0)
 		assert_int(int(hound.DustBurstsSpawned)).is_greater_equal(1)
 		hound.queue_free()
 		await get_tree().process_frame
@@ -217,7 +220,8 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 				break
 		assert_str(str(ghost.LastAttackName)).override_failure_message(
 			"Poltergeist should perform SpectralShift").is_equal("SpectralShift")
-		assert_int(int(ghost.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(ghost.AttackSoundCount)).override_failure_message(
+			"Poltergeist spectral shift has no vanilla sound cue").is_equal(0)
 		assert_bool(int(ghost.DustBurstsSpawned) >= 1).is_true()
 		ghost.queue_free()
 		await get_tree().process_frame
@@ -254,7 +258,8 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 		assert_str(str(flocko.LastAttackName)).override_failure_message(
 			"Flocko should trigger its close-range spin").is_equal("FlockoSpin")
 		assert_int(int(flocko.AIStateCode)).is_greater_equal(1)
-		assert_int(int(flocko.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(flocko.AttackSoundCount)).override_failure_message(
+			"Flocko spin has no vanilla sound cue").is_equal(0)
 		flocko.queue_free()
 		await get_tree().process_frame
 
@@ -268,7 +273,8 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 				break
 		assert_str(str(horseman.LastAttackName)).override_failure_message(
 			"Headless Horseman should fire its AI_026 Horseman Pumpkin").is_equal("HorsemanPumpkin")
-		assert_int(int(horseman.AttackSoundCount)).is_greater_equal(1)
+		assert_int(int(horseman.AttackSoundCount)).override_failure_message(
+			"Headless Horseman pumpkin has no vanilla sound cue").is_equal(0)
 		assert_bool(int(horseman.DustBurstsSpawned) >= 1).is_true()
 		assert_int(int(horseman.HorsemanPumpkinsSpawned)).is_equal(1)
 		assert_int(int(horseman.LastHorsemanPumpkinDamage)).is_equal(40)
@@ -313,7 +319,7 @@ func test_moon_boss_audio_dust_and_attack_modes() -> void:
 		assert_str(str(boss.LastMoonEventAttack)).override_failure_message(
 			"Force attack name mismatch for " + str(row[0])).is_equal(str(row[2]))
 		assert_int(int(boss.MoonEventAttackSoundCount)).override_failure_message(
-			"Boss attack audio count for " + str(row[0])).is_greater_equal(1)
+			"Boss attack should stay silent for " + str(row[0])).is_equal(0)
 		assert_bool(int(boss.MoonEventDustBurstsSpawned) >= 1).override_failure_message(
 			"Boss attack dust for " + str(row[0])).is_true()
 		for _i in range(4):

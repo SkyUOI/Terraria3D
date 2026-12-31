@@ -158,7 +158,7 @@ func test_enemy_wrappers_resolve_vanilla_legacy_cues() -> void:
 
 	await Helper.dispose_world(self, world)
 
-func test_invasion_and_moon_boss_attack_cues_use_legacy_resolution() -> void:
+func test_invasion_boss_cues_and_moon_boss_silence() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
@@ -193,44 +193,35 @@ func test_invasion_and_moon_boss_attack_cues_use_legacy_resolution() -> void:
 		_assert_legacy_cue(sm, "Item_14", 0.0, 0.06, pos)
 	await _clear_enemies()
 
-	# Santa-NK1 attack cue Item14 (legacy type2 full volume, 0.06 jitter).
-	var santa = events.SpawnMoonEventBossForTest("SantaNK1", base)
-	await get_tree().process_frame
-	assert_object(santa).is_not_null()
-	if santa != null:
-		santa.set_physics_process(false)
-		var pos: Vector3 = santa.global_position
-		santa.ForceMoonEventAttack("Missiles")
-		_assert_legacy_cue(sm, "Item_14", 0.0, 0.06, pos)
-	await _clear_enemies()
+	# Vanilla Moon Event boss AIs 57-61 have no standalone attack SoundEngine calls;
+	# ForceMoonEventAttack must not synthesize a spatial Item_/Roar_ cue.
+	for moon_row in [
+		["SantaNK1", "Missiles"],
+		["Pumpking", "Charge"],
+		["Everscream", "Volley"],
+	]:
+		var moon_boss = events.SpawnMoonEventBossForTest(str(moon_row[0]), base)
+		await get_tree().process_frame
+		assert_object(moon_boss).is_not_null()
+		if moon_boss != null:
+			moon_boss.set_physics_process(false)
+			var spatial_before := int(sm.SpatialPlayedCount)
+			moon_boss.ForceMoonEventAttack(str(moon_row[1]))
+			assert_int(int(moon_boss.MoonEventAttackSoundCount)).override_failure_message(
+				str(moon_row[0]) + " must not play a synthetic attack sound").is_equal(0)
+			assert_int(int(sm.SpatialPlayedCount)).override_failure_message(
+				str(moon_row[0]) + " attack should stay silent").is_equal(spatial_before)
+		await _clear_enemies()
 
-	# Pumpking charge Roar_0 (legacy type15 jitter 0) and blades Item_1
-	# (legacy type2 style1 rolls Item_1/18/19, volume 1, 0.06 jitter).
-	var pumpking = events.SpawnMoonEventBossForTest("Pumpking", base)
+	# Moon Event boss hit/death cues remain vanilla NPC_Hit_/NPC_Killed_ legacy types.
+	var santa_hit = events.SpawnMoonEventBossForTest("SantaNK1", base)
 	await get_tree().process_frame
-	assert_object(pumpking).is_not_null()
-	if pumpking != null:
-		pumpking.set_physics_process(false)
-		var pos: Vector3 = pumpking.global_position
-		pumpking.ForceMoonEventAttack("Charge")
-		_assert_legacy_cue(sm, "Roar_0", 0.0, 0.0, pos)
-		pumpking.ForceMoonEventAttack("Blades")
-		assert_bool(str(sm.LastSpatialSound) in ["Item_1", "Item_18", "Item_19"]).override_failure_message(
-			"Pumpking blades should roll Item_1/18/19, got " + str(sm.LastSpatialSound)).is_true()
-		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
-		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.06, 0.0001)
-		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos))).is_true()
-	await _clear_enemies()
-
-	# Everscream fallback attack cue Item8 (legacy type2 full volume, 0.06 jitter).
-	var everscream = events.SpawnMoonEventBossForTest("Everscream", base)
-	await get_tree().process_frame
-	assert_object(everscream).is_not_null()
-	if everscream != null:
-		everscream.set_physics_process(false)
-		var pos: Vector3 = everscream.global_position
-		everscream.ForceMoonEventAttack("Volley")
-		_assert_legacy_cue(sm, "Item_8", 0.0, 0.06, pos)
+	assert_object(santa_hit).is_not_null()
+	if santa_hit != null:
+		santa_hit.set_physics_process(false)
+		var pos: Vector3 = santa_hit.global_position
+		santa_hit.TakeDamage(1, Vector3.ZERO, 0.0, 0)
+		_assert_legacy_cue(sm, "NPC_Hit_4", 0.0, 0.1, pos)
 	await _clear_enemies()
 
 	await Helper.dispose_world(self, world)

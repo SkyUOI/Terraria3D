@@ -336,11 +336,12 @@ public class Equipment
     /// <summary>
     /// Vanilla Player.UpdateEquips honeyCombItem flags: Honey Comb (1132),
     /// Sweetheart Necklace (1578), Bee Cloak (1247), Stinger Necklace (4007),
-    /// Sweet Barb (6184).
+    /// Sweet Barb (6184), Honey Balloon (1249), Amber Horseshoe Balloon (3251).
     /// </summary>
     public bool HasHoneyCombRetaliation => HasAccessory("HoneyComb") ||
         HasAccessory("SweetheartNecklace") || HasAccessory("BeeCloak") ||
-        HasAccessory("StingerNecklace") || HasAccessory("SweetBarb");
+        HasAccessory("StingerNecklace") || HasAccessory("SweetBarb") ||
+        HasAccessory("HoneyBalloon") || HasAccessory("BalloonHorseshoeHoney");
 
     /// <summary>Vanilla Hive Backpack (3333) strongBees flag.</summary>
     public bool HasHiveBackpack => HasAccessory("HiveBackpack");

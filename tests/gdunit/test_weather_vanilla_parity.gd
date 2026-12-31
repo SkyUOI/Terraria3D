@@ -756,6 +756,27 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 	await Helper.dispose_world(self, world)
 
 
+func test_scene_metrics_volume_mapping_and_thresholds() -> void:
+	# Vanilla SceneMetrics.ZoneScanSize is 169x124 (20956 tiles); the 3D volume
+	# sampling box is 33x19x33 (20691 voxels), same sampled/tile budget within 1.3%.
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var dims: Vector3i = events.SceneMetricsSampleDimensionsForTest
+	var vanilla: Vector2i = events.VanillaZoneScanSizeForTest
+	assert_int(dims.x).is_equal(33)
+	assert_int(dims.y).is_equal(19)
+	assert_int(dims.z).is_equal(33)
+	assert_int(vanilla.x).is_equal(169)
+	assert_int(vanilla.y).is_equal(124)
+	var volume := dims.x * dims.y * dims.z
+	var area := vanilla.x * vanilla.y
+	assert_bool(absf(float(volume - area)) / float(area) < 0.02).is_true()
+	assert_int(events.SceneMetricsSampleRadiusXZForTest).is_equal(16)
+	assert_int(events.SceneMetricsSampleRadiusYForTest).is_equal(9)
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_rain_vanilla_rolls_and_gates() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

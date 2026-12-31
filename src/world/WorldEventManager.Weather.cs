@@ -716,6 +716,17 @@ public partial class WorldEventManager
     /// the player (20691 voxels matching ZoneScanSize 169x124=20956 area) and tallies
     /// SceneMetrics-affiliated Snow/Ice and Desert sand tiles.
     /// </summary>
+    /// <summary>Explicit 3D mapping of vanilla SceneMetrics.ZoneScanSize (169x124 tiles).</summary>
+    public const int SceneMetricsSampleRadiusXZ = 16;
+    public const int SceneMetricsSampleRadiusY = 9;
+    public Vector3I SceneMetricsSampleDimensionsForTest => new(
+        SceneMetricsSampleRadiusXZ * 2 + 1,
+        SceneMetricsSampleRadiusY * 2 + 1,
+        SceneMetricsSampleRadiusXZ * 2 + 1);
+    public Vector2I VanillaZoneScanSizeForTest => new(169, 124);
+    public int SceneMetricsSampleRadiusXZForTest => SceneMetricsSampleRadiusXZ;
+    public int SceneMetricsSampleRadiusYForTest => SceneMetricsSampleRadiusY;
+
     private void ScanSceneTileMetrics(Node3D player)
     {
         _playerSnowTileCount = 0;
@@ -730,8 +741,8 @@ public partial class WorldEventManager
         Vector3 local = terrain.ToLocal(player.GlobalPosition);
         var center = new Vector3I(
             Mathf.RoundToInt(local.X), Mathf.RoundToInt(local.Y), Mathf.RoundToInt(local.Z));
-        const int radiusXZ = 16;
-        const int radiusY = 9;
+        const int radiusXZ = SceneMetricsSampleRadiusXZ;
+        const int radiusY = SceneMetricsSampleRadiusY;
         using var tool = terrain.GetVoxelTool();
         if (tool == null) return;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;

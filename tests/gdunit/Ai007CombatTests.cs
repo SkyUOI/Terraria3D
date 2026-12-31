@@ -244,7 +244,7 @@ public partial class Ai007CombatTests
 
     [TestCase]
     [RequireGodotRuntime]
-    public void AttackTriggerEntersState15OnlyForAttackType3()
+    public void AttackTriggerMapsType3ToMeleeAndType1ToRangedState12()
     {
         var stylist = Ai007Town.ResolveProfile("Stylist");
         var state = new Ai007Town.State
@@ -276,8 +276,8 @@ public partial class Ai007CombatTests
         AssertFloat(attacked.LocalAi3).IsEqual(0f);
         AssertInt(attacked.Direction).IsEqual(-1);
 
-        // Guide is AttackType 1: ranged state 12 is not ported yet, so the
-        // trigger must not enter state 15 and state 1 retreat runs.
+        // Guide is AttackType 1: trigger enters ranged state 12 (aim Y inside
+        // ±0.5), not melee state 15.
         var guide = Ai007Town.ResolveProfile("Guide");
         AssertInt(guide.AttackType).IsEqual(1);
         var guideState = new Ai007Town.State
@@ -293,8 +293,10 @@ public partial class Ai007CombatTests
         guideCtx.ThreatRightSlot = -1;
         guideCtx.ThreatRightReachable = false;
         var guided = Ai007Town.Step(guideState, guide, guideCtx, NextZero);
-        AssertFloat(guided.Ai0).IsEqual(1f);
-        AssertInt(guided.Direction).IsEqual(1);
+        AssertFloat(guided.Ai0).IsEqual(12f);
+        AssertFloat(guided.Ai1).IsEqual(30f);
+        AssertFloat(guided.LocalAi2).IsEqual(1f);
+        AssertInt(guided.Direction).IsEqual(-1);
     }
 
     [TestCase]

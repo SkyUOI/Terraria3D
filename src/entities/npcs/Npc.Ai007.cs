@@ -67,6 +67,7 @@ public partial class Npc
     public int Ai007MeleeSwings { get; private set; }
     public int Ai007MeleeHits { get; private set; }
     public int Ai007AttackStarts { get; private set; }
+    public int Ai007RangedShots { get; private set; }
     public bool Ai007AttackSwingActive => _ai007State.AttackSwingActive;
 
     private void ConfigureAi007()
@@ -546,6 +547,21 @@ public partial class Npc
             Ai007TownNpcDifficultyMultiplier(main?.WorldDifficulty);
         ctx.GivenNameIsAndrew = string.Equals(GivenName, "Andrew",
             StringComparison.Ordinal);
+        ctx.HardMode = main?.IsHardmode == true;
+        bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
+        bool dayTime = main?.IsNight == false;
+        int moonPhase = main?.DayCycleNode?.MoonPhase ?? 0;
+        ctx.BestiaryGirlLycantrope = (!bloodMoon || dayTime)
+            ? (moonPhase == 0 && !dayTime)
+            : true;
+        ctx.ThreatLeftCenterXPx = dangerScan.LeftCenterXPx;
+        ctx.ThreatLeftCenterYPx = dangerScan.LeftCenterYPx;
+        ctx.ThreatRightCenterXPx = dangerScan.RightCenterXPx;
+        ctx.ThreatRightCenterYPx = dangerScan.RightCenterYPx;
+        ctx.ThreatLeftWidthPx = dangerScan.LeftWidthPx;
+        ctx.ThreatLeftHeightPx = dangerScan.LeftHeightPx;
+        ctx.ThreatRightWidthPx = dangerScan.RightWidthPx;
+        ctx.ThreatRightHeightPx = dangerScan.RightHeightPx;
         ctx.ThreatAwayPathClear = true;
         if (dangerScan.ThreatNearby && dangerScan.Direction != 0)
         {
@@ -586,6 +602,8 @@ public partial class Npc
         }
         if (_ai007State.AttackSwingActive)
             ApplyAi007MeleeSwing(main);
+        if (_ai007State.AttackProjectileSpawnRequested)
+            SpawnAi007RangedAttack(main);
         if (_ai007State.HealProjectileRequested &&
             _ai007HealTargetCandidate != null &&
             GodotObject.IsInstanceValid(_ai007HealTargetCandidate))
@@ -999,6 +1017,8 @@ public partial class Npc
                 float dist = MathF.Sqrt(dx * dx + dy * dy);
                 bool canHitLine = Ai007HasLineOfSight(main,
                     enemy.GlobalPosition);
+                Ai007TargetExtentsPx(enemy, out float targetW,
+                    out float targetH);
                 bool friendly = enemy.ContactDamage <= 0;
                 bool chaseable = enemy.ContactDamage > 0 &&
                     enemy.Health != null && enemy.Health.MaxHealth > 5 &&
@@ -1018,6 +1038,8 @@ public partial class Npc
                     CanHitLine = canHitLine,
                     IsSkeleton = IsAi007SkeletonType(enemy.TypeId),
                     Chaseable = chaseable,
+                    WidthPx = targetW,
+                    HeightPx = targetH,
                 });
             }
             int playerSlot = 1000;
@@ -1037,6 +1059,7 @@ public partial class Npc
                         Dead = p.IsDead,
                         Stinky = p.HasBuff("Stinky"),
                         CenterXPx = pxX,
+                        CenterYPx = pxY,
                         DistancePx = MathF.Sqrt(dx * dx + dy * dy),
                     });
             }
@@ -1098,6 +1121,120 @@ public partial class Npc
             "Legendary" => 2f,
             _ => 1f,
         };
+
+    private static void Ai007TargetExtentsPx(Node3D target,
+        out float widthPx, out float heightPx)
+    {
+        float px = Ai007Town.Pixel;
+        float halfW = 0.45f;
+        float halfH = 0.95f;
+        var collider = target.GetNodeOrNull<CollisionShape3D>("HitCollider");
+        if (collider?.Shape is CapsuleShape3D capsule)
+        {
+            halfW = capsule.Radius;
+            halfH = capsule.Height * 0.5f;
+        }
+        else if (collider?.Shape is BoxShape3D box)
+        {
+            halfW = box.Size.X * 0.5f;
+            halfH = box.Size.Y * 0.5f;
+        }
+        else if (collider?.Shape is SphereShape3D sphere)
+        {
+            halfW = sphere.Radius;
+            halfH = sphere.Radius;
+        }
+        widthPx = halfW * 2f / px;
+        heightPx = halfH * 2f / px;
+    }
+
+    private void SpawnAi007RangedAttack(Main? main)
+    {
+        if (main == null || !GodotObject.IsInstanceValid(main)) return;
+        float px = Ai007Town.Pixel;
+        int count = Math.Max(1, _ai007State.AttackProjectileCount);
+        float baseVx = _ai007State.AttackProjectileVelocityXPx;
+        float baseVy = _ai007State.AttackProjectileVelocityYPx;
+        float jitter = _ai007State.AttackProjectileRandomSpreadPx;
+        float burstSpread = _ai007State.AttackProjectileSpreadPx;
+        int timeLeft = _ai007State.AttackProjectileTimeLeftTicks;
+        float extraAi1 = _ai007State.AttackProjectileExtraAi1;
+        Vector3 origin;
+        if (_ai007State.AttackProjectileSpawnAtTarget)
+        {
+            float cx = _ai007State.AttackTargetCenterXPx;
+            float cy = _ai007State.AttackTargetCenterYPx;
+            float w = Mathf.Max(1f, _ai007State.AttackTargetWidthPx);
+            float h = Mathf.Max(1f, _ai007State.AttackTargetHeightPx);
+            float scale = _ai007State.AttackTargetRandomScale;
+            float left = cx - w * 0.5f;
+            float top = cy - h * 0.5f;
+            int retries = Math.Max(1, _ai007State.AttackTargetRetries);
+            float sx = left;
+            float sy = top;
+            using var tool = main.Terrain?.GetVoxelTool();
+            for (int i = 0; i < retries; i++)
+            {
+                float rx = (float)GD.RandRange(0f, 1f);
+                float ry = (float)GD.RandRange(0f, 1f);
+                if (scale > 1f)
+                {
+                    sx = left - w * 2f + w * rx * scale;
+                    sy = top - h * 2f + h * ry * scale;
+                }
+                else
+                {
+                    sx = left + w * rx * scale;
+                    sy = top + h * ry * scale;
+                }
+                Vector3 probe = new(sx * px, -sy * px, _ai007ZLock);
+                Vector3 localProbe = main.Terrain != null
+                    ? main.Terrain.ToLocal(probe) : Vector3.Zero;
+                if (tool == null || main.Terrain == null ||
+                    !Ai007IsSolid(main, tool,
+                        Mathf.FloorToInt(localProbe.X),
+                        Mathf.FloorToInt(localProbe.Y),
+                        Mathf.FloorToInt(localProbe.Z)))
+                    break;
+            }
+            origin = new Vector3(sx * px, -sy * px, _ai007ZLock);
+            for (int i = 0; i < count; i++)
+            {
+                TownAttackProjectile.Spawn(main, this,
+                    _ai007State.AttackProjectileId,
+                    _ai007State.AttackProjectileDamage,
+                    _ai007State.AttackProjectileKnockback,
+                    origin, 0f, 0f, timeLeft, extraAi1);
+                Ai007RangedShots++;
+            }
+            return;
+        }
+        origin = new Vector3(
+            _ai007State.AttackTargetCenterXPx * px,
+            -_ai007State.AttackTargetCenterYPx * px,
+            _ai007ZLock);
+        for (int i = 0; i < count; i++)
+        {
+            float vx = baseVx;
+            float vy = baseVy;
+            if (burstSpread > 0f)
+            {
+                vx += (float)GD.RandRange(-burstSpread, burstSpread);
+                vy += (float)GD.RandRange(-burstSpread, burstSpread);
+            }
+            if (jitter > 0f)
+            {
+                vx += (float)GD.RandRange(-jitter, jitter);
+                vy += (float)GD.RandRange(-jitter, jitter);
+            }
+            TownAttackProjectile.Spawn(main, this,
+                _ai007State.AttackProjectileId,
+                _ai007State.AttackProjectileDamage,
+                _ai007State.AttackProjectileKnockback,
+                origin, vx, vy, timeLeft, extraAi1);
+            Ai007RangedShots++;
+        }
+    }
 
     private void ApplyAi007MeleeSwing(Main? main)
     {

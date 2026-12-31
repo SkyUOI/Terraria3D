@@ -13,12 +13,13 @@ namespace Terraria3D.entities;
 /// mouse, town slime, frog, friendly low-life/drowning boost), walk prediction
 /// fall/drown checks, home leash ±25/±50 + 1/80 random turn, 1/2/3-tile jump
 /// probes, door open/turn, stuck 30-tick recovery, gravity 0.3 max 10
-/// (wet 0.2 max 7), states 0/1/2/11/3/4/5/8/9/13/15/16/17/20-23/6/7/18/19/25
-/// and town pet idle animations, shimmer send/charge, Nurse heal trigger,
-/// danger scan flag16/PrettySafe/flee transitions and AttackType 3 melee
-/// state 15 with vanilla swing rectangles. Not implemented here (documented
-/// deviations): ranged attack states 10/12/14, town social random emotes,
-/// sitting furniture scan and town critter air state.
+/// (wet 0.2 max 7), states 0/1/2/10/11/12/13/14/15/3/4/5/8/9/16/17/20-23/6/7/
+/// 18/19/25 and town pet idle animations, shimmer send/charge, Nurse heal
+/// trigger, danger scan flag16/PrettySafe/flee transitions, AttackType 0/1/2
+/// ranged state 10/12/14 projectile requests and AttackType 3 melee state 15
+/// with vanilla swing rectangles. Not implemented here (documented
+/// deviations): some secondary projectile visual/AI effects, sitting visual
+/// snap and town critter air state.
 /// </summary>
 public static class Ai007Town
 {
@@ -124,6 +125,24 @@ public static class Ai007Town
         public int ThreatPartnerWakeSlot;
         public int ThreatPartnerWakeDirection;
         public int ThreatPartnerWakeAi1;
+        public bool AttackProjectileSpawnRequested;
+        public int AttackProjectileId;
+        public int AttackProjectileDamage;
+        public float AttackProjectileKnockback;
+        public float AttackProjectileVelocityXPx;
+        public float AttackProjectileVelocityYPx;
+        public float AttackProjectileRandomSpreadPx;
+        public int AttackProjectileCount;
+        public float AttackProjectileSpreadPx;
+        public int AttackProjectileTimeLeftTicks;
+        public float AttackProjectileExtraAi1;
+        public bool AttackProjectileSpawnAtTarget;
+        public float AttackTargetCenterXPx;
+        public float AttackTargetCenterYPx;
+        public float AttackTargetWidthPx;
+        public float AttackTargetHeightPx;
+        public float AttackTargetRandomScale;
+        public int AttackTargetRetries;
     }
 
     public struct Context
@@ -205,6 +224,16 @@ public static class Ai007Town
         public float CombatAttackChanceScale;
         public float TownNpcDifficultyMultiplier;
         public bool GivenNameIsAndrew;
+        public bool HardMode;
+        public bool BestiaryGirlLycantrope;
+        public float ThreatLeftCenterXPx;
+        public float ThreatLeftCenterYPx;
+        public float ThreatRightCenterXPx;
+        public float ThreatRightCenterYPx;
+        public float ThreatLeftWidthPx;
+        public float ThreatLeftHeightPx;
+        public float ThreatRightWidthPx;
+        public float ThreatRightHeightPx;
     }
 
     /// <summary>
@@ -226,6 +255,8 @@ public static class Ai007Town
         public bool CanHitLine;
         public bool IsSkeleton;
         public bool Chaseable;
+        public float WidthPx;
+        public float HeightPx;
     }
 
     public struct StinkyPlayerCandidate
@@ -235,6 +266,7 @@ public static class Ai007Town
         public bool Dead;
         public bool Stinky;
         public float CenterXPx;
+        public float CenterYPx;
         public float DistancePx;
     }
 
@@ -249,6 +281,14 @@ public static class Ai007Town
         public bool LeftReachable;
         public bool RightReachable;
         public float NearestAbsDxPx; // num20
+        public float LeftCenterXPx;
+        public float LeftCenterYPx;
+        public float RightCenterXPx;
+        public float RightCenterYPx;
+        public float LeftWidthPx;
+        public float LeftHeightPx;
+        public float RightWidthPx;
+        public float RightHeightPx;
     }
 
     /// <summary>
@@ -617,6 +657,8 @@ public static class Ai007Town
         int num17 = -1;
         bool leftReachable = false;
         bool rightReachable = false;
+        float leftCX = 0f, leftCY = 0f, leftW = 18f, leftH = 40f;
+        float rightCX = 0f, rightCY = 0f, rightW = 18f, rightH = 40f;
         for (int i = 0; i < candidates.Length; i++)
         {
             var c = candidates[i];
@@ -638,6 +680,10 @@ public static class Ai007Town
                 {
                     num16 = c.Slot;
                     leftReachable = c.CanHitLine;
+                    leftCX = c.CenterXPx;
+                    leftCY = c.CenterYPx;
+                    leftW = c.WidthPx > 0f ? c.WidthPx : 18f;
+                    leftH = c.HeightPx > 0f ? c.HeightPx : 40f;
                 }
             }
             else if (num18 > 0f &&
@@ -648,6 +694,10 @@ public static class Ai007Town
                 {
                     num17 = c.Slot;
                     rightReachable = c.CanHitLine;
+                    rightCX = c.CenterXPx;
+                    rightCY = c.CenterYPx;
+                    rightW = c.WidthPx > 0f ? c.WidthPx : 18f;
+                    rightH = c.HeightPx > 0f ? c.HeightPx : 40f;
                 }
             }
         }
@@ -666,6 +716,10 @@ public static class Ai007Town
                     num13 = num19;
                     num16 = p.Slot;
                     leftReachable = true;
+                    leftCX = p.CenterXPx;
+                    leftCY = p.CenterYPx;
+                    leftW = 20f;
+                    leftH = 42f;
                 }
                 else if (num19 > 0f &&
                     (num14 == -1f || num19 < num14))
@@ -673,6 +727,10 @@ public static class Ai007Town
                     num14 = num19;
                     num17 = p.Slot;
                     rightReachable = true;
+                    rightCX = p.CenterXPx;
+                    rightCY = p.CenterYPx;
+                    rightW = 20f;
+                    rightH = 42f;
                 }
             }
         }
@@ -685,6 +743,14 @@ public static class Ai007Town
             RightSlot = num17,
             LeftReachable = num16 != -1 && leftReachable,
             RightReachable = num17 != -1 && rightReachable,
+            LeftCenterXPx = leftCX,
+            LeftCenterYPx = leftCY,
+            RightCenterXPx = rightCX,
+            RightCenterYPx = rightCY,
+            LeftWidthPx = leftW,
+            LeftHeightPx = leftH,
+            RightWidthPx = rightW,
+            RightHeightPx = rightH,
         };
         if (flag16 && !talking)
         {
@@ -856,6 +922,35 @@ public static class Ai007Town
         profile.NpcId != 638 && profile.NpcId != 656 &&
         !profile.IsTownSlime;
 
+    private static int SafeNext(Func<int, int, int> nextInt, int maxExclusive) =>
+        maxExclusive <= 0 ? 0 : nextInt(0, maxExclusive);
+
+    private static int TownAttackDamage(float baseDamage, in Context ctx)
+    {
+        float scale = ctx.CombatDamageScale > 0f ? ctx.CombatDamageScale : 1f;
+        float diff = ctx.TownNpcDifficultyMultiplier > 0f
+            ? ctx.TownNpcDifficultyMultiplier : 1f;
+        return (int)(baseDamage * scale * diff);
+    }
+
+    private static void GetThreatCenter(in Context ctx, int slot,
+        out float cx, out float cy, out float w, out float h)
+    {
+        if (slot != -1 && slot == ctx.ThreatRightSlot &&
+            slot != ctx.ThreatLeftSlot)
+        {
+            cx = ctx.ThreatRightCenterXPx;
+            cy = ctx.ThreatRightCenterYPx;
+            w = ctx.ThreatRightWidthPx;
+            h = ctx.ThreatRightHeightPx;
+            return;
+        }
+        cx = ctx.ThreatLeftCenterXPx;
+        cy = ctx.ThreatLeftCenterYPx;
+        w = ctx.ThreatLeftWidthPx;
+        h = ctx.ThreatLeftHeightPx;
+    }
+
     public static State Step(State state, in Profile profile, in Context ctx,
         Func<int, int, int> nextInt)
     {
@@ -884,6 +979,24 @@ public static class Ai007Town
         state.ThreatPartnerWakeSlot = 0;
         state.ThreatPartnerWakeDirection = 0;
         state.ThreatPartnerWakeAi1 = 0;
+        state.AttackProjectileSpawnRequested = false;
+        state.AttackProjectileId = 0;
+        state.AttackProjectileDamage = 0;
+        state.AttackProjectileKnockback = 0f;
+        state.AttackProjectileVelocityXPx = 0f;
+        state.AttackProjectileVelocityYPx = 0f;
+        state.AttackProjectileRandomSpreadPx = 0f;
+        state.AttackProjectileCount = 0;
+        state.AttackProjectileSpreadPx = 0f;
+        state.AttackProjectileTimeLeftTicks = 0;
+        state.AttackProjectileExtraAi1 = 0f;
+        state.AttackProjectileSpawnAtTarget = false;
+        state.AttackTargetCenterXPx = 0f;
+        state.AttackTargetCenterYPx = 0f;
+        state.AttackTargetWidthPx = 0f;
+        state.AttackTargetHeightPx = 0f;
+        state.AttackTargetRandomScale = 0f;
+        state.AttackTargetRetries = 0;
         bool threatNearby = ctx.ThreatNearby;
 
         // ---- Setup: talk override (NPC.cs 45083-45100) ----
@@ -1479,6 +1592,353 @@ public static class Ai007Town
             }
         }
 
+        else if (state.Ai0 == 10f)
+        {
+            if (profile.AttackTime == state.Ai1)
+                state.LocalAi3 = 0f;
+            int projId = 0, baseDamage = 0, fireOn = 0, cdBase = 0, cdRange = 0;
+            float speed = 0f, aimOffset = 0f, kb = 0f;
+            switch (profile.NpcId)
+            {
+                case 38: projId = 30; speed = 6f; baseDamage = 20; fireOn = 10; cdBase = 180; cdRange = 120; aimOffset = 16f; kb = 7f; break;
+                case 633:
+                    projId = 880; speed = 24f; baseDamage = 15; fireOn = 1; cdBase = 15; cdRange = 10; aimOffset = 0f; kb = 7f;
+                    if (ctx.BestiaryGirlLycantrope) { projId = 929; baseDamage = (int)(baseDamage * 1.5f); }
+                    break;
+                case 550: projId = 669; speed = 6f; baseDamage = 24; fireOn = 10; cdBase = 120; cdRange = 60; aimOffset = 16f; kb = 9f; break;
+                case 588: projId = 721; speed = 8f; baseDamage = 15; fireOn = 5; cdBase = 20; cdRange = 10; aimOffset = 16f; kb = 9f; break;
+                case 208: projId = 588; speed = 6f; baseDamage = 30; fireOn = 10; cdBase = 60; cdRange = 120; aimOffset = 16f; kb = 6f; break;
+                case 17: projId = 48; speed = 9f; baseDamage = 12; fireOn = 10; cdBase = 60; cdRange = 60; aimOffset = 16f; kb = 1.5f; break;
+                case 369: projId = 520; speed = 12f; baseDamage = 10; fireOn = 10; cdBase = 0; cdRange = 1; aimOffset = 16f; kb = 3f; break;
+                case 453: projId = 21; speed = 14f; baseDamage = 14; fireOn = 10; cdBase = 0; cdRange = 1; aimOffset = 16f; kb = 3f; break;
+                case 107: projId = 24; speed = 5f; baseDamage = 15; fireOn = 10; cdBase = 60; cdRange = 60; aimOffset = 16f; kb = 1f; break;
+                case 124: projId = 582; speed = 10f; baseDamage = 11; fireOn = 1; cdBase = 30; cdRange = 30; aimOffset = 0f; kb = 3.5f; break;
+                case 18: projId = 583; speed = 8f; baseDamage = 8; fireOn = 1; cdBase = 15; cdRange = 10; aimOffset = 10f; kb = 2f; break;
+                case 142: projId = 589; speed = 7f; baseDamage = 22; fireOn = 1; cdBase = 10; cdRange = 1; aimOffset = 10f; kb = 2f; break;
+            }
+            int damage = TownAttackDamage(baseDamage, ctx);
+            int spriteDir = state.Direction == 0 ? 1 : state.Direction;
+            int num15 = ctx.ThreatDirection;
+            int targetSlot = num15 == 1 && spriteDir == 1 ? ctx.ThreatRightSlot :
+                (num15 == -1 && spriteDir == -1 ? ctx.ThreatLeftSlot : -1);
+            state.VelocityXPx *= StationaryDamp;
+            state.Ai1 -= 1f;
+            state.LocalAi3 += 1f;
+            if (state.LocalAi3 == fireOn && projId != 0)
+            {
+                float vx = spriteDir, vy = -1f;
+                if (targetSlot != -1)
+                {
+                    GetThreatCenter(ctx, targetSlot, out float cx, out float cy,
+                        out float _, out float _);
+                    float dx = cx - state.PositionXPx;
+                    float dy = cy - state.PositionYPx;
+                    float dist = MathF.Sqrt(dx * dx + dy * dy);
+                    float range = profile.DangerDetectRange > 0f
+                        ? profile.DangerDetectRange : 200f;
+                    float aimY = cy - aimOffset *
+                        Math.Clamp(dist / range, 0f, 1f);
+                    float adx = cx - state.PositionXPx;
+                    float ady = aimY - state.PositionYPx;
+                    float alen = MathF.Sqrt(adx * adx + ady * ady);
+                    if (alen > 0.00001f)
+                    {
+                        vx = adx / alen;
+                        vy = ady / alen;
+                    }
+                    if (float.IsNaN(vx) || float.IsNaN(vy) ||
+                        MathF.Sign(vx) != spriteDir)
+                    {
+                        vx = spriteDir;
+                        vy = -1f;
+                    }
+                }
+                state.AttackProjectileSpawnRequested = true;
+                state.AttackProjectileId = projId;
+                state.AttackProjectileDamage = damage;
+                state.AttackProjectileKnockback = kb;
+                state.AttackProjectileVelocityXPx = vx * speed;
+                state.AttackProjectileVelocityYPx = vy * speed;
+                state.AttackProjectileCount = 1;
+                state.AttackProjectileTimeLeftTicks =
+                    profile.NpcId == 588 || profile.NpcId == 107 ? 480 : 0;
+                if (profile.NpcId == 142)
+                    state.AttackProjectileExtraAi1 = nextInt(0, 5);
+                // Spawn origin is reported by AttackProjectile fields implicit:
+                state.AttackTargetCenterXPx = state.PositionXPx + spriteDir * 16f;
+                state.AttackTargetCenterYPx = state.PositionYPx - 2f;
+            }
+            if (state.Ai1 <= 0f)
+            {
+                state.Ai0 = state.LocalAi2 == 8f && threatNearby ? 8f : 0f;
+                state.Ai1 = cdBase + SafeNext(nextInt, cdRange);
+                state.Ai2 = 0f;
+                float mid = cdBase / 2 + SafeNext(nextInt, cdRange);
+                state.LocalAi1 = mid;
+                state.LocalAi3 = mid;
+            }
+        }
+        else if (state.Ai0 == 12f)
+        {
+            if (profile.AttackTime == state.Ai1)
+                state.LocalAi3 = 0f;
+            int projId = 0, baseDamage = 0, cdBase = 0, cdRange = 0;
+            float speed = 0f, kb = 0f, jitter = 0f, aimOffsetY = 0f;
+            int num54 = 1;
+            bool flag28 = false;
+            switch (profile.NpcId)
+            {
+                case 19:
+                    projId = 14; speed = 13f; baseDamage = 24; cdBase = 14; cdRange = 4; kb = 3f; jitter = 0.5f;
+                    if (ctx.HardMode)
+                    {
+                        baseDamage = 15;
+                        if (state.LocalAi3 > num54) { num54 = 10; flag28 = true; }
+                        if (state.LocalAi3 > num54) { num54 = 20; flag28 = true; }
+                        if (state.LocalAi3 > num54) { num54 = 30; flag28 = true; }
+                    }
+                    break;
+                case 227:
+                    projId = 587; speed = 10f; baseDamage = 8; cdBase = 10; cdRange = 1; kb = 1.75f; jitter = 0.5f;
+                    if (state.LocalAi3 > num54) { num54 = 12; flag28 = true; }
+                    if (state.LocalAi3 > num54) { num54 = 24; flag28 = true; }
+                    if (ctx.HardMode) baseDamage += 2;
+                    break;
+                case 368:
+                    projId = 14; speed = 13f; baseDamage = 24; cdBase = 12; cdRange = 5; kb = 2f; jitter = 0.2f;
+                    if (ctx.HardMode) { baseDamage = 30; projId = 357; }
+                    break;
+                case 22:
+                    speed = 10f; baseDamage = 12; kb = 2.75f; jitter = 0.7f; aimOffsetY = 4f;
+                    if (ctx.HardMode) { projId = 2; cdBase = 15; cdRange = 10; baseDamage += 6; }
+                    else { projId = 1; cdBase = 30; cdRange = 20; }
+                    break;
+                case 228:
+                    projId = 267; speed = 14f; baseDamage = 20; cdBase = 10; cdRange = 1; kb = 3f; jitter = 0.4f; aimOffsetY = 6f;
+                    break;
+                case 178:
+                    projId = 242; speed = 13f; baseDamage = ctx.HardMode ? 15 : 11; cdBase = 10; cdRange = 1; kb = 2f; jitter = 0.3f;
+                    if (state.LocalAi3 > num54) { num54 = 8; flag28 = true; }
+                    if (state.LocalAi3 > num54) { num54 = 16; flag28 = true; }
+                    break;
+                case 229:
+                    projId = 14; speed = 14f; baseDamage = 24; cdBase = 10; cdRange = 1; kb = 2f; jitter = 0.7f;
+                    if (state.LocalAi3 > num54) { num54 = 16; flag28 = true; }
+                    if (state.LocalAi3 > num54) { num54 = 24; flag28 = true; }
+                    if (state.LocalAi3 > num54) { num54 = 32; flag28 = true; }
+                    if (state.LocalAi3 > num54) { num54 = 40; flag28 = true; }
+                    if (state.LocalAi3 > num54) { num54 = 48; flag28 = true; }
+                    break;
+                case 209:
+                    {
+                        int pick = nextInt(0, 3);
+                        if (pick == 0)
+                        {
+                            projId = 135; speed = 12f; baseDamage = 30; cdBase = 30; cdRange = 10; kb = 7f; jitter = 0.2f;
+                        }
+                        else if (pick == 1)
+                        {
+                            projId = 133; speed = 10f; baseDamage = 25; cdBase = 10; cdRange = 1; kb = 6f; jitter = 0.2f;
+                        }
+                        else
+                        {
+                            projId = 134; speed = 13f; baseDamage = 20; cdBase = 20; cdRange = 10; kb = 4f; jitter = 0.1f;
+                        }
+                        break;
+                    }
+            }
+            int spriteDir = state.Direction == 0 ? 1 : state.Direction;
+            int num15 = ctx.ThreatDirection;
+            int targetSlot = num15 == 1 && spriteDir == 1 ? ctx.ThreatRightSlot :
+                (num15 == -1 && spriteDir == -1 ? ctx.ThreatLeftSlot : -1);
+            if (profile.NpcId == 229 && state.LocalAi3 == 0f &&
+                targetSlot != -1)
+            {
+                GetThreatCenter(ctx, targetSlot, out float cx, out float cy,
+                    out float _, out float _);
+                float dx = cx - state.PositionXPx;
+                float dy = cy - state.PositionYPx;
+                float dist = MathF.Sqrt(dx * dx + dy * dy);
+                if (profile.PrettySafe != -1f && dist < profile.PrettySafe)
+                {
+                    jitter = 0.1f; projId = 162; baseDamage = 50; kb = 10f; speed = 24f;
+                }
+            }
+            int damage = TownAttackDamage(baseDamage, ctx);
+            state.VelocityXPx *= StationaryDamp;
+            state.Ai1 -= 1f;
+            state.LocalAi3 += 1f;
+            if (state.LocalAi3 == num54 && projId != 0)
+            {
+                float vx = spriteDir, vy = 0f;
+                if (targetSlot != -1)
+                {
+                    GetThreatCenter(ctx, targetSlot, out float cx, out float cy,
+                        out float _, out float _);
+                    float dx = cx - state.PositionXPx;
+                    float dy = (cy - aimOffsetY) - state.PositionYPx;
+                    float len = MathF.Sqrt(dx * dx + dy * dy);
+                    if (len > 0.00001f)
+                    {
+                        vx = dx / len; vy = dy / len;
+                    }
+                    if (float.IsNaN(vx) || float.IsNaN(vy) ||
+                        MathF.Sign(vx) != spriteDir)
+                    {
+                        vx = spriteDir; vy = 0f;
+                    }
+                    if (state.LocalAi3 == num54 && flag28)
+                    {
+                        float tdx = cx - state.PositionXPx;
+                        float tdy = cy - state.PositionYPx;
+                        float tlen = MathF.Sqrt(tdx * tdx + tdy * tdy);
+                        if (tlen > 0.00001f)
+                        {
+                            float ny = tdy / tlen;
+                            if (ny <= 0.5f && ny >= -0.5f) state.Ai2 = ny;
+                        }
+                    }
+                }
+                state.AttackProjectileSpawnRequested = true;
+                state.AttackProjectileId = projId;
+                state.AttackProjectileDamage = damage;
+                state.AttackProjectileKnockback = kb;
+                state.AttackProjectileVelocityXPx = vx * speed;
+                state.AttackProjectileVelocityYPx = vy * speed;
+                state.AttackProjectileRandomSpreadPx = jitter;
+                state.AttackProjectileCount = 1;
+                if (profile.NpcId == 227)
+                {
+                    int r = nextInt(0, 12);
+                    state.AttackProjectileExtraAi1 = r / 6f;
+                }
+                state.AttackTargetCenterXPx = state.PositionXPx + spriteDir * 16f;
+                state.AttackTargetCenterYPx = state.PositionYPx - 2f;
+            }
+            if (state.Ai1 <= 0f)
+            {
+                state.Ai0 = state.LocalAi2 == 8f && threatNearby ? 8f : 0f;
+                state.Ai1 = cdBase + SafeNext(nextInt, cdRange);
+                state.Ai2 = 0f;
+                float mid = cdBase / 2 + SafeNext(nextInt, cdRange);
+                state.LocalAi1 = mid;
+                state.LocalAi3 = mid;
+            }
+        }
+        else if (state.Ai0 == 14f)
+        {
+            if (profile.AttackTime == state.Ai1)
+                state.LocalAi3 = 0f;
+            int projId = 0, baseDamage = 0, num64 = 0, cdBase = 0, cdRange = 0;
+            float speed = 0f, kb = 0f, aimTier = 0f, jitter = 0f;
+            switch (profile.NpcId)
+            {
+                case 54: projId = 585; speed = 10f; baseDamage = 16; num64 = 30; cdBase = 20; cdRange = 15; kb = 2f; jitter = 1f; break;
+                case 108: projId = 15; speed = 6f; baseDamage = 18; num64 = 15; cdBase = 15; cdRange = 5; kb = 3f; aimTier = 20f; break;
+                case 160: projId = 590; baseDamage = 40; num64 = 15; while (state.LocalAi3 > num64) num64 += 15; cdBase = 10; cdRange = 1; kb = 3f; break;
+                case 663: projId = 950; baseDamage = ctx.HardMode ? 20 : 15; num64 = 15; while (state.LocalAi3 > num64) num64 += 10; cdBase = 0; cdRange = 0; kb = 3f; break;
+                case 20: projId = 586; baseDamage = 0; num64 = 24; cdBase = 10; cdRange = 1; kb = 3f; break;
+            }
+            int damage = TownAttackDamage(baseDamage, ctx);
+            int spriteDir = state.Direction == 0 ? 1 : state.Direction;
+            int num15 = ctx.ThreatDirection;
+            int targetSlot = num15 == 1 && spriteDir == 1 ? ctx.ThreatRightSlot :
+                (num15 == -1 && spriteDir == -1 ? ctx.ThreatLeftSlot : -1);
+            state.VelocityXPx *= StationaryDamp;
+            state.Ai1 -= 1f;
+            state.LocalAi3 += 1f;
+            if (state.LocalAi3 == num64 && projId != 0)
+            {
+                if (profile.NpcId == 160 || profile.NpcId == 663)
+                {
+                    if (targetSlot != -1)
+                    {
+                        GetThreatCenter(ctx, targetSlot,
+                            out float cx, out float cy,
+                            out float cw, out float ch);
+                        state.AttackProjectileSpawnRequested = true;
+                        state.AttackProjectileId = projId;
+                        state.AttackProjectileDamage = damage;
+                        state.AttackProjectileKnockback = kb;
+                        state.AttackProjectileCount = 1;
+                        state.AttackProjectileSpawnAtTarget = true;
+                        state.AttackTargetCenterXPx = cx;
+                        state.AttackTargetCenterYPx = cy;
+                        state.AttackTargetWidthPx = cw;
+                        state.AttackTargetHeightPx = ch;
+                        state.AttackTargetRandomScale =
+                            profile.NpcId == 160 ? 5f : 1f;
+                        state.AttackTargetRetries =
+                            profile.NpcId == 160 ? 10 : 5;
+                    }
+                }
+                else if (profile.NpcId == 20)
+                {
+                    state.AttackProjectileSpawnRequested = true;
+                    state.AttackProjectileId = 586;
+                    state.AttackProjectileDamage = damage;
+                    state.AttackProjectileKnockback = kb;
+                    state.AttackProjectileCount = 1;
+                    state.AttackTargetCenterXPx = state.PositionXPx + spriteDir * 16f;
+                    state.AttackTargetCenterYPx = state.PositionYPx - 2f;
+                }
+                else
+                {
+                    float vx = spriteDir, vy = 0f;
+                    if (targetSlot != -1)
+                    {
+                        GetThreatCenter(ctx, targetSlot,
+                            out float cx, out float cy,
+                            out float _, out float _);
+                        float dx = cx - state.PositionXPx;
+                        float dy = cy - state.PositionYPx;
+                        float dist = MathF.Sqrt(dx * dx + dy * dy);
+                        float range = profile.DangerDetectRange > 0f
+                            ? profile.DangerDetectRange : 200f;
+                        float aimY = cy - aimTier *
+                            Math.Clamp(dist / range, 0f, 1f);
+                        float adx = cx - state.PositionXPx;
+                        float ady = aimY - state.PositionYPx;
+                        float len = MathF.Sqrt(adx * adx + ady * ady);
+                        if (len > 0.00001f)
+                        {
+                            vx = adx / len; vy = ady / len;
+                        }
+                        if (float.IsNaN(vx) || float.IsNaN(vy) ||
+                            MathF.Sign(vx) != spriteDir)
+                        {
+                            vx = spriteDir; vy = 0f;
+                        }
+                    }
+                    state.AttackProjectileSpawnRequested = true;
+                    state.AttackProjectileId = projId;
+                    state.AttackProjectileDamage = damage;
+                    state.AttackProjectileKnockback = kb;
+                    state.AttackProjectileVelocityXPx = vx * speed;
+                    state.AttackProjectileVelocityYPx = vy * speed;
+                    state.AttackProjectileRandomSpreadPx = jitter;
+                    state.AttackProjectileCount = 1;
+                    if (profile.NpcId == 108)
+                    {
+                        int r = nextInt(0, 7);
+                        state.AttackProjectileCount = r < 4 ? 1 : (r < 6 ? 2 : 3);
+                        state.AttackProjectileRandomSpreadPx = 0f;
+                        state.AttackProjectileSpreadPx = 3.4f;
+                    }
+                    state.AttackTargetCenterXPx = state.PositionXPx + spriteDir * 16f;
+                    state.AttackTargetCenterYPx = state.PositionYPx - 2f;
+                }
+            }
+            if (state.Ai1 <= 0f)
+            {
+                state.Ai0 = state.LocalAi2 == 8f && threatNearby ? 8f : 0f;
+                state.Ai1 = cdBase + SafeNext(nextInt, cdRange);
+                state.Ai2 = 0f;
+                float mid = cdBase / 2 + SafeNext(nextInt, cdRange);
+                state.LocalAi1 = mid;
+                state.LocalAi3 = mid;
+            }
+        }
         else if (state.Ai0 == 13f)
         {
             state.VelocityXPx *= StationaryDamp;
@@ -1730,9 +2190,8 @@ public static class Ai007Town
                 state.Direction = ctx.NurseHealTargetDirection;
             }
 
-            // Attack trigger (NPC.cs 46910-46998). AttackType 0/1/2
-            // states 10/12/14 are not ported yet; only AttackType 3 enters
-            // the implemented melee state 15.
+            // Attack trigger (NPC.cs 46910-46998): AttackType 0 -> state 10,
+            // 1 -> state 12, 2 -> state 14, 3 -> state 15.
             bool flag31 = (state.Ai0 < 2f || state.Ai0 == 8f) &&
                 threatNearby && !ctx.ThreatStinky;
             if (state.LocalAi1 > 0f)
@@ -1742,8 +2201,8 @@ public static class Ai007Town
             int num122 = (int)(profile.AttackAverageChance * chanceScale);
             if (num122 < 1) num122 = 1;
             if (flag31 && state.VelocityYPx == 0f &&
-                profile.AttackType == 3 &&
                 profile.AttackAverageChance > 0 &&
+                profile.AttackType >= 0 && profile.AttackType <= 3 &&
                 nextInt(0, num122) == 0)
             {
                 int threatDir = ctx.ThreatDirection;
@@ -1751,25 +2210,91 @@ public static class Ai007Town
                     ? ctx.ThreatRightSlot : ctx.ThreatLeftSlot;
                 int second = threatDir == 1
                     ? ctx.ThreatLeftSlot : ctx.ThreatRightSlot;
+                bool firstReach = threatDir == 1
+                    ? ctx.ThreatRightReachable
+                    : ctx.ThreatLeftReachable;
                 bool secondReach = threatDir == 1
                     ? ctx.ThreatLeftReachable
                     : ctx.ThreatRightReachable;
-                if (first != -1 &&
-                    !(threatDir == 1
-                        ? ctx.ThreatRightReachable
-                        : ctx.ThreatLeftReachable))
+                if (first != -1 && !firstReach)
                     first = (second == -1 || !secondReach) ? -1 : second;
-                if (first != -1)
+                if (profile.AttackType == 2 && first == -1 &&
+                    profile.NpcId == 20)
                 {
-                    bool targetLeft = first == ctx.ThreatLeftSlot &&
-                        ctx.ThreatLeftSlot != ctx.ThreatRightSlot;
                     state.LocalAi2 = state.Ai0;
-                    state.Ai0 = 15f;
+                    state.Ai0 = 14f;
                     state.Ai1 = profile.AttackTime;
                     state.Ai2 = 0f;
                     state.LocalAi3 = 0f;
-                    state.Direction = targetLeft ? -1 : 1;
-                    state.SpriteDirection = state.Direction;
+                }
+                else if (first != -1)
+                {
+                    bool targetLeft = first == ctx.ThreatLeftSlot &&
+                        ctx.ThreatLeftSlot != ctx.ThreatRightSlot;
+                    int targetDir = targetLeft ? -1 : 1;
+                    if (profile.AttackType == 0)
+                    {
+                        bool enter = true;
+                        if (profile.NpcId == 633)
+                        {
+                            GetThreatCenter(ctx, first,
+                                out float cx, out float cy,
+                                out float _, out float _);
+                            float dx = cx - state.PositionXPx;
+                            float dy = cy - state.PositionYPx;
+                            enter = MathF.Sqrt(dx * dx + dy * dy) <= 50f;
+                        }
+                        if (enter)
+                        {
+                            state.LocalAi2 = state.Ai0;
+                            state.Ai0 = 10f;
+                            state.Ai1 = profile.AttackTime;
+                            state.Ai2 = 0f;
+                            state.LocalAi3 = 0f;
+                            state.Direction = targetDir;
+                            state.SpriteDirection = state.Direction;
+                        }
+                    }
+                    else if (profile.AttackType == 1)
+                    {
+                        GetThreatCenter(ctx, first,
+                            out float cx, out float cy,
+                            out float _, out float _);
+                        float dx = cx - state.PositionXPx;
+                        float dy = cy - state.PositionYPx;
+                        float len = MathF.Sqrt(dx * dx + dy * dy);
+                        float ny = len > 0.00001f ? dy / len : 0f;
+                        if (ny <= 0.5f && ny >= -0.5f)
+                        {
+                            state.LocalAi2 = state.Ai0;
+                            state.Ai0 = 12f;
+                            state.Ai1 = profile.AttackTime;
+                            state.Ai2 = ny;
+                            state.LocalAi3 = 0f;
+                            state.Direction = targetDir;
+                            state.SpriteDirection = state.Direction;
+                        }
+                    }
+                    else if (profile.AttackType == 2)
+                    {
+                        state.LocalAi2 = state.Ai0;
+                        state.Ai0 = 14f;
+                        state.Ai1 = profile.AttackTime;
+                        state.Ai2 = 0f;
+                        state.LocalAi3 = 0f;
+                        state.Direction = targetDir;
+                        state.SpriteDirection = state.Direction;
+                    }
+                    else
+                    {
+                        state.LocalAi2 = state.Ai0;
+                        state.Ai0 = 15f;
+                        state.Ai1 = profile.AttackTime;
+                        state.Ai2 = 0f;
+                        state.LocalAi3 = 0f;
+                        state.Direction = targetDir;
+                        state.SpriteDirection = state.Direction;
+                    }
                 }
             }
         }

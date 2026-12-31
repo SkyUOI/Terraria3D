@@ -371,6 +371,26 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 		"Item.UseSound at soundVolume 0 resolves silently without playback").is_equal(item_muted_before)
 	sm.SetSoundVolumeForTest(1.0)
 
+	# Legacy Liquid_0/Liquid_1 (types 34/35) scale by (1 - Main.shimmerAlpha)
+	# and drop entirely when the resulting volume reaches zero.
+	var events = world.WorldEvents
+	events.SetShimmerAlphaForTest(0.5)
+	sm.PlayLegacy(34, 50, pos)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Liquid_0")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.2 * 0.5, 0.0001)
+	assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(-0.2, 0.0001)
+	sm.PlayLegacy(35, 50, pos)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Liquid_1")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.65 * 0.5, 0.0001)
+	assert_float(float(sm.LastPlayedPitchOffset)).is_zero()
+	events.SetShimmerAlphaForTest(1.0)
+	var shimmer_played_before := int(sm.PlayedCount)
+	assert_bool(sm.PlayLegacy(34, 50, pos) == null).override_failure_message(
+		"Liquid_0 must drop at shimmerAlpha 1").is_true()
+	assert_bool(sm.PlayLegacy(35, 50, pos) == null).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(shimmer_played_before)
+	events.SetShimmerAlphaForTest(0.0)
+
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()
 

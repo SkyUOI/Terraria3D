@@ -612,6 +612,16 @@ public partial class SoundManager : Node
                 return null;
             resolution = resolution with { VolumeScale = effective };
         }
+        if (type is 34 or 35)
+        {
+            // LegacySoundPlayer cases 34/35 (Liquid_0/Liquid_1) multiply the
+            // resolved volume by 1 - Main.shimmerAlpha and treat <= 0 as stopped.
+            var main = GetParent() as Main ?? GetTree()?.CurrentScene as Main;
+            float shimmerAlpha = Mathf.Clamp(main?.WorldEvents?.ShimmerAlpha ?? 0f, 0f, 1f);
+            float effective = resolution.VolumeScale * (1f - shimmerAlpha);
+            if (effective <= 0f) return null;
+            resolution = resolution with { VolumeScale = effective };
+        }
         if (type == 41)
         {
             // LegacySoundPlayer case 41 overwrites Volume with 1/(1+distancePixels)

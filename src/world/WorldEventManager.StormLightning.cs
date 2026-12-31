@@ -1285,25 +1285,31 @@ public partial class WorldEventManager
             StormLightningHitInflatePixels;
         bool zClose = Mathf.Abs(targetLocal.Z - (strike.Z + 0.5f)) <=
             halfWidthWorld / Constants.BlockSize + 0.5f;
-        if (!zClose) return false;
-        foreach (var point in strike.WorldPath)
+        if (zClose)
         {
-            Vector3 local = terrain.ToLocal(point);
-            Vector2 px = new(local.X * 16f, -local.Y * 16f);
-            if (Mathf.Abs(px.X - targetPixel.X) <= halfWpx &&
-                Mathf.Abs(px.Y - targetPixel.Y) <= halfHpx)
-                return true;
+            foreach (var point in strike.WorldPath)
+            {
+                Vector3 local = terrain.ToLocal(point);
+                Vector2 px = new(local.X * 16f, -local.Y * 16f);
+                if (Mathf.Abs(px.X - targetPixel.X) <= halfWpx &&
+                    Mathf.Abs(px.Y - targetPixel.Y) <= halfHpx)
+                    return true;
+            }
         }
         if (strike.LocalAI0 == 1)
         {
             Vector2 centerPixel = strike.CenterPixel;
+            float explosionDepthCells =
+                StormLightningExplosionHalfSizePixels * StormLightningPixelWorldSize / Constants.BlockSize;
+            float targetDepthCells = halfWidthWorld / Constants.BlockSize;
             if (Mathf.Abs(targetPixel.X - centerPixel.X) <=
                     StormLightningExplosionHalfSizePixels + halfWidthWorld / StormLightningPixelWorldSize &&
                 Mathf.Abs(targetPixel.Y - centerPixel.Y) <=
-                    StormLightningExplosionHalfSizePixels + halfHeightWorld / StormLightningPixelWorldSize)
+                    StormLightningExplosionHalfSizePixels + halfHeightWorld / StormLightningPixelWorldSize &&
+                Mathf.Abs(targetLocal.Z - (strike.Z + 0.5f)) <= explosionDepthCells + targetDepthCells)
                 return true;
         }
-        if (strike.LocalAI0 == 3)
+        if (strike.LocalAI0 == 3 && zClose)
         {
             float dx = targetPixel.X - strike.CenterPixel.X;
             float dy = targetPixel.Y - strike.CenterPixel.Y;

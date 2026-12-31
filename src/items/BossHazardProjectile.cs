@@ -67,6 +67,8 @@ public partial class BossHazardProjectile : Node3D
     public float SpriteFps { get; set; } = 8f;
     /// <summary>Vanilla first-tick projectile spawn cue resolved from SpriteName.</summary>
     public string SpawnSoundName { get; set; } = "";
+    /// <summary>Vanilla first-tick tracked SoundID field name (675 DD2_DarkMageAttack).</summary>
+    public string SpawnTrackedSoundName { get; set; } = "";
     public bool SpawnSoundPlayed { get; private set; }
     public Vector3 SpawnSoundPosition { get; private set; }
     /// <summary>Vanilla Projectile.Kill_Inner cue resolved from SpriteName.</summary>
@@ -368,6 +370,7 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_174" or "Projectile_176" or "Projectile_275" or "Projectile_276" or
             "Projectile_288" or "Projectile_472" or "Projectile_498" or "Projectile_572" or
             "Projectile_676" or "Projectile_811" => "Item_17",
+        "Projectile_682" => "DD2_LightningBugZap",
         "Projectile_180" or "Projectile_302" => "Item_11",
         "Projectile_240" => "Item_14",
         "Projectile_300" or "Projectile_345" or "Projectile_346" => "Item_1",
@@ -393,6 +396,13 @@ public partial class BossHazardProjectile : Node3D
         string cue = ResolveFirstTickSpawnSound(spriteName);
         return string.IsNullOrEmpty(cue) ? Array.Empty<string>() : new[] { cue };
     }
+
+    /// <summary>Vanilla first-tick tracked SoundID field cues (675 DD2_DarkMageAttack).</summary>
+    public static string ResolveFirstTickTrackedSound(string spriteName) => spriteName switch
+    {
+        "Projectile_675" => "DD2_DarkMageAttack",
+        _ => string.Empty,
+    };
 
     /// <summary>
     /// Vanilla Projectile.Kill_Inner cues for hostile projectiles: shared type branches
@@ -430,6 +440,8 @@ public partial class BossHazardProjectile : Node3D
             else if (choices.Length > 1)
                 SpawnSoundName = choices[Random.Shared.Next(choices.Length)];
         }
+        if (string.IsNullOrEmpty(SpawnTrackedSoundName))
+            SpawnTrackedSoundName = ResolveFirstTickTrackedSound(SpriteName);
         if (string.IsNullOrEmpty(KillCueName))
             KillCueName = ResolveKillCue(SpriteName);
         if (!string.IsNullOrEmpty(SpriteName))
@@ -857,11 +869,15 @@ public partial class BossHazardProjectile : Node3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
-        if (!SpawnSoundPlayed && !string.IsNullOrEmpty(SpawnSoundName))
+        if (!SpawnSoundPlayed &&
+            (!string.IsNullOrEmpty(SpawnSoundName) || !string.IsNullOrEmpty(SpawnTrackedSoundName)))
         {
             SpawnSoundPlayed = true;
             SpawnSoundPosition = GlobalPosition;
-            PlayResolvedCue(SpawnSoundName, SpawnSoundPosition);
+            if (!string.IsNullOrEmpty(SpawnTrackedSoundName))
+                SoundManager.PlayTrackedSoundIdStyle(SpawnTrackedSoundName, SpawnSoundPosition);
+            else
+                PlayResolvedCue(SpawnSoundName, SpawnSoundPosition);
         }
         if (TreeShakeProjectileId != 0)
         {

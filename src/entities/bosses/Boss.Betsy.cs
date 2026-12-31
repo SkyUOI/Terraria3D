@@ -331,7 +331,7 @@ public partial class Boss
             {
                 case 0:
                     LastDd2BossAttack = "DarkMageBolt";
-                    PlayDd2BossSound("dd2_dark_mage_attack");
+                    // Projectile 675 plays tracked DD2_DarkMageAttack on its first tick at its center.
                     Dd2BossAttackSoundCount++;
                     SpawnDd2Projectile("DarkMageBolt", "Projectile_675", origin,
                         aim * 11f, BetsyHazardDamage(40), 4.5f, 0.4f);

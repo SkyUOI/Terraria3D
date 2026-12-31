@@ -121,3 +121,71 @@ func test_phantasmal_deathray_and_betsy_fireball_impact_cues() -> void:
 	await get_tree().process_frame
 
 	await Helper.dispose_world(self, world)
+
+func _spawn_hazard(world: Node, sprite: String, pos: Vector3) -> Node:
+	var hazard = load("res://src/items/BossHazardProjectile.cs").new()
+	hazard.SpriteName = sprite
+	hazard.SpriteFrames = 1
+	hazard.Damage = 0
+	hazard.LifeSeconds = 1.0
+	hazard.Velocity = Vector3.ZERO
+	hazard.DisableTerrainCollision = true
+	world.add_child(hazard)
+	hazard.global_position = pos
+	return hazard
+
+func test_dd2_projectile_tracked_spawn_cues() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var sm = holder[2]
+	var pos_a: Vector3 = player.global_position + Vector3(4.0, 3.0, -3.0)
+	var pos_b: Vector3 = player.global_position + Vector3(-3.0, 2.0, 4.0)
+
+	# Projectile 675: first tick plays tracked DD2_DarkMageAttack at projectile center.
+	var play_before := int(sm.SpatialPlayedCount)
+	var tracked_before := int(sm.TrackedSoundStartCount)
+	var bolt = _spawn_hazard(world, "Projectile_675", pos_a)
+	assert_str(str(bolt.SpawnTrackedSoundName)).is_equal("DD2_DarkMageAttack")
+	assert_str(str(bolt.SpawnSoundName)).is_equal("")
+	assert_bool(bool(bolt.SpawnSoundPlayed)).is_false()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(bool(bolt.SpawnSoundPlayed)).override_failure_message(
+		"Projectile 675 should mark first-tick cue played").is_true()
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(play_before + 1)
+	assert_bool(str(sm.LastSpatialSound).begins_with("dd2_dark_mage_attack_")).override_failure_message(
+		"Unexpected 675 spawn cue: " + str(sm.LastSpatialSound)).is_true()
+	assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.0, 0.0001)
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos_a))).is_true()
+	assert_bool(bool(bolt.SpawnSoundPosition.is_equal_approx(pos_a))).is_true()
+	assert_int(int(sm.TrackedSoundStartCount)).is_equal(tracked_before + 1)
+	bolt.queue_free()
+	await get_tree().process_frame
+
+	# Projectile 682: first tick plays legacy SoundID.DD2_LightningBugZap at projectile center.
+	var zap_before := int(sm.SpatialPlayedCount)
+	var zap_tracked_before := int(sm.TrackedSoundStartCount)
+	var zap = _spawn_hazard(world, "Projectile_682", pos_b)
+	assert_str(str(zap.SpawnSoundName)).is_equal("DD2_LightningBugZap")
+	assert_str(str(zap.SpawnTrackedSoundName)).is_equal("")
+	assert_bool(bool(zap.SpawnSoundPlayed)).is_false()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(bool(zap.SpawnSoundPlayed)).override_failure_message(
+		"Projectile 682 should mark first-tick cue played").is_true()
+	assert_int(int(sm.SpatialPlayedCount)).is_equal(zap_before + 1)
+	assert_bool(str(sm.LastSpatialSound).begins_with("dd2_lightning_bug_zap_")).override_failure_message(
+		"Unexpected 682 spawn cue: " + str(sm.LastSpatialSound)).is_true()
+	assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.0, 0.0001)
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos_b))).is_true()
+	assert_bool(bool(zap.SpawnSoundPosition.is_equal_approx(pos_b))).is_true()
+	assert_int(int(sm.TrackedSoundStartCount)).is_equal(zap_tracked_before)
+	zap.queue_free()
+	await get_tree().process_frame
+
+	await Helper.dispose_world(self, world)

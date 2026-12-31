@@ -548,7 +548,7 @@ public partial class OldOnesArmyEnemy
         AttacksPerformed++;
         AttackSoundCount++;
         Ai111ZapSoundCount++;
-        PlayProfileSound("attack");
+        // Projectile 682 plays DD2_LightningBugZap on its first tick at the projectile position.
     }
 
     public void PlaceAi111ForTest(Vector3 worldPos, int direction = 1,

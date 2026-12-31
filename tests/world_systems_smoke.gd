@@ -93,12 +93,12 @@ func run_checks():
 	if player.EffectiveDefense != 16:
 		return fail("Expected Gold Armor full set EffectiveDefense == 16, got %d." % player.EffectiveDefense)
 
-	# 4. Accessories: HermesBoots (+30% speed), CloudInABottle, BandOfRegeneration
-	var base_speed: float = player.EffectiveSpeed
+	# 4. Accessories: HermesBoots (accRunSpeed 6 px/tick), CloudInABottle, BandOfRegeneration
+	var base_acc_run: float = player.AccRunSpeedPixelsPerTick
 	player.GiveItem("HermesBoots", 1)
 	player.EquipAccessory("HermesBoots")
-	if player.EffectiveSpeed <= base_speed:
-		return fail("Expected HermesBoots to increase EffectiveSpeed.")
+	if player.AccRunSpeedPixelsPerTick <= base_acc_run or absf(player.AccRunSpeedPixelsPerTick - 6.0) > 0.01:
+		return fail("Expected HermesBoots accRunSpeed 6 px/tick, got %.3f." % player.AccRunSpeedPixelsPerTick)
 	player.GiveItem("CloudInABottle", 1)
 	player.EquipAccessory("CloudInABottle")
 	player.GiveItem("BandOfRegeneration", 1)

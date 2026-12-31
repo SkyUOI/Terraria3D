@@ -21478,7 +21478,6 @@
       "category": "Accessory",
       "maxStack": 1,
       "tooltip": "The wearer can run super fast",
-      "speedBonus": 0.3,
       "icon": "Item_54",
       "price": 50000,
       "researchCount": 1

@@ -194,6 +194,10 @@ public partial class Player
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(
                 PlayerMovementRules.WerewolfJumpSpeedBonusPxPerTick) * fluidMoveScale;
         }
+        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots +1.6).
+        float bootJumpBoostPx = BootJumpSpeedBoostPx;
+        if (bootJumpBoostPx > 0f)
+            jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(bootJumpBoostPx) * fluidMoveScale;
         float mountJumpScale = SpecialEquip?.IsMounted == true ? SpecialEquip.MountJumpScale : 1f;
         float currentJumpSpeed = jumpSpeedWorld * mountJumpScale;
 
@@ -261,7 +265,8 @@ public partial class Player
                 }
                 else
                 {
-                    float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0);
+                    float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0) +
+                        BootExtraFallBlocks;
                     if (fallBlocks > safeBlocks)
                     {
                         float fallScale = SpecialEquip?.MountFallDamageMultiplier ?? 1f;
@@ -311,8 +316,9 @@ public partial class Player
                         velocity.Y = currentJumpSpeed * gravitySign;
                         jumpStarted = true;
                     }
-                    else if (!inFluid && onFloor && (jumpPressed || constantMountHeld))
+                    else if (!inFluid && onFloor && (jumpPressed || BootAutoJumpActive || constantMountHeld))
                     {
+                        // Vanilla autoJump (AmphibianBoots): holding jump rebinds on landing.
                         _jumpTicksRemaining = jumpHeightTicks;
                         velocity.Y = currentJumpSpeed * gravitySign;
                         jumpStarted = true;
@@ -335,6 +341,9 @@ public partial class Player
             {
                 _jumpTicksRemaining = 0;
             }
+
+            // Vanilla Player.Update rocketBoots thrust runs after JumpMovement and before gravity.
+            UpdateRocketBoots(ref velocity, jumpHeld, jumpStarted, currentJumpSpeed);
 
             // Vanilla gravity + maxFallSpeed (Featherfall slowFall divides gravity by 3, or
             // by 10 while holding Up, capping fall speed at maxFall/3 or maxFall/10).
@@ -391,7 +400,7 @@ public partial class Player
         }
 
         if (!trackHandled)
-            ApplyHorizontalMovement(ref velocity, direction, dt, onFloor, onLiquidSurface, fluidMoveScale);
+            ApplyHorizontalMovement(ref velocity, direction, dt, onFloor, onLiquidSurface, fluidMoveScale, null);
 
         Velocity = velocity;
         MoveAndSlide();
@@ -400,7 +409,7 @@ public partial class Player
 
     /// <summary>Vanilla Player.HorizontalMovement() mapped to 3D horizontal X/Z velocity.</summary>
     private void ApplyHorizontalMovement(ref Vector3 velocity, Vector3 direction, float dt,
-        bool onFloor, bool onLiquidSurface, float fluidMoveScale)
+        bool onFloor, bool onLiquidSurface, float fluidMoveScale, string? floorBlockOverride)
     {
         if (SpecialEquip?.IsMounted == true)
         {
@@ -446,8 +455,45 @@ public partial class Player
         float accel = PlayerMovementRules.DefaultRunAccelerationWorld * accelMultiplier * fluidMoveScale;
         float slowdown = PlayerMovementRules.DefaultRunSlowdownWorld * fluidMoveScale;
         bool grounded = onFloor || onLiquidSurface || Mathf.Abs(velocity.Y) <= 0.0001f;
+        float accRunSpeed = AccRunSpeedPixelsPerTick * scale * fluidMoveScale;
+
+        // Vanilla Player.Update floor/projectile-on-ground modifiers (Player.cs 21541-21562).
+        string floorBlock = floorBlockOverride ?? (grounded ? GetStandingFloorBlockForBoots() : string.Empty);
+        int floorTile = FloorTileIdForBoots(floorBlock);
+        var boot = ResolveBootLoadout();
+        if (boot.DesertBoots && IsSandTileForBoots(floorTile))
+        {
+            maxSpeed *= SandBootsSpeedFactor;
+            accRunSpeed *= SandBootsSpeedFactor;
+            accel *= SandBootsSpeedFactor;
+            slowdown *= SandBootsSpeedFactor;
+        }
+        else if (floorTile == 197) // FrozenSlimeBlock slippy2
+        {
+            accel *= 0.6f;
+            slowdown = 0f;
+            if (boot.IceSkate)
+            {
+                accel *= 3.5f;
+                maxSpeed *= IceSkateMaxSpeedFactor;
+            }
+        }
+        else if (IsIceSkateSlipperyTile(floorTile))
+        {
+            accel *= 0.7f;
+            if (boot.IceSkate)
+            {
+                accel *= 3.5f;
+                maxSpeed *= IceSkateMaxSpeedFactor;
+            }
+            else
+            {
+                slowdown *= 0.1f;
+            }
+        }
+
         velocity = PlayerMovementRules.StepHorizontal(
-            velocity, direction, maxSpeed, accel, slowdown, grounded, dt);
+            velocity, direction, maxSpeed, accel, slowdown, grounded, dt, accRunSpeed);
         // Vanilla Player.UpdateBuffs buff 194 (WindPushed) in SceneMetrics.ZoneSandstorm:
         // Player.HorizontalMovement wind push (0.06 * sign(wind), >0.5 *1.37, airborne *1.5,
         // steering *0.8 clamped ±0.072 px/tick).
@@ -473,7 +519,16 @@ public partial class Player
     public Vector3 ApplyHorizontalMovementForTest(Vector3 velocity, Vector3 direction, float dt)
     {
         var result = velocity;
-        ApplyHorizontalMovement(ref result, direction, dt, true, false, 1f);
+        ApplyHorizontalMovement(ref result, direction, dt, true, false, 1f, null);
+        return result;
+    }
+
+    /// <summary>Deterministic horizontal movement step on an explicit floor block ID.</summary>
+    public Vector3 ApplyHorizontalMovementOnBlockForTest(Vector3 velocity, Vector3 direction,
+        float dt, string floorBlockId)
+    {
+        var result = velocity;
+        ApplyHorizontalMovement(ref result, direction, dt, true, false, 1f, floorBlockId);
         return result;
     }
 }

@@ -23,6 +23,7 @@ public static class PlayerMovementRules
     public const int DefaultJumpHeightTicks = 15;
     public const float DefaultMaxRunSpeedPxPerTick = 3f;
     public const float DefaultRunAccelerationPxPerTick2 = 0.08f;
+    public const float AboveMaxRunAccelerationFactor = 0.2f;
     public const float DefaultRunSlowdownPxPerTick2 = 0.2f;
     public const float CloudDoubleJumpHeightFactor = 0.75f;
     // Vanilla Player.UpdateJumpHeight wereWolf branch: jumpHeight += 2; jumpSpeed += 0.2f.
@@ -100,8 +101,11 @@ public static class PlayerMovementRules
         float acceleration,
         float slowdown,
         bool grounded,
-        float dt)
+        float dt,
+        float accRunSpeed = -1f)
     {
+        if (accRunSpeed < 0f) accRunSpeed = maxSpeed;
+        float runCap = Mathf.Max(maxSpeed, accRunSpeed);
         Vector3 horizontal = new(velocity.X, 0f, velocity.Z);
         if (inputDir.LengthSquared() > 1e-8f)
         {
@@ -120,8 +124,23 @@ public static class PlayerMovementRules
                 }
                 horizontal += dir * accelStep;
                 along += accelStep;
-                if (along > maxSpeed)
+                if (accRunSpeed <= maxSpeed + 1e-5f && along > maxSpeed)
+                {
                     horizontal += dir * (maxSpeed - along);
+                    along = maxSpeed;
+                }
+            }
+            else if (along < accRunSpeed)
+            {
+                // Vanilla HorizontalMovement boot branch: beyond maxRunSpeed, accelerate
+                // at 0.2 * runAcceleration up to accRunSpeed (Hermes 6 / Lightning 6.75).
+                horizontal += dir * (accelStep * AboveMaxRunAccelerationFactor);
+                along += accelStep * AboveMaxRunAccelerationFactor;
+                if (along > accRunSpeed)
+                {
+                    horizontal += dir * (accRunSpeed - along);
+                    along = accRunSpeed;
+                }
             }
             // Vanilla has one horizontal axis; in 3D damp any residual sideways velocity
             // at the same runSlowdown rate so turning/strafe feels like ground friction.
@@ -133,8 +152,8 @@ public static class PlayerMovementRules
                 horizontal -= perpendicular / perpLen * drop;
             }
             float speed = horizontal.Length();
-            if (speed > maxSpeed && maxSpeed > 0f)
-                horizontal *= maxSpeed / speed;
+            if (speed > runCap && runCap > 0f)
+                horizontal *= runCap / speed;
         }
         else
         {

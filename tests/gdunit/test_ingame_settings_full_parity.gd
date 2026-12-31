@@ -255,7 +255,8 @@ func test_ingame_options_interactions_animations_effects_and_persistence() -> vo
 	_close(float(ui.AmbientVolumeForTest), 0.25, "Ambient volume", 0.001)
 	var ambient_bus := AudioServer.get_bus_index("Ambient")
 	assert_int(ambient_bus).is_greater_equal(0)
-	_close(float(AudioServer.get_bus_volume_db(ambient_bus)), linear_to_db(0.25), "Ambient bus dB", 0.1)
+	# Vanilla ambientVolume scales each ambient play/voice; the routing bus stays unity.
+	_close(float(AudioServer.get_bus_volume_db(ambient_bus)), 0.0, "Ambient routing bus unity dB", 0.1)
 
 	view.SetBarValueForTest(6, 0.5)
 	_close(float(ui.CameraZoomForTest), 1.5, "Camera zoom 150%", 0.001)

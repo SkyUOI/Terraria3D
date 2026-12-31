@@ -76,7 +76,7 @@ public partial class Player
         return false;
     }
 
-    private void PerformAttack()
+    private void PerformAttack(bool freshClick = false)
     {
         if (HasBuff("Stoned")) return;
         var selected = Inventory.SelectedItem;
@@ -90,7 +90,7 @@ public partial class Player
         if (TryUseSmartCursorSpecialAction(selected)) return;
         // Vanilla ItemCheck_PlayInstruments side paths (TheAxe, SparkleGuitar, DrumStick)
         // that continue into or replace normal tool/magic item use.
-        if (TryUseVanillaSideEffectInstrument(selected)) return;
+        if (TryUseVanillaSideEffectInstrument(selected, freshClick)) return;
 
         // Vanilla WorldGen.PlaceTile staffOfRegrowthBonus: Staff of Regrowth / Acorn Axe
         // aimed directly at Dirt, Stone or GrayBrick converts it in place.

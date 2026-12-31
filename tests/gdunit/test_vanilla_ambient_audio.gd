@@ -5,7 +5,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # Regression for AUDIO-AMBIENT-RAIN-WIND-LAYERS:
 # Vanilla Music_28 (Rain Ambience) and Music_45 (Wind Ambience) independent
 # ambient layers, attached by MainGameUI/IngameExtras, with Main.UpdateAudio
-# case 28/45 weights, 0.005/tick fades, Ambient bus + GameSettings.AmbientVolume.
+# case 28/45 weights, 0.005/tick fades, per-voice GameSettings.AmbientVolume.
 
 func _spawn_world() -> Array:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
@@ -121,17 +121,17 @@ func test_rain_and_wind_ambient_layers_follow_vanilla_weights_and_fades() -> voi
 	assert_float(float(ambient.WindFade)).is_equal_approx(1.0, 0.001)
 	assert_float(float(ambient.WindOutputVolume)).is_equal_approx(0.774, 0.001)
 
-	# AmbientVolume 0.25 is applied through the Ambient bus and reflected in output telemetry.
+	# AmbientVolume 0.25 is applied per voice (vanilla SceneState ambientVolume);
+	# the Ambient bus is routing-only unity gain.
 	ambient.SetAmbientVolumeForTest(0.25)
 	var ambient_bus := AudioServer.get_bus_index("Ambient")
 	assert_int(ambient_bus).is_greater_equal(0)
-	assert_float(float(AudioServer.get_bus_volume_db(ambient_bus))).is_equal_approx(linear_to_db(0.25), 0.1)
+	assert_float(float(AudioServer.get_bus_volume_db(ambient_bus))).is_equal_approx(0.0, 0.1)
 	ambient.TickForTest(0.1)
 	assert_float(float(ambient.RainOutputVolume)).is_equal_approx(0.7777778 * 0.25, 0.002)
 	assert_float(float(ambient.WindOutputVolume)).is_equal_approx(0.774 * 0.25, 0.002)
-	# The players stay at fade*weight and the bus supplies ambientVolume.
-	assert_float(float(ambient.RainLinearVolume)).is_equal_approx(0.7777778, 0.002)
-	assert_float(float(rain_voice.volume_linear)).is_equal_approx(0.7777778, 0.002)
+	assert_float(float(ambient.RainLinearVolume)).is_equal_approx(0.7777778 * 0.25, 0.002)
+	assert_float(float(rain_voice.volume_linear)).is_equal_approx(0.7777778 * 0.25, 0.002)
 
 	# Underground (SurfaceAtmospherics false) stops both layers at 0.005/tick.
 	cycle.CurrentDepth = 1

@@ -900,7 +900,7 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         if (!SmartCursorWanted && !AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem, GameSettings.AutoReuseAllItems))
             return false;
-        PerformAttack();
+        PerformAttack(freshClick: false);
         if (_useCooldown <= 0f)
             _useCooldown = AutoReuseRules.HeldUseFallbackCooldownSeconds;
         return true;
@@ -1306,10 +1306,15 @@ public partial class Player : CharacterBody3D, IDamageable
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (mouseButton.ButtonIndex == MouseButton.Right && TryPlayDrumStickRightClick())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
             if (mouseButton.ButtonIndex == MouseButton.Left && !_mainGameUi.PointInUi(point) && _useCooldown <= 0f)
             {
                 _main.MouseInGame();
-                PerformAttack();
+                PerformAttack(freshClick: true);
             }
             // Scroll wheel → cycle hotbar
             else if (mouseButton.Pressed && mouseButton.ButtonIndex == MouseButton.WheelUp)

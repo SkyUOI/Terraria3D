@@ -319,7 +319,10 @@ public static class GameSettings
         }
         ApplyBusVolume("Music", MusicVolume);
         ApplyBusVolume("Effects", SoundVolume);
-        ApplyBusVolume("Ambient", AmbientVolume);
+        // Vanilla scales ambient sounds by Main.ambientVolume per play/voice
+        // (LegacySoundPlayer.PlaySound / SceneState ambient cues); the Ambient bus
+        // is a routing group only and must not attenuate a second time.
+        ApplyBusVolume("Ambient", 1f);
     }
 
     private static void ApplyBusVolume(string busName, float linearVolume)

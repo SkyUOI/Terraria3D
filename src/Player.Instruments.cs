@@ -49,12 +49,16 @@ public partial class Player
     /// (guitar chord), and DrumStick (PlayDrums while near a placed DrumSet).
     /// Returns true when the instrument consumed the item use (DrumStick).
     /// </summary>
-    internal bool TryUseVanillaSideEffectInstrument(items.ItemStack selected)
+    internal bool TryUseVanillaSideEffectInstrument(items.ItemStack selected, bool freshClick)
     {
         string? itemId = selected?.ItemId;
         if (itemId == "TheAxe")
         {
-            PlayInstrumentNote(47, QuantizeInstrumentMusicPitch(ResolveInstrumentRangeNormalized()));
+            // Vanilla ItemCheck_PlayInstruments plays SoundID.Item47 only on the
+            // fresh mouse click (Main.mouseLeft && mouseLeftRelease); held autoReuse
+            // continues the tool attack silently.
+            if (freshClick)
+                PlayInstrumentNote(47, QuantizeInstrumentMusicPitch(ResolveInstrumentRangeNormalized()));
             return false;
         }
         if (itemId == "SparkleGuitar")
@@ -64,12 +68,24 @@ public partial class Player
         }
         if (itemId == "DrumStick")
         {
-            if (IsNearPlacedDrumSet())
+            // Vanilla plays PlayDrums only when Player.Center's tile is DrumSet 486
+            // on a fresh left/right click; the item animation still consumes item time.
+            if (freshClick && IsPlayerCenterOnDrumSet())
                 PlayDrumsInstrumentChord(ResolveInstrumentRangeNormalized());
             _useCooldown = Mathf.Max(_useCooldown, InstrumentUseTimeSeconds);
             return true;
         }
         return false;
+    }
+
+    /// <summary>Fresh right-click DrumStick path (vanilla mouseRight && mouseRightRelease).</summary>
+    public bool TryPlayDrumStickRightClick()
+    {
+        if (Inventory.SelectedItem?.ItemId != "DrumStick") return false;
+        if (!IsPlayerCenterOnDrumSet()) return false;
+        PlayDrumsInstrumentChord(ResolveInstrumentRangeNormalized());
+        _useCooldown = Mathf.Max(_useCooldown, InstrumentUseTimeSeconds);
+        return true;
     }
 
     private static float QuantizeInstrumentMusicPitch(float range)
@@ -88,16 +104,18 @@ public partial class Player
         InstrumentUseCount++;
     }
 
-    private bool IsNearPlacedDrumSet()
+    private bool IsPlayerCenterOnDrumSet()
     {
-        if (_main == null || GetTree() == null) return false;
-        foreach (PlacedHouseItem model in _main.SpatialIndex.FloorModels)
-        {
-            if (model == null || !GodotObject.IsInstanceValid(model) ||
-                model.IsQueuedForDeletion() || model.FurnitureId != "DrumSet") continue;
-            if (model.GlobalPosition.DistanceTo(GlobalPosition) <= 2.5f) return true;
-        }
-        return false;
+        if (_main?.Terrain == null || _main.SpatialIndex == null) return false;
+        // Vanilla uses (int)base.Center.X / 16, (int)base.Center.Y / 16 and checks
+        // tile 486 DrumSet; 3D maps that to the floor-model footprint cell containing
+        // the player capsule center.
+        Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
+        var cell = new Vector3I(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        PlacedHouseItem? model = _main.SpatialIndex.FindFloorModelAt(cell);
+        return model != null && GodotObject.IsInstanceValid(model) &&
+            !model.IsQueuedForDeletion() && model.FurnitureId == "DrumSet";
     }
 
     private void PlayDrumsInstrumentChord(float range)

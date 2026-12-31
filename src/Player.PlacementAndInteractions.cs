@@ -1116,7 +1116,7 @@ public partial class Player
         return true;
     }
 
-    public void UseSelectedItem() => PerformAttack();
+    public void UseSelectedItem() => PerformAttack(freshClick: true);
     public bool TryCastMagicWeaponForTest(string itemId, int baseDamage) =>
         TryCastMagicWeapon(itemId, baseDamage);
 

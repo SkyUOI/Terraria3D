@@ -28,9 +28,9 @@ public sealed class AmbientLayerContext
 ///   (1-shimmerAlpha) * atmo^4, active while |wind| >= 0.4 &amp;&amp; SurfaceAtmospherics;
 /// - fades advance 0.005 per 60 Hz tick, with a newly started layer waiting one
 ///   tick before its fade begins; stopping layers stop immediately at fade 0.
-/// AudioStreamPlayers live on the "Ambient" bus, whose bus volume is driven by
-/// GameSettings.AmbientVolume (Main.ambientVolume); if that bus is missing the
-/// same ambientVolume is applied per voice instead.
+/// AudioStreamPlayers live on the "Ambient" routing bus (unity gain) and apply
+/// GameSettings.AmbientVolume (Main.ambientVolume) per voice, matching vanilla
+/// SceneState.UpdateAudio's ambientVolume argument.
 /// </summary>
 public partial class VanillaAmbientAudio : Node
 {
@@ -339,7 +339,6 @@ public partial class VanillaAmbientAudio : Node
             return;
         }
         float ticks = Mathf.Max(0f, delta) * 60f;
-        bool ambientBus = AudioServer.GetBusIndex("Ambient") >= 0;
         if (active && weight > 0f)
         {
             if (ambientVolume <= 0f)
@@ -373,9 +372,8 @@ public partial class VanillaAmbientAudio : Node
                 voice.Stop();
         }
 
-        float busScale = ambientBus ? 1f : ambientVolume;
-        linear = fade * weight * busScale;
-        output = fade * weight * ambientVolume;
+        linear = fade * weight * ambientVolume;
+        output = linear;
         voice.VolumeLinear = linear;
     }
 }

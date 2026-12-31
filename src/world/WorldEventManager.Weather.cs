@@ -430,9 +430,10 @@ public partial class WorldEventManager
     private void ApplyBlizzardLoop(AudioStreamPlayer? player, float volume)
     {
         if (player == null) return;
-        player.VolumeLinear = volume;
+        float effective = volume * Mathf.Clamp(GameSettings.AmbientVolume, 0f, 1f);
+        player.VolumeLinear = effective;
         if (!_weatherAudioEnabled) return;
-        if (volume > 0.0005f)
+        if (effective > 0.0005f)
         {
             if (!player.Playing) player.Play();
         }

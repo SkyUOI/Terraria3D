@@ -108,6 +108,10 @@ public partial class SoundManager : Node
     private readonly List<string> _singleInstanceKeysScratch = new(8);
 
     public static SoundManager? Instance { get; private set; }
+    /// <summary>Vanilla Main.ambientVolume as a linear 0..1 scale.</summary>
+    public static float AmbientVolumeScale => Mathf.Clamp(GameSettings.AmbientVolume, 0f, 1f);
+    public static float ApplyAmbientVolume(float volumeScale) =>
+        Mathf.Min(1f, Mathf.Max(0f, volumeScale) * AmbientVolumeScale);
     /// <summary>Vanilla Main.musicPitch: instrument pitch used by legacy item styles 26/35/47.</summary>
     public float MusicPitch { get; set; }
     /// <summary>Vanilla Projectile.kiteSoundPitch: kite tension pitch used by legacy item style 192.</summary>
@@ -424,12 +428,17 @@ public partial class SoundManager : Node
         float pitchOffset, float volumeScale)
     {
         if (string.IsNullOrEmpty(soundName)) return;
+        bool ambient = IsAmbientSoundName(soundName);
+        float effectiveScale = ambient ? ApplyAmbientVolume(volumeScale) : volumeScale;
+        float effectiveDb = ambient
+            ? volumeDb + Mathf.LinearToDb(Mathf.Max(effectiveScale, 0.0001f))
+            : volumeDb;
         PlayedCount++;
         LastPlayedSound = soundName;
-        LastPlayedVolumeScale = volumeScale;
+        LastPlayedVolumeScale = effectiveScale;
         LastPlayedPitchOffset = pitchOffset;
         LastPlayedPitchJitter = pitchJitter;
-        LastSoundBus = ResolveSfxBus(IsAmbientSoundName(soundName));
+        LastSoundBus = ResolveSfxBus(ambient);
         // Headless test/server runs keep the pool silent: there is no listener, and
         // skipping playback avoids audio-thread teardown races at process exit.
         if (!_audioEnabled) return;
@@ -442,7 +451,7 @@ public partial class SoundManager : Node
 
         ch.Bus = LastSoundBus;
         ch.Stream = stream;
-        ch.VolumeDb = volumeDb;
+        ch.VolumeDb = effectiveDb;
         ch.PitchScale = 1f + pitchOffset + (float)GD.RandRange(-pitchJitter, pitchJitter);
         ch.Play();
     }
@@ -457,8 +466,16 @@ public partial class SoundManager : Node
     /// without an audio display. Reuses the 24-voice ring buffer to avoid node churn during combat.
     /// </summary>
     public void PlaySound3D(string soundName, Vector3 worldPosition, float volumeDb = -4f,
-        float pitchJitter = 0.08f, float maxDistance = 0f) =>
-        PlaySound3DInternal(soundName, worldPosition, volumeDb, pitchJitter, maxDistance, 0f, 1f);
+        float pitchJitter = 0.08f, float maxDistance = 0f)
+    {
+        bool ambient = IsAmbientSoundName(soundName);
+        float effectiveScale = ambient ? ApplyAmbientVolume(1f) : 1f;
+        float effectiveDb = ambient
+            ? volumeDb + Mathf.LinearToDb(Mathf.Max(effectiveScale, 0.0001f))
+            : volumeDb;
+        PlaySound3DInternal(soundName, worldPosition, effectiveDb, pitchJitter, maxDistance, 0f,
+            effectiveScale, ambient);
+    }
 
     private static string ResolveSfxBus(bool ambient)
     {
@@ -565,12 +582,17 @@ public partial class SoundManager : Node
             type, style, nextInt, MusicPitch, KiteSoundPitch, StarGame);
         if (resolved == null) return null;
         var resolution = resolved.Value;
-        if (!AllowInputProcessing && ambientScaled)
+        if (ambientScaled)
         {
-            // Vanilla multiplies ambient-scaled legacy volume by QuietAmbientSounds
-            // (0 when unfocused). Types 30-35/39 still instantiate at zero volume;
-            // other ambient types already returned null above.
-            resolution = resolution with { VolumeScale = 0f };
+            // Vanilla LegacySoundPlayer multiplies ambient-scaled legacy volume by
+            // Main.ambientVolume * (QuietAmbientSounds ? 0 : 1), clamps to 1, and
+            // drops zero volume unless the type is 30..35/39.
+            float effective = Mathf.Min(1f,
+                resolution.VolumeScale * AmbientVolumeScale *
+                (AllowInputProcessing ? 1f : 0f));
+            if (effective <= 0f && !(type is >= 30 and <= 35) && type != 39)
+                return null;
+            resolution = resolution with { VolumeScale = effective };
         }
         if (type == 41)
         {

@@ -302,6 +302,38 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	assert_bool(str(sm.LastSpatialSound).begins_with("Thunder_")).is_true()
 	assert_float(float(sm.LastPlayedVolumeScale)).is_greater(0.0)
 
+	# Main.ambientVolume scales ambient legacy resolutions/plays per sound; the
+	# Ambient routing bus remains unity gain (no AudioServer double attenuation).
+	var ambient_audio = sm.AmbientAudioForTest
+	assert_object(ambient_audio).is_not_null()
+	if ambient_audio != null:
+		ambient_audio.SetAmbientVolumeForTest(0.25)
+		var ambient_bus := AudioServer.get_bus_index("Ambient")
+		assert_int(ambient_bus).is_greater_equal(0)
+		assert_float(float(AudioServer.get_bus_volume_db(ambient_bus))).is_equal_approx(0.0, 0.1)
+		sm.PlayLegacy(43, 0, pos)
+		assert_bool(str(sm.LastSpatialSound).begins_with("Thunder_")).is_true()
+		assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.25, 0.0001)
+		sm.PlayLegacy(31, 0, pos)
+		assert_str(str(sm.LastSpatialSound)).is_equal("Zombie_13")
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.35 * 0.25, 0.0001)
+		sm.PlayLegacy(2, 53, pos)
+		assert_str(str(sm.LastSpatialSound)).is_equal("Item_53")
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.75, 0.0001)
+		sm.Play("Thunder_3", -2.0, 0.0)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.25, 0.0001)
+		sm.PlaySound3D("Thunder_4", pos, -4.0, 0.08, 0.0)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.25, 0.0001)
+		ambient_audio.SetAmbientVolumeForTest(0.0)
+		var muted_played_before := int(sm.PlayedCount)
+		assert_bool(sm.PlayLegacy(43, 0, pos) == null).override_failure_message(
+			"ambientVolume 0 must drop thunder type 43 like vanilla PlaySound").is_true()
+		assert_int(int(sm.PlayedCount)).is_equal(muted_played_before)
+		sm.PlayLegacy(30, 0, pos)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_zero()
+		ambient_audio.SetAmbientVolumeForTest(1.0)
+
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()
 

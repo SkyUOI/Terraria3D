@@ -265,6 +265,11 @@ func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
 	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_47")
 	assert_float(float(sm.MusicPitch)).is_equal_approx(1.0 / 6.0, 0.0001)
 	assert_int(int(player.InstrumentUseCount)).is_equal(1)
+	# Held autoReuse continues the axe attack but does not replay Item47.
+	player.ResetUseCooldownForTest()
+	assert_bool(player.ProcessHeldUseForTest()).is_true()
+	assert_int(int(player.InstrumentUseCount)).override_failure_message(
+		"TheAxe Item47 must only play on the fresh click, not held autoReuse").is_equal(1)
 
 	# SparkleGuitar: guitar chord plays and generic Item8 fallback is suppressed.
 	_select_item(player, "SparkleGuitar")
@@ -304,11 +309,23 @@ func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
 			drum_set = node
 			break
 	assert_object(drum_set).is_not_null()
+
+	# Proximity alone is not enough: one voxel outside the DrumSet footprint is
+	# silent even though the old 2.5u distance check would have matched.
 	if drum_set != null:
 		player.global_position = drum_set.global_position + Vector3(0.0, 0.5, 0.5)
-
 	_select_item(player, "DrumStick")
 	player.InstrumentRangeOverrideForTest = 0.95
+	var outside_uses_before := int(player.InstrumentUseCount)
+	player.UseSelectedItem()
+	assert_int(int(player.InstrumentUseCount)).override_failure_message(
+		"Player center tile outside DrumSet footprint must not play drums").is_equal(
+		outside_uses_before)
+
+	# Player center tile inside the DrumSet footprint plays PlayDrums range bands.
+	if drum_set != null:
+		player.global_position = drum_set.global_position + Vector3(0.0, 0.5, 0.0)
+	player.ResetUseCooldownForTest()
 	player.UseSelectedItem()
 	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_145")
 	assert_str(str(sm.LastSpatialSound)).is_equal("Item_145")
@@ -318,4 +335,18 @@ func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
 	player.UseSelectedItem()
 	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_146")
 	assert_float(float(player.GetUseCooldownForTest())).is_equal_approx(12.0 / 60.0, 0.001)
+
+	# Fresh right-click at the DrumSet center also triggers PlayDrums, while held
+	# autoReuse does not replay it.
+	player.ResetUseCooldownForTest()
+	player.InstrumentRangeOverrideForTest = 0.95
+	var before_right_drum := int(player.InstrumentUseCount)
+	assert_bool(player.TryPlayDrumStickRightClick()).is_true()
+	assert_int(int(player.InstrumentUseCount)).is_equal(before_right_drum + 1)
+	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_145")
+	player.ResetUseCooldownForTest()
+	var before_held_drum := int(player.InstrumentUseCount)
+	assert_bool(player.ProcessHeldUseForTest()).is_true()
+	assert_int(int(player.InstrumentUseCount)).override_failure_message(
+		"Held autoReuse must not replay DrumStick PlayDrums").is_equal(before_held_drum)
 	await Helper.dispose_world(self, world)

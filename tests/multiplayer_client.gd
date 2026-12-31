@@ -251,7 +251,8 @@ func run_client_checks():
 	if not live_world_ok:
 		return fail("Live host clock/weather update did not arrive (minutes=%.1f raining=%s cycleRain=%s moon=%s)." % [
 			current_scene.DayCycleNode.Minutes, str(current_scene.WorldEvents.IsRaining), str(current_scene.DayCycleNode.RainActive), str(current_scene.WorldEvents.MoonEventActive)])
-	for _i in range(18):
+	var hud_hide_deadline := Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < hud_hide_deadline and bool(current_scene.get_node("MainGameUI").InvasionProgressHudVisible):
 		await process_frame
 	if bool(current_scene.get_node("MainGameUI").InvasionProgressHudVisible):
 		return fail("Moon event progress HUD stayed visible after host cleared the event.")

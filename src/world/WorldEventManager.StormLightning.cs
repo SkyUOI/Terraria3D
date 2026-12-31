@@ -50,6 +50,9 @@ public partial class WorldEventManager
     private const int StormLightningLeafLifetimeTicks = 120; // 360 / 3
     private const int StormLightningLeafPierce = 3;
     private const int StormLightningLeafDamage = 10;
+    private const int StormLightningNpcImmunityTicks = 10;
+    private const float StormLightningNpcImmunitySeconds = StormLightningNpcImmunityTicks / 60f;
+    public int StormLightningNpcImmunityTicksForTest => StormLightningNpcImmunityTicks;
     private const int StormLightningVisualSnapshotVersion = 1;
     private const float StormLightningLightEnergyScale = 10f; // maps vanilla num9 <= 0.3 to OmniLight energy 3
 
@@ -1182,7 +1185,8 @@ public partial class WorldEventManager
             kb.Y = 0f;
             kb = kb.LengthSquared() > 0.0001f ? kb.Normalized() : Vector3.Forward;
             entity.TakeDamage((int)StormLightningBaseDamage, kb, 0f, DamageType.Magic, false,
-                rollDamageVariance: true);
+                rollDamageVariance: true, armorPenetration: 0,
+                invincibilitySeconds: StormLightningNpcImmunitySeconds);
             int after = entity.Health?.CurrentHealth ?? 0;
             if (after < before || entity.Immortal)
             {

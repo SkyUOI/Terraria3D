@@ -593,6 +593,11 @@ func test_storm_lightning_ai203_homing_damage_color_and_green_heal() -> void:
 		assert_str(str(events.LastStormLightningTargetKind)).is_equal("Entity")
 		assert_int(int(events.StormLightningDamageEvents)).is_greater(0)
 		assert_bool(int(slime.Health.CurrentHealth) < 100000).is_true()
+		assert_int(int(events.StormLightningNpcImmunityTicksForTest)).is_equal(10)
+		assert_bool(bool(slime.Health.IsInvincible)).is_true()
+		var hp_after_first := int(slime.Health.CurrentHealth)
+		events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+		assert_int(int(slime.Health.CurrentHealth)).is_equal(hp_after_first)
 		slime.queue_free()
 
 	# Cleanup hooks, weather, entity and difficulty state.

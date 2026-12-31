@@ -332,13 +332,16 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true);
 
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
-        bool crit, bool rollDamageVariance = false, int armorPenetration = 0) =>
+        bool crit, bool rollDamageVariance = false, int armorPenetration = 0,
+        float invincibilitySeconds = -1f) =>
         ReceiveDamage(amount, knockbackDirection, knockbackForce, type, playerAttack: true,
-            crit: crit, rollDamageVariance: rollDamageVariance, armorPenetration: armorPenetration);
+            crit: crit, rollDamageVariance: rollDamageVariance, armorPenetration: armorPenetration,
+            invincibilitySeconds: invincibilitySeconds);
 
     internal void ReceiveDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
         bool playerAttack, bool respectInvincibility = true, bool crit = false,
-        bool rollDamageVariance = false, int armorPenetration = 0, string? attackerName = null)
+        bool rollDamageVariance = false, int armorPenetration = 0, string? attackerName = null,
+        float invincibilitySeconds = -1f)
     {
         if (Health == null || IsDead || DamageImmune) return;
 
@@ -374,7 +377,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             int hpBefore = Health.CurrentHealth;
             applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility,
-                crit, rollDamageVariance, attackerLuck, armorPenetration);
+                crit, rollDamageVariance, attackerLuck, armorPenetration, invincibilitySeconds);
             // Cap at remaining life like vanilla NPCDamageTracker.AddDamage(Math.Min(damage, npc.life)),
             // but use the computed hit damage because death-sequence handlers (Moon Lord core) may
             // restore CurrentHealth inside the Damaged callback.

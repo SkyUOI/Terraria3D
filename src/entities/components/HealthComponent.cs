@@ -79,7 +79,7 @@ public partial class HealthComponent : Node
     /// </summary>
     public bool TakeDamage(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce,
         bool respectInvincibility = true, bool crit = false, bool rollDamageVariance = false,
-        float attackerLuck = 0f, int armorPenetration = 0)
+        float attackerLuck = 0f, int armorPenetration = 0, float invincibilitySeconds = -1f)
     {
         LastDamageTaken = 0;
         if (IsDead || (respectInvincibility && IsInvincible))
@@ -104,7 +104,9 @@ public partial class HealthComponent : Node
         if (respectInvincibility)
         {
             IsInvincible = true;
-            _invincibilityTimer = InvincibilityDuration;
+            _invincibilityTimer = invincibilitySeconds >= 0f
+                ? invincibilitySeconds
+                : InvincibilityDuration;
         }
 
         EmitSignal(SignalName.Damaged, actualDamage, knockbackDir, actualKnockback);

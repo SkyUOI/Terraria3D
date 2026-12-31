@@ -19,8 +19,9 @@ VANILLA = ROOT / "vanilla-resource" / "Images"
 DEST = ROOT / "resources" / "images"
 
 # Shuriken 3, Throwing Knife 48, Spiky Ball 24, Grenade 30, Sticky Grenade 397,
-# Bouncy Grenade 517.
-PROJECTILE_IDS = [3, 48, 24, 30, 397, 517]
+# Bouncy Grenade 517, Molotov 399, Javelin 507, Bone Javelin 598, Holy/Unholy/Blood
+# Water flasks 69/70/621.
+PROJECTILE_IDS = [3, 48, 24, 30, 397, 517, 399, 507, 598, 69, 70, 621]
 
 
 def main() -> None:

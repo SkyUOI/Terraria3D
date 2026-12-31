@@ -193,6 +193,24 @@ public partial class MagicProjectile : Node3D
     public float TerrainGroundFrictionPerTick { get; set; } = 1f;
     /// <summary>Bombs/grenades only damage via their fuse explosion, not entity contact.</summary>
     public bool IgnoreEntityHits { get; set; }
+    /// <summary>Bone Javelin (Projectile 598 AI_113): stick into a struck entity for a duration.</summary>
+    public bool AttachOnHit { get; set; }
+    public float AttachDurationSeconds { get; set; } = 15f;
+    public float AttachDamagePerSecond { get; set; }
+    public int AttachMaxPerTarget { get; set; } = 6;
+    public string AttachDebuffId { get; set; } = "";
+    public float AttachDebuffSeconds { get; set; } = 15f;
+    public bool IsAttached => _attachedTarget != null &&
+        GodotObject.IsInstanceValid(_attachedTarget) && !_attachedTarget.IsDead;
+    public float AttachedElapsedSeconds => _attachedElapsed;
+    public int AttachedTotalDamage { get; private set; }
+    public int AttachOrder => _attachOrder;
+    private Entity? _attachedTarget;
+    private Vector3 _attachedOffset;
+    private float _attachedElapsed;
+    private float _attachedDamageAccumulator;
+    private int _attachOrder;
+    private static int _nextAttachOrder;
     /// <summary>Maximum successful terrain bounces; -1 is unlimited (legacy Weather Pain behavior).</summary>
     public int MaxTerrainBounces { get; set; } = -1;
     public float TerrainBounceDamping { get; set; } = 0.75f;
@@ -638,6 +656,11 @@ public partial class MagicProjectile : Node3D
         _ageTicksExact += dt * 60f;
         AgeTicks = (int)_ageTicksExact;
         UpdateWeatherPainWindSound();
+        if (_attachedTarget != null)
+        {
+            UpdateAttachedProjectile(dt);
+            return;
+        }
         if (_age >= LifeSeconds)
         {
             FinishProjectile();
@@ -1040,6 +1063,13 @@ public partial class MagicProjectile : Node3D
                 }
                 if (appliedDamage > 0 && target is Entity statusVictim)
                     ApplyHitStatus(statusVictim);
+                if (AttachOnHit && target is Entity attachTarget &&
+                    !attachTarget.IsDead && !attachTarget.IsQueuedForDeletion())
+                {
+                    AttachToEntity(attachTarget, nextPos);
+                    GlobalPosition = nextPos;
+                    return;
+                }
                 if (TriggersPhantasmEcho && target is Entity arrowVictim &&
                     OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
                     OwnerPlayer.ApplyArrowAccessoryOnHit(arrowVictim, Damage, nextPos);
@@ -1660,6 +1690,76 @@ public partial class MagicProjectile : Node3D
     public void AdvancePeriodicSmartBounceForTest(float delta) =>
         AdvanceRainbowBoulderPeriodicSmartBounce(delta);
 
+    private void AttachToEntity(Entity target, Vector3 hitPosition)
+    {
+        _attachedTarget = target;
+        _attachedOffset = hitPosition - target.GlobalPosition;
+        if (_attachedOffset.LengthSquared() < 0.0004f)
+            _attachedOffset = Vector3.Up * 0.7f;
+        _attachedElapsed = 0f;
+        _attachedDamageAccumulator = 0f;
+        _attachOrder = ++_nextAttachOrder;
+        Velocity = Vector3.Zero;
+        PierceRemaining = int.MaxValue;
+        GlobalPosition = target.GlobalPosition + _attachedOffset;
+        if (!string.IsNullOrEmpty(AttachDebuffId) && AttachDebuffSeconds > 0f)
+            target.ApplyEntityDebuff(AttachDebuffId, AttachDebuffSeconds);
+        EnforceAttachedLimit(target);
+    }
+
+    private void EnforceAttachedLimit(Entity target)
+    {
+        if (AttachMaxPerTarget <= 0 || GetTree() == null) return;
+        var attached = new List<MagicProjectile>();
+        foreach (Node node in GetTree().GetNodesInGroup("magic_projectile"))
+        {
+            if (node is not MagicProjectile p || p == this ||
+                !GodotObject.IsInstanceValid(p) || p.IsQueuedForDeletion() ||
+                p._attachedTarget != target || p._attachedTarget == null ||
+                !GodotObject.IsInstanceValid(p._attachedTarget)) continue;
+            attached.Add(p);
+        }
+        attached.Sort((a, b) => a._attachOrder.CompareTo(b._attachOrder));
+        while (attached.Count >= AttachMaxPerTarget)
+        {
+            var oldest = attached[0];
+            attached.RemoveAt(0);
+            oldest.FinishProjectile();
+        }
+    }
+
+    private void UpdateAttachedProjectile(float dt)
+    {
+        if (_attachedTarget == null || !GodotObject.IsInstanceValid(_attachedTarget) ||
+            _attachedTarget.IsDead || _attachedTarget.IsQueuedForDeletion())
+        {
+            FinishProjectile();
+            return;
+        }
+        _attachedElapsed += dt;
+        GlobalPosition = _attachedTarget.GlobalPosition + _attachedOffset;
+        if (AttachDamagePerSecond > 0f && _attachedTarget.Health != null)
+        {
+            _attachedDamageAccumulator += AttachDamagePerSecond * dt;
+            int damage = (int)_attachedDamageAccumulator;
+            if (damage > 0)
+            {
+                _attachedDamageAccumulator -= damage;
+                int before = _attachedTarget.Health.CurrentHealth;
+                _attachedTarget.Health.ApplyTrueDamage(damage);
+                int dealt = Math.Max(0, before - _attachedTarget.Health.CurrentHealth);
+                if (dealt > 0)
+                {
+                    AttachedTotalDamage += dealt;
+                    entities.bosses.BossDamageTracker.RecordDamage(_attachedTarget, dealt, null,
+                        playerAttack: true);
+                }
+            }
+        }
+        if (_attachedElapsed >= AttachDurationSeconds)
+            FinishProjectile();
+    }
+
     /// <summary>Finish a projectile, firing its configured on-death explosion once and freeing it.</summary>
     public void FinishProjectile()
     {
@@ -1675,6 +1775,12 @@ public partial class MagicProjectile : Node3D
         if (SourceItemId == "Beenade" && OwnerPlayer != null &&
             GodotObject.IsInstanceValid(OwnerPlayer))
             OwnerPlayer.SpawnBeenadeBees(GlobalPosition, Damage, ArmorPenetration);
+        if (SourceItemId == "MolotovCocktail" && OwnerPlayer != null &&
+            GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.SpawnMolotovFire(GlobalPosition, Velocity, Damage, ArmorPenetration);
+        if (SourceItemId is "HolyWater" or "UnholyWater" or "BloodWater" &&
+            OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.ConvertWaterFlaskAt(SourceItemId!, GlobalPosition);
         if (ExplodeOnDeath)
             TriggerExplosion();
         ApplyFinishEffects();

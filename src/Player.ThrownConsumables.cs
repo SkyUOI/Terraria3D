@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities;
 using Terraria3D.items;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -27,10 +28,18 @@ public partial class Player
     private const float ThrownMaxFallPx = 16f;
 
     public int ThrownConsumableShotsForTest { get; private set; }
+    public int MolotovBurstsForTest { get; private set; }
+    public int MolotovFireSpawnedForTest { get; private set; }
+    public int WaterFlaskConversionsForTest { get; private set; }
+    public int LastWaterFlaskConvertedCells { get; private set; }
 
     public void ResetThrownConsumablesForTest()
     {
         ThrownConsumableShotsForTest = 0;
+        MolotovBurstsForTest = 0;
+        MolotovFireSpawnedForTest = 0;
+        WaterFlaskConversionsForTest = 0;
+        LastWaterFlaskConvertedCells = 0;
     }
 
     private sealed class ThrownConsumableSpec
@@ -60,6 +69,15 @@ public partial class Player
         public int FinishDustCount;
         public string FinishSoundName = "";
         public Color Color = new(0.92f, 0.88f, 0.78f);
+        public string HitBuffId = "";
+        public float HitBuffSecondsMin;
+        public float HitBuffSecondsMax;
+        public bool AttachOnHit;
+        public float AttachDurationSeconds = 15f;
+        public float AttachDamagePerSecond;
+        public int AttachMaxPerTarget = 6;
+        public string AttachDebuffId = "";
+        public float AttachDebuffSeconds = 15f;
     }
 
     private static readonly Dictionary<string, ThrownConsumableSpec> ThrownConsumables = new()
@@ -185,6 +203,129 @@ public partial class Player
             FinishSoundName = "Item_14",
             Color = new Color(1f, 0.72f, 0.32f),
         },
+        ["MolotovCocktail"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_399",
+            SpeedPxPerTick = 6.5f,
+            UseTimeTicks = 40f,
+            Pierce = 1,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.2f,
+            GravityDelayTicks = 15f,
+            AirDragPerTick = 0.99f,
+            MaxFallSpeedPx = 16f,
+            DieOnTerrain = true,
+            BounceOnTerrain = false,
+            CollisionRadius = 0.38f,
+            FinishDustId = 31,
+            FinishDustCount = 10,
+            FinishSoundName = "Item_14",
+            HitBuffId = "OnFire",
+            HitBuffSecondsMin = 3f,
+            HitBuffSecondsMax = 6f,
+            Color = new Color(1f, 0.62f, 0.22f),
+        },
+        ["Javelin"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_507",
+            SpeedPxPerTick = 11.5f,
+            UseTimeTicks = 24f,
+            Pierce = 3,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.3f,
+            GravityDelayTicks = 60f,
+            AirDragPerTick = 0.98f,
+            MaxFallSpeedPx = 16f,
+            DieOnTerrain = true,
+            BounceOnTerrain = false,
+            CollisionRadius = 0.4f,
+            FinishDustId = 81,
+            FinishDustCount = 20,
+            FinishSoundName = "Dig_0",
+            Color = new Color(0.86f, 0.88f, 0.94f),
+        },
+        ["BoneJavelin"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_598",
+            SpeedPxPerTick = 10f,
+            UseTimeTicks = 25f,
+            Pierce = 9999,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.35f,
+            GravityDelayTicks = 45f,
+            AirDragPerTick = 0.98f,
+            MaxFallSpeedPx = 16f,
+            DieOnTerrain = true,
+            BounceOnTerrain = false,
+            CollisionRadius = 0.4f,
+            FinishDustId = 81,
+            FinishDustCount = 20,
+            FinishSoundName = "Dig_0",
+            AttachOnHit = true,
+            AttachDurationSeconds = 15f,
+            AttachDamagePerSecond = 3f,
+            AttachMaxPerTarget = 6,
+            AttachDebuffId = "BoneJavelin",
+            AttachDebuffSeconds = 15f,
+            Color = new Color(0.9f, 0.88f, 0.82f),
+        },
+        ["HolyWater"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_69",
+            SpeedPxPerTick = 9f,
+            UseTimeTicks = 15f,
+            Pierce = 1,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.25f,
+            GravityDelayTicks = 10f,
+            AirDragPerTick = 0.99f,
+            MaxFallSpeedPx = 32f,
+            DieOnTerrain = true,
+            BounceOnTerrain = false,
+            CollisionRadius = 0.36f,
+            FinishDustId = 13,
+            FinishDustCount = 5,
+            FinishSoundName = "Shatter",
+            Color = new Color(0.68f, 0.86f, 1f),
+        },
+        ["UnholyWater"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_70",
+            SpeedPxPerTick = 9f,
+            UseTimeTicks = 15f,
+            Pierce = 1,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.25f,
+            GravityDelayTicks = 10f,
+            AirDragPerTick = 0.99f,
+            MaxFallSpeedPx = 32f,
+            DieOnTerrain = true,
+            BounceOnTerrain = false,
+            CollisionRadius = 0.36f,
+            FinishDustId = 13,
+            FinishDustCount = 5,
+            FinishSoundName = "Shatter",
+            Color = new Color(0.64f, 0.48f, 0.86f),
+        },
+        ["BloodWater"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_621",
+            SpeedPxPerTick = 9f,
+            UseTimeTicks = 15f,
+            Pierce = 1,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.25f,
+            GravityDelayTicks = 10f,
+            AirDragPerTick = 0.99f,
+            MaxFallSpeedPx = 32f,
+            DieOnTerrain = true,
+            BounceOnTerrain = false,
+            CollisionRadius = 0.36f,
+            FinishDustId = 13,
+            FinishDustCount = 5,
+            FinishSoundName = "Shatter",
+            Color = new Color(0.92f, 0.32f, 0.36f),
+        },
     };
 
     private bool TryUseThrownConsumableWeapon(string itemId, int baseDamage, int weaponCritBonus)
@@ -217,6 +358,9 @@ public partial class Player
         int critChance, float knockback)
     {
         const float pxWorld = ThrownPxWorld;
+        float hitBuffSeconds = spec.HitBuffSecondsMax > spec.HitBuffSecondsMin
+            ? (float)GD.RandRange((int)spec.HitBuffSecondsMin, (int)spec.HitBuffSecondsMax)
+            : spec.HitBuffSecondsMin;
         var projectile = new MagicProjectile
         {
             Name = itemId + "Projectile",
@@ -258,12 +402,115 @@ public partial class Player
             FinishDustId = spec.FinishDustId,
             FinishDustCount = spec.FinishDustCount,
             FinishSoundName = spec.FinishSoundName,
+            HitBuffId = spec.HitBuffId,
+            HitBuffSeconds = hitBuffSeconds,
+            AttachOnHit = spec.AttachOnHit,
+            AttachDurationSeconds = spec.AttachDurationSeconds,
+            AttachDamagePerSecond = spec.AttachDamagePerSecond,
+            AttachMaxPerTarget = spec.AttachMaxPerTarget,
+            AttachDebuffId = spec.AttachDebuffId,
+            AttachDebuffSeconds = spec.AttachDebuffSeconds,
             SourceItemId = itemId,
             SkipLegacySpecDefaults = true,
         };
         _main!.AddChild(projectile);
         projectile.GlobalPosition = origin;
         return projectile;
+    }
+
+    /// <summary>
+    /// Vanilla Projectile 399 Kill_Inner: 6 Projectiles 400-402 fire flakes with
+    /// damage*0.5, aiStyle 14 (life 360=6s, pierce 3, gravity +0.2 after 5 ticks,
+    /// terrain bounce 0.5 + 0.97 ground drag), OnFire 3-6s on hit.
+    /// </summary>
+    internal void SpawnMolotovFire(Vector3 position, Vector3 velocity, int damage,
+        int armorPenetration)
+    {
+        if (_main == null || _main.Network?.IsClient == true) return;
+        const float pxWorld = ThrownPxWorld;
+        int fireDamage = Math.Max(1, damage / 2);
+        Vector3 oldPx = velocity / ThrownPxPerTickToWorldPerSec;
+        for (int i = 0; i < 6; i++)
+        {
+            int fireType = 400 + GD.RandRange(0, 2);
+            float spreadX = -oldPx.X * (float)GD.RandRange(20, 49) * 0.01f +
+                (float)GD.RandRange(-20, 20) * 0.4f;
+            float spreadY = -Mathf.Abs(oldPx.Y) * (float)GD.RandRange(30, 49) * 0.01f +
+                (float)GD.RandRange(-20, 4) * 0.4f;
+            float spreadZ = -oldPx.Z * (float)GD.RandRange(20, 49) * 0.01f +
+                (float)GD.RandRange(-20, 20) * 0.4f;
+            Vector3 spread = new(spreadX, spreadY + 2f, spreadZ);
+            float speedPx = spread.Length();
+            if (speedPx < 0.05f)
+            {
+                spread = Vector3.Up;
+                speedPx = 2f;
+            }
+            Vector3 dir = spread.Normalized();
+            Vector3 origin = position + dir * (Mathf.Min(2f, speedPx) * pxWorld);
+            var fire = new MagicProjectile
+            {
+                Name = "MolotovFire",
+                OwnerPlayer = this,
+                Velocity = dir * (speedPx * ThrownPxPerTickToWorldPerSec),
+                Damage = fireDamage,
+                CritChance = 0,
+                ApplyDamageVariance = true,
+                PierceRemaining = 3,
+                Knockback = 0f,
+                BoltColor = new Color(1f, 0.58f, 0.2f),
+                Kind = DamageType.Ranged,
+                SpriteName = $"Projectile_{fireType}",
+                SpriteFrames = 1,
+                SpritePixelWorldSize = pxWorld,
+                SpriteFps = 8f,
+                LifeSeconds = 360f / 60f,
+                CollisionRadius = 0.35f,
+                GravityScale = 0.2f * pxWorld * 3600f / 9.8f,
+                GravityDelaySeconds = 5f / 60f,
+                MaxFallSpeed = 30f,
+                BounceOnTerrain = true,
+                MaxTerrainBounces = -1,
+                TerrainBounceDamping = 0.5f,
+                TerrainBounceMinSpeedPx = 1f,
+                TerrainGroundFrictionPerTick = 0.97f,
+                DieOnTerrain = true,
+                HitBuffId = "OnFire",
+                HitBuffSeconds = (float)GD.RandRange(3, 6),
+                ArmorPenetration = armorPenetration,
+                SourceItemId = "MolotovFire",
+                SkipLegacySpecDefaults = true,
+            };
+            _main.AddChild(fire);
+            fire.GlobalPosition = origin;
+            MolotovFireSpawnedForTest++;
+        }
+        MolotovBurstsForTest++;
+    }
+
+    /// <summary>
+    /// Vanilla Projectile 69/70/621 Kill_Inner WorldGen.Convert: HolyWater spreads
+    /// Hallow (type 2), UnholyWater spreads Corruption (type 1), BloodWater spreads
+    /// Crimson (type 4), radius 4 around the shatter point.
+    /// </summary>
+    public int ConvertWaterFlaskAt(string itemId, Vector3 worldPosition)
+    {
+        if (_main?.Terrain == null) return 0;
+        string mode = itemId switch
+        {
+            "HolyWater" => "Hallow",
+            "UnholyWater" => "Corruption",
+            "BloodWater" => "Crimson",
+            _ => string.Empty,
+        };
+        if (string.IsNullOrEmpty(mode)) return 0;
+        var progress = _main.GetNodeOrNull<WorldProgress>("WorldProgress");
+        if (progress == null) return 0;
+        Vector3I cell = (Vector3I)_main.Terrain.ToLocal(worldPosition).Floor();
+        int converted = progress.ConvertArea(cell, 4, mode);
+        LastWaterFlaskConvertedCells = converted;
+        WaterFlaskConversionsForTest++;
+        return converted;
     }
 
     /// <summary>Deterministic test/showcase hook: spawn a configured thrown consumable projectile.</summary>

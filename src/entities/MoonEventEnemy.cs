@@ -236,14 +236,6 @@ public partial class MoonEventEnemy : Entity
         _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
     }
 
-    private void PlayEnemySound(string sound, float volumeDb, float pitchJitter = 0.04f)
-    {
-        if (string.IsNullOrEmpty(sound)) return;
-        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
-        if (LocalAssets.Sound(sound) == null) return;
-        SoundManager.Play(sound, volumeDb, pitchJitter);
-    }
-
     private void SpawnDust(int count, Color? color = null, float speed = 1.4f, float scale = 0.1f)
     {
         var main = GetTree()?.CurrentScene as Main;
@@ -456,7 +448,7 @@ public partial class MoonEventEnemy : Entity
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = string.IsNullOrEmpty(Data.Projectile) ? name : "Arrow";
-        PlayEnemySound("Item_5", -7f, 0.08f);
+        PlayLegacyMoonEventCue("Item_5", origin);
         SpawnDust(2, FactionDustColor(NpcId), 1.1f, 0.07f);
     }
 
@@ -499,7 +491,7 @@ public partial class MoonEventEnemy : Entity
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "NutcrackerTransform";
-        PlayEnemySound("Item_1", -8f, 0.08f);
+        PlayLegacyMoonEventCue("Item_1");
         SpawnDust(10, new Color(0.95f, 0.84f, 0.46f), 2.0f, 0.11f);
     }
 
@@ -525,7 +517,7 @@ public partial class MoonEventEnemy : Entity
                     Velocity / (ElfArcherPixel * 60f);
             Velocity = Vector3.Zero;
         }
-        PlayEnemySound(Data.HitSound, -8f, 0.04f);
+        PlayLegacyMoonEventCue(Data.HitSound);
         HurtSoundCount++;
         SpawnDust(2, FactionDustColor(NpcId), 1.0f, 0.075f);
         if (NpcId == 348 && Health != null && Health.CurrentHealth <= Health.MaxHealth * 0.55f)
@@ -540,7 +532,7 @@ public partial class MoonEventEnemy : Entity
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
-        PlayEnemySound(Data.DeathSound, -3f, 0.04f);
+        PlayLegacyMoonEventCue(Data.DeathSound);
         DeathSoundCount++;
         SpawnDust(8, FactionDustColor(NpcId), 1.8f, 0.105f);
         var events = main?.WorldEvents;

@@ -2,11 +2,13 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for AUDIO-MOON-EVENT-VANILLA-AI-LEGACY-CUES:
-# The shared AI_022/025/026/062/063 runtime cues now resolve through vanilla
+# Regression for AUDIO-MOON-EVENT-VANILLA-AI-LEGACY-CUES and
+# AUDIO-MOON-EVENT-CORE-LEGACY-CUES:
+# The shared AI_022/025/026/062/063 and MoonEventEnemy cues resolve through vanilla
 # LegacySoundPlayer rules instead of raw negative-dB SoundManager.Play calls:
-# - Item_1 (legacy type 2 style 1 -> Item_1/18/19) for Present Mimic jumps
+# - Item_1 (legacy type 2 style 1 -> Item_1/18/19) for Present Mimic jumps/Nutcracker transform
 # - Item_11 (legacy type 2 style 11) at the Projectile 180 spawn origin for Elf Copter
+# - Item_5 (legacy type 2 style 5) at the Projectile 82 spawn origin for Elf Archer
 # - Roar_0 (legacy type 15 style 0) for Poltergeist/Flocko/Hellhound/Horseman cues
 # All use 0 dB source volume with the catalog's vanilla pitch jitter and exact origin.
 
@@ -118,6 +120,36 @@ func test_vanilla_ai_aux_cues_use_legacy_volume_pitch_and_origin() -> void:
 			"Flocko did not enter its close-range spin").is_true()
 		assert_str(str(flocko.LastAttackName)).is_equal("FlockoSpin")
 		_assert_legacy_cue(sm, flocko, ["Roar_0"], 0.0)
+		await _clear_moon_enemies()
+
+	var archer = events.SpawnMoonEventEnemyForTest(350, base + Vector3(3.5, 0.2, 0.0))
+	assert_object(archer).is_not_null()
+	if archer != null:
+		assert_bool(await _wait_attack(archer, 240)).override_failure_message(
+			"Elf Archer did not fire Projectile_82").is_true()
+		assert_str(str(archer.LastAttackName)).is_equal("Arrow")
+		_assert_legacy_cue(sm, archer, ["Item_5"], 0.06)
+		var arrow_found := false
+		for proj in get_tree().get_nodes_in_group("moon_projectile"):
+			if is_instance_valid(proj) and str(proj.SpriteName) == "Projectile_82":
+				arrow_found = true
+				break
+		assert_bool(arrow_found).override_failure_message(
+			"Elf Archer should spawn Projectile_82").is_true()
+		await _clear_moon_enemies()
+
+	var nut = events.SpawnMoonEventEnemyForTest(348, base + Vector3(2.0, 0.1, 0.0))
+	assert_object(nut).is_not_null()
+	if nut != null:
+		nut.Health.CurrentHealth = int(nut.Health.MaxHealth * 0.54)
+		for _i in range(10):
+			await get_tree().physics_frame
+			if bool(nut.IsNutcrackerTransformed):
+				break
+		assert_bool(bool(nut.IsNutcrackerTransformed)).override_failure_message(
+			"Nutcracker should transform at <=55% life").is_true()
+		assert_str(str(nut.LastAttackName)).is_equal("NutcrackerTransform")
+		_assert_legacy_cue(sm, nut, ["Item_1", "Item_18", "Item_19"], 0.06)
 		await _clear_moon_enemies()
 
 	# Pumpkin Moon: Poltergeist phase shift, Hellhound leap and Headless Horseman pumpkin.

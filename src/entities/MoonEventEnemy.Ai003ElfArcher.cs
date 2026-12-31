@@ -392,7 +392,7 @@ public partial class MoonEventEnemy
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "Arrow";
-        PlayEnemySound("Item_5", -7f, 0.08f);
+        PlayLegacyMoonEventCue("Item_5", origin);
         SpawnDust(2, FactionDustColor(NpcId), 1.1f, 0.07f);
     }
 }

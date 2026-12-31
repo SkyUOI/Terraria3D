@@ -182,6 +182,9 @@ public static class CritterCatalog
         C("EnchantedNightcrawler", "EnchantedNightcrawler", 484, 2, 10, 4,
             false, [], [], weight: 1),
         C("Maggot", "Maggot", 606, 2, 10, 4, false, [], [], weight: 1),
+        // Vanilla AI_067 lava snail not in the natural pools.
+        C("MagmaSnail", "MagmaSnail", 655, 6, 14, 14, false, [], [],
+            weight: 1),
     ];
 
     /// <summary>

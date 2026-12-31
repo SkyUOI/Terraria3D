@@ -450,8 +450,8 @@ public partial class PlacedHouseItem
             var player = main.Player;
             if (player == null || !player.Inventory.ConsumeItem("TempleKey", 1)) return false;
             ApplyDoorLocked(false);
-            // Local stand-in for vanilla sound 22 (Unlock_0) using the existing mechanism cue.
-            SoundManager.Play("Mech_0", -4f, 0.04f);
+            // Vanilla WorldGen/Chest unlock cue SoundEngine.PlaySound(22).
+            SoundManager.PlayLegacyNamedCue("Unlock", GlobalPosition);
             return true;
         }
         if (IsOpen)

@@ -37,7 +37,8 @@ public partial class Player
         float useVolumeDb = 0f)
     {
         if (TryPlayItemUseSound(itemId, useVolumeDb)) return;
-        SoundManager.Play(fallbackSound, fallbackVolumeDb, fallbackPitchJitter);
+        if (!SoundManager.TryPlayLegacyNamedCue(fallbackSound, GlobalPosition))
+            SoundManager.Play(fallbackSound, fallbackVolumeDb, fallbackPitchJitter);
     }
 
     /// <summary>Positional variant of <see cref="PlayItemUseOrSound"/> for teleports that emit at two points.</summary>
@@ -50,7 +51,8 @@ public partial class Player
     {
         if (!string.IsNullOrEmpty(itemId) &&
             SoundManager.PlayItemUse(itemId!, position, 1f, 0f, useVolumeDb)) return;
-        SoundManager.PlayAt(fallbackSound, position, useVolumeDb, fallbackPitchJitter);
+        if (!SoundManager.TryPlayLegacyNamedCue(fallbackSound, position))
+            SoundManager.PlayAt(fallbackSound, position, useVolumeDb, fallbackPitchJitter);
     }
 
     private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
@@ -111,7 +113,7 @@ public partial class Player
                 }
                 if (TryApplyStaffOfRegrowth(staffHit.Position))
                 {
-                    SoundManager.Play("Dig_0", -5f);
+                    SoundManager.PlayLegacyNamedCue("Dig_0", GlobalPosition);
                     _useCooldown = Mathf.Max(_useCooldown, 0.20f);
                     return;
                 }
@@ -1048,7 +1050,7 @@ public partial class Player
                     if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
                     RemoveTerrainCell(tool, cell);
                 }
-        SoundManager.Play("Item_14", -3f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Item_14", GlobalPosition);
         return true;
     }
 
@@ -1119,7 +1121,7 @@ public partial class Player
                     converted++;
                 }
         if (converted == 0) return false;
-        SoundManager.Play("Item_16", -4f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_16", GlobalPosition);
         return true;
     }
 
@@ -1181,14 +1183,14 @@ public partial class Player
                 }
             }
             if (!escaped) best.QueueFree();
-            SoundManager.Play("Item_10", -5f, 0.08f);
+            SoundManager.PlayLegacyNamedCue("Item_10", GlobalPosition);
             return true;
         }
         string catchItem = best.CatchItemId;
         best.QueueFree();
         if (!string.IsNullOrEmpty(catchItem))
             _main.SpawnManager?.SpawnDroppedItem(catchItem, 1, GlobalPosition + Vector3.Up * 0.8f);
-        SoundManager.Play("Item_10", -5f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Item_10", GlobalPosition);
         return true;
     }
 

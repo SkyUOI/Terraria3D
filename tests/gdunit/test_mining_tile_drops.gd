@@ -785,6 +785,7 @@ func test_locked_door_cankill_wire_use_and_temple_key_persistence() -> void:
 	player.GiveItem("TempleKey", 1)
 	assert_bool(door.UseDoor(world)).override_failure_message(
 		"TempleKey should unlock a locked door").is_true()
+	assert_str(str(world.SoundManagerNode.LastSpatialSound)).is_equal("Unlock")
 	assert_bool(bool(door.IsDoorLocked)).is_false()
 	assert_bool(lock_visual.visible).override_failure_message(
 		"unlocking a door must hide its lock visual").is_false()

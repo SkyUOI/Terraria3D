@@ -1943,8 +1943,16 @@ public partial class SoundManager : Node
             PlayLegacyNamedResolution(39, dripStyle, position);
             return true;
         }
+        if (soundName.StartsWith("Roar_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(5), out int roarStyle) &&
+            roarStyle >= 0 && roarStyle <= 2)
+        {
+            PlayLegacyNamedResolution(15, roarStyle, position);
+            return true;
+        }
         switch (soundName)
         {
+            case "Unlock": PlayLegacyNamedResolution(22, 1, position); return true;
             case "Menu_Open": PlayLegacyNamedResolution(10, 1, position); return true;
             case "Menu_Close": PlayLegacyNamedResolution(11, 1, position); return true;
             case "Menu_Tick": PlayLegacyNamedResolution(12, 1, position); return true;

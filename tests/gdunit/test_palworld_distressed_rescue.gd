@@ -183,6 +183,9 @@ func test_palworld_distressed_spawn_guards_rescue_rewards_and_audit() -> void:
 	await get_tree().physics_frame
 	assert_int(int(pal.PalworldStage)).override_failure_message(
 		"Approaching rescued pal should begin reward stage 2").is_equal(2)
+	assert_str(str(world.SoundManagerNode.LastSpatialSound)).is_equal("pal_cattiva_joy")
+	assert_float(float(world.SoundManagerNode.LastPlayedVolumeScale)).is_equal_approx(0.35, 0.0001)
+	assert_float(float(world.SoundManagerNode.LastPlayedPitchJitter)).is_zero()
 	assert_int(_count_drops("PalworldMinionCattiva")).is_zero()
 	var stage2_frame := Engine.get_physics_frames()
 	var rewarded := false
@@ -218,6 +221,9 @@ func test_palworld_distressed_spawn_guards_rescue_rewards_and_audit() -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		assert_int(int(fox.PalworldStage)).is_equal(2)
+		assert_str(str(world.SoundManagerNode.LastSpatialSound)).is_equal("pal_foxparks_joy")
+		assert_float(float(world.SoundManagerNode.LastPlayedVolumeScale)).is_equal_approx(0.35, 0.0001)
+		assert_float(float(world.SoundManagerNode.LastPlayedPitchJitter)).is_zero()
 		var fox_rewarded := false
 		for _i in range(180):
 			await get_tree().physics_frame

@@ -316,8 +316,14 @@ public partial class Enemy : Entity
 
     private void PlayPalDistressedSound(string kind)
     {
-        string owner = _palFoxparks ? "pal_foxparks" : "pal_cattiva";
-        SoundManager.PlayAt($"{owner}_{kind}", GlobalPosition, -8f, 0.05f);
+        // Vanilla NPC.cs AI_127_Pal plays SoundID.PalCattivaPain/Joy or
+        // PalFoxparksPain/Joy through SoundEngine.PlaySound(LegacySoundStyle):
+        // style volume 0.35, no pitch variance.
+        bool joy = kind == "joy";
+        string field = _palFoxparks
+            ? (joy ? "PalFoxparksJoy" : "PalFoxparksPain")
+            : (joy ? "PalCattivaJoy" : "PalCattivaPain");
+        SoundManager.PlaySoundIdStyle(field, GlobalPosition);
     }
 
     private void TickPalworldDistressed(float dt)

@@ -88,9 +88,9 @@ func test_ai001_slime_runtime_hop_bands_and_day_night_chase() -> void:
 		var ai_node = enemy.get_node_or_null("Ai")
 		if ai_node != null:
 			assert_bool(ai_node.is_physics_processing()).is_false()
-	assert_int(int(green.Health.MaxHealth)).is_equal(50)
-	assert_int(int(green.Health.Defense)).is_equal(2)
-	assert_int(int(green.ContactDamage)).is_equal(7)
+	assert_int(int(green.Health.MaxHealth)).is_equal(14)
+	assert_int(int(green.Health.Defense)).is_equal(0)
+	assert_int(int(green.ContactDamage)).is_equal(6)
 	assert_int(int(golden.Health.MaxHealth)).is_equal(300)
 	assert_int(int(golden.ContactDamage)).is_equal(5)
 	var green_sprite = green.get_node_or_null("Hd2dSprite")

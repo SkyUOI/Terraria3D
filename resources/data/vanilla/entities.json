@@ -843,11 +843,11 @@
     "BlueSlime": {
       "displayName": "Blue Slime",
       "category": "Enemy",
-      "baseHealth": 75,
-      "defense": 4,
+      "baseHealth": 25,
+      "defense": 2,
       "moveSpeed": 1.7,
       "knockbackResistance": 0.4,
-      "contactDamage": 10,
+      "contactDamage": 7,
       "aggroRange": 14,
       "spawnBiomes": [
         "Forest",
@@ -1769,8 +1769,8 @@
     "Cyborg": {
       "displayName": "Cyborg",
       "category": "Npc",
-      "baseHealth": 250,
-      "defense": 15,
+      "baseHealth": 500,
+      "defense": 30,
       "moveSpeed": 2,
       "knockbackResistance": 0.5,
       "spawnBiomes": [
@@ -1984,7 +1984,7 @@
       "moveSpeed": 3,
       "knockbackResistance": 0.2,
       "isFlying": true,
-      "contactDamage": 8,
+      "contactDamage": 18,
       "aggroRange": 20,
       "spawnBiomes": [
         "Forest",
@@ -3653,11 +3653,11 @@
     "GreenSlime": {
       "displayName": "Green Slime",
       "category": "Enemy",
-      "baseHealth": 50,
-      "defense": 2,
+      "baseHealth": 14,
+      "defense": 0,
       "moveSpeed": 1.5,
       "knockbackResistance": 0.3,
-      "contactDamage": 7,
+      "contactDamage": 6,
       "aggroRange": 12,
       "spawnBiomes": [
         "Forest",
@@ -3672,7 +3672,7 @@
       "displayName": "Guide",
       "category": "Npc",
       "baseHealth": 250,
-      "defense": 15,
+      "defense": 30,
       "moveSpeed": 2,
       "knockbackResistance": 0.5,
       "spawnBiomes": [
@@ -6422,7 +6422,7 @@
       "displayName": "Skeleton Merchant",
       "category": "Npc",
       "baseHealth": 250,
-      "defense": 15,
+      "defense": 30,
       "moveSpeed": 2,
       "knockbackResistance": 0.5,
       "spawnBiomes": [

@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.world;
 
@@ -50,6 +51,16 @@ public partial class Enemy
     public const float TortoiseChargeDefenseScale = 2f;
     public const float TortoiseCliffProbeAheadPx = 48f;
     public const float TortoiseCliffProbeDownPx = 80f;
+    public const float TortoiseSolarSrollerHalfHeightPx = 26f;
+    public const float TortoiseSolarSrollerRollHalfHeightPx = 16f;
+    public const float TortoiseSolarSrollerRollDamageClassicScale = 1.8f;
+    public const float TortoiseSolarSrollerRollDamageExpertScale = 1.4f;
+    public const float TortoiseSolarSrollerRollMaxTicks = 1200f;
+    public const float TortoiseSolarSrollerRollCanHitSpeedPx = 16f;
+    public const float TortoiseSolarSrollerRollBlindSpeedPx = 10f;
+    public const float TortoiseSolarSrollerRollBlindLiftPx = 12f;
+    public const float TortoiseSolarSrollerRollOverlapDamp = 0.9f;
+    public const float TortoiseSolarSrollerRollOverlapLift = 0.2f;
 
     public struct TortoiseState
     {
@@ -149,14 +160,16 @@ public partial class Enemy
         bool wallHit,
         bool cliffAhead,
         bool grounded,
-        bool overlapPlayer)
+        bool overlapPlayer,
+        bool isSolarSroller = false,
+        Func<int, int, int>? nextInt = null)
     {
         state.Grounded = grounded;
         if (state.Heading.LengthSquared() > 0.0001f)
             state.Heading = state.Heading.Normalized();
         if (state.FacingSign == 0)
             state.FacingSign = state.Heading.X < 0f ? -1 : 1;
-        if (justHit)
+        if (justHit && !isSolarSroller)
         {
             state.State = 0f;
             state.Timer = 0f;
@@ -165,7 +178,13 @@ public partial class Enemy
         if (state.Heading.LengthSquared() < 0.0001f)
             FaceTortoiseTarget(ref state, toTargetPx);
 
-        float enemyHalfHeight = isShelly ? TortoiseShellyHalfHeightPx : TortoiseHalfHeightPx;
+        float enemyHalfHeight = isShelly
+            ? TortoiseShellyHalfHeightPx
+            : isSolarSroller
+                ? (state.State == 6f
+                    ? TortoiseSolarSrollerRollHalfHeightPx
+                    : TortoiseSolarSrollerHalfHeightPx)
+                : TortoiseHalfHeightPx;
         float enemyHalfWidth = isShelly ? TortoiseShellyHalfWidthPx : TortoiseHalfWidthPx;
         float lowExtra = isShelly ? TortoiseShellyStepHalf : 1f;
         float distance = toTargetPx.Length();
@@ -258,7 +277,16 @@ public partial class Enemy
                 FaceTortoiseTarget(ref state, toTargetPx);
                 state.Timer = 0f;
                 state.Spin = 0f;
-                state.State = 3f;
+                if (isSolarSroller)
+                {
+                    state.State = 6f;
+                    int roll = nextInt != null ? nextInt(2, 5) : 2;
+                    state.Spin = Mathf.Clamp(roll, 2, 4);
+                }
+                else
+                {
+                    state.State = 3f;
+                }
             }
         }
         else if (state.State == 3f)
@@ -339,6 +367,48 @@ public partial class Enemy
                 state.Timer = 0f;
                 state.State = 5f;
             }
+        }
+        else if (state.State == 6f)
+        {
+            state.Timer += 1f;
+            if (state.Timer == 1f)
+            {
+                FaceTortoiseTarget(ref state, toTargetPx);
+                float speed = canHit
+                    ? TortoiseSolarSrollerRollCanHitSpeedPx
+                    : TortoiseSolarSrollerRollBlindSpeedPx;
+                float horizontalLength = new Vector2(toTargetPx.X, toTargetPx.Z).Length();
+                float lead = state.DirectionY < 0 ? horizontalLength * 0.2f : 0f;
+                float aimY = toTargetPx.Y + TortoisePlayerHalfHeightPx + lead;
+                Vector3 aim = new(toTargetPx.X, aimY, toTargetPx.Z);
+                float aimLength = aim.Length();
+                Vector3 velocity = aimLength > 0.0001f
+                    ? aim / aimLength * speed
+                    : new Vector3(state.Heading.X * speed, 0f, state.Heading.Z * speed);
+                if (!canHit)
+                    velocity.Y = TortoiseSolarSrollerRollBlindLiftPx;
+                state.VelocityPx = velocity;
+            }
+            else
+            {
+                if (overlapPlayer)
+                {
+                    state.VelocityPx.X *= TortoiseSolarSrollerRollOverlapDamp;
+                    state.VelocityPx.Z *= TortoiseSolarSrollerRollOverlapDamp;
+                    if (state.VelocityPx.Y < 0f)
+                        state.VelocityPx.Y += TortoiseSolarSrollerRollOverlapLift;
+                }
+                if (state.Spin == 0f || state.Timer >= TortoiseSolarSrollerRollMaxTicks)
+                {
+                    state.Timer = 0f;
+                    state.State = 5f;
+                }
+            }
+            if (wet && state.DirectionY < 0)
+                state.VelocityPx.Y += 0.3f;
+            state.RotationRadians += Mathf.Clamp(
+                state.VelocityPx.X / 10f * state.FacingSign,
+                -MathF.PI / 10f, MathF.PI / 10f);
         }
         else if (state.State == 5f)
         {

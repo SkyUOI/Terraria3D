@@ -549,6 +549,13 @@ public partial class LunarEnemy
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
+        if (_lunarAi039Active)
+        {
+            _lunarAi039JustHit = true;
+            float scale = Enemy.TortoisePixel * 60f;
+            _lunarAi039State.VelocityPx = Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
         if (_lunarAi026Active)
         {
             _lunarAi026JustHit = true;

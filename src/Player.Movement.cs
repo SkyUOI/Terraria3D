@@ -89,11 +89,13 @@ public partial class Player
         bool jumpPressed = !movementBlocked && Input.IsActionJustPressed("jump");
         bool holdingDown = !movementBlocked && Input.IsActionPressed("move_back");
         bool holdingUp = !movementBlocked && Input.IsActionPressed("move_forward");
+        bool autoJumpActive = BootAutoJumpActive || ClimbingAutoJumpActive;
 
         // While latched to one or more grappling hooks, Space releases them; otherwise the
         // averaged anchor pull (vanilla Player.GetGrapplingForces + GrappleMovement) moves us.
         if (SpecialEquip?.IsGrappling == true)
         {
+            _wallSliding = false;
             _jumpTicksRemaining = 0;
             if (jumpPressed)
             {
@@ -203,8 +205,8 @@ public partial class Player
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(
                 PlayerMovementRules.WerewolfJumpSpeedBonusPxPerTick) * fluidMoveScale;
         }
-        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots/FrogLeg +1.6).
-        float bootJumpBoostPx = BootJumpSpeedBoostPx;
+        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots/FrogLeg/FrogGear +1.6).
+        float bootJumpBoostPx = BootJumpSpeedBoostPx + ClimbingJumpSpeedBoostPx;
         if (bootJumpBoostPx > 0f)
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(bootJumpBoostPx) * fluidMoveScale;
         float mountJumpScale = SpecialEquip?.IsMounted == true ? SpecialEquip.MountJumpScale : 1f;
@@ -214,6 +216,7 @@ public partial class Player
         {
             // Rail physics owns vertical position; jumping off keeps the launch velocity.
             _wasAirborne = false;
+            _wallSliding = false;
             _canDoubleJump = false;
             _jumpTicksRemaining = 0;
             _fallStartY = GlobalPosition.Y;
@@ -223,6 +226,7 @@ public partial class Player
         {
             // Bee / UFO / Witch Broom hover flight (vanilla Mount.Hover).
             _wasAirborne = false;
+            _wallSliding = false;
             _canDoubleJump = false;
             _jumpTicksRemaining = 0;
             _fallStartY = GlobalPosition.Y;
@@ -234,6 +238,7 @@ public partial class Player
             // The Black Spot / Reindeer flight: finite fuel refilled on ground; holding jump
             // thrusts upward while fuel remains, otherwise the mount gently descends/falls.
             _wasAirborne = false;
+            _wallSliding = false;
             _canDoubleJump = false;
             _jumpTicksRemaining = 0;
             _fallStartY = GlobalPosition.Y;
@@ -275,7 +280,7 @@ public partial class Player
                 else if (!NoFallDamageActive)
                 {
                     float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0) +
-                        BootExtraFallBlocks;
+                        BootExtraFallBlocks + ClimbingExtraFallBlocks;
                     if (fallBlocks > safeBlocks)
                     {
                         float fallScale = SpecialEquip?.MountFallDamageMultiplier ?? 1f;
@@ -325,9 +330,24 @@ public partial class Player
                         velocity.Y = currentJumpSpeed * gravitySign;
                         jumpStarted = true;
                     }
-                    else if (!inFluid && onFloor && (jumpPressed || BootAutoJumpActive || constantMountHeld))
+                    else if (!inFluid && !onFloor && WallSlidingActive &&
+                        (jumpPressed || autoJumpActive))
                     {
-                        // Vanilla autoJump (AmphibianBoots): holding jump rebinds on landing.
+                        // Vanilla JumpMovement sliding wall jump: full jumpHeight, push 3 px/tick away.
+                        Vector3 wallDir = _wallSlideDirection;
+                        _jumpTicksRemaining = jumpHeightTicks;
+                        velocity.Y = currentJumpSpeed * gravitySign;
+                        float push = WallJumpPushPxPerTick * PlayerMovementRules.PxPerTickToWorldPerSec;
+                        velocity.X = -wallDir.X * push;
+                        velocity.Z = -wallDir.Z * push;
+                        jumpStarted = true;
+                        _fallStartY = GlobalPosition.Y;
+                        RefreshDoubleJumpOptions();
+                        _wallSliding = false;
+                    }
+                    else if (!inFluid && onFloor && (jumpPressed || autoJumpActive || constantMountHeld))
+                    {
+                        // Vanilla autoJump (AmphibianBoots/FrogGear/FrogWebbing): hold jump rebinds.
                         _jumpTicksRemaining = jumpHeightTicks;
                         velocity.Y = currentJumpSpeed * gravitySign;
                         jumpStarted = true;
@@ -347,7 +367,8 @@ public partial class Player
                 _jumpTicksRemaining = 0;
             }
 
-            // Vanilla Player.Update rocketBoots thrust runs after JumpMovement and before gravity.
+            // Vanilla Player.Update order: JumpMovement -> WallslideMovement -> rocketBoots -> gravity.
+            UpdateWallSlide(ref velocity, direction, holdingUp, holdingDown, gravityWorld, dt);
             UpdateRocketBoots(ref velocity, jumpHeld, jumpStarted, currentJumpSpeed);
 
             // Vanilla gravity + maxFallSpeed (Featherfall slowFall divides gravity by 3, or

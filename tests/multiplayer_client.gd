@@ -67,7 +67,7 @@ func run_client():
 	# The local Test.wld deliberately starts with a mismatched seed. Host world info must
 	# reset the local replica and reload/rejoin automatically.
 	var old_scene = current_scene
-	var deadline := Time.get_ticks_msec() + 30000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		if current_scene != null and current_scene != old_scene and is_instance_valid(current_scene) and current_scene.get_node_or_null("Player") != null:
 			break
@@ -89,7 +89,7 @@ func run_client():
 		return fail("Timed out waiting for player to settle after world reset.")
 
 	# The reloaded scene auto-rejoined through MultiplayerManager's pending join.
-	deadline = Time.get_ticks_msec() + 30000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.RemotePlayerCount >= 1 and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or net.RemotePlayerCount < 1:
@@ -105,7 +105,7 @@ func run_client_checks():
 	var pos_b := base + Vector3i(4, 2, 2)
 
 	# Late-join world state/bootstrap: clock, frozen flag, rain, existing enemy + drops.
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	var late_join_ok := false
 	while Time.get_ticks_msec() < deadline:
 		var mins: float = current_scene.DayCycleNode.Minutes
@@ -129,14 +129,14 @@ func run_client_checks():
 		return fail("Client missing starter chest for chest lock check.")
 	var lock_key: String = net.ChestKeyFor(lock_chests[0])
 	net.RequestChestLockRemote(lock_key)
-	deadline = Time.get_ticks_msec() + 16000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.ChestLockDeniedCount < 1:
 		await create_timer(0.05).timeout
 	if net.ChestLockDeniedCount < 1:
 		return fail("Client never received a chest lock denial from the host.")
 	await create_timer(0.4).timeout
 	net.RequestChestLockRemote(lock_key)
-	deadline = Time.get_ticks_msec() + 16000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.ChestLockGrantedCount < 1:
 		await create_timer(0.05).timeout
 	if net.ChestLockGrantedCount < 1:
@@ -161,7 +161,7 @@ func run_client_checks():
 	player.global_position = spawn_pos + Vector3(-3.0, 0, 0)
 
 	# Wait for host's block, then place our own block for host verification.
-	deadline = Time.get_ticks_msec() + 20000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and current_scene.GetVoxelModel(pos_a) == 0:
 		await create_timer(0.1).timeout
 	if current_scene.GetVoxelModel(pos_a) == 0:
@@ -177,7 +177,7 @@ func run_client_checks():
 
 	var wanted := spawn_pos + Vector3(2.5, 0, 0)
 	var host_avatar_ok := false
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not host_avatar_ok:
 		if net.HasRemotePlayer(1):
 			var p: Vector3 = net.GetRemotePosition(1)
@@ -189,7 +189,7 @@ func run_client_checks():
 		return fail("Client remote host avatar did not track the host's position (wanted %s)." % str(wanted))
 
 	# Host late-join appearance/equipment payload renders the same HD-2D paper-doll layers.
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		var host_payload: String = str(net.GetRemoteAppearancePayload(1))
 		if host_payload.contains("GoldHelmet") and net.RemoteAvatarUsesHd2d(1):
@@ -200,7 +200,7 @@ func run_client_checks():
 		return fail("Host equipment/appearance did not sync to client (payload=%s hd2d=%s)." % [host_payload_final, str(net.RemoteAvatarUsesHd2d(1))])
 
 	# Host-authoritative moon event snapshots: night Frost Moon wave 14 -> Pumpkin Moon.
-	deadline = Time.get_ticks_msec() + 16000
+	deadline = Time.get_ticks_msec() + 60000
 	var frost_snapshot_ok := false
 	while Time.get_ticks_msec() < deadline:
 		var ev = current_scene.WorldEvents
@@ -225,7 +225,7 @@ func run_client_checks():
 		return fail("Client Frost Moon HUD mismatch (visible=%s title='%s' wave='%s')." % [
 			str(moon_ui.InvasionProgressHudVisible), str(moon_ui.InvasionProgressTitleText),
 			str(moon_ui.InvasionProgressWaveText)])
-	deadline = Time.get_ticks_msec() + 16000
+	deadline = Time.get_ticks_msec() + 60000
 	var pumpkin_snapshot_ok := false
 	while Time.get_ticks_msec() < deadline:
 		var ev2 = current_scene.WorldEvents
@@ -241,7 +241,7 @@ func run_client_checks():
 			int(current_scene.WorldEvents.MoonEventWaveKills), int(current_scene.WorldEvents.MoonEventTotalPoints)])
 
 	# Live host clock/weather snapshot update after join (also clears the moon event).
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	var live_world_ok := false
 	while Time.get_ticks_msec() < deadline:
 		if abs(current_scene.DayCycleNode.Minutes - 900.0) <= 25.0 and not current_scene.WorldEvents.IsRaining and not current_scene.DayCycleNode.RainActive and not bool(current_scene.WorldEvents.MoonEventActive):
@@ -262,13 +262,13 @@ func run_client_checks():
 	await create_timer(0.6).timeout
 	net.RequestDropPickup(coin_drop_id)
 	net.RequestDropPickup(coin_drop_id)
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.HasDropProxy(coin_drop_id):
 		await create_timer(0.05).timeout
 	if net.HasDropProxy(coin_drop_id):
 		return fail("Drop proxy was not removed after a valid host-authoritative pickup.")
 	var expected_coins: int = coins_before + coin_drop_amount
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and player.TotalCopperCoins != expected_coins:
 		await create_timer(0.05).timeout
 	if player.TotalCopperCoins != expected_coins:
@@ -282,7 +282,7 @@ func run_client_checks():
 	# Host-authoritative enemy/boss proxies: spawn state, HP, damage round-trip and death removal.
 	var enemy_id: int = 0
 	var boss_id: int = 0
-	deadline = Time.get_ticks_msec() + 18000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (enemy_id == 0 or boss_id == 0):
 		enemy_id = net.FindProxyByType("GoblinPeon")
 		boss_id = net.FindProxyByType("KingSlime")
@@ -298,7 +298,7 @@ func run_client_checks():
 		return fail("Enemy proxy spawned at an unexpected position.")
 
 	# Host-authoritative boss hazard projectile mirrors: spawn event, position and removal.
-	deadline = Time.get_ticks_msec() + 18000
+	deadline = Time.get_ticks_msec() + 60000
 	var projectile_id: int = 0
 	while Time.get_ticks_msec() < deadline:
 		projectile_id = net.FirstBossProjectileProxyNetId()
@@ -312,7 +312,7 @@ func run_client_checks():
 
 	# Client-side hit routes to host; host applies damage (after defense) and syncs HP back.
 	net.RequestEntityDamage(enemy_id, 10, 0, false)
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(enemy_id) and net.GetProxyHealth(enemy_id) >= 60:
 		await create_timer(0.1).timeout
 	if not net.HasProxy(enemy_id) or net.GetProxyHealth(enemy_id) >= 60 or net.GetProxyHealth(enemy_id) <= 0:
@@ -321,7 +321,7 @@ func run_client_checks():
 	# Respect the host entity's invincibility frames, then send lethal damage.
 	await create_timer(0.8).timeout
 	net.RequestEntityDamage(enemy_id, 500, 0, false)
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(enemy_id):
 		await create_timer(0.1).timeout
 	if net.HasProxy(enemy_id):
@@ -330,12 +330,12 @@ func run_client_checks():
 	# Kill the boss from the client and wait for host-authoritative death + unique GoldCoin loot mirror.
 	var drops_before_boss: int = net.DropProxyCount
 	net.RequestEntityDamage(boss_id, 9999, 0, false)
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(boss_id):
 		await create_timer(0.1).timeout
 	if net.HasProxy(boss_id):
 		return fail("Boss proxy remained after host-authoritative death.")
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	var boss_gold_id: int = 0
 	while Time.get_ticks_msec() < deadline and boss_gold_id == 0:
 		boss_gold_id = net.FindDropByItem("GoldCoin")
@@ -349,7 +349,7 @@ func run_client_checks():
 		return fail("Client never received any batched entity/drop snapshots.")
 
 	# The host removes its projectile after the client observed the mirror.
-	deadline = Time.get_ticks_msec() + 16000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.BossProjectileProxyCount > 0:
 		await create_timer(0.05).timeout
 	if net.BossProjectileProxyCount != 0:

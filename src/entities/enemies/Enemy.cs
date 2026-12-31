@@ -186,6 +186,8 @@ public partial class Enemy : Entity
             ConfigureWaterBoltMimic();
         if (TypeId == "StatueMimic")
             ConfigureAi126StatueMimic();
+        if (TypeId == "BoundTownSlimePurple")
+            ConfigureAi125ClumsySlimeBalloon();
         if (TypeId is "Piranha" or "CorruptGoldfish" or "CrimsonGoldfish" or "BloodFeeder" or
             "Shark" or "AnglerFish" or "Arapaima")
             ConfigureFishAi016();
@@ -581,6 +583,13 @@ public partial class Enemy : Entity
 
     public override void OnDeath()
     {
+        if (_ai125Active)
+        {
+            // Vanilla NPC 686 death: pop sound/gore and Transform(680)
+            // TownSlimePurple without normal loot/kill credit.
+            HandleAi125Pop();
+            return;
+        }
         if (_isWormSegment)
         {
             // Vanilla body/tail segments have realLife pointing at the head, so they
@@ -1504,6 +1513,16 @@ public partial class Enemy : Entity
         {
             // Vanilla AI_126 Statue Mimic disguise, statue-spot teleport and hopping.
             TickAi126StatueMimic((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
+            TickEntityBaseStatus((float)delta);
+            return;
+        }
+        if (_ai125Active && !IsDead)
+        {
+            // Vanilla AI_125 Clumsy Balloon Slime wind, column scan and pop.
+            TickAi125ClumsySlimeBalloon((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             _model3d?.Update((float)delta);
             Velocity = Vector3.Zero;

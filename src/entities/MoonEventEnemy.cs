@@ -73,7 +73,7 @@ public partial class MoonEventEnemy : Entity
         [347] = new("NPC_347", 8, 1200, 28, 60, 4.8f, MoonBehavior.FlyingRanged, 8f, 50f, 50f, "Projectile_180", "ElfCopter", 1.0f, "NPC_Hit_4", "NPC_Killed_14"),
         [348] = new("NPC_348", 9, 1800, 26, 80, 4.2f, MoonBehavior.GroundMelee, 4f, 28f, 76f, "", "Nutcracker", 1.0f, "NPC_Hit_1", "NPC_Killed_1"),
         [349] = new("NPC_349", 8, 1800, 42, 100, 4.6f, MoonBehavior.GroundMelee, 4f, 28f, 76f, "", "NutcrackerSpinning", 1.0f, "NPC_Hit_1", "NPC_Killed_1"),
-        [350] = new("NPC_350", 20, 900, 30, 70, 3.8f, MoonBehavior.GroundRanged, 3f, 18f, 40f, "Projectile_180", "ElfArcher", 1.0f, "NPC_Hit_1", "NPC_Killed_1"),
+        [350] = new("NPC_350", 20, 900, 30, 70, 3.8f, MoonBehavior.GroundRanged, 3f, 18f, 40f, "Projectile_82", "ElfArcher", 1.0f, "NPC_Hit_1", "NPC_Killed_1"),
         [351] = new("NPC_351", 10, 2500, 40, 100, 3.6f, MoonBehavior.GroundMelee, 10f, 18f, 90f, "", "Krampus", 1.0f, "NPC_Hit_1", "NPC_Killed_1"),
         [352] = new("NPC_352", 6, 450, 8, 75, 5.5f, MoonBehavior.FlyingMelee, 5f, 54f, 54f, "", "Flocko", 1.0f, "NPC_Hit_1", "NPC_Killed_6"),
     };
@@ -310,6 +310,11 @@ public partial class MoonEventEnemy : Entity
             TickVanillaAi003(dt);
             return;
         }
+        if (NpcId == 350)
+        {
+            TickVanillaElfArcher(dt);
+            return;
+        }
 
         if (Data.Behavior == MoonBehavior.GroundRanged)
         {
@@ -510,6 +515,14 @@ public partial class MoonEventEnemy : Entity
             if (_moonAi003Active)
                 _moonAi003State.VelocityPx +=
                     Velocity / (Enemy.Ai003FighterPixel * 60f);
+            Velocity = Vector3.Zero;
+        }
+        if (NpcId == 350)
+        {
+            _elfArcherJustHit = true;
+            if (_elfArcherInitialized)
+                _elfArcherState.VelocityPx +=
+                    Velocity / (ElfArcherPixel * 60f);
             Velocity = Vector3.Zero;
         }
         PlayEnemySound(Data.HitSound, -8f, 0.04f);

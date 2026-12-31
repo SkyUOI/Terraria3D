@@ -161,7 +161,6 @@ public partial class WorldEventManager
     private int _numCloudsTemp;
     private int _weatherCounter;
     private float _sandstormTimeLeftTicks;
-    private float _sandstormSeverityEventTicks;
     private float _lightningSpeed;
     private float _lightningDecay = 0.02f;
     private float _thunderDelayTicks;
@@ -203,6 +202,18 @@ public partial class WorldEventManager
     public float RainSnowCoverage => _rainSnowCoverage;
     public int PlayerSnowTileCount => _playerSnowTileCount;
     public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
+    // Vanilla SceneMetrics.SnowTileMax = 6000 used by Main.snowing.
+    public const int SnowTileMax = 6000;
+    public int SnowTileCountOverrideForTest { get; set; } = -1;
+    public int EffectiveSnowTileCount => SnowTileCountOverrideForTest >= 0
+        ? SnowTileCountOverrideForTest : _playerSnowTileCount;
+    /// <summary>Vanilla SceneMetrics.SurfaceAtmospherics (mapped to local surface layer/sky).</summary>
+    public bool SurfaceAtmospherics => Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
+    public int RainAnyDangerOverrideForTest { get; set; } = -1;
+    public float SandstormSeverityRollOverrideForTest { get; set; } = -1f;
+    private readonly float[] _rainDropScale = new float[RainDropPoolSize];
+    private readonly int[] _rainDropType = new int[RainDropPoolSize];
+    private StandardMaterial3D[] _rainDropMaterials = [];
     // Vanilla Sandstorm.EmitDust palette tile groups:
     // 53/396/397, 112/400/398, 234/401/399, 116/403/402.
     public int PlayerSandstormYellowTileCount => _playerSandstormYellowTileCount;
@@ -211,6 +222,13 @@ public partial class WorldEventManager
     public int PlayerSandstormHallowTileCount => _playerSandstormHallowTileCount;
     public int PickSandstormPaletteIndexForTest(int roll) =>
         _weatherOverlay?.PickSandstormPaletteIndex(roll) ?? 0;
+    public bool SnowingActiveForTest => _weatherOverlay?.SnowingActive ?? false;
+    public int SnowDustTargetCountForTest => _weatherOverlay?.SnowDustTargetCount ?? 0;
+    public int SnowDustCountForTest => _weatherOverlay?.SnowDustCount ?? 0;
+    public float SnowDustSpawnChanceForTest => _weatherOverlay?.SnowDustSpawnChance ?? 0f;
+    public float FirstSnowDustScaleForTest => _weatherOverlay?.FirstSnowDustScaleForTest ?? 0f;
+    public Vector2 FirstSnowDustPositionForTest =>
+        _weatherOverlay?.FirstSnowDustPositionForTest ?? Vector2.Zero;
     // Vanilla SceneMetrics thresholds: 1500 normally, 300 when WorldGen.Skyblock.lowTiles.
     public const int SnowTileNormalThreshold = 1500;
     public const int SnowTileSkyblockThreshold = 300;
@@ -290,6 +308,8 @@ public partial class WorldEventManager
         _rainGroundY = new float[Math.Max(1, _rainDrops.Count)];
         for (int i = 0; i < _rainGroundY.Length; i++)
             _rainGroundY[i] = float.NaN;
+        for (int i = 0; i < _rainDropScale.Length; i++)
+            _rainDropScale[i] = 1f;
         var mesh = new BoxMesh { Size = new Vector3(0.10f, 0.015f, 0.10f) };
         var mat = new StandardMaterial3D
         {
@@ -476,8 +496,13 @@ public partial class WorldEventManager
         ChangeSandstormSeverityIntentions();
     }
 
+    public int SandstormSeverityIntentChangeCount { get; private set; }
+    public float SandstormSeverityIntentChanceForTest(float seconds) =>
+        1f - Mathf.Pow(1f - 1f / 18000f, Mathf.Max(0f, seconds * 60f));
+
     private void ChangeSandstormSeverityIntentions()
     {
+        SandstormSeverityIntentChangeCount++;
         MarkWeatherSaveDirty();
         if (SandstormHappening)
         {
@@ -679,7 +704,32 @@ public partial class WorldEventManager
         float top = (float)GD.RandRange(12f, 18f);
         if (top < groundY + 8f) top = Mathf.Min(30f, groundY + 8f + (float)GD.RandRange(0f, 4f));
         drop.Position = new Vector3(x, top, z);
+        // Vanilla Rain.NewRain/NewRainForced: 3D equivalent per-drop scale
+        // 1 + rand(-20,21)*0.01 (0.80..1.20) and frame type 0..2
+        // (Main.waterStyle * 3 + rand.Next(3); 3D maps waterStyle to 0).
+        if (index >= 0 && index < _rainDropScale.Length)
+        {
+            _rainDropScale[index] = 1f + RollRange(-20, 21) * 0.01f;
+            _rainDropType[index] = RollRange(0, 3);
+            if (_rainDropMaterials.Length > _rainDropType[index])
+                drop.MaterialOverride = _rainDropMaterials[_rainDropType[index]];
+        }
     }
+
+    /// <summary>Vanilla NPC.AnyDanger(quickBossNPCCheck: true) 3D subset.</summary>
+    public bool RainAnyDanger()
+    {
+        if (RainAnyDangerOverrideForTest >= 0) return RainAnyDangerOverrideForTest > 0;
+        var main = MainScene;
+        if (main == null) return false;
+        if (MoonEventActive || !string.IsNullOrEmpty(ActiveInvasion)) return true;
+        return main.SpatialIndex?.HasAnyLiveBoss() == true;
+    }
+
+    public float RainDropScaleForTest(int index) =>
+        index >= 0 && index < _rainDropScale.Length ? _rainDropScale[index] : 0f;
+    public int RainDropTypeForTest(int index) =>
+        index >= 0 && index < _rainDropType.Length ? _rainDropType[index] : -1;
 
     private void SpawnRainSplash(Vector3 worldPosition)
     {
@@ -886,6 +936,14 @@ public partial class WorldEventManager
             Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f) *
                 (1f - snowFactor)),
             0, RainDropPoolSize);
+        // Vanilla Rain.MakeRain: NPC.AnyDanger(quickBossNPCCheck: true) reduces the
+        // per-tick spawn attempt count to 5%, floored to 1 when it was > 1.
+        if (RainAnyDanger() && activeCount > 0)
+        {
+            int reduced = (int)(activeCount * 0.05f);
+            if (activeCount > 1 && reduced < 1) reduced = 1;
+            activeCount = Mathf.Clamp(reduced, 0, RainDropPoolSize);
+        }
         bool active = zoneRain && CloudAlpha > 0.001f && activeCount > 0;
         _rainContainer.Visible = active;
         if (!active)
@@ -910,9 +968,10 @@ public partial class WorldEventManager
             if (!show) continue;
             if (_rainGroundY.Length <= i || float.IsNaN(_rainGroundY[i]))
                 ResetRainDrop(i, drop);
+            float dropScale = i < _rainDropScale.Length ? _rainDropScale[i] : 1f;
             var p = drop.Position;
-            p.X += horizontalSpeed * dt;
-            p.Y -= fallSpeed * dt;
+            p.X += horizontalSpeed * dropScale * dt;
+            p.Y -= fallSpeed * dropScale * dt;
             float groundY = _rainGroundY[i];
             bool leftRange = Mathf.Abs(p.X) > 20f || p.Y < -8f;
             bool hitGround = p.Y <= groundY;
@@ -928,7 +987,7 @@ public partial class WorldEventManager
             }
             drop.Position = p;
             drop.Rotation = new Vector3(0f, 0f, tilt);
-            drop.Scale = new Vector3(1f, 0.65f + 0.75f * CloudAlpha, 1f);
+            drop.Scale = new Vector3(1f, (0.65f + 0.75f * CloudAlpha) * dropScale, 1f);
         }
     }
 
@@ -1644,11 +1703,15 @@ public partial class WorldEventManager
                 StartSandstorm();
         }
 
-        _sandstormSeverityEventTicks += ticks;
-        if (_sandstormSeverityEventTicks >= 18000f)
+        // Vanilla Sandstorm.UpdateTime: if (Main.rand.Next(18000) == 0)
+        // ChangeSeverityIntentions(); probability aggregated over delta ticks.
+        if (ticks > 0f)
         {
-            _sandstormSeverityEventTicks %= 18000f;
-            ChangeSandstormSeverityIntentions();
+            float severityChance = 1f - Mathf.Pow(1f - 1f / 18000f, ticks);
+            float severityRoll = SandstormSeverityRollOverrideForTest >= 0f
+                ? SandstormSeverityRollOverrideForTest : GD.Randf();
+            if (severityChance > 0f && severityRoll < severityChance)
+                ChangeSandstormSeverityIntentions();
         }
         if (float.IsNaN(SandstormSeverity)) SandstormSeverity = 0f;
         if (float.IsNaN(SandstormIntendedSeverity)) SandstormIntendedSeverity = 0f;
@@ -1701,18 +1764,58 @@ public partial class WorldEventManager
     public int ComputeLightningChanceDenominatorForTest(float roll) =>
         ComputeLightningChanceDenominator(roll);
 
+    /// <summary>
+    /// Vanilla Main.UpdateWeather background lightning gate:
+    /// TileCenter.Y &lt; rockLayer &amp;&amp; atmo == 1f &amp;&amp; !remixWorld.
+    /// 3D mapping: local Y above the terrain rock layer depth and below the sky
+    /// altitude where Main.UpdateAtmosphereTransparencyToSkyColor reaches 1.
+    /// </summary>
+    public bool CanScheduleBackgroundLightningAtPlayer()
+    {
+        if (WorldPlan.RemixTerrainActive) return false;
+        var main = MainScene;
+        var terrain = main?.Terrain;
+        var player = main?.Player;
+        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player))
+            return Cycle == null || Cycle.CurrentDepth <= DepthLayer.Underground;
+        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+        int vx = Mathf.FloorToInt(local.X);
+        int vz = Mathf.FloorToInt(local.Z);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+        // TileCenter.Y < rockLayer -> localY above the rock-layer boundary.
+        int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
+        if (local.Y <= surface - rockDepth) return false;
+        // atmo == 1f when tileY >= 65 + 10*num + worldSurface/5.
+        // Map the vanilla sky fraction above worldSurface to the 3D sky height.
+        float vanillaMaxTilesY = WorldPlan.WorldSize switch
+        {
+            "Small" => 1200f,
+            "Large" => 2400f,
+            _ => 1800f,
+        };
+        float vanillaMaxTilesX = WorldPlan.WorldSize switch
+        {
+            "Small" => 4200f,
+            "Large" => 8400f,
+            _ => 6400f,
+        };
+        float worldSurface = vanillaMaxTilesY * 0.3f * 0.5f + 25f;
+        float num = vanillaMaxTilesX / 4200f;
+        num *= num;
+        float atmoThreshold = 65f + 10f * num + worldSurface / 5f;
+        float skyFraction = Mathf.Clamp((worldSurface - atmoThreshold) / worldSurface, 0f, 1f);
+        float skyHeight = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
+        return local.Y <= surface + skyFraction * skyHeight;
+    }
+
+    public bool CanScheduleBackgroundLightningForTest() =>
+        CanScheduleBackgroundLightningAtPlayer();
+
     private void TryScheduleLightning(float ticks)
     {
         if (ticks <= 0f || _lightningSpeed > 0f || LightningFlash > 0f || _thunderDelayTicks > 0f)
             return;
-        if (WorldPlan.RemixTerrainActive) return;
-        // Vanilla: TileCenter.Y < rockLayer && atmo == 1f. rockLayer is the
-        // Underground/Cavern boundary; atmo == 1 only near the surface layer.
-        if (Cycle != null)
-        {
-            if (Cycle.CurrentDepth > DepthLayer.Underground) return;
-            if (Cycle.CurrentDepth != DepthLayer.Surface) return;
-        }
+        if (!CanScheduleBackgroundLightningAtPlayer()) return;
         if (ShimmerAlpha > 0f) return;
         if (IsThunderstorm)
         {

@@ -181,18 +181,30 @@ public partial class WorldEventManager : Node3D
         AddChild(_rainContainer);
 
         var dropMesh = new BoxMesh { Size = new Vector3(0.03f, 0.55f, 0.03f) };
-        var dropMat = new StandardMaterial3D
+        // Vanilla rain.type = Main.waterStyle * 3 + rand.Next(3); 3D maps the three
+        // water-style rain frames to subtly different blue tints.
+        var rainTints = new[]
         {
-            AlbedoColor = new Color(0.68f, 0.84f, 1f, 0.55f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            new Color(0.68f, 0.84f, 1f, 0.55f),
+            new Color(0.60f, 0.88f, 1f, 0.52f),
+            new Color(0.76f, 0.82f, 1f, 0.58f),
         };
+        _rainDropMaterials = new StandardMaterial3D[3];
+        for (int t = 0; t < rainTints.Length; t++)
+        {
+            _rainDropMaterials[t] = new StandardMaterial3D
+            {
+                AlbedoColor = rainTints[t],
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            };
+        }
         for (int i = 0; i < RainDropPoolSize; i++)
         {
             var m = new MeshInstance3D
             {
                 Mesh = dropMesh,
-                MaterialOverride = dropMat,
+                MaterialOverride = _rainDropMaterials[0],
                 Position = new Vector3((float)GD.RandRange(-14, 14), (float)GD.RandRange(0, 14), (float)GD.RandRange(-14, 14)),
             };
             _rainContainer.AddChild(m);

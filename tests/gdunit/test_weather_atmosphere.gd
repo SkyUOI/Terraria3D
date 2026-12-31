@@ -148,6 +148,7 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	#     announces start/end. Vanilla IsItStorming (storm music flag) still follows
 	#     cloudAlpha/wind; physical storm lightning is gated separately by ZoneSnow.
 	events.SetWindForTest(0.55, 0.55)
+	events.SnowTileCountOverrideForTest = 3000
 	events.SetRain(true)
 	events.SetBlizzardForTest(true)
 	await get_tree().process_frame
@@ -174,6 +175,7 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	assert_bool(bool(events.BlizzardActive)).override_failure_message(
 		"Blizzard should end when rain stops").is_false()
 	events.SetBlizzardForTest(false)
+	events.SnowTileCountOverrideForTest = -1
 
 	# 3. Sandstorm: vanilla 28800..86400 duration, intended severity 0.4..1.4,
 	#    severity ramps 0.003/tick and no wind drains TimeLeft 15x faster.

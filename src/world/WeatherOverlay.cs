@@ -24,6 +24,29 @@ public partial class WeatherOverlay : Control
     public float SandstormSkyOpacity { get; private set; }
     public float SandstormOverlayStrength { get; private set; }
     public int SandstormDustTargetCount { get; private set; }
+    /// <summary>Vanilla Main.snowing density gate and formulas for tests.</summary>
+    public bool SnowingActive { get; private set; }
+    public int SnowDustTargetCount { get; private set; }
+    public int SnowDustCount { get; private set; }
+    public float SnowDustSpawnChance { get; private set; }
+    public float FirstSnowDustScaleForTest
+    {
+        get
+        {
+            foreach (var p in _particles)
+                if (p.Kind == 2) return p.Scale;
+            return 0f;
+        }
+    }
+    public Vector2 FirstSnowDustPositionForTest
+    {
+        get
+        {
+            foreach (var p in _particles)
+                if (p.Kind == 2) return p.Position;
+            return Vector2.Zero;
+        }
+    }
     public bool StormNoiseFilterVisible => _stormNoiseRect?.Visible == true;
     public float StormNoiseFilterOpacity { get; private set; }
     public float StormNoiseOverlayOpacity { get; private set; }
@@ -306,7 +329,26 @@ public partial class WeatherOverlay : Control
         }
         SandstormDustTargetCount = targetSand;
         int targetWind = windy ? 72 : 0;
-        int targetSnow = blizzard ? Mathf.RoundToInt(170f * BlizzardOverlayStrength) : 0;
+        // Vanilla Main.snowing: active whenever SnowTileCount > 0 && SurfaceAtmospherics
+        // (remixWorld returns early); independent of Blizzard/rain.
+        float cloudAlpha = Mathf.Clamp(Manager.CloudAlpha, 0f, 1f);
+        int snowTiles = Manager.EffectiveSnowTileCount;
+        SnowingActive = !WorldPlan.RemixTerrainActive && snowTiles > 0 &&
+            Manager.SurfaceAtmospherics;
+        float snowChance = 0f;
+        int snowCap = 0;
+        if (SnowingActive)
+        {
+            float snowRatio = Mathf.Clamp(
+                snowTiles / (float)WorldEventManager.SnowTileMax, 0f, 1f);
+            snowChance = Mathf.Pow(snowRatio, 4f - cloudAlpha * 3f);
+            int num4 = (int)(500f * (viewport.X / 1920f));
+            num4 = (int)(num4 * (1f + 2f * cloudAlpha));
+            // gfxQuality = 1: num4*(0.5+0.5)+num4*0.1 = 1.1*num4.
+            snowCap = Mathf.Max(0, Mathf.CeilToInt(num4 * 1.1f));
+        }
+        SnowDustSpawnChance = snowChance;
+        SnowDustTargetCount = snowCap;
         int currentSand = 0, currentWind = 0, currentSnow = 0;
         foreach (var p in _particles)
         {
@@ -335,41 +377,53 @@ public partial class WeatherOverlay : Control
             for (int i = 0; i < toSpawn; i++)
                 SpawnWindParticle(viewport, windSign, windAbs);
         }
-        if (currentSnow < targetSnow)
+        if (SnowingActive && snowChance > 0f && currentSnow < snowCap)
         {
-            int toSpawn = Math.Min(26, targetSnow - currentSnow);
-            for (int i = 0; i < toSpawn; i++)
-                SpawnBlizzardParticle(viewport, windSign, windAbs);
+            // Vanilla Main.snowing loop: num5 = 1 + 50*cloudAlpha attempts per tick;
+            // each attempt spawns with probability pow(SnowTileCount/SnowTileMax, 4-3*cloudAlpha)
+            // while snowDust stays below num4*(gfxQuality*0.5+0.5)+num4*0.1.
+            float ticks = Mathf.Max(0f, dt * 60f);
+            int attempts = Mathf.Clamp(
+                Mathf.CeilToInt((1f + 50f * cloudAlpha) * ticks), 0, 6000);
+            for (int i = 0; i < attempts && currentSnow < snowCap; i++)
+            {
+                if (GD.Randf() >= snowChance) continue;
+                SpawnSnowParticle(viewport);
+                currentSnow++;
+            }
         }
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
+            float ticks = dt * 60f;
             if (p.Kind == 0)
             {
                 // Vanilla Dust.cs type 268: velocity *= 1.0050251, scale += 0.01 per tick
                 // (and -0.05 while Sandstorm.ShowSandstormVisuals is false), Y = sin(X*0.004398)*2+3.
-                float ticks = dt * 60f;
                 p.Velocity *= Mathf.Pow(1.0050251f, ticks);
                 p.Scale += sandstorm ? 0.01f * ticks : -0.05f * ticks;
                 p.Velocity.Y = (Mathf.Sin(p.Position.X * 0.004398f) * 2f + 3f) * 60f;
             }
+            else if (p.Kind == 2)
+            {
+                // Vanilla Dust.cs Dust 76: scale += 0.009 per update tick; position += velocity.
+                p.Scale += 0.009f * ticks;
+            }
             p.Position += p.Velocity * dt;
             if (p.Kind == 1)
                 p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
-            else if (p.Kind == 2)
-            {
-                p.Position.X += Mathf.Sin(_windPhase * 3.1f + p.Sub * 1.7f + p.Position.Y * 0.01f) * 34f * dt;
-                p.Velocity.Y += 30f * dt;
-            }
             bool remove = p.Kind == 0
                 ? (p.Scale <= 0f || p.Position.X < -120f || p.Position.X > viewport.X + 120f ||
                    p.Position.Y > viewport.Y + 120f)
                 : p.Kind == 1
                     ? (p.Position.X < -60f || p.Position.X > viewport.X + 60f)
-                    : (p.Position.Y > viewport.Y + 70f ||
-                       p.Position.X < -90f || p.Position.X > viewport.X + 90f);
+                    : p.Position.Y > viewport.Y + 20f;
             if (remove) _particles.RemoveAt(i);
         }
+        int snowCountAfter = 0;
+        foreach (var p in _particles)
+            if (p.Kind == 2) snowCountAfter++;
+        SnowDustCount = snowCountAfter;
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
             BlizzardSkyOpacity > 0.001f || SandstormSkyOpacity > 0.001f ||
             StormNoiseFilterVisible ||
@@ -698,24 +752,60 @@ public partial class WeatherOverlay : Control
         });
     }
 
-    private void SpawnBlizzardParticle(Vector2 viewport, float windSign, float windAbs)
+    private void SpawnSnowParticle(Vector2 viewport)
     {
-        float x = (float)GD.RandRange(-70f, viewport.X + 70f);
-        float y = (float)GD.RandRange(-60f, viewport.Y * 0.2f);
-        if (GD.Randf() < 0.45f)
-            y = (float)GD.RandRange(0f, viewport.Y);
-        float speedX = windSign * (120f + 320f * windAbs) * (float)GD.RandRange(0.75, 1.2);
-        float speedY = (float)GD.RandRange(150.0, 330.0);
+        // Vanilla Main.snowing Dust 76 spawn geometry, N velocity branches, scale and
+        // cloudAlpha multipliers. Screen-space 3D overlay maps scaledPosition to (0,0).
+        float cloudAlpha = Mathf.Clamp(Manager?.CloudAlpha ?? 0f, 0f, 1f);
+        float wind = Manager?.WindSpeedCurrent ?? 0f;
+        bool raining = Manager?.IsRaining == true;
+        float x = (float)GD.RandRange(0, (int)viewport.X + 1499) - 750f;
+        float y = -(float)GD.RandRange(0, 49);
+        if (GD.RandRange(0, 4) == 0)
+            x = (float)GD.RandRange(0, 499) - 500f;
+        else if (GD.RandRange(0, 4) == 0)
+            x = (float)GD.RandRange(0, 499) + viewport.X;
+        if (x < 0f || x > viewport.X)
+        {
+            int yRange = Math.Max(1, (int)(viewport.Y * 0.8f));
+            y += (float)GD.RandRange(0, yRange - 1) + (int)(viewport.Y * 0.1f);
+        }
+        // Dust.NewDust base scale 1 + rand(-20,21)*0.01, then snowing + cloudAlpha*0.2.
+        float scale = 1f + GD.RandRange(-20, 20) * 0.01f;
+        scale += cloudAlpha * 0.2f;
+        float velocityY = (3f + GD.RandRange(0, 29) * 0.1f) * scale;
+        float velocityX;
+        if (!raining)
+        {
+            // !Main.raining: wind + rand(-10,10)*0.1 + wind*15.
+            velocityX = wind + GD.RandRange(-10, 10) * 0.1f + wind * 15f;
+        }
+        else
+        {
+            // raining: sqrt(|wind|)*sign(wind)*(cloudAlpha+0.5)*10 + rand(-0.1,0.1);
+            // velocity.Y *= 0.5.
+            float windSign = wind > 0f ? 1f : (wind < 0f ? -1f : 0f);
+            velocityX = Mathf.Sqrt(Mathf.Abs(wind)) * windSign *
+                (cloudAlpha + 0.5f) * 10f + (float)GD.RandRange(-0.1f, 0.1f);
+            velocityY *= 0.5f;
+        }
+        velocityY *= 1f + 0.3f * cloudAlpha;
+        scale += cloudAlpha * 0.2f;
+        float velocityScale = 1f + cloudAlpha * 0.5f;
+        // px/tick -> px/second for the screen-space overlay integration.
+        const float tickToSecond = 60f;
         _particles.Add(new WeatherParticle
         {
             DustId = 76,
             Sub = GD.RandRange(0, 2),
             Kind = 2,
             Position = new Vector2(x, y),
-            Velocity = new Vector2(speedX, speedY),
-            Scale = (float)GD.RandRange(1.2, 2.6),
-            Alpha = (float)GD.RandRange(0.55, 0.95),
-            Tint = new Color(0.92f, 0.96f, 1f, (float)GD.RandRange(0.65, 0.95)),
+            Velocity = new Vector2(
+                velocityX * velocityScale * tickToSecond,
+                velocityY * velocityScale * tickToSecond),
+            Scale = scale,
+            Alpha = 1f,
+            Tint = new Color(1f, 1f, 1f, 0.9f),
         });
     }
 

@@ -17,7 +17,7 @@ Status values:
 | Background thunder delay / distance / decay / speed + instant values | `Main.NewLightning`, `Main.UpdateWeather` | Ported | Round 27/29; `TriggerLightning`, `UpdateWeatherVisuals`. |
 | Thunder cue X offset `thunderDistance * 15 px * rand sign` and Y clamp `worldSurface * 16 - 500` | `Main.UpdateWeather` | Ported | Round 47/48; `UpdateWeatherVisuals` uses local X offset and `max(localY, surface + 31.25)`. |
 | `FlashyEffectsWorld && !(shimmerAlpha > 0)` gate | `Main.NewLightning` | Ported | Covered by parity shimmer assertion. |
-| Lightning scheduling `TileCenter.Y < rockLayer && atmo == 1 && !remixWorld` | `Main.UpdateWeather` | Mapped | 3D maps `atmo == 1` to surface layer only; vanilla `atmo` reaches 1 below the first fifth of `worldSurface` down to `rockLayer`. |
+| Lightning scheduling `TileCenter.Y < rockLayer && atmo == 1 && !remixWorld` | `Main.UpdateWeather` | Mapped | Round 49; `CanScheduleBackgroundLightningAtPlayer` checks 3D `GetRockLayerDepth` and maps the vanilla `atmo == 1` sky fraction (from surface/maxTilesY constants) to 3D `SkyCeilingY`. |
 | Lightning interval `600..1600` scaled by `maxRaining` and `|windSpeedTarget|` | `Main.UpdateWeather` | Ported | `ComputeLightningRollInterval`; uses `maxRaining` not `cloudAlpha`. |
 | Lightning chance `num5 *= (1 - maxRaining + 1)/2 * (1 - windSpeedTarget + 1)/2` | `Main.UpdateWeather` | Ported | `ComputeLightningChanceDenominator`. |
 | Graveyard visual intensity `>= 0.9` lightning `rand.Next(120) == 0` | `Main.UpdateWeather` | Ported | `TryScheduleLightning`. |
@@ -38,12 +38,12 @@ Status values:
 | LadyBug rain boost +1800 ticks (cap 18000) and kill luck | `NPC.LadyBugKilled`, `Main.UpdateTime` | Ported | `AddLadyBugRainBoost`; parity assertions. |
 | Coin rain luck roll / chat / `coinRain` spawn in sky band + 390 cap | `Main.StartRain`, `WorldGen.UpdateWorld` | Ported | `SpawnCoinRainDrop`; 3D sky band and 2x2x2 solid spawn check. |
 | `Rain.MakeRain`: requires `ZoneRain` (`raining && SurfaceAtmospherics`), `!shimmerAlpha` | `Rain.MakeRain`, `SceneMetrics` | Ported | Round 48; `UpdateRainVisuals` gates on `IsRaining`, surface, `ShimmerAlpha <= 0`, no ZoneSandstorm. |
-| `Rain.MakeRain` boss danger `AnyDanger` reduces spawn count to 5% (min 1) | `Rain.MakeRain` | Gap | Not yet ported to the 3D rain pool. |
+| `Rain.MakeRain` boss danger `AnyDanger` reduces spawn count to 5% (min 1) | `Rain.MakeRain` | Mapped | Round 49; `RainAnyDanger` (boss/invasion/moon event) scales the 3D active pool target by 5%, floored to 1 if original count > 1. |
 | `Rain.GetRainFallVelocity` = `(windSpeedCurrent * 18, 14)` px/tick | `Rain.GetRainFallVelocity` | Ported | Round 48; mapped through `PlayerMovementRules.PxPerTickToWorldPerSec` (26.25 / 33.75*world/s). |
 | `Rain.NewRain`: count = `maxRain * cloudAlpha`, `(1 - snowCoverage^2)`, `atmo^9`, `atmo < 0.4 => 0` | `Rain.NewRain` | Mapped | 3D pool of 160 drops scales by `CloudAlpha * (1 - snowCoverage^2)`; underground hides pool (`atmo` mapped to surface layer). |
 | `Rain.Update` collision/wet -> water splash Dust | `Rain.Update` | Mapped | 3D surface-column hit -> `SpawnRainSplash` Dust water; splash lifetime 0.22s custom 3D effect. |
-| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000` | `Main.snowing` | Gap | Current Dust 76 snow is emitted only while `BlizzardActive` with a fixed target of 170; dry snow-biome snowfall and exact `SnowTileMax`/gfx budget remain to be ported. |
-| Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain` | Gap | 3D rain mesh pool uses a fixed scale progression. |
+| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Round 49; `WeatherOverlay` implements the density exponent, integer `num4 = trunc(500*screen/1920)` then `trunc(num4*(1+2*cloudAlpha))`, gfx cap `ceil(num4*1.1)`, dry/raining velocity branches, scale and cloud multipliers. 3D screen overlay maps scaledPosition to (0,0) and omits the 2D wall/tile check and Deerclops modifier. |
+| Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain` | Ported | Round 49; per-drop scale 0.80..1.20 applied to speed and mesh length; type 0..2 mapped to three blue tint materials (`waterStyle` mapped to 0). |
 
 ## SceneMetrics / SceneState / Blizzard / Sandstorm
 
@@ -61,10 +61,10 @@ Status values:
 | `IsItStorming = _shouldUseStormMusic` independent of Blizzard | `Main.IsItStorming` | Ported | Round 48 fixed prior `!BlizzardActive` deviation. |
 | `Sandstorm.WorldClear`, start/stop duration 28800..86400, hardmode 2x vs 3x start chance | `Sandstorm.UpdateTime` | Ported | `UpdateSandstorm`. |
 | `Sandstorm` wind drain 15x, zero wind clears, 0.003/tick severity smoothing and sign snap | `Sandstorm.UpdateTime/UpdateSeverity` | Ported | `UpdateSandstorm`. |
-| `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Gap | Current implementation uses a deterministic 18000-tick accumulator instead of per-tick probability. |
+| `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
 | `Sandstorm.EmitDust` wind gate (`|wind| < 0.01`), palette weights, density target `1100 * screenWidth/1920` | `Sandstorm.EmitDust` | Mapped | `WeatherOverlay` screen-space particles; palette from 169x124 scan counts, target at gfxQuality=1; wall check not modeled. |
 | `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, Y sine `0.004398` | `Dust.cs` | Mapped | Overlay applies vanilla per-tick constants scaled by 60Hz dt. |
-| `Dust 76` scale `+0.009`, collision damping | `Dust.cs` | Gap | Overlay snow particles do not yet run vanilla Dust 76 update. |
+| `Dust 76` scale `+0.009`, velocity integration, bottom removal, collision damping | `Dust.cs` | Mapped | Round 49; overlay applies `scale += 0.009/tick`, per-tick velocity integration and removes below screen. 10x10 solid-tile collision damping (`scale*=0.9`, `velocity*=0.25`) is not modeled in the screen-space overlay. |
 
 ## Player / Storm Lightning
 
@@ -77,12 +77,14 @@ Status values:
 | Projectile 1091 AI_203 homing, omni light, windup/leaf particles, damage/heal, 10-tick per-target immunity, green treatment | `Projectile.cs` | Ported | Rounds 27-34, 39-43. |
 | Storm lightning player damage + horizontal knockback + remote peer hit sync | `Projectile.cs` AI_203 hit path | Ported | `WorldEventManager.StormLightning.cs` (`TakeDamage(raw, knockback)`, `SendStormLightningRemoteHit`). |
 
-## Remaining highest-value gaps
+## Remaining mapped approximations / gaps
 
-1. `Main.snowing` dry snow-biome Dust 76 emission, `SnowTileMax = 6000` exponent and
-   gfx-dependent budget; Dust 76 update (scale +0.009, collision damping).
-2. Sandstorm severity intention randomized per-tick `1/18000` trigger (replace fixed
-   18000-tick accumulator; add deterministic test override).
-3. `Rain.MakeRain` `NPC.AnyDanger` 5% spawn reduction and per-drop scale/type variation.
-4. Background lightning depth rule `TileCenter.Y < rockLayer && atmo == 1f` exact mapping
-   instead of surface-layer only.
+1. `Dust 76` solid-tile collision damping (`scale *= 0.9`, `velocity *= 0.25`) and the
+   `Main.snowing` per-tile wall check are omitted by the screen-space weather overlay.
+2. `Main.snowing` Deerclops near-screen modifier (`num /= 20`, `num4 /= 3`, scale -0.5)
+   and player vertical velocity Y spawn offset are not modeled.
+3. `Rain.MakeRain` 3D mapping applies the `AnyDanger` 5% factor to the active pool target
+   rather than per-tick 2D spawn attempts; rain drop water types map to tint materials
+   because the 3D streak mesh has no waterStyle sprite sheet.
+4. Background lightning `atmo == 1` mapping derives its sky fraction from vanilla
+   world-size constants rather than a per-column vanilla world surface row.

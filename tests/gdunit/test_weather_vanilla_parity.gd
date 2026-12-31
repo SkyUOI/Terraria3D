@@ -28,6 +28,7 @@ func _spawn_world() -> Array:
 		DirAccess.remove_absolute(state_path)
 	var world: Node = Helper.spawn_world(self)
 	get_tree().current_scene = world
+	world.WorldEvents.SandstormSeverityRollOverrideForTest = 1.0
 	var player: CharacterBody3D = world.get_node("Player")
 	var settled := await Helper.wait_for_player_floor(self, player)
 	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
@@ -54,6 +55,8 @@ func _spawn_world() -> Array:
 	world.WorldEvents.RainNaturalStartRollForTest = -1.0
 	world.WorldEvents.RainChangeRollForTest = -1.0
 	world.WorldEvents.RainStrengthOverrideForTest = -1.0
+	world.WorldEvents.SandstormSeverityRollOverrideForTest = 1.0
+	world.WorldEvents.RainAnyDangerOverrideForTest = -1
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]
@@ -1013,6 +1016,26 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 	assert_int(int(events.ComputeLightningMinRollForTest())).is_equal(600)
 	assert_int(int(events.ComputeLightningMaxRollForTest())).is_equal(1600)
 	assert_int(int(events.ComputeLightningChanceDenominatorForTest(1000.0))).is_equal(562)
+
+	# Vanilla background lightning gate: TileCenter.Y < rockLayer && atmo == 1f.
+	# 3D mapping: above rock layer depth and below the sky atmo==1 altitude.
+	var player: CharacterBody3D = world.get_node("Player")
+	var terrain = world.get_node("Terrarin")
+	var saved_pos := player.global_position
+	var local_pos: Vector3 = terrain.to_local(saved_pos)
+	player.global_position = saved_pos
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
+		"Surface player satisfies TileCenter.Y < rockLayer && atmo == 1").is_true()
+	player.global_position = terrain.to_global(local_pos + Vector3(0.0, 50.0, 0.0))
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
+	player.global_position = terrain.to_global(local_pos + Vector3(0.0, 210.0, 0.0))
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
+		"High sky has atmo < 1 and must not schedule background lightning").is_false()
+	player.global_position = terrain.to_global(local_pos + Vector3(0.0, -100.0, 0.0))
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
+		"Below rockLayer must not schedule background lightning").is_false()
+	player.global_position = saved_pos
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
 	events.StopRain(true)
 	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
@@ -1189,6 +1212,7 @@ func test_blizzard_audio_lightning_and_cloud_alpha_sky_darkening() -> void:
 
 
 func _settle_world(world: Node, player: CharacterBody3D) -> void:
+	world.WorldEvents.SandstormSeverityRollOverrideForTest = 1.0
 	var settled := await Helper.wait_for_player_floor(self, player)
 	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
 	world.get_node("SpawnManager/SpawnTimer").stop()
@@ -1203,6 +1227,7 @@ func _settle_world(world: Node, player: CharacterBody3D) -> void:
 	player.set_physics_process(false)
 	world.DayCycleNode.TimeFrozen = true
 	world.DayCycleNode.SetMinutes(600.0)
+	world.WorldEvents.SandstormSeverityRollOverrideForTest = 1.0
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -1803,7 +1828,78 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.SetWindForTest(0.75, 0.75)
 	assert_bool(bool(events.RainFallVelocityPxPerTick.is_equal_approx(Vector2(13.5, 14.0)))).is_true()
 	assert_float(float(events.RainFallSpeedWorldPerSecond)).is_equal_approx(26.25, 0.0001)
+
+	# Vanilla Rain.MakeRain NPC.AnyDanger 5% reduction + Rain.NewRain per-drop
+	# scale (0.80..1.20) and water type (0..2).
+	events.StopRain(true)
+	events.SetShimmerAlphaForTest(0.0)
+	events.SnowCoverageOverrideForTest = 0.0
+	events.StartRain(true, 1.0)
+	events.SetWindForTest(0.75, 0.75)
+	events.RainAnyDangerOverrideForTest = 0
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"No danger should keep 160 rain drops").is_equal(160)
+	events.RainAnyDangerOverrideForTest = 1
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"NPC.AnyDanger must reduce rain spawn count to 5% (160 -> 8)").is_equal(8)
+	var min_scale := 2.0
+	var max_scale := 0.0
+	var type_seen := {}
+	for i in range(160):
+		var scale_i := float(events.RainDropScaleForTest(i))
+		min_scale = minf(min_scale, scale_i)
+		max_scale = maxf(max_scale, scale_i)
+		assert_bool(scale_i >= 0.8 - 0.0001 and scale_i <= 1.2 + 0.0001).override_failure_message(
+			"Rain drop scale must be vanilla 0.80..1.20, got %.3f" % scale_i).is_true()
+		var type_i := int(events.RainDropTypeForTest(i))
+		assert_bool(type_i >= 0 and type_i <= 2).override_failure_message(
+			"Rain drop type must be 0..2 (waterStyle 0 * 3 + rand.Next(3)), got %d" % type_i).is_true()
+		type_seen[type_i] = true
+	assert_bool(min_scale < max_scale).override_failure_message(
+		"Rain drop scales must vary per drop").is_true()
+	assert_bool(type_seen.size() >= 1).is_true()
+	events.RainAnyDangerOverrideForTest = -1
 	events.CoinRainLuckRollOverrideForTest = -1
+	events.StopRain(true)
+
+	# Vanilla Main.snowing: SnowTileCount/SnowTileMax=6000 exponent 4-3*cloudAlpha;
+	# cap ceil(num4*(gfxQuality*0.5+0.5)+num4*0.1) with num4 truncated.
+	events.set_process(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.SnowTileCountOverrideForTest = 6000
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_bool(bool(events.SnowingActiveForTest)).override_failure_message(
+		"Dry snow biome with SnowTileCount>0 and SurfaceAtmospherics must run Main.snowing").is_true()
+	assert_float(float(events.SnowDustSpawnChanceForTest)).is_equal_approx(1.0, 0.0001)
+	var viewport_width := get_viewport().get_visible_rect().size.x
+	var num4_dry := int(floor(500.0 * viewport_width / 1920.0))
+	assert_int(int(events.SnowDustTargetCountForTest)).override_failure_message(
+		"SnowDust cap must be ceil(num4*1.1)").is_equal(int(ceil(num4_dry * 1.1)))
+	for _i in range(5):
+		events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(int(events.SnowDustCountForTest)).override_failure_message(
+		"chance=1 with cloudAlpha=0 spawns 1 attempt/tick -> 6 particles").is_equal(6)
+	var snow_scale_before := float(events.FirstSnowDustScaleForTest)
+	var snow_pos_before: Vector2 = events.FirstSnowDustPositionForTest
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(float(events.FirstSnowDustScaleForTest)).override_failure_message(
+		"Vanilla Dust 76 scale += 0.009 per update tick").is_equal_approx(
+			snow_scale_before + 0.009, 0.0005)
+	assert_bool(events.FirstSnowDustPositionForTest.distance_to(snow_pos_before) > 0.5).is_true()
+	# cloudAlpha 0.5, 1500 snow tiles: chance = (1500/6000)^(4-1.5) = 0.25^2.5.
+	events.StartRain(true, 0.5)
+	events.SnowTileCountOverrideForTest = 1500
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	var expected_chance := pow(1500.0 / 6000.0, 4.0 - 3.0 * 0.5)
+	assert_float(float(events.SnowDustSpawnChanceForTest)).is_equal_approx(expected_chance, 0.0001)
+	var num4_rain := int(floor(500.0 * viewport_width / 1920.0))
+	num4_rain = int(floor(num4_rain * (1.0 + 2.0 * 0.5)))
+	assert_int(int(events.SnowDustTargetCountForTest)).override_failure_message(
+		"SnowDust cap with cloudAlpha 0.5 must double num4 before *1.1").is_equal(
+			int(ceil(num4_rain * 1.1)))
+	events.SnowTileCountOverrideForTest = -1
 	events.StopRain(true)
 	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
@@ -1969,6 +2065,24 @@ func test_sandstorm_emit_dust_target_wind_gate_and_lifetime() -> void:
 	events.SetSandstormZoneForTest(false)
 	events.SetWindForTest(0.0, 0.0)
 	events.AdvanceWeatherOverlayForTest(1.0)
+
+	# Vanilla Sandstorm.UpdateTime severity trigger is random per tick
+	# (rand.Next(18000)==0), not a fixed 18000-tick accumulator.
+	events.SandstormSeverityRollOverrideForTest = 1.0
+	var intent_changes := int(events.SandstormSeverityIntentChangeCount)
+	events.AdvanceWeatherAtmosphere(400.0)
+	assert_int(int(events.SandstormSeverityIntentChangeCount)).override_failure_message(
+		"Failed severity roll must not change intentions after 24000 ticks").is_equal(intent_changes)
+	assert_float(events.SandstormSeverityIntentChanceForTest(1.0)).is_equal_approx(
+		1.0 - pow(1.0 - 1.0 / 18000.0, 60.0), 0.00001)
+	assert_float(events.SandstormSeverityIntentChanceForTest(400.0)).is_equal_approx(
+		1.0 - pow(1.0 - 1.0 / 18000.0, 24000.0), 0.0001)
+	events.SandstormSeverityRollOverrideForTest = 0.0
+	events.AdvanceWeatherAtmosphere(1.0 / 60.0)
+	assert_int(int(events.SandstormSeverityIntentChangeCount)).override_failure_message(
+		"Successful severity roll must call ChangeSeverityIntentions").is_equal(
+			intent_changes + 1)
+	events.SandstormSeverityRollOverrideForTest = 1.0
 
 	events.SetWindForTest(0.7, 0.7)
 	events.SetSandstormZoneForTest(true)

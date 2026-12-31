@@ -16,6 +16,7 @@ namespace Terraria3D;
 public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
+    private readonly Dictionary<Vector3I, (int FrameX, int FrameY)> _voxelFrames = new();
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
     private readonly Dictionary<string, (string TypeId, string BoundSiteKey, bool MovedIn, bool ShimmerVariant, int TownPetVariation, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
@@ -207,6 +208,40 @@ public sealed class WorldPersistence
     /// <summary>Whether a cell has a persisted player edit (old-save cleanup migration skips these).</summary>
     public bool HasRecordedVoxelEdit(Vector3I pos) => _voxelEdits.ContainsKey(pos);
 
+    /// <summary>Persist sparse vanilla tile frameX/frameY metadata for a voxel (old saves omit it).</summary>
+    public void SetVoxelFrame(Vector3I pos, int frameX, int frameY)
+    {
+        _voxelFrames[pos] = (frameX, frameY);
+    }
+
+    public bool TryGetVoxelFrame(Vector3I pos, out int frameX, out int frameY)
+    {
+        if (_voxelFrames.TryGetValue(pos, out var frame))
+        {
+            frameX = frame.FrameX;
+            frameY = frame.FrameY;
+            return true;
+        }
+        frameX = 0;
+        frameY = 0;
+        return false;
+    }
+
+    public void RemoveVoxelFrame(Vector3I pos) => _voxelFrames.Remove(pos);
+    public int RecordedVoxelFrameCount => _voxelFrames.Count;
+
+    public void SetVoxelFrameForTest(int x, int y, int z, int frameX, int frameY) =>
+        SetVoxelFrame(new Vector3I(x, y, z), frameX, frameY);
+
+    public bool HasVoxelFrameForTest(int x, int y, int z) =>
+        _voxelFrames.ContainsKey(new Vector3I(x, y, z));
+
+    public int VoxelFrameXForTest(int x, int y, int z) =>
+        _voxelFrames.TryGetValue(new Vector3I(x, y, z), out var f) ? f.FrameX : 0;
+
+    public int VoxelFrameYForTest(int x, int y, int z) =>
+        _voxelFrames.TryGetValue(new Vector3I(x, y, z), out var f) ? f.FrameY : 0;
+
     public void MarkBossDefeated(string bossId)
     {
         if (!string.IsNullOrEmpty(bossId))
@@ -220,6 +255,7 @@ public sealed class WorldPersistence
     {
         WorldName = worldName;
         _voxelEdits.Clear();
+        _voxelFrames.Clear();
         _pendingReapply.Clear();
         _pendingNpcStates.Clear();
         _pendingFluidCells.Clear();
@@ -417,6 +453,12 @@ public sealed class WorldPersistence
                     _voxelEdits[pos] = e.ModelId;
                     _pendingReapply.Enqueue((pos, e.ModelId));
                 }
+            }
+
+            if (state.VoxelFrames != null)
+            {
+                foreach (var f in state.VoxelFrames)
+                    _voxelFrames[new Vector3I(f.X, f.Y, f.Z)] = (f.FrameX, f.FrameY);
             }
 
             if (state.Torches != null)
@@ -1002,6 +1044,11 @@ public sealed class WorldPersistence
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
+        foreach (var (pos, frame) in _voxelFrames)
+            dto.VoxelFrames.Add(new VoxelFrameDto
+            {
+                X = pos.X, Y = pos.Y, Z = pos.Z, FrameX = frame.FrameX, FrameY = frame.FrameY,
+            });
 
         var tree = main.GetTree();
         if (tree != null)
@@ -1357,6 +1404,7 @@ public sealed class WorldPersistence
         public List<string>? BestiaryChats { get; set; }
         public List<string>? BestiarySights { get; set; }
         public List<VoxelEditDto> VoxelEdits { get; set; } = new();
+        public List<VoxelFrameDto> VoxelFrames { get; set; } = new();
         public List<Vec3Dto> Torches { get; set; } = new();
         public List<StationDto> Stations { get; set; } = new();
         public List<EterniaStandDto> EterniaStands { get; set; } = new();
@@ -1558,6 +1606,15 @@ public sealed class WorldPersistence
         public int Y { get; set; }
         public int Z { get; set; }
         public int ModelId { get; set; }
+    }
+
+    private sealed class VoxelFrameDto
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+        public int Z { get; set; }
+        public int FrameX { get; set; }
+        public int FrameY { get; set; }
     }
 
     private sealed class Vec3Dto

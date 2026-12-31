@@ -53,6 +53,15 @@ public partial class WorldEventManager
     private const int StormLightningNpcImmunityTicks = 10;
     private const float StormLightningNpcImmunitySeconds = StormLightningNpcImmunityTicks / 60f;
     public int StormLightningNpcImmunityTicksForTest => StormLightningNpcImmunityTicks;
+
+    public void SetVoxelFrameForTest(int x, int y, int z, int frameX, int frameY) =>
+        MainScene?.Persistence?.SetVoxelFrameForTest(x, y, z, frameX, frameY);
+
+    public void SaveWorldStateForTest()
+    {
+        if (MainScene != null)
+            MainScene.Persistence.Save(MainScene.WorldName, MainScene);
+    }
     private const int StormLightningVisualSnapshotVersion = 1;
     private const float StormLightningLightEnergyScale = 10f; // maps vanilla num9 <= 0.3 to OmniLight energy 3
 
@@ -969,9 +978,17 @@ public partial class WorldEventManager
     private bool IsStormLightningLeafyTreeTop(int x, int y, int z)
     {
         if (!IsStormLightningFoliageCell(x, y, z)) return false;
-        // Vanilla IsTileALeafyTreeTop checks leaf frameX/frameY for exposed canopy cells.
-        // 3D voxel foliage has no per-model frameX/frameY, so require the cell to be the
-        // topmost canopy layer: no foliage/solid cell directly above it.
+        var main = MainScene;
+        if (main?.Persistence != null &&
+            main.Persistence.TryGetVoxelFrame(new Vector3I(x, y, z), out int frameX, out int frameY))
+        {
+            // Vanilla WorldGen.IsTileALeafyTreeTop frame rules.
+            int model = main.GetVoxelModel(new Vector3I(x, y, z));
+            int tileId = model != 0 ? Blocks.TileId(Blocks.Id(model)) : 0;
+            if (tileId == 323 && frameX >= 88) return true;
+            return frameX == 22 && frameY >= 198 && frameY <= 242;
+        }
+        // Legacy/natural voxel foliage without persisted frame metadata: topmost canopy cell.
         return !IsStormLightningFoliageCell(x, y + 1, z) &&
             !IsStormSolidCell(x, y + 1, z);
     }

@@ -676,6 +676,20 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_true()
 	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y, top_probe.z)).is_false()
 	assert_bool(events.IsStormLightningFoliageCellForTest(top_probe.x, top_probe.y, top_probe.z)).is_true()
+	# Persisted vanilla leaf frameX 22 / frameY 198..242 overrides topmost fallback.
+	events.SetVoxelFrameForTest(top_probe.x, top_probe.y, top_probe.z, 22, 200)
+	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y, top_probe.z)).is_true()
+	events.SetVoxelFrameForTest(top_probe.x, top_probe.y + 1, top_probe.z, 22, 197)
+	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_false()
+	events.SetVoxelFrameForTest(top_probe.x, top_probe.y + 1, top_probe.z, 22, 242)
+	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_true()
+	# Persisted metadata round-trips through world_state.json.
+	events.SaveWorldStateForTest()
+	var state_text := FileAccess.get_file_as_string(
+		ProjectSettings.globalize_path("user://Worlds/Test/world_state.json"))
+	assert_bool(state_text.contains("VoxelFrames")).is_true()
+	assert_bool(state_text.contains("\"FrameX\":22")).is_true()
+	assert_bool(state_text.contains("\"FrameY\":242")).is_true()
 	assert_float(events.StormLightningExplosionHalfSizePixelsForTest).is_equal_approx(32.0, 0.001)
 	assert_float(events.StormLightningLiquidRangePixelsForTest).is_equal_approx(500.0, 0.001)
 	assert_float(events.StormLightningHitInflatePixelsForTest).is_equal_approx(8.0, 0.001)

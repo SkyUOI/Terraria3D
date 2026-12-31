@@ -136,7 +136,7 @@ public partial class Enemy : Entity
             ConfigureCursedSkull();
         if (TypeId is "ManEater" or "Snatcher" or "Clinger" or "AngryTrapper" or "FungiBulb" or "GiantFungiBulb")
             ConfigureJunglePlant();
-        if (TypeId == "Vulture")
+        if (TypeId is "Vulture" or "Raven")
             ConfigureVulture();
         if (TypeId is "SkeletonArcher" or "GoblinArcher" or "BoneThrowingSkeleton" or
             "BoneThrowingSkeleton2" or "BoneThrowingSkeleton3" or "BoneThrowingSkeleton4" or

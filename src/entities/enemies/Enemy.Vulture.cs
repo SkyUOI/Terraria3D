@@ -4,7 +4,8 @@ using Terraria3D.world;
 namespace Terraria3D.entities.enemies;
 
 /// <summary>
-/// Vanilla NPC 61 Vulture (NPC.cs SetDefaults aiStyle 17, AI block 20337-20435).
+/// Vanilla NPC 61 Vulture and NPC 301 Raven (NPC.cs SetDefaults aiStyle 17,
+/// AI block 20337-20435).
 /// Grounded ai[0]==0 with gravity until the player enters the 100 px expanded
 /// trigger box or the vulture is damaged, then it takes off with velocity.Y -= 6
 /// (Terraria Y-down handled here in Godot Y-up coordinates). Airborne flight uses
@@ -22,6 +23,7 @@ public partial class Enemy
     public const float VulturePlayerTopHalfHeightPx = 21f;
     public const float VultureTriggerHalfWidthPx = 128f;  // 18 (w/2) + 100 + 10 (player w/2)
     public const float VultureTriggerHalfHeightPx = 139f; // 18 (h/2) + 100 + 21 (player h/2)
+    public const float RavenTriggerHalfHeightPx = 134f;   // 13 (h/2) + 100 + 21 (player h/2)
     public const float VultureHorizontalStepPxPerTick = 0.1f;
     public const float VultureVerticalStepPxPerTick = 0.05f;
     public const float VultureVerticalDampingPxPerTick = 0.01f;
@@ -38,15 +40,27 @@ public partial class Enemy
     private bool _vultureActive;
     private VultureState _vultureState;
     private float _vultureTickAccumulator;
+    private float _vultureTriggerHalfHeightPx = VultureTriggerHalfHeightPx;
     private bool _vultureDamaged;
 
     public bool IsVulture => _vultureActive;
     public bool VultureAirborne => _vultureState.Airborne;
     public Vector3 VultureVelocityPxPerTick => _vultureState.VelocityPxPerTick;
+    public float VultureTriggerHalfHeight => _vultureTriggerHalfHeightPx;
+
+    public static float ResolveVultureTriggerHalfHeightPx(string? typeId) =>
+        typeId == "Raven" ? RavenTriggerHalfHeightPx : VultureTriggerHalfHeightPx;
+
+    public static bool IsVulturePlayerInTriggerBoxPx(Vector3 deltaPx,
+        float halfHeightPx, float halfWidthPx = VultureTriggerHalfWidthPx) =>
+        Mathf.Abs(deltaPx.X) <= halfWidthPx &&
+        Mathf.Abs(deltaPx.Z) <= halfWidthPx &&
+        Mathf.Abs(deltaPx.Y) <= halfHeightPx;
 
     private void ConfigureVulture()
     {
         _vultureActive = true;
+        _vultureTriggerHalfHeightPx = ResolveVultureTriggerHalfHeightPx(TypeId);
         _vultureState = default;
         _vultureTickAccumulator = 0f;
         _vultureDamaged = false;
@@ -192,9 +206,8 @@ public partial class Enemy
         Vector3 selfCenter = GlobalPosition + Vector3.Up * 0.55f;
         Vector3 playerCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 deltaPx = (playerCenter - selfCenter) / VulturePixel;
-        return Mathf.Abs(deltaPx.X) <= VultureTriggerHalfWidthPx &&
-            Mathf.Abs(deltaPx.Z) <= VultureTriggerHalfWidthPx &&
-            Mathf.Abs(deltaPx.Y) <= VultureTriggerHalfHeightPx;
+        return IsVulturePlayerInTriggerBoxPx(deltaPx,
+            _vultureTriggerHalfHeightPx);
     }
 
     private void TickVulture(float dt)

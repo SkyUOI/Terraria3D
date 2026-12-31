@@ -12,8 +12,9 @@ namespace Terraria3D.entities;
 /// <summary>
 /// Martian Madness ground/sky enemies (vanilla NPC 381/382/383/385/386/387/388/389/390/391/520).
 /// Classic stats and frame grids come from NPC.SetDefaults / Main.npcFrameCount; Tesla Turret
-/// 387 uses pure AI_073, Martian Drone 388 uses pure AI_074, and the remaining roster uses a
-/// compact 3D adaptation of the Martian fighter/ranged behaviors. Regular Martians scale by
+/// 387 uses pure AI_073, Martian Drone 388 uses pure AI_074, and 381/382/383/385/386/389/391
+/// use the shared pure AI_003 core with a fixed-60Hz Martian runtime. Scutlix Gunner 390 and
+/// Martian Walker 520 still use the compact 3D adaptation. Regular Martians scale by
 /// EnemyMaxLifeMultiplier and EnemyDamageMultiplier with no life tweak.
 /// </summary>
 public partial class MartianEnemy : Entity
@@ -252,6 +253,8 @@ public partial class MartianEnemy : Entity
         {
             _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
         }
+        if (IsAi003MartianNpc(NpcId))
+            EnsureAi003MartianConfigured();
     }
 
     private static string HitSoundForNpc(int npcId) => npcId switch
@@ -352,6 +355,13 @@ public partial class MartianEnemy : Entity
         if (NpcId == 388)
         {
             TickAi074Runtime(dt);
+            _model3d?.Update(dt);
+            Velocity = Vector3.Zero;
+            return;
+        }
+        if (IsAi003MartianNpc(NpcId))
+        {
+            TickAi003Martian(dt);
             _model3d?.Update(dt);
             Velocity = Vector3.Zero;
             return;
@@ -573,6 +583,15 @@ public partial class MartianEnemy : Entity
         {
             if (_ai074Initialized && _ai074State.Ai0 != 3)
                 _ai074State.VelocityPx += Velocity / (Ai074Pixel * 60f);
+            Velocity = Vector3.Zero;
+        }
+        if (IsAi003MartianNpc(NpcId))
+        {
+            EnsureAi003MartianConfigured();
+            if (_ai003MartianActive)
+                _ai003MartianState.VelocityPx +=
+                    Velocity / (enemies.Enemy.Ai003FighterPixel * 60f);
+            _ai003MartianJustHit = true;
             Velocity = Vector3.Zero;
         }
         PlayEnemySound(HitSoundForNpc(NpcId));

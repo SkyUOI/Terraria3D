@@ -30,6 +30,10 @@ public partial class Enemy
         state.VampireBatTransformTriggered = false;
         state.GnomePetrifyTriggered = false;
         state.RockGolemProjectileTriggered = false;
+        state.EngineerTurretSpawnRequested = false;
+        state.GigaZapperShotTriggered = false;
+        state.RangedShotVelocityPx = Vector3.Zero;
+        state.RangedShotOffsetPx = Vector3.Zero;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -580,17 +584,20 @@ public partial class Enemy
 
         // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
         float stuckThreshold = Ai003StuckThresholdTicks(profile);
-        bool wrongWay = grounded && Horizontal3(state.VelocityPx).Dot(state.Heading) < -0.01f;
-        if (!ctx.MovedHorizontally || state.Ai3 >= stuckThreshold || wrongWay)
-            state.Ai3 += 1f;
-        else if (Mathf.Abs(Horizontal3(state.VelocityPx).Dot(state.Heading)) > 0.9f && state.Ai3 > 0f)
-            state.Ai3 -= 1f;
-        if (state.Ai3 > stuckThreshold * 10f)
-            state.Ai3 = 0f;
-        if (justHit)
-            state.Ai3 = 0f;
-        if (ctx.PlayerOverlap)
-            state.Ai3 = 0f;
+        if (!(profile.SkipStuckWhileAttacking && state.Ai2 > 0f))
+        {
+            bool wrongWay = grounded && Horizontal3(state.VelocityPx).Dot(state.Heading) < -0.01f;
+            if (!ctx.MovedHorizontally || state.Ai3 >= stuckThreshold || wrongWay)
+                state.Ai3 += 1f;
+            else if (Mathf.Abs(Horizontal3(state.VelocityPx).Dot(state.Heading)) > 0.9f && state.Ai3 > 0f)
+                state.Ai3 -= 1f;
+            if (state.Ai3 > stuckThreshold * 10f)
+                state.Ai3 = 0f;
+            if (justHit)
+                state.Ai3 = 0f;
+            if (ctx.PlayerOverlap)
+                state.Ai3 = 0f;
+        }
 
         if (profile.HasNailheadVolley)
         {
@@ -653,7 +660,7 @@ public partial class Enemy
             if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
                 SetAi003Heading(ref state, targetHeading);
         }
-        else
+        else if (!(profile.HasMartianBusyAction && state.Ai2 > 0f))
         {
             if (ctx.DayAboveSurface && !profile.HasGnome &&
                 !profile.HasRockGolem)
@@ -935,6 +942,49 @@ public partial class Enemy
             state.VelocityPx.Z = horizontal.Z;
             along = horizontal.Dot(heading);
         }
+        else if (profile.HasMartianEngineer)
+        {
+            bool groundedZeroY = state.VelocityPx.Y == 0f;
+            if (state.Ai2 > 0f)
+            {
+                if (groundedZeroY)
+                {
+                    along *= 0.8f;
+                    lateral *= 0.8f;
+                }
+            }
+            else
+            {
+                bool overspeed =
+                    along > Ai003FighterMartianEngineerMaxSpeedPx ||
+                    along < -Ai003FighterMartianEngineerMaxSpeedPx;
+                if (overspeed)
+                {
+                    if (groundedZeroY)
+                    {
+                        along *= Ai003FighterMartianEngineerDrag;
+                        lateral *= Ai003FighterMartianEngineerDrag;
+                    }
+                }
+                else if (along < Ai003FighterMartianEngineerMaxSpeedPx)
+                {
+                    along = Mathf.Min(Ai003FighterMartianEngineerMaxSpeedPx,
+                        along + Ai003FighterMartianEngineerAccelPx);
+                }
+                if (groundedZeroY && !overspeed &&
+                    lateral.LengthSquared() > 0.00000001f)
+                    lateral *= Ai003FighterMartianEngineerDrag;
+            }
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
+        else if (profile.HasMartianRanged)
+        {
+            // Vanilla excludes 381/382 from the generic movement chain and runs
+            // their 2/.5/.8 movement inside the ranged block below.
+        }
         else
         {
             if (profile.HasButcher)
@@ -1168,6 +1218,174 @@ public partial class Enemy
             state.LocalAi1 = Mathf.Max(0f, state.LocalAi1 - 1f);
         }
 
+        if (profile.HasMartianEngineer)
+        {
+            // NPC.cs 49760-49808: ai[2] deploys NPC 387 at 30, caps at 60,
+            // resets to -120 at 60, justHit resets to -30, cap condition when
+            // Count(387) >= 4 * Count(386) clears positive timer.
+            if (state.Ai2 < Ai003FighterMartianEngineerDeployLimitTicks)
+                state.Ai2 += 1f;
+            if (state.Ai2 > 0f && ctx.EngineerTurretCapReached)
+                state.Ai2 = 0f;
+            if (justHit)
+                state.Ai2 = Ai003FighterMartianEngineerJustHitTicks;
+            if (state.Ai2 == Ai003FighterMartianEngineerDeploySpawnTick)
+                state.EngineerTurretSpawnRequested = true;
+            if (state.Ai2 == Ai003FighterMartianEngineerDeployLimitTicks)
+                state.Ai2 = Ai003FighterMartianEngineerDeployCooldownTicks;
+        }
+
+        if (profile.HasGigaZapper)
+        {
+            // NPC.cs 49810-49826: ai[2] fills to 20, justHit resets to -30,
+            // firing requests Projectile 437 and picks -10/-20/-30 cooldown.
+            if (state.Ai2 < Ai003FighterMartianGigaCycleTicks)
+                state.Ai2 += 1f;
+            if (justHit)
+                state.Ai2 = Ai003FighterMartianGigaJustHitTicks;
+            if (state.Ai2 == Ai003FighterMartianGigaCycleTicks)
+            {
+                int roll = Mathf.Clamp(ctx.GigaZapperCooldownRoll, 0, 2);
+                state.Ai2 = Ai003FighterMartianGigaBaseCooldownTicks +
+                    roll * Ai003FighterMartianGigaCooldownStepTicks;
+                state.GigaZapperShotTriggered = true;
+            }
+        }
+
+        if (profile.HasMartianRanged)
+        {
+            // NPC.cs 49828-50427 for Brain Scrambler 381 / Ray Gunner 382:
+            // 80-tick cycle, fire at ai[1] == 40, flag17 movement always runs
+            // at 2/.5/.8, close LOS <300 px resets stuck and forces drag.
+            if (state.Ai1 > 0f)
+                state.Ai1 -= 1f;
+            if (justHit)
+            {
+                state.Ai1 = Ai003FighterMartianRangedJustHitTicks;
+                state.Ai2 = 0f;
+            }
+            Vector3 rangeAxis = targetHeading.LengthSquared() > 0.000001f
+                ? targetHeading
+                : heading;
+            if (rangeAxis.LengthSquared() < 0.000001f)
+                rangeAxis = Vector3.Right;
+            Vector3 toTargetPx = rangeAxis * ctx.HorizontalDistanceToTargetPx +
+                Vector3.Up * ctx.VerticalCenterDeltaPx;
+            float dx = toTargetPx.Dot(rangeAxis);
+            float dyScreen = -toTargetPx.Y;
+            if (state.Ai2 > 0f)
+            {
+                if (ctx.TargetValid &&
+                    targetHeading.LengthSquared() > 0.000001f)
+                {
+                    SetAi003Heading(ref state, targetHeading);
+                    heading = Normalize3Heading(state.Heading);
+                }
+                if (state.Ai1 == Ai003FighterMartianRangedFireTick)
+                {
+                    // NPC.cs 50048-50123: special jitter/scale replaces the
+                    // generic 10% lead for 381/382; 381 uses 11 px/tick and
+                    // 382 uses 7 px/tick; caster position is +6 px screen-down,
+                    // then advances one tick before spawn.
+                    float fx = dx + ctx.MartianAimFireJitterXPx *
+                        Ai003FighterMartianRangedFireJitterScale;
+                    float fy = dyScreen + ctx.MartianAimFireJitterYPx *
+                        Ai003FighterMartianRangedFireJitterScale;
+                    fx *= ctx.MartianAimFireScaleXPercent *
+                        Ai003FighterMartianRangedFireScaleFactor;
+                    fy *= ctx.MartianAimFireScaleYPercent *
+                        Ai003FighterMartianRangedFireScaleFactor;
+                    float length = Mathf.Sqrt(fx * fx + fy * fy);
+                    float speed = profile.MartianRangedFireSpeedPx;
+                    Vector3 velocityPx;
+                    if (length > 0.000001f)
+                    {
+                        float vx = fx / length * speed;
+                        float vyScreen = fy / length * speed;
+                        velocityPx = rangeAxis * vx +
+                            Vector3.Up * -vyScreen;
+                    }
+                    else
+                    {
+                        velocityPx = rangeAxis * speed;
+                    }
+                    state.RangedShotVelocityPx = velocityPx;
+                    state.RangedShotOffsetPx = Vector3.Down *
+                        Ai003FighterMartianRangedMuzzleDownPx + velocityPx;
+                    state.ShotTriggered = true;
+                    state.Ai2 = Ai003FighterMartianRangedDirectionCode(fx, fy);
+                }
+                if (state.VelocityPx.Y != 0f || state.Ai1 <= 0f)
+                {
+                    state.Ai2 = 0f;
+                    state.Ai1 = 0f;
+                }
+                else
+                {
+                    Vector3 drawHorizontal =
+                        Horizontal3(state.VelocityPx) * 0.9f;
+                    state.VelocityPx.X = drawHorizontal.X;
+                    state.VelocityPx.Z = drawHorizontal.Z;
+                }
+            }
+            if (state.Ai2 <= 0f && state.VelocityPx.Y == 0f &&
+                state.Ai1 <= 0f && ctx.TargetValid &&
+                ctx.MartianAttackLineOfSight)
+            {
+                // NPC.cs 50303-50355: start attack uses 10% horizontal lead
+                // and generic +-40 jitter, unlike the fire-time special jitter.
+                float lead = Mathf.Abs(dx) * 0.1f;
+                float ax = dx + ctx.MartianAimStartJitterXPx;
+                float ay = dyScreen - lead + ctx.MartianAimStartJitterYPx;
+                float aimDistance = Mathf.Sqrt(ax * ax + ay * ay);
+                if (aimDistance < Ai003FighterMartianRangedMaxRangePx)
+                {
+                    Vector3 slowed = Horizontal3(state.VelocityPx) * 0.5f;
+                    state.VelocityPx.X = slowed.X;
+                    state.VelocityPx.Z = slowed.Z;
+                    state.Ai2 = Ai003FighterMartianRangedDirectionCode(ax, ay);
+                    state.Ai1 = Ai003FighterMartianRangedAttackCycleTicks;
+                }
+            }
+
+            bool closeLineOfSight =
+                ctx.TargetCenterDistancePx <
+                    Ai003FighterMartianRangedCloseRangePx &&
+                ctx.MartianCloseLineOfSight;
+            if (closeLineOfSight)
+                state.Ai3 = 0f;
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f)
+                heading = rangeAxis;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
+            bool rangedOverspeed =
+                along > Ai003FighterMartianRangedMaxSpeedPx ||
+                along < -Ai003FighterMartianRangedMaxSpeedPx ||
+                closeLineOfSight;
+            if (rangedOverspeed)
+            {
+                if (state.VelocityPx.Y == 0f)
+                {
+                    along *= Ai003FighterMartianRangedDrag;
+                    lateral *= Ai003FighterMartianRangedDrag;
+                }
+            }
+            else if (along < Ai003FighterMartianRangedMaxSpeedPx)
+            {
+                along = Mathf.Min(Ai003FighterMartianRangedMaxSpeedPx,
+                    along + Ai003FighterMartianRangedAccelPx);
+            }
+            if (state.VelocityPx.Y == 0f && !rangedOverspeed &&
+                lateral.LengthSquared() > 0.00000001f)
+                lateral *= Ai003FighterMartianRangedDrag;
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
+
         if (grounded)
         {
             // Door push/open (NPC.cs 50579-50675). Armed zombies have flag8=false
@@ -1334,6 +1552,25 @@ public partial class Enemy
                     state.JumpedThisTick = true;
                     state.LungeThisTick = true;
                 }
+
+                // NPC.cs 50742-50783: Gray Grunt 385 / Gigazapper 389 jump
+                // when moving forward at >=1 px/tick within 100x50 px of the
+                // player: horizontal x2 capped at 3, upward 4 px/tick.
+                if (profile.HasMartianCloseJump && state.VelocityPx.Y == 0f &&
+                    Mathf.Abs(ctx.HorizontalDistanceToTargetPx) <
+                        Ai003FighterMartianCloseJumpRangeXPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) <
+                        Ai003FighterMartianCloseJumpRangeYPx &&
+                    along >= 1f)
+                {
+                    along = Mathf.Min(
+                        Ai003FighterMartianCloseJumpMaxSpeedPx, along * 2f);
+                    horizontal = heading * along + lateral;
+                    state.VelocityPx.X = horizontal.X;
+                    state.VelocityPx.Z = horizontal.Z;
+                    state.VelocityPx.Y = Ai003FighterMartianCloseJumpUpPx;
+                    state.JumpedThisTick = true;
+                }
             }
         }
         else if (profile.DoorPushAllowed)
@@ -1395,5 +1632,17 @@ public partial class Enemy
         if (Mathf.Abs(state.Heading.X) > 0.0001f)
             state.FacingSign = state.Heading.X < 0f ? -1 : 1;
         return state;
+    }
+
+    private static int Ai003FighterMartianRangedDirectionCode(
+        float horizontal, float screenDown)
+    {
+        float absX = Mathf.Abs(horizontal);
+        float absY = Mathf.Abs(screenDown);
+        if (absY > absX * 2f)
+            return screenDown > 0f ? 1 : 5;
+        if (absX > absY * 2f)
+            return 3;
+        return screenDown > 0f ? 2 : 4;
     }
 }

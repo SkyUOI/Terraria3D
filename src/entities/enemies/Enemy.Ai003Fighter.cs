@@ -104,6 +104,13 @@ public partial class Enemy
         public bool HasDesertScorpionWalk;
         public bool HasScarecrowHop;
         public bool HasSpinningNutcrackerSpeed;
+        public bool HasMartianRanged;
+        public bool HasMartianEngineer;
+        public bool HasMartianCloseJump;
+        public bool HasGigaZapper;
+        public bool HasMartianBusyAction;
+        public bool SkipStuckWhileAttacking;
+        public float MartianRangedFireSpeedPx;
     }
 
     public struct Ai003FighterState
@@ -138,6 +145,10 @@ public partial class Enemy
         public bool VampireBatTransformTriggered;
         public bool GnomePetrifyTriggered;
         public bool RockGolemProjectileTriggered;
+        public bool EngineerTurretSpawnRequested;
+        public bool GigaZapperShotTriggered;
+        public Vector3 RangedShotVelocityPx;
+        public Vector3 RangedShotOffsetPx;
     }
 
     public struct Ai003FighterContext
@@ -200,6 +211,16 @@ public partial class Enemy
         public bool GnomeFurnitureFits;
         public bool GnomeObstacleCeilingBlocked;
         public bool WallTransformAvailable;
+        public bool MartianAttackLineOfSight;
+        public bool MartianCloseLineOfSight;
+        public bool EngineerTurretCapReached;
+        public int MartianAimStartJitterXPx;
+        public int MartianAimStartJitterYPx;
+        public int MartianAimFireJitterXPx;
+        public int MartianAimFireJitterYPx;
+        public int MartianAimFireScaleXPercent;
+        public int MartianAimFireScaleYPercent;
+        public int GigaZapperCooldownRoll;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -448,6 +469,38 @@ public partial class Enemy
     public const float Ai003FighterButcherKnockbackResist = 0.25f;
     public const float Ai003FighterButcherKnockbackAirThresholdPx = 0.3f;
 
+    // Martian Madness AI_003 branches (NPC.cs 48743-50427, 50742-50783).
+    public const float Ai003FighterMartianEngineerMaxSpeedPx = 1.5f;
+    public const float Ai003FighterMartianEngineerAccelPx = 0.15f;
+    public const float Ai003FighterMartianEngineerDrag = 0.7f;
+    public const float Ai003FighterMartianEngineerDeployLimitTicks = 60f;
+    public const float Ai003FighterMartianEngineerDeploySpawnTick = 30f;
+    public const float Ai003FighterMartianEngineerDeployCooldownTicks = -120f;
+    public const float Ai003FighterMartianEngineerJustHitTicks = -30f;
+    public const float Ai003FighterMartianRangedAttackCycleTicks = 80f;
+    public const float Ai003FighterMartianRangedFireTick = 40f;
+    public const float Ai003FighterMartianRangedMaxSpeedPx = 2f;
+    public const float Ai003FighterMartianRangedAccelPx = 0.5f;
+    public const float Ai003FighterMartianRangedDrag = 0.8f;
+    public const float Ai003FighterMartianRangedCloseRangePx = 300f;
+    public const float Ai003FighterMartianRangedMaxRangePx = 700f;
+    public const float Ai003FighterMartianRangedJustHitTicks = 30f;
+    public const int Ai003FighterMartianRangedStartJitterPx = 40;
+    public const int Ai003FighterMartianRangedFireJitterPx = 100;
+    public const float Ai003FighterMartianRangedFireJitterScale = 0.4f;
+    public const float Ai003FighterMartianRangedFireScaleMin = 85f;
+    public const float Ai003FighterMartianRangedFireScaleMax = 115f;
+    public const float Ai003FighterMartianRangedFireScaleFactor = 0.01f;
+    public const float Ai003FighterMartianRangedMuzzleDownPx = 6f;
+    public const float Ai003FighterMartianGigaCycleTicks = 20f;
+    public const float Ai003FighterMartianGigaJustHitTicks = -30f;
+    public const float Ai003FighterMartianGigaBaseCooldownTicks = -10f;
+    public const float Ai003FighterMartianGigaCooldownStepTicks = -10f;
+    public const float Ai003FighterMartianCloseJumpRangeXPx = 100f;
+    public const float Ai003FighterMartianCloseJumpRangeYPx = 50f;
+    public const float Ai003FighterMartianCloseJumpUpPx = 4f;
+    public const float Ai003FighterMartianCloseJumpMaxSpeedPx = 3f;
+
     private bool _ai003FighterActive;
     private Ai003FighterProfile _ai003FighterProfile;
     private Ai003FighterState _ai003FighterState;
@@ -609,7 +662,14 @@ public partial class Enemy
             bool larvaeAntlionSteering = false,
             bool desertScorpionWalk = false,
             bool scarecrowHop = false,
-            bool spinningNutcrackerSpeed = false) =>
+            bool spinningNutcrackerSpeed = false,
+            bool martianRanged = false,
+            bool martianEngineer = false,
+            bool martianCloseJump = false,
+            bool gigaZapper = false,
+            bool martianBusyAction = false,
+            bool skipStuckWhileAttacking = false,
+            float martianRangedFireSpeed = 11f) =>
             new()
             {
                 Valid = true,
@@ -659,6 +719,13 @@ public partial class Enemy
                 HasDesertScorpionWalk = desertScorpionWalk,
                 HasScarecrowHop = scarecrowHop,
                 HasSpinningNutcrackerSpeed = spinningNutcrackerSpeed,
+                HasMartianRanged = martianRanged,
+                HasMartianEngineer = martianEngineer,
+                HasMartianCloseJump = martianCloseJump,
+                HasGigaZapper = gigaZapper,
+                HasMartianBusyAction = martianBusyAction,
+                SkipStuckWhileAttacking = skipStuckWhileAttacking,
+                MartianRangedFireSpeedPx = martianRangedFireSpeed,
             };
         Ai003FighterProfile profile = typeId switch
         {
@@ -972,6 +1039,38 @@ public partial class Enemy
             "MoonEnemy_339" or "ZombieElfBeard" => P(1.25f),
             "MoonEnemy_340" or "ZombieElfGirl" => P(2f),
             "MoonEnemy_351" or "Krampus" => P(2f, doorPushAllowed: false),
+
+            // Martian Madness AI_003 roster (NPC.cs 48743-50427):
+            // 381/382 flag17 ranged branch (cycle 80, fire tick 40, speed
+            // 11/7, max 2/.5/.8, flag8=false, skip stuck while drawing).
+            "MartianEnemy_381" or "BrainScrambler" => P(2f,
+                doorPushAllowed: false, accel: 0.5f,
+                martianRanged: true, martianBusyAction: true,
+                skipStuckWhileAttacking: true, martianRangedFireSpeed: 11f),
+            "MartianEnemy_382" or "RayGunner" => P(2f,
+                doorPushAllowed: false, accel: 0.5f,
+                martianRanged: true, martianBusyAction: true,
+                skipStuckWhileAttacking: true, martianRangedFireSpeed: 7f),
+            // 383 Officer: generic speed 1/.07/.8, flag8=false, bubble external.
+            "MartianEnemy_383" or "MartianOfficer" => P(1f,
+                doorPushAllowed: false, martianBusyAction: true),
+            // 385 Gray Grunt: speed 1.8/.07/.8 + close-range jump.
+            "MartianEnemy_385" or "GrayGrunt" => P(1.8f,
+                martianCloseJump: true, martianBusyAction: true),
+            // 386 Engineer: custom 1.5/.15/.7 while ai[2]<=0, flag8=false,
+            // ai[2] deploy timer 0..60/-120/-30 and turret at 30.
+            "MartianEnemy_386" or "MartianEngineer" => P(1.5f,
+                doorPushAllowed: false, accel: 0.15f, drag: 0.7f,
+                martianEngineer: true, martianBusyAction: true),
+            // 389 Gigazapper: speed 2.25/.07/.8, flag8=true, close jump and
+            // ai[2] 20-tick spear timer/projectile 437.
+            "MartianEnemy_389" or "GigaZapper" => P(2.25f,
+                martianCloseJump: true, gigaZapper: true,
+                martianBusyAction: true),
+            // 391 Scutlix: speed 5/.25/.7, flag8=false.
+            "MartianEnemy_391" or "Scutlix" => P(5f,
+                doorPushAllowed: false, accel: 0.25f, drag: 0.7f,
+                martianBusyAction: true),
 
             _ => default,
         };

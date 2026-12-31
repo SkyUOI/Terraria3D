@@ -90,6 +90,7 @@ public partial class Player
         TickSnakeBandReset(dt);
         TrimActiveWhipTags(Equipment.MaxTagEffects);
         TickCelestialAccessoryEffects();
+        TickSurvivalAccessories(dt);
     }
 
     public string ActiveWhipTagItemAtForTest(int index) =>

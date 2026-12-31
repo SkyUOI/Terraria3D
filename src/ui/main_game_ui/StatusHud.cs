@@ -72,6 +72,7 @@ public partial class MainGameUi
         ["Thorns"] = (14, "Thorns"),
         ["Titan"] = (108, "Titan"),
         ["Inferno"] = (116, "Inferno"),
+        ["IceBarrier"] = (62, "IceBarrier"),
         ["Builder"] = (107, "Builder"),
         ["WeaponImbueVenom"] = (71, "WeaponImbueVenom"),
         ["WeaponImbueCursedFlames"] = (73, "WeaponImbueCursedFlames"),
@@ -733,7 +734,7 @@ public partial class MainGameUi
             // Vanilla TryGetBuffTime / DrawBuffIcon: timer hidden for permanent/pet
             // buffs, buffNoTimeDisplay (Werewolf/Merfolk) and buffTimeValue <= 2 ticks.
             bool showTime = !buff.IsPermanent && buff.BuffId != "MonsterBanner" &&
-                buff.BuffId is not ("Werewolf" or "Merfolk") &&
+                buff.BuffId is not ("Werewolf" or "Merfolk" or "IceBarrier") &&
                 (int)MathF.Floor(buff.RemainingTime * 60f) > 2;
             string timeText = showTime ? FormatBuffDuration(buff.RemainingTime) : string.Empty;
             if (widget.Time.Text != timeText) widget.Time.Text = timeText;

@@ -373,7 +373,7 @@ public partial class Player
     public bool CanDefendWithPaladinsShield(int teammateTeam)
     {
         return !IsDead && Team > 0 && Team == teammateTeam &&
-            Equipment.HasAccessory("PaladinsShield") &&
+            HasPaladinShieldEffect &&
             Health > EffectiveMaxHealth * 0.25f;
     }
 

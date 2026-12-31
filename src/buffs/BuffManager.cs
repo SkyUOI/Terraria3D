@@ -30,6 +30,7 @@ public class BuffManager
     private readonly List<ActiveBuff> _buffs = [];
     private BuffEffect _cachedCombined = new();
     private bool _combinedDirty = true;
+    private float _externalDamageReduction;
     private float _healthRegenAccumulator;
     private float _manaRegenAccumulator;
     private float _damageAccumulator;
@@ -217,6 +218,21 @@ public class BuffManager
     }
 
     /// <summary>
+    /// Vanilla Player.UpdateEquips/UpdateBuffs passive equipment endurance (Worm Scarf 0.17,
+    /// Ice Barrier buff 62 0.25) feeds the same single endurance value as Endurance buff 114.
+    /// Kept separate from active buff list so no hidden HUD buff is created.
+    /// </summary>
+    public void SetExternalDamageReduction(float value)
+    {
+        float clamped = Mathf.Clamp(value, 0f, 0.99f);
+        if (Mathf.IsEqualApprox(_externalDamageReduction, clamped)) return;
+        _externalDamageReduction = clamped;
+        _combinedDirty = true;
+    }
+
+    public float ExternalDamageReduction => _externalDamageReduction;
+
+    /// <summary>
     /// Compute the combined stat effects from all active buffs.
     /// Buffs stack additively using <see cref="BuffEffect.operator+"/>.
     /// </summary>
@@ -230,6 +246,8 @@ public class BuffManager
             if (effects != null)
                 total += effects;
         }
+        if (_externalDamageReduction > 0f)
+            total += new BuffEffect(DamageReduction: _externalDamageReduction);
         _cachedCombined = total;
         _combinedDirty = false;
         return total;

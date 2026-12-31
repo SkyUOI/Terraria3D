@@ -249,6 +249,12 @@
       "category": "Buff",
       "defaultDuration": 240
     },
+    "IceBarrier": {
+      "name": "Ice Barrier",
+      "category": "Buff",
+      "defaultDuration": 0.083333336,
+      "cancelable": false
+    },
     "Invisibility": {
       "name": "Invisibility",
       "category": "Buff",

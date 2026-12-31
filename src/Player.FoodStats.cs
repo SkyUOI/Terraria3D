@@ -38,10 +38,13 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         get
         {
+            bool shinyStone = Equipment.HasAccessory("ShinyStone");
             float interval = Equipment.HasAccessory("BandOfRegeneration") ||
                 Equipment.HasAccessory("CharmofMyths") ? 1.0f : 4.5f;
+            if (shinyStone)
+                interval /= ShinyStoneRegenMultiplier;
             if (_main?.IsExpertOrMaster == true && !HasWellFedBuff)
-                interval *= 2f;
+                interval *= shinyStone ? 4f / 3f : 2f;
             return interval;
         }
     }

@@ -382,9 +382,9 @@ public partial class WiringSystem
                 (Blocks.IsCactusBlock(aboveId) && Blocks.IsCactusBlock(blockId));
             TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
             bool aboveTrunkBlocks = Blocks.IsTreeTrunk(aboveId) &&
-                aboveFrame != TileFrameKind.TreeBranchOrRoot;
+                !Blocks.IsTreeBranchFrame(aboveFrame);
             bool aboveCactusBlocks = Blocks.IsCactusBlock(aboveId) &&
-                aboveFrame != TileFrameKind.CactusArm;
+                !Blocks.IsCactusArmFrame(aboveFrame);
             // Vanilla CanKillTile stops on tree trunks/cactus and display/frame tiles
             // when their tile type differs from the target block, except branch/root,
             // upper palm trunk, and cactus arm frame aliases (base/alias model frames

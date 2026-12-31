@@ -106,6 +106,30 @@ public partial class MiningTileDropTests
         AssertFloat(armSize.Z).IsEqualApprox(0.55f, 0.01f);
         AssertFloat(branchSize.Y).IsEqualApprox(1f, 0.01f);
 
+        // Directional aliases anchor the thin branch/root/arm to the trunk-facing cell face.
+        int branchPosX = Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeBranchPosX);
+        int branchNegZ = Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeBranchNegZ);
+        int rootPosX = Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeRootPosX);
+        int armPosZ = Blocks.FrameVariantModel("CactusBlock", TileFrameKind.CactusArmPosZ);
+        AssertBool(branchPosX > 0 && branchNegZ > 0 && rootPosX > 0 && armPosZ > 0).IsTrue();
+        var branchPosXMesh = (VoxelBlockyModelMesh)Blocks.Library.GetModel((uint)branchPosX);
+        var branchNegZMesh = (VoxelBlockyModelMesh)Blocks.Library.GetModel((uint)branchNegZ);
+        var rootPosXMesh = (VoxelBlockyModelMesh)Blocks.Library.GetModel((uint)rootPosX);
+        var armPosZMesh = (VoxelBlockyModelMesh)Blocks.Library.GetModel((uint)armPosZ);
+        Aabb branchPosXBox = branchPosXMesh.Mesh.GetAabb();
+        Aabb branchNegZBox = branchNegZMesh.Mesh.GetAabb();
+        Aabb rootPosXBox = rootPosXMesh.Mesh.GetAabb();
+        Aabb armPosZBox = armPosZMesh.Mesh.GetAabb();
+        AssertFloat(branchPosXBox.Position.X).IsEqualApprox(0f, 0.001f);
+        AssertFloat(branchPosXBox.Size.X).IsEqualApprox(0.62f, 0.01f);
+        AssertFloat(branchNegZBox.End.Z).IsEqualApprox(1f, 0.001f);
+        AssertFloat(rootPosXBox.Position.X).IsEqualApprox(0f, 0.001f);
+        AssertFloat(armPosZBox.Position.Z).IsEqualApprox(0f, 0.001f);
+        AssertFloat(armPosZBox.Size.Z).IsEqualApprox(0.55f, 0.01f);
+        AssertBool(Blocks.IsTreeBranchFrame(TileFrameKind.TreeBranchPosX)).IsTrue();
+        AssertBool(Blocks.IsTreeBranchFrame(TileFrameKind.TreeRootPosX)).IsFalse();
+        AssertBool(Blocks.IsCactusArmFrame(TileFrameKind.CactusArmPosZ)).IsTrue();
+
         // Vanilla corrections verified against WorldGen.KillTile_GetItemDrops cases 40/194.
         AssertString(Blocks.DropItemId("ClayBlock")).IsEqual("ClayBlock");
         AssertBool(ItemRegistry.Exists("ClayBlock")).OverrideFailureMessage("ClayBlock item 133 must be registered").IsTrue();

@@ -896,6 +896,18 @@ func test_tree_branch_and_cactus_arm_frame_aliases_allow_cankill() -> void:
 	assert_int(arm_model).is_not_equal(cactus_model)
 	assert_int(int(world.GetBlockFrameKind(arm_model))).is_equal(2)
 	assert_int(int(world.GetBlockFrameKind(cactus_model))).is_equal(0)
+	var branch_pos_x := int(world.GetBlockFrameVariantModel("Trunk", 3))
+	var root_pos_x := int(world.GetBlockFrameVariantModel("Trunk", 7))
+	var arm_pos_x := int(world.GetBlockFrameVariantModel("CactusBlock", 11))
+	assert_int(branch_pos_x).override_failure_message(
+		"directional TreeBranchPosX alias missing").is_greater(0)
+	assert_int(root_pos_x).override_failure_message(
+		"directional TreeRootPosX alias missing").is_greater(0)
+	assert_int(arm_pos_x).override_failure_message(
+		"directional CactusArmPosX alias missing").is_greater(0)
+	assert_int(int(world.GetBlockFrameKind(branch_pos_x))).is_equal(3)
+	assert_int(int(world.GetBlockFrameKind(root_pos_x))).is_equal(7)
+	assert_int(int(world.GetBlockFrameKind(arm_pos_x))).is_equal(11)
 
 	player.ClearMainInventory()
 	player.GiveItem("Picksaw", 1)
@@ -943,6 +955,32 @@ func test_tree_branch_and_cactus_arm_frame_aliases_allow_cankill() -> void:
 		"normal cactus stalk frame must still block CanKillTile").is_false()
 	assert_str(_id_at(world, tool, cactus_ground)).is_equal("Stone")
 
+	# Directional branch aliases remain non-blocking; directional root aliases stay blocking.
+	var dir_branch_ground := origin + Vector3i(8, 0, 0)
+	_place(tool, world, dir_branch_ground, "Stone")
+	tool.set_voxel(dir_branch_ground + Vector3i.UP, branch_pos_x)
+	assert_str(_id_at(world, tool, dir_branch_ground + Vector3i.UP)).is_equal("Trunk")
+	assert_bool(player.HitVoxelWithTool(dir_branch_ground, "Picksaw")).override_failure_message(
+		"directional tree branch alias must allow CanKillTile below").is_true()
+	assert_str(_id_at(world, tool, dir_branch_ground)).is_equal("Air")
+	var dir_root_ground := origin + Vector3i(10, 0, 0)
+	_place(tool, world, dir_root_ground, "Stone")
+	tool.set_voxel(dir_root_ground + Vector3i.UP, root_pos_x)
+	assert_str(_id_at(world, tool, dir_root_ground + Vector3i.UP)).is_equal("Trunk")
+	assert_bool(player.HitVoxelWithTool(dir_root_ground, "Picksaw")).override_failure_message(
+		"directional tree root alias must still block CanKillTile below").is_false()
+	assert_str(_id_at(world, tool, dir_root_ground)).is_equal("Stone")
+	assert_bool(world.Wiring.AddDeviceColored(dir_root_ground, "Actuator", 0)).is_true()
+	world.Wiring.ActuateNear(dir_root_ground, 0)
+	assert_bool(world.Wiring.IsCellInactive(dir_root_ground)).override_failure_message(
+		"directional tree root alias must block DeActive").is_false()
+	var dir_arm_ground := origin + Vector3i(0, 0, 3)
+	_place(tool, world, dir_arm_ground, "Stone")
+	tool.set_voxel(dir_arm_ground + Vector3i.UP, arm_pos_x)
+	assert_str(_id_at(world, tool, dir_arm_ground + Vector3i.UP)).is_equal("CactusBlock")
+	assert_bool(player.HitVoxelWithTool(dir_arm_ground, "Picksaw")).override_failure_message(
+		"directional cactus arm alias must allow CanKillTile below").is_true()
+
 	tool = null
 	await Helper.dispose_world(self, world)
 
@@ -953,10 +991,11 @@ func test_generated_tree_branches_use_nonblocking_frame_alias() -> void:
 	var progress = world.get_node("WorldProgress")
 	var alias_models := []
 	for trunk_id in ["Trunk", "BorealTrunk", "MahoganyTrunk", "EbonwoodTrunk", "ShadewoodTrunk"]:
-		var alias_model := int(world.GetBlockFrameVariantModel(trunk_id, 1))
-		if alias_model > 0:
-			alias_models.append(alias_model)
-			assert_int(int(world.GetBlockFrameKind(alias_model))).is_equal(1)
+		for frame_kind in [3, 4, 5, 6]:
+			var alias_model := int(world.GetBlockFrameVariantModel(trunk_id, frame_kind))
+			if alias_model > 0:
+				alias_models.append(alias_model)
+				assert_int(int(world.GetBlockFrameKind(alias_model))).is_equal(frame_kind)
 	var surface_y := int(progress.GetSurfaceHeightAt(64, 64))
 	var origin := Vector3i(32, surface_y - 28, 32)
 	var gen_size := Vector3i(64, 48, 64)

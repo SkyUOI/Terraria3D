@@ -11,8 +11,22 @@ namespace Terraria3D;
 public enum TileFrameKind
 {
     Normal = 0,
+    /// <summary>Legacy centered non-blocking tree branch alias (also used by upper palm trunks).</summary>
     TreeBranchOrRoot = 1,
+    /// <summary>Legacy centered non-blocking cactus arm alias.</summary>
     CactusArm = 2,
+    TreeBranchPosX = 3,
+    TreeBranchNegX = 4,
+    TreeBranchPosZ = 5,
+    TreeBranchNegZ = 6,
+    TreeRootPosX = 7,
+    TreeRootNegX = 8,
+    TreeRootPosZ = 9,
+    TreeRootNegZ = 10,
+    CactusArmPosX = 11,
+    CactusArmNegX = 12,
+    CactusArmPosZ = 13,
+    CactusArmNegZ = 14,
 }
 
 /// <summary>Per-block gameplay properties, independent of the voxel model.</summary>
@@ -204,7 +218,8 @@ public static class Blocks
                     longMossVariants[variantModel] = new LongMossVariant(style, supportFace, frameVariant);
             }
         }
-        foreach (var (resourceName, blockId, frameKind) in BlockPalette.TreeCactusFrameAliases)
+        foreach (var (resourceName, blockId, frameKind) in
+                 BlockPalette.TreeCactusFrameAliases.Concat(BlockPalette.DirectionalTreeCactusFrameAliases))
         {
             if (!registry.ContainsKey(blockId)) continue;
             int variantModel = FindModel(resourceName);
@@ -584,6 +599,49 @@ public static class Blocks
         if (kind == TileFrameKind.Normal) return Model(id);
         return _frameVariantModels.TryGetValue((id, kind), out int model) ? model : 0;
     }
+
+    /// <summary>Non-blocking 2D tree branch frames (including directional variants).</summary>
+    public static bool IsTreeBranchFrame(TileFrameKind kind) => kind is
+        TileFrameKind.TreeBranchOrRoot or TileFrameKind.TreeBranchPosX or
+        TileFrameKind.TreeBranchNegX or TileFrameKind.TreeBranchPosZ or
+        TileFrameKind.TreeBranchNegZ;
+
+    /// <summary>Blocking 2D tree root frames (directionally shaped but still support-blocking).</summary>
+    public static bool IsTreeRootFrame(TileFrameKind kind) => kind is
+        TileFrameKind.TreeRootPosX or TileFrameKind.TreeRootNegX or
+        TileFrameKind.TreeRootPosZ or TileFrameKind.TreeRootNegZ;
+
+    /// <summary>Non-blocking 2D cactus arm frames (including directional variants).</summary>
+    public static bool IsCactusArmFrame(TileFrameKind kind) => kind is
+        TileFrameKind.CactusArm or TileFrameKind.CactusArmPosX or
+        TileFrameKind.CactusArmNegX or TileFrameKind.CactusArmPosZ or
+        TileFrameKind.CactusArmNegZ;
+
+    public static TileFrameKind TreeBranchFrameForOffset(int dx, int dz) => (dx, dz) switch
+    {
+        ( > 0, _) => TileFrameKind.TreeBranchPosX,
+        ( < 0, _) => TileFrameKind.TreeBranchNegX,
+        (_, > 0) => TileFrameKind.TreeBranchPosZ,
+        (_, < 0) => TileFrameKind.TreeBranchNegZ,
+        _ => TileFrameKind.TreeBranchOrRoot,
+    };
+
+    public static TileFrameKind TreeRootFrameForOffset(int dx, int dz) => (dx, dz) switch
+    {
+        ( > 0, _) => TileFrameKind.TreeRootPosX,
+        ( < 0, _) => TileFrameKind.TreeRootNegX,
+        (_, > 0) => TileFrameKind.TreeRootPosZ,
+        _ => TileFrameKind.TreeRootNegZ,
+    };
+
+    public static TileFrameKind CactusArmFrameForOffset(int dx, int dz) => (dx, dz) switch
+    {
+        ( > 0, _) => TileFrameKind.CactusArmPosX,
+        ( < 0, _) => TileFrameKind.CactusArmNegX,
+        (_, > 0) => TileFrameKind.CactusArmPosZ,
+        (_, < 0) => TileFrameKind.CactusArmNegZ,
+        _ => TileFrameKind.CactusArm,
+    };
 
     /// <summary>
     /// Vanilla Player.DoesPickTargetTransformOnKill / WorldGen.KillTile(fail:true) block

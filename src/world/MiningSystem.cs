@@ -650,8 +650,8 @@ public partial class MiningSystem : Node3D
                 bool aboveTrunk = Blocks.IsTreeTrunk(aboveId);
                 bool aboveCactus = Blocks.IsCactusBlock(aboveId);
                 TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
-                bool aboveTrunkBlocks = aboveTrunk && aboveFrame != TileFrameKind.TreeBranchOrRoot;
-                bool aboveCactusBlocks = aboveCactus && aboveFrame != TileFrameKind.CactusArm;
+                bool aboveTrunkBlocks = aboveTrunk && !Blocks.IsTreeBranchFrame(aboveFrame);
+                bool aboveCactusBlocks = aboveCactus && !Blocks.IsCactusArmFrame(aboveFrame);
                 bool sameType = aboveTile >= 0 && aboveTile == targetTile ||
                     (aboveCactus && targetCactus);
                 if (!sameType && (aboveTrunkBlocks || aboveCactusBlocks ||
@@ -669,8 +669,9 @@ public partial class MiningSystem : Node3D
     /// 3D mapping: non-blocking 2D tree branch, upper palm trunk (TileID 323 non-66/220
     /// frames), and cactus arm frames use TileFrameKind model aliases; blocking vertical
     /// trunks, roots, palm base/curved frames (frameX 66/220), and cactus stalks keep the
-    /// base model. The exact per-direction 2D frame lambdas are approximated by this
-    /// base/alias distinction.
+    /// base model. Directional branch/root/cactus aliases orient the thin frame towards
+    /// the trunk/stalk along the four 3D horizontal axes; vertical palm bend frames share
+    /// the centered upper-trunk alias because their lean is encoded by an extra voxel.
     /// </summary>
     public static bool CanKillTileAt(Main? main, VoxelTerrain? terrain, Vector3I cell, string? blockId = null)
     {

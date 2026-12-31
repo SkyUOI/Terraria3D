@@ -163,9 +163,9 @@ public static class SeedFinalCleanup
         if (aboveTile != targetTile)
         {
             TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
-            if (Blocks.IsTreeTrunk(aboveId) && aboveFrame != TileFrameKind.TreeBranchOrRoot)
+            if (Blocks.IsTreeTrunk(aboveId) && !Blocks.IsTreeBranchFrame(aboveFrame))
                 return false;
-            if (Blocks.IsCactusBlock(aboveId) && aboveFrame != TileFrameKind.CactusArm)
+            if (Blocks.IsCactusBlock(aboveId) && !Blocks.IsCactusArmFrame(aboveFrame))
                 return false;
             if (MiningSystem.IsCanKillTileBlockingAboveType(aboveTile))
                 return false;

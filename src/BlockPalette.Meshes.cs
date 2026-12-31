@@ -9,10 +9,20 @@ internal static partial class BlockPalette
 {
     private static Aabb FrameVariantBounds(TileFrameKind frameKind)
     {
-        float half = frameKind == TileFrameKind.CactusArm ? 0.275f : 0.31f;
-        float x0 = 0.5f - half;
-        float side = half * 2f;
-        return new Aabb(x0, 0f, x0, side, 1f, side);
+        float side = Blocks.IsCactusArmFrame(frameKind) ? 0.55f : 0.62f;
+        float centered = 0.5f - side / 2f;
+        return frameKind switch
+        {
+            TileFrameKind.TreeBranchPosX or TileFrameKind.TreeRootPosX or
+                TileFrameKind.CactusArmPosX => new Aabb(0f, 0f, centered, side, 1f, side),
+            TileFrameKind.TreeBranchNegX or TileFrameKind.TreeRootNegX or
+                TileFrameKind.CactusArmNegX => new Aabb(1f - side, 0f, centered, side, 1f, side),
+            TileFrameKind.TreeBranchPosZ or TileFrameKind.TreeRootPosZ or
+                TileFrameKind.CactusArmPosZ => new Aabb(centered, 0f, 0f, side, 1f, side),
+            TileFrameKind.TreeBranchNegZ or TileFrameKind.TreeRootNegZ or
+                TileFrameKind.CactusArmNegZ => new Aabb(centered, 0f, 1f - side, side, 1f, side),
+            _ => new Aabb(centered, 0f, centered, side, 1f, side),
+        };
     }
 
     private static ArrayMesh BuildFrameVariantMesh(TileFrameKind frameKind, int row, Vector2I atlasSize)
@@ -51,9 +61,16 @@ internal static partial class BlockPalette
         return st.Commit();
     }
 
-    private static void AppendTreeCactusFrameVariantModels(VoxelBlockyLibrary library)
+    private static void AppendTreeCactusFrameVariantModels(VoxelBlockyLibrary library) =>
+        AppendFrameVariantModels(library, TreeCactusFrameAliases);
+
+    private static void AppendDirectionalTreeCactusFrameVariantModels(VoxelBlockyLibrary library) =>
+        AppendFrameVariantModels(library, DirectionalTreeCactusFrameAliases);
+
+    private static void AppendFrameVariantModels(VoxelBlockyLibrary library,
+        IEnumerable<(string ResourceName, string BlockId, TileFrameKind FrameKind)> aliases)
     {
-        foreach (var (resourceName, blockId, frameKind) in TreeCactusFrameAliases)
+        foreach (var (resourceName, blockId, frameKind) in aliases)
         {
             if (library.GetModelIndexFromResourceName(resourceName) >= 0) continue;
             int baseIndex = library.GetModelIndexFromResourceName(blockId.ToLowerInvariant());

@@ -336,12 +336,15 @@ internal static partial class WorldFeatures
         int[] rootDz = [0, 0, 1, -1, 1, -1, -1, 1];
         for (int r = 0; r < rootDx.Length; r++)
         {
+            int rootFrame = Blocks.FrameVariantModel("LivingWood",
+                Blocks.TreeRootFrameForOffset(rootDx[r], rootDz[r]));
+            ushort rootBlock = rootFrame > 0 ? (ushort)rootFrame : branchTrunk;
             for (int step = 2; step <= 5; step++)
             {
                 int rx = cx + rootDx[r] * step;
                 int rz = cz + rootDz[r] * step;
                 int ry = surface + Math.Max(0, 3 - step);
-                FillBox(data, origin, size, rx, rx, ry - 2, ry, rz, rz, branchTrunk);
+                FillBox(data, origin, size, rx, rx, ry - 2, ry, rz, rz, rootBlock);
             }
         }
 
@@ -727,12 +730,15 @@ internal static partial class WorldFeatures
         int[] rootDz = [0, 0, 1, -1, 1, -1, -1, 1];
         for (int r = 0; r < rootDx.Length; r++)
         {
+            int rootFrame = Blocks.FrameVariantModel("LivingWood",
+                Blocks.TreeRootFrameForOffset(rootDx[r], rootDz[r]));
+            ushort rootBlock = rootFrame > 0 ? (ushort)rootFrame : branchTrunk;
             for (int step = 2; step <= 5; step++)
             {
                 int rx = cx + rootDx[r] * step;
                 int rz = cz + rootDz[r] * step;
                 int ry = top + Math.Max(0, 3 - step);
-                FillBox(data, origin, size, rx, rx, ry - 2, ry, rz, rz, branchTrunk);
+                FillBox(data, origin, size, rx, rx, ry - 2, ry, rz, rz, rootBlock);
             }
         }
 

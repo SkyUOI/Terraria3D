@@ -713,7 +713,7 @@ internal static partial class BlockPalette
         "LivingWood",
     ];
 
-    /// <summary>Appended model aliases carrying equivalent 2D branch/root or arm frame metadata.</summary>
+    /// <summary>Legacy appended generic model aliases carrying branch/root or arm frame metadata.</summary>
     public static IEnumerable<(string ResourceName, string BlockId, TileFrameKind FrameKind)> TreeCactusFrameAliases
     {
         get
@@ -721,6 +721,33 @@ internal static partial class BlockPalette
             foreach (string trunkId in FrameVariantTrunkIds)
                 yield return (trunkId.ToLowerInvariant() + "_branch", trunkId, TileFrameKind.TreeBranchOrRoot);
             yield return ("cactusblock_arm", "CactusBlock", TileFrameKind.CactusArm);
+        }
+    }
+
+    /// <summary>
+    /// Directional frame aliases appended after every legacy model so old numeric voxel IDs
+    /// remain unchanged. Each thin mesh is anchored to the trunk/stalk-facing cell face.
+    /// </summary>
+    public static IEnumerable<(string ResourceName, string BlockId, TileFrameKind FrameKind)> DirectionalTreeCactusFrameAliases
+    {
+        get
+        {
+            foreach (string trunkId in FrameVariantTrunkIds)
+            {
+                string prefix = trunkId.ToLowerInvariant();
+                yield return (prefix + "_branch_pos_x", trunkId, TileFrameKind.TreeBranchPosX);
+                yield return (prefix + "_branch_neg_x", trunkId, TileFrameKind.TreeBranchNegX);
+                yield return (prefix + "_branch_pos_z", trunkId, TileFrameKind.TreeBranchPosZ);
+                yield return (prefix + "_branch_neg_z", trunkId, TileFrameKind.TreeBranchNegZ);
+                yield return (prefix + "_root_pos_x", trunkId, TileFrameKind.TreeRootPosX);
+                yield return (prefix + "_root_neg_x", trunkId, TileFrameKind.TreeRootNegX);
+                yield return (prefix + "_root_pos_z", trunkId, TileFrameKind.TreeRootPosZ);
+                yield return (prefix + "_root_neg_z", trunkId, TileFrameKind.TreeRootNegZ);
+            }
+            yield return ("cactusblock_arm_pos_x", "CactusBlock", TileFrameKind.CactusArmPosX);
+            yield return ("cactusblock_arm_neg_x", "CactusBlock", TileFrameKind.CactusArmNegX);
+            yield return ("cactusblock_arm_pos_z", "CactusBlock", TileFrameKind.CactusArmPosZ);
+            yield return ("cactusblock_arm_neg_z", "CactusBlock", TileFrameKind.CactusArmNegZ);
         }
     }
 
@@ -1900,6 +1927,9 @@ internal static partial class BlockPalette
         AppendEchoCoatedPairedTrackFrameVariants(library, coatedMaterial);
         AppendCornerPairedTrackFrameModels(library, material, size);
         AppendEchoCoatedCornerPairedTrackFrameVariants(library, coatedMaterial);
+        // Directional branch/root/cactus-arm aliases are appended after every legacy model
+        // so all existing numeric voxel IDs (including track/echo models) remain unchanged.
+        AppendDirectionalTreeCactusFrameVariantModels(library);
         RegisterPropLodSpecs(library, propMaterial, cutoutMaterial, coatedPropMaterial, coatedCutoutMaterial);
         library.Bake();
         _installed = true;

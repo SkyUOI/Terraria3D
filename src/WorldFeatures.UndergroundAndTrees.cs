@@ -562,6 +562,13 @@ internal static partial class WorldFeatures
                     continue;
                 }
 
+                string trunkId = biome switch
+                {
+                    "Jungle" => "MahoganyTrunk",
+                    "Corruption" => "EbonwoodTrunk",
+                    "Crimson" => "ShadewoodTrunk",
+                    _ => "Trunk",
+                };
                 ushort trunk = biome switch
                 {
                     "Jungle" => mahoganyTrunk,
@@ -608,6 +615,12 @@ internal static partial class WorldFeatures
 
                 var (b1x, b1z) = DirOffset(b1Dir);
                 var (b2x, b2z) = DirOffset(b2Dir);
+                int b1Frame = Blocks.FrameVariantModel(trunkId,
+                    Blocks.TreeBranchFrameForOffset(b1x, b1z));
+                ushort b1Branch = b1Frame > 0 ? (ushort)b1Frame : branchTrunk;
+                int b2Frame = Blocks.FrameVariantModel(trunkId,
+                    Blocks.TreeBranchFrameForOffset(b2x, b2z));
+                ushort b2Branch = b2Frame > 0 ? (ushort)b2Frame : branchTrunk;
 
                 int minWz = Math.Max(z - crownRadius - 1, origin.Z);
                 int maxWz = Math.Min(z + crownRadius + 1, origin.Z + size.Z - 1);
@@ -640,14 +653,18 @@ internal static partial class WorldFeatures
                                 int dirBit = dx == 1 ? 1 : dx == -1 ? 2 : dz == 1 ? 4 : 8;
                                 if ((rootMask & dirBit) != 0 && cell == 0)
                                 {
-                                    cell = trunk;
+                                    // Root frames remain blocking (CanKillTile), but use the
+                                    // directional root alias geometry when available.
+                                    int rootFrame = Blocks.FrameVariantModel(trunkId,
+                                        Blocks.TreeRootFrameForOffset(dx, dz));
+                                    cell = rootFrame > 0 ? (ushort)rootFrame : trunk;
                                     continue;
                                 }
                             }
 
                             if (wy == b1Y && dx == b1x && dz == b1z && cell == 0)
                             {
-                                cell = branchTrunk;
+                                cell = b1Branch;
                                 continue;
                             }
                             if (b1HasLeaves == 1 && cell == 0 &&
@@ -663,7 +680,7 @@ internal static partial class WorldFeatures
                             {
                                 if (wy == b2Y && dx == b2x && dz == b2z && cell == 0)
                                 {
-                                    cell = branchTrunk;
+                                    cell = b2Branch;
                                     continue;
                                 }
                                 if (cell == 0 &&
@@ -738,14 +755,20 @@ internal static partial class WorldFeatures
         int axis = (int)((h >> 18) & 1);
         int ax = axis == 0 ? 1 : 0;
         int az = axis == 0 ? 0 : 1;
-        SetIfInBounds(data, origin, size, x + ax, arm1Y, z + az, cactusArm);
-        SetIfInBounds(data, origin, size, x + ax, arm1Y + 1, z + az, cactusArm);
+        int arm1Frame = Blocks.FrameVariantModel("CactusBlock",
+            Blocks.CactusArmFrameForOffset(ax, az));
+        ushort arm1 = arm1Frame > 0 ? (ushort)arm1Frame : cactusArm;
+        int arm2Frame = Blocks.FrameVariantModel("CactusBlock",
+            Blocks.CactusArmFrameForOffset(-ax, -az));
+        ushort arm2 = arm2Frame > 0 ? (ushort)arm2Frame : cactusArm;
+        SetIfInBounds(data, origin, size, x + ax, arm1Y, z + az, arm1);
+        SetIfInBounds(data, origin, size, x + ax, arm1Y + 1, z + az, arm1);
         if (((h >> 19) & 1) == 1 && height >= 5)
         {
             int arm2Y = ground + 3;
-            SetIfInBounds(data, origin, size, x - ax, arm2Y, z - az, cactusArm);
-            SetIfInBounds(data, origin, size, x - ax, arm2Y + 1, z - az, cactusArm);
-            SetIfInBounds(data, origin, size, x - ax, arm2Y + 2, z - az, cactusArm);
+            SetIfInBounds(data, origin, size, x - ax, arm2Y, z - az, arm2);
+            SetIfInBounds(data, origin, size, x - ax, arm2Y + 1, z - az, arm2);
+            SetIfInBounds(data, origin, size, x - ax, arm2Y + 2, z - az, arm2);
         }
     }
 

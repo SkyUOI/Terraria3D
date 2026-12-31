@@ -170,8 +170,13 @@ func test_sapling_placement_styles_growth_regrowth_discovery_and_cut() -> void:
 		int(world.GetBlockModel("EbonwoodTrunk")))
 	assert_int(int(tool.get_voxel(style_cells[1]))).is_equal(
 		int(world.GetBlockModel("BorealTrunk")))
+	var palm_upper := int(world.GetBlockFrameVariantModel("PalmTrunk", 1))
+	assert_int(palm_upper).override_failure_message(
+		"PalmTrunk upper frame alias missing").is_greater(0)
 	assert_int(int(tool.get_voxel(style_cells[2]))).is_equal(
 		int(world.GetBlockModel("PalmTrunk")))
+	assert_int(int(tool.get_voxel(style_cells[2] + Vector3i.UP))).override_failure_message(
+		"grown palm trunk upper cell must use non-blocking frame alias").is_equal(palm_upper)
 	# Acorn on Stone is not a vanilla Check1x2 ground type.
 	var invalid_ground := Vector3i(base.x - 16, ground_y, base.z + 4)
 	tool.set_voxel(invalid_ground, stone)

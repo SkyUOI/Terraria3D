@@ -386,10 +386,11 @@ public partial class WiringSystem
             bool aboveCactusBlocks = Blocks.IsCactusBlock(aboveId) &&
                 aboveFrame != TileFrameKind.CactusArm;
             // Vanilla CanKillTile stops on tree trunks/cactus and display/frame tiles
-            // when their tile type differs from the target block, except branch/root
-            // and cactus arm frame aliases.
+            // when their tile type differs from the target block, except branch/root,
+            // upper palm trunk, and cactus arm frame aliases (base/alias model frames
+            // already gate 323 frameX 66/220 and cactus tile 80 subframes).
             if (!sameTileType && (aboveTrunkBlocks || aboveCactusBlocks ||
-                aboveTile is 72 or 80 or 323 or 488))
+                aboveTile is 72 or 488))
                 return false;
         }
         if (MainScene != null && HasPreventsActuationSupportAt(above)) return false;

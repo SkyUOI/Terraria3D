@@ -753,6 +753,11 @@ internal static partial class WorldFeatures
         int x, int ground, int z, uint h, ushort trunk, ushort leaves)
     {
         // Vanilla Sea.png: tall graceful single-lean palm trunk with arching feathery fronds.
+        // TileID 323 base frameX 66 blocks CanKillTile/DeActive below; the upper frames
+        // (frameX 0/22/44 and top >=88) do not, so the bottom voxel uses the base trunk
+        // model and the remaining trunk/bend voxels use the non-blocking frame alias.
+        ushort upperTrunk = (ushort)Blocks.FrameVariantModel("PalmTrunk", TileFrameKind.TreeBranchOrRoot);
+        if (upperTrunk == 0) upperTrunk = trunk;
         int height = 10 + (int)((h >> 12) % 6);
         int leanX = x >= 0 ? 1 : -1;
         if (origin.Y > ground + height + 3 || origin.Y + size.Y <= ground + 1) return;
@@ -761,9 +766,9 @@ internal static partial class WorldFeatures
         for (int dy = 1; dy <= height; dy++)
         {
             int curX = x + (dy > bendY ? leanX : 0);
-            SetIfInBounds(data, origin, size, curX, ground + dy, z, trunk);
+            SetIfInBounds(data, origin, size, curX, ground + dy, z, dy == 1 ? trunk : upperTrunk);
             if (dy == bendY)
-                SetIfInBounds(data, origin, size, curX + leanX, ground + dy, z, trunk);
+                SetIfInBounds(data, origin, size, curX + leanX, ground + dy, z, upperTrunk);
         }
         int crownY = ground + height;
         // Central palm tuft cap

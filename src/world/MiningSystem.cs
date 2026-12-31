@@ -624,7 +624,7 @@ public partial class MiningSystem : Node3D
                 bool sameType = aboveTile >= 0 && aboveTile == targetTile ||
                     (aboveTrunk && targetTrunk) || (aboveCactus && targetCactus);
                 if (!sameType && (aboveTrunkBlocks || aboveCactusBlocks ||
-                    CanKillTileBlockingAboveTiles.Contains(aboveTile) || aboveTile == 323))
+                    CanKillTileBlockingAboveTiles.Contains(aboveTile)))
                     return false;
             }
         }
@@ -635,10 +635,11 @@ public partial class MiningSystem : Node3D
     /// Vanilla WorldGen.CanKillTile for a terrain voxel: wall 350 guard and active/inactive
     /// tile-above support checks (tree trunks/cactus and block-different tile types
     /// 21/26/72/77/88/467/488 + placed chests/stations with matching footprints).
-    /// 3D mapping: non-blocking 2D tree branch / cactus arm frames use TileFrameKind
-    /// model aliases (TreeBranchOrRoot / CactusArm); blocking vertical trunks, roots,
-    /// and cactus stalks keep the base model. Remaining 2D frame subcases (e.g. palm
-    /// trunk frameX 66/220) are approximated by that base/floating-frame distinction.
+    /// 3D mapping: non-blocking 2D tree branch, upper palm trunk (TileID 323 non-66/220
+    /// frames), and cactus arm frames use TileFrameKind model aliases; blocking vertical
+    /// trunks, roots, palm base/curved frames (frameX 66/220), and cactus stalks keep the
+    /// base model. The exact per-direction 2D frame lambdas are approximated by this
+    /// base/alias distinction.
     /// </summary>
     public static bool CanKillTileAt(Main? main, VoxelTerrain? terrain, Vector3I cell, string? blockId = null)
     {

@@ -353,10 +353,20 @@ public partial class TreeGrowthSystem : Node
         int trunkModel = Blocks.Model(profile.TrunkBlockId);
         int leavesModel = Blocks.Model(profile.LeavesBlockId);
         if (trunkModel <= 0 || leavesModel <= 0) return false;
+        // Vanilla GrowPalmTree tile 323: bottom cell frameX 66 blocks CanKillTile/
+        // DeActive below; upper trunk cells use non-blocking frames (alias model).
+        int upperTrunkModel = trunkModel;
+        if (profile.PalmTree)
+        {
+            int palmFrame = Blocks.FrameVariantModel(profile.TrunkBlockId,
+                TileFrameKind.TreeBranchOrRoot);
+            if (palmFrame > 0) upperTrunkModel = palmFrame;
+        }
         for (int dy = 0; dy < height; dy++)
         {
             var trunkCell = new Vector3I(cell.X, cell.Y + dy, cell.Z);
-            if (!SetTreeVoxel(main, tool, trunkCell, trunkModel)) return false;
+            int trunkCellModel = profile.PalmTree && dy > 0 ? upperTrunkModel : trunkModel;
+            if (!SetTreeVoxel(main, tool, trunkCell, trunkCellModel)) return false;
         }
         int topY = cell.Y + height - 1;
         if (profile.PalmTree)

@@ -974,6 +974,86 @@ func test_generated_tree_branches_use_nonblocking_frame_alias() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_palm_trunk_base_and_upper_frames_match_vanilla_cankill() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := _base(world, player)
+	var origin := base + Vector3i(-12, 16, 4)
+	_clear_box(tool, origin, 12, -3, 6, 4)
+	var palm_model := int(world.GetBlockModel("PalmTrunk"))
+	var palm_upper := int(world.GetBlockFrameVariantModel("PalmTrunk", 1))
+	assert_int(palm_model).is_greater(0)
+	assert_int(palm_upper).override_failure_message(
+		"PalmTrunk non-blocking upper frame alias missing").is_greater(0)
+	assert_int(palm_upper).is_not_equal(palm_model)
+	assert_int(int(world.GetBlockFrameKind(palm_upper))).is_equal(1)
+	assert_int(int(world.GetBlockFrameKind(palm_model))).is_equal(0)
+
+	player.ClearMainInventory()
+	player.GiveItem("Picksaw", 1)
+	assert_bool(player.SelectItemById("Picksaw")).is_true()
+	# TileID 323 frameX 66 base / frameX 220 curved blocking frame blocks below.
+	var base_ground := origin
+	_place(tool, world, base_ground, "Stone")
+	tool.set_voxel(base_ground + Vector3i.UP, palm_model)
+	assert_bool(player.HitVoxelWithTool(base_ground, "Picksaw")).override_failure_message(
+		"palm trunk base blocking frame must fail CanKillTile").is_false()
+	assert_str(_id_at(world, tool, base_ground)).is_equal("Stone")
+	# Non-blocking upper palm frame allows breaking a different block below.
+	var upper_ground := origin + Vector3i(2, 0, 0)
+	_place(tool, world, upper_ground, "Stone")
+	tool.set_voxel(upper_ground + Vector3i.UP, palm_upper)
+	assert_bool(player.HitVoxelWithTool(upper_ground, "Picksaw")).override_failure_message(
+		"palm upper frame must allow CanKillTile below").is_true()
+	assert_str(_id_at(world, tool, upper_ground)).is_equal("Air")
+
+	# DeActive mirrors the same base-vs-upper frame split.
+	var base_actuator := origin + Vector3i(0, 0, 2)
+	_place(tool, world, base_actuator, "Stone")
+	tool.set_voxel(base_actuator + Vector3i.UP, palm_model)
+	assert_bool(world.Wiring.AddDeviceColored(base_actuator, "Actuator", 0)).is_true()
+	world.Wiring.ActuateNear(base_actuator, 0)
+	assert_bool(world.Wiring.IsCellInactive(base_actuator)).override_failure_message(
+		"palm base blocking frame must block DeActive").is_false()
+	var upper_actuator := origin + Vector3i(2, 0, 2)
+	_place(tool, world, upper_actuator, "Stone")
+	tool.set_voxel(upper_actuator + Vector3i.UP, palm_upper)
+	assert_bool(world.Wiring.AddDeviceColored(upper_actuator, "Actuator", 0)).is_true()
+	world.Wiring.ActuateNear(upper_actuator, 0)
+	assert_bool(world.Wiring.IsCellInactive(upper_actuator)).override_failure_message(
+		"palm upper frame must allow DeActive").is_true()
+
+	# Natural ocean-beach palm generation uses the blocking base and upper alias.
+	var progress = world.get_node("WorldProgress")
+	var ocean_start := int(progress.OceanStartX)
+	var beach_x := ocean_start + 8
+	var surface_y := int(progress.GetSurfaceHeightAt(beach_x, 0))
+	var gen_origin := Vector3i(ocean_start - 4, surface_y - 8, -32)
+	var gen_size := Vector3i(32, 40, 64)
+	var buf := VoxelBuffer.new()
+	buf.create(gen_size.x, gen_size.y, gen_size.z)
+	world.Terrain.generator.generate_block(buf, gen_origin, 0)
+	var base_count := 0
+	var upper_count := 0
+	for z in gen_size.z:
+		for x in gen_size.x:
+			for y in gen_size.y:
+				var model := int(buf.get_voxel(x, y, z, 0))
+				if model == palm_model:
+					base_count += 1
+				elif model == palm_upper:
+					upper_count += 1
+	assert_int(base_count).override_failure_message(
+		"generated beach palms must have blocking base PalmTrunk models (found %d)" % base_count).is_greater(0)
+	assert_int(upper_count).override_failure_message(
+		"generated beach palms must emit non-blocking upper PalmTrunk frame aliases (found %d)" % upper_count).is_greater(0)
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_temple_locked_door_worldgen_source() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

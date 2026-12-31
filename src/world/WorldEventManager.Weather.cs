@@ -210,6 +210,7 @@ public partial class WorldEventManager
     /// <summary>Vanilla SceneMetrics.SurfaceAtmospherics (mapped to local surface layer/sky).</summary>
     public bool SurfaceAtmospherics => Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
     public int RainAnyDangerOverrideForTest { get; set; } = -1;
+    public float RainViewportWidthOverrideForTest { get; set; } = -1f;
     public float SandstormSeverityRollOverrideForTest { get; set; } = -1f;
     public int DeerclopsSnowOverrideForTest { get; set; } = -1;
     public int SnowTileBlockingOverrideForTest { get; set; } = -1;
@@ -268,6 +269,9 @@ public partial class WorldEventManager
     public bool SnowScreenProjectionAvailableForTest => _weatherOverlay?.HasSnowProjection ?? false;
     public Vector3I SnowScreenPointCellForTest(Vector2 screenPoint) =>
         _weatherOverlay?.ProjectSnowScreenPointVoxelForTest(screenPoint) ??
+        new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+    public Vector3I SnowRawScreenPointCellForTest(Vector2 screenPoint) =>
+        _weatherOverlay?.ProjectSnowRawScreenPointVoxelForTest(screenPoint) ??
         new Vector3I(int.MinValue, int.MinValue, int.MinValue);
     public bool IsSnowScreenPointBlockedForTest(Vector2 screenPoint) =>
         _weatherOverlay?.IsSnowScreenPointBlockedForTest(screenPoint) ?? false;
@@ -961,6 +965,36 @@ public partial class WorldEventManager
     public Vector2 RainFallVelocityPxPerTick => new(WindSpeedCurrent * 18f, 14f);
     public float RainFallSpeedWorldPerSecond =>
         14f * PlayerMovementRules.PxPerTickToWorldPerSec;
+    public float RainSpawnAttemptsPerTickForTest { get; private set; }
+
+    public string RainDropTexturePathForTest(int index)
+    {
+        if (index < 0 || index >= _rainDrops.Count) return string.Empty;
+        return _rainDrops[index].MaterialOverride is StandardMaterial3D material
+            ? material.AlbedoTexture?.ResourcePath ?? string.Empty : string.Empty;
+    }
+
+    public Vector2 RainDropUvScaleForTest(int index)
+    {
+        if (index < 0 || index >= _rainDrops.Count) return Vector2.Zero;
+        return _rainDrops[index].MaterialOverride is StandardMaterial3D material
+            ? new Vector2(material.Uv1Scale.X, material.Uv1Scale.Y) : Vector2.Zero;
+    }
+
+    public Vector2 RainDropUvOffsetForTest(int index)
+    {
+        if (index < 0 || index >= _rainDrops.Count) return Vector2.Zero;
+        return _rainDrops[index].MaterialOverride is StandardMaterial3D material
+            ? new Vector2(material.Uv1Offset.X, material.Uv1Offset.Y) : Vector2.Zero;
+    }
+
+    /// <summary>Deterministic rain visual step for tests (no real-time frame dependency).</summary>
+    public void AdvanceRainVisualsForTest(float seconds)
+    {
+        var player = MainScene?.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player)) return;
+        UpdateRainVisuals(seconds, player);
+    }
 
     private void UpdateRainVisuals(float dt, Node3D player)
     {
@@ -968,10 +1002,11 @@ public partial class WorldEventManager
         UpdateRainSplashes(dt);
         // Vanilla SceneMetrics: ZoneRain = Main.raining && SurfaceAtmospherics;
         // ZoneSandstorm clears ZoneRain; Rain.MakeRain also returns while
-        // Main.shimmerAlpha > 0. The pool is not respawned during cloudAlpha fade-out.
+        // Main.shimmerAlpha > 0.
         bool surface = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
         bool zoneRain = IsRaining && surface && ShimmerAlpha <= 0f &&
             !(SandstormHappening && SandstormZoneVisible);
+        float cloudAlpha = Mathf.Clamp(CloudAlpha, 0f, 1f);
         float snowCoverage = SnowCoverageOverrideForTest >= 0f
             ? Mathf.Clamp(SnowCoverageOverrideForTest, 0f, 1f)
             : _rainSnowCoverage;
@@ -980,19 +1015,34 @@ public partial class WorldEventManager
         // Vanilla Rain.NewRain: num5 = clamp(SnowTileCount / SnowTileThreshold)^2;
         // num2 *= (1 - num5). In 3D, sample snow-biome columns around the player.
         float snowFactor = snowCoverage * snowCoverage;
-        int activeCount = Mathf.Clamp(
-            Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f) *
-                (1f - snowFactor)),
+        int maxActive = Mathf.Clamp(
+            Mathf.RoundToInt(RainDropPoolSize * cloudAlpha * (1f - snowFactor)),
             0, RainDropPoolSize);
-        // Vanilla Rain.MakeRain: NPC.AnyDanger(quickBossNPCCheck: true) reduces the
-        // per-tick spawn attempt count to 5%, floored to 1 when it was > 1.
-        if (RainAnyDanger() && activeCount > 0)
+
+        // Vanilla Rain.MakeRain per-tick spawn attempt count:
+        // num = (screenWidth/1920) * 25 * (0.25 + cloudAlpha); AnyDanger scales
+        // the attempt count by 5% (floored to 1 when original > 1), not the cap.
+        float spawnNum = 0f;
+        if (zoneRain && cloudAlpha > 0.001f)
         {
-            int reduced = (int)(activeCount * 0.05f);
-            if (activeCount > 1 && reduced < 1) reduced = 1;
-            activeCount = Mathf.Clamp(reduced, 0, RainDropPoolSize);
+            float viewportWidth = RainViewportWidthOverrideForTest > 0f
+                ? RainViewportWidthOverrideForTest : 1920f;
+            if (RainViewportWidthOverrideForTest <= 0f)
+            {
+                var viewport = IsInsideTree() ? GetViewport() : null;
+                if (viewport != null) viewportWidth = viewport.GetVisibleRect().Size.X;
+            }
+            spawnNum = (viewportWidth / 1920f) * 25f * (0.25f + cloudAlpha);
+            if (RainAnyDanger())
+            {
+                float original = spawnNum;
+                spawnNum *= 0.05f;
+                if (original > 1f && spawnNum < 1f) spawnNum = 1f;
+            }
         }
-        bool active = zoneRain && CloudAlpha > 0.001f && activeCount > 0;
+        RainSpawnAttemptsPerTickForTest = spawnNum;
+
+        bool active = zoneRain && cloudAlpha > 0.001f && maxActive > 0;
         _rainContainer.Visible = active;
         if (!active)
         {
@@ -1000,7 +1050,42 @@ public partial class WorldEventManager
                 drop.Visible = false;
             return;
         }
+        // Vanilla NewRain cap: deactivate extra drops when snow coverage/cloud changes.
+        int visibleCount = 0;
+        foreach (var drop in _rainDrops)
+            if (drop.Visible) visibleCount++;
+        if (visibleCount > maxActive)
+        {
+            for (int i = _rainDrops.Count - 1; i >= 0 && visibleCount > maxActive; i--)
+            {
+                if (!_rainDrops[i].Visible) continue;
+                _rainDrops[i].Visible = false;
+                visibleCount--;
+            }
+        }
         _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
+
+        // Vanilla MakeRain spawn attempts (ceil of float loop count per tick).
+        if (spawnNum > 0f && visibleCount < maxActive)
+        {
+            float ticks = Mathf.Max(0f, dt * 60f);
+            int attempts = Mathf.Clamp(
+                Mathf.CeilToInt(spawnNum * ticks), 0, 2000);
+            for (int attempt = 0; attempt < attempts && visibleCount < maxActive; attempt++)
+            {
+                int slot = -1;
+                for (int i = 0; i < _rainDrops.Count; i++)
+                {
+                    if (!_rainDrops[i].Visible) { slot = i; break; }
+                }
+                if (slot < 0) break;
+                var drop = _rainDrops[slot];
+                ResetRainDrop(slot, drop);
+                drop.Visible = true;
+                visibleCount++;
+            }
+        }
+
         // Vanilla Rain.GetRainFallVelocity (px/tick) mapped through 16px = 1 voxel,
         // 60 ticks/second: w*18 px/tick horizontal, 14 px/tick vertical.
         Vector2 fallVelocityPx = RainFallVelocityPxPerTick;
@@ -1008,19 +1093,19 @@ public partial class WorldEventManager
         float horizontalSpeed =
             fallVelocityPx.X * PlayerMovementRules.PxPerTickToWorldPerSec;
         float tilt = Mathf.Atan2(horizontalSpeed, fallSpeed);
+        var camera = IsInsideTree() ? GetViewport().GetCamera3D() : null;
+        Basis cameraBasis = camera != null && GodotObject.IsInstanceValid(camera)
+            ? camera.GlobalBasis : Basis.Identity;
         for (int i = 0; i < _rainDrops.Count; i++)
         {
             var drop = _rainDrops[i];
-            bool show = i < activeCount;
-            drop.Visible = show;
-            if (!show) continue;
-            if (_rainGroundY.Length <= i || float.IsNaN(_rainGroundY[i]))
-                ResetRainDrop(i, drop);
+            if (!drop.Visible) continue;
             float dropScale = i < _rainDropScale.Length ? _rainDropScale[i] : 1f;
             var p = drop.Position;
             p.X += horizontalSpeed * dropScale * dt;
             p.Y -= fallSpeed * dropScale * dt;
-            float groundY = _rainGroundY[i];
+            float groundY = _rainGroundY.Length > i && !float.IsNaN(_rainGroundY[i])
+                ? _rainGroundY[i] : -2f;
             bool leftRange = Mathf.Abs(p.X) > 20f || p.Y < -8f;
             bool hitGround = p.Y <= groundY;
             if (hitGround && !leftRange)
@@ -1030,12 +1115,16 @@ public partial class WorldEventManager
             }
             if (hitGround || leftRange)
             {
-                ResetRainDrop(i, drop);
-                p = drop.Position;
+                drop.Visible = false;
+                continue;
             }
             drop.Position = p;
-            drop.Rotation = new Vector3(0f, 0f, tilt);
-            drop.Scale = new Vector3(1f, (0.65f + 0.75f * CloudAlpha) * dropScale, 1f);
+            // Camera-facing quad using Rain.png water-style frame; 0.55 base length
+            // (40px sprite aspect with 0.03 width = 0.60 quad height).
+            Basis spriteBasis = cameraBasis * Basis.FromEuler(new Vector3(0f, 0f, tilt));
+            float lengthScale = (0.55f / 0.60f) * (0.65f + 0.75f * CloudAlpha) * dropScale;
+            spriteBasis = spriteBasis.Scaled(new Vector3(dropScale, lengthScale, 1f));
+            drop.GlobalTransform = new Transform3D(spriteBasis, _rainContainer.ToGlobal(p));
         }
     }
 
@@ -1818,23 +1907,13 @@ public partial class WorldEventManager
     /// 3D mapping: local Y above the terrain rock layer depth and below the sky
     /// altitude where Main.UpdateAtmosphereTransparencyToSkyColor reaches 1.
     /// </summary>
-    public bool CanScheduleBackgroundLightningAtPlayer()
+    /// <summary>
+    /// Vanilla UpdateAtmosphereTransparencyToSkyColor fraction: atmo reaches 1 at
+    /// 65 + 10*num + worldSurface/5 tiles from the top; mapped as a fraction of the
+    /// vanilla worldSurface sky above the local 3D column surface.
+    /// </summary>
+    private static float VanillaAtmoOneSkyFraction()
     {
-        if (WorldPlan.RemixTerrainActive) return false;
-        var main = MainScene;
-        var terrain = main?.Terrain;
-        var player = main?.Player;
-        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player))
-            return Cycle == null || Cycle.CurrentDepth <= DepthLayer.Underground;
-        Vector3 local = terrain.ToLocal(player.GlobalPosition);
-        int vx = Mathf.FloorToInt(local.X);
-        int vz = Mathf.FloorToInt(local.Z);
-        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-        // TileCenter.Y < rockLayer -> localY above the rock-layer boundary.
-        int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
-        if (local.Y <= surface - rockDepth) return false;
-        // atmo == 1f when tileY >= 65 + 10*num + worldSurface/5.
-        // Map the vanilla sky fraction above worldSurface to the 3D sky height.
         float vanillaMaxTilesY = WorldPlan.WorldSize switch
         {
             "Small" => 1200f,
@@ -1851,13 +1930,51 @@ public partial class WorldEventManager
         float num = vanillaMaxTilesX / 4200f;
         num *= num;
         float atmoThreshold = 65f + 10f * num + worldSurface / 5f;
-        float skyFraction = Mathf.Clamp((worldSurface - atmoThreshold) / worldSurface, 0f, 1f);
+        return Mathf.Clamp((worldSurface - atmoThreshold) / worldSurface, 0f, 1f);
+    }
+
+    private static float BackgroundLightningMaxLocalYForSurface(int surface)
+    {
         float skyHeight = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
-        return local.Y <= surface + skyFraction * skyHeight;
+        return surface + VanillaAtmoOneSkyFraction() * skyHeight;
+    }
+
+    public bool CanScheduleBackgroundLightningAtPlayer()
+    {
+        if (WorldPlan.RemixTerrainActive) return false;
+        var main = MainScene;
+        var terrain = main?.Terrain;
+        var player = main?.Player;
+        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player))
+            return Cycle == null || Cycle.CurrentDepth <= DepthLayer.Underground;
+        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+        int vx = Mathf.FloorToInt(local.X);
+        int vz = Mathf.FloorToInt(local.Z);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+        // TileCenter.Y < rockLayer -> localY above the rock-layer boundary.
+        int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
+        if (local.Y <= surface - rockDepth) return false;
+        // atmo == 1f mapped per column using local surface + 3D sky height.
+        return local.Y <= BackgroundLightningMaxLocalYForSurface(surface);
     }
 
     public bool CanScheduleBackgroundLightningForTest() =>
         CanScheduleBackgroundLightningAtPlayer();
+    public int SkyCeilingYForTest => WorldPlan.SkyCeilingY;
+    public float BackgroundLightningSkyFractionForTest() => VanillaAtmoOneSkyFraction();
+    public int SurfaceHeightAtColumnForTest(int x, int z) =>
+        BiomeDetector.GetPlayableSurfaceHeight(x, z);
+    public float BackgroundLightningMaxLocalYAtColumnForTest(int x, int z) =>
+        BackgroundLightningMaxLocalYForSurface(BiomeDetector.GetPlayableSurfaceHeight(x, z));
+    public float BackgroundLightningMaxLocalYForTest()
+    {
+        var main = MainScene; var terrain = main?.Terrain; var player = main?.Player;
+        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return 0f;
+        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Z));
+        return BackgroundLightningMaxLocalYForSurface(surface);
+    }
 
     private void TryScheduleLightning(float ticks)
     {

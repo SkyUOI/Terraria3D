@@ -836,9 +836,10 @@ public partial class WeatherOverlay : Control
     }
 
     /// <summary>
-    /// 3D mapping of vanilla tile coordinates for a screen-space Dust 76 position:
-    /// project the screen point onto the camera plane at the player's view depth and
-    /// convert to a terrain-local voxel cell.
+    /// Vanilla pixel/tile mapping for the screen-space weather overlay: 16 overlay pixels
+    /// equal one tile / one voxel (PlayerMovementRules.PixelWorldSize), on a camera-facing
+    /// plane centered on the player. This lets Main.snowing's 16x16 px tile lookup and
+    /// Dust 76's 10x10 px collision box map to a small, faithful voxel footprint.
     /// </summary>
     private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
     {
@@ -846,25 +847,40 @@ public partial class WeatherOverlay : Control
         var main = Manager?.MainScene;
         var terrain = main?.Terrain;
         var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
-        if (terrain == null || cam == null || !GodotObject.IsInstanceValid(cam)) return false;
-        float depth = 8f;
         var player = main?.Player;
-        if (player != null && GodotObject.IsInstanceValid(player))
-            depth = cam.GlobalPosition.DistanceTo(player.GlobalPosition);
-        depth = Mathf.Clamp(depth, 0.5f, 200f);
-        Vector3 world = cam.ProjectPosition(screenPoint, depth);
+        if (terrain == null || cam == null || player == null ||
+            !GodotObject.IsInstanceValid(cam) || !GodotObject.IsInstanceValid(player))
+            return false;
+        Vector2 viewport = Size;
+        if (viewport.X <= 0f || viewport.Y <= 0f)
+        {
+            var vp = IsInsideTree() ? GetViewport() : null;
+            viewport = vp != null ? vp.GetVisibleRect().Size : new Vector2(1920f, 1080f);
+        }
+        Vector3 right = cam.GlobalBasis.X.Normalized();
+        Vector3 up = cam.GlobalBasis.Y.Normalized();
+        Vector3 world = player.GlobalPosition +
+            right * ((screenPoint.X - viewport.X * 0.5f) * PlayerMovementRules.PixelWorldSize) +
+            up * (-(screenPoint.Y - viewport.Y * 0.5f) * PlayerMovementRules.PixelWorldSize);
         Vector3 local = terrain.ToLocal(world);
         cell = new Vector3I(
             Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
         return true;
     }
 
+    private static Vector2 SnowTileCellCenter(Vector2 screenPoint) => new(
+        Mathf.Floor(screenPoint.X / 16f) * 16f + 8f,
+        Mathf.Floor(screenPoint.Y / 16f) * 16f + 8f);
+
     private bool IsSnowSpawnBlockedAtScreen(Vector2 screenPoint, VoxelTool? tool)
     {
         int overrideValue = Manager?.SnowTileBlockingOverrideForTest ?? -1;
         if (overrideValue == 1) return true;
         if (overrideValue == 0) return false;
-        if (!TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)) return false;
+        // Vanilla tile lookup uses num6/16, num7/16: check the projected center of the
+        // containing 16x16 px virtual tile cell.
+        if (!TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell))
+            return false;
         if (!WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z)) return true;
         if (tool != null)
         {
@@ -880,12 +896,26 @@ public partial class WeatherOverlay : Control
         if (overrideValue == 0) return false;
         if (overrideValue == 1) return true;
         if (tool == null) return false;
-        if (!TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        return Blocks.IsSolidModel((int)tool.GetVoxel(cell));
+        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): sample a 3x3
+        // grid across the 10x10 px box and test the projected voxel cells.
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                Vector2 sample = screenPoint + new Vector2(dx * 5f, dy * 5f);
+                if (!TryProjectSnowScreenPoint(sample, out Vector3I cell)) continue;
+                if (Blocks.IsSolidModel((int)tool.GetVoxel(cell))) return true;
+            }
+        }
+        return false;
     }
 
     public Vector3I ProjectSnowScreenPointVoxelForTest(Vector2 screenPoint) =>
+        TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell)
+            ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+
+    public Vector3I ProjectSnowRawScreenPointVoxelForTest(Vector2 screenPoint) =>
         TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)
             ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
 

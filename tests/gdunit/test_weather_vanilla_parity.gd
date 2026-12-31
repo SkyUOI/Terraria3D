@@ -57,6 +57,10 @@ func _spawn_world() -> Array:
 	world.WorldEvents.RainStrengthOverrideForTest = -1.0
 	world.WorldEvents.SandstormSeverityRollOverrideForTest = 1.0
 	world.WorldEvents.RainAnyDangerOverrideForTest = -1
+	world.WorldEvents.RainViewportWidthOverrideForTest = -1.0
+	world.WorldEvents.DeerclopsSnowOverrideForTest = -1
+	world.WorldEvents.SnowTileBlockingOverrideForTest = -1
+	world.WorldEvents.SnowTileCountOverrideForTest = -1
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]
@@ -1034,6 +1038,39 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 	player.global_position = terrain.to_global(local_pos + Vector3(0.0, -100.0, 0.0))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
 		"Below rockLayer must not schedule background lightning").is_false()
+	# Per-column atmo==1 boundary: surface/sky height vary by column while the sky
+	# fraction derives from vanilla world-size constants.
+	var sky_fraction := float(events.BackgroundLightningSkyFractionForTest())
+	assert_bool(sky_fraction > 0.0 and sky_fraction < 1.0).is_true()
+	var sky_ceiling := int(events.SkyCeilingYForTest)
+	var cur_surface := int(events.SurfaceHeightAtColumnForTest(
+		int(floor(local_pos.x)), int(floor(local_pos.z))))
+	var col_max_y := float(events.BackgroundLightningMaxLocalYForTest())
+	assert_float(col_max_y).override_failure_message(
+		"Per-column atmo max localY = surface + fraction*(SkyCeilingY - surface)").is_equal_approx(
+			cur_surface + sky_fraction * maxf(1.0, float(sky_ceiling - cur_surface)), 0.001)
+	player.global_position = terrain.to_global(Vector3(local_pos.x, col_max_y - 1.0, local_pos.z))
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
+	player.global_position = terrain.to_global(Vector3(local_pos.x, col_max_y + 1.0, local_pos.z))
+	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
+		"One block above per-column atmo max localY must reject background lightning").is_false()
+	var base_x := int(floor(local_pos.x))
+	var base_z := int(floor(local_pos.z))
+	var surface0 := int(events.SurfaceHeightAtColumnForTest(base_x, base_z))
+	var found_varied_column := false
+	for dx in range(1, 120):
+		var surface1 := int(events.SurfaceHeightAtColumnForTest(base_x + dx, base_z))
+		if surface1 == surface0:
+			continue
+		var max0 := float(events.BackgroundLightningMaxLocalYAtColumnForTest(base_x, base_z))
+		var max1 := float(events.BackgroundLightningMaxLocalYAtColumnForTest(base_x + dx, base_z))
+		assert_float(max1 - max0).override_failure_message(
+			"Per-column atmo max localY must follow local surface height difference").is_equal_approx(
+			(surface1 - surface0) * (1.0 - sky_fraction), 0.001)
+		found_varied_column = true
+		break
+	assert_bool(found_varied_column).override_failure_message(
+		"Expected terrain surface variation within 120 columns").is_true()
 	player.global_position = saved_pos
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
 	events.StopRain(true)
@@ -1786,40 +1823,53 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var events = world.WorldEvents
+	events.set_process(false)
 	events.SetBlizzardForTest(false)
 	events.CoinRainLuckRollOverrideForTest = 1
-	events.StartRain(true, 1.0)
-	await get_tree().create_timer(0.15).timeout
 	events.SnowCoverageOverrideForTest = 0.0
-	await get_tree().create_timer(0.1).timeout
+	events.SetWindForTest(0.0, 0.0)
+	events.RainAnyDangerOverrideForTest = 0
+	events.RainViewportWidthOverrideForTest = 1920.0
+	var viewport_width := get_viewport().get_visible_rect().size.x
+	var base_attempts := 25.0 * (0.25 + 1.0)
+	events.StartRain(true, 1.0)
+	# Vanilla Rain.MakeRain spawns ceil(num) drops per tick; deterministic 12 ticks
+	# fill the NewRain 160-drop cap (1920 viewport override for headless 64px viewport).
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_float(events.RainSpawnAttemptsPerTickForTest).override_failure_message(
+		"MakeRain spawn attempts = (screenW/1920)*25*(0.25+cloudAlpha)").is_equal_approx(
+			base_attempts, 0.001)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Snow coverage 0 must show the full 160-drop rain pool").is_equal(160)
-	# Vanilla Rain.NewRain: count *= (1 - coverage^2); 0.5 -> 160 * 0.75 = 120.
+		"Snow coverage 0 must fill the full 160-drop rain pool").is_equal(160)
+	# Vanilla Rain.NewRain cap: count *= (1 - coverage^2); 0.5 -> 160 * 0.75 = 120.
 	events.SnowCoverageOverrideForTest = 0.5
-	await get_tree().create_timer(0.1).timeout
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Snow coverage 0.5 must scale rain drops to 120").is_equal(120)
+		"Snow coverage 0.5 must cap rain drops to 120").is_equal(120)
 	events.SnowCoverageOverrideForTest = 1.0
-	await get_tree().create_timer(0.1).timeout
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Full snow coverage must hide all slanted rain drops").is_equal(0)
 	events.SnowCoverageOverrideForTest = 0.0
-	await get_tree().create_timer(0.1).timeout
-	assert_int(int(events.ActiveVisibleRainDropCount)).is_greater(0)
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
 
 	# Vanilla Rain.MakeRain returns while shimmerAlpha > 0 or ZoneRain is false
 	# (Main.raining && SurfaceAtmospherics); cloudAlpha fade-out must not respawn drops.
 	events.SetShimmerAlphaForTest(1.0)
-	await get_tree().create_timer(0.1).timeout
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"ShimmerAlpha > 0 must suppress Rain.MakeRain").is_equal(0)
 	events.SetShimmerAlphaForTest(0.0)
-	await get_tree().create_timer(0.1).timeout
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
 	events.StopRain(false)
 	assert_bool(bool(events.IsRaining)).is_false()
 	assert_float(float(events.CloudAlpha)).is_equal_approx(1.0, 0.0001)
-	await get_tree().create_timer(0.1).timeout
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Rain.MakeRain must not spawn drops when Main.raining is false").is_equal(0)
 	# Vanilla Rain.GetRainFallVelocity() = (windSpeedCurrent * 18, 14) px/tick.
@@ -1829,21 +1879,38 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_bool(bool(events.RainFallVelocityPxPerTick.is_equal_approx(Vector2(13.5, 14.0)))).is_true()
 	assert_float(float(events.RainFallSpeedWorldPerSecond)).is_equal_approx(26.25, 0.0001)
 
-	# Vanilla Rain.MakeRain NPC.AnyDanger 5% reduction + Rain.NewRain per-drop
-	# scale (0.80..1.20) and water type (0..2).
+	# Vanilla Rain.MakeRain NPC.AnyDanger 5% reduction applies to per-tick spawn
+	# attempts (not the NewRain cap): floor 1 when original > 1 && scaled < 1.
 	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.SetShimmerAlphaForTest(0.0)
 	events.SnowCoverageOverrideForTest = 0.0
+	events.RainAnyDangerOverrideForTest = 1
 	events.StartRain(true, 1.0)
 	events.SetWindForTest(0.75, 0.75)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	var danger_attempts := base_attempts * 0.05
+	if base_attempts > 1.0 and danger_attempts < 1.0:
+		danger_attempts = 1.0
+	var danger_per_tick := int(ceil(danger_attempts))
+	assert_float(events.RainSpawnAttemptsPerTickForTest).override_failure_message(
+		"NPC.AnyDanger must scale MakeRain spawn attempts by 5% (floor 1 if orig>1)").is_equal_approx(
+			danger_attempts, 0.001)
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"One danger tick must spawn ceil(scaled attempts) drops").is_equal(danger_per_tick)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Danger spawn throttle must add only per-tick attempts, not jump to 5% of cap").is_equal(
+			mini(160, danger_per_tick * 2))
+	# Fill full pool without danger; verify per-drop scale/type and Rain.png frames.
+	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.RainAnyDangerOverrideForTest = 0
-	await get_tree().create_timer(0.1).timeout
-	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"No danger should keep 160 rain drops").is_equal(160)
-	events.RainAnyDangerOverrideForTest = 1
-	await get_tree().create_timer(0.1).timeout
-	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"NPC.AnyDanger must reduce rain spawn count to 5% (160 -> 8)").is_equal(8)
+	events.StartRain(true, 1.0)
+	events.SetWindForTest(0.75, 0.75)
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
 	var min_scale := 2.0
 	var max_scale := 0.0
 	var type_seen := {}
@@ -1857,16 +1924,24 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 		assert_bool(type_i >= 0 and type_i <= 2).override_failure_message(
 			"Rain drop type must be 0..2 (waterStyle 0 * 3 + rand.Next(3)), got %d" % type_i).is_true()
 		type_seen[type_i] = true
+		assert_bool(str(events.RainDropTexturePathForTest(i)).ends_with("weather/Rain.png")).override_failure_message(
+			"Rain drop material must sample vanilla Rain.png sprite sheet").is_true()
+		assert_bool(events.RainDropUvScaleForTest(i).is_equal_approx(
+			Vector2(2.0 / 168.0, 40.0 / 42.0))).override_failure_message(
+			"DrawRain source rect is (type*4, 0, 2, 40) on 168x42 sheet").is_true()
+		assert_float(float(events.RainDropUvOffsetForTest(i).x)).is_equal_approx(
+			type_i * 4.0 / 168.0, 0.0001)
+		assert_float(float(events.RainDropUvOffsetForTest(i).y)).is_equal_approx(0.0, 0.0001)
 	assert_bool(min_scale < max_scale).override_failure_message(
 		"Rain drop scales must vary per drop").is_true()
 	assert_bool(type_seen.size() >= 1).is_true()
 	events.RainAnyDangerOverrideForTest = -1
+	events.RainViewportWidthOverrideForTest = -1.0
 	events.CoinRainLuckRollOverrideForTest = -1
 	events.StopRain(true)
 
 	# Vanilla Main.snowing: SnowTileCount/SnowTileMax=6000 exponent 4-3*cloudAlpha;
 	# cap ceil(num4*(gfxQuality*0.5+0.5)+num4*0.1) with num4 truncated.
-	events.set_process(false)
 	events.SetWindForTest(0.0, 0.0)
 	events.SnowTileBlockingOverrideForTest = 0
 	events.SnowTileCountOverrideForTest = 6000
@@ -1874,7 +1949,6 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_bool(bool(events.SnowingActiveForTest)).override_failure_message(
 		"Dry snow biome with SnowTileCount>0 and SurfaceAtmospherics must run Main.snowing").is_true()
 	assert_float(float(events.SnowDustSpawnChanceForTest)).is_equal_approx(1.0, 0.0001)
-	var viewport_width := get_viewport().get_visible_rect().size.x
 	var num4_dry := int(floor(500.0 * viewport_width / 1920.0))
 	assert_int(int(events.SnowDustTargetCountForTest)).override_failure_message(
 		"SnowDust cap must be ceil(num4*1.1)").is_equal(int(ceil(num4_dry * 1.1)))
@@ -1925,9 +1999,19 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	assert_bool(bool(events.SnowScreenProjectionAvailableForTest)).override_failure_message(
 		"Headless world must expose active camera + terrain for snowing projection").is_true()
 	var viewport_size := get_viewport().get_visible_rect().size
-	var probe := viewport_size * 0.5
+	# Center of a 16x16 px vanilla tile cell near the screen center.
+	var probe := Vector2(
+		floor(viewport_size.x / 32.0) * 16.0 + 8.0,
+		floor(viewport_size.y / 32.0) * 16.0 + 8.0)
 	var cell: Vector3i = events.SnowScreenPointCellForTest(probe)
 	assert_bool(cell.x != -2147483648).is_true()
+	# Vanilla 16px tile lookup: all points in the same 16x16 cell use the same tile;
+	# the adjacent 16px cell maps one voxel away (16px = 1 voxel).
+	assert_bool(events.SnowScreenPointCellForTest(probe + Vector2(7.0, 7.0)) == cell).override_failure_message(
+		"Points within a 16x16 px tile cell must project to the same snow tile").is_true()
+	var next_tile_cell: Vector3i = events.SnowScreenPointCellForTest(probe + Vector2(8.0, 0.0))
+	assert_bool(next_tile_cell != cell).override_failure_message(
+		"Adjacent 16px tile cell must map to adjacent 3D voxel cell").is_true()
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
 	# Clear probe cell so it is known inactive (vanilla !tile.nactive()).
@@ -1938,7 +2022,6 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	tool.set_voxel(cell, int(world.GetBlockModel("Stone")))
 	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).override_failure_message(
 		"Active tile at spawn cell must block Main.snowing spawn").is_true()
-	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(probe)).is_true()
 	tool.set_voxel(cell, 0)
 	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).is_false()
 	# tile.wall != 0 blocks spawn (3D maps a wall face on any side of the cell).
@@ -1947,6 +2030,33 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 		"Wall at spawn cell must block Main.snowing spawn").is_true()
 	world.Walls.RemoveWall(cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0))
 	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).is_false()
+
+	# Vanilla Collision.SolidCollision(position - (5,5), 10, 10): the collision box
+	# samples a 10x10 px footprint, so a solid block covering only a corner sample cell
+	# must trigger damping while the center cell remains air.
+	var box_probe := Vector2.ZERO
+	var box_center_cell := Vector3i.ZERO
+	var box_corner_cell := Vector3i.ZERO
+	for shift in range(16):
+		var candidate := viewport_size * 0.5 + Vector2(shift, shift)
+		var candidate_center: Vector3i = events.SnowRawScreenPointCellForTest(candidate)
+		var candidate_corner: Vector3i = events.SnowRawScreenPointCellForTest(
+			candidate + Vector2(5.0, 5.0))
+		if candidate_center != candidate_corner:
+			box_probe = candidate
+			box_center_cell = candidate_center
+			box_corner_cell = candidate_corner
+			break
+	assert_bool(box_corner_cell != box_center_cell).override_failure_message(
+		"Must find a screen point whose 10x10 px box spans two voxel cells").is_true()
+	tool.set_voxel(box_center_cell, 0)
+	tool.set_voxel(box_corner_cell, 0)
+	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(box_probe)).is_false()
+	tool.set_voxel(box_corner_cell, int(world.GetBlockModel("Stone")))
+	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(box_probe)).override_failure_message(
+		"10x10 px collision box must hit a solid corner cell even when center is air").is_true()
+	tool.set_voxel(box_corner_cell, 0)
+	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(box_probe)).is_false()
 
 	# Spawn override 1 blocks all attempts; override 0 allows deterministic spawns.
 	events.SnowTileCountOverrideForTest = 6000

@@ -180,24 +180,33 @@ public partial class WorldEventManager : Node3D
         _rainContainer = new Node3D { Name = "RainStreaks", Visible = false };
         AddChild(_rainContainer);
 
-        var dropMesh = new BoxMesh { Size = new Vector3(0.03f, 0.55f, 0.03f) };
-        // Vanilla rain.type = Main.waterStyle * 3 + rand.Next(3); 3D maps the three
-        // water-style rain frames to subtly different blue tints.
-        var rainTints = new[]
-        {
-            new Color(0.68f, 0.84f, 1f, 0.55f),
-            new Color(0.60f, 0.88f, 1f, 0.52f),
-            new Color(0.76f, 0.82f, 1f, 0.58f),
-        };
+        // Vanilla Main.DrawRain uses Rain.png source rect (rain.type * 4, 0, 2, 40);
+        // Rain.png is 168x42 with 42 frames (waterStyle * 3 + rand.Next(3)).
+        // 3D maps frames 0..2 (waterStyle 0) onto camera-facing quads.
+        var rainTexture = LocalAssets.Image("weather/Rain");
+        var dropMesh = new QuadMesh { Size = new Vector2(0.03f, 0.60f) };
         _rainDropMaterials = new StandardMaterial3D[3];
-        for (int t = 0; t < rainTints.Length; t++)
+        for (int t = 0; t < _rainDropMaterials.Length; t++)
         {
-            _rainDropMaterials[t] = new StandardMaterial3D
+            var material = new StandardMaterial3D
             {
-                AlbedoColor = rainTints[t],
+                AlbedoColor = new Color(1f, 1f, 1f, 0.85f),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
             };
+            if (rainTexture != null)
+            {
+                material.AlbedoTexture = rainTexture;
+                material.Uv1Offset = new Vector3(t * 4f / 168f, 0f, 0f);
+                material.Uv1Scale = new Vector3(2f / 168f, 40f / 42f, 1f);
+            }
+            else
+            {
+                material.AlbedoColor = new Color(0.68f, 0.84f, 1f, 0.55f);
+            }
+            _rainDropMaterials[t] = material;
         }
         for (int i = 0; i < RainDropPoolSize; i++)
         {

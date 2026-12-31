@@ -20,9 +20,30 @@ DEST = ROOT / "resources" / "images"
 
 # Projectile IDs for the 24 vanilla kite items (Item.DefaultToKite mappings).
 PROJECTILE_IDS = [
-    766, 767, 768, 769, 770, 771,
-    822, 823, 824, 826, 827, 828, 829, 830,
-    838, 839, 840, 843, 844, 845, 846, 850, 852, 853,
+    766,
+    767,
+    768,
+    769,
+    770,
+    771,
+    822,
+    823,
+    824,
+    826,
+    827,
+    828,
+    829,
+    830,
+    838,
+    839,
+    840,
+    843,
+    844,
+    845,
+    846,
+    850,
+    852,
+    853,
 ]
 
 
@@ -40,8 +61,10 @@ def main() -> None:
         shutil.copyfile(src, dst)
         copied += 1
     total = len(PROJECTILE_IDS)
-    print(f"Copied {copied} new kite projectile sprites to {DEST.relative_to(ROOT)} "
-          f"({total - copied} already present)")
+    print(
+        f"Copied {copied} new kite projectile sprites to {DEST.relative_to(ROOT)} "
+        f"({total - copied} already present)"
+    )
 
 
 if __name__ == "__main__":

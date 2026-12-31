@@ -1144,6 +1144,7 @@ public partial class WorldEventManager
 
     /// <summary>Deterministic overlay Tick step for sky opacity fade tests.</summary>
     public void AdvanceWeatherOverlayForTest(float seconds) => _weatherOverlay?.Tick(seconds);
+    public void AdvanceWeatherVisualsForTest(float seconds) => UpdateWeatherVisuals(seconds);
 
     private void AdvanceOutsideWeatherEffectIntensity(float ticks)
     {

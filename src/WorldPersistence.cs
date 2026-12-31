@@ -1060,7 +1060,11 @@ public sealed class WorldPersistence
         foreach (var (pos, frame) in persistedFrames)
             dto.VoxelFrames.Add(new VoxelFrameDto
             {
-                X = pos.X, Y = pos.Y, Z = pos.Z, FrameX = frame.FrameX, FrameY = frame.FrameY,
+                X = pos.X,
+                Y = pos.Y,
+                Z = pos.Z,
+                FrameX = frame.FrameX,
+                FrameY = frame.FrameY,
             });
 
         var tree = main.GetTree();

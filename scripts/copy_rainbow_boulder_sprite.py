@@ -49,8 +49,10 @@ def main() -> None:
         shutil.copyfile(src, dst)
         copied += 1
     total = len(PROJECTILE_IDS) + len(BUFF_ICON_IDS)
-    print(f"Copied {copied} new Rainbow Boulder sprites to {DEST.relative_to(ROOT)} "
-          f"({total - copied} already present)")
+    print(
+        f"Copied {copied} new Rainbow Boulder sprites to {DEST.relative_to(ROOT)} "
+        f"({total - copied} already present)"
+    )
 
 
 if __name__ == "__main__":

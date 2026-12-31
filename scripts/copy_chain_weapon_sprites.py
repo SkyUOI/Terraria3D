@@ -33,8 +33,10 @@ def main() -> None:
             continue
         shutil.copyfile(src, dst)
         copied += 1
-    print(f"Copied {copied} new chain weapon projectile sprites to {DEST.relative_to(ROOT)} "
-          f"({len(PROJECTILE_IDS) - copied} already present)")
+    print(
+        f"Copied {copied} new chain weapon projectile sprites to {DEST.relative_to(ROOT)} "
+        f"({len(PROJECTILE_IDS) - copied} already present)"
+    )
 
 
 if __name__ == "__main__":

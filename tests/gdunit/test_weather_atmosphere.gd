@@ -79,6 +79,9 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 		"Rain with wind >= 0.4 should be a thunderstorm").is_true()
 	var sounds_before := int(events.ThunderSoundCueCount)
 	events.TriggerLightningForTest(true)
+	# Deterministic visual tick: thunderDelay=1 tick must expire regardless of
+	# headless frame delta timing.
+	events.AdvanceWeatherVisualsForTest(1.0 / 60.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(float(events.LightningFlash) > 0.02).override_failure_message(

@@ -107,12 +107,13 @@ func test_fish_ai016_stats_swim_chase_caps_bounce_and_dry_flop() -> void:
 		"Arapaima >8 speed should clamp to 7 px/tick").is_equal_approx(7.0, 0.01)
 	assert_float(arapaima.Fish016VelocityPx.y).is_equal_approx(-0.2, 0.005)
 
-	# Can't chase (player not wet): horizontal collision bounce reverses and then swims -2 + 0.1.
+	# Can't chase (player not wet): horizontal collision reverses velocity and
+	# direction, then swim accel adds -0.1 and 0.95 damp -> -1.995.
 	player.global_position = piranha.global_position + Vector3(4.0, -0.8, 0.0)
 	piranha.ResetFish016StateForTest(Vector3(2.0, 0.0, 0.0))
 	piranha.AdvanceFish016ForTest(1, true, false, true, true, false)
 	assert_float(piranha.Fish016VelocityPx.x).override_failure_message(
-		"Wet wall bounce should reverse horizontal velocity then add swim accel and 0.95 damp").is_equal_approx(-1.805, 0.01)
+		"Wet wall bounce should reverse velocity/direction then add -0.1 and 0.95 damp").is_equal_approx(-1.995, 0.01)
 	assert_float(piranha.Fish016Ai0).is_equal(1.0)
 
 	# Dry land: from rest the fish flops up 2..5 then gravity -0.3 -> 1.7..4.7.

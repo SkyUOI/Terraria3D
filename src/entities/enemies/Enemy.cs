@@ -188,8 +188,10 @@ public partial class Enemy : Entity
             ConfigureAi126StatueMimic();
         if (TypeId == "BoundTownSlimePurple")
             ConfigureAi125ClumsySlimeBalloon();
-        if (TypeId is "Piranha" or "CorruptGoldfish" or "CrimsonGoldfish" or "BloodFeeder" or
-            "Shark" or "AnglerFish" or "Arapaima")
+        if (TypeId is "Goldfish" or "GoldGoldfish" or "Pupfish" or "Dolphin" or
+            "Pufferfish" or "Orca" or "Piranha" or "CorruptGoldfish" or
+            "CrimsonGoldfish" or "BloodFeeder" or "Shark" or "AnglerFish" or
+            "Arapaima")
             ConfigureFishAi016();
         if (TypeId == "GraniteFlyer")
             ConfigureGraniteFlyer();
@@ -398,6 +400,8 @@ public partial class Enemy : Entity
             ReleasePalworldGuard();
         if (_casterActive)
             _casterHitResetPending = true;
+        if (_fish016Active)
+            _fish016JustHit = true;
         if (_palDistressed)
             PlayPalDistressedSound("pain");
         if (_ai026Kind != Ai026Kind.None)

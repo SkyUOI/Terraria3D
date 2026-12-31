@@ -61,11 +61,12 @@ public partial class FishAi016Tests
     [RequireGodotRuntime]
     public void WetBounceAndNonChasingOscillation()
     {
-        // Horizontal collision reverses horizontal velocity, then default swim accel adds +0.1.
+        // Horizontal collision reverses velocity and flips direction; default
+        // swim accel then adds 0.1 in the reversed direction, capped by 0.95 damp.
         var bounceH = Step(new Enemy.FishAi016State { VelocityPx = new Vector3(2f, 0f, 0f) },
             Enemy.FishAi016Kind.Default, new Vector3(100f, 0f, 0f),
             playerWet: false, collideH: true);
-        AssertFloat(bounceH.VelocityPx.X).IsEqualApprox(-1.805f, 0.001f);
+        AssertFloat(bounceH.VelocityPx.X).IsEqualApprox(-1.995f, 0.001f);
         AssertFloat(bounceH.VelocityPx.Y).IsEqualApprox(-0.01f, 0.001f);
         AssertFloat(bounceH.Ai0).IsEqual(1f);
 

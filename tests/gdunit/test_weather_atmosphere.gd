@@ -117,6 +117,9 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	assert_bool(bool(events.LightningBoltVisible)).is_true()
 	assert_int(int(events.ThunderSoundCueCount)).override_failure_message(
 		"Delayed thunder should play one vanilla Thunder_* cue").is_equal(sounds_before + 1)
+	# Instant thunder has thunderDistance=0: cue is positioned at the player location.
+	var player: CharacterBody3D = world.get_node("Player")
+	assert_bool(events.LastThunderCueWorldPosition.distance_to(player.global_position) < 0.1).is_true()
 	events.SetLightningFlashForTest(0.05, false)
 	await get_tree().create_timer(0.25).timeout
 	assert_bool(float(events.LightningFlash) <= 0.001).is_true()

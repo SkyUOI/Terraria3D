@@ -58,6 +58,7 @@ public partial class WorldEventManager
     public float LightningFlash { get; private set; }
     public bool LightningBoltVisible { get; private set; }
     public int ThunderSoundCueCount { get; private set; }
+    public Vector3 LastThunderCueWorldPosition { get; private set; }
     public int LightningTriggerCount { get; private set; }
     public int WeatherParticleCount => _weatherOverlay?.ActiveParticleCount ?? 0;
     public bool WeatherOverlayVisible => _weatherOverlay != null && _weatherOverlay.IsVisibleInTree();
@@ -1777,8 +1778,21 @@ public partial class WorldEventManager
                 _thunderDelayTicks = 0f;
                 if (!_thunderSkipSound)
                 {
-                    string sound = $"Thunder_{GD.RandRange(0, 5)}";
-                    SoundManager.Play(sound, -2f, 0f);
+                    // Vanilla Main.UpdateWeather background thunder: center = player tile center,
+                    // center.X += thunderDistance * 15 px * random sign, clamped near worldSurface.
+                    var main = MainScene;
+                    var terrain = main?.Terrain;
+                    var player = main?.Player;
+                    Vector3 cueWorld = player != null ? player.GlobalPosition : Vector3.Zero;
+                    if (terrain != null && player != null)
+                    {
+                        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+                        float offsetCells = _thunderDistance * 15f / 16f *
+                            (RollInt(2) == 0 ? -1f : 1f);
+                        cueWorld = terrain.ToGlobal(new Vector3(local.X + offsetCells, local.Y, local.Z));
+                    }
+                    LastThunderCueWorldPosition = cueWorld;
+                    SoundManager.Instance?.PlayLegacyWithRoll(43, 1, cueWorld, 1f, 0f, -2f, null);
                     ThunderSoundCueCount++;
                 }
                 _thunderSkipSound = false;

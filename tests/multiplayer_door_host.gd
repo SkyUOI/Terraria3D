@@ -132,7 +132,9 @@ func run_host():
 	await process_frame
 
 	# Client remote open from +Z side -> host authoritative -Z direction.
-	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 60.0,
+	# Polling IsOpen here can miss a fast open->close round trip; the client mirror
+	# already verifies the open state, and OpenDirection remains -1 after closing.
+	if not await _wait_until(func(): return int(net.DoorStateRequestsReceived) >= 1 and int(door_a.OpenDirection) == -1, 60.0,
 			"Client remote open of door A never reached host with direction -1."):
 		return
 	if not await _wait_until(func(): return not door_a.IsOpen and int(net.DoorStateRequestsReceived) >= 2, 60.0,

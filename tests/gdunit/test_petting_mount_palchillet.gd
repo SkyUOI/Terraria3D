@@ -43,6 +43,12 @@ func _spawn_world() -> Array:
 	sm.SetAmbientVolumeForTest(1.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	# Vanilla Player.PetMount special event 21 unlocks PET_THE_PET on first petting,
+	# adding the tracked AchievementComplete cue. Warm it with a non-Chillet type 61
+	# toggle so these tests measure only the PalChilletJoy mount-petting cue.
+	player.PetMountForTest(61, false)
+	player.PetMountForTest(61, false)
+	sm.StopTrackedSounds()
 	return [world, player, sm]
 
 func test_pet_mount_chillet_types_play_palchillet_joy_and_toggle() -> void:

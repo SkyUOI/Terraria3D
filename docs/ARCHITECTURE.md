@@ -21,18 +21,19 @@ Repository total exceeds **270k files** because packed models, extracted assets,
 | `.godot/`, `specified_godot/`, `vanilla-resource/`, `reports/` | 216k+ | Gitignored engine/cache/reference assets | Never scan |
 | `vanilla-source/` | 1,830 | Decompiled Terraria 1.4.6.2 C# spec (gitignored) | Search by exact class/method/ID name only |
 
-**Monolithic files — grep symbol first, read targeted line ranges only:**
-- `src/Player.cs` (9,403 lines)
-- `src/entities/bosses/Boss.cs` (5,330 lines)
-- `src/BlockPalette.cs` (4,108 lines)
-- `src/net/MultiplayerManager.cs` (4,098 lines)
-- `src/WorldFeatures.cs` (3,962 lines)
-- `src/entities/enemies/Enemy.Ai003Fighter.cs` (3,787 lines)
-- `src/entities/spawning/SpawnManager.cs` (2,745 lines)
-- `src/SmartCursorHelper.cs` (2,588 lines)
-- `src/world/WorldEventManager.Weather.cs` (2,506 lines)
-- `src/world/WiringSystem.cs` (2,350 lines)
-- `src/Main.cs` (1,677 lines), `src/WorldPersistence.cs` (1,641 lines)
+**Former monolithic files (split into cohesive `partial` files; grep symbol first and read targeted line ranges):**
+- `src/Player.cs` (1,393 lines) + 7 core partials (`AttackDispatch`, `MiningAndCrates`, `TerrainAndTrees`, `PlacementAndInteractions`, `WeaponsAndProjectiles`, `BuffsAndSentries`, `EquipmentAndPotions`) + weapon/feature partials
+- `src/entities/bosses/Boss.cs` (2,046 lines) + `Boss.{Betsy,Deerclops,QueenSlime,EmpressOfLight,PreHardmode,MidHardmode,Endgame,Drops,InvasionAudio,PlanteraThorns}.cs`
+- `src/BlockPalette.cs` (1,907 lines, **append-only tables + `Install()`**) + `BlockPalette.{AtlasRows,Meshes}.cs`
+- `src/net/MultiplayerManager.cs` (1,465 lines) + `MultiplayerManager.{WorldAndSync,MiningAndProxies,ChatAndAdmin,Entities,FurnitureAndDoors,LongMossScrape,StationsPylonsTorches,WiringAndPaint}.cs`
+- `src/WorldFeatures.cs` (391 lines) + `WorldFeatures.{SeedsAndMoss,Structures,RemixBiomes,UndergroundAndTrees}.cs`
+- `src/entities/enemies/Enemy.Ai003Fighter.cs` (969 lines) + `Enemy.Ai003Fighter.{StateMachine,Runtime}.cs`
+- `src/entities/spawning/SpawnManager.cs` (1,429 lines) + `SpawnManager.{BossPartsAndLunar,Critters,KillTile,TileBait}.cs`
+- `src/SmartCursorHelper.cs` (860 lines) + `SmartCursorHelper.{MiningAndBuilding,ToolsAndPlanting}.cs`
+- `src/world/WorldEventManager.Weather.cs` (1,762 lines) + standalone `src/world/WeatherOverlay.cs`
+- `src/world/WorldEventManager.cs` (1,329 lines) + `WorldEventManager.OldOnesArmy.cs`
+- `src/world/WiringSystem.cs` (1,380 lines) + `WiringSystem.Execution.cs`
+- `src/Main.cs` (1,721 lines), `src/WorldPersistence.cs` (1,647 lines)
 
 **Giant vanilla JSON files — query/patch with `rg -n -C 5`, Python, or `jq` only (never read end-to-end):**
 `resources/data/vanilla/items.json` (49,055 lines), `recipes.json` (40,761 lines), `entities.json` (8,499 lines), `loot_tables.json` (6,214 lines).
@@ -96,17 +97,21 @@ Repository total exceeds **270k files** because packed models, extracted assets,
 
 Do not assume a partial class file starts with the class name:
 
-- **`Player` (42 files):** `src/Player.cs`, `src/Player.*.cs`, plus `src/world/CreatureBanners.cs` and `src/world/PlayerLuck.cs`.
-- **`Enemy` (44 files):** `src/entities/enemies/Enemy.cs` + `Enemy.*.cs`. **`LunarEnemy` (6 files):** `LunarEnemy.cs` + `LunarEnemy.Ai*.cs`.
+- **`Player` (54 files):** `src/Player.cs`, `src/Player.*.cs` (including `AttackDispatch`, `MiningAndCrates`, `TerrainAndTrees`, `PlacementAndInteractions`, `WeaponsAndProjectiles`, `BuffsAndSentries`, `EquipmentAndPotions`), plus `src/world/CreatureBanners.cs` and `src/world/PlayerLuck.cs`.
+- **`Enemy` (46+ files):** `src/entities/enemies/Enemy.cs` + `Enemy.*.cs` (including `Enemy.Ai003Fighter.{StateMachine,Runtime}.cs`). **`LunarEnemy` (6 files):** `LunarEnemy.cs` + `LunarEnemy.Ai*.cs`.
 - **`MainGameUi` (23 files in `src/ui/main_game_ui/`):** filenames do *not* use a `MainGameUi.` prefix — `AchievementAdvisorHud.cs`, `AchievementPopups.cs`, `BannerClaiming.cs`, `ChatHud.cs`, `ChestActionsHud.cs`, `CraftingHud.cs`, `DresserWindow.cs`, `EquipmentHud.cs`, `InGameOptions.cs`, `InfoHud.cs`, `IngameEffectOverlays.cs`, `IngameExtras.cs`, `IngameOptionsRuntime.cs`, `InventoryHud.cs`, `InventoryTools.cs`, `MainGameUi.cs`, `MechanicalHud.cs`, `PylonHud.cs`, `ReforgeHud.cs`, `SettingsBridge.cs`, `StatusHud.cs`, `StylistHairWindow.cs`, `TownInteraction.cs`.
-- **`WorldEventManager` (10 files in `src/world/`):** `WorldEventManager.cs`, `WorldEventManager.*.cs`, plus `FrostLegionManager.cs`, `MartianMadnessManager.cs`, `MoonEventManager.cs`, `PirateInvasionManager.cs`.
+- **`WorldEventManager` (11 files in `src/world/`):** `WorldEventManager.cs`, `WorldEventManager.*.cs` (including `OldOnesArmy`, `Weather` — note `WeatherOverlay` now lives in `src/world/WeatherOverlay.cs`), plus `FrostLegionManager.cs`, `MartianMadnessManager.cs`, `MoonEventManager.cs`, `PirateInvasionManager.cs`.
 - **`Main` (9 files):** `src/Main.cs` + `src/Main.*.cs`.
-- **`Boss` (9 files in `src/entities/bosses/`):** `Boss.cs`, `Boss.*.cs`, plus `MartianSaucerBehaviors.cs`, `MoonBossBehaviors.cs`, `PirateShipBehaviors.cs`.
+- **`Boss` (14 files in `src/entities/bosses/`):** `Boss.cs`, `Boss.*.cs` (including `Betsy`, `Deerclops`, `QueenSlime`, `EmpressOfLight`, `Drops`), plus `MartianSaucerBehaviors.cs`, `MoonBossBehaviors.cs`, `PirateShipBehaviors.cs`.
 - **`PlacedHouseItem` (7 files in `src/`):** `PlacedFurniture.cs`, `PlacedBanner.cs`, `PlacedCrate.cs`, `PlacedDisplayDoll.cs`, `PlacedDisplayFurniture.cs`, `PlacedDoor.cs`, `PlacedModelFootprint.cs`.
-- **`MultiplayerManager` (6 files):** `src/net/MultiplayerManager.cs` + `MultiplayerManager.*.cs`.
+- **`MultiplayerManager` (9 files):** `src/net/MultiplayerManager.cs` + `MultiplayerManager.*.cs` (including `WorldAndSync`, `MiningAndProxies`, `ChatAndAdmin`).
 - **`SpecialEquipmentController` (6 files):** `src/items/SpecialEquipment.cs` + `SpecialEquipmentController.*.cs`.
 - **`AmbientCritter` (5 files):** `src/entities/AmbientCritter.cs` + `AmbientCritter.Ai*.cs`.
-- **`MiningSystem` (3 files):** `src/world/MiningSystem*.cs`. **`SpawnManager` (3 files):** `src/entities/spawning/SpawnManager*.cs`. **`FluidSystem` (2 files):** `src/world/FluidSystem*.cs`. **`PlacedStation` (2 files):** `src/PlacedFurniture.cs`, `src/PlacedFurniture.StationMining.cs`.
+- **`WorldFeatures` (5 files):** `src/WorldFeatures.cs` + `WorldFeatures.{SeedsAndMoss,Structures,RemixBiomes,UndergroundAndTrees}.cs`.
+- **`SpawnManager` (5 files):** `src/entities/spawning/SpawnManager*.cs` (including `BossPartsAndLunar`, `Critters`).
+- **`BlockPalette` (3 files):** `src/BlockPalette.cs` + `BlockPalette.{AtlasRows,Meshes}.cs`.
+- **`SmartCursorHelper` (3 files):** `src/SmartCursorHelper.cs` + `SmartCursorHelper.{MiningAndBuilding,ToolsAndPlanting}.cs`.
+- **`MiningSystem` (3 files):** `src/world/MiningSystem*.cs`. **`WiringSystem` (2 files):** `src/world/WiringSystem.cs`, `src/world/WiringSystem.Execution.cs`. **`FluidSystem` (2 files):** `src/world/FluidSystem*.cs`. **`PlacedStation` (2 files):** `src/PlacedFurniture.cs`, `src/PlacedFurniture.StationMining.cs`.
 
 ---
 

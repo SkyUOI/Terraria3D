@@ -31,16 +31,18 @@ reports/
 __pycache__/
 
 # Specified Godot Version
-specified_godot/
+specified_godot
 
-/.nuget/
+/.nuget
+
+/.venv
 
 # Blender backup files
 *.blend1
 
 # Reference vanilla assets & decompiled source (local reference only; never commit)
-/vanilla-resource/
-/vanilla-source/
+/vanilla-resource
+/vanilla-source
 
 .agent/
 

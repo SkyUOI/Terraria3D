@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -31,6 +33,12 @@ internal static class ProcessTestHelper
 
     public static string ResolveProjectRoot() =>
         ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\');
+
+    public static int FindFreeUdpPort()
+    {
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)udp.Client.LocalEndPoint!).Port;
+    }
 
     public static string ConfigureIsolatedUserDir(
         ProcessStartInfo psi,

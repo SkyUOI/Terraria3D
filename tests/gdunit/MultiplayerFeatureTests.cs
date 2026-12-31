@@ -235,11 +235,16 @@ public partial class MultiplayerFeatureTests
         string temp = Path.Combine(Path.GetTempPath(), $"t3d_social_{Guid.NewGuid():N}");
         string hostDir = Path.Combine(temp, "host");
         string clientDir = Path.Combine(temp, "client");
+        int socialPort = ProcessTestHelper.FindFreeUdpPort();
         Process? host = null;
         try
         {
             host = StartScriptProcess("tests/multiplayer_social_host.gd", hostDir,
-                new Dictionary<string, string> { ["MP_BANLIST"] = Path.Combine(temp, "banlist.txt") });
+                new Dictionary<string, string>
+                {
+                    ["MP_BANLIST"] = Path.Combine(temp, "banlist.txt"),
+                    ["MP_SOCIAL_PORT"] = socialPort.ToString(),
+                });
             var output = new StringBuilder();
             using var ready = new ManualResetEventSlim(false);
             host.OutputDataReceived += (_, e) =>
@@ -258,7 +263,10 @@ public partial class MultiplayerFeatureTests
             AssertBool(ready.Wait(120_000))
                 .OverrideFailureMessage($"Host never became ready:\n{output}")
                 .IsTrue();
-            var client = ProcessTestHelper.RunChildScript("tests/multiplayer_social_client.gd", clientDir, seedTestWorld: true, timeoutMs: 180_000);
+            var client = ProcessTestHelper.RunChildScript("tests/multiplayer_social_client.gd", clientDir,
+                seedTestWorld: true,
+                extraEnv: new Dictionary<string, string> { ["MP_SOCIAL_PORT"] = socialPort.ToString() },
+                timeoutMs: 180_000);
             bool hostExited = host.WaitForExit(180_000);
             if (!hostExited) KillQuietly(host);
             else host.WaitForExit();
@@ -369,22 +377,22 @@ public partial class MultiplayerFeatureTests
     [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void HandshakeRejectsWrongPassword() =>
-        RunGuardCase("wrongpass", 17961, password: "wrong", expect: "WrongPassword");
+        RunGuardCase("wrongpass", ProcessTestHelper.FindFreeUdpPort(), password: "wrong", expect: "WrongPassword");
 
     [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void HandshakeRejectsBannedPlayer() =>
-        RunGuardCase("banned", 17962, password: "", expect: "Banned");
+        RunGuardCase("banned", ProcessTestHelper.FindFreeUdpPort(), password: "", expect: "Banned");
 
     [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void HandshakeRejectsWhenServerFull() =>
-        RunGuardCase("full", 17963, password: "", expect: "Full");
+        RunGuardCase("full", ProcessTestHelper.FindFreeUdpPort(), password: "", expect: "Full");
 
     [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
     public void HostDisconnectShowsFailureOverlay() =>
-        RunGuardCase("disconnect", 17964, password: "correct");
+        RunGuardCase("disconnect", ProcessTestHelper.FindFreeUdpPort(), password: "correct");
 
     [TestCase(Timeout = 360_000)]
     [RequireGodotRuntime]
@@ -393,6 +401,10 @@ public partial class MultiplayerFeatureTests
         string temp = Path.Combine(Path.GetTempPath(), $"t3d_cli_{Guid.NewGuid():N}");
         string serverDir = Path.Combine(temp, "server");
         string clientDir = Path.Combine(temp, "client");
+        int cfgPort = ProcessTestHelper.FindFreeUdpPort();
+        int cliPort = ProcessTestHelper.FindFreeUdpPort();
+        while (cliPort == cfgPort)
+            cliPort = ProcessTestHelper.FindFreeUdpPort();
         Process? server = null;
         Process? client = null;
         try
@@ -406,7 +418,7 @@ public partial class MultiplayerFeatureTests
                 "autocreate=2\n" +
                 "difficulty=Classic\n" +
                 "worldevil=Corruption\n" +
-                "port=17970\n" +
+                $"port={cfgPort}\n" +
                 "maxplayers=4\n" +
                 "password=cfgpass\n" +
                 "motd=Config MOTD\n" +
@@ -435,7 +447,7 @@ public partial class MultiplayerFeatureTests
             serverPsi.ArgumentList.Add("--path");
             serverPsi.ArgumentList.Add(root);
             serverPsi.ArgumentList.Add("--");
-            foreach (string a in new[] { "-config", config, "-port", "17971" })
+            foreach (string a in new[] { "-config", config, "-port", cliPort.ToString() })
                 serverPsi.ArgumentList.Add(a);
             ProcessTestHelper.ConfigureIsolatedUserDir(serverPsi, serverDir);
             // ConfigureIsolatedUserDir seeds Test.wld only when requested; keep the exact original bytes.
@@ -448,7 +460,7 @@ public partial class MultiplayerFeatureTests
             {
                 if (e.Data == null) return;
                 lock (serverOut) serverOut.AppendLine(e.Data);
-                if (e.Data.Contains("Listening on port 17971", StringComparison.Ordinal)) listening.Set();
+                if (e.Data.Contains($"Listening on port {cliPort}", StringComparison.Ordinal)) listening.Set();
             };
             server.ErrorDataReceived += (_, e) =>
             {
@@ -482,7 +494,7 @@ public partial class MultiplayerFeatureTests
             clientPsi.ArgumentList.Add("--path");
             clientPsi.ArgumentList.Add(root);
             clientPsi.ArgumentList.Add("--");
-            foreach (string a in new[] { "-j", "127.0.0.1", "-p", "17971", "-pass", "cfgpass", "-language", "en-US" })
+            foreach (string a in new[] { "-j", "127.0.0.1", "-p", cliPort.ToString(), "-pass", "cfgpass", "-language", "en-US" })
                 clientPsi.ArgumentList.Add(a);
             ProcessTestHelper.ConfigureIsolatedUserDir(clientPsi, clientDir);
             File.WriteAllText(clientLocalWld, originalWorld + "\n");
@@ -530,7 +542,7 @@ public partial class MultiplayerFeatureTests
             AssertInt(server.ExitCode).OverrideFailureMessage(hostLog).IsEqual(0);
             AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(hostLog)).OverrideFailureMessage(hostLog).IsFalse();
             AssertString(hostLog).Contains("Terraria Server v1.4.6.2");
-            AssertString(hostLog).Contains("Listening on port 17971");
+            AssertString(hostLog).Contains($"Listening on port {cliPort}");
             AssertString(hostLog).Contains("Available commands:");
             AssertString(hostLog).Contains("Player limit: 4");
             AssertString(hostLog).Contains("Password: cfgpass");

@@ -1,9 +1,10 @@
 extends SceneTree
 
 # Client half of the two-process multiplayer social/HUD/progress regression.
-const PORT := 17951
+const DEFAULT_PORT := 17951
 const HOST_SEED := 2111255746
 
+var port := DEFAULT_PORT
 var world
 var player
 var net
@@ -11,6 +12,9 @@ var settled := false
 var start_ms := 0
 
 func _initialize():
+	var port_text := OS.get_environment("MP_SOCIAL_PORT").strip_edges()
+	if port_text.is_valid_int():
+		port = int(port_text)
 	start_ms = Time.get_ticks_msec()
 	DirAccess.make_dir_recursive_absolute("user://Worlds")
 	var f := FileAccess.open("user://Worlds/Test.wld", FileAccess.WRITE)
@@ -54,7 +58,7 @@ func run_client():
 	world.get_node("SpawnManager/SpawnTimer").stop()
 	player.Health = 100000
 	player.HealthMax = 100000
-	var err = net.JoinServerWithPassword("127.0.0.1", PORT, "secret")
+	var err = net.JoinServerWithPassword("127.0.0.1", port, "secret")
 	if err != OK:
 		return fail("JoinServerWithPassword failed: %s" % str(err))
 

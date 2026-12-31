@@ -73,5 +73,5 @@ public partial class Player
 
     /// <summary>Apply vanilla melee flask imbue (Weapon Imbue buffs) to a spear hit.</summary>
     public int ApplySpearFlaskImbue(Entity target, int damage) =>
-        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true);
+        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true, isDirectMelee: false);
 }

@@ -324,7 +324,8 @@ public partial class Player
             Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
             int appliedExtraDamage = extraDamage;
             if (target is Entity flaskTarget)
-                appliedExtraDamage = ApplyFlaskImbueToEntity(flaskTarget, appliedExtraDamage, true);
+                appliedExtraDamage = ApplyFlaskImbueToEntity(flaskTarget, appliedExtraDamage, true,
+                    applyMagmaStone: false);
             ApplyWhipTagToTarget(collider, extraItemId);
             hits++;
             if (target is Entity whipVictim)

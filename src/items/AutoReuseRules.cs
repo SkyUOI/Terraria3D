@@ -18,17 +18,21 @@ public static class AutoReuseRules
     /// </summary>
     public const float HeldUseFallbackCooldownSeconds = 0.12f;
 
-    public static bool AllowsHeldUse(string? itemId, int damage, bool autoReuseAllItems)
+    public static bool AllowsHeldUse(string? itemId, int damage, bool autoReuseAllItems,
+        bool autoReuseGlove = false, bool gloveEligible = false)
     {
         if (string.IsNullOrEmpty(itemId)) return false;
         if (VanillaAutoReuse.HasAutoReuse(itemId)) return true;
+        if (autoReuseGlove && gloveEligible) return true;
         return autoReuseAllItems && damage > 0;
     }
 
-    public static bool AllowsHeldUse(ItemStack? selected, bool autoReuseAllItems)
+    public static bool AllowsHeldUse(ItemStack? selected, bool autoReuseAllItems,
+        bool autoReuseGlove = false, bool gloveEligible = false)
     {
         if (selected == null || selected.IsEmpty || string.IsNullOrEmpty(selected.ItemId))
             return false;
-        return AllowsHeldUse(selected.ItemId, selected.Type?.Damage ?? 0, autoReuseAllItems);
+        return AllowsHeldUse(selected.ItemId, selected.Type?.Damage ?? 0, autoReuseAllItems,
+            autoReuseGlove, gloveEligible);
     }
 }

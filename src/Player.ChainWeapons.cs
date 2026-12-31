@@ -68,5 +68,5 @@ public partial class Player
 
     /// <summary>Apply vanilla melee flask imbue (Weapon Imbue buffs) to a chain weapon hit.</summary>
     public int ApplyChainFlaskImbue(Entity target, int damage) =>
-        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true);
+        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true, isDirectMelee: false);
 }

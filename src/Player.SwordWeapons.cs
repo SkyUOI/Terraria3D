@@ -55,12 +55,13 @@ public partial class Player
         if (_camera3D == null) return;
         var spaceState = GetWorld3D()?.DirectSpaceState;
         if (spaceState == null) return;
-        var sphere = new SphereShape3D { Radius = 1.0f };
+        float meleeScale = MeleeScaleMultiplier;
+        var sphere = new SphereShape3D { Radius = 1.0f * meleeScale };
         var query = new PhysicsShapeQueryParameters3D
         {
             Shape = sphere,
             Transform = new Transform3D(Basis.Identity,
-                _camera3D.GlobalPosition - _camera3D.GlobalBasis.Z * 2.5f),
+                _camera3D.GlobalPosition - _camera3D.GlobalBasis.Z * (2.5f * meleeScale)),
             CollisionMask = 1,
         };
         IDamageable? hitTarget = null;
@@ -162,5 +163,5 @@ public partial class Player
 
     /// <summary>Apply vanilla melee flask imbue (Weapon Imbue buffs) to sword projectile hits.</summary>
     public int ApplySwordFlaskImbue(Entity target, int damage) =>
-        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true);
+        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true, isDirectMelee: false);
 }

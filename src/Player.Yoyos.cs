@@ -69,5 +69,5 @@ public partial class Player
 
     /// <summary>Apply vanilla melee flask imbue (Weapon Imbue buffs) to a yoyo hit.</summary>
     public int ApplyYoyoFlaskImbue(Entity target, int damage) =>
-        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true);
+        ApplyFlaskImbueToEntity(target, damage, applyNaniteDamageBoost: true, isDirectMelee: false);
 }

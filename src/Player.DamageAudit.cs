@@ -35,9 +35,18 @@ public partial class Player
     internal int ComputeSelectedWeaponBaseDamage(ItemType type) =>
         ItemPrefix.ApplyWeaponDamage(type.Damage, Inventory.SelectedItem?.PrefixId ?? 0);
 
-    /// <summary>Vanilla Item.Prefix applies knockBack *= kb before ItemCheck uses GetWeaponKnockback.</summary>
-    internal float ApplySelectedPrefixKnockback(float baseKnockback) =>
-        baseKnockback * SelectedItemPrefixKnockbackMult;
+    /// <summary>
+    /// Vanilla Item.Prefix applies knockBack *= kb before ItemCheck uses GetWeaponKnockback,
+    /// which doubles melee weapon knockback while kbGlove (Titan/Power/Mechanical/Fire Gauntlet)
+    /// is equipped (Player.cs 44561-44567).
+    /// </summary>
+    internal float ApplySelectedPrefixKnockback(float baseKnockback)
+    {
+        float knockback = baseKnockback * SelectedItemPrefixKnockbackMult;
+        if (HasKbGlove && SelectedItemIsMeleeWeapon)
+            knockback *= MeleeGloveKnockbackMultiplier;
+        return knockback;
+    }
 
     /// <summary>Vanilla Item.knockBack for magic weapons (Item.cs SetDefaults / SetWeaponValues).</summary>
     private static float VanillaMagicKnockback(string itemId) => itemId switch

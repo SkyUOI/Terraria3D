@@ -1141,7 +1141,8 @@ public partial class Player
     /// Potent Acid 1s; Cursed Flames 3-6s; Fire 3-6s; Gold Midas 2s; Ichor 10-19s; Nanites Confused 1-3s
     /// and +5% damage; Poison 5-9s; Party spawns confetti.
     /// </summary>
-    private int ApplyFlaskImbueToEntity(Entity target, int damage, bool applyNaniteDamageBoost = true)
+    private int ApplyFlaskImbueToEntity(Entity target, int damage, bool applyNaniteDamageBoost = true,
+        bool isDirectMelee = true, bool applyMagmaStone = true)
     {
         if (target == null || target.IsDead) return damage;
         if (Buffs.HasBuff("WeaponImbueVenom"))
@@ -1169,6 +1170,8 @@ public partial class Player
             target.ApplyEntityDebuff("Poisoned", GD.RandRange(5, 9));
         else if (Buffs.HasBuff("WeaponImbueConfetti"))
             SpawnFlaskConfetti(target);
+        if (applyMagmaStone)
+            ApplyMagmaStoneMeleeProc(target, projectile: !isDirectMelee);
         return damage;
     }
 

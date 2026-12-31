@@ -874,7 +874,8 @@ public partial class Player : CharacterBody3D, IDamageable
             Vector2 pointer = GetViewport().GetMousePosition();
             if (_mainGameUi.PointInUi(pointer)) return false;
         }
-        if (!SmartCursorWanted && !AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem, GameSettings.AutoReuseAllItems))
+        if (!SmartCursorWanted && !AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem,
+                GameSettings.AutoReuseAllItems, HasAutoReuseGlove, SelectedItemGloveAutoswingEligible))
             return false;
         PerformAttack(freshClick: false);
         if (_useCooldown <= 0f)

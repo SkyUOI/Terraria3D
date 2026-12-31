@@ -673,7 +673,8 @@ public partial class Player
         set => GameSettings.AutoReuseAllItems = value;
     }
     /// <summary>Whether the currently selected item would repeat while the use button is held.</summary>
-    public bool SelectedItemAllowsHeldUse => AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem, GameSettings.AutoReuseAllItems);
+    public bool SelectedItemAllowsHeldUse => AutoReuseRules.AllowsHeldUse(Inventory.SelectedItem,
+        GameSettings.AutoReuseAllItems, HasAutoReuseGlove, SelectedItemGloveAutoswingEligible);
     public static void ResetWeaponHitImmunity() => items.WeaponHitImmunity.Reset();
     public void ClearWeaponHitImmunityForTest() => items.WeaponHitImmunity.Reset();
     public void ResetUseCooldownForTest() => _useCooldown = 0f;

@@ -692,9 +692,12 @@ public partial class Player
             IDamageable? meleeHitTarget = null;
             var spaceState = GetWorld3D().DirectSpaceState;
             var origin = _camera3D.GlobalPosition;
-            float range = isWhip ? 4.2f * WhipRangeMultiplier : (selected.ItemId == "PiercingStarlight" ? 3.1f : 2.5f);
+            // Vanilla meleeScaleGlove scales melee item hitboxes by 1.1x (Player.ApplyMeleeScale).
+            float meleeScale = isWhip ? 1f : MeleeScaleMultiplier;
+            float range = (isWhip ? 4.2f * WhipRangeMultiplier : (selected.ItemId == "PiercingStarlight" ? 3.1f : 2.5f)) *
+                meleeScale;
 
-            var sphere = new SphereShape3D { Radius = 1.0f };
+            var sphere = new SphereShape3D { Radius = 1.0f * meleeScale };
             var query = new PhysicsShapeQueryParameters3D
             {
                 Shape = sphere,
@@ -733,7 +736,8 @@ public partial class Player
                     }
 
                     if (target is Entity flaskTarget)
-                        damage = ApplyFlaskImbueToEntity(flaskTarget, damage, applyNaniteDamageBoost: !isWhip);
+                        damage = ApplyFlaskImbueToEntity(flaskTarget, damage,
+                            applyNaniteDamageBoost: !isWhip, isDirectMelee: !isWhip, applyMagmaStone: !isWhip);
                     if (isWhip && target is Entity whipVictim)
                     {
                         // Vanilla whip Projectile uses local NPC immunity (-1 cooldown); each swing

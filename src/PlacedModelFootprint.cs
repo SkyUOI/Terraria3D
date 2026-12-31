@@ -157,6 +157,26 @@ public partial class PlacedHouseItem
         AddToGroup(FloorModels);
         if (GetParent() is Main floorMain)
             floorMain.SpatialIndex.RegisterFloorModel(this);
+        // Vanilla Main.tileSolid[138/484/664/711/712/713/714/715/716] = true: placed
+        // boulders are solid blocks (2x2x1 tiles), never walk-through decorations.
+        if (MiningSystem.IsBoulderFurnitureId(FurnitureId))
+        {
+            float height = size.Y * Constants.BlockSize;
+            var body = new StaticBody3D
+            {
+                Name = "BoulderBody",
+                Position = Vector3.Up * (height / 2f),
+            };
+            body.AddChild(new CollisionShape3D
+            {
+                Shape = new BoxShape3D
+                {
+                    Size = new Vector3(size.X * Constants.BlockSize, height, Constants.BlockSize),
+                },
+            });
+            AddChild(body);
+            return;
+        }
         // Main.tileSolidTop: 14/469, 18, 19, 87, 101. Bathtubs count for
         // RoomNeeds, but their rim is not a standable platform.
         bool isPlatform = FurnitureId.EndsWith("Platform", System.StringComparison.Ordinal) ||
@@ -206,6 +226,8 @@ public partial class PlacedHouseItem
             EchoVisibility.Refresh(main);
             return true;
         }
+        if (MiningSystem.IsBoulderFurnitureId(FurnitureId))
+            return TakeBoulder(main);
         if (IsSyncedFurniture(FurnitureId))
         {
             var net = main.Network;
@@ -213,10 +235,6 @@ public partial class PlacedHouseItem
                 return net.RequestFurnitureRemove(VoxelPos, FurnitureId);
             if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
                 return false;
-            if (FurnitureId == "RainbowBoulder")
-                RainbowBoulderProjectile.Spawn(main, ModelBounds.GetCenter() + Vector3.Up * 0.35f, main.Player);
-            if (FurnitureId == "LifeCrystalBoulder")
-                LifeCrystalBoulderProjectile.Spawn(main, ModelBounds.GetCenter(), main.Player, VoxelPos);
             if (net is { SessionActive: true, IsHosting: true })
                 net.NotifyHostFurnitureRemoved(VoxelPos, FurnitureId);
             QueueFree();
@@ -226,6 +244,29 @@ public partial class PlacedHouseItem
         }
         if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1, ModelBounds.GetCenter()) == null)
             return false;
+        QueueFree();
+        CrateSupportChangedForRemovedFloor(main, this);
+        SmallDecorSupportChangedForRemovedTable(main, this);
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.KillTile + Check2x2 for TileID.Sets.Boulders: a broken or
+    /// unsupported 2x2 boulder never drops its item (KillTile_GetItemDrops returns 0 for
+    /// 138/484/664/665/711-716) and turns into its rolling hazard projectile at the
+    /// 2x2 footprint center (Check2x2 41424-41458).
+    /// </summary>
+    private bool TakeBoulder(Main main)
+    {
+        var net = main.Network;
+        bool synced = IsSyncedFurniture(FurnitureId);
+        if (synced && net is { SessionActive: true, IsClient: true })
+            return net.RequestFurnitureRemove(VoxelPos, FurnitureId);
+        if (BoulderProjectile.Spawn(main, FurnitureId, ModelBounds.GetCenter(),
+                main.Player, VoxelPos) == null)
+            return false;
+        if (synced && net is { SessionActive: true, IsHosting: true })
+            net.NotifyHostFurnitureRemoved(VoxelPos, FurnitureId);
         QueueFree();
         CrateSupportChangedForRemovedFloor(main, this);
         SmallDecorSupportChangedForRemovedTable(main, this);

@@ -107,7 +107,10 @@ func test_life_crystal_boulder_projectile_rolls_kills_on_wall_and_drops_life_cry
 	var life_drops_before := _drop_total("LifeCrystal")
 	_break_boulder(player, origin)
 	assert_bool(not is_instance_valid(boulder) or boulder.is_queued_for_deletion()).is_true()
-	assert_int(_drop_total("LifeCrystalBoulder")).is_equal(boulder_drops_before + 1)
+	# Vanilla KillTile_GetItemDrops case 665 returns dropItem 0: the placed boulder never
+	# drops its item back, it only spawns Projectile 1014 (Check2x2).
+	assert_int(_drop_total("LifeCrystalBoulder")).override_failure_message(
+		"Broken LifeCrystalBoulder must not drop a LifeCrystalBoulder item").is_equal(boulder_drops_before)
 
 	var projectiles := get_tree().get_nodes_in_group("life_crystal_boulder")
 	assert_int(projectiles.size()).override_failure_message(

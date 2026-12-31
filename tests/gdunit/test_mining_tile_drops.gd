@@ -690,7 +690,7 @@ func test_boulder_check_boulder_chest_blocks_removal_with_above_support() -> voi
 		if is_instance_valid(drop) and str(drop.ItemId) == "Boulder":
 			found_boulder = true
 	assert_bool(found_boulder).override_failure_message(
-		"mined boulder should drop Boulder item").is_true()
+		"broken boulder must not drop a Boulder item (vanilla drops no item; Projectile 99 spawns)").is_false()
 
 	tool = null
 	await Helper.dispose_world(self, world)

@@ -5,10 +5,13 @@ stride with 2 px grid seams).  The 32x32 heart sprite is stripped to a seamless
 32x32 frame and downsampled 2x to the standard 16x16 logical voxel grid used by
 the tile-prop batch (1 logical voxel = 2 source pixels).
 
-World scale follows Terraria's 16 px = 1 block mapping: the 2x2 crystal spans
-2x2 blocks (16 logical voxels x 1/8 block), bottom-grounded on the occupied
-voxel cell and centred on its X/Z axis (mesh space x/z in [-0.5, 1.5], y in
-[0, 2]).  The PropLodSystem renders the full 3D mesh in local voxel space.
+World scale follows Terraria's 16 px = 1 block mapping: the 2x2 crystal spans a
+vanilla TileObjectData Style2x2 footprint of 2 columns x 2 rows x 1 block deep
+(anchor voxel is the bottom-left cell).  Mesh space occupies exactly
+[0, 2] x [0, 2] x [0, 1] in block units relative to the anchor voxel cell, so
+the 3D heart fills the four solid voxel cells (anchor + three part cells)
+without spilling outside the footprint.  The PropLodSystem renders the full 3D
+mesh in local voxel space.
 
 Output joins ``build_crossed_props_3d.py`` as the 23rd tile prop so the shared
 ``resources/tiles/models/props_palette.png`` palette stays append-only and all
@@ -30,7 +33,8 @@ PROP_NAME = "lifecrystalblock"
 GRID_N = 16
 # 16 logical voxels span 32 source pixels = 2 Terraria tiles = 2 world blocks.
 WORLD_BLOCKS = 2.0
-DEPTH_CAP = 10
+# 8 logical voxels = 1 block deep; the depth band stays inside the 1-block Z cell.
+DEPTH_CAP = 8
 # Depth band is centred on the cell centre (grid coordinate 8 of 0..16).
 DEPTH_CENTER = 8
 
@@ -67,8 +71,10 @@ def build_wild_life_crystal():
         PROP_NAME,
         grid_n=GRID_N,
         y_scale=WORLD_BLOCKS / GRID_N,
-        xz_scale=WORLD_BLOCKS,
-        xz_offset=-0.5,
+        x_scale=WORLD_BLOCKS,
+        x_offset=0.0,
+        z_scale=WORLD_BLOCKS,
+        z_offset=-0.5,
     )
 
     for r in range(GRID_N):
@@ -160,7 +166,7 @@ def _preview(grid) -> None:
         y0 = (GRID_N - 1 - vy) * scale
         front.paste(rgb + (255,), (x0, y0, x0 + scale, y0 + scale))
     for (vy, vz), rgb in side_px.items():
-        x0 = (vz - 3) * scale
+        x0 = (vz - (DEPTH_CENTER - DEPTH_CAP // 2)) * scale
         y0 = (GRID_N - 1 - vy) * scale
         side.paste(rgb + (255,), (x0, y0, x0 + scale, y0 + scale))
     src = sprite.resize((GRID_N * scale, GRID_N * scale), Image.Resampling.NEAREST)

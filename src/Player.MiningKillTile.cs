@@ -78,6 +78,18 @@ public partial class Player
             BreakHiveBlock(cell);
             return;
         }
+        if (blockId == WildLifeCrystalBlockRules.BlockId)
+        {
+            // Vanilla 2x2 tile 12: breaking any of the four cells removes the entire heart
+            // while KillTile drops exactly one LifeCrystal.
+            var remaining = new List<Vector3I>();
+            WildLifeCrystalBlockRules.CollectNearbyCrystalCells(tool, cell, remaining);
+            foreach (Vector3I other in remaining)
+            {
+                if (!WildLifeCrystalBlockRules.IsModel((int)tool.GetVoxel(other))) continue;
+                RemoveTerrainCell(tool, other);
+            }
+        }
         string? dropId = Blocks.DropItemId(blockId);
         if (!string.IsNullOrEmpty(dropId))
             SpawnTileDrop(dropId, 1, cell);

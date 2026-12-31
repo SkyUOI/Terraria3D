@@ -70,37 +70,52 @@ func _id(progress: Node, m: int) -> String:
 
 func _scan_crystals(world: Node, progress: Node, origin: Vector3i, size: Vector3i) -> Dictionary:
 	var buf := _gen(world, origin, size)
+	var anchor_model := int(world.GetBlockModel("LifeCrystalBlock"))
+	var part_model := int(world.GetBlockModel("LifeCrystalBlockPart"))
 	var count := 0
 	var bad_surface := 0
 	var bad_band := 0
 	var bad_support := 0
+	var bad_structure := 0
 	var first_cell := Vector3i.ZERO
 	var first_found := false
 	for z in size.z:
 		for x in size.x:
 			for y in size.y:
-				if _id(progress, int(buf.get_voxel(x, y, z, 0))) != "LifeCrystalBlock":
+				# Count 2x2 tile objects once via the bottom-left anchor cell model.
+				# Cropped anchors at the buffer edge are validated by the overlap-seam test.
+				if int(buf.get_voxel(x, y, z, 0)) != anchor_model:
+					continue
+				if x + 1 >= size.x or y + 1 >= size.y:
 					continue
 				count += 1
 				var cell := origin + Vector3i(x, y, z)
-				var depth := int(progress.GetSurfaceHeightAt(cell.x, cell.z)) - cell.y
-				var in_roof := depth >= 0 and depth < 192 and cell.y <= 6
-				var in_band := depth > 220 and depth < 330
-				if not in_roof and not in_band:
-					if depth <= 0 or depth > 220:
-						bad_surface += 1
-					else:
-						bad_band += 1
+				if int(buf.get_voxel(x + 1, y, z, 0)) != part_model or \
+						int(buf.get_voxel(x, y + 1, z, 0)) != part_model or \
+						int(buf.get_voxel(x + 1, y + 1, z, 0)) != part_model:
+					bad_structure += 1
+				for offset in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+					var c := cell + Vector3i(offset.x, offset.y, 0)
+					var depth := int(progress.GetSurfaceHeightAt(c.x, c.z)) - c.y
+					var in_roof := depth >= 0 and depth < 192 and c.y <= 6
+					var in_band := depth > 220 and depth < 330
+					if not in_roof and not in_band:
+						if depth <= 0 or depth > 220:
+							bad_surface += 1
+						else:
+							bad_band += 1
 				if not first_found:
 					first_found = true
 					first_cell = cell
-					# Probe the supporting floor and open headroom in the same buffer.
-					if y == 0 or y + 1 >= size.y or int(buf.get_voxel(x, y - 1, z, 0)) == 0 \
-							or int(buf.get_voxel(x, y + 1, z, 0)) != 0:
+					# Probe the supporting floor under both bottom-row columns in the buffer.
+					if y == 0 or x + 1 >= size.x or \
+							int(buf.get_voxel(x, y - 1, z, 0)) == 0 or \
+							int(buf.get_voxel(x + 1, y - 1, z, 0)) == 0:
 						bad_support += 1
 	return {
 		"count": count, "bad_surface": bad_surface, "bad_band": bad_band,
-		"bad_support": bad_support, "first": first_cell if first_found else Vector3i.ZERO,
+		"bad_support": bad_support, "bad_structure": bad_structure,
+		"first": first_cell if first_found else Vector3i.ZERO,
 	}
 
 func _assert_overlap_equal(world: Node, origin: Vector3i, size: Vector3i, label: String) -> void:
@@ -131,6 +146,8 @@ func test_remix_natural_life_crystals_roof_surface_band_and_seams() -> void:
 		"Remix inverted roof caves below worldSurface line must generate LifeCrystalBlock hearts").is_greater(0)
 	assert_int(int(roof_stats["bad_surface"]) + int(roof_stats["bad_band"])).is_equal(0)
 	assert_int(int(roof_stats["bad_support"])).is_equal(0)
+	assert_int(int(roof_stats["bad_structure"])).override_failure_message(
+		"every Remix roof crystal anchor must have its three 2x2 part cells").is_equal(0)
 
 	# 2. Relocated surface-band caves (depth 271..318 around center).
 	var band_stats := _scan_crystals(world, progress,
@@ -139,6 +156,8 @@ func test_remix_natural_life_crystals_roof_surface_band_and_seams() -> void:
 		"Remix relocated surface-band caves must generate LifeCrystalBlock hearts").is_greater(0)
 	assert_int(int(band_stats["bad_surface"]) + int(band_stats["bad_band"])).is_equal(0)
 	assert_int(int(band_stats["bad_support"])).is_equal(0)
+	assert_int(int(band_stats["bad_structure"])).override_failure_message(
+		"every Remix surface-band crystal anchor must have its three 2x2 part cells").is_equal(0)
 
 	# 3. Relocated surface top and mushroom layer must stay clear of natural crystals.
 	var surface_probe := _gen(world, Vector3i(-16, playable + 1, -16), Vector3i(32, 4, 32))
@@ -161,9 +180,10 @@ func test_remix_natural_life_crystals_roof_surface_band_and_seams() -> void:
 	_assert_overlap_equal(world, Vector3i(-48, -120, -32), Vector3i(24, 24, 24), "RemixRoof")
 	_assert_overlap_equal(world, Vector3i(-24, -264, -16), Vector3i(24, 24, 24), "RemixSurfaceBand")
 
-	print("Remix LifeCrystal test: roof=%d band=%d roof_first=%s band_first=%s bad_surface=%d bad_band=%d bad_support=%d" % [
+	print("Remix LifeCrystal test: roof=%d band=%d roof_first=%s band_first=%s bad_surface=%d bad_band=%d bad_support=%d bad_structure=%d" % [
 		int(roof_stats["count"]), int(band_stats["count"]), str(roof_stats["first"]),
 		str(band_stats["first"]), int(roof_stats["bad_surface"]) + int(band_stats["bad_surface"]),
 		int(roof_stats["bad_band"]) + int(band_stats["bad_band"]),
-		int(roof_stats["bad_support"]) + int(band_stats["bad_support"])])
+		int(roof_stats["bad_support"]) + int(band_stats["bad_support"]),
+		int(roof_stats["bad_structure"]) + int(band_stats["bad_structure"])])
 	await Helper.dispose_world(self, world)

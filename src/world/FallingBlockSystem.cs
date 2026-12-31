@@ -745,11 +745,40 @@ public partial class FallingBlockSystem : Node3D
         if (MainScene?.Terrain == null) return;
         string blockId = Blocks.Id(model);
         int tileId = Blocks.TileId(blockId);
+        if (blockId == WildLifeCrystalBlockRules.BlockId)
+        {
+            BreakSandfallLifeCrystal(tool, cell, model, blockId, tileId);
+            return;
+        }
         Vector3 center = MainScene.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
         tool.SetVoxel(cell, 0);
         MainScene.MiningSystem?.ClearBlockDamage(cell);
         MainScene.Persistence?.RecordVoxelEdit(cell, 0);
         MainScene.Network?.NotifyLocalVoxelEdit(cell, 0);
+        SoundManager.PlayTileImpact(tileId, true, center);
+        MiningDust.Spawn(this, center, tileId, true, blockId);
+        string? dropId = Blocks.DropItemId(blockId);
+        if (!string.IsNullOrEmpty(dropId))
+            MainScene.SpawnManager?.SpawnDroppedItem(dropId, 1, center);
+        TotalSandfallDestroyedBlocks++;
+    }
+
+    private void BreakSandfallLifeCrystal(VoxelTool tool, Vector3I cell, int model,
+        string blockId, int tileId)
+    {
+        if (MainScene?.Terrain == null) return;
+        var cells = new List<Vector3I>();
+        WildLifeCrystalBlockRules.CollectNearbyCrystalCells(tool, cell, cells);
+        Vector3I anchor = WildLifeCrystalBlockRules.FindAnchor(tool, cell, cells);
+        if (cells.Count == 0) cells.Add(cell);
+        foreach (Vector3I target in cells)
+        {
+            tool.SetVoxel(target, 0);
+            MainScene.MiningSystem?.ClearBlockDamage(target);
+            MainScene.Persistence?.RecordVoxelEdit(target, 0);
+            MainScene.Network?.NotifyLocalVoxelEdit(target, 0);
+        }
+        Vector3 center = MainScene.Terrain.ToGlobal((Vector3)anchor + new Vector3(1f, 1f, 0.5f));
         SoundManager.PlayTileImpact(tileId, true, center);
         MiningDust.Spawn(this, center, tileId, true, blockId);
         string? dropId = Blocks.DropItemId(blockId);

@@ -132,7 +132,7 @@ internal static partial class WorldFeatures
 
     // Cached ushort block models populated on main thread in Seed() for fast thread-safe worker generation.
     private static ushort _dirt, _stone, _wood, _clay, _silt, _slush, _hardenedSand, _mud, _mushroomGrass;
-    private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal;
+    private static ushort _ash, _ashGrass, _obsidian, _hellstoneOre, _lifeCrystal, _lifeCrystalPart;
     private static readonly ushort[] _ashPlantFrames = new ushort[BlockPalette.AshPlantFrameCount];
     private static ushort _crispyHoneyBlock, _shimmerBlock;
     private static ushort _jungleGrass, _hiveBlock, _honeyBlock, _sandModel, _sandstoneModel;
@@ -253,6 +253,7 @@ internal static partial class WorldFeatures
         _obsidian = (ushort)Blocks.Model("Obsidian");
         _hellstoneOre = (ushort)Blocks.Model("HellstoneOre");
         _lifeCrystal = (ushort)Blocks.Model("LifeCrystalBlock");
+        _lifeCrystalPart = (ushort)Blocks.Model("LifeCrystalBlockPart");
         _ashPlantFrames[0] = (ushort)Blocks.Model("AshPlants");
         for (int frame = 1; frame < BlockPalette.AshPlantFrameCount; frame++)
             _ashPlantFrames[frame] = (ushort)Blocks.Model($"ashplants_f{frame}");

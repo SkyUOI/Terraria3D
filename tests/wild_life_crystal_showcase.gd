@@ -1,8 +1,8 @@
 extends SceneTree
 
 # Rendered acceptance showcase for the wild 2x2 LifeCrystalBlock 3D prop.
-# Places three natural LifeCrystalBlock cells on the existing flat spawn terrace and
-# captures day/night views (night verifies the baked palette self-glow).
+# Places three natural 2x2 LifeCrystalBlock clusters (anchor + 3 part cells) on the
+# existing flat spawn terrace and captures day/night views (night verifies self-glow).
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 
@@ -42,6 +42,8 @@ func run():
 	root.add_child(world)
 	current_scene = world
 	var player: CharacterBody3D = world.Player
+	player.Health = 100000
+	player.HealthMax = 100000
 	var on_floor := 0
 	for _i in range(1800):
 		await physics_frame
@@ -80,13 +82,21 @@ func run():
 	print("showcase spawn=", spawn, " ground_y=", ground_y)
 
 	var crystal = int(world.GetBlockModel("LifeCrystalBlock"))
+	var crystal_part = int(world.GetBlockModel("LifeCrystalBlockPart"))
 	for offset in [-5, 0, 5]:
-		var cell := Vector3i(spawn.x + offset, ground_y + 1, spawn.z)
-		tool.set_voxel(cell, crystal)
-		assert(str(world.GetVoxelBlockId(cell)) == "LifeCrystalBlock")
+		var anchor := Vector3i(spawn.x + offset, ground_y + 1, spawn.z)
+		tool.set_voxel(anchor, crystal)
+		tool.set_voxel(anchor + Vector3i.RIGHT, crystal_part)
+		tool.set_voxel(anchor + Vector3i.UP, crystal_part)
+		tool.set_voxel(anchor + Vector3i.RIGHT + Vector3i.UP, crystal_part)
+		for cell in [
+			anchor, anchor + Vector3i.RIGHT,
+			anchor + Vector3i.UP, anchor + Vector3i.RIGHT + Vector3i.UP,
+		]:
+			assert(str(world.GetVoxelBlockId(cell)) == "LifeCrystalBlock")
 	tool = null
 
-	player.global_position = terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 2.2, spawn.z + 2.0))
+	player.global_position = terrain.to_global(Vector3(spawn.x + 1.0, ground_y + 2.2, spawn.z + 2.0))
 	var viewport_size: Vector2 = root.get_visible_rect().size
 	var aspect: float = viewport_size.x / max(1.0, viewport_size.y)
 	var camera_distance: float = 8.6 * max(1.0, (16.0 / 9.0) / aspect)
@@ -94,13 +104,13 @@ func run():
 	cam.fov = 54.0
 	cam.near = 0.05
 	root.add_child(cam)
-	cam.global_position = terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 4.4, spawn.z + camera_distance))
-	cam.look_at(terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 2.0, spawn.z + 0.5)), Vector3.UP)
+	cam.global_position = terrain.to_global(Vector3(spawn.x + 1.0, ground_y + 4.4, spawn.z + camera_distance))
+	cam.look_at(terrain.to_global(Vector3(spawn.x + 1.0, ground_y + 2.0, spawn.z + 0.5)), Vector3.UP)
 	cam.current = true
 
 	world.PropLod.RefreshAreaNow(
 		Vector3i(spawn.x - 8, ground_y - 1, spawn.z - 2),
-		Vector3i(spawn.x + 8, ground_y + 6, spawn.z + 2))
+		Vector3i(spawn.x + 10, ground_y + 6, spawn.z + 2))
 	await create_timer(2.5).timeout
 	for _i in range(20):
 		await process_frame

@@ -1184,58 +1184,95 @@ internal static partial class WorldFeatures
         FillBox(data, origin, size, cx - 1, cx + 2, floorY + height - 1, floorY + height, cz + half, cz + half, 0);
     }
 
+    private static bool InLifeCrystalLod1ExactBox(int x, int y, int z) =>
+        x >= -32 && x <= 31 && z >= -32 && z <= 31 && y >= -96 && y <= -33;
+
+    private static bool RemixLifeCrystalCellOpen(int x, int y, int z)
+    {
+        int depth = BiomeDetector.GetSurfaceHeight(x, z) - y;
+        if (y > WorldPlan.RemixFinishWorldSurfaceLineY) return false;
+        bool inRoofCave = depth >= 0 && depth < WorldPlan.RemixCeilingDepth;
+        bool inSurfaceBandCave = depth > WorldPlan.RemixSurfaceGroundDepth &&
+            depth < WorldPlan.RemixMushroomLowDepth;
+        if (!inRoofCave && !inSurfaceBandCave) return false;
+        return RemixBaseBlock(x, y, z) == 0;
+    }
+
+    /// <summary>Vanilla AddLifeCrystal: 2x2 tile object anchored at left column x, bottom row y.</summary>
+    private static bool LifeCrystalAnchorQualifies(int x, int y, int z)
+    {
+        if (_lifeCrystal == 0 || _lifeCrystalPart == 0) return false;
+        if ((Hash(x, 1212, z) % 71u) != 0) return false;
+        if (InLifeCrystalLod1ExactBox(x, y, z) ||
+            InLifeCrystalLod1ExactBox(x + 1, y, z) ||
+            InLifeCrystalLod1ExactBox(x, y + 1, z) ||
+            InLifeCrystalLod1ExactBox(x + 1, y + 1, z)) return false;
+        if (WorldPlan.RemixTerrainActive)
+        {
+            // Band-aware seam-safe probes against the base Remix terrain: all four cells
+            // must be naturally open air in an allowed cave band and both bottom row
+            // columns must rest on natural solid floor.
+            if (!RemixLifeCrystalCellOpen(x, y, z) ||
+                !RemixLifeCrystalCellOpen(x + 1, y, z) ||
+                !RemixLifeCrystalCellOpen(x, y + 1, z) ||
+                !RemixLifeCrystalCellOpen(x + 1, y + 1, z)) return false;
+            return RemixBaseBlock(x, y - 1, z) != 0 && RemixBaseBlock(x + 1, y - 1, z) != 0;
+        }
+        int depthLeft = BiomeDetector.GetSurfaceHeight(x, z) - y;
+        int depthRight = BiomeDetector.GetSurfaceHeight(x + 1, z) - y;
+        // Bottom row depth 33..360 keeps both rows inside the vanilla 32..360 depth band.
+        if (depthLeft < 33 || depthLeft > 360 || depthRight < 33 || depthRight > 360) return false;
+        if (Underground(x, y - 1, z, depthLeft + 1, _stone) == 0 ||
+            Underground(x + 1, y - 1, z, depthRight + 1, _stone) == 0) return false;
+        if (Underground(x, y, z, depthLeft, _stone) != 0 ||
+            Underground(x + 1, y, z, depthRight, _stone) != 0) return false;
+        if (Underground(x, y + 1, z, depthLeft - 1, _stone) != 0 ||
+            Underground(x + 1, y + 1, z, depthRight - 1, _stone) != 0) return false;
+        return true;
+    }
+
+    private static void WriteLifeCrystalCell(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int y, int z, ushort model)
+    {
+        if (x < origin.X || x >= origin.X + size.X ||
+            y < origin.Y || y >= origin.Y + size.Y ||
+            z < origin.Z || z >= origin.Z + size.Z) return;
+        int idx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+        if (data[idx] == 0) data[idx] = model;
+    }
+
     /// <summary>
-    /// Vanilla LifeCrystals pass (WorldGen.cs:13919): point-wise deterministically places natural
-    /// glowing LifeCrystalBlock hearts on open Underground/Cavern cave floors (mineable for LifeCrystal).
-    /// Compressed Remix mapping: vanilla j3 range worldSurface..maxTilesY-400 is below the
-    /// worldSurface line Y=6 and above the Remix mushroom layer, so crystals appear on cave
-    /// floors in the inverted roof (depth 0..191) below Y=6 and in the relocated surface band
-    /// (depth 221..329), never on the relocated surface top, mushroom band, or Underworld.
-    /// Strictly independent of chunk origin/size so overlapping buffers always match identically.
+    /// Vanilla LifeCrystals pass (WorldGen.cs:13919 + AddLifeCrystal): point-wise deterministically
+    /// places natural glowing 2x2 LifeCrystalBlock hearts on open Underground/Cavern cave floors
+    /// (mineable for one LifeCrystal). Compressed Remix mapping: vanilla j3 range
+    /// worldSurface..maxTilesY-400 is below the worldSurface line Y=6 and above the Remix mushroom
+    /// layer, so crystals appear on cave floors in the inverted roof (depth 0..191) below Y=6 and in
+    /// the relocated surface band (depth 221..329), never on the relocated surface top, mushroom band,
+    /// or Underworld. Strictly independent of chunk origin/size so overlapping buffers match identically.
     /// </summary>
     private static void PlaceNaturalLifeCrystals(Span<ushort> data, Vector3I origin, Vector3I size)
     {
-        if (_lifeCrystal == 0 || origin.Y > 30 || origin.Y + size.Y < -360) return;
+        if (_lifeCrystal == 0 || _lifeCrystalPart == 0 || origin.Y > 30 || origin.Y + size.Y < -360) return;
+        int xMin = origin.X - 1, xMax = origin.X + size.X - 1;
+        int yMin = origin.Y - 1, yMax = origin.Y + size.Y - 1;
         for (int z = origin.Z; z < origin.Z + size.Z; z++)
-            for (int x = origin.X; x < origin.X + size.X; x++)
+        {
+            for (int ax = xMin; ax <= xMax; ax++)
             {
-                uint colH = Hash(x, 1212, z);
-                if ((colH % 71u) != 0) continue;
-                int surf = BiomeDetector.GetSurfaceHeight(x, z);
-                int baseIdx = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
-                for (int ly = 0; ly < size.Y; ly++)
+                if ((Hash(ax, 1212, z) % 71u) != 0) continue;
+                for (int ay = yMin; ay <= yMax; ay++)
                 {
-                    int wy = origin.Y + ly;
-                    // Point-wise guard outside the [-32..31, -96..-33, -32..31] LOD1 exact-match box
-                    if (x >= -32 && x <= 31 && z >= -32 && z <= 31 && wy >= -96 && wy <= -33)
-                        continue;
-                    if (data[baseIdx + ly] != 0) continue;
-                    int depth = surf - wy;
-                    if (WorldPlan.RemixTerrainActive)
-                    {
-                        if (wy > WorldPlan.RemixFinishWorldSurfaceLineY) continue;
-                        bool inRoofCave = depth >= 0 && depth < WorldPlan.RemixCeilingDepth;
-                        bool inSurfaceBandCave = depth > WorldPlan.RemixSurfaceGroundDepth &&
-                            depth < WorldPlan.RemixMushroomLowDepth;
-                        if (!inRoofCave && !inSurfaceBandCave) continue;
-                        // Band-aware seam-safe probes against the base Remix terrain (evil
-                        // conversion preserves solidity; natural crystals never occupy
-                        // non-natural tree/structure air cells because the center data must be air).
-                        if (RemixBaseBlock(x, wy, z) != 0) continue;
-                        if (RemixBaseBlock(x, wy - 1, z) == 0) continue;
-                        if (RemixBaseBlock(x, wy + 1, z) != 0) continue;
-                        data[baseIdx + ly] = _lifeCrystal;
-                        continue;
-                    }
-                    if (depth < 32 || depth > 360) continue;
-                    // Verify natural solid floor below and natural open air above (chunk-boundary safe)
-                    if (Underground(x, wy - 1, z, depth + 1, _stone) != 0 &&
-                        Underground(x, wy + 1, z, depth - 1, _stone) == 0)
-                    {
-                        data[baseIdx + ly] = _lifeCrystal;
-                    }
+                    if (!LifeCrystalAnchorQualifies(ax, ay, z)) continue;
+                    // Adjacent qualifying anchors in the same rows would share a column;
+                    // the leftmost raw anchor wins so overlapping buffers agree exactly.
+                    if (LifeCrystalAnchorQualifies(ax - 1, ay, z)) continue;
+                    WriteLifeCrystalCell(data, origin, size, ax, ay, z, _lifeCrystal);
+                    WriteLifeCrystalCell(data, origin, size, ax + 1, ay, z, _lifeCrystalPart);
+                    WriteLifeCrystalCell(data, origin, size, ax, ay + 1, z, _lifeCrystalPart);
+                    WriteLifeCrystalCell(data, origin, size, ax + 1, ay + 1, z, _lifeCrystalPart);
                 }
             }
+        }
     }
 
     public static void CarveStarterPond(Span<ushort> data, Vector3I origin, Vector3I size)

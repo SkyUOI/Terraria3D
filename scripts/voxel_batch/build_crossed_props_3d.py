@@ -65,15 +65,19 @@ class VoxelPropGrid:
         *,
         y_scale: float | None = None,
         y_offset: float = 0.0,
-        xz_scale: float | None = None,
-        xz_offset: float = 0.0,
+        x_scale: float | None = None,
+        x_offset: float = 0.0,
+        z_scale: float | None = None,
+        z_offset: float = 0.0,
     ) -> None:
         self.name = name
         self.grid_n = grid_n
         self.y_scale = y_scale if y_scale is not None else 1.0 / grid_n
         self.y_offset = y_offset
-        self.xz_scale = xz_scale if xz_scale is not None else 1.0
-        self.xz_offset = xz_offset
+        self.x_scale = x_scale if x_scale is not None else 1.0
+        self.x_offset = x_offset
+        self.z_scale = z_scale if z_scale is not None else 1.0
+        self.z_offset = z_offset
         self.cells: dict[tuple[int, int, int], VoxelVal] = {}
 
     def put(self, x: int, y: int, z: int, rgb: Rgb, glow: float = 0.0) -> None:
@@ -271,9 +275,9 @@ class VoxelPropGrid:
                     )
                 verts = [
                     [
-                        round(gx * inv * self.xz_scale + self.xz_offset, 5),
+                        round(gx * inv * self.x_scale + self.x_offset, 5),
                         round(gy * self.y_scale + self.y_offset, 5),
-                        round(gz * inv * self.xz_scale + self.xz_offset, 5),
+                        round(gz * inv * self.z_scale + self.z_offset, 5),
                     ]
                     for gx, gy, gz in raw_corners
                 ]

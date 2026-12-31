@@ -469,9 +469,18 @@ func test_falling_block_destroys_lifecrystal_like_vanilla_ai010() -> void:
 	var origin := base + Vector3i(-6, 2, 5)
 	_clear_box(tool, origin, 2, -1, 12, 2)
 	_place(world, tool, origin, "Stone")
-	var crystal_cell := origin + Vector3i(0, 4, 0)
-	_place(world, tool, crystal_cell, "LifeCrystalBlock")
-	assert_str(_id_at(world, tool, crystal_cell)).is_equal("LifeCrystalBlock")
+	_place(world, tool, origin + Vector3i.LEFT, "Stone")
+	# Full vanilla 2x2 LifeCrystalBlock footprint: bottom-left anchor + 3 companion cells.
+	var crystal_anchor := origin + Vector3i(-1, 4, 0)
+	_place(world, tool, crystal_anchor, "LifeCrystalBlock")
+	for offset in [Vector3i.RIGHT, Vector3i.UP, Vector3i.RIGHT + Vector3i.UP]:
+		_place(world, tool, crystal_anchor + offset, "LifeCrystalBlockPart")
+	var crystal_cells := [
+		crystal_anchor, crystal_anchor + Vector3i.RIGHT,
+		crystal_anchor + Vector3i.UP, crystal_anchor + Vector3i.RIGHT + Vector3i.UP,
+	]
+	for cell in crystal_cells:
+		assert_str(_id_at(world, tool, cell)).is_equal("LifeCrystalBlock")
 
 	var crystal_before := _fill_drop_count("LifeCrystal")
 	player.ClearMainInventory()
@@ -484,12 +493,13 @@ func test_falling_block_destroys_lifecrystal_like_vanilla_ai010() -> void:
 	player.AdvanceFallingBlocksForTest(600)
 
 	assert_int(player.ActiveFallingBlockCountForTest()).is_equal(0)
-	assert_str(_id_at(world, tool, crystal_cell)).override_failure_message(
-		"falling Sand should destroy LifeCrystalBlock in its path").is_equal("Air")
+	for cell in crystal_cells:
+		assert_str(_id_at(world, tool, cell)).override_failure_message(
+			"falling Sand should destroy the whole 2x2 LifeCrystalBlock in its path").is_equal("Air")
 	assert_str(_id_at(world, tool, origin + Vector3i.UP)).override_failure_message(
 		"Sand should continue through destroyed LifeCrystalBlock and land on floor").is_equal("Sand")
 	assert_int(_fill_drop_count("LifeCrystal")).override_failure_message(
-		"destroyed LifeCrystalBlock should drop one LifeCrystal").is_equal(crystal_before + 1)
+		"destroyed 2x2 LifeCrystalBlock should drop one LifeCrystal").is_equal(crystal_before + 1)
 	assert_int(int(system.TotalSandfallDestroyedBlocks)).is_equal(destroyed_before + 1)
 
 	tool = null

@@ -214,6 +214,20 @@ public static class Blocks
             modelFrameKinds[variantModel] = frameKind;
             frameVariantModels[(blockId, frameKind)] = variantModel;
         }
+        if (registry.ContainsKey("LifeCrystalBlock"))
+        {
+            if (WildLifeCrystalVisual.PartModelIndex > 0)
+            {
+                models["LifeCrystalBlockPart"] = WildLifeCrystalVisual.PartModelIndex;
+                ids[WildLifeCrystalVisual.PartModelIndex] = "LifeCrystalBlock";
+                modelShapes[WildLifeCrystalVisual.PartModelIndex] = 0;
+            }
+            if (WildLifeCrystalVisual.CoatedPartModelIndex > 0)
+            {
+                ids[WildLifeCrystalVisual.CoatedPartModelIndex] = "LifeCrystalBlock";
+                modelShapes[WildLifeCrystalVisual.CoatedPartModelIndex] = 0;
+            }
+        }
         _registry = registry;
         _models = models.ToFrozenDictionary();
         _shapeModels = shapeModels.ToFrozenDictionary();
@@ -282,15 +296,22 @@ public static class Blocks
     }
 
     /// <summary>Echo-coated hidden-when-sight-hidden variant of a base voxel model (0 if uncoatable).</summary>
-    public static int CoatedModel(int baseModel) => BlockPalette.CoatedModel(baseModel);
+    public static int CoatedModel(int baseModel) =>
+        baseModel == WildLifeCrystalVisual.PartModelIndex
+            ? WildLifeCrystalVisual.CoatedPartModelIndex
+            : BlockPalette.CoatedModel(baseModel);
 
     /// <summary>Echo-coated variant for a block ID and hammer shape.</summary>
     public static int CoatedModel(string id, int shape = 0) => CoatedModel(Model(id, shape));
 
     /// <summary>Restore the original uncoated model from a possibly echo-coated model.</summary>
-    public static int BaseModel(int model) => BlockPalette.BaseModel(model);
+    public static int BaseModel(int model) =>
+        model == WildLifeCrystalVisual.CoatedPartModelIndex
+            ? WildLifeCrystalVisual.PartModelIndex
+            : BlockPalette.BaseModel(model);
 
-    public static bool IsCoatedModel(int model) => BlockPalette.IsCoatedModel(model);
+    public static bool IsCoatedModel(int model) =>
+        model == WildLifeCrystalVisual.CoatedPartModelIndex || BlockPalette.IsCoatedModel(model);
 
     /// <summary>Base block ID for a full or shaped voxel model.</summary>
     public static string Id(int model) => _ids.GetValueOrDefault(model, "Air");

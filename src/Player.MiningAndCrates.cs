@@ -1081,6 +1081,8 @@ public partial class Player
         if (modelId <= 0) return false;
         string blockId = Blocks.Id(modelId);
         if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
+        // A 2x2 Life Crystal is a multi-cell tile object, not a shapeable cube.
+        if (WildLifeCrystalBlockRules.IsModel(modelId)) return false;
         if (Blocks.IsSaplingModel(modelId))
             return CutSaplingAt(tool, voxelPos);
         if (Blocks.IsCuttableModel(modelId))

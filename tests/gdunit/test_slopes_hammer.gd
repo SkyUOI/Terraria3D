@@ -12,7 +12,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 const SHAPED_BLOCKS := [
 	"Stone", "Dirt", "Sand", "Snow", "Pearlstone", "HallowedGrass", "ShimmerBlock",
-	"GrayBrick", "GoldBrick", "JungleGrass", "LifeCrystalBlock", "GlowingMushroomBlock",
+	"GrayBrick", "GoldBrick", "JungleGrass", "GlowingMushroomBlock",
 	"HellstoneOre", "CactusBlock", "ClayBlock", "TinOre", "DemoniteOre",
 ]
 

@@ -79,7 +79,8 @@ public partial class HealthComponent : Node
     /// </summary>
     public bool TakeDamage(int amount, DamageType type, Vector3 knockbackDir, float knockbackForce,
         bool respectInvincibility = true, bool crit = false, bool rollDamageVariance = false,
-        float attackerLuck = 0f, int armorPenetration = 0, float invincibilitySeconds = -1f)
+        float attackerLuck = 0f, int armorPenetration = 0, float invincibilitySeconds = -1f,
+        float damageTakenMultiplier = 1f)
     {
         LastDamageTaken = 0;
         if (IsDead || (respectInvincibility && IsInvincible))
@@ -97,6 +98,9 @@ public partial class HealthComponent : Node
         int totalArmorPenetration = armorPenetration + Mathf.Max(0, DefensePenalty);
         int actualDamage = DamageCalculator.CalculateNpcHit(
             amount, Mathf.Max(0, Defense), crit, totalArmorPenetration);
+        if (damageTakenMultiplier > 1f)
+            actualDamage = System.Math.Max(1,
+                (int)((float)actualDamage * damageTakenMultiplier));
         LastDamageTaken = actualDamage;
         float actualKnockback = DamageCalculator.Knockback(knockbackForce, KnockbackResistance);
 

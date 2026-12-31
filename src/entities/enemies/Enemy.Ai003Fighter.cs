@@ -384,6 +384,9 @@ public partial class Enemy
     public const float Ai003FighterVortexLarvaAccelPx = 0.03f;
     public const float Ai003FighterVortexLarvaDrag = 0.7f;
     public const float Ai003FighterVortexSoldierMaxSpeedPx = 4f;
+    public const float Ai003FighterSolarSolenianMaxSpeedPx = 6f;
+    public const float Ai003FighterSolarSolenianAccelPx = 0.15f;
+    public const float Ai003FighterSolarSolenianDrag = 0.85f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -894,6 +897,17 @@ public partial class Enemy
             // DespawnEncouragement_NotDiscouraged always true (dayImmune).
             "LunarEnemy_429" or "VortexSoldier" or "Vortexian" =>
                 P(Ai003FighterVortexSoldierMaxSpeedPx, dayImmune: true),
+
+            // Selenian 419 (runtime TypeId SolarSolenian, Lunar Events):
+            // speed-6 branch (accel .15, drag .85), flag8=false, flag10=true
+            // stuck counter, normal flag5 jumps, DespawnEncouragement case 419
+            // NotDiscouraged always true (dayImmune). Its dash pre-AI branch
+            // lives in LunarEnemy.Ai003Solenian.
+            "LunarEnemy_419" or "SolarSolenian" or "Selenian" =>
+                P(Ai003FighterSolarSolenianMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false,
+                    accel: Ai003FighterSolarSolenianAccelPx,
+                    drag: Ai003FighterSolarSolenianDrag),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

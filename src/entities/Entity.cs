@@ -71,6 +71,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Is this entity dead (health ≤ 0)?</summary>
     public bool IsDead => Health != null && Health.IsDead;
 
+    /// <summary>
+    /// Vanilla NPC.takenDamageMultiplier: post-defense multiplier applied to
+    /// incoming damage. Defaults to 1; Solar Selenian 419 sets 3 while dashing.
+    /// </summary>
+    public virtual float DamageTakenMultiplier => 1f;
+
     /// <summary>Regression/showcase hook for the global 1/100 PirateMap death roll (-1 = random).</summary>
     public int PirateMapRollOverride { get; set; } = -1;
 
@@ -378,7 +384,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             int hpBefore = Health.CurrentHealth;
             applied = Health.TakeDamage(amount, type, knockbackDirection, knockbackForce, respectInvincibility,
-                crit, rollDamageVariance, attackerLuck, armorPenetration, invincibilitySeconds);
+                crit, rollDamageVariance, attackerLuck, armorPenetration, invincibilitySeconds,
+                damageTakenMultiplier: DamageTakenMultiplier);
             // Cap at remaining life like vanilla NPCDamageTracker.AddDamage(Math.Min(damage, npc.life)),
             // but use the computed hit damage because death-sequence handlers (Moon Lord core) may
             // restore CurrentHealth inside the Damaged callback.

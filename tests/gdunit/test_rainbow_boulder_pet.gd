@@ -261,6 +261,42 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 	assert_float(float(pet.LastLaunchSpeedPx)).override_failure_message(
 		"flag21 vertical arm should apply the 55 px target jump tier").is_equal_approx(6.0, 0.01)
 	assert_bool(bool(pet.Grounded)).is_false()
+
+	# AI_067 flag10/num56 petting gate: while the companion is petted, target
+	# chase/ahead floor-hop is suppressed and horizontal velocity drags 0.9/tick.
+	player.global_position = floor_global + Vector3.UP * (float(player.FeetOffsetY) - 0.5)
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(floor_global + Vector3(3.0, 0.0, 0.0))
+	assert_bool(player.TryPetRainbowBoulderCompanion()).override_failure_message(
+		"Companion within interaction range should be pettable").is_true()
+	assert_bool(player.IsPettingAnimal).is_true()
+	assert_bool(player.IsPettingProjectile).is_true()
+	assert_bool(player.IsPettingTownPet).is_false()
+	assert_str(str(player.PettingTargetTypeId)).is_equal("RainbowBoulderPet")
+	assert_bool(player.PettingTargetIsSmall).is_false()
+	assert_float(float(player.PettingOffsetDistance)).is_equal_approx(36.0 * 0.03125, 0.001)
+	assert_bool(player.IsPettingNode(pet)).is_true()
+	var petting_bounces_before: int = int(pet.BounceCount)
+	for _i in range(10):
+		pet.AdvanceForTest(1.0 / 60.0)
+	assert_int(int(pet.BounceCount)).override_failure_message(
+		"Petted Rainbow Boulder pet must not floor-hop").is_equal(petting_bounces_before)
+	assert_bool(bool(pet.Grounded)).is_true()
+	# Same-target petting at the anchor toggles the state back off.
+	assert_bool(player.TryPetRainbowBoulderCompanion()).is_true()
+	assert_bool(player.IsPettingAnimal).is_false()
+	# While petted, horizontal speed is dragged by 0.9/tick and drifting >2 px
+	# from the anchor cancels petting (vanilla UpdatePettingAnimal).
+	assert_bool(player.TryPetRainbowBoulderCompanion()).is_true()
+	pet.Velocity = Vector3(2.0, 0.0, 0.0)
+	for _i in range(3):
+		pet.AdvanceForTest(1.0 / 60.0)
+	assert_bool(Vector3(pet.Velocity).length() < 1.8).override_failure_message(
+		"Petted companion horizontal speed should drag instead of accelerate").is_true()
+	player.UpdatePettingAnimalForTest()
+	assert_bool(player.IsPettingAnimal).override_failure_message(
+		"Petting should cancel when the pet drifts beyond 2 px anchor tolerance").is_false()
 	pet.ClearTargetOverrideForTest()
 
 	# Far beyond 2000 px (62.5 world units) snaps to the follow target.

@@ -273,6 +273,7 @@ public partial class MainGameUi
             case "TownSlimeCopper":
                 DialogAction("Pet", Tr("Main.Terraria3D.Town.PetTheAnimal"), () =>
                 {
+                    if (Player != null) Player.PetAnimal(npc.GetPettingInfo(Player));
                     string category = TownNpcSystem.PetChatterCategory(npc.TypeId);
                     int lineCount = TownNpcSystem.PetChatterLineCount(npc.TypeId);
                     _petChatterIndex = (_petChatterIndex % lineCount) + 1;

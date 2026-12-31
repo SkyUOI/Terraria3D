@@ -61,6 +61,19 @@ public partial class RainbowBoulderPetCompanion : Node3D
     public int SpinDirection { get; private set; } = 1;
     public float LastWallJumpPx { get; private set; } = JumpSpeedPxTick;
     public float LastLaunchSpeedPx { get; private set; } = JumpSpeedPxTick;
+    /// <summary>Vanilla Projectile.GetPettingInfo default 36 px offset, isPetSmall=false for type 1090.</summary>
+    public PlayerPettingInfo GetPettingInfo(Player player)
+    {
+        Vector3 horizontal = player.GlobalPosition - GlobalPosition;
+        horizontal.Y = 0f;
+        int side = GlobalPosition.X > player.GlobalPosition.X ? 1 : -1;
+        Vector3 dir = horizontal.LengthSquared() > 0.0001f
+            ? horizontal.Normalized()
+            : new Vector3(-side, 0f, 0f);
+        return PlayerPettingInfo.ForProjectile(this, ItemId, VanillaProjectileId,
+            dir * (36f * PixelWorldSize), isPetSmall: false);
+    }
+
     private bool _targetOverrideActive;
     private Vector3 _targetOverride;
     /// <summary>Deterministic test override for the AI_067 follow target.</summary>
@@ -148,12 +161,16 @@ public partial class RainbowBoulderPetCompanion : Node3D
         float accel = AccelerationPxTick2 * PixelWorldSize * 3600f;
         float maxSpeed = MaxHorizontalSpeedPxTick * PxTickToWorld;
 
+        // Vanilla AI_067 flag10/num56: petting this projectile zeroes num57 so it
+        // takes the near-target horizontal drag/rotation branch and disables flag21.
+        bool pettingSelf = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) &&
+            OwnerPlayer.IsPettingRainbowBoulderPet(this);
         // Horizontal steering toward the point behind the player.
         Vector3 toTarget = new(target.X - GlobalPosition.X, 0f, target.Z - GlobalPosition.Z);
         float distance = toTarget.Length();
         Vector3 steerDir = distance > 0.001f ? toTarget / distance : Vector3.Zero;
         Vector3 horizontal = new(Velocity.X, 0f, Velocity.Z);
-        if (distance > NearTargetPx * PixelWorldSize)
+        if (!pettingSelf && distance > NearTargetPx * PixelWorldSize)
         {
             Vector3 dir = steerDir;
             horizontal += dir * accel * dt;
@@ -244,8 +261,8 @@ public partial class RainbowBoulderPetCompanion : Node3D
             // |target.X - Center.X| >= 64 px or (target >= 48 px above && dx >= 8 px).
             float targetHorizPx = distance / PixelWorldSize;
             float targetAbovePx = (target.Y - GlobalPosition.Y) / PixelWorldSize;
-            bool flag21 = targetHorizPx >= 64f ||
-                (targetAbovePx >= VerticalTargetJumpMinPx && targetHorizPx >= 8f);
+            bool flag21 = !pettingSelf && (targetHorizPx >= 64f ||
+                (targetAbovePx >= VerticalTargetJumpMinPx && targetHorizPx >= 8f));
             bool aheadObstacle = false;
             float aheadJumpPx = JumpSpeedPxTick;
             if (!hitWall && flag21 && distance > NearTargetPx * PixelWorldSize)

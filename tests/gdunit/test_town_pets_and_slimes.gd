@@ -232,3 +232,39 @@ func test_town_pets_and_slimes_sprites_portraits_names_dialogs_and_petting() -> 
 		assert_bool(mood_btn == null or not mood_btn.is_visible_in_tree()).override_failure_message(
 			type_id + " must not expose a Mood action").is_true()
 	await Helper.dispose_world(self, world)
+
+func test_town_pet_action_drives_petting_state() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var ui: Control = holder[2]
+	await _close_ui(ui)
+	_park_all_npcs_far(player)
+	var npc: Node = await _talk_to(ui, player, "TownCat")
+	assert_object(npc).override_failure_message("Could not talk to TownCat").is_not_null()
+	if npc == null:
+		await Helper.dispose_world(self, world)
+		return
+	var pet_btn = ui.find_child("Pet", true, false)
+	assert_object(pet_btn).override_failure_message("TownCat missing Pet action").is_not_null()
+	if pet_btn == null:
+		await Helper.dispose_world(self, world)
+		return
+	assert_bool(player.IsPettingAnimal).is_false()
+	pet_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(player.IsPettingAnimal).override_failure_message(
+		"Town pet Pet action should start petting state").is_true()
+	assert_bool(player.IsPettingTownPet).is_true()
+	assert_bool(player.IsPettingProjectile).is_false()
+	assert_str(str(player.PettingTargetTypeId)).is_equal("TownCat")
+	assert_bool(player.PettingTargetIsSmall).is_true()
+	assert_float(float(player.PettingOffsetDistance)).is_equal_approx(28.0 * 0.03125, 0.001)
+	assert_bool(player.IsPettingNode(npc)).is_true()
+	# Second Pet action at the same anchor toggles petting off.
+	pet_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	assert_bool(player.IsPettingAnimal).is_false()
+	await Helper.dispose_world(self, world)
+

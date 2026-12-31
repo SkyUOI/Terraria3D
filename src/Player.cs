@@ -788,6 +788,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public void PrepareSpawn()
     {
         CancelPendingPotionUse();
+        StopPettingAnimal();
         SetGravityFlipped(false);
         ResetRopeClimbState();
         ClearPotionOfReturnPortals();
@@ -813,6 +814,7 @@ public partial class Player : CharacterBody3D, IDamageable
         float dt = (float)delta;
         if (Enable) SessionSeconds += delta;
         Buffs.Process(delta, this);
+        UpdatePettingAnimal();
         UpdateStonedTransition();
         UpdateBannerBuff(dt);
         if (_downTapWindow > 0f) _downTapWindow = Math.Max(0f, _downTapWindow - dt);
@@ -1262,6 +1264,11 @@ public partial class Player : CharacterBody3D, IDamageable
                 return;
             }
             if (mouseButton.ButtonIndex == MouseButton.Right && TryUseChairAt(point))
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (mouseButton.ButtonIndex == MouseButton.Right && TryPetAt(point))
             {
                 GetViewport().SetInputAsHandled();
                 return;

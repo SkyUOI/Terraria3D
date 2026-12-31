@@ -137,8 +137,8 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	var player_local := terrain_node.to_local(player.global_position)
 	assert_float(absf(cue_local.x - player_local.x)).is_less(0.05)
 	assert_float(absf(cue_local.z - player_local.z)).is_less(0.05)
-	var sky_y := float(events.SkyCeilingYForTest)
-	var global_world_surface_local_y := sky_y - float(events.GlobalWorldSurfaceRowForTest)
+	var global_world_surface_local_y := float(events.LocalYAtWorldRow(
+		float(events.GlobalWorldSurfaceRowForTest)))
 	var expected_cue_y := maxf(player_local.y, global_world_surface_local_y + 500.0 / 16.0)
 	assert_float(cue_local.y).override_failure_message(
 		"Thunder cue Y must clamp to global worldSurface*16-500; expected %.2f got %.2f" % [

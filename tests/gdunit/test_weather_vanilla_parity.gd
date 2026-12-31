@@ -1059,8 +1059,8 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 		65.0 + 10.0 * atmo_num + world_surface_row / 5.0, 0.001)
 	var global_max_y := float(events.BackgroundLightningMaxLocalYForTest())
 	assert_float(global_max_y).override_failure_message(
-		"Global atmo max localY = SkyCeilingY - (65+10*num+worldSurface/5)").is_equal_approx(
-			float(sky_ceiling) - threshold_row, 0.001)
+		"Global atmo max localY must inverse-map threshold row through vanilla maxTilesY").is_equal_approx(
+			float(events.LocalYAtWorldRow(threshold_row)), 0.001)
 	player.global_position = terrain.to_global(Vector3(local_pos.x, global_max_y - 1.0, local_pos.z))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, global_max_y + 1.0, local_pos.z))
@@ -2819,10 +2819,73 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	# 1. SceneState Aurora: snow biome && night && !(StormEffects && Blizzard) && graveyard<0.5.
 	events.SetBlizzardForTest(false)
 	events.SnowTileCountOverrideForTest = 6000
+	events.SnowTileBlockingOverrideForTest = 1
 	cycle.TimeFrozen = true
 	cycle.SetMinutes(0.0)
+	cycle.SetMoonPhaseForTest(0)
 	assert_bool(events.AuroraActive).override_failure_message(
 		"Snow biome night without blizzard/graveyard must show Aurora").is_true()
+	# 1a. Vanilla AuroraSky.Update opacity fade (in 0.3/s to 1; out 0.5/s, clears < 0).
+	events.ResetAuroraOverlayForTest()
+	assert_bool(bool(events.AuroraOverlayActiveForTest)).is_false()
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_bool(bool(events.AuroraOverlayActiveForTest)).is_true()
+	assert_bool(bool(events.AuroraOverlayLeavingForTest)).is_false()
+	assert_float(float(events.AuroraOverlayOpacityForTest)).is_equal_approx(0.3, 0.001)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_float(float(events.AuroraOverlayOpacityForTest)).is_equal_approx(0.6, 0.001)
+	events.AdvanceWeatherOverlayForTest(3.0)
+	assert_float(float(events.AuroraOverlayOpacityForTest)).is_equal_approx(1.0, 0.001)
+	# 1b. Night-edge remap: fade in 0..180 ticks, fade out num-180..num; day returns 0.
+	assert_float(float(events.AuroraVanillaNightTimeForTest(0.0))).is_equal_approx(16200.0, 0.001)
+	assert_float(float(events.AuroraVanillaNightTimeForTest(1170.0))).is_equal_approx(0.0, 0.001)
+	assert_float(float(events.AuroraVanillaNightTimeForTest(1440.0))).is_equal_approx(16200.0, 0.001)
+	assert_float(float(events.AuroraVanillaNightTimeForTest(269.0))).is_equal_approx(32340.0, 0.001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(0.0, 1.0))).is_equal_approx(1.0, 0.0001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(1170.0, 1.0))).is_equal_approx(0.0, 0.0001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(1172.0, 1.0))).is_equal_approx(2.0 / 3.0, 0.001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(1173.0, 1.0))).is_equal_approx(1.0, 0.0001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(268.0, 1.0))).is_equal_approx(2.0 / 3.0, 0.001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(269.0, 1.0))).is_equal_approx(1.0 / 3.0, 0.001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(270.0, 1.0))).is_equal_approx(0.0, 0.0001)
+	assert_float(float(events.ComputeAuroraDrawOpacityForTest(600.0, 1.0))).is_equal_approx(0.0, 0.0001)
+	# 1c. MoonPhase gating/ribbon count/saturation/opacity scale from AuroraSky.DrawAuroraSky.
+	var expected_ribbons := [3, 2, 3, 0, 3, 2, 0, 3]
+	for phase in range(8):
+		assert_int(int(events.AuroraRibbonCountForMoonPhaseForTest(phase))).override_failure_message(
+			"Moon phase %d ribbon count" % phase).is_equal(int(expected_ribbons[phase]))
+		assert_float(float(events.AuroraSaturationForMoonPhaseForTest(phase))).is_equal_approx(
+			0.5 if phase == 5 or phase == 7 else 1.0, 0.0001)
+		assert_float(float(events.AuroraOpacityScaleForMoonPhaseForTest(phase))).is_equal_approx(
+			0.5 if phase == 2 or phase == 7 else 1.0, 0.0001)
+	cycle.SetMoonPhaseForTest(3)
+	assert_int(int(events.AuroraOverlayRibbonCountForTest)).is_equal(0)
+	cycle.SetMoonPhaseForTest(7)
+	assert_int(int(events.AuroraOverlayRibbonCountForTest)).is_equal(3)
+	assert_float(float(events.AuroraOverlaySaturationForTest)).is_equal_approx(0.5, 0.0001)
+	assert_float(float(events.AuroraOverlayOpacityScaleForTest)).is_equal_approx(0.5, 0.0001)
+	cycle.SetMoonPhaseForTest(0)
+	assert_int(int(events.AuroraOverlayRibbonCountForTest)).is_equal(3)
+	assert_bool(bool(events.AuroraLayerReadyForTest)).is_true()
+	assert_object(events.AuroraNoiseTextureForTest).is_not_null()
+	assert_object(events.AuroraShapeTextureForTest).is_not_null()
+	# 1d. Deactivate fades out 0.5/s and only clears active when opacity < 0.
+	events.SetRain(true)
+	events.SetBlizzardForTest(true)
+	assert_bool(events.AuroraActive).is_false()
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_bool(events.AuroraOverlayActiveForTest).is_true()
+	assert_bool(events.AuroraOverlayLeavingForTest).is_true()
+	assert_float(events.AuroraOverlayOpacityForTest).is_equal_approx(0.5, 0.001)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	assert_bool(events.AuroraOverlayActiveForTest).override_failure_message(
+		"AuroraSky clears _isActive only when opacity < 0, not at exactly 0").is_true()
+	assert_float(events.AuroraOverlayOpacityForTest).is_equal_approx(0.0, 0.001)
+	events.AdvanceWeatherOverlayForTest(0.05)
+	assert_bool(events.AuroraOverlayActiveForTest).is_false()
+	assert_float(events.AuroraOverlayOpacityForTest).is_equal_approx(0.0, 0.001)
+	events.SetRain(false)
+	events.SetBlizzardForTest(false)
 	events.SetRain(true)
 	events.SetBlizzardForTest(true)
 	assert_bool(bool(events.BlizzardActive)).is_true()
@@ -2900,22 +2963,43 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_float(events.SunScorchHeatIntensityForTest(300.0)).is_equal_approx(4.0, 0.0001)
 	assert_float(events.SunScorchHeatIntensityForTest(600.0)).is_equal_approx(4.0, 0.0001)
 	var bottom_threshold := float(events.HeatDistortionBottomThresholdLocalYForTest)
-	# Derive the vertical world span from threshold = MinY + span*320/maxTilesY
-	# and SkyCeilingY = MinY + span (Medium maxTilesY 1800).
+	# Vanilla maxTilesY row mapping (Medium 1800 rows across the 3D vertical span).
 	var sky_ceiling_y := float(events.SkyCeilingYForTest)
-	var local_span := (sky_ceiling_y - bottom_threshold) * 1800.0 / (1800.0 - 320.0)
-	var local_per_row := local_span / 1800.0
+	var max_tiles_y := float(events.VanillaMaxTilesYForTest)
+	assert_float(max_tiles_y).is_equal_approx(1800.0, 0.0001)
+	var local_span := float(events.VerticalSpanVoxelsForTest)
+	assert_float(local_span).is_equal_approx(
+		sky_ceiling_y - float(events.MinWorldYForTest), 0.0001)
+	assert_float(bottom_threshold).override_failure_message(
+		"Bottom 320-row threshold must map vanilla row maxTilesY-320").is_equal_approx(
+			float(events.LocalYAtWorldRow(max_tiles_y - 320.0)), 0.0001)
+	var local_per_row := local_span / max_tiles_y
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 1.0, local_pos.z))
 	assert_bool(events.HeatDistortionActive).override_failure_message(
 		"Bottom 320-row band must enable HeatDistortion regardless of biome").is_true()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 60.0 * local_per_row, local_pos.z))
 	assert_float(events.HeatDistortionIntensity).override_failure_message(
 		"60 rows into bottom band: min(1,60/120)*2 = 1").is_equal_approx(1.0, 0.01)
+	# Vanilla FilterHeatDistortion gets raw num8 (0..4), not a normalized strength.
+	var ui: Control = world.get_node("MainGameUI")
+	ui.RefreshIngameEffectOverlaysForTest()
+	assert_bool(bool(ui.HeatOverlayActiveForTest)).is_true()
+	assert_float(float(ui.HeatOverlayStrengthForTest)).override_failure_message(
+		"FilterHeatDistortion must receive raw intensity 1.0").is_equal_approx(1.0, 0.01)
+	assert_object(ui.HeatOverlayNoiseForTest).is_not_null()
+	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("noise_tex")).is_true()
+	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("texture(noise_tex")).is_true()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))
 	assert_float(events.HeatDistortionIntensity).override_failure_message(
 		">=120 rows into bottom band must clamp to intensity 2").is_equal_approx(2.0, 0.01)
+	ui.RefreshIngameEffectOverlaysForTest()
+	assert_float(float(ui.HeatOverlayStrengthForTest)).override_failure_message(
+		"FilterHeatDistortion must receive raw intensity 2.0, not normalized 0.5").is_equal_approx(2.0, 0.01)
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold + 1.0, local_pos.z))
 	assert_bool(events.HeatDistortionActive).is_false()
+	ui.RefreshIngameEffectOverlaysForTest()
+	assert_bool(bool(ui.HeatOverlayActiveForTest)).override_failure_message(
+		"FilterHeatDistortion IsHidden when num8 <= 0").is_false()
 	player.global_position = saved_pos
 
 	# 3. maxDustToDraw and dCount density scaling.
@@ -3082,8 +3166,9 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	var world_surface_row := float(events.GlobalWorldSurfaceRowForTest)
 	var column_surface := int(events.SurfaceHeightAtColumnForTest(
 		int(floor(local_pos.x)), int(floor(local_pos.z))))
-	assert_bool(world_surface_row > sky_y - float(column_surface)).override_failure_message(
-		"Global worldSurface row must exceed the local column surface row (+25 buffer)").is_true()
+	var column_surface_row := float(events.WorldRowAtLocalY(float(column_surface)))
+	assert_bool(world_surface_row > column_surface_row + 24.999).override_failure_message(
+		"Global worldSurface row must be max surface row mapped to vanilla maxTilesY + 25").is_true()
 	var background_threshold := float(events.BackgroundLightningThresholdRowForTest())
 	assert_float(background_threshold).is_equal_approx(
 		65.0 + 10.0 * float(events.BackgroundLightningAtmoNumForTest()) +
@@ -3096,12 +3181,22 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 		base_row + world_surface_row / 5.0, world_surface_row)).is_equal_approx(1.0, 0.0001)
 	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
 		base_row + world_surface_row, world_surface_row)).is_equal_approx(1.0, 0.0001)
-	# World row <-> local Y mapping is exact inverse around SkyCeilingY.
+	# World row <-> local Y mapping uses vanilla maxTilesY across the 3D vertical span
+	# (Medium 1800 rows), not 1:1 voxel rows.
+	var max_tiles_y := float(events.VanillaMaxTilesYForTest)
+	var vertical_span := float(events.VerticalSpanVoxelsForTest)
+	assert_float(max_tiles_y).is_equal_approx(1800.0, 0.0001)
+	assert_float(vertical_span).is_equal_approx(
+		sky_y - float(events.MinWorldYForTest), 0.0001)
 	var probe_local_y := 123.25
 	var row_from_local := float(events.WorldRowAtLocalY(probe_local_y))
-	assert_float(row_from_local).is_equal_approx(sky_y - probe_local_y, 0.0001)
+	assert_float(row_from_local).override_failure_message(
+		"WorldRowAtLocalY must scale by maxTilesY/span").is_equal_approx(
+			(sky_y - probe_local_y) * max_tiles_y / vertical_span, 0.0001)
 	assert_float(float(events.LocalYAtWorldRow(row_from_local))).is_equal_approx(
 		probe_local_y, 0.0001)
+	assert_float(float(events.WorldRowAtLocalY(float(events.MinWorldYForTest)))).is_equal_approx(
+		max_tiles_y, 0.0001)
 
 	# atmo = 0.9 at a global world row scales NewRain cap by 0.9^9:
 	# int(750 * 0.387420489) = 290.
@@ -3177,7 +3272,7 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 			"Rain atmo must use global worldSurface row, not per-column surface").is_equal_approx(
 			atmo1, 0.0001)
 		assert_float(float(events.BackgroundLightningMaxLocalYForTest())).is_equal_approx(
-			sky_y - background_threshold, 0.0001)
+			float(events.LocalYAtWorldRow(background_threshold)), 0.0001)
 
 	events.GfxQualityOverrideForTest = 1.0
 	events.RainViewportWidthOverrideForTest = -1.0

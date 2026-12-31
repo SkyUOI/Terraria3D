@@ -305,17 +305,28 @@ public partial class WorldEventManager
         }
     }
 
-    private static float HeatDistortionVanillaMaxTilesY() => WorldPlan.WorldSize switch
+    /// <summary>Vanilla Terraria maxTilesY for the selected world size
+    /// (Small 4200x1200, Medium 6400x1800, Large 8400x2400; Infinite uses
+    /// the Medium core height 1800).</summary>
+    private static float VanillaMaxTilesY() => WorldPlan.WorldSize switch
     {
         "Small" => 1200f,
         "Large" => 2400f,
         _ => 1800f,
     };
 
+    /// <summary>3D local voxel height of the bounded vertical world span mapped
+    /// onto vanilla maxTilesY rows (top SkyCeilingY = row 0).</summary>
+    private static float VerticalSpanVoxels() =>
+        Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+
+    public float VanillaMaxTilesYForTest => VanillaMaxTilesY();
+    public float VerticalSpanVoxelsForTest => VerticalSpanVoxels();
+
     private static float HeatDistortionBottomThresholdLocalY()
     {
-        float vanillaMaxTilesY = HeatDistortionVanillaMaxTilesY();
-        float span = Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+        float vanillaMaxTilesY = VanillaMaxTilesY();
+        float span = VerticalSpanVoxels();
         return WorldPlan.MinWorldY + span * (320f / vanillaMaxTilesY);
     }
     public float HeatDistortionBottomThresholdLocalYForTest =>
@@ -348,21 +359,18 @@ public partial class WorldEventManager
             if (local.Y < threshold)
             {
                 // flag2: (TileCenter.Y - (maxTilesY - 320)) / 120, min(1) * 2.
-                float vanillaMaxTilesY = HeatDistortionVanillaMaxTilesY();
-                float span = Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
-                float rows = (threshold - local.Y) * vanillaMaxTilesY / span;
+                float rows = WorldRowAtLocalY(local.Y) - (VanillaMaxTilesY() - 320f);
                 float val2 = Mathf.Min(1f, rows / 120f) * 2f;
                 intensity = Mathf.Max(intensity, val2);
             }
             else
             {
-                int vx = Mathf.FloorToInt(local.X);
-                int vz = Mathf.FloorToInt(local.Z);
-                int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+                // Vanilla flag3 uses Main.worldSurface (global row); map local Y
+                // through the same vanilla maxTilesY row scale as rain/lightning.
                 bool desertZone = _playerInDesertBiome ||
                     (Cycle?.ActiveVisualBiome ?? string.Empty) == "Desert";
-                bool surfaceDesert = local.Y >= surface && desertZone &&
-                    !ZoneRain && !SandstormZoneVisible;
+                bool surfaceDesert = WorldRowAtLocalY(local.Y) < GlobalWorldSurfaceRow &&
+                    desertZone && !ZoneRain && !SandstormZoneVisible;
                 if (surfaceDesert)
                 {
                     // Vanilla tileColor = ApplyColorOfTheSkiesToTiles(ColorOfTheSkies)
@@ -865,6 +873,35 @@ public partial class WorldEventManager
     }
     public float DeerclopsBlizzardEffectForTest =>
         _weatherOverlay?.DeerclopsBlizzardEffectForTest ?? 0f;
+    public bool AuroraOverlayActiveForTest => _weatherOverlay?.AuroraSkyActive ?? false;
+    public bool AuroraOverlayLeavingForTest => _weatherOverlay?.AuroraSkyLeaving ?? false;
+    public float AuroraOverlayOpacityForTest => _weatherOverlay?.AuroraOpacity ?? 0f;
+    public Color AuroraOverlayLastSkyColorForTest =>
+        _weatherOverlay?.AuroraLastSkyColor ?? Colors.Black;
+    public bool AuroraLayerReadyForTest => _weatherOverlay?.AuroraLayerReadyForTest ?? false;
+    public Texture2D? AuroraNoiseTextureForTest => _weatherOverlay?.AuroraNoiseTextureForTest;
+    public Texture2D? AuroraShapeTextureForTest => _weatherOverlay?.AuroraShapeTextureForTest;
+    public int AuroraOverlayRibbonCountForTest =>
+        _weatherOverlay?.AuroraRibbonCountForCurrentPhase ?? 0;
+    public float AuroraOverlaySaturationForTest =>
+        _weatherOverlay?.AuroraSaturationForCurrentPhase ?? 0f;
+    public float AuroraOverlayOpacityScaleForTest =>
+        _weatherOverlay?.AuroraOpacityScaleForCurrentPhase ?? 0f;
+    public void ResetAuroraOverlayForTest() => _weatherOverlay?.ResetAuroraStateForTest();
+    public void SetAuroraOverlayOpacityForTest(float opacity) =>
+        _weatherOverlay?.SetAuroraOpacityForTest(opacity);
+    public void SetAuroraGlobalSecondsForTest(float seconds) =>
+        _weatherOverlay?.SetAuroraGlobalSecondsForTest(seconds);
+    public int AuroraRibbonCountForMoonPhaseForTest(int phase) =>
+        WeatherOverlay.AuroraRibbonCountForMoonPhase(phase);
+    public float AuroraSaturationForMoonPhaseForTest(int phase) =>
+        WeatherOverlay.AuroraSaturationForMoonPhase(phase);
+    public float AuroraOpacityScaleForMoonPhaseForTest(int phase) =>
+        WeatherOverlay.AuroraOpacityScaleForMoonPhase(phase);
+    public float AuroraVanillaNightTimeForTest(float minutes) =>
+        WeatherOverlay.AuroraVanillaNightTime(minutes);
+    public float ComputeAuroraDrawOpacityForTest(float minutes, float opacity) =>
+        WeatherOverlay.ComputeAuroraDrawOpacity(minutes, opacity);
     public bool SnowScreenProjectionAvailableForTest => _weatherOverlay?.HasSnowProjection ?? false;
     public float WeatherProjectionDepthForTest =>
         _weatherOverlay?.WeatherProjectionDepthForTest ?? 4f;
@@ -1832,9 +1869,15 @@ public partial class WorldEventManager
         if (_rainDropMultiMesh != null) _rainDropMultiMesh.VisibleInstanceCount = 0;
     }
 
-    /// <summary>Vanilla world tile row coordinate (top=0, increasing downward).</summary>
-    public float WorldRowAtLocalY(float localY) => WorldPlan.SkyCeilingY - localY;
-    public float LocalYAtWorldRow(float row) => WorldPlan.SkyCeilingY - row;
+    /// <summary>Vanilla world tile row coordinate (top=0, increasing downward).
+    /// The 3D bounded vertical span [MinWorldY, SkyCeilingY] is linearly mapped
+    /// onto vanilla maxTilesY rows for the selected world size, so weather row
+    /// constants (worldSurface, rock layer, bottom 320-row band) keep vanilla
+    /// row units instead of treating one voxel as one 2D tile row.</summary>
+    public float WorldRowAtLocalY(float localY) =>
+        (WorldPlan.SkyCeilingY - localY) * VanillaMaxTilesY() / VerticalSpanVoxels();
+    public float LocalYAtWorldRow(float row) =>
+        WorldPlan.SkyCeilingY - row * VerticalSpanVoxels() / VanillaMaxTilesY();
 
     /// <summary>Vanilla Main.UpdateAtmosphereTransparencyToSkyColor formula:
     /// atmo = clamp((tileRow - (65 + 10*num)) / (worldSurface/5), 0, 1),
@@ -1864,7 +1907,7 @@ public partial class WorldEventManager
                 for (float z = -halfZ; z <= halfZ + 0.001f; z += step)
                 {
                     int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
-                    float row = WorldPlan.SkyCeilingY - surface;
+                    float row = WorldRowAtLocalY(surface);
                     if (row > maxSurfaceRow) maxSurfaceRow = row;
                 }
             }
@@ -1876,7 +1919,7 @@ public partial class WorldEventManager
 
     private float ComputeRainAtmoAtLocal(float localX, float localZ, float localY)
     {
-        float tileRow = WorldPlan.SkyCeilingY - localY;
+        float tileRow = WorldRowAtLocalY(localY);
         return AtmosphereTransparencyForRows(tileRow, GlobalWorldSurfaceRow);
     }
     public float ComputeRainAtmoAtLocalForTest(float localX, float localZ, float localY) =>
@@ -2905,7 +2948,7 @@ public partial class WorldEventManager
     /// <summary>
     /// Vanilla UpdateAtmosphereTransparencyToSkyColor: atmo reaches 1 when the tile row
     /// from the sky top reaches 65 + 10*num + worldSurface/5. 3D maps each column's
-    /// actual surface row as (SkyCeilingY - local surface height).
+    /// actual surface height through the vanilla maxTilesY row scale.
     /// </summary>
     private static float VanillaAtmoNum()
     {
@@ -2922,7 +2965,7 @@ public partial class WorldEventManager
     private float BackgroundLightningThresholdRow =>
         65f + 10f * VanillaAtmoNum() + GlobalWorldSurfaceRow / 5f;
     private float BackgroundLightningMaxLocalY =>
-        WorldPlan.SkyCeilingY - BackgroundLightningThresholdRow;
+        LocalYAtWorldRow(BackgroundLightningThresholdRow);
 
     public bool CanScheduleBackgroundLightningAtPlayer()
     {
@@ -2946,6 +2989,7 @@ public partial class WorldEventManager
     public bool CanScheduleBackgroundLightningForTest() =>
         CanScheduleBackgroundLightningAtPlayer();
     public int SkyCeilingYForTest => WorldPlan.SkyCeilingY;
+    public int MinWorldYForTest => WorldPlan.MinWorldY;
     public float BackgroundLightningAtmoNumForTest() => VanillaAtmoNum();
     public float BackgroundLightningThresholdRowForTest() =>
         BackgroundLightningThresholdRow;
@@ -3057,7 +3101,7 @@ public partial class WorldEventManager
                         // if (center.Y > num2) center.Y = num2; (500 px = 31.25 tiles
                         // above global worldSurface; 3D local Y grows upward).
                         float worldSurfaceLocalY =
-                            WorldPlan.SkyCeilingY - GlobalWorldSurfaceRow;
+                            LocalYAtWorldRow(GlobalWorldSurfaceRow);
                         float cueY = Mathf.Max(local.Y, worldSurfaceLocalY + 500f / 16f);
                         cueWorld = terrain.ToGlobal(new Vector3(
                             local.X + offsetCells, cueY, local.Z));

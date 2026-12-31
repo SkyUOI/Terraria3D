@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.world;
 
@@ -12,11 +13,22 @@ public partial class MainGameUi
     private SunlightEffectsOverlay? _sunlightOverlay;
     private ColorRect? _heatOverlay;
     private ShaderMaterial? _heatMaterial;
+    private Texture2D? _heatNoiseTexture;
 
     public bool SunlightOverlayActiveForTest => _sunlightOverlay?.Visible == true;
     public bool HeatOverlayActiveForTest => _heatOverlay?.Visible == true;
     public Control? SunlightOverlayNodeForTest => _sunlightOverlay;
     public Control? HeatOverlayNodeForTest => _heatOverlay;
+    public float HeatOverlayStrengthForTest =>
+        _heatMaterial != null && _heatMaterial.GetShaderParameter("heat_strength").VariantType != Variant.Type.Nil
+            ? (float)_heatMaterial.GetShaderParameter("heat_strength") : 0f;
+    public Texture2D? HeatOverlayNoiseForTest => _heatNoiseTexture;
+    public string HeatOverlayShaderCodeForTest => _heatMaterial?.Shader?.Code ?? string.Empty;
+    public void RefreshIngameEffectOverlaysForTest()
+    {
+        EnsureIngameEffectOverlays();
+        UpdateIngameEffectOverlays();
+    }
 
     private void EnsureIngameEffectOverlays()
     {
@@ -33,22 +45,32 @@ public partial class MainGameUi
                 MouseFilter = MouseFilterEnum.Ignore,
                 Visible = false,
             };
+            // Vanilla ScreenEffectInitializer registers FilterHeatDistortion with
+            // Images/Misc/noise and UseIntensity(4f); SceneState writes raw num8
+            // (0..4) into uIntensity and hides the filter when num8 <= 0. The original
+            // compiled effect is not in the decompiled source, so this shader samples
+            // the shipped vanilla Misc/noise texture (StormNoise.png) to distort the
+            // screen UVs with two scrolling noise taps scaled by raw intensity.
             var shader = new Shader
             {
                 Code = """
                     shader_type canvas_item;
                     uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+                    uniform sampler2D noise_tex : repeat_enable, filter_linear;
                     uniform float heat_strength = 0.0;
                     void fragment() {
-                        float t = TIME * 2.4;
-                        vec2 offset = vec2(
-                            sin(SCREEN_UV.y * 34.0 + t) * 0.0014,
-                            cos(SCREEN_UV.x * 26.0 + t * 0.8) * 0.0010) * heat_strength;
+                        vec2 t = TIME * vec2(0.055, 0.04);
+                        vec2 n1 = texture(noise_tex, SCREEN_UV * vec2(2.1, 1.45) + t).rg * 2.0 - 1.0;
+                        vec2 n2 = texture(noise_tex, SCREEN_UV * vec2(1.35, 1.75) - t * 1.7).rg * 2.0 - 1.0;
+                        vec2 offset = (n1 + n2) * 0.5 * vec2(0.0042, 0.0060) * heat_strength;
                         COLOR = texture(screen_texture, SCREEN_UV + offset);
                     }
                     """,
             };
             _heatMaterial = new ShaderMaterial { Shader = shader };
+            _heatNoiseTexture = GD.Load<Texture2D>("res://resources/images/StormNoise.png");
+            if (_heatNoiseTexture != null)
+                _heatMaterial.SetShaderParameter("noise_tex", _heatNoiseTexture);
             _heatOverlay.Material = _heatMaterial;
             AddChild(_heatOverlay);
             MoveChild(_heatOverlay, 0);
@@ -84,11 +106,11 @@ public partial class MainGameUi
         // (sunScorch, bottom 320-row ramp, or desert surface cloud/outside decay) and
         // Filter.IsHidden = num8 <= 0.
         var events = Player?.MainScene?.WorldEvents;
-        float heatIntensity = events?.HeatDistortionIntensity ?? 0f;
-        _heatOverlay.Visible = heatIntensity > 0.0001f;
+        float heatIntensity = MathF.Max(0f, events?.HeatDistortionIntensity ?? 0f);
+        // Exact SceneState: filter.IsHidden = num8 <= 0.
+        _heatOverlay.Visible = heatIntensity > 0f;
         if (_heatMaterial != null)
-            _heatMaterial.SetShaderParameter("heat_strength",
-                Mathf.Clamp(heatIntensity / 4f, 0f, 1f));
+            _heatMaterial.SetShaderParameter("heat_strength", heatIntensity);
     }
 }
 

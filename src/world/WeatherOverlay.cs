@@ -180,6 +180,188 @@ public partial class WeatherOverlay : Control
                 main.GetViewport()?.GetCamera3D() != null;
         }
     }
+
+    // Vanilla AuroraSky fade state: Activate resets leaving, Deactivate starts a
+    // 0.5/s fade out; otherwise opacity rises 0.3/s to 1.
+    public bool AuroraSkyActive => _auroraActive;
+    public bool AuroraSkyLeaving => _auroraLeaving;
+    public float AuroraOpacity => _auroraOpacity;
+    public Color AuroraLastSkyColor => _lastAuroraSkyColor;
+    public int AuroraLastPolygonCount { get; private set; }
+    public Texture2D? AuroraNoiseTextureForTest => _auroraNoiseTexture;
+    public Texture2D? AuroraShapeTextureForTest => _auroraShapeTexture;
+    public bool AuroraLayerReadyForTest => _auroraLayer != null && _auroraMaterial != null;
+    public int AuroraRibbonCountForCurrentPhase
+    {
+        get
+        {
+            int phase = Manager?.MainScene?.DayCycleNode?.MoonPhase ?? 0;
+            return AuroraRibbonCountForMoonPhase(phase);
+        }
+    }
+    public float AuroraSaturationForCurrentPhase
+    {
+        get
+        {
+            int phase = Manager?.MainScene?.DayCycleNode?.MoonPhase ?? 0;
+            return AuroraSaturationForMoonPhase(phase);
+        }
+    }
+    public float AuroraOpacityScaleForCurrentPhase
+    {
+        get
+        {
+            int phase = Manager?.MainScene?.DayCycleNode?.MoonPhase ?? 0;
+            return AuroraOpacityScaleForMoonPhase(phase);
+        }
+    }
+
+    public static int AuroraRibbonCountForMoonPhase(int moonPhase) => NormalizeMoonPhase(moonPhase) switch
+    {
+        0 => 3, // Full
+        1 => 2, // ThreeQuartersAtLeft
+        2 => 3, // HalfAtLeft
+        3 => 0, // QuarterAtLeft: DrawAuroraSky returns
+        4 => 3, // Empty
+        5 => 2, // QuarterAtRight
+        6 => 0, // HalfAtRight: DrawAuroraSky returns
+        7 => 3, // ThreeQuartersAtRight
+        _ => 1,
+    };
+    public static float AuroraSaturationForMoonPhase(int moonPhase) =>
+        NormalizeMoonPhase(moonPhase) is 5 or 7 ? 0.5f : 1f;
+    public static float AuroraOpacityScaleForMoonPhase(int moonPhase) =>
+        NormalizeMoonPhase(moonPhase) is 2 or 7 ? 0.5f : 1f;
+    private static int NormalizeMoonPhase(int moonPhase) => ((moonPhase % 8) + 8) % 8;
+
+    /// <summary>Vanilla Main.time for the current cycle clock: day 0..54000, night 0..32400.</summary>
+    public static float AuroraVanillaNightTime(float minutes)
+    {
+        float m = ((minutes % 1440f) + 1440f) % 1440f;
+        return (m >= 1170f ? m - 1170f : m + 270f) * 60f;
+    }
+
+    /// <summary>Vanilla AuroraSky.Draw night-edge remap: opacity * Remap(time,0,180,0,1) *
+    /// Remap(time,num-180,num,1,0), with day returning 0 and draw skipped at <=0.01.</summary>
+    public static float ComputeAuroraDrawOpacity(float minutes, float opacity)
+    {
+        float m = ((minutes % 1440f) + 1440f) % 1440f;
+        bool dayTime = m >= 270f && m < 1170f;
+        if (dayTime) return 0f;
+        float vanillaTime = AuroraVanillaNightTime(m);
+        float remapIn = Mathf.Clamp(vanillaTime / 180f, 0f, 1f);
+        float remapOut = Mathf.Clamp((32400f - vanillaTime) / 180f, 0f, 1f);
+        return opacity * remapIn * remapOut;
+    }
+
+    private void EnsureAuroraLayer()
+    {
+        if (_auroraLayer != null && GodotObject.IsInstanceValid(_auroraLayer)) return;
+        _auroraNoiseTexture = LocalAssets.Image("weather/AuroraNoise");
+        _auroraShapeTexture = LocalAssets.Image("weather/AuroraShape");
+        var shader = new Shader
+        {
+            Code = """
+                shader_type canvas_item;
+                render_mode blend_add, unshaded;
+                uniform sampler2D noise_tex : repeat_enable, filter_linear;
+                uniform sampler2D shape_tex : repeat_enable, filter_linear;
+                uniform float u_time = 0.0;
+                void fragment() {
+                    // VertexStrip texcoords: UV.x = progress along ribbon, UV.y = 0 at
+                    // lower edge..1 at upper edge. COLOR is the vertex HSL color scaled
+                    // by vanilla num28. Aurora shape/noise use vanilla Extra_287/286.
+                    vec4 base = COLOR;
+                    float n1 = texture(noise_tex, vec2(UV.x * 4.0 + u_time * 0.030, UV.y * 2.0 - u_time * 0.040)).r;
+                    float n2 = texture(noise_tex, vec2(UV.x * 7.0 - u_time * 0.022, UV.y * 3.5 + u_time * 0.026)).r;
+                    float wisp = smoothstep(0.18, 0.88, n1 * 0.6 + n2 * 0.5);
+                    vec2 shape_uv = vec2(UV.x + (n1 - 0.5) * 0.04, UV.y);
+                    float rays = texture(shape_tex, shape_uv).r;
+                    float mask = rays * (0.20 + 0.95 * wisp);
+                    COLOR.rgb = base.rgb * mask * 0.95;
+                    COLOR.a = clamp(base.a * mask * 1.4, 0.0, 1.0);
+                }
+                """,
+        };
+        _auroraMaterial = new ShaderMaterial { Shader = shader };
+        if (_auroraNoiseTexture != null)
+            _auroraMaterial.SetShaderParameter("noise_tex", _auroraNoiseTexture);
+        if (_auroraShapeTexture != null)
+            _auroraMaterial.SetShaderParameter("shape_tex", _auroraShapeTexture);
+        _auroraLayer = new Control
+        {
+            Name = "AuroraSkyLayer",
+            MouseFilter = MouseFilterEnum.Ignore,
+            ShowBehindParent = true,
+            Material = _auroraMaterial,
+        };
+        AddChild(_auroraLayer);
+        MoveChild(_auroraLayer, 0);
+        _auroraLayer.Draw += DrawAuroraLayer;
+    }
+
+    private void DrawAuroraLayer()
+    {
+        if (_auroraLayer == null) return;
+        Vector2 viewport = Size;
+        if (viewport.X <= 0f || viewport.Y <= 0f) return;
+        DrawAuroraSky(viewport);
+    }
+
+    private void UpdateAuroraState(float dt)
+    {
+        bool active = Manager?.AuroraActive == true;
+        if (active && !_auroraActive)
+        {
+            _auroraActive = true;
+            _auroraLeaving = false;
+        }
+        else if (!active && _auroraActive)
+        {
+            _auroraLeaving = true;
+        }
+        float step = Mathf.Max(0f, dt);
+        if (step > 0f)
+        {
+            _auroraGlobalSeconds += step;
+            if (_auroraGlobalSeconds >= 3600f) _auroraGlobalSeconds %= 3600f;
+        }
+        if (!_auroraActive) return;
+        if (_auroraLeaving)
+        {
+            // Exact AuroraSky.Update: opacity -= dt*0.5; active clears when < 0.
+            _auroraOpacity -= step * 0.5f;
+            if (_auroraOpacity < 0f)
+            {
+                _auroraActive = false;
+                _auroraOpacity = 0f;
+            }
+        }
+        else
+        {
+            _auroraOpacity += step * 0.3f;
+            if (_auroraOpacity > 1f) _auroraOpacity = 1f;
+        }
+    }
+
+    public void ResetAuroraStateForTest()
+    {
+        _auroraActive = false;
+        _auroraLeaving = false;
+        _auroraOpacity = 0f;
+        _lastAuroraSkyColor = Colors.Black;
+    }
+
+    public void SetAuroraOpacityForTest(float opacity)
+    {
+        _auroraOpacity = Mathf.Clamp(opacity, 0f, 1f);
+    }
+
+    public void SetAuroraGlobalSecondsForTest(float seconds)
+    {
+        _auroraGlobalSeconds = ((seconds % 3600f) + 3600f) % 3600f;
+        _auroraMaterial?.SetShaderParameter("u_time", _auroraGlobalSeconds);
+    }
     public void ClearWeatherParticlesForTest() => _particles.Clear();
     public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity,
         float fadeIn = 0f)
@@ -286,6 +468,15 @@ public partial class WeatherOverlay : Control
     private float _spawnAccumulator;
     private float _windPhase;
     private bool _hadVisuals;
+    private bool _auroraActive;
+    private bool _auroraLeaving;
+    private float _auroraOpacity;
+    private float _auroraGlobalSeconds;
+    private Color _lastAuroraSkyColor = Colors.Black;
+    private Control? _auroraLayer;
+    private ShaderMaterial? _auroraMaterial;
+    private Texture2D? _auroraNoiseTexture;
+    private Texture2D? _auroraShapeTexture;
     private int _boltSeed = 17;
 
     private static readonly Color[] SandstormPalette =
@@ -300,6 +491,7 @@ public partial class WeatherOverlay : Control
     {
         base._Ready();
         _dust = LocalAssets.Image("Dust");
+        EnsureAuroraLayer();
         for (int i = 0; i < _slimeTextures.Length; i++)
             _slimeTextures[i] = LocalAssets.Image($"Misc/Sky_Slime_{i + 1}");
         for (int i = 0; i < _partyTextures.Length; i++)
@@ -452,6 +644,7 @@ public partial class WeatherOverlay : Control
                 viewport = new Vector2(1920f, 1080f);
             Size = viewport;
         }
+        UpdateAuroraState(dt);
         bool stormEffects = GameSettings.StormEffects;
         bool blizzard = stormEffects && Manager.BlizzardActive;
         float outsideWeather = Mathf.Clamp(Manager.OutsideWeatherEffectIntensity, 0f, 1f);
@@ -718,8 +911,13 @@ public partial class WeatherOverlay : Control
         }
         SnowDustCount = snowCountAfter;
         SandDustCount = sandCountAfter;
+        if (_auroraLayer != null)
+        {
+            _auroraLayer.Size = viewport;
+            _auroraMaterial?.SetShaderParameter("u_time", _auroraGlobalSeconds);
+        }
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
-            Manager.AuroraActive ||
+            _auroraActive ||
             BlizzardSkyOpacity > 0.001f || SandstormSkyOpacity > 0.001f ||
             StormNoiseFilterVisible ||
             BloodMoonOverlayAlpha > 0.001f || BlackoutOverlayAlpha > 0.001f ||
@@ -728,8 +926,365 @@ public partial class WeatherOverlay : Control
             Manager.ActiveStormLightningWindupParticleCount > 0 ||
             _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
+        {
             QueueRedraw();
+            _auroraLayer?.QueueRedraw();
+        }
         _hadVisuals = hasVisuals;
+    }
+
+    private static float AuroraRemap(float value, float fromMin, float fromMax,
+        float toMin, float toMax)
+    {
+        float t = Mathf.Clamp((value - fromMin) / (fromMax - fromMin), 0f, 1f);
+        return Mathf.Lerp(toMin, toMax, t);
+    }
+
+    private static byte AuroraRoundedByte(double value) =>
+        (byte)Math.Clamp((int)Math.Round(value, MidpointRounding.ToEven), 0, 255);
+
+    private static double AuroraHue2Rgb(double c, double t1, double t2)
+    {
+        if (c < 0.0) c += 1.0;
+        if (c > 1.0) c -= 1.0;
+        if (6.0 * c < 1.0) return t1 + (t2 - t1) * 6.0 * c;
+        if (2.0 * c < 1.0) return t2;
+        if (3.0 * c < 2.0) return t1 + (t2 - t1) * (2.0 / 3.0 - c) * 6.0;
+        return t1;
+    }
+
+    /// <summary>Exact Terraria Main.hslToRgb byte-rounded conversion.</summary>
+    private static Color AuroraHslToRgb(float hue, float saturation, float luminosity)
+    {
+        if (saturation == 0f)
+        {
+            byte grey = AuroraRoundedByte(Math.Round((double)luminosity * 255.0,
+                MidpointRounding.ToEven));
+            return new Color(grey / 255f, grey / 255f, grey / 255f, 1f);
+        }
+        double num = hue;
+        double num2 = luminosity < 0.5f
+            ? luminosity * (1.0 + saturation)
+            : luminosity + saturation - luminosity * saturation;
+        double t = 2.0 * luminosity - num2;
+        double c = AuroraHue2Rgb(num + 1.0 / 3.0, t, num2);
+        double c2 = AuroraHue2Rgb(num, t, num2);
+        double c3 = AuroraHue2Rgb(num - 1.0 / 3.0, t, num2);
+        byte r = AuroraRoundedByte(Math.Round(c * 255.0, MidpointRounding.ToEven));
+        byte g = AuroraRoundedByte(Math.Round(c2 * 255.0, MidpointRounding.ToEven));
+        byte b = AuroraRoundedByte(Math.Round(c3 * 255.0, MidpointRounding.ToEven));
+        return new Color(r / 255f, g / 255f, b / 255f, 1f);
+    }
+
+    /// <summary>XNA Color * float channel scale (clamped byte channels).</summary>
+    private static Color AuroraScaleColor(Color c, float scale)
+    {
+        byte r = (byte)Math.Clamp((int)(c.R * 255f * scale), 0, 255);
+        byte g = (byte)Math.Clamp((int)(c.G * 255f * scale), 0, 255);
+        byte b = (byte)Math.Clamp((int)(c.B * 255f * scale), 0, 255);
+        byte a = (byte)Math.Clamp((int)(c.A * 255f * scale), 0, 255);
+        return new Color(r / 255f, g / 255f, b / 255f, a / 255f);
+    }
+
+    /// <summary>Normalized 1920x1080 reference position of the moon for the full-moon
+    /// Aurora clip (vanilla DrawSunAndMoon horizontal sweep + quadratic height arc).
+    /// SceneArea totalWidth/bgTopY are approximated by the 1920x1080 virtual canvas.</summary>
+    private static Vector2 ComputeAuroraMoonNormalizedPosition(float vanillaTime)
+    {
+        float t = Mathf.Clamp(vanillaTime / 32400f, 0f, 1f);
+        const float moonWidth = 70f;
+        float xPx = t * (1920f + moonWidth * 2f) - moonWidth;
+        float yPx = (float)Math.Pow(Math.Abs(t * 2.0 - 1.0), 2.0) * 250f + 180f;
+        return new Vector2(xPx / 1920f, yPx / 1080f);
+    }
+
+    /// <summary>Port of AuroraSky.DrawAuroraSky vertex/ribbon geometry and colors.
+    /// Draws the vanilla 141-pair ribbons with per-vertex quantized HSV colors.</summary>
+    private void DrawAuroraSky(Vector2 viewport)
+    {
+        var cycle = Manager?.MainScene?.DayCycleNode;
+        if (cycle == null || !cycle.IsNight || _auroraOpacity <= 0f) return;
+        float minutes = (float)cycle.Minutes;
+        float skyOpacity = ComputeAuroraDrawOpacity(minutes, _auroraOpacity);
+        if (skyOpacity <= 0.01f) return;
+        int moonPhase = NormalizeMoonPhase(cycle.MoonPhase);
+        int ribbonCount = AuroraRibbonCountForMoonPhase(moonPhase);
+        if (ribbonCount == 0) return;
+
+        bool flag = moonPhase == 0; // Full
+        bool flag2 = moonPhase is 2 or 4 or 7; // HalfAtLeft / Empty / ThreeQuartersAtRight
+        bool flag3 = moonPhase is 2 or 7; // flag4 shares these phases
+        bool flag4 = flag3;
+        bool flag5 = moonPhase is 1 or 5; // ThreeQuartersAtLeft / QuarterAtRight
+        float num3 = 1f;
+        float num4 = flag4 ? 0.5f : 1f;
+        float saturation = AuroraSaturationForMoonPhase(moonPhase);
+
+        float vanillaTime = AuroraVanillaNightTime(minutes);
+        float num5 = _auroraGlobalSeconds / 60f;
+        Vector2 vector = new(1920f, 1080f);
+        Vector2 moon = ComputeAuroraMoonNormalizedPosition(vanillaTime);
+        float screenScale = viewport.X / vector.X;
+        if (screenScale <= 0f || _auroraLayer == null) return;
+
+        int auroraPolygonCount = 0;
+        Vector2 prevV = default, prevV2 = default;
+        Vector2 prevUv = default, prevUv2 = default;
+        Color prevColor = default, prevColor2 = default;
+        bool hasPrev = false;
+
+        for (int i = 0; i < ribbonCount; i++)
+        {
+            int num6 = 140;
+            float num7 = 2.5f;
+            float num8 = 0f;
+            float luminosity = 1f;
+            Vector4 specificData = new(0f, 0f, 0f, 0f);
+            if (i == 0) specificData.Y = 0f;
+            if (i == 1) specificData.Y = 0.7f;
+            if (i == 2) specificData.Y = 0.8f;
+            if (flag4)
+            {
+                luminosity = 1f;
+                specificData.X = 0.3f;
+            }
+            if (flag2)
+            {
+                num7 = 1f;
+                num8 += 0.33f;
+                if (i != 0) specificData.Y = 0.4f + i * 0.2f;
+                if (!flag3) specificData.Z = 0.2f;
+            }
+            if (flag && i != 0) specificData.Y = 0.4f;
+            if (flag5 && i == 0) specificData.Y = 0.3f;
+            if (flag5 && i == 1) specificData.Y = 0.5f;
+            if (flag && i == 0) specificData.Y = 0.5f;
+            if (flag2 && i == 0) specificData.Y = 0.7f;
+            _ = specificData;
+            _ = num7;
+
+            hasPrev = false;
+            for (int num9 = num6; num9 >= 0; num9--)
+            {
+                float num10 = num9 / (float)num6;
+                float num11 = num10;
+                if (flag5 && i == 1)
+                    num10 = AuroraRemap(num10, 0f, 1f, 50f / num6, 90f / num6);
+                float amount = num10;
+                if (!flag) amount = 1f - num10;
+                float num12 = Mathf.Lerp(0.4f, 0.1f, num10);
+                float num13 = 0.4f + num5;
+                float num14 = 3f;
+                float num15 = 0.5f + (float)Math.Cos((double)num10 * Math.PI * num14 +
+                    num13) * 0.4f * Mathf.Lerp(1f, 0.3f, amount);
+                float num16 = AuroraRemap(Mathf.Abs((float)Math.Sin((double)num10 *
+                    Math.PI * num14 + num13)), 0f, 0.98f, 0f, 1f);
+                float num17 = Mathf.Lerp(0.2f, 0.05f, amount) * num3;
+                float num18 = 0.5f - 0.5f * (float)Math.Cos(num10 * (Mathf.Pi * 2f));
+                float num19 = num5;
+
+                if (flag5)
+                {
+                    float num20 = num5 * 0.16f;
+                    num12 += (1f - num10) * 0.05f;
+                    num17 += 0.05f;
+                    if (i == 1)
+                    {
+                        num12 = 0.5f + (float)Math.Cos(num20 * (Mathf.Pi * 2f) * 0.15f +
+                            num10 * 60f) * 0.03f;
+                        float num21 = num10 + num20;
+                        num15 = 0.5f + (float)Math.Cos(num21 * Math.PI * 2.0) * 1.4f *
+                            Mathf.Lerp(1f, 0.3f, num10);
+                        num15 += (float)Math.Sin(num20 * (Mathf.Pi * 2f)) *
+                            Mathf.Lerp(0.4f, 0.13f, num10);
+                        num12 -= (float)Math.Cos(num20 * (Mathf.Pi * 2f) * 3f +
+                            num10 * 5f) * 0.06f;
+                        num17 += 0.15f;
+                        num15 = num11 * 1.1f;
+                        num16 = 1f - (float)Math.Sin(num11 * (Mathf.Pi * 2f) * 2f +
+                            Mathf.Pi / 2f) * 0.35f - 0.35f;
+                        num12 = (float)Math.Sin(num11 * (Mathf.Pi * 2f) * 2f +
+                            Mathf.Pi / 2f) * 0.0125f + 0.55f;
+                        num17 = 0.16f * num3 + 0.05f + (float)Math.Sin(
+                            num11 * (Mathf.Pi * 2f) * 2f) * 0.025f;
+                        num17 += 0.2f;
+                    }
+                    if (i == 0)
+                    {
+                        float num22 = AuroraRemap(num10, 0f, 0.3f, 0f, 1f);
+                        num18 *= num22 * num22 * num22;
+                        num17 -= 0.1f;
+                        num17 += 0.8f * num10 * num10;
+                    }
+                }
+
+                if (flag && i == 0)
+                {
+                    float num23 = num5 * 0.16f;
+                    num12 = 0.5f + (float)Math.Cos(num23 * (Mathf.Pi * 2f) * 0.15f +
+                        num10 * 60f) * 0.03f;
+                    float num24 = num10 + num23;
+                    num15 = 0.5f + (float)Math.Cos(num24 * Math.PI * 2.0) * 1.4f *
+                        Mathf.Lerp(1f, 0.3f, num10);
+                    num15 += (float)Math.Sin(num23 * (Mathf.Pi * 2f)) *
+                        Mathf.Lerp(0.4f, 0.13f, num10);
+                    num17 += ((float)Math.Sin(num23 * (Mathf.Pi * 2f)) + 1.0f) *
+                        Mathf.Lerp(0.24f, 0.15f, num10) * num3;
+                    num12 -= (float)Math.Cos(num23 * (Mathf.Pi * 2f) * 3f +
+                        num10 * 5f) * 0.06f;
+                    num15 = num11 * 1.1f;
+                    num12 = (float)Math.Sin(num11 * (Mathf.Pi * 2f) * 2f +
+                        Mathf.Pi / 2f + num5 * 2f + Mathf.Pi) * 0.025f + 0.55f;
+                    num17 = 0.16f * num3 + 0.05f + (float)Math.Sin(
+                        num11 * (Mathf.Pi * 2f) * 2f + num5 * 2f) * 0.02f;
+                    num16 = 1f - (float)Math.Sin(num11 * (Mathf.Pi * 2f) * 2f +
+                        Mathf.Pi / 2f) * 0.35f - 0.35f;
+                }
+
+                if (flag2)
+                {
+                    float num25 = num5 * 0.16f;
+                    if (i == 0)
+                    {
+                        num12 = 0.5f + (float)Math.Cos(num25 * (Mathf.Pi * 2f) * 0.15f +
+                            num10 * 60f) * 0.03f;
+                        float num26 = num10 + num25;
+                        num15 = 0.5f + (float)Math.Cos(num26 * Math.PI * 2.0) * 1.4f *
+                            Mathf.Lerp(1f, 0.3f, num10);
+                        num15 += (float)Math.Sin(num25 * (Mathf.Pi * 2f)) *
+                            Mathf.Lerp(0.4f, 0.13f, num10);
+                        num12 -= (float)Math.Cos(num25 * (Mathf.Pi * 2f) * 3f +
+                            num10 * 5f) * 0.06f;
+                        num17 += 0.15f;
+                        num15 = num11 * 1.1f;
+                        num16 = 1f - (float)Math.Sin(num11 * (Mathf.Pi * 2f) * 2f +
+                            Mathf.Pi / 2f) * 0.35f - 0.35f;
+                        num12 = (float)Math.Sin(num11 * (Mathf.Pi * 2f) * 2f +
+                            Mathf.Pi / 2f) * 0.025f + 0.55f;
+                        num17 = 0.16f * num3 + 0.05f + (float)Math.Sin(
+                            num11 * (Mathf.Pi * 2f) * 2f) * 0.05f;
+                    }
+                    else
+                    {
+                        // Vanilla RibbonCount is 3 for flag2 phases, so i is 1 or 2 here.
+                        num12 = Mathf.Lerp(0.3f, 0.3f, num10);
+                        float value = (float)Math.Cos(num5 * (Mathf.Pi * 2f));
+                        if (i == 1) num17 += 0.5f * num10;
+                        num12 -= (float)Math.Cos(num10 * (Mathf.Pi * 2f) +
+                            num5 * 2f) * 0.07f;
+                        num16 = AuroraRemap(Mathf.Abs(value), 0f, 0.98f, 0f, 1f);
+                        num16 = 1f;
+                        num15 = num10;
+                        num19 += 0.35f;
+                        if (!flag3) num19 -= 0.35f;
+                        num18 *= 0.55f;
+                        if (i == 2)
+                        {
+                            num12 -= (float)Math.Cos(num5 * (Mathf.Pi * 2f) * 0.35f +
+                                num10 * 13.73f) * 0.04f * (1f - num10) + 0.04f;
+                            num12 -= 0.03f;
+                        }
+                    }
+                }
+
+                if (flag3)
+                {
+                    num19 = num5 + i * 0.05f;
+                    num7 = 0.5f;
+                    num8 = 0.02f;
+                }
+                if (flag2 && !flag3)
+                {
+                    luminosity = 1f;
+                    num8 = 0.45f;
+                }
+                if (flag && i != 0)
+                {
+                    num18 = Math.Max(num18 * 2f, num10);
+                    if (num18 > 1f) num18 = 1f;
+                    num15 = Mathf.Lerp(num15, moon.X, num10);
+                    num12 += 0.05f;
+                    num12 = Mathf.Lerp(num12, moon.Y + 0.025f, num10);
+                    num18 *= 0.5f;
+                }
+
+                Vector2 v = vector * new Vector2(num15, num12);
+                Vector2 v2 = vector * new Vector2(num15, num12 - num17);
+                if (!flag)
+                {
+                    float num27 = _auroraGlobalSeconds * 0.1f;
+                    float a1 = (num27 + 0.3f) * (Mathf.Pi * 2f);
+                    float a2 = (num27 * 0.8f + 0.67f) * (Mathf.Pi * 2f);
+                    v += new Vector2((float)Math.Cos(a1), (float)Math.Sin(a1)) * 2f;
+                    v2 += new Vector2((float)Math.Cos(a2), (float)Math.Sin(a2)) * 2f;
+                    v2.Y += (float)Math.Sin((num27 + num10) * (Mathf.Pi * 2f) * 3f) *
+                        15f - 15f;
+                    v.Y += (float)Math.Sin((num27 + num10) * (Mathf.Pi * 2f) * 0.5f) * 1f;
+                    v2.Y += (float)Math.Sin((num27 + num10) * (Mathf.Pi * 2f) * 0.5f) * 1f;
+                    v.X += (float)Math.Sin((num27 + num10) * (Mathf.Pi * 2f) * 1f) * 3f;
+                    v2.X += (float)Math.Sin((num27 + num10) * (Mathf.Pi * 2f) * 0.75f) * 3f;
+                }
+
+                float hue = (float)((double)num19 +
+                    Math.Cos(num10 * (Mathf.Pi * 2f)) * 0.1) % 1f;
+                Color color = AuroraHslToRgb(hue, saturation, 0.5f);
+                float hue2 = (float)((double)num19 +
+                    Math.Cos(num10 * (Mathf.Pi * 2f)) * 0.1 + (double)num8) % 1f;
+                Color color2 = AuroraHslToRgb(hue2, saturation, luminosity);
+                if (i == 0 && num9 == 19)
+                    _lastAuroraSkyColor = color;
+
+                float num28 = num16 * skyOpacity * num18 * num4;
+                if (flag)
+                {
+                    float fromValue2 = (vector * new Vector2(num15,
+                        num12 - num17 * 0.25f)).DistanceTo(vector * moon);
+                    num28 *= AuroraRemap(fromValue2, 29f, 60f, 0f, 1f);
+                    float num29 = 505f;
+                    float num30 = 1f - num10;
+                    num30 *= num30 * num30;
+                    if (i == 1)
+                    {
+                        v.X -= num29 * num30;
+                        v2.X -= num29 * num30;
+                        num28 -= num10 * num10 * 0.36f;
+                    }
+                    if (i == 2)
+                    {
+                        v.X += num29 * num30;
+                        v2.X += num29 * num30;
+                        num28 -= num10 * num10 * 0.36f;
+                    }
+                }
+
+                Vector2 screenV = v * screenScale;
+                Vector2 screenV2 = v2 * screenScale;
+                // VertexStrip.AddVertexPair texcoords: v gets (progress, width), v2
+                // gets (progress, 0); normalized y 1/0 preserves thickness for the
+                // Aurora shape texture.
+                Vector2 uvV = new(num10, 1f);
+                Vector2 uvV2 = new(num10, 0f);
+                Color vertexColor = AuroraScaleColor(color, num28);
+                Color vertexColor2 = AuroraScaleColor(color2, num28);
+                if (hasPrev)
+                {
+                    _auroraLayer.DrawPolygon(
+                        new Vector2[] { prevV, prevV2, screenV2, screenV },
+                        new Color[] { prevColor, prevColor2, vertexColor2, vertexColor },
+                        new Vector2[] { prevUv, prevUv2, uvV2, uvV },
+                        null);
+                    auroraPolygonCount++;
+                }
+                prevV = screenV;
+                prevV2 = screenV2;
+                prevUv = uvV;
+                prevUv2 = uvV2;
+                prevColor = vertexColor;
+                prevColor2 = vertexColor2;
+                hasPrev = true;
+            }
+        }
+        AuroraLastPolygonCount = auroraPolygonCount;
     }
 
     private void DrawStormLightningStrikes()
@@ -1362,29 +1917,6 @@ public partial class WeatherOverlay : Control
                 float y = viewport.Y * (0.48f + 0.105f * i) + Mathf.Sin(_mistPhase + i * 1.3f) * 16f;
                 DrawRect(new Rect2(-40f, y, viewport.X + 80f, viewport.Y * 0.09f),
                     new Color(0.62f, 0.03f, 0.07f, 0.035f * blood));
-            }
-        }
-        if (Manager.AuroraActive)
-        {
-            // Vanilla SceneState Aurora special biome visual (snow biome night, no
-            // blizzard/graveyard); 3D mapping paints translucent aurora curtains.
-            for (int i = 0; i < 6; i++)
-            {
-                float phase = _windPhase * 0.6f + i * 1.17f;
-                float x = viewport.X * (0.08f + i * 0.16f) + Mathf.Sin(phase) * 55f;
-                float width = viewport.X * (0.055f + (i % 2) * 0.02f);
-                Color color = i % 2 == 0
-                    ? new Color(0.22f, 0.95f, 0.58f, 0.13f)
-                    : new Color(0.52f, 0.38f, 1f, 0.11f);
-                float sway = Mathf.Sin(phase * 1.3f) * 40f;
-                var points = new Vector2[]
-                {
-                    new(x, viewport.Y * 0.04f),
-                    new(x + width, viewport.Y * 0.04f),
-                    new(x + width * 1.5f + sway, viewport.Y * 0.58f),
-                    new(x - width * 0.3f + sway, viewport.Y * 0.58f),
-                };
-                DrawColoredPolygon(points, color);
             }
         }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);

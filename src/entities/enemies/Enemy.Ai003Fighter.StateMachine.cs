@@ -1074,6 +1074,131 @@ public partial class Enemy
             }
         }
 
+        // VortexHornet 427 (NPC.cs 49467-49527): rotation, airborne hover
+        // steering/neighbor separation, and jump-up trigger.
+        if (profile.HasVortexHornetHover)
+        {
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f) heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            float signedVelocityX = horizontal.Dot(heading) *
+                (state.FacingSign < 0 ? -1f : 1f);
+            if (state.VelocityPx.Y == 0f)
+            {
+                state.Ai2 = 0f;
+                state.Rotation = 0f;
+            }
+            else
+            {
+                state.Rotation = signedVelocityX *
+                    Ai003FighterVortexHornetRotationFactor;
+            }
+
+            if (state.VelocityPx.Y != 0f && state.Ai2 == 1f)
+            {
+                if (ctx.TargetValid &&
+                    targetHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, targetHeading);
+                heading = Normalize3Heading(state.Heading);
+                if (heading.LengthSquared() < 0.000001f) heading = Vector3.Right;
+                horizontal = Horizontal3(state.VelocityPx);
+                float hornetAlong = horizontal.Dot(heading);
+                Vector3 hornetLateral = horizontal - heading * hornetAlong;
+                if (ctx.VortexHornetCenterLineOfSight)
+                {
+                    if (hornetAlong < 0f)
+                        hornetAlong *= Ai003FighterVortexHornetHorizontalDamp;
+                    if (ctx.HorizontalDistanceToTargetPx >
+                            Ai003FighterVortexHornetSteerDeadzonePx &&
+                        hornetAlong <
+                            Ai003FighterVortexHornetMaxHorizontalSpeedPx)
+                        hornetAlong +=
+                            Ai003FighterVortexHornetHorizontalSteerPx;
+                    hornetAlong = Mathf.Clamp(hornetAlong,
+                        -Ai003FighterVortexHornetMaxHorizontalSpeedPx,
+                        Ai003FighterVortexHornetMaxHorizontalSpeedPx);
+
+                    float hornetVy = state.VelocityPx.Y;
+                    float dyUp = ctx.VerticalCenterDeltaPx;
+                    if (dyUp > Ai003FighterVortexHornetSteerDeadzonePx &&
+                        hornetVy < 0f)
+                        hornetVy *= Ai003FighterVortexHornetVerticalDamp;
+                    else if (dyUp < -Ai003FighterVortexHornetSteerDeadzonePx &&
+                        hornetVy > 0f)
+                        hornetVy *= Ai003FighterVortexHornetVerticalDamp;
+                    if (dyUp > Ai003FighterVortexHornetSteerDeadzonePx &&
+                        hornetVy <
+                            Ai003FighterVortexHornetMaxVerticalSpeedPx)
+                        hornetVy +=
+                            Ai003FighterVortexHornetVerticalSteerPx;
+                    else if (dyUp < -Ai003FighterVortexHornetSteerDeadzonePx &&
+                        hornetVy >
+                            -Ai003FighterVortexHornetMaxVerticalSpeedPx)
+                        hornetVy -=
+                            Ai003FighterVortexHornetVerticalSteerPx;
+                    state.VelocityPx.Y = hornetVy;
+                }
+                horizontal = heading * hornetAlong + hornetLateral;
+                state.VelocityPx.X = horizontal.X;
+                state.VelocityPx.Z = horizontal.Z;
+
+                var neighbors = ctx.VortexHornetNeighborDeltasPx;
+                if (neighbors != null)
+                {
+                    for (int i = 0; i < neighbors.Count; i++)
+                    {
+                        Vector3 delta = neighbors[i];
+                        Vector3 flatDelta = new(delta.X, 0f, delta.Z);
+                        float separation = Mathf.Abs(flatDelta.X) +
+                            Mathf.Abs(flatDelta.Z) + Mathf.Abs(delta.Y);
+                        if (separation >=
+                            Ai003FighterVortexHornetSeparationWidthPx)
+                            continue;
+                        if (flatDelta.LengthSquared() > 0.000001f)
+                        {
+                            Vector3 dir = flatDelta.Normalized();
+                            state.VelocityPx.X -=
+                                dir.X *
+                                Ai003FighterVortexHornetSeparationPushPx;
+                            state.VelocityPx.Z -=
+                                dir.Z *
+                                Ai003FighterVortexHornetSeparationPushPx;
+                        }
+                        else
+                        {
+                            state.VelocityPx.X +=
+                                Ai003FighterVortexHornetSeparationPushPx;
+                        }
+                        if (delta.Y < 0f)
+                            state.VelocityPx.Y +=
+                                Ai003FighterVortexHornetSeparationPushPx;
+                        else
+                            state.VelocityPx.Y -=
+                                Ai003FighterVortexHornetSeparationPushPx;
+                    }
+                }
+            }
+            else if (ctx.TargetValid &&
+                ctx.VortexHornetCenterLineOfSight &&
+                ctx.VerticalCenterDeltaPx >
+                    Ai003FighterVortexHornetJumpTargetAbovePx)
+            {
+                state.VelocityPx.Y = Ai003FighterVortexHornetJumpUpPx;
+                state.Ai2 = 1f;
+                state.JumpedThisTick = true;
+                // Vanilla flag=true forces the ground tile scan even though
+                // velocity.Y is now upward; if no floor is under the body,
+                // (!flag5 && velocity.Y < 0) zeroes the upward velocity.
+                if (!grounded)
+                    state.VelocityPx.Y = 0f;
+            }
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f) heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
+        }
+
         if (profile.HasEyezor || profile.HasIceGolem)
         {
             if (justHit)
@@ -1475,7 +1600,10 @@ public partial class Enemy
                     state.Ai2 = 0f;
                 }
 
-                bool movingForward = !profile.NoJump && along > 0.0001f;
+                bool vortexHornetHovering =
+                    profile.HasVortexHornetHover && state.Ai2 == 1f;
+                bool movingForward = !profile.NoJump &&
+                    !vortexHornetHovering && along > 0.0001f;
                 if (movingForward)
                 {
                     // Wall / obstacle jumps (NPC.cs 50660-50700).
@@ -1643,11 +1771,19 @@ public partial class Enemy
             state.VampireBatTransformTriggered = true;
 
         // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
+        float appliedGravity = Ai003FighterGravityPx;
+        float maxFall = Ai003FighterMaxFallPx;
+        if (profile.HasVortexHornetHover && state.Ai2 == 1f)
+        {
+            // UpdateNPC_UpdateGravity type 427 ai2==1 branch.
+            appliedGravity = Ai003FighterVortexHornetHoverGravityPx;
+            maxFall = Ai003FighterVortexHornetHoverMaxFallPx;
+        }
         if (!grounded || state.JumpedThisTick)
         {
-            state.VelocityPx.Y -= Ai003FighterGravityPx;
-            if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
-                state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+            state.VelocityPx.Y -= appliedGravity;
+            if (state.VelocityPx.Y < -maxFall)
+                state.VelocityPx.Y = -maxFall;
         }
         else
         {

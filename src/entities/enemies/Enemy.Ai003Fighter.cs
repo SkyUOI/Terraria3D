@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities.components;
 using Terraria3D.items;
@@ -88,6 +89,7 @@ public partial class Enemy
         public bool HasVampire;
         public bool HasGnome;
         public bool HasRockGolem;
+        public bool HasVortexHornetHover; // 427 special hover/jump branch
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -158,6 +160,7 @@ public partial class Enemy
         public Vector3 RangedShotOffsetPx;
         public float WalkerAimTimer;
         public float WalkerAimAngle;
+        public float Rotation; // VortexHornet 427 rotation = signed vx * 0.1
     }
 
     public struct Ai003FighterContext
@@ -234,6 +237,8 @@ public partial class Enemy
         public int MartianAimFireScale2XPercent;
         public int MartianAimFireScale2YPercent;
         public int GigaZapperCooldownRoll;
+        public bool VortexHornetCenterLineOfSight;
+        public IReadOnlyList<Vector3>? VortexHornetNeighborDeltasPx;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -387,6 +392,23 @@ public partial class Enemy
     public const float Ai003FighterSolarSolenianMaxSpeedPx = 6f;
     public const float Ai003FighterSolarSolenianAccelPx = 0.15f;
     public const float Ai003FighterSolarSolenianDrag = 0.85f;
+    public const float Ai003FighterVortexHornetMaxSpeedPx = 6f;
+    public const float Ai003FighterVortexHornetAccelPx = 0.2f;
+    public const float Ai003FighterVortexHornetDrag = 0.8f;
+    public const float Ai003FighterVortexHornetJumpUpPx = 5f;
+    public const float Ai003FighterVortexHornetJumpTargetAbovePx = 114f;
+    public const float Ai003FighterVortexHornetHoverGravityPx = 0.1f;
+    public const float Ai003FighterVortexHornetHoverMaxFallPx = 4f;
+    public const float Ai003FighterVortexHornetSteerDeadzonePx = 20f;
+    public const float Ai003FighterVortexHornetHorizontalDamp = 0.98f;
+    public const float Ai003FighterVortexHornetVerticalDamp = 0.98f;
+    public const float Ai003FighterVortexHornetHorizontalSteerPx = 0.015f;
+    public const float Ai003FighterVortexHornetVerticalSteerPx = 0.15f;
+    public const float Ai003FighterVortexHornetMaxHorizontalSpeedPx = 6f;
+    public const float Ai003FighterVortexHornetMaxVerticalSpeedPx = 6f;
+    public const float Ai003FighterVortexHornetSeparationWidthPx = 40f;
+    public const float Ai003FighterVortexHornetSeparationPushPx = 0.05f;
+    public const float Ai003FighterVortexHornetRotationFactor = 0.1f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -682,6 +704,7 @@ public partial class Enemy
             bool chaosElemental = false, bool medusa = false,
             bool butcher = false, bool vampire = false, bool gnome = false,
             bool rockGolem = false,
+            bool vortexHornet = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -740,6 +763,7 @@ public partial class Enemy
                 HasVampire = vampire,
                 HasGnome = gnome,
                 HasRockGolem = rockGolem,
+                HasVortexHornetHover = vortexHornet,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -908,6 +932,17 @@ public partial class Enemy
                     doorPushAllowed: false,
                     accel: Ai003FighterSolarSolenianAccelPx,
                     drag: Ai003FighterSolarSolenianDrag),
+
+            // VortexHornet 427 (Alien Hornet, Lunar Events): speed-6 branch
+            // (accel .2, drag .8), flag8=false, flag10=true stuck counter,
+            // normal flag5 jumps, NotDiscouraged day immunity, and the
+            // airborne hover/jump special branch after speed.
+            "LunarEnemy_427" or "VortexHornet" =>
+                P(Ai003FighterVortexHornetMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false,
+                    accel: Ai003FighterVortexHornetAccelPx,
+                    drag: Ai003FighterVortexHornetDrag,
+                    vortexHornet: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

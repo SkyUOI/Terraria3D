@@ -46,6 +46,7 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi039();
         ConfigureLunarAi074();
         ConfigureLunarAi003Larva();
+        ConfigureLunarAi003Hornet();
         ConfigureLunarAi003Solenian();
         ConfigureLunarAi003VortexSoldier();
     }
@@ -87,6 +88,12 @@ public partial class LunarEnemy : Entity
         // VortexLarva 428 owns its vanilla 300-tick/localAI0 + 3x2 clear-space
         // Transform(427) path; run it before the generic TransformsInto fallback.
         if (TryTickLunarAi003Larva(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi003Hornet(dt))
         {
             _model3d?.Update(dt);
             return;

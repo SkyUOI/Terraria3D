@@ -177,8 +177,8 @@ func test_vortex_larva_428_ai003_slow_chase_rotation_and_transform_space_gate() 
 	assert_int(int(larva.LunarAi003LarvaTransforms)).override_failure_message(
 		"VortexLarva should transform at localAI[0]>=300 when 3x2 space clears").is_equal(1)
 	assert_float(float(larva.LunarAi003LarvaLocalAi0)).is_equal_approx(0.0, 0.001)
-	await get_tree().process_frame
-	assert_bool(is_instance_valid(larva)).is_false()
+	# Freeze the newly spawned Hornet before the next physics frame so the
+	# transform spawn-position assertion is not affected by its live AI.
 	var hornet: Node = null
 	for node in get_tree().get_nodes_in_group("lunar_enemy"):
 		if is_instance_valid(node) and node.TypeId == "VortexHornet" and not node.is_queued_for_deletion():
@@ -187,8 +187,11 @@ func test_vortex_larva_428_ai003_slow_chase_rotation_and_transform_space_gate() 
 	assert_object(hornet).override_failure_message(
 		"Transform(427) should spawn VortexHornet at larva position").is_not_null()
 	if hornet != null:
+		hornet.set_physics_process(false)
 		assert_float(hornet.global_position.distance_to(keep_pos)).is_less(0.1)
 		assert_str(str(hornet.PillarTypeId)).is_equal("VortexPillar")
 		assert_int(int(hornet.Health.MaxHealth)).is_equal(500)
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(larva)).is_false()
 	await _clear_enemies()
 	await Helper.dispose_world(self, world)

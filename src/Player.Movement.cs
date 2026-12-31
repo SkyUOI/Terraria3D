@@ -448,5 +448,25 @@ public partial class Player
         bool grounded = onFloor || onLiquidSurface || Mathf.Abs(velocity.Y) <= 0.0001f;
         velocity = PlayerMovementRules.StepHorizontal(
             velocity, direction, maxSpeed, accel, slowdown, grounded, dt);
+        // Vanilla Player.UpdateBuffs buff 194 (WindPushed) in SceneMetrics.ZoneSandstorm:
+        // Player.HorizontalMovement wind push (0.06 * sign(wind), >0.5 *1.37, airborne *1.5,
+        // steering *0.8 clamped ±0.072 px/tick).
+        var events = _main?.WorldEvents;
+        if (events != null && events.SandstormZoneVisible && !events.PlayerBehindBackwall)
+        {
+            float windPx = Math.Sign(events.WindSpeedCurrent) * 0.06f;
+            if (Math.Abs(events.WindSpeedCurrent) > 0.5f) windPx *= 1.37f;
+            if (Math.Abs(velocity.Y) > 0.0001f) windPx *= 1.5f;
+            bool steering = Math.Abs(direction.X) > 0.0001f || Math.Abs(direction.Z) > 0.0001f;
+            if (steering) windPx = Mathf.Clamp(windPx * 0.8f, -0.072f, 0.072f);
+            velocity.X += windPx * PlayerMovementRules.PxPerTickToWorldPerSec * dt;
+            SandstormWindPushed = true;
+        }
+        else
+        {
+            SandstormWindPushed = false;
+        }
     }
+
+    public bool SandstormWindPushed { get; private set; }
 }

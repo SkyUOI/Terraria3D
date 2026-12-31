@@ -552,10 +552,10 @@ public partial class Player : CharacterBody3D, IDamageable
             SetGravityFlipped(false);
     }
 
-    /// <summary>Test/showcase helper: perform the Gravitation buff reverse-gravity toggle.</summary>
+    /// <summary>Test/showcase helper: perform the Gravitation buff / Gravity Globe reverse-gravity toggle.</summary>
     public bool ToggleGravityFlipForTest()
     {
-        if (!Buffs.HasBuff("Gravitation")) return false;
+        if (!Buffs.HasBuff("Gravitation") && !Equipment.HasAccessory("GravityGlobe")) return false;
         ToggleGravityFlip();
         return true;
     }
@@ -1003,44 +1003,52 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private void UpdateVolatileGelatin(float dt)
     {
+        // Vanilla Player.VolatileGelatin: volatileGelatinCounter persists while unequipped;
+        // it only increments on ticks where the accessory is equipped.
         if (!Equipment.HasAccessory("VolatileGelatin"))
-        {
-            _volatileGelatinTicks = 0f;
             return;
-        }
         _volatileGelatinTicks += dt * 60f;
         if (_volatileGelatinTicks <= 40f) return;
         _volatileGelatinTicks = 0f;
+        if (_main == null) return;
+
+        Vector3 playerCenter = GlobalPosition + Vector3.Up * 0.7f;
         Entity? target = null;
-        float bestDistance = 20f;
-        foreach (var entity in PlayerSentry.EnumerateHostiles(this, this))
+        float bestDistancePx = VolatileGelatinRangePx;
+        if (VolatileGelatinForcedTargetForTest != null &&
+            GodotObject.IsInstanceValid(VolatileGelatinForcedTargetForTest) &&
+            !VolatileGelatinForcedTargetForTest.IsDead)
         {
-            float distance = entity.GlobalPosition.DistanceTo(GlobalPosition);
-            if (distance < bestDistance)
+            target = VolatileGelatinForcedTargetForTest;
+        }
+        else
+        {
+            using var tool = _main.Terrain?.GetVoxelTool();
+            foreach (var entity in PlayerSentry.EnumerateHostiles(this, this))
             {
-                bestDistance = distance;
+                if (entity == null || !GodotObject.IsInstanceValid(entity) || entity.IsDead)
+                    continue;
+                Vector3 targetCenter = entity.GlobalPosition + Vector3.Up * 0.7f;
+                float distancePx = targetCenter.DistanceTo(playerCenter) / VolatileGelatinWorldUnitsPerPixel;
+                if (distancePx >= bestDistancePx) continue;
+                if (VolatileGelatinLosRequiredForTest && tool != null)
+                {
+                    Vector3 delta = targetCenter - playerCenter;
+                    float dist = delta.Length();
+                    if (dist > 0.001f)
+                    {
+                        var hit = tool.Raycast(playerCenter, delta / dist, dist);
+                        bool blocked = hit != null;
+                        hit?.Dispose();
+                        if (blocked) continue;
+                    }
+                }
+                bestDistancePx = distancePx;
                 target = entity;
             }
         }
-        if (target == null || _main == null) return;
-        Vector3 origin = GlobalPosition + Vector3.Up * 0.9f;
-        Vector3 dir = target.GlobalPosition + Vector3.Up * 0.7f - origin;
-        if (dir.LengthSquared() < 0.001f) return;
-        dir = dir.Normalized();
-        _main.AddChild(new MagicProjectile
-        {
-            Position = origin,
-            Velocity = dir * 12f,
-            Damage = 65,
-            PierceRemaining = 3,
-            BoltColor = new Color(0.42f, 0.72f, 1f),
-            Kind = DamageType.Ranged,
-            OwnerPlayer = this,
-            SpriteName = "Projectile_937",
-            SpriteFrames = 1,
-            SpritePixelWorldSize = 0.045f,
-            SpriteFps = 8f,
-        });
+        if (target == null) return;
+        SpawnVolatileGelatinBall(playerCenter, target.GlobalPosition + Vector3.Up * 0.7f);
     }
 
     private void UpdateThirdPersonWalkAnim(float delta)

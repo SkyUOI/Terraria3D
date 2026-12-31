@@ -139,9 +139,14 @@ public partial class Player
             }
         }
 
-        // Gravitation buff (buff 18): fresh Up key press (reverse_gravity, arrow Up) flips gravity;
-        // buff expiry / mounting resets gravDir to +1 like vanilla gravControl / flag18 handling.
-        if (!Buffs.HasBuff("Gravitation") || ufoMount || shipMount || trackRiding)
+        // Gravitation buff (buff 18, gravControl) and Gravity Globe (1131, gravControl2):
+        // fresh Up key press (reverse_gravity, arrow Up) flips gravity while not mounted
+        // (vanilla flag18 = !mount.Active); losing control resets gravDir to +1.
+        bool gravControl = Buffs.HasBuff("Gravitation");
+        bool gravControl2 = Equipment.HasAccessory("GravityGlobe");
+        bool gravityControlMountBlocked = ufoMount || shipMount || trackRiding ||
+            SpecialEquip?.IsMounted == true;
+        if (!(gravControl || gravControl2) || gravityControlMountBlocked)
             ResetGravityFlipIfNeeded();
         else if (!movementBlocked && Input.IsActionJustPressed("reverse_gravity"))
             ToggleGravityFlip();

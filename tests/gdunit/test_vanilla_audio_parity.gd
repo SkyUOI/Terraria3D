@@ -281,12 +281,26 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	var focus_played_before := int(sm.PlayedCount)
 	assert_bool(sm.PlayLegacy(12, 1, pos) == null).is_true()
 	assert_int(int(sm.PlayedCount)).is_equal(focus_played_before)
+	# FocusHelper.QuietAmbientSounds: ambient-scaled types 43..46/67..69 are dropped;
+	# liquid-like ambient types 30..35/39 still account as silent zero-volume plays.
+	assert_bool(sm.PlayLegacy(43, 0, pos) == null).override_failure_message(
+		"Thunder (type 43) must be silent while unfocused").is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(focus_played_before)
+	sm.PlayLegacy(30, 0, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(focus_played_before + 1)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_zero()
+	sm.PlayLegacy(39, 1, pos)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_zero()
+	var quiet_played_before := int(sm.PlayedCount)
 	sm.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	assert_bool(bool(sm.AllowInputProcessing)).override_failure_message(
 		"Focus in must restore legacy input sounds").is_true()
 	sm.PlayLegacy(12, 1, pos)
-	assert_int(int(sm.PlayedCount)).is_equal(focus_played_before + 1)
+	assert_int(int(sm.PlayedCount)).is_equal(quiet_played_before + 1)
 	assert_str(str(sm.LastSpatialSound)).is_equal("Menu_Tick")
+	sm.PlayLegacy(43, 0, pos)
+	assert_bool(str(sm.LastSpatialSound).begins_with("Thunder_")).is_true()
+	assert_float(float(sm.LastPlayedVolumeScale)).is_greater(0.0)
 
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()

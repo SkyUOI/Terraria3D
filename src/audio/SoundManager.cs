@@ -557,10 +557,21 @@ public partial class SoundManager : Node
         Func<int, int, int>? nextInt)
     {
         if (type == 12 && !AllowInputProcessing) return null;
+        bool ambientScaled = VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type);
+        if (!AllowInputProcessing && ambientScaled &&
+            !(type is >= 30 and <= 35 || type == 39))
+            return null;
         var resolved = VanillaLegacySoundCatalog.Resolve(
             type, style, nextInt, MusicPitch, KiteSoundPitch, StarGame);
         if (resolved == null) return null;
         var resolution = resolved.Value;
+        if (!AllowInputProcessing && ambientScaled)
+        {
+            // Vanilla multiplies ambient-scaled legacy volume by QuietAmbientSounds
+            // (0 when unfocused). Types 30-35/39 still instantiate at zero volume;
+            // other ambient types already returned null above.
+            resolution = resolution with { VolumeScale = 0f };
+        }
         if (type == 41)
         {
             // LegacySoundPlayer case 41 overwrites Volume with 1/(1+distancePixels)

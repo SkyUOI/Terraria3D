@@ -36,7 +36,8 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         get
         {
-            float interval = Equipment.HasAccessory("BandOfRegeneration") ? 1.0f : 4.5f;
+            float interval = Equipment.HasAccessory("BandOfRegeneration") ||
+                Equipment.HasAccessory("CharmofMyths") ? 1.0f : 4.5f;
             if (_main?.IsExpertOrMaster == true && !HasWellFedBuff)
                 interval *= 2f;
             return interval;

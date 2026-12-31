@@ -479,10 +479,17 @@ public partial class SummonMinion : Node3D
     private void DealMinionHit(Entity target, Vector3 direction, int baseDamage, float localCooldown,
         out int tagBonus, int armorPenetration = 0)
     {
-        tagBonus = ReadWhipTagBonus(target, out int tagCritChance);
+        tagBonus = 0;
+        bool crit = false;
+        if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            tagBonus = OwnerPlayer.ReadWhipTagBonusForMinion(target, out crit);
+        else
+        {
+            tagBonus = ReadLegacyWhipTagBonus(target, out int legacyCrit);
+            crit = legacyCrit > 0 && GD.Randf() * 100f < legacyCrit;
+        }
         int damage = baseDamage + tagBonus;
         WhipTagBonusApplied = tagBonus;
-        bool crit = tagCritChance > 0 && GD.Randf() * 100f < tagCritChance;
         LastAttackDamage = damage;
         if (WeaponHitImmunity.AllowLocal(target.GetInstanceId(), GetInstanceId(), localCooldown))
         {
@@ -544,7 +551,7 @@ public partial class SummonMinion : Node3D
         return true;
     }
 
-    private static int ReadWhipTagBonus(Entity target, out int critChance)
+    private static int ReadLegacyWhipTagBonus(Entity target, out int critChance)
     {
         critChance = 0;
         if (!HasActiveTag(target, "whip_tagged")) return 0;
@@ -572,7 +579,9 @@ public partial class SummonMinion : Node3D
         Vector3 dir = target.GlobalPosition + Vector3.Up * 0.7f - origin;
         if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
         dir = dir.Normalized();
-        int bonus = ReadWhipTagBonus(target, out _);
+        int bonus = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
+            ? OwnerPlayer.ReadWhipTagBonusForMinion(target, out _)
+            : ReadLegacyWhipTagBonus(target, out _);
         var shot = new MagicProjectile
         {
             Name = "XenoMinionLaser",

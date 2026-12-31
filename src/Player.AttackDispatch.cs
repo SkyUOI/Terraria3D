@@ -717,25 +717,10 @@ public partial class Player
 
                     if (isWhip)
                     {
-                        var tagInfo = GetWhipTagInfo(selected.ItemId!);
-                        collider.SetMeta("whip_tagged", true);
-                        collider.SetMeta("whip_tag_bonus", tagInfo.Damage);
-                        collider.SetMeta("whip_tag_crit", tagInfo.CritChance);
-                        collider.SetMeta("whip_tag_item", selected.ItemId!);
-                        // Vanilla TagEffectStack: default tag duration 240 ticks (4s);
-                        // Constellation Whip keeps its tag for 480 ticks (8s).
-                        collider.SetMeta("whip_tag_expire", Time.GetTicksMsec() * 0.001 +
-                            tagInfo.DurationSeconds * Equipment.TagEffectDurationMultiplier);
-                        WhipTagsAppliedTotal++;
+                        // Vanilla TagEffectStack.TryApplyTagToNPC (per-player maxTagEffects
+                        // stack; keeps per-target timers for multiple stacked whip tags).
+                        ApplyWhipTagToTarget(collider, selected.ItemId!);
                         whipHitsThisSwing++;
-                        if (selected.ItemId == "ScytheWhip")
-                        {
-                            // Dark Harvest (item 4680): 15 tag damage, 3s Harvest Time whip-speed buff
-                            // (vanilla buff 311), and minion hits proc Projectile 916 black lightning.
-                            collider.SetMeta("scythe_whip_tagged", true);
-                            if (BuffRegistry.Exists("ScytheWhip"))
-                                ApplyBuff("ScytheWhip", 3f);
-                        }
                     }
 
                     if (target is Entity flaskTarget)

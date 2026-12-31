@@ -27,6 +27,21 @@ public partial class Player
     private int _snakeBandWhipSwings = -1;
     private float _snakeBandResetTimer;
     private bool _lastPhilosophersStoneActive;
+    private readonly List<string> _activeWhipTagItems = new();
+    private readonly Dictionary<string, int> _whipTagGenerations = new();
+
+    /// <summary>Test hook: force the per-tag crit roll percentage (-1 = random GD.Randf()*100).</summary>
+    public float WhipTagCritRollOverrideForTest { get; set; } = -1f;
+    /// <summary>Test hook: add seconds to the current time used by whip tag expiry checks.</summary>
+    public float WhipTagTimeOffsetForTest { get; set; }
+    public int ActiveWhipTagCount => _activeWhipTagItems.Count;
+
+    public void ResetAccessoryTagStackForTest()
+    {
+        _activeWhipTagItems.Clear();
+        _whipTagGenerations.Clear();
+        WhipTagsAppliedTotal = 0;
+    }
 
     public int SnakeBandExtraSwings { get; private set; }
     public int SnakeBandExtraHits { get; private set; }
@@ -73,6 +88,142 @@ public partial class Player
             AdjustRemainingPotionSickness(pStone);
         }
         TickSnakeBandReset(dt);
+        TrimActiveWhipTags(Equipment.MaxTagEffects);
+    }
+
+    public string ActiveWhipTagItemAtForTest(int index) =>
+        index >= 0 && index < _activeWhipTagItems.Count ? _activeWhipTagItems[index] : string.Empty;
+
+    /// <summary>Vanilla TagEffectStack.TrySetActiveEffect / LimitActiveEffects.</summary>
+    private void TrimActiveWhipTags(int limit)
+    {
+        limit = Math.Clamp(limit, 0, 5);
+        while (_activeWhipTagItems.Count > limit)
+        {
+            int last = _activeWhipTagItems.Count - 1;
+            string evicted = _activeWhipTagItems[last];
+            _activeWhipTagItems.RemoveAt(last);
+            _whipTagGenerations[evicted] =
+                (_whipTagGenerations.TryGetValue(evicted, out int generation) ? generation : 0) + 1;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla Player.TagEffectStack.TryApplyTagToNPC + TagEffectState.ApplyTagToNPC:
+    /// maintain newest-first active tag types capped by maxTagEffects and per-target timer.
+    /// Legacy single-tag meta keys are kept for compatibility with existing hooks/tests.
+    /// </summary>
+    public void ApplyWhipTagToTarget(Node target, string itemId)
+    {
+        if (target == null || !GodotObject.IsInstanceValid(target) ||
+            string.IsNullOrEmpty(itemId) || !ItemRegistry.Exists(itemId))
+            return;
+        int index = _activeWhipTagItems.IndexOf(itemId);
+        if (index < 0)
+        {
+            TrimActiveWhipTags(Math.Max(0, Equipment.MaxTagEffects - 1));
+            if (!_whipTagGenerations.ContainsKey(itemId))
+                _whipTagGenerations[itemId] = 0;
+            _activeWhipTagItems.Insert(0, itemId);
+        }
+        else if (index > 0)
+        {
+            _activeWhipTagItems.RemoveAt(index);
+            _activeWhipTagItems.Insert(0, itemId);
+        }
+        var tagInfo = GetWhipTagInfo(itemId);
+        double now = Time.GetTicksMsec() * 0.001 + WhipTagTimeOffsetForTest;
+        float expire = (float)(now + tagInfo.DurationSeconds * Equipment.TagEffectDurationMultiplier);
+        int generation = _whipTagGenerations[itemId];
+        target.SetMeta("whip_tag_stack_mode", true);
+        target.SetMeta("whip_tag_expire_" + itemId, expire);
+        target.SetMeta("whip_tag_bonus_" + itemId, tagInfo.Damage);
+        target.SetMeta("whip_tag_crit_" + itemId, tagInfo.CritChance);
+        target.SetMeta("whip_tag_gen_" + itemId, generation);
+        // Legacy latest-tag fields.
+        target.SetMeta("whip_tagged", true);
+        target.SetMeta("whip_tag_bonus", tagInfo.Damage);
+        target.SetMeta("whip_tag_crit", tagInfo.CritChance);
+        target.SetMeta("whip_tag_item", itemId);
+        target.SetMeta("whip_tag_expire", expire);
+        if (itemId == "ScytheWhip")
+        {
+            target.SetMeta("scythe_whip_tagged", true);
+            if (BuffRegistry.Exists("ScytheWhip"))
+                ApplyBuff("ScytheWhip", 3f);
+        }
+        WhipTagsAppliedTotal++;
+    }
+
+    public int ReadWhipTagBonusForTest(Entity target) =>
+        ReadWhipTagBonusForMinion(target, out _);
+
+    public bool RollWhipTagCritForTest(Entity target)
+    {
+        ReadWhipTagBonusForMinion(target, out bool crit);
+        return crit;
+    }
+
+    /// <summary>
+    /// Sum TagDamage from all currently active, non-expired tag effects on the target and
+    /// roll each tag's CritChance independently (vanilla TagEffectStack.ModifyHit loop).
+    /// Falls back to legacy single-tag metadata for manually staged tests.
+    /// </summary>
+    public int ReadWhipTagBonusForMinion(Entity target, out bool crit)
+    {
+        crit = false;
+        if (target == null || !GodotObject.IsInstanceValid(target)) return 0;
+        double now = Time.GetTicksMsec() * 0.001 + WhipTagTimeOffsetForTest;
+        bool stackMode = target.HasMeta("whip_tag_stack_mode") &&
+            target.GetMeta("whip_tag_stack_mode").AsBool();
+        int totalBonus = 0;
+        foreach (string itemId in _activeWhipTagItems)
+        {
+            string expireKey = "whip_tag_expire_" + itemId;
+            string genKey = "whip_tag_gen_" + itemId;
+            if (!target.HasMeta(expireKey) || !target.HasMeta(genKey)) continue;
+            int targetGen = target.GetMeta(genKey).AsInt32();
+            int currentGen = _whipTagGenerations.TryGetValue(itemId, out int g) ? g : 0;
+            if (targetGen != currentGen) continue;
+            double expire = target.GetMeta(expireKey).AsDouble();
+            if (expire <= now) continue;
+            string bonusKey = "whip_tag_bonus_" + itemId;
+            string critKey = "whip_tag_crit_" + itemId;
+            if (target.HasMeta(bonusKey))
+                totalBonus += target.GetMeta(bonusKey).AsInt32();
+            if (target.HasMeta(critKey))
+            {
+                int critChance = target.GetMeta(critKey).AsInt32();
+                if (critChance > 0)
+                {
+                    float roll = WhipTagCritRollOverrideForTest >= 0f
+                        ? WhipTagCritRollOverrideForTest
+                        : GD.Randf() * 100f;
+                    if (roll < critChance) crit = true;
+                }
+            }
+        }
+        if (stackMode) return totalBonus;
+        // Legacy single-tag metadata fallback.
+        if (!target.HasMeta("whip_tagged") || !target.GetMeta("whip_tagged").AsBool())
+            return 0;
+        if (target.HasMeta("whip_tag_expire") &&
+            target.GetMeta("whip_tag_expire").AsDouble() <= now)
+            return 0;
+        if (target.HasMeta("whip_tag_crit"))
+        {
+            int critChance = target.GetMeta("whip_tag_crit").AsInt32();
+            if (critChance > 0)
+            {
+                float roll = WhipTagCritRollOverrideForTest >= 0f
+                    ? WhipTagCritRollOverrideForTest
+                    : GD.Randf() * 100f;
+                if (roll < critChance) crit = true;
+            }
+        }
+        return target.HasMeta("whip_tag_bonus")
+            ? target.GetMeta("whip_tag_bonus").AsInt32()
+            : 6;
     }
 
     private void TickSnakeBandReset(float dt)
@@ -155,7 +306,6 @@ public partial class Player
         var results = spaceState.IntersectShape(query);
         var hitIds = new HashSet<ulong>();
         int hits = 0;
-        var tagInfo = GetWhipTagInfo(extraItemId);
         foreach (var result in results)
         {
             var collider = result["collider"].As<Node>();
@@ -167,21 +317,8 @@ public partial class Player
             int appliedExtraDamage = extraDamage;
             if (target is Entity flaskTarget)
                 appliedExtraDamage = ApplyFlaskImbueToEntity(flaskTarget, appliedExtraDamage, true);
-            collider.SetMeta("whip_tagged", true);
-            collider.SetMeta("whip_tag_bonus", tagInfo.Damage);
-            collider.SetMeta("whip_tag_crit", tagInfo.CritChance);
-            collider.SetMeta("whip_tag_item", extraItemId);
-            collider.SetMeta("whip_tag_expire",
-                Time.GetTicksMsec() * 0.001 +
-                tagInfo.DurationSeconds * Equipment.TagEffectDurationMultiplier);
-            WhipTagsAppliedTotal++;
+            ApplyWhipTagToTarget(collider, extraItemId);
             hits++;
-            if (extraItemId == "ScytheWhip")
-            {
-                collider.SetMeta("scythe_whip_tagged", true);
-                if (BuffRegistry.Exists("ScytheWhip"))
-                    ApplyBuff("ScytheWhip", 3f);
-            }
             if (target is Entity whipVictim)
             {
                 whipVictim.ReceiveDamage(appliedExtraDamage, knockbackDir, extraKnockback,

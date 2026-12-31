@@ -1,0 +1,667 @@
+using System;
+using Godot;
+using Terraria3D.entities;
+using Terraria3D.world;
+
+namespace Terraria3D.entities.npcs;
+
+public partial class Npc
+{
+    private Ai007Town.Profile _ai007Profile;
+    private Ai007Town.State _ai007State;
+    private bool _ai007Active;
+    private bool _ai007Initialized;
+    private string _ai007ConfiguredType = string.Empty;
+    private float _ai007TickAccumulator;
+    private float _ai007HalfHeightWorld = 0.95f;
+    private float _ai007WidthWorld = 0.9f;
+    private float _ai007ZLock;
+    private Vector3 _ai007HomeWorld;
+    private Vector3 _ai007HomeStandWorld;
+    private bool _ai007HasHomeFloor;
+    private int _ai007HomeFloorX;
+    private int _ai007HomeFloorY;
+    private float _ai007LastHomeWorldResolved;
+    private bool _ai007HasPrevPosition;
+    private Vector3 _ai007PrevPosition;
+    private float _ai007PrevVelocityXPx;
+    private float _ai007PrevVelocityYPx;
+    private Terraria3D.PlacedHouseItem? _ai007DoorToClose;
+
+    public bool IsAi007Active => _ai007Active;
+    public float Ai007Ai0 => _ai007State.Ai0;
+    public float Ai007Ai1 => _ai007State.Ai1;
+    public float Ai007LocalAi3 => _ai007State.LocalAi3;
+    public int Ai007Direction => _ai007State.Direction;
+    public float Ai007VelocityXPx => _ai007State.VelocityXPx;
+    public float Ai007VelocityYPx => _ai007State.VelocityYPx;
+    public bool Ai007OnFloor => _ai007State.OnFloor;
+    public bool Ai007HasHomeFloor => _ai007HasHomeFloor;
+    public int Ai007HomeFloorX => _ai007HomeFloorX;
+    public int Ai007HomeFloorY => _ai007HomeFloorY;
+    public int Ai007TeleportHomeCount { get; private set; }
+    public int Ai007WalkStarts { get; private set; }
+    public int Ai007Jumps { get; private set; }
+    public int Ai007DoorInteractions { get; private set; }
+    public int Ai007TicksProcessed { get; private set; }
+
+    private void ConfigureAi007()
+    {
+        _ai007ConfiguredType = TypeId;
+        _ai007Profile = Ai007Town.ResolveProfile(TypeId);
+        _ai007Active = _ai007Profile.Valid &&
+            !IsBoundTownNpc && TypeId != "BartenderUnconscious";
+        _ai007Initialized = false;
+        _ai007HasPrevPosition = false;
+        _ai007DoorToClose = null;
+        if (!_ai007Active) return;
+
+        if (Ai != null)
+        {
+            Ai.SetPhysicsProcess(false);
+            Ai.SetProcess(false);
+        }
+        ReadAi007ColliderExtents();
+        _ai007ZLock = GlobalPosition.Z;
+        float px = Ai007Town.Pixel;
+        _ai007State = Ai007Town.InitialState(1,
+            GlobalPosition.X / px, -GlobalPosition.Y / px);
+        _ai007State.PositionXPx = GlobalPosition.X / px;
+        _ai007State.PositionYPx = -GlobalPosition.Y / px;
+        _ai007Initialized = true;
+        _ai007TickAccumulator = 0f;
+        ResolveAi007Home();
+    }
+
+    private void ReadAi007ColliderExtents()
+    {
+        _ai007HalfHeightWorld = 0.95f;
+        _ai007WidthWorld = 0.9f;
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+        {
+            _ai007HalfHeightWorld = MathF.Max(0.1f, capsule.Height * 0.5f);
+            _ai007WidthWorld = MathF.Max(0.1f, capsule.Radius * 2f);
+        }
+        else if (HitCollider?.Shape is BoxShape3D box)
+        {
+            _ai007HalfHeightWorld = MathF.Max(0.1f, box.Size.Y * 0.5f);
+            _ai007WidthWorld = MathF.Max(0.1f, box.Size.X);
+        }
+        else if (HitCollider?.Shape is SphereShape3D sphere)
+        {
+            _ai007HalfHeightWorld = MathF.Max(0.1f, sphere.Radius);
+            _ai007WidthWorld = MathF.Max(0.1f, sphere.Radius * 2f);
+        }
+    }
+
+    private void ResolveAi007Home()
+    {
+        _ai007HasHomeFloor = false;
+        if (_ai007Profile.NpcId == 0) return;
+        var main = Player?.MainScene;
+        Vector3 home = HomePosition == Vector3.Zero ? GlobalPosition : HomePosition;
+        _ai007HomeWorld = home;
+        _ai007LastHomeWorldResolved = home.X * 31.7f + home.Y * 17.3f + home.Z * 13.1f;
+        if (main?.Terrain == null)
+        {
+            _ai007HomeStandWorld = home;
+            return;
+        }
+        Vector3 local = main.Terrain.ToLocal(home);
+        int tileX = Mathf.FloorToInt(local.X);
+        int tileZ = Mathf.FloorToInt(local.Z);
+        int startY = Mathf.FloorToInt(local.Y);
+        int floorCellY = int.MinValue;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool != null)
+        {
+            for (int y = startY + 2; y >= startY - 24; y--)
+            {
+                int model = (int)tool.GetVoxel(new Vector3I(tileX, y, tileZ));
+                if (Blocks.IsSolidModel(model))
+                {
+                    floorCellY = y;
+                    break;
+                }
+            }
+        }
+        if (floorCellY == int.MinValue)
+        {
+            _ai007HomeStandWorld = home;
+            return;
+        }
+        _ai007HasHomeFloor = true;
+        _ai007HomeFloorX = tileX;
+        _ai007HomeFloorY = -floorCellY - 1;
+        _ai007HomeStandWorld = main.Terrain.ToGlobal(new Vector3(
+            tileX + 0.5f, floorCellY + 1f, tileZ + 0.5f)) +
+            Vector3.Up * (_ai007HalfHeightWorld + 0.01f);
+    }
+
+    private void RefreshAi007HomeIfChanged()
+    {
+        Vector3 home = HomePosition == Vector3.Zero ? GlobalPosition : HomePosition;
+        float signature = home.X * 31.7f + home.Y * 17.3f + home.Z * 13.1f;
+        if (MathF.Abs(signature - _ai007LastHomeWorldResolved) > 0.0001f ||
+            !_ai007HasHomeFloor)
+            ResolveAi007Home();
+    }
+
+    private static bool Ai007IsSolid(Main? main, VoxelTool? tool, int x, int y, int z)
+    {
+        if (main?.Terrain == null || tool == null) return false;
+        int model = (int)tool.GetVoxel(new Vector3I(x, y, z));
+        return Blocks.IsSolidModel(model);
+    }
+
+    private static bool Ai007IsLiquid(Main? main, int x, int y, int z)
+    {
+        var fluids = main?.FluidSystem;
+        if (fluids == null || main?.Terrain == null) return false;
+        Vector3 world = main.Terrain.ToGlobal(new Vector3(
+            x + 0.5f, y + 0.5f, z + 0.5f));
+        return fluids.GetFluidAt(world) != FluidType.None;
+    }
+
+    private static bool Ai007IsLava(Main? main, int x, int y, int z)
+    {
+        var fluids = main?.FluidSystem;
+        if (fluids == null || main?.Terrain == null) return false;
+        Vector3 world = main.Terrain.ToGlobal(new Vector3(
+            x + 0.5f, y + 0.5f, z + 0.5f));
+        return fluids.GetFluidAt(world) == FluidType.Lava;
+    }
+
+    private static bool Ai007RegionClear(Main? main, VoxelTool? tool,
+        int x0, int x1, int y0, int y1, int z)
+    {
+        int minX = Math.Min(x0, x1);
+        int maxX = Math.Max(x0, x1);
+        int minY = Math.Min(y0, y1);
+        int maxY = Math.Max(y0, y1);
+        for (int x = minX; x <= maxX; x++)
+            for (int y = minY; y <= maxY; y++)
+                if (Ai007IsSolid(main, tool, x, y, z)) return false;
+        return true;
+    }
+
+    private bool Ai007IsWet()
+    {
+        var fluids = Player?.MainScene?.FluidSystem;
+        if (fluids == null) return false;
+        if (fluids.GetFluidAt(GlobalPosition) != FluidType.None) return true;
+        return fluids.GetFluidAt(GlobalPosition - Vector3.Up * _ai007HalfHeightWorld * 0.6f) !=
+            FluidType.None;
+    }
+
+    private bool Ai007Drowning()
+    {
+        if (_ai007Profile.CanBreathUnderWater) return false;
+        var fluids = Player?.MainScene?.FluidSystem;
+        if (fluids == null) return false;
+        return fluids.GetFluidAt(GlobalPosition) != FluidType.None &&
+            fluids.GetFluidAt(GlobalPosition + Vector3.Up * _ai007HalfHeightWorld * 0.7f) !=
+                FluidType.None;
+    }
+
+    private bool Ai007CanTeleportHome(Player? player)
+    {
+        if (player == null || !GodotObject.IsInstanceValid(player) ||
+            player.IsDead) return true;
+        Vector3 p = player.GlobalPosition;
+        float dxCurrent = Mathf.Abs(p.X - GlobalPosition.X);
+        float dzCurrent = Mathf.Abs(p.Z - GlobalPosition.Z);
+        float dyCurrent = Mathf.Abs(p.Y - GlobalPosition.Y);
+        if (dxCurrent < 2.5f && dzCurrent < 2.5f && dyCurrent < 3f)
+            return false;
+        Vector3 home = _ai007HomeStandWorld;
+        float dxHome = Mathf.Abs(p.X - home.X);
+        float dzHome = Mathf.Abs(p.Z - home.Z);
+        float dyHome = Mathf.Abs(p.Y - home.Y);
+        if (dxHome < 2.5f && dzHome < 2.5f && dyHome < 3f)
+            return false;
+        // Vanilla also rejects teleport when the player is inside the NPC's
+        // current screen-sized safe rectangle; 3D uses the home/current proximity
+        // check above and documented approximation.
+        return true;
+    }
+
+    private void StepAi007RuntimeTick()
+    {
+        if (!_ai007Active || !_ai007Initialized || IsDead) return;
+        var main = Player?.MainScene;
+        var player = Player;
+        float px = Ai007Town.Pixel;
+        Vector3 worldPos = GlobalPosition;
+        float cx = worldPos.X / px;
+        float cy = -worldPos.Y / px;
+        _ai007State.PositionXPx = cx;
+        _ai007State.PositionYPx = cy;
+        _ai007State.OnFloor = Ai007IsOnFloorProbe();
+        bool wet = Ai007IsWet();
+        _ai007State.Wet = wet;
+
+        bool isNight = main?.IsNight == true;
+        bool raining = main?.WorldEvents?.IsRaining == true ||
+            main?.DayCycleNode?.RainActive == true;
+        bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
+        bool slimeRain = main?.WorldEvents?.IsSlimeRain == true;
+        bool flag = isNight || raining || eclipse || slimeRain;
+
+        bool playerAlive = player != null && GodotObject.IsInstanceValid(player) &&
+            !player.IsDead;
+        int talkingDirection = 0;
+        if (playerAlive && player != null)
+            talkingDirection = player.GlobalPosition.X < worldPos.X ? -1 : 1;
+        bool talking = Talking && playerAlive;
+        bool stinky = playerAlive && player != null && player.HasBuff("Stinky");
+        bool drowning = Ai007Drowning();
+
+        var ctx = new Ai007Town.Context
+        {
+            Flag = flag,
+            IsNight = isNight,
+            Homeless = !HasMovedIn || VanillaHomelessDespawn,
+            HasHome = _ai007HasHomeFloor,
+            AtGoodRestingSpot = false,
+            CanTeleportHome = Ai007CanTeleportHome(player),
+            Talking = talking,
+            TalkingDirection = talkingDirection,
+            Stinky = stinky,
+            ThreatNearby = false,
+            DrowningCurrently = drowning,
+            WillDrownAtFeet = drowning,
+            LifeFraction = Health != null && Health.MaxHealth > 0
+                ? Mathf.Clamp((float)Health.CurrentHealth / Health.MaxHealth, 0f, 1f)
+                : 1f,
+            HasSitFurnitureAtHome = false,
+            SitDirection = 1,
+            HomeFloorX = _ai007HomeFloorX,
+            HomeFloorY = _ai007HomeFloorY,
+        };
+
+        Vector3 local = main?.Terrain != null
+            ? main.Terrain.ToLocal(worldPos) : Vector3.Zero;
+        int tileX = Mathf.FloorToInt(local.X);
+        int tileZ = Mathf.FloorToInt(local.Z);
+        float halfHeightLocal = _ai007HalfHeightWorld / Constants.BlockSize;
+        int floorCellY = Mathf.FloorToInt(local.Y - halfHeightLocal - 0.05f);
+        int feetCellY = floorCellY + 1;
+        ctx.MyTileX = tileX;
+        ctx.MyTileY = -floorCellY - 1;
+        ctx.AtMyHomeFloor = ctx.MyTileX == ctx.HomeFloorX &&
+            ctx.MyTileY == ctx.HomeFloorY;
+        ctx.AtGoodRestingSpot = _ai007HasHomeFloor &&
+            Ai007Town.IsInAGoodRestingSpot(!isNight, _ai007State.Ai0,
+                ctx.MyTileX, ctx.MyTileY, ctx.HomeFloorX, ctx.HomeFloorY);
+        ctx.CanHomeLeash = !flag || ctx.AtGoodRestingSpot;
+
+        using var tool = main?.Terrain?.GetVoxelTool();
+        int dir = _ai007State.Direction == 0 ? 1 : _ai007State.Direction;
+        int aheadTileX = Mathf.FloorToInt(local.X + dir * 0.9375f);
+        ctx.AheadHeadSolid = Ai007IsSolid(main, tool, aheadTileX,
+            feetCellY + 2, tileZ);
+        ctx.AheadMidSolid = Ai007IsSolid(main, tool, aheadTileX,
+            feetCellY + 1, tileZ);
+        ctx.AheadFeetSolid = Ai007IsSolid(main, tool, aheadTileX,
+            feetCellY, tileZ);
+        ctx.AheadFeetTopSlope = false;
+        ctx.JumpSixClear =
+            Ai007RegionClear(main, tool, aheadTileX - dir * 2,
+                aheadTileX - dir, feetCellY + 1, feetCellY + 5, tileZ) &&
+            Ai007RegionClear(main, tool, aheadTileX, aheadTileX,
+                feetCellY + 3, feetCellY + 5, tileZ);
+        ctx.JumpFiveClear =
+            Ai007RegionClear(main, tool, aheadTileX - dir * 2,
+                aheadTileX - dir, feetCellY + 1, feetCellY + 4, tileZ) &&
+            Ai007RegionClear(main, tool, aheadTileX, aheadTileX,
+                feetCellY + 2, feetCellY + 4, tileZ);
+        ctx.JumpLowClear = Ai007RegionClear(main, tool,
+            aheadTileX - dir * 2, aheadTileX, feetCellY + 1,
+            feetCellY + 3, tileZ);
+
+        float bottomScreenPx = cy + (_ai007HalfHeightWorld / px);
+        int num26 = Mathf.FloorToInt((bottomScreenPx - 16f) / 16f);
+        ctx.BottomAboveTileTopOver20 =
+            bottomScreenPx - num26 * 16f > 20f;
+
+        int supportCount = 0;
+        int supportY = Mathf.FloorToInt(local.Y - halfHeightLocal - 0.05f);
+        for (int dx = -1; dx <= 1; dx++)
+            if (Ai007IsSolid(main, tool, tileX + dx, supportY, tileZ))
+                supportCount++;
+        ctx.FloorSupportCount = supportCount;
+
+        ctx.LiquidAboveFeetTiles = 0;
+        for (int i = 0; i <= 10; i++)
+        {
+            if (!Ai007IsLiquid(main, aheadTileX - dir,
+                feetCellY + i, tileZ)) break;
+            ctx.LiquidAboveFeetTiles++;
+        }
+
+        ctx.AvoidFallingAhead = ComputeAi007AvoidFalling(main, tool,
+            tileX, tileZ, aheadTileX, feetCellY, dir, ctx.HomeFloorX,
+            profile: _ai007Profile);
+        ctx.KeepWalkingAhead = false;
+
+        if (Ai007IsTalkState(_ai007State.Ai0))
+        {
+            bool valid = playerAlive && player != null &&
+                player.GlobalPosition.DistanceTo(GlobalPosition) <
+                    Ai007Town.PlayerTalkRangePx * px &&
+                Ai007HasLineOfSight(main, player.GlobalPosition);
+            ctx.TalkTargetValid = valid;
+            ctx.TalkTargetDirection = talkingDirection;
+        }
+
+        if (main != null)
+        {
+            var door = FindAi007DoorAhead(main, worldPos, dir);
+            if (door != null && !door.IsOpen)
+            {
+                if ((ctx.AheadHeadSolid || ctx.AheadMidSolid ||
+                     ctx.AheadFeetSolid) && !door.IsDoorLocked)
+                {
+                    bool opened = door.TryOpenDoor(main,
+                        Terraria3D.PlacedHouseItem.DoorDirBack, false,
+                        checkEntities: false, ignoreBody: this) ||
+                        door.TryOpenDoor(main,
+                            Terraria3D.PlacedHouseItem.DoorDirForward, false,
+                            checkEntities: false, ignoreBody: this);
+                    ctx.AheadHeadIsDoor = true;
+                    ctx.DoorOpenedAhead = opened;
+                    if (opened)
+                    {
+                        _ai007DoorToClose = door;
+                        Ai007DoorInteractions++;
+                    }
+                }
+            }
+        }
+
+        if (_ai007HasPrevPosition)
+        {
+            bool unchanged = _ai007PrevPosition.DistanceSquaredTo(worldPos) <
+                0.0000005f;
+            ctx.StuckCondition = unchanged &&
+                Mathf.Abs(_ai007PrevVelocityXPx - _ai007State.VelocityXPx) < 0.001f;
+        }
+        ctx.TownSlimeInAirNoSupport = false;
+        if (_ai007Profile.IsTownSlime && !_ai007State.OnFloor && !wet)
+        {
+            int count = 0;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = 1; dy <= 6; dy++)
+                    if (Ai007IsSolid(main, tool, tileX + dx,
+                            floorCellY - dy, tileZ) ||
+                        Ai007IsLiquid(main, tileX + dx, floorCellY - dy,
+                            tileZ))
+                        count++;
+            ctx.TownSlimeInAirNoSupport = count <= 2;
+        }
+
+        float previousAi0 = _ai007State.Ai0;
+        float previousAi1 = _ai007State.Ai1;
+        _ai007State = Ai007Town.Step(_ai007State, _ai007Profile, ctx,
+            (min, maxExclusive) => GD.RandRange(min, maxExclusive - 1));
+        Ai007TicksProcessed++;
+        if (previousAi0 != 1f && _ai007State.Ai0 == 1f)
+            Ai007WalkStarts++;
+        if (_ai007State.Jumped)
+            Ai007Jumps++;
+
+        if (_ai007State.TeleportHomeRequested && _ai007HasHomeFloor)
+        {
+            GlobalPosition = new Vector3(_ai007HomeStandWorld.X,
+                _ai007HomeStandWorld.Y, _ai007ZLock);
+            _ai007State.VelocityXPx = 0f;
+            _ai007State.VelocityYPx = 0f;
+            _ai007State.CollideX = false;
+            _ai007State.CollideY = false;
+            _ai007State.LocalAi3 = 180f;
+            _ai007State.PositionXPx = GlobalPosition.X / px;
+            _ai007State.PositionYPx = -GlobalPosition.Y / px;
+            Ai007TeleportHomeCount++;
+            Velocity = Vector3.Zero;
+            _ai007PrevPosition = GlobalPosition;
+            _ai007PrevVelocityXPx = 0f;
+            _ai007PrevVelocityYPx = 0f;
+            _ai007HasPrevPosition = true;
+            return;
+        }
+
+        // ---- Move one fixed 60 Hz tick with the 3D capsule ----
+        // Vanilla AI_007 calls Collision.StepUp before horizontal movement when
+        // grounded and velocity.Y >= 0. A one-tile step (feet solid, mid/head
+        // clear) lifts the capsule by one block and then lands on it.
+        bool movingForward = _ai007State.VelocityXPx > 0.001f ||
+            _ai007State.VelocityXPx < -0.001f;
+        bool stepUp = _ai007State.OnFloor && _ai007State.VelocityYPx <= 0.05f &&
+            movingForward && ctx.AheadFeetSolid && !ctx.AheadMidSolid &&
+            !ctx.AheadHeadSolid;
+        if (stepUp)
+        {
+            var lift = MoveAndCollide(Vector3.Up * (Constants.BlockSize + 0.02f));
+            if (lift != null)
+                stepUp = false;
+        }
+        bool landed = false;
+        bool collidedX = false;
+        Vector3 horizontalMotion = new(_ai007State.VelocityXPx * px, 0f, 0f);
+        if (horizontalMotion.LengthSquared() > 0.0000000001f)
+        {
+            var collision = MoveAndCollide(horizontalMotion);
+            if (collision != null && MathF.Abs(collision.GetNormal().X) > 0.5f)
+            {
+                collidedX = true;
+                _ai007State.VelocityXPx = 0f;
+                _ai007State.CollideX = true;
+            }
+        }
+        float moveVy = _ai007State.VelocityYPx;
+        // Gravity always adds +0.3 to a grounded state during Step; do not feed
+        // that tiny downward penetration into the same collision pass as the
+        // horizontal motion or MoveAndCollide stops on the floor and loses X.
+        if (_ai007State.OnFloor && moveVy > 0f)
+            moveVy = 0f;
+        if (stepUp)
+        {
+            var land = MoveAndCollide(Vector3.Down * (Constants.BlockSize + 0.04f));
+            if (land != null && land.GetNormal().Y > 0.5f)
+            {
+                landed = true;
+                _ai007State.VelocityYPx = 0f;
+            }
+        }
+        else if (MathF.Abs(moveVy) > 0.00001f)
+        {
+            Vector3 verticalMotion = new(0f, -moveVy * px, 0f);
+            var collision = MoveAndCollide(verticalMotion);
+            if (collision != null)
+            {
+                Vector3 normal = collision.GetNormal();
+                if (normal.Y > 0.5f)
+                {
+                    landed = true;
+                    _ai007State.VelocityYPx = 0f;
+                    _ai007State.CollideY = true;
+                }
+                else if (normal.Y < -0.5f)
+                {
+                    _ai007State.VelocityYPx = 0f;
+                    _ai007State.CollideY = true;
+                }
+            }
+        }
+        bool floorProbe = landed || TestMove(GlobalTransform,
+            Vector3.Down * 0.05f);
+        if (floorProbe && _ai007State.VelocityYPx >= 0f)
+        {
+            _ai007State.OnFloor = true;
+            _ai007State.VelocityYPx = 0f;
+            _ai007State.CollideY = true;
+        }
+        else
+        {
+            _ai007State.OnFloor = false;
+        }
+        if (collidedX && _ai007State.VelocityXPx != 0f)
+            _ai007State.VelocityXPx = 0f;
+
+        GlobalPosition = new Vector3(GlobalPosition.X, GlobalPosition.Y,
+            _ai007ZLock);
+        _ai007State.PositionXPx = GlobalPosition.X / px;
+        _ai007State.PositionYPx = -GlobalPosition.Y / px;
+
+        Velocity = new Vector3(_ai007State.VelocityXPx * px * 60f,
+            -_ai007State.VelocityYPx * px * 60f, 0f);
+        _ai007PrevPosition = GlobalPosition;
+        _ai007PrevVelocityXPx = _ai007State.VelocityXPx;
+        _ai007PrevVelocityYPx = _ai007State.VelocityYPx;
+        _ai007HasPrevPosition = true;
+
+        if (_ai007DoorToClose != null &&
+            (!GodotObject.IsInstanceValid(_ai007DoorToClose) ||
+             _ai007DoorToClose.IsQueuedForDeletion()))
+            _ai007DoorToClose = null;
+        if (_ai007DoorToClose != null && main != null &&
+            Mathf.Abs(_ai007DoorToClose.GlobalPosition.X - GlobalPosition.X) >
+                1.5f)
+        {
+            if (_ai007DoorToClose.TryCloseDoor(main, false))
+                Ai007DoorInteractions++;
+            _ai007DoorToClose = null;
+        }
+    }
+
+    private static bool Ai007IsTalkState(float ai0) =>
+        ai0 is 6f or 7f or 18f or 19f;
+
+    private bool Ai007IsOnFloorProbe() =>
+        IsOnFloor() || TestMove(GlobalTransform, Vector3.Down * 0.05f);
+
+    private bool Ai007HasLineOfSight(Main? main, Vector3 targetWorld)
+    {
+        if (main?.Terrain == null) return true;
+        Vector3 origin = GlobalPosition;
+        Vector3 delta = targetWorld - origin;
+        float dist = delta.Length();
+        if (dist < 0.001f) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        var hit = tool.Raycast(origin, delta / dist, dist);
+        return hit == null || hit.Distance > 0.2f;
+    }
+
+    private Terraria3D.PlacedHouseItem? FindAi007DoorAhead(Main main,
+        Vector3 worldPos, int direction)
+    {
+        var tree = GetTree();
+        if (tree == null) return null;
+        Terraria3D.PlacedHouseItem? best = null;
+        float bestDist = 999f;
+        foreach (Node node in tree.GetNodesInGroup("placed_doors"))
+        {
+            if (node is not Terraria3D.PlacedHouseItem door ||
+                door.IsQueuedForDeletion() || door.GetParent() != main)
+                continue;
+            float dx = (door.GlobalPosition.X - worldPos.X) * direction;
+            float dy = door.GlobalPosition.Y - worldPos.Y;
+            float dz = Mathf.Abs(door.GlobalPosition.Z - worldPos.Z);
+            if (dx < -0.15f || dx > 0.8f || Mathf.Abs(dy) > 1.6f ||
+                dz > 1.2f) continue;
+            float dist = Mathf.Abs(dx) + Mathf.Abs(dy);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                best = door;
+            }
+        }
+        return best;
+    }
+
+    private bool ComputeAi007AvoidFalling(Main? main, VoxelTool? tool,
+        int centerTileX, int tileZ, int aheadTileX, int feetCellY,
+        int direction, int homeFloorX, Ai007Town.Profile profile)
+    {
+        bool scanFoundSolid = false;
+        bool scanFoundLava = false;
+        int liquidTiles = 0;
+        for (int j = -1; j <= 4; j++)
+        {
+            int cellY = feetCellY - j;
+            if (Ai007IsLiquid(main, aheadTileX, cellY, tileZ))
+            {
+                liquidTiles++;
+                if (Ai007IsLava(main, aheadTileX, cellY, tileZ))
+                {
+                    scanFoundLava = true;
+                    break;
+                }
+            }
+            if (Ai007IsSolid(main, tool, aheadTileX, cellY, tileZ))
+            {
+                scanFoundSolid = true;
+                break;
+            }
+        }
+        bool withinHome35 = Math.Abs(centerTileX - homeFloorX) <= 35;
+        return Ai007Town.ShouldAvoidFalling(profile.IsTownCritter,
+            withinHome35, direction, centerTileX, homeFloorX,
+            scanFoundSolid, scanFoundLava, liquidTiles,
+            (int)profile.HeightPx);
+    }
+
+    private void AdvanceAi007Runtime(float delta)
+    {
+        if (!_ai007Active || !_ai007Initialized) return;
+        _ai007TickAccumulator += delta * 60f;
+        int steps = Mathf.Min(4, (int)_ai007TickAccumulator);
+        _ai007TickAccumulator -= steps;
+        for (int i = 0; i < steps && !IsDead; i++)
+            StepAi007RuntimeTick();
+    }
+
+    public void ResetAi007ForTest(int direction)
+    {
+        if (!_ai007Active) return;
+        float px = Ai007Town.Pixel;
+        _ai007State = Ai007Town.InitialState(direction,
+            GlobalPosition.X / px, -GlobalPosition.Y / px);
+        _ai007State.PositionXPx = GlobalPosition.X / px;
+        _ai007State.PositionYPx = -GlobalPosition.Y / px;
+        _ai007State.OnFloor = Ai007IsOnFloorProbe();
+        _ai007HasPrevPosition = false;
+        _ai007TickAccumulator = 0f;
+    }
+
+    public void SetAi007StateForTest(float ai0, float ai1, float ai2,
+        float localAi3, int direction, float vx, float vy)
+    {
+        _ai007State.Ai0 = ai0;
+        _ai007State.Ai1 = ai1;
+        _ai007State.Ai2 = ai2;
+        _ai007State.LocalAi3 = localAi3;
+        _ai007State.Direction = direction == 0 ? 1 : direction;
+        _ai007State.SpriteDirection = _ai007State.Direction;
+        _ai007State.VelocityXPx = vx;
+        _ai007State.VelocityYPx = vy;
+        _ai007State.CollideX = false;
+        _ai007State.CollideY = false;
+    }
+
+    public void SetAi007HomeForTest(Vector3 worldPos)
+    {
+        HomePosition = worldPos;
+        _ai007ZLock = worldPos.Z;
+        ResolveAi007Home();
+    }
+
+    public void AdvanceAi007ForTest(int ticks)
+    {
+        for (int i = 0; i < ticks && !IsDead && _ai007Active; i++)
+            StepAi007RuntimeTick();
+    }
+
+}

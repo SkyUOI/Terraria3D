@@ -241,7 +241,7 @@ func test_bell_harp_and_guitars_play_vanilla_notes_and_chords() -> void:
 	assert_str(str(sm.LastSpatialSound)).is_equal("Item_134")
 	player.InstrumentRangeOverrideForTest = 0.2
 	player.UseSelectedItem()
-	assert_str(str(sm.LastSpatialSound)).is_equal("Item_137")
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_138")
 	player.ResetUseCooldownForTest()
 	player.InstrumentRangeOverrideForTest = 0.0
 	player.UseSelectedItem()

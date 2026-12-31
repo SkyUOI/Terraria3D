@@ -271,11 +271,12 @@ public partial class MartianEnemy : Entity
         _ => "NPC_Killed_57",
     };
 
-    private void PlayEnemySound(string sound, float volumeDb)
+    private void PlayEnemySound(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
-        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
-        SoundManager.Play(sound, volumeDb, 0.04f);
+        if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
+        if (SoundManager.TryPlayLegacyNamedCue(sound, GlobalPosition)) return;
+        SoundManager.Play(sound, 0f, 0.04f);
     }
 
     private void SpawnDust(int count, int dustId, float speed = 1.6f, float scale = 1f, bool noGravity = false)
@@ -560,7 +561,7 @@ public partial class MartianEnemy : Entity
         if (IsDead) return;
         if (NpcId == 387)
             _ai073PendingHit = true;
-        PlayEnemySound(HitSoundForNpc(NpcId), -8f);
+        PlayEnemySound(HitSoundForNpc(NpcId));
         HurtSoundCount++;
         var (dustId, scale) = HitDustProfile(NpcId);
         SpawnDust(HitDustCount(NpcId, amount), dustId, 1.2f, scale);
@@ -574,7 +575,7 @@ public partial class MartianEnemy : Entity
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
-        PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
+        PlayEnemySound(DeathSoundForNpc(NpcId));
         DeathSoundCount++;
         var (hitDust, hitScale) = HitDustProfile(NpcId);
         int deathDust = NpcId == 388 ? 10 : 30;

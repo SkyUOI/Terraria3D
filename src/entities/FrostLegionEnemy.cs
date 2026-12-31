@@ -391,11 +391,12 @@ public partial class FrostLegionEnemy : Entity
         _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
-    private void PlayEnemySound(string sound, float volumeDb)
+    private void PlayEnemySound(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
-        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
-        SoundManager.Play(sound, volumeDb, 0.04f);
+        if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
+        if (SoundManager.TryPlayLegacyNamedCue(sound, GlobalPosition)) return;
+        SoundManager.Play(sound, 0f, 0.04f);
     }
 
     private void SpawnSnowDust(int count)
@@ -644,7 +645,7 @@ public partial class FrostLegionEnemy : Entity
         Velocity = Vector3.Zero;
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        PlayEnemySound("NPC_Hit_11", -8f);
+        PlayEnemySound("NPC_Hit_11");
         HurtSoundCount++;
         int hp = Math.Max(1, Health?.MaxHealth ?? Data.Life);
         int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 100.0));
@@ -658,7 +659,7 @@ public partial class FrostLegionEnemy : Entity
 
     public override void OnDeath()
     {
-        PlayEnemySound("NPC_Killed_15", -3f);
+        PlayEnemySound("NPC_Killed_15");
         DeathSoundCount++;
         SpawnSnowDust(50);
         base.OnDeath();

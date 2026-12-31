@@ -44,11 +44,12 @@ public partial class Boss
         PirateShipDustBurstsSpawned = 0;
     }
 
-    private void PlayInvasionBossSound(string soundName, float volumeDb)
+    private void PlayInvasionBossSound(string soundName)
     {
         if (string.IsNullOrEmpty(soundName)) return;
-        if (SoundManager.TryPlayNpcLegacySoundName(soundName, GlobalPosition)) return;
-        SoundManager.Play(soundName, volumeDb, 0.04f);
+        if (SoundManager.TryPlayTrackedSoundBySoundName(soundName, GlobalPosition)) return;
+        if (SoundManager.TryPlayLegacyNamedCue(soundName, GlobalPosition)) return;
+        SoundManager.Play(soundName, 0f, 0.04f);
     }
 
     private void SpawnInvasionBossDust(Vector3 worldPos, int dustId, int count, float speed,
@@ -67,7 +68,7 @@ public partial class Boss
     private void PlayMartianSaucerDamageSfx(int amount)
     {
         if (IsDead) return;
-        PlayInvasionBossSound("NPC_Hit_4", -8f);
+        PlayInvasionBossSound("NPC_Hit_4");
         MartianSaucerHurtSoundCount++;
         // Vanilla HitEffect: 392/393/394/395 dust 228 scale 0.5, count = dmg/lifeMax*20.
         int hp = Math.Max(1, Health?.MaxHealth ?? 10000);
@@ -77,7 +78,7 @@ public partial class Boss
 
     private void PlayMartianSaucerDeathSfx()
     {
-        PlayInvasionBossSound("NPC_Killed_14", -3f);
+        PlayInvasionBossSound("NPC_Killed_14");
         MartianSaucerDeathSoundCount++;
         // Vanilla HitEffect: 30x dust 228 scale 0.5.
         SpawnInvasionBossDust(GlobalPosition, 228, 30, 2.2f, 0.5f, true);
@@ -86,7 +87,7 @@ public partial class Boss
     private void PlayMartianSaucerAttackCue(string kind)
     {
         string sound = kind is "Cannon" or "Scrap" ? "Item_39" : "Item_12";
-        PlayInvasionBossSound(sound, -6f);
+        PlayInvasionBossSound(sound);
         MartianSaucerAttackSoundCount++;
         // Vanilla AI_097 turret/cannon ports shed dust 31/228 (mostly 31) around the hull.
         SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.35f, 31, 2, 1.5f, 1f, true);
@@ -95,14 +96,14 @@ public partial class Boss
     private void PlayPirateShipDamageSfx()
     {
         if (IsDead) return;
-        PlayInvasionBossSound("NPC_Hit_19", -8f);
+        PlayInvasionBossSound("NPC_Hit_19");
         PirateShipHurtSoundCount++;
         // NPC 491 is invulnerable with no living HitEffect dust; only the hit sound applies.
     }
 
     private void PlayPirateShipDeathSfx()
     {
-        PlayInvasionBossSound("NPC_Killed_22", -3f);
+        PlayInvasionBossSound("NPC_Killed_22");
         PirateShipDeathSoundCount++;
         // Vanilla NPC 491 death HitEffect: 120 iterations x 2 dust 6 (scale 2.5 & 1.5, noGravity).
         SpawnInvasionBossDust(GlobalPosition, 6, 120, 2.2f, 2.5f, false, true);
@@ -113,7 +114,7 @@ public partial class Boss
     {
         // Projectile 240 (CannonballHostile) plays Item_14 on its first update and spawns
         // 7x dust 31 scale 1.5 plus 3x dust 6 scale 2 (noGravity) and 3x dust 6 scale 1.
-        PlayInvasionBossSound("Item_14", -6f);
+        PlayInvasionBossSound("Item_14");
         PirateShipAttackSoundCount++;
         SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 31, 7, 1.5f, 1.5f, false);
         SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 6, 3, 2.5f, 2f, false, true);

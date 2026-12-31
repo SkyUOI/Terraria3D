@@ -731,12 +731,12 @@ public partial class BloodMoonFishingEnemy
             ApplyAi117AttackTelemetry(_ai117Events.NewAttackState);
         if (_ai117Events.Item170Cue)
         {
-            PlaySoundVariant("Item_170", 1, -5f, 0.04f);
+            PlaySoundVariant("Item_170");
             AttackSoundCount++;
         }
         if (_ai117Events.Item172Cue)
         {
-            PlaySoundVariant("Item_172", 1, -5f, 0.04f);
+            PlaySoundVariant("Item_172");
             AttackSoundCount++;
         }
         if (_ai117Events.EmergenceDustRing)
@@ -984,7 +984,7 @@ public partial class BloodMoonFishingEnemy
                 EnterAi117StateForTest(2);
                 AttackCount++;
                 LastAttackName = "BloodBarrage";
-                PlaySoundVariant("Item_170", 1, -5f, 0.04f);
+                PlaySoundVariant("Item_170");
                 AttackSoundCount++;
                 return;
             case "Summon":

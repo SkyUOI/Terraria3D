@@ -220,11 +220,12 @@ public partial class MothronEnemy : Entity
 
     private static string DeathSoundForNpc(int npcId) => npcId == 477 ? "NPC_Killed_46" : "NPC_Killed_1";
 
-    private void PlayEnemySound(string sound, float volumeDb)
+    private void PlayEnemySound(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
-        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
-        SoundManager.Play(sound, volumeDb, 0.04f);
+        if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
+        if (SoundManager.TryPlayLegacyNamedCue(sound, GlobalPosition)) return;
+        SoundManager.Play(sound, 0f, 0.04f);
     }
 
     private void SpawnDust(int count, Color? color = null, float speed = 1.8f, float scale = 0.10f)
@@ -826,7 +827,7 @@ public partial class MothronEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        PlayEnemySound(HitSoundForNpc(NpcId), -8f);
+        PlayEnemySound(HitSoundForNpc(NpcId));
         HurtSoundCount++;
         if (NpcId == 478)
         {
@@ -848,7 +849,7 @@ public partial class MothronEnemy : Entity
 
     public override void OnDeath()
     {
-        PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
+        PlayEnemySound(DeathSoundForNpc(NpcId));
         DeathSoundCount++;
         SpawnDust(50, null, 2.2f, 0.12f);
         base.OnDeath();

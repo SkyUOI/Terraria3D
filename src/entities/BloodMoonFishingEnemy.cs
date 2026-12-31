@@ -284,14 +284,15 @@ public partial class BloodMoonFishingEnemy : Entity
         _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
     }
 
-    private void PlaySoundVariant(string sound, int variants, float volumeDb,
-        float pitchJitter = 0.04f, bool npcHitOrDeathCue = false)
+    private void PlaySoundVariant(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
         if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
-        if (npcHitOrDeathCue && SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
-        string chosen = variants > 1 ? $"{sound}_{GD.RandRange(0, variants - 1)}" : sound;
-        SoundManager.Play(chosen, volumeDb, pitchJitter);
+        if (SoundManager.TryPlayLegacyNamedCue(sound, GlobalPosition)) return;
+        string chosen = Data.SoundVariants > 1
+            ? $"{sound}_{GD.RandRange(0, Data.SoundVariants - 1)}"
+            : sound;
+        SoundManager.Play(chosen, 0f, 0.04f);
     }
 
     private void SpawnDust(int count, Color? color = null, float speed = 1.6f, float scale = 0.09f)
@@ -370,7 +371,7 @@ public partial class BloodMoonFishingEnemy : Entity
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "ZombieMermanLeap";
-        PlaySoundVariant(Data.HitSound, Data.SoundVariants, -12f, 0.08f);
+        PlaySoundVariant(Data.HitSound);
         SpawnDust(4, DustColor(NpcId), 1.5f, 0.08f);
     }
 
@@ -498,7 +499,7 @@ public partial class BloodMoonFishingEnemy : Entity
             AttackCount++;
             AttackSoundCount++;
             LastAttackName = "HemogoblinLeap";
-            PlaySoundVariant("dd2_drakin_breath_in", Data.SoundVariants, -10f, 0.06f);
+            PlaySoundVariant("dd2_drakin_breath_in");
             SpawnDust(5, DustColor(NpcId), 1.8f, 0.09f);
         }
         if (!IsOnFloor())
@@ -524,7 +525,7 @@ public partial class BloodMoonFishingEnemy : Entity
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "HemogoblinShot";
-        PlaySoundVariant("dd2_drakin_shot", Data.SoundVariants, -7f, 0.06f);
+        PlaySoundVariant("dd2_drakin_shot");
         SpawnDust(3, DustColor(NpcId), 1.6f, 0.085f);
     }
 
@@ -653,7 +654,7 @@ public partial class BloodMoonFishingEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        PlaySoundVariant(Data.HitSound, Data.SoundVariants, -8f, 0.04f, npcHitOrDeathCue: true);
+        PlaySoundVariant(Data.HitSound);
         HurtSoundCount++;
         SpawnDust(2, DustColor(NpcId), 1.0f, 0.075f);
     }
@@ -666,7 +667,7 @@ public partial class BloodMoonFishingEnemy : Entity
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
-        PlaySoundVariant(Data.DeathSound, Data.SoundVariants, -3f, 0.04f, npcHitOrDeathCue: true);
+        PlaySoundVariant(Data.DeathSound);
         DeathSoundCount++;
         SpawnDust(8, DustColor(NpcId), 1.8f, 0.105f);
         if (NpcId == 618)

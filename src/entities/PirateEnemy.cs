@@ -303,11 +303,12 @@ public partial class PirateEnemy : Entity
         _ => "NPC_Killed_1",
     };
 
-    private void PlayEnemySound(string sound, float volumeDb)
+    private void PlayEnemySound(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
-        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
-        SoundManager.Play(sound, volumeDb, 0.04f);
+        if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
+        if (SoundManager.TryPlayLegacyNamedCue(sound, GlobalPosition)) return;
+        SoundManager.Play(sound, 0f, 0.04f);
     }
 
     private void SpawnDust(int count, int dustId, float speed = 1.5f, float scale = 1f, bool noGravity = false)
@@ -399,7 +400,7 @@ public partial class PirateEnemy : Entity
         if (_ghostSpawnSoundPlayed) return;
         _ghostSpawnSoundPlayed = true;
         GhostSpawnSoundCount++;
-        PlayEnemySound(PirateGhostSpawnSound, -8f);
+        PlayEnemySound(PirateGhostSpawnSound);
     }
 
     private void TickPirateGhost(float dt)
@@ -575,7 +576,7 @@ public partial class PirateEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        PlayEnemySound(HitSoundForNpc(NpcId), -8f);
+        PlayEnemySound(HitSoundForNpc(NpcId));
         HurtSoundCount++;
         int hp = Math.Max(1, Health?.MaxHealth ?? Data.Life);
         int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 100.0));
@@ -599,7 +600,7 @@ public partial class PirateEnemy : Entity
             QueueFree();
             return;
         }
-        PlayEnemySound(DeathSoundForNpc(NpcId), -3f);
+        PlayEnemySound(DeathSoundForNpc(NpcId));
         DeathSoundCount++;
         if (NpcId == 662)
             SpawnDust(50, 180, 2.2f, 1.4f, true);

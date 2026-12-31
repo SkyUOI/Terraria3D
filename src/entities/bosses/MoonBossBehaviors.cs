@@ -160,12 +160,13 @@ public partial class Boss
         return "Item_8";
     }
 
-    private void PlayMoonBossSound(string sound, float volumeDb)
+    private void PlayMoonBossSound(string sound)
     {
         if (string.IsNullOrEmpty(sound)) return;
-        if (audio.SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
+        if (audio.SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
+        if (audio.SoundManager.TryPlayLegacyNamedCue(sound, GlobalPosition)) return;
         if (LocalAssets.Sound(sound) == null) return;
-        audio.SoundManager.Play(sound, volumeDb, 0.04f);
+        audio.SoundManager.Play(sound, 0f, 0.04f);
     }
 
     private void SpawnMoonBossDust(Vector3 worldPos, int count, float speed = 1.8f)
@@ -180,14 +181,14 @@ public partial class Boss
     private void PlayMoonEventDamageSfx()
     {
         if (IsDead) return;
-        PlayMoonBossSound(MoonBossHitSound, -7f);
+        PlayMoonBossSound(MoonBossHitSound);
         MoonEventHurtSoundCount++;
         SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.25f, 3, 1.15f);
     }
 
     private void PlayMoonEventDeathSfx()
     {
-        PlayMoonBossSound(MoonBossDeathSound, -2f);
+        PlayMoonBossSound(MoonBossDeathSound);
         MoonEventDeathSoundCount++;
         SpawnMoonBossDust(GlobalPosition, 16, 2.6f);
     }
@@ -311,7 +312,7 @@ public partial class Boss
         _moonShotCounter = 0;
         LastMoonEventAttack = name;
         MoonEventAttackCount++;
-        PlayMoonBossSound(MoonBossAttackSound(mode), -5f);
+        PlayMoonBossSound(MoonBossAttackSound(mode));
         MoonEventAttackSoundCount++;
         SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.2f, 4, 1.5f);
     }
@@ -525,7 +526,7 @@ public partial class Boss
         _moonAttackMode = mode;
         LastMoonEventAttack = name;
         MoonEventAttackCount++;
-        PlayMoonBossSound(MoonBossAttackSound(mode), -5f);
+        PlayMoonBossSound(MoonBossAttackSound(mode));
         MoonEventAttackSoundCount++;
         SpawnMoonBossDust(GlobalPosition + Vector3.Up * 0.2f, 4, 1.5f);
     }

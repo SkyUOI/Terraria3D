@@ -340,7 +340,24 @@ public class Equipment
     public bool HasGolemSentryBackpack => HasAccessory("TemplarSling");
     public int AggroReduction => (HasAccessory("ScoutSling") ? 400 : 0) +
         (HasAccessory("StalkersQuiver") ? 400 : 0) +
-        (HasAccessory("ArcaneFlower") ? 400 : 0);
+        (HasAccessory("ArcaneFlower") ? 400 : 0) +
+        (HasAccessory("PutridScent") ? 400 : 0) +
+        (HasAccessory("ReconScope") ? 400 : 0);
+
+    /// <summary>Vanilla aggro += 400 accessories: Flesh Knuckles, Berserker's Glove, Hero Shield.</summary>
+    public int AggroIncrease => (HasAccessory("FleshKnuckles") ? 400 : 0) +
+        (HasAccessory("BerserkerGlove") ? 400 : 0) +
+        (HasAccessory("HeroShield") ? 400 : 0);
+
+    /// <summary>Net vanilla aggro offset (positive = more likely targeted, negative = less).</summary>
+    public int AggroOffset => AggroIncrease - AggroReduction;
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips minionKB: Hercules Beetle (1167) +2, Papyrus Scarab (1864)
+    /// +2 (each stacks); added to summon/whip knockback and minion hit knockback.
+    /// </summary>
+    public int MinionKnockbackBonus => (HasAccessory("HerculesBeetle") ? 2 : 0) +
+        (HasAccessory("PapyrusScarab") ? 2 : 0);
 
     /// <summary>Vanilla manaFlower flag: Mana Flower (555), Magnet Flower (4000), Arcane Flower (3991).</summary>
     public bool HasManaFlower => HasAccessory("ManaFlower") || HasAccessory("MagnetFlower") ||

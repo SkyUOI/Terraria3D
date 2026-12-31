@@ -12,7 +12,8 @@ public partial class Player : CharacterBody3D, IDamageable
 {
     public float MinionKnockbackBonus =>
         Buffs.GetCombinedEffects().MinionKnockbackBonus +
-        (Equipment.SkyStoneActive ? 0.5f : 0f);
+        (Equipment.SkyStoneActive ? 0.5f : 0f) +
+        Equipment.MinionKnockbackBonus;
 
     /// <summary>
     /// Vanilla Player.pickSpeed multiplier: 1.0 base minus buff reductions (Mining potion

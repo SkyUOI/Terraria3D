@@ -720,6 +720,7 @@ public partial class Player
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     float meleeKnockback = ApplySelectedPrefixKnockback(
                         type.KnockBack ?? 5f);
+                    if (isWhip) meleeKnockback += MinionKnockbackBonus;
                     DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
 
                     // Hook: allow mods to modify item damage

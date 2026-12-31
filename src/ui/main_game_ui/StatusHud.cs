@@ -73,6 +73,7 @@ public partial class MainGameUi
         ["Titan"] = (108, "Titan"),
         ["Inferno"] = (116, "Inferno"),
         ["IceBarrier"] = (62, "IceBarrier"),
+        ["BrainOfConfusionBuff"] = (321, "BrainOfConfusionBuff"),
         ["Builder"] = (107, "Builder"),
         ["WeaponImbueVenom"] = (71, "WeaponImbueVenom"),
         ["WeaponImbueCursedFlames"] = (73, "WeaponImbueCursedFlames"),

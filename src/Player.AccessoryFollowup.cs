@@ -91,6 +91,8 @@ public partial class Player
         TrimActiveWhipTags(Equipment.MaxTagEffects);
         TickCelestialAccessoryEffects();
         TickSurvivalAccessories(dt);
+        TickBrainOfConfusion(dt);
+        TickSporeSac(dt);
     }
 
     public string ActiveWhipTagItemAtForTest(int index) =>

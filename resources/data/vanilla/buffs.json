@@ -255,6 +255,15 @@
       "defaultDuration": 0.083333336,
       "cancelable": false
     },
+    "BrainOfConfusionBuff": {
+      "name": "Cerebral Mindtrick",
+      "category": "Buff",
+      "defaultDuration": 4,
+      "effects": {
+        "critBonus": 10,
+        "summonDamageBonus": 0.1
+      }
+    },
     "Invisibility": {
       "name": "Invisibility",
       "category": "Buff",

@@ -565,6 +565,7 @@ public partial class Player : CharacterBody3D, IDamageable
     {
         if (Godmode || _invincibilityTimer > 0 || IsDead) return;
         if (type == DamageType.Lava && IsLavaImmune) return;
+        if (TryBrainOfConfusionDodge()) return;
         if (ShouldRollIncomingDamageVariance(type))
             amount = RollIncomingDamageVariance(amount);
         if (type == DamageType.Cold && HasBuff("Warmth"))
@@ -591,7 +592,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (setInvincibility)
             _invincibilityTimer = EffectiveInvincibilityTimeForDamage(netDamage);
         TriggerDamageRetaliationAccessories(netDamage);
-        if (applyKnockback)
+        if (applyKnockback && !NoKnockbackActive)
             Velocity += knockbackDir * knockbackForce;
         SoundManager.PlayPlayerHit(GlobalPosition);
         FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);

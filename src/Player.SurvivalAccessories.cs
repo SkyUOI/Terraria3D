@@ -37,6 +37,13 @@ public partial class Player
     public bool HasShinyStone => Equipment.HasAccessory("ShinyStone");
     public bool HasPaladinShieldEffect => Equipment.HasAccessory("PaladinsShield") ||
         Equipment.HasAccessory("FrozenShield") || Equipment.HasAccessory("HeroShield");
+    /// <summary>Vanilla Player.UpdateEquips noKnockback shields + Webbed buff 149.</summary>
+    public bool HasNoKnockbackAccessory => Equipment.HasAccessory("CobaltShield") ||
+        Equipment.HasAccessory("ObsidianShield") || Equipment.HasAccessory("PaladinsShield") ||
+        Equipment.HasAccessory("FrozenShield") || Equipment.HasAccessory("HeroShield") ||
+        Equipment.HasAccessory("AnkhShield") || Equipment.HasAccessory("RoyalGuardHarness") ||
+        Equipment.HasAccessory("SilverShield") || Equipment.HasAccessory("RestorationShield");
+    public bool NoKnockbackActive => HasNoKnockbackAccessory || Buffs.HasBuff("Webbed");
     public bool IceBarrierActive =>
         Buffs.HasBuff(IceBarrierBuffId) && Health <= EffectiveMaxHealth * 0.5f;
     public float EquipmentEndurance =>

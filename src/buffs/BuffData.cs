@@ -35,7 +35,8 @@ public record BuffEffect(
     float MaxHealthPercentBonus = 0f,
     float DamageReduction = 0f,
     float ArrowDamageBonus = 0f,
-    int FishingPowerBonus = 0
+    int FishingPowerBonus = 0,
+    float SummonDamageBonus = 0f
 )
 {
     /// <summary>Whether this effect does nothing.</summary>
@@ -60,7 +61,8 @@ public record BuffEffect(
         && MaxHealthPercentBonus == 0f
         && DamageReduction == 0f
         && ArrowDamageBonus == 0f
-        && FishingPowerBonus == 0;
+        && FishingPowerBonus == 0
+        && SummonDamageBonus == 0f;
 
     /// <summary>Combine two effects additively.</summary>
     public static BuffEffect operator +(BuffEffect a, BuffEffect b) => new(
@@ -84,7 +86,8 @@ public record BuffEffect(
         MaxHealthPercentBonus: a.MaxHealthPercentBonus + b.MaxHealthPercentBonus,
         DamageReduction: a.DamageReduction + b.DamageReduction,
         ArrowDamageBonus: a.ArrowDamageBonus + b.ArrowDamageBonus,
-        FishingPowerBonus: a.FishingPowerBonus + b.FishingPowerBonus
+        FishingPowerBonus: a.FishingPowerBonus + b.FishingPowerBonus,
+        SummonDamageBonus: a.SummonDamageBonus + b.SummonDamageBonus
     );
 }
 

@@ -113,6 +113,7 @@ public partial class Player
             return;
         if (Equipment.HasPanicAccessory)
             ApplyBuff("Panic", PanicBuffDurationSeconds);
+        TriggerBrainOfConfusionRetaliation(netDamage);
         if (Equipment.HasHoneyCombRetaliation)
         {
             SpawnHoneyCombBees();

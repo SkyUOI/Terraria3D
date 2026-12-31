@@ -412,7 +412,7 @@ public class Equipment
 
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
         (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier +
-        (SkyStoneActive ? 0.10f : 0f);
+        _buffEffects.SummonDamageBonus + (SkyStoneActive ? 0.10f : 0f);
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus) + _buffEffects.MaxMinionsBonus;
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);

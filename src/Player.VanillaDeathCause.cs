@@ -184,6 +184,7 @@ public partial class Player
     {
         if (Godmode || _invincibilityTimer > 0 || IsDead) return;
         if (type == DamageType.Lava && IsLavaImmune) return;
+        if (TryBrainOfConfusionDodge()) return;
         if (ShouldRollIncomingDamageVariance(type))
             amount = RollIncomingDamageVariance(amount);
         if (type == DamageType.Cold && HasBuff("Warmth"))

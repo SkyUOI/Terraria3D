@@ -893,6 +893,7 @@ public static class DataPackLoader
         DamageReduction = GetFloat(el, "damageReduction", baseEff.DamageReduction),
         ArrowDamageBonus = GetFloat(el, "arrowDamageBonus", baseEff.ArrowDamageBonus),
         FishingPowerBonus = GetInt(el, "fishingPowerBonus", baseEff.FishingPowerBonus),
+        SummonDamageBonus = GetFloat(el, "summonDamageBonus", baseEff.SummonDamageBonus),
     };
 
     // ── entities.json ───────────────────────────────────────────────────

@@ -569,6 +569,13 @@ public partial class LunarEnemy
             _lunarAi074State.VelocityPx = Velocity / scale;
             Velocity = Vector3.Zero;
         }
+        if (_lunarAi003LarvaActive)
+        {
+            _lunarAi003LarvaJustHit = true;
+            float scale = Enemy.Ai003FighterPixel * 60f;
+            _lunarAi003LarvaState.VelocityPx = Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
         base.OnDamage(amount, knockbackDir, knockbackForce);
     }
 

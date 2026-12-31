@@ -76,6 +76,7 @@ public partial class Enemy
         public bool HasGraniteGolem;
         public bool HasClown;
         public bool HasCrab;
+        public bool NoJump; // vanilla flag5 forced false (VortexLarva 428)
         public bool HasSwampThing;
         public bool HasFrankenstein;
         public bool HasFaceMonster;
@@ -379,6 +380,9 @@ public partial class Enemy
     public const float Ai003FighterCrabMaxSpeedPx = 0.5f;
     public const float Ai003FighterCrabAccelPx = 0.03f;
     public const float Ai003FighterCrabDrag = 0.7f;
+    public const float Ai003FighterVortexLarvaMaxSpeedPx = 0.5f;
+    public const float Ai003FighterVortexLarvaAccelPx = 0.03f;
+    public const float Ai003FighterVortexLarvaDrag = 0.7f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -661,6 +665,7 @@ public partial class Enemy
             bool darkMummy = false, bool canLunge = false, bool dayImmune = false,
             bool swipe = false, float swipeRange = Ai003FighterSwipeRangePx,
             bool doorPushAllowed = true, bool bloodZombieSpeed = false,
+            bool noJump = false,
             float accel = Ai003FighterNonMummyAccelPx, float drag = 0.8f,
             bool fritzLeap = false, bool boneLeeLeap = false,
             bool mushiJump = false, bool psychoStealth = false,
@@ -719,6 +724,7 @@ public partial class Enemy
                 HasGraniteGolem = graniteGolem,
                 HasClown = clown,
                 HasCrab = crab,
+                NoJump = noJump,
                 HasSwampThing = swampThing,
                 HasFrankenstein = frankenstein,
                 HasFaceMonster = faceMonster,
@@ -870,6 +876,16 @@ public partial class Enemy
             "Crab" => P(Ai003FighterCrabMaxSpeedPx, dayImmune: true,
                 doorPushAllowed: false, accel: Ai003FighterCrabAccelPx,
                 drag: Ai003FighterCrabDrag, crab: true),
+
+            // Vortex Larva 428 (Lunar Events): slow speed branch .5/.03/.7,
+            // flag8=false (no door), flag10=true stuck counter,
+            // DespawnEncouragement_NotDiscouraged always true (dayImmune), and
+            // flag5 forced false -> no obstacle/rest/ledge/Expert/lunge jumps.
+            "LunarEnemy_428" or "VortexLarva" =>
+                P(Ai003FighterVortexLarvaMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false, noJump: true,
+                    accel: Ai003FighterVortexLarvaAccelPx,
+                    drag: Ai003FighterVortexLarvaDrag),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

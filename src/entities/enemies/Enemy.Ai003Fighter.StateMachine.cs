@@ -1475,7 +1475,7 @@ public partial class Enemy
                     state.Ai2 = 0f;
                 }
 
-                bool movingForward = along > 0.0001f;
+                bool movingForward = !profile.NoJump && along > 0.0001f;
                 if (movingForward)
                 {
                     // Wall / obstacle jumps (NPC.cs 50660-50700).
@@ -1554,7 +1554,8 @@ public partial class Enemy
                 // ArmoredSkeleton (NPC 77) and generic lunge group
                 // (NPC.cs 50742-50783). BoneLee 287 uses its own 150px range
                 // and sets speed 8 / up 4 before its rising air boost.
-                if (profile.CanLunge && state.VelocityPx.Y == 0f &&
+                if (!profile.NoJump && profile.CanLunge &&
+                    state.VelocityPx.Y == 0f &&
                     Mathf.Abs(ctx.HorizontalDistanceToTargetPx) < profile.LungeRangeXPx &&
                     Mathf.Abs(ctx.VerticalCenterDeltaPx) < profile.LungeRangeYPx &&
                     along >= 1f)
@@ -1582,7 +1583,8 @@ public partial class Enemy
                 // NPC.cs 50742-50783: Gray Grunt 385 / Gigazapper 389 jump
                 // when moving forward at >=1 px/tick within 100x50 px of the
                 // player: horizontal x2 capped at 3, upward 4 px/tick.
-                if (profile.HasMartianCloseJump && state.VelocityPx.Y == 0f &&
+                if (!profile.NoJump && profile.HasMartianCloseJump &&
+                    state.VelocityPx.Y == 0f &&
                     Mathf.Abs(ctx.HorizontalDistanceToTargetPx) <
                         Ai003FighterMartianCloseJumpRangeXPx &&
                     Mathf.Abs(ctx.VerticalCenterDeltaPx) <

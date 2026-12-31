@@ -53,23 +53,26 @@ Status values:
 | `ZoneScanSize` 169x124 zone scan | `SceneMetrics` | Ported | Round 37; planar X/Y copy on player local Z slice. |
 | Snow/Desert thresholds 1500 / 300 skyblock | `SceneMetrics` | Ported | `SnowTileThreshold` / `DesertTileThreshold`, skyblock tests. |
 | `BehindBackwall` = wall at tile | `SceneMetrics` | Mapped | Any background wall face adjacent to player voxel cell. |
-| `ZoneRain` / `ZoneSandstorm` / `SurfaceAtmospherics` / ZoneSnow | `SceneMetrics`, `WorldGen.IsSurfaceForAtmospherics` | Ported | Round 48; `SurfaceAtmospherics` mapped to `DepthLayer.Surface` (sky and <=5 below surface). |
+| `ZoneRain` / `ZoneSandstorm` / `SurfaceAtmospherics` / ZoneSnow | `SceneMetrics`, `WorldGen.IsSurfaceForAtmospherics` | Ported | Rounds 48-55; `SurfaceAtmospherics` mapped to `DepthLayer.Surface` (sky and <=5 below surface); Round 55 `ZoneRain` is cleared only by `ZoneSandstorm` (desert storm zone). |
 | `SceneState` blizzard visual strength `min(1, cloudAlpha*2) * outsideWeatherEffectIntensity` | `SceneState.Update` | Ported | `BlizzardOverlayStrength`, `UpdateStormNoiseFilter`. |
 | `SceneState` Deerclops smoothed blizzard effect (MoveTowards 0.003333/tick, intensity/opacity lerp 50% toward half) | `SceneState.Update` | Ported | Round 50; `_deerclopsBlizzardSmoothedEffect` and `IsDeerclopsNearScreen` (live Deerclops boss). |
 | `Main.GetPreferredBGStyleForPlayer` bgStyle mapping + forest variants 10..12 + desert variants 2/5/13/14 | `Main.cs`, `SurfaceBackgroundID.cs` | Mapped | Round 54; biome/desert tile groups/forest bands (3D mapping: X bands at quarter world-width around player) produce preferred background style. |
-| `Main.DrawBG` bgDelay transition (`bgDelay < 0` recovery, non-forest limit 30, forest limit 60; reset -60 / 0) | `Main.DrawBG_HandleBackgroundTransition` | Ported | Round 54; `UpdateBackgroundStyle` advances `BackgroundDelay` and latency for `ShowSandstormVisuals`. |
+| `Main.DrawBG` bgDelay transition (`bgDelay < 0` recovery, non-forest limit 30, forest limit 60; same-treeBG instant 1-frame transition; reset -60 / 0) | `Main.DrawBG_HandleBackgroundTransition`, `WorldGen.GetCurrentBackgroundOfStyle` | Ported | Rounds 54-55; `UpdateBackgroundStyle` with `_instantBackgroundTransitionCounter` and per-style forest treeBG groups (3D seed hash + test overrides). |
 | `Sandstorm.ShowSandstormVisuals` requires `Happening && ZoneSandstorm && IsDesertVariant[bgStyle] && bgDelay < 50` | `Sandstorm.ShowSandstormVisuals` | Ported | Round 54; `ShowSandstormVisuals` gates SceneState sandstorm filters, Sky/Overlay fade and EmitDust; test hook forcing ZoneSandstorm sets bgStyle 2/delay 0. |
+| `SceneState` Aurora (`ZoneSnow && night && !(UseStormEffects&&Blizzard) && GraveyardVisualIntensity<0.5`) | `SceneState.Update` | Ported | Round 55; `AuroraActive` state + translucent aurora curtain overlay in `WeatherOverlay` (3D visual mapping). |
+| `SceneState` HeatDistortion (`UseHeatDistortion && (bottom 320 rows || surface desert !ZoneRain !ZoneSandstorm || sunScorchCounter>0)`) | `SceneState.Update` | Ported | Round 55; `HeatDistortionActive` drives `IngameEffectOverlays` heat shader; bottom band mapped by vertical world span fraction. |
+| `Main.gfxQuality` Auto FPS adaptation (`gfxRate += 0.005`, low FPS `-0.1`/reset 0.01) + `maxDustToDraw`/`dCount` density scaling | `Main.cs`, `Dust.Update` | Mapped | Round 55; Auto mode adapts per-second FPS (QA high/medium/low fixed 1/0.5/0), `maxDustToDraw` and dCount thresholds/scale decay/removal ported with 3D particle pool. |
 | `SceneState` sandstorm filter opacity/intensity/overlay formulas | `SceneState.Update` | Ported | `UpdateStormNoiseFilter`, parity assertions for preshader constants. |
 | `outsideWeatherEffectIntensity` easing `0.005/tick` toward -0.1/1.1 | `SceneState.Update` | Ported | `AdvanceOutsideWeatherEffectIntensity`. |
-| Blizzard active = `ZoneRain && ZoneSnow` | `SceneState.Update` | Ported | Round 48 added `SurfaceAtmospherics` gate; ZoneSnow threshold from scan. |
+| Blizzard active = `ZoneRain && ZoneSnow` | `SceneState.Update` | Ported | Rounds 48-55; `SurfaceAtmospherics` gate, ZoneSnow scan threshold, and Round 55 `ZoneRain` uses ZoneSandstorm clearing without suppressing blizzards during non-desert sandstorms. |
 | Blizzard strong/inside audio loop volumes | `SceneState.Update` | Ported | `UpdateBlizzardAudio` (with `Volume(0.5)` strong loop). |
 | `IsItStorming = _shouldUseStormMusic` independent of Blizzard | `Main.IsItStorming` | Ported | Round 48 fixed prior `!BlizzardActive` deviation. |
 | `Sandstorm.WorldClear`, start/stop duration 28800..86400, hardmode 2x vs 3x start chance | `Sandstorm.UpdateTime` | Ported | `UpdateSandstorm`. |
 | `Sandstorm` wind drain 15x, zero wind clears, 0.003/tick severity smoothing and sign snap | `Sandstorm.UpdateTime/UpdateSeverity` | Ported | `UpdateSandstorm`. |
 | `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
 | `Sandstorm.EmitDust` wind/desert gates, `20*Severity` attempts, `rand.Next(num5/4)`, `num9` budget, palette weights, inner `maxValue2` repeat, InWorld/wall rejection | `Sandstorm.EmitDust` | Mapped | Rounds 53-54; per-tick attempt loop with `num4=2000/desertCount`, divisor `(int)num4/4`, `value`, `maxValue2`, `num9=num7*(gfx*0.5+0.5)+num7*0.1-currentDust`, fadeIn set from `num13*0.2`, and tile-grid `InWorld(...,10)` / `tile.wall != 0` rejection (active tiles allowed). |
-| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, fading/drag/collision/sine + generic fadeIn tail | `Dust.cs` | Mapped | Rounds 53-54; `FadeIn` gate on collision/player velocity, `scale*=0.9 velocity*=0.25`, sine else; generic tail `fadeIn>0 -> scale+=0.03 and clear when scale>fadeIn`, otherwise `scale-=0.01`. 10x10 box overlaps exact tile-grid voxel cells. |
-| `Dust 76` scale `+0.009`, generic fadeIn tail `-0.01`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-54; type branch + generic tail, falling-player lerp/position shift, collision damping, exact 10x10 tile-grid box overlap, bottom removal. |
+| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, fading/drag/collision/sine + generic fadeIn tail and dCount density scaling | `Dust.cs` | Mapped | Rounds 53-55; `FadeIn` gate on collision/player velocity, `scale*=0.9 velocity*=0.25`, sine else; generic tail `fadeIn>0 -> scale+=0.03 and clear when scale>fadeIn`, otherwise `scale-=0.01`; dCount thresholds 0.5..0.9 add density decay and removal thresholds. 10x10 box overlaps exact tile-grid voxel cells. |
+| `Dust 76` scale `+0.009`, generic fadeIn tail `-0.01`, dCount density scaling, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-55; type branch + generic tail + dCount decay, falling-player lerp/position shift, collision damping, exact 10x10 tile-grid box overlap, bottom removal. |
 
 ## Player / Storm Lightning
 
@@ -95,10 +98,10 @@ Status values:
 3. Background lightning `atmo == 1` maps each column's `SkyCeilingY - surface` as its world
    surface row and uses WorldSize's vanilla maxTilesX for `num`; this is not the exact 2D
    worldSurface/maxTilesY row coordinate system.
-4. `Sandstorm.EmitDust`/Dust 268/Dust 76 now model fadeIn tail and gfxQuality (mapped from
-   GameSettings.GraphicsQuality; Auto treated as 1.0 rather than dynamically adapting).
-   Exact 2D screenPosition coordinates/background-style transition same-tree instant rule
-   and vanilla main auto gfxQuality adaptation are still 3D-mapped.
-5. Remaining weather paths not fully audited after Round 54: Aurora/HeatDistortion and
-   other non-rain/Blizzard SceneState effects, plus deeper SceneMetrics mixed
-   biome/background combinations, are covered only partially by existing suites.
+4. `Sandstorm.EmitDust`/Dust 268/Dust 76 model fadeIn update tail, dCount/maxDustToDraw
+   density scaling and gfxQuality (including Auto per-second FPS adaptation); visuals use
+   the 3D overlay particle pool instead of vanilla 6000-slot dust array, and dust fadeIn
+   has no separate draw alpha in vanilla Dust.GetAlpha (only update logic).
+5. Aurora and HeatDistortion state gates follow SceneState; Aurora's 3D curtain overlay
+   and the heat shader are 3D visual approximations. Deeper SceneMetrics mixed
+   biome/background combinations and non-weather SceneState effects remain to be audited.

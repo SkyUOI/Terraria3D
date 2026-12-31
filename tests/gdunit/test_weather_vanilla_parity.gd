@@ -64,7 +64,9 @@ func _spawn_world() -> Array:
 	world.WorldEvents.SandstormDesertTileCountOverrideForTest = -1
 	world.WorldEvents.SandstormTileBlockingOverrideForTest = -1
 	world.WorldEvents.WaterStyleFountainOverrideForTest = -1
-	world.WorldEvents.GfxQualityOverrideForTest = -1.0
+	world.WorldEvents.GfxQualityOverrideForTest = 1.0
+	world.WorldEvents.SetAutoGfxQualityForTest(1.0, 0.01)
+	world.WorldEvents.ClearForestTreeBackgroundOverridesForTest()
 	world.WorldEvents.SetBackgroundStyleForTest(0, 0.0)
 	world.WorldEvents.SetSandstormPaletteCountsForTest(0, 0, 0, 0)
 	world.WorldEvents.SetSandstormZoneForTest(false)
@@ -2578,6 +2580,8 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	assert_float(events.BackgroundDelay).is_equal_approx(-60.0, 0.1)
 	cycle.ForceVisualBiomeForTest("Forest")
 	player.global_position = terrain.to_global(Vector3(10.0, local_pos.y, local_pos.z))
+	events.SetForestTreeBackgroundForTest(0, 0)
+	events.SetForestTreeBackgroundForTest(11, 1)
 	events.SetBackgroundStyleForTest(0, 0.0)
 	events.AdvanceBackgroundStyleForTest(1.0) # 60 ticks, needs > 60
 	assert_int(events.BackgroundStyle).is_equal(0)
@@ -2585,6 +2589,17 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	events.AdvanceBackgroundStyleForTest(0.05)
 	assert_int(events.BackgroundStyle).is_equal(11)
 	assert_float(events.BackgroundDelay).is_equal_approx(0.0, 0.001)
+	# Same treeBG group: instantBGTransitionCounter=1 -> switches on next frame.
+	events.SetForestTreeBackgroundForTest(0, 4)
+	events.SetForestTreeBackgroundForTest(11, 4)
+	events.SetBackgroundStyleForTest(0, 0.0)
+	events.AdvanceBackgroundStyleForTest(1.0 / 60.0)
+	assert_int(events.BackgroundStyle).is_equal(0)
+	events.AdvanceBackgroundStyleForTest(1.0 / 60.0)
+	assert_int(events.BackgroundStyle).override_failure_message(
+		"Same GetCurrentBackgroundOfStyle forest transition must be instant").is_equal(11)
+	assert_float(events.BackgroundDelay).is_equal_approx(0.0, 0.001)
+	events.ClearForestTreeBackgroundOverridesForTest()
 
 	# 3. ShowSandstormVisuals: bgStyle must be desert variant and bgDelay < 50.
 	player.global_position = saved_pos
@@ -2642,7 +2657,141 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	events.StopSandstorm()
 	events.SetSandstormZoneForTest(false)
 	events.SetWindForTest(0.0, 0.0)
+	events.GfxQualityOverrideForTest = 1.0
+	events.ClearWeatherParticlesForTest()
+	await Helper.dispose_world(self, world)
+
+
+func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	var terrain = world.get_node("Terrarin")
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.ClearWeatherParticlesForTest()
+	var saved_pos := player.global_position
+	var local_pos: Vector3 = terrain.to_local(saved_pos)
+
+	# 1. SceneState Aurora: snow biome && night && !(StormEffects && Blizzard) && graveyard<0.5.
+	events.SetBlizzardForTest(false)
+	events.SnowTileCountOverrideForTest = 6000
+	cycle.TimeFrozen = true
+	cycle.SetMinutes(0.0)
+	assert_bool(events.AuroraActive).override_failure_message(
+		"Snow biome night without blizzard/graveyard must show Aurora").is_true()
+	events.SetRain(true)
+	events.SetBlizzardForTest(true)
+	assert_bool(bool(events.BlizzardActive)).is_true()
+	assert_bool(events.AuroraActive).override_failure_message(
+		"Blizzard (UseStormEffects && ZoneRain&&ZoneSnow) must disable Aurora").is_false()
+	events.SetRain(false)
+	events.SetBlizzardForTest(false)
+	assert_bool(events.AuroraActive).is_true()
+	# ZoneSandstorm clears ZoneRain only inside the desert storm zone; a snow
+	# blizzard elsewhere must survive an unrelated sandstorm.
+	events.StartSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetRain(true)
+	events.SetBlizzardForTest(true)
+	assert_bool(events.BlizzardActive).override_failure_message(
+		"Snow blizzard must stay active outside ZoneSandstorm").is_true()
+	events.SetSandstormZoneForTest(true)
+	events.SetBlizzardForTest(true)
+	assert_bool(events.BlizzardActive).override_failure_message(
+		"ZoneSandstorm clears ZoneRain so blizzard cannot overlap").is_false()
+	events.SetSandstormZoneForTest(false)
+	events.StopSandstorm()
+	events.SetRain(false)
+	events.SetBlizzardForTest(false)
+	assert_bool(events.AuroraActive).is_true()
+	cycle.SetMinutes(600.0)
+	assert_bool(events.AuroraActive).override_failure_message(
+		"Aurora must require night").is_false()
+	events.SnowTileCountOverrideForTest = -1
+
+	# 2. SceneState HeatDistortion: bottom band || surface desert no rain/sandstorm || sun scorch.
+	cycle.ForceVisualBiomeForTest("Desert")
+	player.global_position = saved_pos
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	assert_bool(events.HeatDistortionActive).override_failure_message(
+		"Surface desert without rain/sandstorm must enable HeatDistortion").is_true()
+	events.StartRain(true, 0.5)
+	assert_bool(events.HeatDistortionActive).is_false()
+	events.StopRain(true)
+	assert_bool(events.HeatDistortionActive).is_true()
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	assert_bool(events.HeatDistortionActive).override_failure_message(
+		"ZoneSandstorm must disable desert HeatDistortion").is_false()
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	assert_bool(events.HeatDistortionActive).is_true()
+	cycle.ForceVisualBiomeForTest("Snow")
+	assert_bool(events.HeatDistortionActive).is_false()
+	cycle.ForceVisualBiomeForTest("Forest")
+	var bottom_threshold := float(events.HeatDistortionBottomThresholdLocalYForTest)
+	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 1.0, local_pos.z))
+	assert_bool(events.HeatDistortionActive).override_failure_message(
+		"Bottom 320-row band must enable HeatDistortion regardless of biome").is_true()
+	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold + 1.0, local_pos.z))
+	assert_bool(events.HeatDistortionActive).is_false()
+	player.global_position = saved_pos
+
+	# 3. maxDustToDraw and dCount density scaling.
+	assert_int(events.ComputeMaxDustToDrawForTest(1.0)).is_equal(6000)
+	# Vanilla float truncation: 6000*(0.5*0.7+0.3)=3899.9998 -> 3899 -> *0.5 = 1949.
+	assert_int(events.ComputeMaxDustToDrawForTest(0.5)).is_equal(1949)
+	assert_int(events.ComputeMaxDustToDrawForTest(0.0)).is_equal(1000)
+	assert_float(events.ComputeDustDensityCountForTest(500, 1000)).is_equal(0.0)
+	assert_float(events.ComputeDustDensityCountForTest(501, 1000)).is_equal(0.5)
+	assert_float(events.ComputeDustDensityCountForTest(601, 1000)).is_equal_approx(0.6, 0.0001)
+	assert_float(events.ComputeDustDensityCountForTest(701, 1000)).is_equal_approx(0.7, 0.0001)
+	assert_float(events.ComputeDustDensityCountForTest(801, 1000)).is_equal_approx(0.8, 0.0001)
+	assert_float(events.ComputeDustDensityCountForTest(901, 1000)).is_equal_approx(0.9, 0.0001)
+	events.GfxQualityOverrideForTest = 0.0
+	events.SnowTileBlockingOverrideForTest = 0
+	events.SnowTileCountOverrideForTest = 0
+	var probe := get_viewport().get_visible_rect().size * 0.5
+	events.AddSnowParticleForTest(probe, 1.0, Vector2.ZERO)
+	events.AddDustDensityProbeParticlesForTest(519)
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(events.MaxDustToDrawForTest).is_equal(1000)
+	assert_float(events.DustDensityCountForTest).override_failure_message(
+		"520 active dust > maxDustToDraw 1000 *0.5 -> dCount 0.5").is_equal(0.5)
+	assert_float(events.FirstSnowDustScaleForTest).override_failure_message(
+		"Dust76 with dCount 0.5: 1 +0.009 -0.01 -0.001 = 0.998").is_equal_approx(0.998, 0.0005)
+	events.GfxQualityOverrideForTest = 1.0
+	events.SnowTileBlockingOverrideForTest = -1
+	events.ClearWeatherParticlesForTest()
+
+	# 4. Auto gfxQuality FPS adaptation (Main.gfxQuality/gfxRate).
 	events.GfxQualityOverrideForTest = -1.0
+	events.SetAutoGfxQualityForTest(0.5, 0.01)
+	assert_float(events.GfxQualityForTest).is_equal_approx(0.5, 0.0001)
+	events.ApplyAutoGfxQualitySampleForTest(45.0) # >= 30+30*0.5 -> +rate
+	assert_float(events.GfxQualityForTest).is_equal_approx(0.51, 0.0001)
+	assert_float(events.AutoGfxRateForTest).is_equal_approx(0.015, 0.0001)
+	events.ApplyAutoGfxQualitySampleForTest(44.0) # < 29+30*0.51=44.3 -> -0.1, reset rate
+	assert_float(events.GfxQualityForTest).is_equal_approx(0.41, 0.0001)
+	assert_float(events.AutoGfxRateForTest).is_equal_approx(0.01, 0.0001)
+	events.SetAutoGfxQualityForTest(0.05, 0.01)
+	events.ApplyAutoGfxQualitySampleForTest(1.0)
+	assert_float(events.GfxQualityForTest).is_equal_approx(0.0, 0.0001)
+	events.SetAutoGfxQualityForTest(1.0, 0.01)
+	events.ApplyAutoGfxQualitySampleForTest(100.0)
+	assert_float(events.GfxQualityForTest).is_equal_approx(1.0, 0.0001)
+	events.SetAutoGfxQualityForTest(1.0, 0.01)
+	events.GfxQualityOverrideForTest = 1.0
 	events.ClearWeatherParticlesForTest()
 	await Helper.dispose_world(self, world)
 

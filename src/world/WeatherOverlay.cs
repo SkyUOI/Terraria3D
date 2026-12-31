@@ -28,6 +28,70 @@ public partial class WeatherOverlay : Control
     public int SandstormPassDivisor { get; private set; }
     public int SandstormMaxExtraDust { get; private set; }
     public int SandDustCount { get; private set; }
+    public int LastMaxDustToDraw { get; private set; } = 6000;
+    public float LastDustDensityCount { get; private set; }
+
+    /// <summary>Vanilla Main.maxDustToDraw from gfxQuality.</summary>
+    public static int ComputeMaxDustToDraw(float gfxQuality)
+    {
+        float q = Mathf.Clamp(gfxQuality, 0f, 1f);
+        int max = (int)(6000f * (q * 0.7f + 0.3f));
+        if (q < 0.9f) max = (int)(max * q);
+        return Math.Max(1000, max);
+    }
+
+    /// <summary>Vanilla Dust.Update dCount threshold from active/maxDustToDraw ratio.</summary>
+    public static float ComputeDustDensityCount(int activeDust, int maxDustToDraw)
+    {
+        if (maxDustToDraw <= 0) return 0f;
+        if (activeDust > maxDustToDraw * 0.9) return 0.9f;
+        if (activeDust > maxDustToDraw * 0.8) return 0.8f;
+        if (activeDust > maxDustToDraw * 0.7) return 0.7f;
+        if (activeDust > maxDustToDraw * 0.6) return 0.6f;
+        if (activeDust > maxDustToDraw * 0.5) return 0.5f;
+        return 0f;
+    }
+
+    private static float DensityScaleStep(float dCount) => dCount switch
+    {
+        0.5f => 0.001f,
+        0.6f => 0.0025f,
+        0.7f => 0.005f,
+        0.8f => 0.01f,
+        0.9f => 0.02f,
+        _ => 0f,
+    };
+
+    private static float DensityRemoveThreshold(float dCount) => dCount switch
+    {
+        0.5f => 0.11f,
+        0.6f => 0.13f,
+        0.7f => 0.16f,
+        0.8f => 0.22f,
+        0.9f => 0.25f,
+        _ => 0.1f,
+    };
+
+    public void AddDustDensityProbeParticlesForTest(int count)
+    {
+        Vector2 center = Size;
+        if (center.X <= 0f || center.Y <= 0f) center = new Vector2(32f, 32f);
+        else center *= 0.5f;
+        for (int i = 0; i < count; i++)
+        {
+            _particles.Add(new WeatherParticle
+            {
+                DustId = 76,
+                Sub = 0,
+                Kind = 1,
+                Position = center,
+                Velocity = Vector2.Zero,
+                Scale = 1f,
+                Alpha = 0f,
+                Tint = new Color(1f, 1f, 1f, 0f),
+            });
+        }
+    }
     public float FirstSandDustScaleForTest
     {
         get
@@ -521,6 +585,12 @@ public partial class WeatherOverlay : Control
             }
         }
         float snowFallPx = SnowPlayerVelocityYDownPixelsPerTick();
+        int maxDustToDraw = ComputeMaxDustToDraw(gfxQuality);
+        float dustDensityCount = ComputeDustDensityCount(_particles.Count, maxDustToDraw);
+        LastMaxDustToDraw = maxDustToDraw;
+        LastDustDensityCount = dustDensityCount;
+        float densityScaleStep = DensityScaleStep(dustDensityCount);
+        float densityRemoveThreshold = DensityRemoveThreshold(dustDensityCount);
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
@@ -593,6 +663,8 @@ public partial class WeatherOverlay : Control
                     p.Scale -= 0.01f * ticks;
                 }
             }
+            if (densityScaleStep > 0f)
+                p.Scale -= densityScaleStep * ticks;
             if (p.Kind == 1)
                 p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
             bool remove = p.Kind == 0
@@ -601,6 +673,8 @@ public partial class WeatherOverlay : Control
                 : p.Kind == 1
                     ? (p.Position.X < -60f || p.Position.X > viewport.X + 60f)
                     : p.Position.Y > viewport.Y + 20f;
+            if (p.Scale < densityRemoveThreshold || p.Scale > 10f)
+                remove = true;
             if (remove) _particles.RemoveAt(i);
         }
         int snowCountAfter = 0;
@@ -613,6 +687,7 @@ public partial class WeatherOverlay : Control
         SnowDustCount = snowCountAfter;
         SandDustCount = sandCountAfter;
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
+            Manager.AuroraActive ||
             BlizzardSkyOpacity > 0.001f || SandstormSkyOpacity > 0.001f ||
             StormNoiseFilterVisible ||
             BloodMoonOverlayAlpha > 0.001f || BlackoutOverlayAlpha > 0.001f ||
@@ -1233,6 +1308,29 @@ public partial class WeatherOverlay : Control
                 float y = viewport.Y * (0.48f + 0.105f * i) + Mathf.Sin(_mistPhase + i * 1.3f) * 16f;
                 DrawRect(new Rect2(-40f, y, viewport.X + 80f, viewport.Y * 0.09f),
                     new Color(0.62f, 0.03f, 0.07f, 0.035f * blood));
+            }
+        }
+        if (Manager.AuroraActive)
+        {
+            // Vanilla SceneState Aurora special biome visual (snow biome night, no
+            // blizzard/graveyard); 3D mapping paints translucent aurora curtains.
+            for (int i = 0; i < 6; i++)
+            {
+                float phase = _windPhase * 0.6f + i * 1.17f;
+                float x = viewport.X * (0.08f + i * 0.16f) + Mathf.Sin(phase) * 55f;
+                float width = viewport.X * (0.055f + (i % 2) * 0.02f);
+                Color color = i % 2 == 0
+                    ? new Color(0.22f, 0.95f, 0.58f, 0.13f)
+                    : new Color(0.52f, 0.38f, 1f, 0.11f);
+                float sway = Mathf.Sin(phase * 1.3f) * 40f;
+                var points = new Vector2[]
+                {
+                    new(x, viewport.Y * 0.04f),
+                    new(x + width, viewport.Y * 0.04f),
+                    new(x + width * 1.5f + sway, viewport.Y * 0.58f),
+                    new(x - width * 0.3f + sway, viewport.Y * 0.58f),
+                };
+                DrawColoredPolygon(points, color);
             }
         }
         float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);

@@ -173,12 +173,21 @@ public partial class WorldEventManager
     private float _snowBiomeScanTimer;
     private int _backgroundStyle;
     private float _backgroundDelay;
+    private int _instantBackgroundTransitionCounter;
+    private readonly Dictionary<int, int> _forestTreeBackgroundOverrideForTest = new();
+    private float _autoGfxQuality = 1f;
+    private float _autoGfxRate = 0.01f;
+    private float _autoGfxSecondAccumulator;
+    private int _autoGfxFrameCount;
 
     /// <summary>Vanilla SceneMetrics.ZoneSandstorm = ZoneDesert && SurfaceAtmospherics && Sandstorm.Happening.</summary>
     public bool SandstormZoneVisible =>
         _sandstormZoneForcedForTest ||
         (SandstormHappening && _playerInDesertBiome &&
             (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface));
+    /// <summary>Vanilla SceneMetrics.ZoneRain (ZoneSandstorm clears it).</summary>
+    public bool ZoneRain =>
+        IsRaining && SurfaceAtmospherics && !SandstormZoneVisible;
 
     public int BackgroundStyle => _backgroundStyle;
     public float BackgroundDelay => _backgroundDelay;
@@ -192,6 +201,118 @@ public partial class WorldEventManager
         UpdateBackgroundStyle(Mathf.Max(0f, seconds * 60f));
     public float ForestBackgroundHalfWidthForTest =>
         WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
+
+    /// <summary>Vanilla WorldGen.GetCurrentBackgroundOfStyle forest treeBG group.</summary>
+    public int GetForestTreeBackgroundForStyle(int style)
+    {
+        if (_forestTreeBackgroundOverrideForTest.TryGetValue(style, out int ov)) return ov;
+        uint salt = style switch
+        {
+            10 => 0xF002u,
+            11 => 0xF003u,
+            12 => 0xF004u,
+            _ => 0xF001u,
+        };
+        return (int)(WorldPlan.HashSeed(WorldPlan.Seed, salt) % 9u);
+    }
+    public void SetForestTreeBackgroundForTest(int style, int group) =>
+        _forestTreeBackgroundOverrideForTest[style] = group;
+    public void ClearForestTreeBackgroundOverridesForTest() =>
+        _forestTreeBackgroundOverrideForTest.Clear();
+
+    public bool AuroraActive
+    {
+        get
+        {
+            bool zoneSnow = EffectiveSnowTileCount >= SnowTileThreshold;
+            if (!zoneSnow || Cycle == null || !Cycle.IsNight) return false;
+            bool blizzardWithEffects = GameSettings.StormEffects && BlizzardActive;
+            if (blizzardWithEffects) return false;
+            return (MainScene?.Graveyard?.VisualIntensity ?? 0f) < 0.5f;
+        }
+    }
+
+    private static float HeatDistortionBottomThresholdLocalY()
+    {
+        float vanillaMaxTilesY = WorldPlan.WorldSize switch
+        {
+            "Small" => 1200f,
+            "Large" => 2400f,
+            _ => 1800f,
+        };
+        float span = Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+        return WorldPlan.MinWorldY + span * (320f / vanillaMaxTilesY);
+    }
+    public float HeatDistortionBottomThresholdLocalYForTest =>
+        HeatDistortionBottomThresholdLocalY();
+
+    public bool HeatDistortionActive
+    {
+        get
+        {
+            if (!GameSettings.HeatDistortion) return false;
+            var main = MainScene;
+            var terrain = main?.Terrain;
+            var player = main?.Player;
+            if (player == null || !GodotObject.IsInstanceValid(player)) return false;
+            bool sunScorch = player.SunScorchCounter > 0f;
+            if (terrain == null) return sunScorch;
+            Vector3 local = terrain.ToLocal(player.GlobalPosition);
+            int vx = Mathf.FloorToInt(local.X);
+            int vz = Mathf.FloorToInt(local.Z);
+            int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+            // Vanilla TileCenter.Y > maxTilesY - 320 mapped by vertical world span.
+            bool nearBottom = local.Y < HeatDistortionBottomThresholdLocalY();
+            bool desertZone = _playerInDesertBiome ||
+                (Cycle?.ActiveVisualBiome ?? string.Empty) == "Desert";
+            bool zoneRain = IsRaining && SurfaceAtmospherics;
+            bool zoneSandstorm = SandstormHappening && SandstormZoneVisible;
+            bool surfaceDesert = local.Y >= surface && desertZone &&
+                !zoneRain && !zoneSandstorm;
+            return nearBottom || surfaceDesert || sunScorch;
+        }
+    }
+
+    public void SetAutoGfxQualityForTest(float quality, float rate = 0.01f)
+    {
+        _autoGfxQuality = Mathf.Clamp(quality, 0f, 1f);
+        _autoGfxRate = rate;
+        _autoGfxSecondAccumulator = 0f;
+        _autoGfxFrameCount = 0;
+    }
+    public float AutoGfxQualityForTest => _autoGfxQuality;
+    public float AutoGfxRateForTest => _autoGfxRate;
+    public float GfxQualityForTest => GfxQuality;
+
+    public void ApplyAutoGfxQualitySampleForTest(float fps) => ApplyAutoGfxQualitySample(fps);
+
+    private void ApplyAutoGfxQualitySample(float fps)
+    {
+        if (fps >= 30f + 30f * _autoGfxQuality)
+        {
+            _autoGfxQuality += _autoGfxRate;
+            _autoGfxRate += 0.005f;
+        }
+        else if (fps < 29f + 30f * _autoGfxQuality)
+        {
+            _autoGfxRate = 0.01f;
+            _autoGfxQuality -= 0.1f;
+        }
+        _autoGfxQuality = Mathf.Clamp(_autoGfxQuality, 0f, 1f);
+    }
+
+    private void UpdateAutoGfxQuality(float dt)
+    {
+        if (GameSettings.GraphicsQuality != 0 || GfxQualityOverrideForTest >= 0f) return;
+        if (dt <= 0f) return;
+        _autoGfxSecondAccumulator += dt;
+        _autoGfxFrameCount++;
+        if (_autoGfxSecondAccumulator < 1f) return;
+        float fps = _autoGfxFrameCount / _autoGfxSecondAccumulator;
+        _autoGfxSecondAccumulator = 0f;
+        _autoGfxFrameCount = 0;
+        ApplyAutoGfxQualitySample(fps);
+    }
     public bool ShowSandstormVisualsForTest => ShowSandstormVisuals;
     public bool ShowSandstormVisuals =>
         SandstormHappening && SandstormZoneVisible &&
@@ -214,9 +335,10 @@ public partial class WorldEventManager
         ? Mathf.Clamp(GfxQualityOverrideForTest, 0f, 1f)
         : GameSettings.GraphicsQuality switch
         {
+            1 => 1f,
             2 => 0.5f,
             3 => 0f,
-            _ => 1f,
+            _ => Mathf.Clamp(_autoGfxQuality, 0f, 1f),
         };
 
     public int CalculatePreferredBackgroundStyle()
@@ -276,6 +398,13 @@ public partial class WorldEventManager
     {
         if (ticks <= 0f) return;
         int preferred = CalculatePreferredBackgroundStyle();
+        if (_instantBackgroundTransitionCounter > 0)
+        {
+            _instantBackgroundTransitionCounter--;
+            _backgroundStyle = preferred;
+            _backgroundDelay = 0f;
+            return;
+        }
         if (_backgroundDelay < 0f)
         {
             _backgroundDelay += ticks;
@@ -283,7 +412,15 @@ public partial class WorldEventManager
         }
         if (preferred != _backgroundStyle)
         {
+            bool oldForest = IsForestBackgroundStyle(_backgroundStyle);
             bool newForest = IsForestBackgroundStyle(preferred);
+            if (oldForest && newForest &&
+                GetForestTreeBackgroundForStyle(_backgroundStyle) ==
+                GetForestTreeBackgroundForStyle(preferred))
+            {
+                _instantBackgroundTransitionCounter = 1;
+                return;
+            }
             int limit = newForest ? 60 : 30;
             _backgroundDelay += ticks;
             if (_backgroundDelay > limit)
@@ -506,6 +643,15 @@ public partial class WorldEventManager
     public Vector2 FirstSandDustVelocityForTest =>
         _weatherOverlay?.FirstSandDustVelocityForTest ?? Vector2.Zero;
     public int SandDustCountForTest => _weatherOverlay?.SandDustCount ?? 0;
+    public int MaxDustToDrawForTest => _weatherOverlay?.LastMaxDustToDraw ??
+        WeatherOverlay.ComputeMaxDustToDraw(GfxQuality);
+    public float DustDensityCountForTest => _weatherOverlay?.LastDustDensityCount ?? 0f;
+    public int ComputeMaxDustToDrawForTest(float gfxQuality) =>
+        WeatherOverlay.ComputeMaxDustToDraw(gfxQuality);
+    public float ComputeDustDensityCountForTest(int activeDust, int maxDustToDraw) =>
+        WeatherOverlay.ComputeDustDensityCount(activeDust, maxDustToDraw);
+    public void AddDustDensityProbeParticlesForTest(int count) =>
+        _weatherOverlay?.AddDustDensityProbeParticlesForTest(count);
     public int PlayerSandstormYellowTileCount => _playerSandstormYellowTileCount;
     public int PlayerSandstormPurpleTileCount => _playerSandstormPurpleTileCount;
     public int PlayerSandstormCrimsonTileCount => _playerSandstormCrimsonTileCount;
@@ -1696,11 +1842,10 @@ public partial class WorldEventManager
             _playerInSnowBiome = _playerSnowTileCount >= SnowTileThreshold;
             _playerInDesertBiome = _playerDesertSandTileCount >= DesertTileThreshold;
         }
-        // Vanilla SceneMetrics.ZoneRain = Main.raining && SurfaceAtmospherics;
+        // Vanilla SceneMetrics.ZoneRain = Main.raining && SurfaceAtmospherics,
+        // cleared only when ZoneSandstorm (player in desert during sandstorm);
         // SceneState blizzard = ZoneRain && ZoneSnow.
-        bool surfaceAtmosphere = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
-        BlizzardActive = IsRaining && surfaceAtmosphere &&
-            (_blizzardForcedForTest || _playerInSnowBiome) && !SandstormHappening;
+        BlizzardActive = ZoneRain && (_blizzardForcedForTest || _playerInSnowBiome);
     }
 
     public void SetLightningFlashForTest(float flash, bool bolt = true)
@@ -2294,6 +2439,7 @@ public partial class WorldEventManager
     private void UpdateWeatherVisuals(float dt)
     {
         if (_weatherOverlay == null) return;
+        UpdateAutoGfxQuality(dt);
         UpdateBackgroundStyle(dt * 60f);
         UpdateBlizzardState(dt);
         UpdateWindyDayState();

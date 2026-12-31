@@ -98,7 +98,6 @@ public partial class MartianEnemy : Entity
     private float _attackTimer = 1.2f;
     private float _retargetTimer;
     private float _turretTimer = 1.8f;
-    private float _turretDeployTimer;
     private Node3D? _target;
     private MartianForceBubble? _forceBubble;
     private float _forceBubbleRespawnTicks;
@@ -223,7 +222,6 @@ public partial class MartianEnemy : Entity
         {
             // Tesla turret is invulnerable during its 120-tick deploy (ai[1] 0..120).
             enemy.DamageImmune = true;
-            enemy._turretDeployTimer = 2.0f;
         }
         if (npcId == 383)
             // Vanilla NPC 383 creates NPC 384 on its first AI tick (ai[2] == 0, localAI[0] == 0).
@@ -342,15 +340,11 @@ public partial class MartianEnemy : Entity
         float dt = (float)delta;
         if (NpcId == 383 && !HasForceBubble && _forceBubbleRespawnTicks > 0f)
             StepForceBubbleRespawn(dt);
-        if (NpcId == 387 && _turretDeployTimer > 0f)
+        if (NpcId == 387)
         {
-            _turretDeployTimer -= dt;
-            Velocity = Vector3.Zero;
-            if (_turretDeployTimer > 0f)
-                return;
-            _turretDeployTimer = 0f;
-            DamageImmune = false;
-            _attackTimer = 0.2f;
+            TickAi073Runtime(dt);
+            _model3d?.Update(dt);
+            return;
         }
         _retargetTimer -= dt;
         if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))
@@ -520,7 +514,16 @@ public partial class MartianEnemy : Entity
     /// <summary>Test/showcase helper: fire a projectile immediately.</summary>
     public void ForceAttackNowForTest()
     {
-        _turretDeployTimer = 0f;
+        if (NpcId == 387)
+        {
+            EnsureAi073Initialized();
+            _ai073.Ai0 = 0f;
+            _ai073.Ai1 = Ai073DeployTicks + 1f;
+            _ai073.Invulnerable = false;
+            _ai073.Alpha = 0f;
+            _ai073.JustHit = false;
+            _ai073PendingHit = false;
+        }
         DamageImmune = false;
         Vector3 targetCenter = Player != null && GodotObject.IsInstanceValid(Player)
             ? Player.GlobalPosition + Vector3.Up * 0.85f
@@ -554,6 +557,8 @@ public partial class MartianEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
+        if (NpcId == 387)
+            _ai073PendingHit = true;
         PlayEnemySound(HitSoundForNpc(NpcId), -8f);
         HurtSoundCount++;
         var (dustId, scale) = HitDustProfile(NpcId);

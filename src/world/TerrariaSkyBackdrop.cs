@@ -28,11 +28,13 @@ public partial class TerrariaSkyBackdrop : Node3D
     public const float OvercastReferenceNum3 = -0.8f;
     public const float OvercastFarTopPixels = OvercastReferenceNum3 * 900f + 600f;
     public const float OvercastNearTopPixels = OvercastReferenceNum3 * 1100f + 750f;
-    // Vanilla worldSurface reference depth in tiles and normal surface eye-camera height in voxels.
+    // Vanilla TerrainPass worldSurface = max surface tile Y + 25, initialized near 0.3*maxTilesY.
     public const float OvercastReferenceSurfaceTiles = 360f;
     public const float OvercastReferenceCameraVoxels = 1.25f;
     public const float OvercastReferenceMaxTilesY = 1800f;
-    /// <summary>Reference local playable surface voxel row used to normalize worldSurface.</summary>
+    public const float OvercastVanillaSurfaceFraction = 0.3f;
+    public const float OvercastWorldSurfacePadding = 25f;
+    /// <summary>Reference local land surface voxel row mapped to the vanilla 0.3*maxTilesY base.</summary>
     public const float OvercastLocalSurfaceBaseline = 52f;
     public const int OvercastPushTopHackNormal = 30;
     public const int OvercastPushTopHackDrunk = -180;
@@ -47,8 +49,6 @@ public partial class TerrariaSkyBackdrop : Node3D
 
     private MeshInstance3D? _dome;
     private ShaderMaterial? _material;
-    private MeshInstance3D? _overcastLayer;
-    private ShaderMaterial? _overcastMaterial;
     private readonly Dictionary<string, Texture2D> _panoramas = new(StringComparer.Ordinal);
     private readonly Texture2D?[] _moons = new Texture2D?[9];
 
@@ -60,8 +60,9 @@ public partial class TerrariaSkyBackdrop : Node3D
     private float _overcastScrollFar;
     private float _overcastScrollNear;
     private int _activeMoonStyle;
-    private int _cachedSurfaceSeed = int.MinValue;
-    private float _cachedAverageSurface = OvercastLocalSurfaceBaseline;
+    private int _cachedSurfaceStamp = int.MinValue;
+    private int _cachedMinLandSurface = (int)OvercastLocalSurfaceBaseline;
+    private bool _overcastVisible;
 
     public string ActiveBiome => _biomeBlend > 0.5f ? _secondaryBiome : _primaryBiome;
     public bool IsInitialized => _material != null;
@@ -96,6 +97,15 @@ public partial class TerrariaSkyBackdrop : Node3D
     public int OvercastPushTopHack { get; private set; } = OvercastPushTopHackNormal;
     public float OvercastSurfaceTiles { get; private set; } = OvercastReferenceSurfaceTiles;
     public float OvercastMaxTilesY { get; private set; } = OvercastReferenceMaxTilesY;
+    /// <summary>Reference tile rows per local voxel = maxTilesY / (SkyCeilingY - MinWorldY).</summary>
+    public float OvercastSurfaceScale { get; private set; } = 1f;
+    /// <summary>Lowest natural land surface voxel row sampled for TerrainPass max surface mapping.</summary>
+    public int OvercastMinLandSurface { get; private set; } = (int)OvercastLocalSurfaceBaseline;
+    /// <summary>Local voxel row mapped to vanilla TerrainPass base surface 0.3*maxTilesY.</summary>
+    public float OvercastNominalSurface { get; private set; } = OvercastLocalSurfaceBaseline;
+    public float OvercastCameraTileY { get; private set; } = 540f;
+    /// <summary>Mapped Main.screenPosition.Y (top-left world pixel Y) used by num3/scAdj.</summary>
+    public float OvercastScreenPositionY { get; private set; }
     public float OvercastFarCameraOffset { get; private set; }
     public float OvercastNearCameraOffset { get; private set; }
     /// <summary>Actual rendered SimpleOverlay Landscape branch opacities on the sky backdrop.</summary>
@@ -111,8 +121,9 @@ public partial class TerrariaSkyBackdrop : Node3D
     public float StormBackgroundOverlayColorBoost { get; private set; } = 1.4f;
     public float StormBackgroundOverlayOpacityScale { get; private set; } = 0.2f;
     public bool HasOvercastTextures { get; private set; }
-    public bool OvercastLayer2DReady => _overcastLayer != null;
-    public bool OvercastLayerVisible => _overcastLayer?.Visible == true;
+    /// <summary>Overcast cloudBG[0]/[1] composited inside the sky dome DrawSurfaceBG pass.</summary>
+    public bool OvercastLayer2DReady => _material != null && HasOvercastTextures;
+    public bool OvercastLayerVisible => _overcastVisible;
 
     public override void _Ready()
     {
@@ -131,76 +142,27 @@ public partial class TerrariaSkyBackdrop : Node3D
         return ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
     }
 
-    private void BuildOvercastLayer2D(Texture2D? overcastFar, Texture2D? overcastNear)
+    /// <summary>
+    /// Main.DrawSurfaceBG cloudBG[0]/[1] composite executed inside the sky dome shader
+    /// between distant clouds and near clouds/biome fronts. Underground dimming and
+    /// Underworld gating mirror the previous standalone layer visibility rules.
+    /// </summary>
+    private void UpdateOvercastShader(DepthLayer depth, float undergroundDim, Color tint)
     {
-        if (overcastFar == null || overcastNear == null) return;
-        var overcastShader = GD.Load<Shader>("res://src/world/terraria_overcast_layer_2d.gdshader");
-        if (overcastShader == null) return;
-        var mat = new ShaderMaterial { Shader = overcastShader };
-        mat.SetShaderParameter("overcast_far", overcastFar);
-        mat.SetShaderParameter("overcast_near", overcastNear);
-        mat.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
-        mat.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
-        mat.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
-        mat.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
-        mat.SetShaderParameter("overcast_far_top", OvercastFarTop);
-        mat.SetShaderParameter("overcast_near_top", OvercastNearTop);
-        mat.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
-        mat.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
-        mat.SetShaderParameter("overcast_opacity", 0f);
-        _overcastMaterial = mat;
-        _overcastLayer = new MeshInstance3D
-        {
-            Name = "OvercastLayer2D",
-            Mesh = new QuadMesh { Size = new Vector2(2f, 2f) },
-            MaterialOverride = mat,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
-            ExtraCullMargin = 4096f,
-            Visible = false,
-        };
-        AddChild(_overcastLayer);
-    }
-
-    private void UpdateOvercastLayer2D(DepthLayer depth, float undergroundDim, Color tint)
-    {
-        if (_overcastLayer == null || _overcastMaterial == null) return;
-        bool visible = depth != DepthLayer.Underworld && OvercastOpacity > 0.005f && undergroundDim < 0.95f;
-        _overcastLayer.Visible = visible;
-        if (!visible) return;
-        var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
-        if (cam == null || !GodotObject.IsInstanceValid(cam)) return;
-        Vector2 viewport = GetViewport().GetVisibleRect().Size;
-        if (viewport.X <= 0f || viewport.Y <= 0f) return;
-        float domeScale = _dome?.Scale.X ?? 1f;
-        float domeRadius = DefaultDomeRadius * domeScale;
-        float aspect = viewport.X / viewport.Y;
-        float tanHalfV = Mathf.Tan(Mathf.DegToRad(cam.Fov * 0.5f));
-        float tanCoverageY = tanHalfV * 1.06f;
-        float tanCoverageX = tanCoverageY * aspect;
-        // Plane distance chosen so even the farthest screen corner stays inside 0.85 of
-        // the sky dome while remaining far beyond normal 3D terrain render distance.
-        float cornerFactor = Mathf.Sqrt(1f + tanCoverageX * tanCoverageX +
-            tanCoverageY * tanCoverageY);
-        float distance = domeRadius * 0.85f / Mathf.Max(1f, cornerFactor);
-        float halfHeight = distance * tanCoverageY;
-        float halfWidth = distance * tanCoverageX;
-        Basis basis = cam.GlobalTransform.Basis;
-        Vector3 center = cam.GlobalPosition - basis.Z * distance;
-        _overcastLayer.GlobalTransform = new Transform3D(
-            basis * Basis.FromScale(new Vector3(halfWidth, halfHeight, 1f)), center);
-        _overcastMaterial.SetShaderParameter("overcast_opacity", OvercastOpacity * (1f - undergroundDim));
-        _overcastMaterial.SetShaderParameter("overcast_scroll_far", _overcastScrollFar);
-        _overcastMaterial.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
-        _overcastMaterial.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
-        _overcastMaterial.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
-        _overcastMaterial.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
-        _overcastMaterial.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
-        _overcastMaterial.SetShaderParameter("overcast_far_top", OvercastFarTop);
-        _overcastMaterial.SetShaderParameter("overcast_near_top", OvercastNearTop);
-        _overcastMaterial.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
-        _overcastMaterial.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
-        _overcastMaterial.SetShaderParameter("overcast_tint", new Vector3(tint.R, tint.G, tint.B));
+        _overcastVisible = depth != DepthLayer.Underworld && OvercastOpacity > 0.005f && undergroundDim < 0.95f;
+        if (_material == null) return;
+        _material.SetShaderParameter("overcast_opacity", _overcastVisible ? OvercastOpacity : 0f);
+        _material.SetShaderParameter("overcast_scroll_far", _overcastScrollFar);
+        _material.SetShaderParameter("overcast_scroll_near", _overcastScrollNear);
+        _material.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
+        _material.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
+        _material.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
+        _material.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
+        _material.SetShaderParameter("overcast_far_top", OvercastFarTop);
+        _material.SetShaderParameter("overcast_near_top", OvercastNearTop);
+        _material.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
+        _material.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
+        _material.SetShaderParameter("overcast_tint", new Vector3(tint.R, tint.G, tint.B));
     }
 
     private void BuildSkyDome()
@@ -243,7 +205,19 @@ public partial class TerrariaSkyBackdrop : Node3D
             mat.SetShaderParameter("storm_noise_tex",
                 GD.Load<Texture2D>("res://resources/images/StormNoise.png"));
         HasOvercastTextures = overcastFar != null && overcastNear != null;
-        BuildOvercastLayer2D(overcastFar, overcastNear);
+        if (overcastFar != null)
+            mat.SetShaderParameter("overcast_far", overcastFar);
+        if (overcastNear != null)
+            mat.SetShaderParameter("overcast_near", overcastNear);
+        mat.SetShaderParameter("overcast_opacity", 0f);
+        mat.SetShaderParameter("overcast_far_screen_repeat", OvercastFarScreenRepeats);
+        mat.SetShaderParameter("overcast_near_screen_repeat", OvercastNearScreenRepeats);
+        mat.SetShaderParameter("overcast_far_height", OvercastFarHeightFraction);
+        mat.SetShaderParameter("overcast_near_height", OvercastNearHeightFraction);
+        mat.SetShaderParameter("overcast_far_top", OvercastFarTop);
+        mat.SetShaderParameter("overcast_near_top", OvercastNearTop);
+        mat.SetShaderParameter("overcast_far_camera_offset", OvercastFarCameraOffset);
+        mat.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);
 
@@ -376,20 +350,22 @@ public partial class TerrariaSkyBackdrop : Node3D
             }
         }
 
-        if (_material == null) return;
-
-        float nightAmount = 1f - daylight;
-        float starAlpha = Mathf.Clamp((nightAmount - 0.35f) / 0.65f, 0f, 1f) * (rainActive ? 0.25f : 1f) * (1f - eclipseLight * 0.6f);
         float undergroundDim = depth switch
         {
             DepthLayer.Underground => 0.72f,
             DepthLayer.Cavern => 0.98f,
             _ => 0f,
         };
+        // Main.ColorOfSurfaceBackgroundsBase = Main.ColorOfTheSkies (set before UpdateAtmosphere).
+        Color overcastTint = (GetParent() as DayCycle)?.ColorOfTheSkies ?? panoramaTint;
+        UpdateOvercastShader(depth, undergroundDim, overcastTint);
+        if (_material == null) return;
+
+        float nightAmount = 1f - daylight;
+        float starAlpha = Mathf.Clamp((nightAmount - 0.35f) / 0.65f, 0f, 1f) * (rainActive ? 0.25f : 1f) * (1f - eclipseLight * 0.6f);
         float cloudOpacity = depth == DepthLayer.Underworld
             ? 0f
             : Mathf.Clamp((rainActive ? 1.0f : 0.95f) * (1f - undergroundDim), 0f, 1f);
-        UpdateOvercastLayer2D(depth, undergroundDim, panoramaTint);
 
         _material.SetShaderParameter("pano_blend", _biomeBlend);
         _material.SetShaderParameter("sky_tint", new Vector3(skyTint.R, skyTint.G, skyTint.B));
@@ -449,67 +425,117 @@ public partial class TerrariaSkyBackdrop : Node3D
     private static bool IsVampireWorldRuntime() =>
         VampireWorldProperty?.GetValue(null) is true;
 
-    private float ResolveOvercastSurfaceTiles()
+    private static int ComputeOvercastSurfaceStamp()
     {
-        int seed = WorldPlan.Seed;
-        if (seed != _cachedSurfaceSeed)
-        {
-            _cachedSurfaceSeed = seed;
-            int halfX = WorldPlan.IsBounded ? Math.Min(WorldPlan.BoundHalfX - 4, 128) : 128;
-            int halfZ = WorldPlan.IsBounded ? Math.Min(WorldPlan.BoundHalfZ - 4, 128) : 128;
-            int samples = 0;
-            float sum = 0f;
-            const int step = 32;
-            for (int z = -halfZ; z <= halfZ; z += step)
-                for (int x = -halfX; x <= halfX; x += step)
-                {
-                    sum += BiomeDetector.GetPlayableSurfaceHeight(x, z);
-                    samples++;
-                }
-            _cachedAverageSurface = samples > 0
-                ? sum / samples
-                : OvercastLocalSurfaceBaseline;
-        }
-        float surfaceTiles = _cachedAverageSurface *
-            (OvercastReferenceSurfaceTiles / OvercastLocalSurfaceBaseline);
-        return Mathf.Clamp(surfaceTiles, 120f, 600f);
+        var hc = new HashCode();
+        hc.Add(WorldPlan.Seed);
+        hc.Add(WorldPlan.WorldSize);
+        hc.Add(WorldPlan.SkyCeilingY);
+        hc.Add(WorldPlan.MinWorldY);
+        hc.Add(WorldPlan.IsBounded);
+        hc.Add(WorldPlan.BoundHalfX);
+        hc.Add(WorldPlan.BoundHalfZ);
+        hc.Add(WorldPlan.MacroHalfX);
+        hc.Add(WorldPlan.MacroHalfZ);
+        hc.Add(WorldPlan.OceanStartX);
+        hc.Add(WorldPlan.RemixTerrainActive);
+        hc.Add(WorldPlan.RemixSurfaceGroundDepth);
+        return hc.ToHashCode();
+    }
+
+    /// <summary>
+    /// Vanilla TerrainPass worldSurface = max surface tile Y + 25. In 3D the lowest
+    /// natural land column supplies max surface tile; local voxel Y maps to vanilla
+    /// tile Y with reference scale maxTilesY / (SkyCeilingY - MinWorldY), anchored so
+    /// the nominal surface row corresponds to TerrainPass's 0.3*maxTilesY base.
+    /// </summary>
+    public static float ComputeWorldSurfaceTilesForTest(
+        float maxTilesY, float surfaceScale, float nominalSurface, float minLandSurface) =>
+        maxTilesY * OvercastVanillaSurfaceFraction +
+        (nominalSurface - minLandSurface) * surfaceScale +
+        OvercastWorldSurfacePadding;
+
+    /// <summary>Main.DrawSurfaceBG num3 = -(screenPosition.Y - 300)/(worldSurface*16).</summary>
+    public static float ComputeNum3ForTest(float worldSurfaceTiles, float cameraTileY) =>
+        -((cameraTileY * 16f - OvercastReferenceScreenHeight * 0.5f) - 300f) /
+        Mathf.Max(1f, worldSurfaceTiles * 16f);
+
+    private int ResolveOvercastMinLandSurface()
+    {
+        int stamp = ComputeOvercastSurfaceStamp();
+        if (stamp == _cachedSurfaceStamp) return _cachedMinLandSurface;
+        _cachedSurfaceStamp = stamp;
+        int halfX = WorldPlan.IsBounded
+            ? WorldPlan.BoundHalfX - 4
+            : Math.Min(WorldPlan.MacroHalfX, 128);
+        int halfZ = WorldPlan.IsBounded
+            ? WorldPlan.BoundHalfZ - 4
+            : Math.Min(WorldPlan.MacroHalfZ, 128);
+        // TerrainPass runs before OceanSand lowers the seabed; exclude the ocean strip
+        // so the lowest natural land column (not the artificial seabed) sets max surface Y.
+        int innerX = WorldPlan.IsBounded
+            ? Math.Min(halfX, Math.Max(0, WorldPlan.OceanStartX - 14))
+            : halfX;
+        int minSurface = int.MaxValue;
+        const int step = 4;
+        for (int z = -halfZ; z <= halfZ; z += step)
+            for (int x = -innerX; x <= innerX; x += step)
+            {
+                int height = BiomeDetector.GetPlayableSurfaceHeight(x, z);
+                if (height < minSurface) minSurface = height;
+            }
+        _cachedMinLandSurface = minSurface == int.MaxValue
+            ? (int)OvercastLocalSurfaceBaseline
+            : minSurface;
+        return _cachedMinLandSurface;
     }
 
     /// <summary>
     /// Vanilla Main.DrawSurfaceBG dynamic placement:
-    /// - num3 = -(screenPosition.Y - 300)/(worldSurface*16), shifted by camera altitude
-    ///   relative to the local playable surface and normalized to the worldSurface reference.
+    /// - worldSurface from TerrainPass max land surface + 25 mapped through the world
+    ///   vertical scale; camera local Y mapped to the same tile coordinate system.
+    /// - num3 = -(screenPosition.Y - 300)/(worldSurface*16).
     /// - bgTopY = num3*900/1100 + 600/750 + scAdj + pushBGTopHack.
     /// - horizontal u = screenX/width + IEEERemainder(screenPosX*parallax,width)/width
     ///   + 1.5 - cloudBGX/width (1.5 mod 1 -> +0.5 phase).
     /// </summary>
     private void UpdateOvercastDynamicPlacement()
     {
-        float num3 = OvercastReferenceNum3;
+        float maxTilesY = ResolveOvercastMaxTilesY(WorldPlan.WorldSize);
+        OvercastMaxTilesY = maxTilesY;
+        float verticalSpan = Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+        float surfaceScale = maxTilesY / verticalSpan;
+        OvercastSurfaceScale = surfaceScale;
+        float remixShift = WorldPlan.RemixTerrainActive
+            ? WorldPlan.RemixSurfaceGroundDepth : 0f;
+        float nominalSurface = OvercastLocalSurfaceBaseline - remixShift;
+        OvercastNominalSurface = nominalSurface;
+        int minLandSurface = ResolveOvercastMinLandSurface();
+        OvercastMinLandSurface = minLandSurface;
+        OvercastSurfaceTiles = Mathf.Max(25f, ComputeWorldSurfaceTilesForTest(
+            maxTilesY, surfaceScale, nominalSurface, minLandSurface));
+
         float cameraLocalX = 0f;
+        float cameraLocalY = nominalSurface + OvercastReferenceCameraVoxels;
         var main = GetParent()?.GetParent() as Main ?? GetTree()?.CurrentScene as Main;
         var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
         if (main?.Terrain is { } terrain && cam != null && GodotObject.IsInstanceValid(cam))
         {
             Vector3 local = terrain.ToLocal(cam.GlobalPosition);
             cameraLocalX = local.X;
-            int vx = Mathf.FloorToInt(local.X);
-            int vz = Mathf.FloorToInt(local.Z);
-            int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-            float altitude = local.Y - (surface + 1f);
-            float relative = altitude - OvercastReferenceCameraVoxels;
-            num3 = Mathf.Clamp(
-                OvercastReferenceNum3 + relative / OvercastSurfaceTiles, -1.6f, 0.4f);
+            cameraLocalY = local.Y;
         }
-        OvercastNum3 = num3;
-        OvercastMaxTilesY = ResolveOvercastMaxTilesY(WorldPlan.WorldSize);
-        OvercastSurfaceTiles = ResolveOvercastSurfaceTiles();
+        float cameraTileY = maxTilesY * OvercastVanillaSurfaceFraction +
+            (nominalSurface - cameraLocalY) * surfaceScale;
+        OvercastCameraTileY = cameraTileY;
+        OvercastScreenPositionY = cameraTileY * 16f - OvercastReferenceScreenHeight * 0.5f;
+        float num3 = ComputeNum3ForTest(OvercastSurfaceTiles, cameraTileY);
+        OvercastNum3 = Mathf.Clamp(num3, -3.0f, 0.5f);
 
-        // Main.ComputeScAdj(screenY, screenHeight) with dynamic worldSurface/maxTilesY.
+        // Main.ComputeScAdj(screenPosition.Y, screenHeight) with mapped worldSurface/maxTilesY.
         float worldSurfacePx = OvercastSurfaceTiles * 16f;
-        float screenPositionY = 300f - num3 * worldSurfacePx;
+        float screenPositionY = OvercastScreenPositionY;
         float screenHeight = OvercastReferenceScreenHeight;
-        float maxTilesY = OvercastMaxTilesY;
         float adj = worldSurfacePx / Mathf.Max(1f, screenPositionY + screenHeight);
         float depthTerm = maxTilesY * 0.15f * 16f - screenPositionY;
         if (depthTerm < 0f) depthTerm = 0f;

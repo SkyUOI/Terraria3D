@@ -7,6 +7,22 @@ render_mode unshaded, cull_front, fog_disabled;
 uniform sampler2D sky_gradient : source_color, filter_linear, repeat_disable;
 uniform sampler2D clouds_far : source_color, filter_nearest, repeat_enable;
 uniform sampler2D clouds_near : source_color, filter_nearest, repeat_enable;
+// Vanilla Main.DrawSurfaceBG cloudBG[0]=Background_112 / cloudBG[1]=Background_113
+// overcast layers, composited after distant clouds and before near clouds / biome fronts.
+uniform sampler2D overcast_far : source_color, filter_nearest, repeat_enable;
+uniform sampler2D overcast_near : source_color, filter_nearest, repeat_enable;
+uniform float overcast_opacity = 0.0;
+uniform float overcast_scroll_far = 0.0;
+uniform float overcast_scroll_near = 0.0;
+uniform float overcast_far_screen_repeat = 0.5681818;
+uniform float overcast_near_screen_repeat = 1.0135135;
+uniform float overcast_far_height = 0.59675;
+uniform float overcast_near_height = 0.8479167;
+uniform float overcast_far_top = -0.181;
+uniform float overcast_near_top = -0.189;
+uniform float overcast_far_camera_offset = 0.5;
+uniform float overcast_near_camera_offset = 0.5;
+uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
 uniform sampler2D sun_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D moon_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D pano_primary : source_color, filter_nearest, repeat_enable;
@@ -157,13 +173,47 @@ void fragment() {
 		}
 	}
 
-	// 4. Layered drifting vanilla pixel-art clouds (Cloud_0..21.png)
+	// 4. Layered drifting vanilla pixel-art clouds (Cloud_0..21.png): distant layer.
 	if (!is_underworld && cloud_opacity > 0.005 && dir.y > -0.02 && dir.y < 0.72) {
 		float cloud_v = clamp(1.0 - (dir.y + 0.02) / 0.66, 0.0, 1.0);
 		float zenith_fade = smoothstep(0.70, 0.44, dir.y) * smoothstep(-0.02, 0.04, dir.y);
 		vec4 cf = texture(clouds_far, vec2(fract(az * 2.0 + cloud_scroll_far), cloud_v));
-		vec4 cn = texture(clouds_near, vec2(fract(az * 2.0 + cloud_scroll_near), cloud_v));
 		col = mix(col, cf.rgb * cloud_color, cf.a * zenith_fade * cloud_opacity * 0.85);
+	}
+
+	// 4b. Main.DrawSurfaceBG cloudBG[0]/[1] overcast layers in exact vanilla order:
+	// after DrawClouds_Distant, before DrawClouds_Closer / BackMountains / biome fronts.
+	// Screen-space placement (1920x1200 reference), alpha-blended far then near.
+	if (!is_underworld && overcast_opacity > 0.005 && underground_dim < 0.95) {
+		float ov_opacity = overcast_opacity * (1.0 - underground_dim);
+		vec3 premul = vec3(0.0);
+		float trans = 1.0;
+		float v_far = (SCREEN_UV.y - overcast_far_top) / max(overcast_far_height, 0.0001);
+		if (v_far >= 0.0 && v_far <= 1.0) {
+			float u_far = SCREEN_UV.x * overcast_far_screen_repeat - overcast_scroll_far +
+				overcast_far_camera_offset;
+			vec4 of = texture(overcast_far, vec2(fract(u_far), v_far));
+			float a = clamp(of.a * ov_opacity, 0.0, 1.0);
+			premul += trans * a * (of.rgb * overcast_tint);
+			trans *= 1.0 - a;
+		}
+		float v_near = (SCREEN_UV.y - overcast_near_top) / max(overcast_near_height, 0.0001);
+		if (v_near >= 0.0 && v_near <= 1.0) {
+			float u_near = SCREEN_UV.x * overcast_near_screen_repeat - overcast_scroll_near +
+				overcast_near_camera_offset;
+			vec4 on = texture(overcast_near, vec2(fract(u_near), v_near));
+			float a = clamp(on.a * min(1.0, ov_opacity * 1.5), 0.0, 1.0);
+			premul += trans * a * (on.rgb * overcast_tint);
+			trans *= 1.0 - a;
+		}
+		col = premul + col * trans;
+	}
+
+	// 4c. Near drifting clouds drawn in front of overcast cloudBG.
+	if (!is_underworld && cloud_opacity > 0.005 && dir.y > -0.02 && dir.y < 0.72) {
+		float cloud_v = clamp(1.0 - (dir.y + 0.02) / 0.66, 0.0, 1.0);
+		float zenith_fade = smoothstep(0.70, 0.44, dir.y) * smoothstep(-0.02, 0.04, dir.y);
+		vec4 cn = texture(clouds_near, vec2(fract(az * 2.0 + cloud_scroll_near), cloud_v));
 		col = mix(col, cn.rgb * cloud_color, cn.a * zenith_fade * cloud_opacity * 0.98);
 	}
 

@@ -896,17 +896,28 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 		assert_float(float(backdrop.OvercastNearHeightFraction)).override_failure_message(
 			"cloudBG[1] height fraction = 550*1.85/1200").is_equal_approx(
 				550.0 * 1.85 / 1200.0, 0.001)
-		assert_float(float(backdrop.OvercastNum3)).override_failure_message(
-			"surface camera dynamic num3 must stay near vanilla -0.8").is_equal_approx(-0.8, 0.02)
 		var num3_c: float = float(backdrop.OvercastNum3)
 		var surface_tiles_c: float = float(backdrop.OvercastSurfaceTiles)
 		var max_tiles_y_c: float = float(backdrop.OvercastMaxTilesY)
-		assert_bool(surface_tiles_c >= 120.0 and surface_tiles_c <= 600.0).override_failure_message(
-			"dynamic worldSurface tiles must be sampled from terrain, got %f" % surface_tiles_c).is_true()
+		var surface_scale_c: float = float(backdrop.OvercastSurfaceScale)
+		var nominal_c: float = float(backdrop.OvercastNominalSurface)
+		var min_land_c: float = float(backdrop.OvercastMinLandSurface)
+		var expected_surface_c := (max_tiles_y_c * 0.3 +
+			(nominal_c - min_land_c) * surface_scale_c + 25.0)
+		assert_float(surface_tiles_c).override_failure_message(
+			"TerrainPass worldSurface = maxSurfaceTile + 25 mapped from lowest land column").is_equal_approx(
+				expected_surface_c, 0.05)
+		assert_bool(surface_tiles_c >= 120.0 and surface_tiles_c < max_tiles_y_c).override_failure_message(
+			"dynamic worldSurface tiles must be derived from terrain, got %f" % surface_tiles_c).is_true()
 		assert_float(max_tiles_y_c).override_failure_message(
 			"Medium world maxTilesY reference = 1800").is_equal_approx(1800.0, 0.001)
+		assert_float(num3_c).override_failure_message(
+			"num3 must equal -(mapped screenPosition.Y - 300)/(worldSurface*16)").is_equal_approx(
+				float(backdrop.ComputeNum3ForTest(surface_tiles_c, float(backdrop.OvercastCameraTileY))), 0.005)
+		assert_bool(bool(backdrop.OvercastLayerVisible)).override_failure_message(
+			"cloudBG overcast must be visible inside sky backdrop at surface").is_true()
 		var surface_px := surface_tiles_c * 16.0
-		var screen_y_c := 300.0 - num3_c * surface_px
+		var screen_y_c := float(backdrop.OvercastScreenPositionY)
 		var sc_adj_expected := surface_px / (screen_y_c + 1200.0)
 		var depth_term := maxf(0.0, max_tiles_y_c * 0.15 * 16.0 - screen_y_c) * 0.00025
 		sc_adj_expected *= 0.45 - depth_term * depth_term
@@ -954,6 +965,8 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 		events.SetCloudBackgroundForTest(0.0, 0.0)
 		await get_tree().create_timer(0.1).timeout
 		assert_float(float(backdrop.OvercastOpacity)).is_less(0.05)
+		assert_bool(bool(backdrop.OvercastLayerVisible)).override_failure_message(
+			"cloudBG overcast must hide again when cloudBGAlpha fades to 0").is_false()
 	await Helper.dispose_world(self, world)
 
 
@@ -1342,17 +1355,22 @@ func test_overcast_dynamic_num3_and_camera_parallax() -> void:
 		await Helper.dispose_world(self, world)
 		return
 	var cam: Camera3D = player.get_node("FollowPlayer")
+	var cam_local: Vector3 = terrain.to_local(cam.global_position)
 	var base_num3 := float(backdrop.OvercastNum3)
+	var expected_base_tile := (float(backdrop.OvercastMaxTilesY) * 0.3 +
+		(float(backdrop.OvercastNominalSurface) - cam_local.y) * float(backdrop.OvercastSurfaceScale))
+	var expected_base_num3 := float(backdrop.ComputeNum3ForTest(
+		float(backdrop.OvercastSurfaceTiles), expected_base_tile))
 	assert_float(base_num3).override_failure_message(
-		"Surface eye camera must use vanilla reference num3 ~= -0.8, got %f" % base_num3
-		).is_equal_approx(-0.8, 0.01)
+		"Surface eye camera num3 must map camera local Y through worldSurface/scAdj grid, got %f expected %f" % [
+			base_num3, expected_base_num3]
+		).is_equal_approx(expected_base_num3, 0.005)
 	assert_float(float(backdrop.OvercastFarTop)).is_equal_approx(
 		(base_num3 * 900.0 + 600.0 + float(backdrop.OvercastScAdj) +
 			float(backdrop.OvercastPushTopHack)) / 1200.0, 0.001)
 	assert_float(float(backdrop.OvercastNearTop)).is_equal_approx(
 		(base_num3 * 1100.0 + 750.0 + float(backdrop.OvercastScAdj) +
 			float(backdrop.OvercastPushTopHack)) / 1200.0, 0.001)
-	var cam_local: Vector3 = terrain.to_local(cam.global_position)
 	# 0.5 + IEEERemainder(cameraPixelX*parallax, scaledWidth)/scaledWidth.
 	assert_float(float(backdrop.OvercastFarCameraOffset)).override_failure_message(
 		"Far camera phase must be 0.5+IEEERemainder(cameraPixelX*0.09,2048*1.65)/width").is_equal_approx(
@@ -1361,13 +1379,14 @@ func test_overcast_dynamic_num3_and_camera_parallax() -> void:
 		"Near camera phase must be 0.5+IEEERemainder(cameraPixelX*0.12,1024*1.85)/width").is_equal_approx(
 			0.5 + (cam_local.x * 16.0 * 0.12) / (1024.0 * 1.85), 0.001)
 
-	# Raising the camera by 10 world units = 20 voxels shifts num3 by 20/360 tiles.
+	# Raising the camera by 10 world units = 20 voxels maps 20*surfaceScale reference
+	# tiles, shifting num3 by that / worldSurface.
 	player.global_position += Vector3(0.0, 10.0, 0.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_float(float(backdrop.OvercastNum3) - base_num3).override_failure_message(
-		"Camera altitude +20 voxels must shift num3 by +20/360").is_equal_approx(
-			20.0 / 360.0, 0.015)
+		"Camera altitude +20 voxels must shift num3 by +20*surfaceScale/worldSurface").is_equal_approx(
+			20.0 * float(backdrop.OvercastSurfaceScale) / float(backdrop.OvercastSurfaceTiles), 0.015)
 	assert_float(float(backdrop.OvercastFarTop)).is_equal_approx(
 		(float(backdrop.OvercastNum3) * 900.0 + 600.0 + float(backdrop.OvercastScAdj) +
 			float(backdrop.OvercastPushTopHack)) / 1200.0, 0.001)

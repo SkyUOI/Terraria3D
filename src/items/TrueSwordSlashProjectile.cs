@@ -6,8 +6,8 @@ using Terraria3D.entities;
 namespace Terraria3D.items;
 
 /// <summary>
-/// Vanilla Projectile 972 (True Night's Edge slash) and 983 (True Excalibur slash),
-/// aiStyle 190 spinning sword arc:
+/// Vanilla Projectile 972 (True Night's Edge slash), 983 (True Excalibur slash) and
+/// 984 (Terra Blade slash), aiStyle 190 spinning sword arc:
 /// - Full turn over useTime ticks (32 for 972, 18 for 983), +-45 degree cone,
 ///   radius 94*scale px with vanilla scale ramp 1..1.2 (972) / 1.2..2.2 (983),
 ///   multiplied by adjusted item scale (1.0 or 1.1 with a melee scale glove).
@@ -28,6 +28,7 @@ public partial class TrueSwordSlashProjectile : Node3D
     public float Knockback { get; set; } = 4.5f;
     public int ArmorPenetration { get; set; }
     public bool IsTrueExcalibur { get; set; }
+    public bool IsTerraBlade { get; set; }
     public int MaxTargets { get; set; } = 6;
     public float DurationSeconds { get; set; } = 18f / 60f;
     public int SpinDirection { get; set; } = 1;
@@ -36,7 +37,7 @@ public partial class TrueSwordSlashProjectile : Node3D
     public int HitsRegistered { get; private set; }
     public string LastHitTypeId { get; private set; } = string.Empty;
     public bool Finished => _finished;
-    public int ProjectileId => IsTrueExcalibur ? 983 : 972;
+    public int ProjectileId => IsTerraBlade ? 984 : IsTrueExcalibur ? 983 : 972;
     public int RemainingTargets => Math.Max(0, MaxTargets - HitsRegistered);
     public float CurrentScale { get; private set; } = 1f;
     public float CurrentAngle { get; private set; }
@@ -86,11 +87,23 @@ public partial class TrueSwordSlashProjectile : Node3D
 
     private void BuildVisuals()
     {
-        string spriteName = IsTrueExcalibur ? "Projectile_983" : "Projectile_972";
+        string spriteName = IsTerraBlade ? "Projectile_984" : IsTrueExcalibur ? "Projectile_983" : "Projectile_972";
         Texture2D? frame0 = TrueSwordSpriteCache.Frame(spriteName, 0);
         Texture2D? frame3 = TrueSwordSpriteCache.Frame(spriteName, 3);
         if (frame0 == null || frame3 == null) return;
-        if (IsTrueExcalibur)
+        if (IsTerraBlade)
+        {
+            // Vanilla DrawProj_TerraBlade2 (Main.cs 23837): blue swept crescent,
+            // green/chlorophyte core copies and three frame-3 white sparkle arcs.
+            AddLayer(frame0, 0.95f, true, 0f, 7, 1f);
+            AddLayer(frame0, 1f, false, 0.01f, 1, 0.15f);
+            AddLayer(frame0, 1f, false, 0f, 8, 0.3f);
+            AddLayer(frame0, 0.975f, false, 0f, 9, 0.5f);
+            AddLayer(frame3, 1f, false, 0.01f, 4, 0.6f);
+            AddLayer(frame3, 0.8f, false, -0.05f, 4, 0.5f);
+            AddLayer(frame3, 0.6f, false, -0.1f, 4, 0.4f);
+        }
+        else if (IsTrueExcalibur)
         {
             // Vanilla DrawProj_TrueExcalibur (Main.cs 23742): main swept crescent,
             // pink/gold core copies, then three frame-3 white sparkle arcs.
@@ -146,6 +159,10 @@ public partial class TrueSwordSlashProjectile : Node3D
         });
     }
 
+    private float TerraBladeScaleFor(float num) =>
+        IsTerraBlade ? 1f + num * 0.6f :
+        IsTrueExcalibur ? 1.2f + num * 1.0f : 1f + num * 0.2f;
+
     private Vector3 ResolveCenter() =>
         OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
             ? OwnerPlayer.GlobalPosition + Vector3.Up * 0.95f
@@ -165,7 +182,7 @@ public partial class TrueSwordSlashProjectile : Node3D
         Progress = Mathf.Clamp(_elapsed / Mathf.Max(0.001f, DurationSeconds), 0f, 1f);
         float num = Progress;
         CurrentAngle = _startAngle + SpinDirection * Mathf.Tau * num;
-        float baseScale = IsTrueExcalibur ? 1.2f + num * 1.0f : 1f + num * 0.2f;
+        float baseScale = TerraBladeScaleFor(num);
         CurrentScale = baseScale * Mathf.Max(0.01f, ItemScale);
         CurrentOpacity = RemapClamped(num, 0f, 0.6f, 0f, 1f) *
             RemapClamped(num, 0.6f, 1f, 1f, 0f);
@@ -206,6 +223,15 @@ public partial class TrueSwordSlashProjectile : Node3D
                 break;
             case 5: // True Night's Edge dark purple outer
                 color = new Color(40f / 255f, 20f / 255f, 60f / 255f);
+                break;
+            case 7: // Terra Blade blue outer
+                color = new Color(45f / 255f, 124f / 255f, 205f / 255f);
+                break;
+            case 8: // Terra Blade green aura
+                color = new Color(34f / 255f, 177f / 255f, 76f / 255f);
+                break;
+            case 9: // Terra Blade light green core
+                color = new Color(181f / 255f, 230f / 255f, 29f / 255f);
                 break;
             default: // True Night's Edge inner blue-purple
                 color = new Color(80f / 255f, 40f / 255f, 180f / 255f);
@@ -309,7 +335,7 @@ public partial class TrueSwordSlashProjectile : Node3D
         Progress = progress;
         float num = progress;
         CurrentAngle = _startAngle + SpinDirection * Mathf.Tau * num;
-        float baseScale = IsTrueExcalibur ? 1.2f + num * 1.0f : 1f + num * 0.2f;
+        float baseScale = TerraBladeScaleFor(num);
         CurrentScale = baseScale * Mathf.Max(0.01f, ItemScale);
         CurrentOpacity = RemapClamped(num, 0f, 0.6f, 0f, 1f) *
             RemapClamped(num, 0.6f, 1f, 1f, 0f);

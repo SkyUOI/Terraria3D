@@ -428,6 +428,20 @@ public partial class Player
                 _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * whipSpeed * meleeSpeed);
             }
             _swingTimer = _swingDuration;
+            if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath")
+            {
+                // Vanilla useAnimation: 20 / 18 / 14 / 16 ticks (Starfury useTime 40).
+                float swingTicks = selected.ItemId switch
+                {
+                    "Starfury" => 20f,
+                    "Meowmere" => 14f,
+                    "StarWrath" => 16f,
+                    _ => 18f,
+                };
+                _swingDuration = swingTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
             float baseCooldown = selected.ItemId switch
             {
                 "SDMG" => 0.085f,
@@ -438,6 +452,10 @@ public partial class Player
                 "FetidBaghnakhs" or "PsychoKnife" => 8f / 60f,
                 "TrueExcalibur" => 18f / 60f,
                 "TrueNightsEdge" => 32f / 60f,
+                "Starfury" => 40f / 60f,
+                "TerraBlade" => 18f / 60f,
+                "Meowmere" => 14f / 60f,
+                "StarWrath" => 16f / 60f,
                 "BubbleGun" => 9f / 60f,
                 "RazorbladeTyphoon" => 40f / 60f,
                 "PiercingStarlight" => 0.12f,
@@ -511,9 +529,10 @@ public partial class Player
             if (isWhipItem)
                 baseCooldown /= whipSpeed;
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
-            // Vanilla useTime 8 / useAnimation 8 melee weapons; with meleeSpeed up to 3x
-            // their itemTime goes below 0.08s, so the generic 0.12s/0.08s floors must not apply.
-            bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife";
+            // Vanilla fast melee weapons (useTime 8, or endgame swords down to 14 ticks):
+            // with meleeSpeed up to 3x itemTime goes below the generic 0.12s/0.08s floors.
+            bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
+                "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath";
             if (isMiningTool)
             {
                 // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
@@ -734,14 +753,26 @@ public partial class Player
                 PlayItemUseOrSwing(selected);
                 return;
             }
+            // Terra Blade (757): noMelee shootsEveryUse: Projectile 984 spinning slash
+            // plus Projectile 985 Terra Beam (60 px/tick aiStyle 191 type 985).
+            if (selected.ItemId == "TerraBlade")
+            {
+                FireTerraBladeWeapon(baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
 
             PlayItemUseOrSwing(selected);
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
-            // Legendary Beam Swords (Starfury / TerraBlade / Meowmere / StarWrath) also launch a bonus 3D energy projectile!
-            if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath")
-                FireSwordBeam(selected.ItemId, ComputeMeleeDamage(baseDamage),
-                    weaponCritBonus + MeleeCritChance);
+            // Legendary shoot-melee swords with noMelee=false: swing plus vanilla
+            // projectiles, then continue into the normal direct melee sphere cast.
+            if (selected.ItemId == "Starfury")
+                FireStarfuryStar(baseDamage, weaponCritBonus);
+            else if (selected.ItemId == "Meowmere")
+                FireMeowmereCat(baseDamage, weaponCritBonus);
+            else if (selected.ItemId == "StarWrath")
+                FireStarWrathStars(baseDamage, weaponCritBonus);
             // Influx Waver (2880): launches Projectile 451 that teleports between nearby foes.
             if (selected.ItemId == "InfluxWaver")
                 FireInfluxWaverProjectile(baseDamage, weaponCritBonus);

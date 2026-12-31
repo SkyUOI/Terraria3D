@@ -106,6 +106,9 @@ public partial class Player
     public const float PettingAnchorErrorPixels = 2f;
     public const float PettingAnchorErrorWorld = PettingAnchorErrorPixels * PlayerPettingInfo.PixelWorldSize;
     public const float PettingClickRadius = 0.85f;
+    /// <summary>Vanilla Mount.TryPettingMount: |velocity.X| &lt; 1 px/tick (3D horizontal speed).</summary>
+    public const float MountPettingMaxSpeedWorld = 60f * PlayerPettingInfo.PixelWorldSize;
+    public const float MountPettingClickRadius = 0.9f;
 
     private PlayerPettingInfo _petting;
 
@@ -113,6 +116,7 @@ public partial class Player
     public bool IsPettingProjectile => _petting.IsPetting && _petting.Kind == PettingTargetKind.Projectile;
     public bool IsPettingTownPet => _petting.IsPetting && _petting.Kind == PettingTargetKind.Npc;
     public bool IsPettingMount => _petting.IsPetting && _petting.Kind == PettingTargetKind.Mount;
+    public bool IsPettingChilletMount => IsPettingMount && _petting.Type is >= 62 and <= 65;
     public int PettingMountType => IsPettingMount ? _petting.Type : -1;
     public bool PettingTargetIsSmall => _petting.IsPetting && _petting.IsPetSmall;
     public string PettingTargetTypeId => _petting.IsPetting ? _petting.TypeId : string.Empty;
@@ -262,11 +266,44 @@ public partial class Player
         return true;
     }
 
-    /// <summary>Right-click world path for the owner's Rainbow Boulder pet (vanilla projectile petting).</summary>
+    /// <summary>
+    /// Vanilla Mount.TryPettingMount interaction for Palworld Chillet mounts 62..65:
+    /// while stationary, right-click near the mounted player to call PetMount.
+    /// </summary>
+    public bool TryPetMountedChillet()
+    {
+        if (!Enable || IsDead || SpecialEquip?.IsChilletMount != true) return false;
+        float horizontalSpeed = new Vector2(Velocity.X, Velocity.Z).Length();
+        if (horizontalSpeed >= MountPettingMaxSpeedWorld) return false;
+        int mountType = SpecialEquip.ActiveMountType;
+        if (mountType is < 62 or > 65) return false;
+        PetMount(PlayerPettingInfo.ForMount(mountType, false));
+        return true;
+    }
+
+    private bool TryPetMountedChilletAt(Vector2 point)
+    {
+        if (_camera3D == null || !Enable || IsDead || SpecialEquip?.IsChilletMount != true)
+            return false;
+        if (new Vector2(Velocity.X, Velocity.Z).Length() >= MountPettingMaxSpeedWorld)
+            return false;
+        Vector3 target = GlobalPosition + Vector3.Up * 0.55f;
+        Vector3 origin = _camera3D.ProjectRayOrigin(point);
+        Vector3 direction = _camera3D.ProjectRayNormal(point);
+        float along = (target - origin).Dot(direction);
+        if (along <= 0f) return false;
+        Vector3 closest = origin + direction * along;
+        if (closest.DistanceSquaredTo(target) > MountPettingClickRadius * MountPettingClickRadius)
+            return false;
+        return TryPetMountedChillet();
+    }
+
+    /// <summary>Right-click world path for Chillet mount or Rainbow Boulder pet interaction.</summary>
     public bool TryPetAt(Vector2 point)
     {
         if (!Enable || IsDead || _camera3D == null) return false;
         if (_mainGameUi?.PointInUi(point) == true) return false;
+        if (TryPetMountedChilletAt(point)) return true;
         var pet = RainbowBoulderPet;
         if (pet == null || !GodotObject.IsInstanceValid(pet) || !pet.CompanionVisible) return false;
         Vector3 center = pet.GlobalPosition;

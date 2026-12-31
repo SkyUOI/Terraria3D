@@ -237,6 +237,8 @@ public partial class RemotePlayerAvatar : Node3D
             "Unicorn" => ("Mount_Unicorn", 16, 0.028f),
             "Minecart" => ("Mount_Minecart", 3, 0.036f),
             "PirateShip" => ("Extra_166", 10, 0.030f),
+            "Chillet" or "TrustyChillet" => ("Extra_301", 13, 0.028f),
+            "ChilletIgnis" or "TrustyChilletIgnis" => ("Extra_302", 13, 0.028f),
             _ => ("Mount_Slime", 4, 0.030f),
         };
         var mount = new Hd2dSprite

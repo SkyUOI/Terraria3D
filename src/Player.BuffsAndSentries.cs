@@ -164,9 +164,12 @@ public partial class Player
         Buffs.HasBuff("Tipsy") &&
         Inventory.SelectedItem is ItemStack { IsEmpty: false } held &&
         held.ItemId == "AleThrowingGlove";
+    /// <summary>Vanilla Mount.UpdateEffects case 62-65: Chillet mounts grant +10% all damage.</summary>
+    public float MountAllDamageBonus => SpecialEquip?.MountAllDamageBonus ?? 0f;
     public float RangedDamageMultiplier =>
         1f + Equipment.TotalRangedDamageBonus + Equipment.TotalDamageBonus +
-        VortexStealthDamageBonus + NebulaDamageBonus + (TipsyAleTosserBonus ? 0.10f : 0f);
+        VortexStealthDamageBonus + NebulaDamageBonus + (TipsyAleTosserBonus ? 0.10f : 0f) +
+        MountAllDamageBonus;
     public int RangedCritChance =>
         Equipment.TotalRangedCritBonus + VortexStealthCritBonus + (TipsyAleTosserBonus ? 5 : 0);
     /// <summary>Vanilla Mana Sickness (buff 94): magicDamage *= 1 - 0.25 * remaining/300 ticks.</summary>
@@ -180,13 +183,16 @@ public partial class Player
         }
     }
     public float MagicDamageMultiplier =>
-        (1f + Equipment.TotalMagicDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus) *
+        (1f + Equipment.TotalMagicDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus +
+            MountAllDamageBonus) *
         ManaSicknessMagicMultiplier;
     public int MagicCritChance => Equipment.TotalMagicCritBonus;
     public float SummonDamageMultiplier =>
-        1f + Equipment.TotalSummonDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus;
+        1f + Equipment.TotalSummonDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus +
+        MountAllDamageBonus;
     public float MeleeDamageMultiplier =>
-        1f + Equipment.TotalMeleeDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus;
+        1f + Equipment.TotalMeleeDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus +
+        MountAllDamageBonus;
     public int MeleeCritChance => Equipment.TotalMeleeCritBonus;
     /// <summary>Vanilla Player.meleeSpeed; Player.CapAttackSpeeds caps the total at 3x.</summary>
     public float MeleeSpeedMultiplier => MathF.Min(3f, 1f + Equipment.TotalMeleeSpeedBonus);

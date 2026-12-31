@@ -96,7 +96,7 @@ public partial class SpecialEquipmentController : Node3D
         float FallDamage = 1f, int ExtraFall = 0, bool ConstantJump = false,
         bool BlockExtraJumps = false, bool Hover = false, int FlightTimeMax = 0,
         bool IgnoresHoverFatigue = false, bool IsMinecart = false, bool CanRideTracks = false,
-        bool Additive = false);
+        bool Additive = false, float AllDamageBonus = 0f);
 
     private static readonly Dictionary<string, MountStats> MountStatsByKind = new()
     {
@@ -124,6 +124,13 @@ public partial class SpecialEquipmentController : Node3D
         ["RollerSkatesGreen"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
         ["RollerSkatesWhite"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
         ["RollerSkatesPink"] = new(1f, 1f, 0.1f, 1f, 1f, 0, Additive: true, CanRideTracks: true),
+        // Vanilla Mount.SetAsChillet: runSpeed 3, acceleration 0.32, fallDamage 0.5,
+        // jumpSpeed 8.01 (Chillet/Chillet Ignis) or 8.1 (Trusty), dash 6.5 or 9,
+        // and Mount.UpdateEffects grants +10% to all damage classes.
+        ["Chillet"] = new(3f, 6.5f, 0.32f, 8.01f, 0.5f, AllDamageBonus: 0.1f),
+        ["ChilletIgnis"] = new(3f, 6.5f, 0.32f, 8.01f, 0.5f, AllDamageBonus: 0.1f),
+        ["TrustyChillet"] = new(3f, 9f, 0.32f, 8.1f, 0.5f, AllDamageBonus: 0.1f),
+        ["TrustyChilletIgnis"] = new(3f, 9f, 0.32f, 8.1f, 0.5f, AllDamageBonus: 0.1f),
     };
 
     private static readonly Dictionary<string, string> MountItemKinds = new()
@@ -150,6 +157,10 @@ public partial class SpecialEquipmentController : Node3D
         ["RollerSkatesGreenMountItem"] = "RollerSkatesGreen",
         ["RollerSkatesClassicMountItem"] = "RollerSkatesWhite",
         ["RollerSkatesPartyMountItem"] = "RollerSkatesPink",
+        ["PalworldPetChillet"] = "Chillet",
+        ["PalworldPetChilletIgnis"] = "ChilletIgnis",
+        ["PalworldMountTrustyChillet"] = "TrustyChillet",
+        ["PalworldMountTrustyChilletIgnis"] = "TrustyChilletIgnis",
     };
 
     private static readonly HashSet<string> MinecartItemIds = new()
@@ -189,10 +200,20 @@ public partial class SpecialEquipmentController : Node3D
     public bool IsGoatMount => IsMounted && ActiveMountKind == "Goat";
     public bool IsSlimeMount => IsMounted && ActiveMountKind is "Slime" or "Pillion";
     public bool IsPillionMount => IsMounted && ActiveMountKind == "Pillion";
+    public int ActiveMountType => !IsMounted ? -1 : ActiveMountKind switch
+    {
+        "Chillet" => 62,
+        "ChilletIgnis" => 63,
+        "TrustyChillet" => 64,
+        "TrustyChilletIgnis" => 65,
+        _ => -1,
+    };
+    public bool IsChilletMount => ActiveMountType is >= 62 and <= 65;
     public bool IsMinecartMount => IsMounted && CurrentMountStats.IsMinecart;
     public float MountJumpScale => IsMounted ? CurrentMountStats.JumpSpeed / 5.01f : 1f;
     public float MountAccelerationMetersPerSecond2 => IsMounted ? CurrentMountStats.Acceleration * 60f : 4.8f;
     public float MountFallDamageMultiplier => IsMounted ? CurrentMountStats.FallDamage : 1f;
+    public float MountAllDamageBonus => IsMounted ? CurrentMountStats.AllDamageBonus : 0f;
     public int MountExtraFallBlocks => IsMounted ? CurrentMountStats.ExtraFall : 0;
     public bool MountConstantJump => IsMounted && CurrentMountStats.ConstantJump;
     public bool MountBlocksExtraJumps => IsMounted && CurrentMountStats.BlockExtraJumps;
@@ -233,6 +254,12 @@ public partial class SpecialEquipmentController : Node3D
     public bool GoatMountVisible => _goatMountSprite != null && _goatMountSprite.Visible;
     public string GoatMountSpriteName => _goatMountSprite?.SpriteName ?? string.Empty;
     public int GoatMountFrameCount => _goatMountSprite?.TotalFrames ?? 0;
+    public bool ChilletMountVisible => _chilletMountSprite != null && _chilletMountSprite.Visible;
+    public string ChilletMountSpriteName => _chilletMountSprite?.SpriteName ?? string.Empty;
+    public int ChilletMountFrameCount => _chilletMountSprite?.TotalFrames ?? 0;
+    public bool ChilletIgnisMountVisible => _chilletIgnisMountSprite != null && _chilletIgnisMountSprite.Visible;
+    public string ChilletIgnisMountSpriteName => _chilletIgnisMountSprite?.SpriteName ?? string.Empty;
+    public int ChilletIgnisMountFrameCount => _chilletIgnisMountSprite?.TotalFrames ?? 0;
     private MeshInstance3D _slimeMountMesh = null!;
     private Hd2dSprite? _slimeMountSprite;
     private Hd2dSprite? _pillionMountSprite;
@@ -245,6 +272,8 @@ public partial class SpecialEquipmentController : Node3D
     private Hd2dSprite? _minecartMountSprite;
     private Hd2dSprite? _ufoMountSprite;
     private Hd2dSprite? _scutlixMountSprite;
+    private Hd2dSprite? _chilletMountSprite;
+    private Hd2dSprite? _chilletIgnisMountSprite;
 
     // ── Minecart track state ────────────────────────────────────────────────────
     public const float TrackSurfaceLocalY = 0.145f;
@@ -520,6 +549,12 @@ public partial class SpecialEquipmentController : Node3D
         AddChild(_goatMountSprite);
         _minecartMountSprite = CreateMoonMountSprite("MinecartMount", "Mount_Minecart", 3, 34f, 8f);
         AddChild(_minecartMountSprite);
+        // Palworld Chillet mounts (MountID 62-65): vanilla Extra_301/Extra_302 sheets,
+        // 130x988 with 13 frames of 130x76 pixels.
+        _chilletMountSprite = CreateMoonMountSprite("ChilletMount", "Extra_301", 13, 76f, 8f);
+        AddChild(_chilletMountSprite);
+        _chilletIgnisMountSprite = CreateMoonMountSprite("ChilletIgnisMount", "Extra_302", 13, 76f, 8f);
+        AddChild(_chilletIgnisMountSprite);
 
         // 3. Shadow Orb Light Pet
         _lightPetNode = new Node3D { Name = "ShadowOrbPet", Visible = false };
@@ -904,13 +939,20 @@ public partial class SpecialEquipmentController : Node3D
         _trackReattachCooldown = 0f;
         TrackSpeed = 0f;
         ApplyMountVisuals();
-        string mountSound = kind switch
+        if (kind is "Chillet" or "ChilletIgnis" or "TrustyChillet" or "TrustyChilletIgnis")
         {
-            "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" => "Item_25",
-            "Scutlix" => "Item_90",
-            _ => "Double_Jump",
-        };
-        SoundManager.PlayLegacyNamedCue(mountSound);
+            SoundManager.PlayTrackedSoundIdStyle("PalChillet", Player.GlobalPosition);
+        }
+        else
+        {
+            string mountSound = kind switch
+            {
+                "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" => "Item_25",
+                "Scutlix" => "Item_90",
+                _ => "Double_Jump",
+            };
+            SoundManager.PlayLegacyNamedCue(mountSound);
+        }
         return true;
     }
 
@@ -938,6 +980,10 @@ public partial class SpecialEquipmentController : Node3D
         ["RollerSkatesGreen"] = "RollerSkatesGreenMountItem",
         ["RollerSkatesWhite"] = "RollerSkatesClassicMountItem",
         ["RollerSkatesPink"] = "RollerSkatesPartyMountItem",
+        ["Chillet"] = "PalworldPetChillet",
+        ["ChilletIgnis"] = "PalworldPetChilletIgnis",
+        ["TrustyChillet"] = "PalworldMountTrustyChillet",
+        ["TrustyChilletIgnis"] = "PalworldMountTrustyChilletIgnis",
     };
 
     private string KindForMountItem(string? itemId)
@@ -999,6 +1045,8 @@ public partial class SpecialEquipmentController : Node3D
             "WallOfFleshGoatMountItem", "GolfCart", "PaintedHorseSaddle", "MajesticHorseSaddle",
             "DarkHorseSaddle", "WolfMountItem", "RatMountItem", "RollerSkatesBlueMountItem",
             "RollerSkatesGreenMountItem", "RollerSkatesClassicMountItem", "RollerSkatesPartyMountItem",
+            "PalworldPetChillet", "PalworldPetChilletIgnis",
+            "PalworldMountTrustyChillet", "PalworldMountTrustyChilletIgnis",
         ];
         foreach (string itemId in accessoryOrder)
         {
@@ -1050,6 +1098,8 @@ public partial class SpecialEquipmentController : Node3D
         bool genericCart = IsMounted && ActiveMountKind == "Minecart";
         bool ufo = IsMounted && ActiveMountKind == "UFO";
         bool scutlix = IsMounted && ActiveMountKind == "Scutlix";
+        bool chillet = IsMounted && ActiveMountKind is "Chillet" or "TrustyChillet";
+        bool chilletIgnis = IsMounted && ActiveMountKind is "ChilletIgnis" or "TrustyChilletIgnis";
         if (_slimeMountMesh != null)
             _slimeMountMesh.Visible = false;
         if (_slimeMountSprite != null) _slimeMountSprite.Visible = slime;
@@ -1064,6 +1114,8 @@ public partial class SpecialEquipmentController : Node3D
         if (_minecartMountSprite != null) _minecartMountSprite.Visible = genericCart;
         if (_ufoMountSprite != null) _ufoMountSprite.Visible = ufo;
         if (_scutlixMountSprite != null) _scutlixMountSprite.Visible = scutlix;
+        if (_chilletMountSprite != null) _chilletMountSprite.Visible = chillet;
+        if (_chilletIgnisMountSprite != null) _chilletIgnisMountSprite.Visible = chilletIgnis;
         UpdateMountVisualPositions();
         ApplyMoonEventMountVisuals();
     }
@@ -1090,6 +1142,8 @@ public partial class SpecialEquipmentController : Node3D
             _minecartMountSprite.GlobalPosition = MountSpritePosition(p, _minecartMountSprite.TotalFrames > 0 && ActiveMountItemId == "MinecartMech" ? 38f : 34f, 0.05f);
         if (_ufoMountSprite?.Visible == true) _ufoMountSprite.GlobalPosition = MountSpritePosition(p, 46f, 0.06f);
         if (_scutlixMountSprite?.Visible == true) _scutlixMountSprite.GlobalPosition = MountSpritePosition(p, 54f, 0.06f);
+        if (_chilletMountSprite?.Visible == true) _chilletMountSprite.GlobalPosition = MountSpritePosition(p, 76f, 0.06f);
+        if (_chilletIgnisMountSprite?.Visible == true) _chilletIgnisMountSprite.GlobalPosition = MountSpritePosition(p, 76f, 0.06f);
         UpdateMinecartSlopeVisual();
     }
 

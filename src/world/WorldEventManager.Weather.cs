@@ -211,6 +211,36 @@ public partial class WorldEventManager
     public bool SurfaceAtmospherics => Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
     public int RainAnyDangerOverrideForTest { get; set; } = -1;
     public float SandstormSeverityRollOverrideForTest { get; set; } = -1f;
+    public int DeerclopsSnowOverrideForTest { get; set; } = -1;
+    public int SnowTileBlockingOverrideForTest { get; set; } = -1;
+
+    /// <summary>Vanilla NPC.IsADeerclopsNearScreen (active NPC type 668).</summary>
+    public bool IsDeerclopsNearScreen()
+    {
+        if (DeerclopsSnowOverrideForTest >= 0) return DeerclopsSnowOverrideForTest > 0;
+        var bosses = MainScene?.SpatialIndex?.ActiveBosses;
+        if (bosses == null) return false;
+        for (int i = bosses.Count - 1; i >= 0; i--)
+        {
+            var boss = bosses[i];
+            if (boss == null || !GodotObject.IsInstanceValid(boss) || boss.IsDead) continue;
+            if (boss.TypeId == "Deerclops") return true;
+        }
+        return false;
+    }
+
+    /// <summary>3D mapping of tile.wall != 0 at a voxel cell (any wall face).</summary>
+    public bool HasAnyWallAtCell(Vector3I cell)
+    {
+        var walls = MainScene?.Walls;
+        if (walls == null) return false;
+        foreach (Vector3I normal in WallFaceNormals)
+        {
+            if (!string.IsNullOrEmpty(walls.GetWallId(cell - normal, normal)))
+                return true;
+        }
+        return false;
+    }
     private readonly float[] _rainDropScale = new float[RainDropPoolSize];
     private readonly int[] _rainDropType = new int[RainDropPoolSize];
     private StandardMaterial3D[] _rainDropMaterials = [];
@@ -229,6 +259,24 @@ public partial class WorldEventManager
     public float FirstSnowDustScaleForTest => _weatherOverlay?.FirstSnowDustScaleForTest ?? 0f;
     public Vector2 FirstSnowDustPositionForTest =>
         _weatherOverlay?.FirstSnowDustPositionForTest ?? Vector2.Zero;
+    public Vector2 FirstSnowDustVelocityForTest =>
+        _weatherOverlay?.FirstSnowDustVelocityForTest ?? Vector2.Zero;
+    public float SnowPlayerVelocityYOffsetPixelsForTest =>
+        _weatherOverlay?.SnowPlayerVelocityYOffsetPixelsForTest ?? 0f;
+    public float DeerclopsBlizzardEffectForTest =>
+        _weatherOverlay?.DeerclopsBlizzardEffectForTest ?? 0f;
+    public bool SnowScreenProjectionAvailableForTest => _weatherOverlay?.HasSnowProjection ?? false;
+    public Vector3I SnowScreenPointCellForTest(Vector2 screenPoint) =>
+        _weatherOverlay?.ProjectSnowScreenPointVoxelForTest(screenPoint) ??
+        new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+    public bool IsSnowScreenPointBlockedForTest(Vector2 screenPoint) =>
+        _weatherOverlay?.IsSnowScreenPointBlockedForTest(screenPoint) ?? false;
+    public bool IsSnowSolidCollisionAtScreenForTest(Vector2 screenPoint) =>
+        _weatherOverlay?.IsSnowSolidCollisionAtScreenForTest(screenPoint) ?? false;
+    public bool SpawnSnowParticleForTest() => _weatherOverlay?.SpawnSnowParticleForTest() ?? false;
+    public void ClearWeatherParticlesForTest() => _weatherOverlay?.ClearWeatherParticlesForTest();
+    public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity) =>
+        _weatherOverlay?.AddSnowParticleForTest(position, scale, velocity);
     // Vanilla SceneMetrics thresholds: 1500 normally, 300 when WorldGen.Skyblock.lowTiles.
     public const int SnowTileNormalThreshold = 1500;
     public const int SnowTileSkyblockThreshold = 300;

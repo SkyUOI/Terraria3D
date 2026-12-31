@@ -1868,6 +1868,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	# cap ceil(num4*(gfxQuality*0.5+0.5)+num4*0.1) with num4 truncated.
 	events.set_process(false)
 	events.SetWindForTest(0.0, 0.0)
+	events.SnowTileBlockingOverrideForTest = 0
 	events.SnowTileCountOverrideForTest = 6000
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_bool(bool(events.SnowingActiveForTest)).override_failure_message(
@@ -1899,9 +1900,153 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_int(int(events.SnowDustTargetCountForTest)).override_failure_message(
 		"SnowDust cap with cloudAlpha 0.5 must double num4 before *1.1").is_equal(
 			int(ceil(num4_rain * 1.1)))
+	events.SnowTileBlockingOverrideForTest = -1
 	events.SnowTileCountOverrideForTest = -1
 	events.StopRain(true)
 	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
+func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.SnowTileCountOverrideForTest = 0
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	events.ClearWeatherParticlesForTest()
+
+	# 1. Main.snowing wall/tile check mapped via screen->world voxel projection.
+	assert_bool(bool(events.SnowScreenProjectionAvailableForTest)).override_failure_message(
+		"Headless world must expose active camera + terrain for snowing projection").is_true()
+	var viewport_size := get_viewport().get_visible_rect().size
+	var probe := viewport_size * 0.5
+	var cell: Vector3i = events.SnowScreenPointCellForTest(probe)
+	assert_bool(cell.x != -2147483648).is_true()
+	var tool = terrain.get_voxel_tool()
+	tool.channel = VoxelBuffer.CHANNEL_TYPE
+	# Clear probe cell so it is known inactive (vanilla !tile.nactive()).
+	tool.set_voxel(cell, 0)
+	events.SnowTileBlockingOverrideForTest = -1
+	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).override_failure_message(
+		"Air cell with no wall must allow snow spawn").is_false()
+	tool.set_voxel(cell, int(world.GetBlockModel("Stone")))
+	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).override_failure_message(
+		"Active tile at spawn cell must block Main.snowing spawn").is_true()
+	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(probe)).is_true()
+	tool.set_voxel(cell, 0)
+	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).is_false()
+	# tile.wall != 0 blocks spawn (3D maps a wall face on any side of the cell).
+	assert_bool(world.Walls.PlaceWall(cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0), "WoodWall")).is_true()
+	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).override_failure_message(
+		"Wall at spawn cell must block Main.snowing spawn").is_true()
+	world.Walls.RemoveWall(cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0))
+	assert_bool(events.IsSnowScreenPointBlockedForTest(probe)).is_false()
+
+	# Spawn override 1 blocks all attempts; override 0 allows deterministic spawns.
+	events.SnowTileCountOverrideForTest = 6000
+	events.SnowTileBlockingOverrideForTest = 1
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(int(events.SnowDustCountForTest)).override_failure_message(
+		"Blocked tile check must reject snow spawn attempts").is_equal(0)
+	events.SnowTileBlockingOverrideForTest = 0
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(int(events.SnowDustCountForTest)).is_equal(1)
+
+	# 2. Dust 76 collision damping: scale += 0.009 then *0.9, velocity *= 0.25.
+	events.SnowTileBlockingOverrideForTest = -1
+	tool.set_voxel(cell, int(world.GetBlockModel("Stone")))
+	events.ClearWeatherParticlesForTest()
+	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(float(events.FirstSnowDustScaleForTest)).override_failure_message(
+		"Dust 76 collision: (1.0 + 0.009) * 0.9 = 0.9081").is_equal_approx(0.9081, 0.0005)
+	assert_float(events.FirstSnowDustVelocityForTest.y).override_failure_message(
+		"Dust 76 collision: velocity.y *= 0.25").is_equal_approx(150.0, 0.01)
+	# Without solid collision only scale += 0.009 and velocity stays unchanged.
+	tool.set_voxel(cell, 0)
+	events.ClearWeatherParticlesForTest()
+	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(float(events.FirstSnowDustScaleForTest)).is_equal_approx(1.009, 0.0005)
+	assert_float(events.FirstSnowDustVelocityForTest.y).is_equal_approx(600.0, 0.01)
+
+	# 3. Player falling velocity: spawn y offset and Dust 76 velocity lerp/position shift.
+	events.SnowTileCountOverrideForTest = -1
+	events.ClearWeatherParticlesForTest()
+	player.velocity = Vector3(0.0, -18.75, 0.0) # 10 px/tick downward
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(float(events.SnowPlayerVelocityYOffsetPixelsForTest)).override_failure_message(
+		"Player world velocity -18.75/s must map to vanilla 10 px/tick fall").is_equal_approx(10.0, 0.001)
+	events.SnowTileCountOverrideForTest = 6000
+	events.SnowTileBlockingOverrideForTest = 0
+	var saw_fall_offset := false
+	for _try in range(24):
+		events.ClearWeatherParticlesForTest()
+		if events.SpawnSnowParticleForTest() and events.FirstSnowDustPositionForTest.y <= -10.0:
+			saw_fall_offset = true
+			break
+	assert_bool(saw_fall_offset).override_failure_message(
+		"Falling player must offset Main.snowing spawn y by -(int)velocity.Y px").is_true()
+	events.ClearWeatherParticlesForTest()
+	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 0.0))
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	# velocity.Y = Lerp(0, 10 px/tick, 0.04) = 0.4 px/tick = 24 px/s.
+	assert_float(events.FirstSnowDustVelocityForTest.y).override_failure_message(
+		"Falling player must lerp Dust 76 velocity.Y toward player velocity by 0.04").is_equal_approx(
+		24.0, 0.01)
+	player.velocity = Vector3.ZERO
+
+	# 4. Deerclops modifier: chance /= 20, num4 /= 3, spawn scale -0.5.
+	events.SnowTileCountOverrideForTest = 6000
+	events.SnowTileBlockingOverrideForTest = 0
+	events.StopRain(true)
+	events.DeerclopsSnowOverrideForTest = 1
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	var vw := get_viewport().get_visible_rect().size.x
+	var num4_deer := int(floor(500.0 * vw / 1920.0))
+	num4_deer /= 3
+	assert_float(float(events.SnowDustSpawnChanceForTest)).is_equal_approx(1.0 / 20.0, 0.0001)
+	assert_int(int(events.SnowDustTargetCountForTest)).override_failure_message(
+		"Deerclops num4 /= 3 then ceil(num4*1.1)").is_equal(int(ceil(num4_deer * 1.1)))
+	events.ClearWeatherParticlesForTest()
+	assert_bool(events.SpawnSnowParticleForTest()).is_true()
+	var deer_scale := float(events.FirstSnowDustScaleForTest)
+	assert_bool(deer_scale >= 0.3 - 0.001 and deer_scale <= 0.7 + 0.001).override_failure_message(
+		"Deerclops Dust 76 spawn scale must be base 0.8..1.2 minus 0.5, got %.3f" % deer_scale).is_true()
+	events.DeerclopsSnowOverrideForTest = 0
+	events.ClearWeatherParticlesForTest()
+	assert_bool(events.SpawnSnowParticleForTest()).is_true()
+	var normal_scale := float(events.FirstSnowDustScaleForTest)
+	assert_bool(normal_scale >= 0.8 - 0.001 and normal_scale <= 1.2 + 0.001).is_true()
+
+	# 5. SceneState Deerclops smoothed blizzard effect halves intensity/opacity.
+	events.DeerclopsSnowOverrideForTest = 0
+	events.SnowTileCountOverrideForTest = 0
+	events.StopRain(true)
+	events.StartRain(true, 1.0)
+	events.SetBlizzardForTest(true)
+	events.AdvanceWeatherOverlayForTest(1.0)
+	var base_intensity := float(events.StormNoiseFilterIntensity)
+	var base_filter := float(events.StormNoiseFilterOpacity)
+	assert_float(float(events.DeerclopsBlizzardEffectForTest)).is_equal_approx(0.0, 0.0001)
+	events.DeerclopsSnowOverrideForTest = 1
+	events.AdvanceWeatherOverlayForTest(5.0)
+	assert_float(float(events.DeerclopsBlizzardEffectForTest)).override_failure_message(
+		"Deerclops blizzard effect must MoveTowards 1 at 0.003333/tick (5s=300 ticks)").is_equal_approx(1.0, 0.001)
+	assert_float(float(events.StormNoiseFilterIntensity)).is_equal_approx(base_intensity * 0.5, 0.002)
+	assert_float(float(events.StormNoiseFilterOpacity)).is_equal_approx(base_filter * 0.5, 0.002)
+	events.DeerclopsSnowOverrideForTest = 0
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.SnowTileCountOverrideForTest = -1
+	events.SnowTileBlockingOverrideForTest = -1
+	events.ClearWeatherParticlesForTest()
 	await Helper.dispose_world(self, world)
 
 

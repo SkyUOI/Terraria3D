@@ -47,6 +47,41 @@ public partial class WeatherOverlay : Control
             return Vector2.Zero;
         }
     }
+    public Vector2 FirstSnowDustVelocityForTest
+    {
+        get
+        {
+            foreach (var p in _particles)
+                if (p.Kind == 2) return p.Velocity;
+            return Vector2.Zero;
+        }
+    }
+    public float SnowPlayerVelocityYOffsetPixelsForTest { get; private set; }
+    public float DeerclopsBlizzardEffectForTest => _deerclopsBlizzardSmoothedEffect;
+    public bool HasSnowProjection
+    {
+        get
+        {
+            var main = Manager?.MainScene;
+            var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+            return main?.Terrain != null && cam != null && GodotObject.IsInstanceValid(cam);
+        }
+    }
+    public void ClearWeatherParticlesForTest() => _particles.Clear();
+    public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity)
+    {
+        _particles.Add(new WeatherParticle
+        {
+            DustId = 76,
+            Sub = 0,
+            Kind = 2,
+            Position = position,
+            Velocity = velocity,
+            Scale = scale,
+            Alpha = 1f,
+            Tint = new Color(1f, 1f, 1f, 0.9f),
+        });
+    }
     public bool StormNoiseFilterVisible => _stormNoiseRect?.Visible == true;
     public float StormNoiseFilterOpacity { get; private set; }
     public float StormNoiseOverlayOpacity { get; private set; }
@@ -126,6 +161,7 @@ public partial class WeatherOverlay : Control
     private Vector2 _sandstormNoisePosition;
     private Vector2 _blizzardNoisePosition;
     private float _blizzardNoiseWindSpeed = 0.1f;
+    private float _deerclopsBlizzardSmoothedEffect;
     private int _stormNoiseTextureWidth = 256;
     private int _stormNoiseTextureHeight = 256;
     private GradientTexture2D? _blackoutVignette;
@@ -337,6 +373,7 @@ public partial class WeatherOverlay : Control
             Manager.SurfaceAtmospherics;
         float snowChance = 0f;
         int snowCap = 0;
+        bool deerclopsNear = Manager.IsDeerclopsNearScreen();
         if (SnowingActive)
         {
             float snowRatio = Mathf.Clamp(
@@ -344,11 +381,18 @@ public partial class WeatherOverlay : Control
             snowChance = Mathf.Pow(snowRatio, 4f - cloudAlpha * 3f);
             int num4 = (int)(500f * (viewport.X / 1920f));
             num4 = (int)(num4 * (1f + 2f * cloudAlpha));
+            // Vanilla Main.snowing Deerclops modifier: flag => num /= 20, num4 /= 3.
+            if (deerclopsNear)
+            {
+                snowChance /= 20f;
+                num4 /= 3;
+            }
             // gfxQuality = 1: num4*(0.5+0.5)+num4*0.1 = 1.1*num4.
             snowCap = Mathf.Max(0, Mathf.CeilToInt(num4 * 1.1f));
         }
         SnowDustSpawnChance = snowChance;
         SnowDustTargetCount = snowCap;
+        SnowPlayerVelocityYOffsetPixelsForTest = SnowPlayerVelocityYDownPixelsPerTick();
         int currentSand = 0, currentWind = 0, currentSnow = 0;
         foreach (var p in _particles)
         {
@@ -377,6 +421,10 @@ public partial class WeatherOverlay : Control
             for (int i = 0; i < toSpawn; i++)
                 SpawnWindParticle(viewport, windSign, windAbs);
         }
+        var snowTerrain = Manager.MainScene?.Terrain;
+        using var snowTool = snowTerrain?.GetVoxelTool();
+        if (snowTool != null)
+            snowTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
         if (SnowingActive && snowChance > 0f && currentSnow < snowCap)
         {
             // Vanilla Main.snowing loop: num5 = 1 + 50*cloudAlpha attempts per tick;
@@ -388,10 +436,11 @@ public partial class WeatherOverlay : Control
             for (int i = 0; i < attempts && currentSnow < snowCap; i++)
             {
                 if (GD.Randf() >= snowChance) continue;
-                SpawnSnowParticle(viewport);
-                currentSnow++;
+                if (SpawnSnowParticle(viewport, snowTool))
+                    currentSnow++;
             }
         }
+        float snowFallPx = SnowPlayerVelocityYDownPixelsPerTick();
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
@@ -406,8 +455,25 @@ public partial class WeatherOverlay : Control
             }
             else if (p.Kind == 2)
             {
-                // Vanilla Dust.cs Dust 76: scale += 0.009 per update tick; position += velocity.
+                // Vanilla Dust.cs Dust 76: scale += 0.009 per update tick;
+                // falling-player velocity lerp/position shift; solid collision damping.
                 p.Scale += 0.009f * ticks;
+                if (snowFallPx > 0f)
+                {
+                    float vyPx = p.Velocity.Y / 60f;
+                    if (vyPx < snowFallPx)
+                    {
+                        float lerp = 1f - Mathf.Pow(0.96f, ticks);
+                        vyPx = Mathf.Lerp(vyPx, snowFallPx, lerp);
+                        p.Velocity = new Vector2(p.Velocity.X, vyPx * 60f);
+                    }
+                    p.Position.Y += snowFallPx * 0.2f * ticks;
+                }
+                if (IsSnowSolidCollisionAtScreen(p.Position, snowTool))
+                {
+                    p.Scale *= Mathf.Pow(0.9f, ticks);
+                    p.Velocity *= Mathf.Pow(0.25f, ticks);
+                }
             }
             p.Position += p.Velocity * dt;
             if (p.Kind == 1)
@@ -526,16 +592,25 @@ public partial class WeatherOverlay : Control
         float outside = Mathf.Clamp(Manager?.OutsideWeatherEffectIntensity ?? 1f, 0f, 1f);
         if (blizzard || BlizzardSkyOpacity > 0.001f)
         {
-            // SceneState.Update blizzard filter/overlay (no Deerclops):
+            // SceneState.Update blizzard filter/overlay with Deerclops smoothed effect:
+            // MoveTowards(effect, flag9 ? 1 : 0, 0.0033333334) per tick;
             // num11 = min(1, cloudAlpha*2) * outside;
-            // filter opacity = num11 * effectOpacity, overlay opacity = 1 - num11;
-            // intensity = outside * 0.4*min(1,cloudAlpha*2)*0.9 + 0.1.
+            // num12 = outside * 0.4*min(1,cloudAlpha*2)*0.9 + 0.1;
+            // both lerped 50% toward *0.5 by the smoothed effect.
+            bool deerclops = Manager?.IsDeerclopsNearScreen() ?? false;
+            _deerclopsBlizzardSmoothedEffect = Mathf.MoveToward(
+                _deerclopsBlizzardSmoothedEffect, deerclops ? 1f : 0f,
+                0.0033333334f * Mathf.Max(0f, dt * 60f));
             float strength = Mathf.Clamp(Manager?.CloudAlpha ?? 0f, 0f, 1f) * 2f;
             strength = Mathf.Clamp(strength, 0f, 1f);
             float filterAmount = strength * outside;
+            float intensity = outside * 0.4f * strength * 0.9f + 0.1f;
+            filterAmount = Mathf.Lerp(filterAmount, filterAmount * 0.5f,
+                _deerclopsBlizzardSmoothedEffect);
+            intensity = Mathf.Lerp(intensity, intensity * 0.5f,
+                _deerclopsBlizzardSmoothedEffect);
             float filterOpacity = BlizzardSkyOpacity * filterAmount;
             float overlayOpacity = BlizzardSkyOpacity * (1f - filterAmount);
-            float intensity = outside * 0.4f * strength * 0.9f + 0.1f;
             // BlizzardShaderData.Update wind smoothing and panned noise target.
             float wind = Manager?.WindSpeedCurrent ?? 0f;
             if (wind >= 0f && wind <= 0.1f) wind = 0.1f;
@@ -752,15 +827,105 @@ public partial class WeatherOverlay : Control
         });
     }
 
-    private void SpawnSnowParticle(Vector2 viewport)
+    private float SnowPlayerVelocityYDownPixelsPerTick()
     {
-        // Vanilla Main.snowing Dust 76 spawn geometry, N velocity branches, scale and
+        var player = Manager?.MainScene?.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player)) return 0f;
+        float vy = player.Velocity.Y;
+        return vy < 0f ? -vy / PlayerMovementRules.PxPerTickToWorldPerSec : 0f;
+    }
+
+    /// <summary>
+    /// 3D mapping of vanilla tile coordinates for a screen-space Dust 76 position:
+    /// project the screen point onto the camera plane at the player's view depth and
+    /// convert to a terrain-local voxel cell.
+    /// </summary>
+    private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
+    {
+        cell = default;
+        var main = Manager?.MainScene;
+        var terrain = main?.Terrain;
+        var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (terrain == null || cam == null || !GodotObject.IsInstanceValid(cam)) return false;
+        float depth = 8f;
+        var player = main?.Player;
+        if (player != null && GodotObject.IsInstanceValid(player))
+            depth = cam.GlobalPosition.DistanceTo(player.GlobalPosition);
+        depth = Mathf.Clamp(depth, 0.5f, 200f);
+        Vector3 world = cam.ProjectPosition(screenPoint, depth);
+        Vector3 local = terrain.ToLocal(world);
+        cell = new Vector3I(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        return true;
+    }
+
+    private bool IsSnowSpawnBlockedAtScreen(Vector2 screenPoint, VoxelTool? tool)
+    {
+        int overrideValue = Manager?.SnowTileBlockingOverrideForTest ?? -1;
+        if (overrideValue == 1) return true;
+        if (overrideValue == 0) return false;
+        if (!TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)) return false;
+        if (!WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z)) return true;
+        if (tool != null)
+        {
+            tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+            if (tool.GetVoxel(cell) != 0) return true;
+        }
+        return Manager?.HasAnyWallAtCell(cell) == true;
+    }
+
+    private bool IsSnowSolidCollisionAtScreen(Vector2 screenPoint, VoxelTool? tool)
+    {
+        int overrideValue = Manager?.SnowTileBlockingOverrideForTest ?? -1;
+        if (overrideValue == 0) return false;
+        if (overrideValue == 1) return true;
+        if (tool == null) return false;
+        if (!TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)) return false;
+        tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+        return Blocks.IsSolidModel((int)tool.GetVoxel(cell));
+    }
+
+    public Vector3I ProjectSnowScreenPointVoxelForTest(Vector2 screenPoint) =>
+        TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)
+            ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+
+    public bool IsSnowScreenPointBlockedForTest(Vector2 screenPoint)
+    {
+        using var tool = Manager?.MainScene?.Terrain?.GetVoxelTool();
+        return IsSnowSpawnBlockedAtScreen(screenPoint, tool);
+    }
+
+    public bool IsSnowSolidCollisionAtScreenForTest(Vector2 screenPoint)
+    {
+        using var tool = Manager?.MainScene?.Terrain?.GetVoxelTool();
+        return IsSnowSolidCollisionAtScreen(screenPoint, tool);
+    }
+
+    public bool SpawnSnowParticleForTest()
+    {
+        using var tool = Manager?.MainScene?.Terrain?.GetVoxelTool();
+        Vector2 vp = Size;
+        if (vp.X <= 0f || vp.Y <= 0f)
+        {
+            var viewport = GetViewport();
+            vp = viewport != null
+                ? viewport.GetVisibleRect().Size : new Vector2(1920f, 1080f);
+        }
+        return SpawnSnowParticle(vp, tool);
+    }
+
+    private bool SpawnSnowParticle(Vector2 viewport, VoxelTool? snowTool)
+    {
+        // Vanilla Main.snowing Dust 76 spawn geometry, velocity branches, scale and
         // cloudAlpha multipliers. Screen-space 3D overlay maps scaledPosition to (0,0).
         float cloudAlpha = Mathf.Clamp(Manager?.CloudAlpha ?? 0f, 0f, 1f);
         float wind = Manager?.WindSpeedCurrent ?? 0f;
         bool raining = Manager?.IsRaining == true;
         float x = (float)GD.RandRange(0, (int)viewport.X + 1499) - 750f;
         float y = -(float)GD.RandRange(0, 49);
+        // Vanilla: if (player.velocity.Y > 0) num7 -= (int)player.velocity.Y.
+        float fallPx = SnowPlayerVelocityYDownPixelsPerTick();
+        if (fallPx > 0f) y -= (int)fallPx;
         if (GD.RandRange(0, 4) == 0)
             x = (float)GD.RandRange(0, 499) - 500f;
         else if (GD.RandRange(0, 4) == 0)
@@ -770,6 +935,9 @@ public partial class WeatherOverlay : Control
             int yRange = Math.Max(1, (int)(viewport.Y * 0.8f));
             y += (float)GD.RandRange(0, yRange - 1) + (int)(viewport.Y * 0.1f);
         }
+        // Vanilla tile check: only spawn where the tile is inactive and wall == 0.
+        if (IsSnowSpawnBlockedAtScreen(new Vector2(x, y), snowTool))
+            return false;
         // Dust.NewDust base scale 1 + rand(-20,21)*0.01, then snowing + cloudAlpha*0.2.
         float scale = 1f + GD.RandRange(-20, 20) * 0.01f;
         scale += cloudAlpha * 0.2f;
@@ -791,6 +959,8 @@ public partial class WeatherOverlay : Control
         }
         velocityY *= 1f + 0.3f * cloudAlpha;
         scale += cloudAlpha * 0.2f;
+        if (Manager?.IsDeerclopsNearScreen() == true)
+            scale -= 0.5f;
         float velocityScale = 1f + cloudAlpha * 0.5f;
         // px/tick -> px/second for the screen-space overlay integration.
         const float tickToSecond = 60f;
@@ -807,6 +977,7 @@ public partial class WeatherOverlay : Control
             Alpha = 1f,
             Tint = new Color(1f, 1f, 1f, 0.9f),
         });
+        return true;
     }
 
     public override void _Draw()

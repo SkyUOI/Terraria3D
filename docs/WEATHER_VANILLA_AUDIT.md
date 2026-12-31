@@ -42,7 +42,7 @@ Status values:
 | `Rain.GetRainFallVelocity` = `(windSpeedCurrent * 18, 14)` px/tick | `Rain.GetRainFallVelocity` | Ported | Round 48; mapped through `PlayerMovementRules.PxPerTickToWorldPerSec` (26.25 / 33.75*world/s). |
 | `Rain.NewRain`: count = `maxRain * cloudAlpha`, `(1 - snowCoverage^2)`, `atmo^9`, `atmo < 0.4 => 0` | `Rain.NewRain` | Mapped | 3D pool of 160 drops scales by `CloudAlpha * (1 - snowCoverage^2)`; underground hides pool (`atmo` mapped to surface layer). |
 | `Rain.Update` collision/wet -> water splash Dust | `Rain.Update` | Mapped | 3D surface-column hit -> `SpawnRainSplash` Dust water; splash lifetime 0.22s custom 3D effect. |
-| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Round 49; `WeatherOverlay` implements the density exponent, integer `num4 = trunc(500*screen/1920)` then `trunc(num4*(1+2*cloudAlpha))`, gfx cap `ceil(num4*1.1)`, dry/raining velocity branches, scale and cloud multipliers. 3D screen overlay maps scaledPosition to (0,0) and omits the 2D wall/tile check and Deerclops modifier. |
+| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Rounds 49-50; density exponent, integer `num4`, gfx cap, dry/raining velocity branches, scale/cloud multipliers, player falling Y spawn offset (`num7 -= (int)velocity.Y`), wall/tile spawn rejection, and Deerclops modifiers (`num /= 20`, `num4 /= 3`, `scale -= 0.5`) are ported. 3D screen overlay maps scaledPosition to (0,0) and projects each screen point onto the camera plane at player depth to a voxel cell for the tile/wall check. |
 | Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain` | Ported | Round 49; per-drop scale 0.80..1.20 applied to speed and mesh length; type 0..2 mapped to three blue tint materials (`waterStyle` mapped to 0). |
 
 ## SceneMetrics / SceneState / Blizzard / Sandstorm
@@ -54,6 +54,7 @@ Status values:
 | `BehindBackwall` = wall at tile | `SceneMetrics` | Mapped | Any background wall face adjacent to player voxel cell. |
 | `ZoneRain` / `ZoneSandstorm` / `SurfaceAtmospherics` / ZoneSnow | `SceneMetrics`, `WorldGen.IsSurfaceForAtmospherics` | Ported | Round 48; `SurfaceAtmospherics` mapped to `DepthLayer.Surface` (sky and <=5 below surface). |
 | `SceneState` blizzard visual strength `min(1, cloudAlpha*2) * outsideWeatherEffectIntensity` | `SceneState.Update` | Ported | `BlizzardOverlayStrength`, `UpdateStormNoiseFilter`. |
+| `SceneState` Deerclops smoothed blizzard effect (MoveTowards 0.003333/tick, intensity/opacity lerp 50% toward half) | `SceneState.Update` | Ported | Round 50; `_deerclopsBlizzardSmoothedEffect` and `IsDeerclopsNearScreen` (live Deerclops boss). |
 | `SceneState` sandstorm filter opacity/intensity/overlay formulas | `SceneState.Update` | Ported | `UpdateStormNoiseFilter`, parity assertions for preshader constants. |
 | `outsideWeatherEffectIntensity` easing `0.005/tick` toward -0.1/1.1 | `SceneState.Update` | Ported | `AdvanceOutsideWeatherEffectIntensity`. |
 | Blizzard active = `ZoneRain && ZoneSnow` | `SceneState.Update` | Ported | Round 48 added `SurfaceAtmospherics` gate; ZoneSnow threshold from scan. |
@@ -64,7 +65,7 @@ Status values:
 | `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
 | `Sandstorm.EmitDust` wind gate (`|wind| < 0.01`), palette weights, density target `1100 * screenWidth/1920` | `Sandstorm.EmitDust` | Mapped | `WeatherOverlay` screen-space particles; palette from 169x124 scan counts, target at gfxQuality=1; wall check not modeled. |
 | `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, Y sine `0.004398` | `Dust.cs` | Mapped | Overlay applies vanilla per-tick constants scaled by 60Hz dt. |
-| `Dust 76` scale `+0.009`, velocity integration, bottom removal, collision damping | `Dust.cs` | Mapped | Round 49; overlay applies `scale += 0.009/tick`, per-tick velocity integration and removes below screen. 10x10 solid-tile collision damping (`scale*=0.9`, `velocity*=0.25`) is not modeled in the screen-space overlay. |
+| `Dust 76` scale `+0.009`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-50; overlay applies `scale += 0.009/tick`, falling-player velocity lerp (0.04) and position shift (0.2*velocity.Y), solid voxel collision damping (`scale*=0.9`, `velocity*=0.25`), per-tick velocity integration and bottom removal. Collision box maps to the projected voxel cell at the particle screen point rather than a 2D 10x10 px tile rectangle. |
 
 ## Player / Storm Lightning
 
@@ -79,12 +80,13 @@ Status values:
 
 ## Remaining mapped approximations / gaps
 
-1. `Dust 76` solid-tile collision damping (`scale *= 0.9`, `velocity *= 0.25`) and the
-   `Main.snowing` per-tile wall check are omitted by the screen-space weather overlay.
-2. `Main.snowing` Deerclops near-screen modifier (`num /= 20`, `num4 /= 3`, scale -0.5)
-   and player vertical velocity Y spawn offset are not modeled.
-3. `Rain.MakeRain` 3D mapping applies the `AnyDanger` 5% factor to the active pool target
+1. Screen-space `Main.snowing` wall/tile check and Dust 76 collision damping project the
+   screen point onto the camera plane at player view depth and test one voxel cell; vanilla
+   tests a 2D pixel/tile box and wall flag at the exact screen tile. Wall check maps any wall
+   face on the projected cell.
+2. `Rain.MakeRain` 3D mapping applies the `AnyDanger` 5% factor to the active pool target
    rather than per-tick 2D spawn attempts; rain drop water types map to tint materials
    because the 3D streak mesh has no waterStyle sprite sheet.
-4. Background lightning `atmo == 1` mapping derives its sky fraction from vanilla
-   world-size constants rather than a per-column vanilla world surface row.
+3. Background lightning `atmo == 1` mapping combines per-column 3D surface height/sky
+   height with a sky fraction derived from vanilla world-size constants rather than a
+   per-column vanilla world-surface row.

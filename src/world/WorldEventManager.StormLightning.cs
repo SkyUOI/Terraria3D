@@ -1,19 +1,24 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.entities;
 using Terraria3D.items;
 
 namespace Terraria3D.world;
 
 /// <summary>
-/// Vanilla 1.4.6.2 WorldGen.SpawnStormLightning + LightningGenerator.StormLightning mapping.
-/// The 2D tile search rectangle (121x75 around the player) is mapped to the local X/Y plane
-/// at the player's Z; pixel coordinates use 16 px = 1 voxel, with local Y increasing upward
-/// mapped to vanilla pixel Y = -localY * 16. ZoneRain/ZoneSnow and held-fishing-pole state
-/// are read from the local player/weather simulation (server-authoritative in multiplayer).
-/// Parity gap: Projectile 1091 AI_203 damage, NPC/player homing, and dust/light updates are
-/// not ported yet; this file covers seed gating, target search, bolt path, 240-tick strike
-/// lifetime and 3D overlay visuals.
+/// Vanilla 1.4.6.2 WorldGen.SpawnStormLightning + LightningGenerator.StormLightning and
+/// Projectile 1091 AI_203 mapping.
+/// The 2D tile search rectangle (121x75 around the player) and the bolt are mapped to the
+/// local X/Y plane at the player's Z; pixel coordinates use 16 px = 1 voxel, with local Y
+/// increasing upward mapped to vanilla pixel Y = -localY * 16. ZoneRain/ZoneSnow and
+/// held-fishing-pole state are read from the local player/weather simulation
+/// (server-authoritative in multiplayer).
+/// Approximations: 3D path hit tests use a radial distance around bolt points instead of
+/// the 2D MultiPointHitbox rectangle; entity hit i-frames use the project's 0.66 s
+/// HealthComponent invincibility instead of vanilla's per-target 10-tick projectile immunity.
+/// StormlightningWindup dust particles, lighting, sound and leafy-tree-top leaf projectiles
+/// are not ported yet; the 3D overlay renders the regenerated main bolt and its lightning color.
 /// </summary>
 public partial class WorldEventManager
 {
@@ -26,6 +31,18 @@ public partial class WorldEventManager
     private const int StormLightningAfkLimit = 10800; // Player.AFKTimeNeededForNoLuckyStars
     private const int StormLightningBaseDenominator = 150;
     private const int StormLightningMaxSpread = 16777216;
+    private const float StormLightningPixelWorldSize = 0.03125f; // Constants.BlockSize / 16f
+    private const float StormLightningBaseDamage = 500f;
+    private const float StormLightningMoveSpeedPixelsPerTick = 32f;
+    private const float StormLightningNpcTargetRadiusPixels = 32f;
+    private const float StormLightningTooFarPixels = 600f;
+    private const float StormLightningPlayerTargetRadiusPixels = 14f;
+    private const float StormLightningPlayerTargetRadiusLegendaryPixels = 32f;
+    private const int StormLightningPlayerTargetDelayTicks = 5;
+    private const float StormLightningPlayerHeal = 80f;
+    private const float StormLightningExplosionHalfSizePixels = 32f; // 64x64 explosion rect
+    private const float StormLightningLiquidRangePixels = 500f;
+    private const float StormLightningHitInflatePixels = 8f; // MultiPointHitbox Point(16, 16)
 
     // LightningGenerator.StormLightning constants (1.4.6.2).
     private const float LightningSourceRotationLimit = MathF.PI / 9f;
@@ -46,15 +63,32 @@ public partial class WorldEventManager
     private const float LightningForkProgressMin = 0.3f;
     private const float LightningForkProgressMax = 0.8f;
 
+    public enum StormLightningTargetKind
+    {
+        None,
+        Entity,
+        Player,
+    }
+
     public sealed class StormLightningStrike
     {
         public uint Seed { get; init; }
-        public Vector3I Cell { get; init; }
-        public Vector3 ImpactWorld { get; init; }
-        public Vector2 ImpactPixel { get; init; }
-        public Vector3[] WorldPath { get; init; } = [];
-        public bool CollidedWithTile { get; init; }
-        public bool InLiquid { get; init; }
+        public Vector3I Cell { get; set; }
+        public int Z { get; init; }
+        public Vector3 ImpactWorld { get; set; }
+        public Vector2 ImpactPixel { get; set; }
+        public Vector2 CenterPixel { get; set; }
+        public Vector3 CenterWorld { get; set; }
+        public Vector2 TargetPixel { get; set; }
+        public Vector3[] WorldPath { get; set; } = [];
+        public bool CollidedWithTile { get; set; }
+        public bool InLiquid { get; set; }
+        public int LocalAI0 { get; set; } = 1;
+        public int PlayerTargetDelayTicks { get; set; }
+        public StormLightningTargetKind TargetKind { get; set; }
+        public Entity? TargetEntity { get; set; }
+        public Player? TargetPlayer { get; set; }
+        public Color LightningColor { get; set; } = Colors.White;
         public int LifetimeTicks { get; init; } = StormLightningLifetimeTicks;
         public float AgeTicks { get; set; }
         public bool IsActive => AgeTicks < LifetimeTicks;
@@ -62,6 +96,7 @@ public partial class WorldEventManager
     }
 
     private readonly List<StormLightningStrike> _stormLightningStrikes = new();
+    private float _stormLightningTickAccumulator;
     private static readonly HashSet<int> StormLightningLeafTiles =
     [
         5, 323, 72, 583, 584, 585, 586, 587, 588, 589, 596, 616, 634
@@ -108,6 +143,17 @@ public partial class WorldEventManager
     public int LastStormLightningPathPointCount { get; private set; }
     public bool LastStormLightningInLiquid { get; private set; }
     public bool LastStormLightningExpired { get; private set; }
+    public Vector2 LastStormLightningCenterPixel { get; private set; }
+    public string LastStormLightningTargetKind { get; private set; } = "None";
+    public Color LastStormLightningLightningColor { get; private set; } = Colors.Transparent;
+    public int StormLightningDamageEvents { get; private set; }
+    public int StormLightningHealEvents { get; private set; }
+    public int StormLightningHomingMoves { get; private set; }
+    public int LastStormLightningDamageToPlayer { get; private set; }
+    public static Color StormLightningCurrentColor => WorldPlan.MoreLightningWorld && WorldPlan.NoLightningWorld
+        ? new Color(80f / 255f, 220f / 255f, 80f / 255f)
+        : new Color(80f / 255f, 220f / 255f, 220f / 255f);
+    public Color StormLightningColorForTest => StormLightningCurrentColor;
 
     private struct StormLightningRng
     {
@@ -168,17 +214,46 @@ public partial class WorldEventManager
         return StormLightningStrikeCount > before;
     }
 
+    /// <summary>Direct projectile spawn bypassing player safespot for AI_203 regression tests.</summary>
+    public bool SpawnStormLightningStrikeAtForTest(int x, int y, int z)
+    {
+        var main = MainScene;
+        if (main?.Terrain == null) return false;
+        int liquid = GetStormLightningLiquidLevel(x, y, z);
+        Vector2 targetPixel = StormLightningTargetPixel(x, y, liquid);
+        return TrySpawnLightningBolt(x, y, z, liquid, targetPixel);
+    }
+
     public void AdvanceStormLightningStrikesForTest(float seconds) =>
         UpdateStormLightningStrikes(seconds);
+
+    public static float StormLightningPlayerDamageScalingForTest(string difficulty) =>
+        StormLightningPlayerDamageScaling(difficulty);
+
+    public static int StormLightningPlayerTargetRadiusForTest(string difficulty) =>
+        StormLightningIsLegendary(difficulty)
+            ? (int)StormLightningPlayerTargetRadiusLegendaryPixels
+            : (int)StormLightningPlayerTargetRadiusPixels;
+
+    public static int StormLightningPlayerTargetDelayForTest(string difficulty) =>
+        StormLightningIsLegendary(difficulty) ? 0 : StormLightningPlayerTargetDelayTicks;
 
     public void ClearStormLightningForTest()
     {
         _stormLightningStrikes.Clear();
+        _stormLightningTickAccumulator = 0f;
         StormLightningStrikeCount = 0;
         StormLightningAttemptCount = 0;
         StormLightningTargetAttemptCount = 0;
+        StormLightningDamageEvents = 0;
+        StormLightningHealEvents = 0;
+        StormLightningHomingMoves = 0;
         LastStormLightningExpired = false;
         LastStormLightningPathPointCount = 0;
+        LastStormLightningCenterPixel = default;
+        LastStormLightningTargetKind = "None";
+        LastStormLightningLightningColor = Colors.Transparent;
+        LastStormLightningDamageToPlayer = 0;
         _weatherOverlay?.QueueRedraw();
     }
 
@@ -352,11 +427,17 @@ public partial class WorldEventManager
         {
             Seed = seed,
             Cell = new Vector3I(tx, ty, tz),
+            Z = tz,
             ImpactWorld = impactWorld,
             ImpactPixel = targetPixel,
+            CenterPixel = targetPixel,
+            CenterWorld = impactWorld,
+            TargetPixel = targetPixel,
             WorldPath = worldPath,
             CollidedWithTile = false,
             InLiquid = liquid > 0,
+            LocalAI0 = 1,
+            LightningColor = StormLightningCurrentColor,
             LifetimeTicks = StormLightningLifetimeTicks,
         };
         _stormLightningStrikes.Add(strike);
@@ -364,6 +445,10 @@ public partial class WorldEventManager
         LastStormLightningSeed = seed;
         LastStormLightningCell = strike.Cell;
         LastStormLightningImpactWorld = impactWorld;
+        LastStormLightningCenterPixel = targetPixel;
+        LastStormLightningTargetKind = StormLightningTargetKind.None.ToString();
+        LastStormLightningLightningColor = strike.LightningColor;
+        LastStormLightningDamageToPlayer = 0;
         LastStormLightningPathPointCount = worldPath.Length;
         LastStormLightningPathStart = worldPath.Length > 0 ? worldPath[0] : impactWorld;
         LastStormLightningPathEnd = worldPath.Length > 0 ? worldPath[^1] : impactWorld;
@@ -375,14 +460,34 @@ public partial class WorldEventManager
 
     private void UpdateStormLightningStrikes(float dt)
     {
-        if (dt <= 0f || _stormLightningStrikes.Count == 0) return;
-        float ticks = dt * 60f;
+        if (_stormLightningStrikes.Count == 0)
+        {
+            _stormLightningTickAccumulator = 0f;
+            return;
+        }
+        if (dt <= 0f) return;
+        _stormLightningTickAccumulator += dt * 60f;
+        int steps = Mathf.FloorToInt(_stormLightningTickAccumulator);
+        if (steps <= 0) return;
+        _stormLightningTickAccumulator -= steps;
         bool removed = false;
         for (int i = _stormLightningStrikes.Count - 1; i >= 0; i--)
         {
             var strike = _stormLightningStrikes[i];
-            strike.AgeTicks += ticks;
-            if (strike.IsActive) continue;
+            bool alive = true;
+            for (int step = 0; step < steps; step++)
+            {
+                if (!AdvanceStormLightningStrikeTick(strike))
+                {
+                    alive = false;
+                    break;
+                }
+                strike.AgeTicks += 1f;
+                if (strike.AgeTicks < strike.LifetimeTicks) continue;
+                alive = false;
+                break;
+            }
+            if (alive) continue;
             _stormLightningStrikes.RemoveAt(i);
             removed = true;
         }
@@ -391,6 +496,312 @@ public partial class WorldEventManager
             LastStormLightningExpired = true;
             _weatherOverlay?.QueueRedraw();
         }
+    }
+
+    /// <summary>
+    /// Vanilla Projectile.AI() AI_203 hooks for projectile 1091:
+    /// AI_203_StormLightning target/movement + type-1091 bolt regeneration and Damage().
+    /// Returns false when vanilla Kill() is requested (lost target).
+    /// </summary>
+    private bool AdvanceStormLightningStrikeTick(StormLightningStrike strike)
+    {
+        var main = MainScene;
+        var terrain = main?.Terrain;
+        if (main == null || terrain == null) return true;
+
+        bool hadTarget = strike.TargetKind != StormLightningTargetKind.None;
+        if (strike.TargetKind == StormLightningTargetKind.Entity &&
+            !IsStormLightningEntityTargetValid(strike.TargetEntity, strike))
+        {
+            ClearStormLightningTarget(strike);
+        }
+        else if (strike.TargetKind == StormLightningTargetKind.Player &&
+            !IsStormLightningPlayerTargetValid(strike.TargetPlayer, strike))
+        {
+            ClearStormLightningTarget(strike);
+        }
+        if (hadTarget && strike.TargetKind == StormLightningTargetKind.None)
+            return false;
+
+        if (strike.TargetKind == StormLightningTargetKind.None)
+            AcquireStormLightningTarget(strike, main, terrain);
+
+        if (strike.TargetKind != StormLightningTargetKind.None)
+        {
+            Vector3 targetCenter = strike.TargetKind == StormLightningTargetKind.Player
+                ? strike.TargetPlayer!.GlobalPosition
+                : StormLightningEntityCenter(strike.TargetEntity!);
+            Vector2 targetPixel = StormLightningPixelFromWorld(terrain, targetCenter);
+            strike.TargetPixel = targetPixel;
+            Vector2 delta = targetPixel - strike.CenterPixel;
+            float distance = delta.Length();
+            if (distance > 0.0001f)
+            {
+                float move = Math.Min(distance, StormLightningMoveSpeedPixelsPerTick);
+                strike.CenterPixel += delta / distance * move;
+                StormLightningHomingMoves++;
+            }
+        }
+
+        strike.CenterWorld = terrain.ToGlobal(new Vector3(
+            strike.CenterPixel.X / 16f, -strike.CenterPixel.Y / 16f, strike.Z + 0.5f));
+        var bolt = GenerateStormLightningBolt(strike.Seed, strike.CenterPixel, strike.Z, main);
+        strike.LocalAI0 = 1;
+        if (bolt.CollidedWithTile && bolt.Positions.Length > 0)
+        {
+            strike.LocalAI0 = 2;
+            Vector2 end = bolt.Positions[^1];
+            strike.CenterPixel = end;
+            strike.CenterWorld = terrain.ToGlobal(new Vector3(end.X / 16f, -end.Y / 16f, strike.Z + 0.5f));
+        }
+        else
+        {
+            Vector2I centerCell = StormPixelToCell(strike.CenterPixel);
+            if (GetStormLightningLiquidLevel(centerCell.X, centerCell.Y, strike.Z) > 0)
+                strike.LocalAI0 = 3;
+        }
+        var worldPath = new Vector3[bolt.Positions.Length];
+        for (int i = 0; i < bolt.Positions.Length; i++)
+        {
+            Vector2 p = bolt.Positions[i];
+            worldPath[i] = terrain.ToGlobal(new Vector3(p.X / 16f, -p.Y / 16f, strike.Z + 0.5f));
+        }
+        strike.WorldPath = worldPath;
+        strike.CollidedWithTile = bolt.CollidedWithTile;
+        strike.InLiquid = strike.LocalAI0 == 3;
+        strike.ImpactPixel = strike.CenterPixel;
+        strike.ImpactWorld = strike.CenterWorld;
+        strike.LightningColor = StormLightningCurrentColor;
+
+        LastStormLightningCenterPixel = strike.CenterPixel;
+        LastStormLightningTargetKind = strike.TargetKind.ToString();
+        LastStormLightningLightningColor = strike.LightningColor;
+        LastStormLightningPathPointCount = worldPath.Length;
+        LastStormLightningPathStart = worldPath.Length > 0 ? worldPath[0] : strike.CenterWorld;
+        LastStormLightningPathEnd = worldPath.Length > 0 ? worldPath[^1] : strike.CenterWorld;
+        LastStormLightningImpactWorld = strike.CenterWorld;
+        LastStormLightningInLiquid = strike.InLiquid;
+
+        ApplyStormLightningHits(strike, main, terrain);
+        return true;
+    }
+
+    private static void ClearStormLightningTarget(StormLightningStrike strike)
+    {
+        strike.TargetKind = StormLightningTargetKind.None;
+        strike.TargetEntity = null;
+        strike.TargetPlayer = null;
+    }
+
+    private static bool IsStormLightningEntityTargetValid(Entity? entity, StormLightningStrike strike)
+    {
+        if (entity == null || !GodotObject.IsInstanceValid(entity) || entity.IsDead ||
+            entity.IsQueuedForDeletion() || entity.DamageImmune)
+            return false;
+        return StormLightningCenterDistancePixels(strike, StormLightningEntityCenter(entity))
+            <= StormLightningTooFarPixels;
+    }
+
+    private static bool IsStormLightningPlayerTargetValid(Player? player, StormLightningStrike strike)
+    {
+        if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead)
+            return false;
+        return StormLightningCenterDistancePixels(strike, player.GlobalPosition)
+            <= StormLightningTooFarPixels;
+    }
+
+    private void AcquireStormLightningTarget(StormLightningStrike strike, Main main, Node3D terrain)
+    {
+        Entity? bestEntity = null;
+        float bestDistance = float.MaxValue;
+        foreach (var entity in PlayerSentry.EnumerateHostiles(this, main.Player))
+        {
+            if (entity == null || !GodotObject.IsInstanceValid(entity) || entity.IsDead ||
+                entity.IsQueuedForDeletion() || entity.DamageImmune)
+                continue;
+            Vector3 center = StormLightningEntityCenter(entity);
+            float surface = Math.Max(0f,
+                StormLightningCenterDistancePixels(strike, center) -
+                StormLightningBodyRadiusWorld(entity) / StormLightningPixelWorldSize);
+            if (surface > StormLightningNpcTargetRadiusPixels || surface >= bestDistance) continue;
+            bestEntity = entity;
+            bestDistance = surface;
+        }
+        if (bestEntity != null)
+        {
+            strike.TargetKind = StormLightningTargetKind.Entity;
+            strike.TargetEntity = bestEntity;
+            strike.TargetPlayer = null;
+            strike.TargetPixel = StormLightningPixelFromWorld(terrain, StormLightningEntityCenter(bestEntity));
+            return;
+        }
+
+        var player = main.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead) return;
+        float playerSurface = Math.Max(0f,
+            StormLightningCenterDistancePixels(strike, player.GlobalPosition) -
+            StormLightningBodyRadiusWorld(player) / StormLightningPixelWorldSize);
+        if (playerSurface > StormLightningPlayerTargetRadius(main.WorldDifficulty)) return;
+        int delay = StormLightningPlayerTargetDelay(main.WorldDifficulty);
+        if (strike.PlayerTargetDelayTicks < delay)
+        {
+            strike.PlayerTargetDelayTicks++;
+            return;
+        }
+        strike.TargetKind = StormLightningTargetKind.Player;
+        strike.TargetPlayer = player;
+        strike.TargetEntity = null;
+        strike.TargetPixel = StormLightningPixelFromWorld(terrain, player.GlobalPosition);
+    }
+
+    private static Vector3 StormLightningEntityCenter(Entity entity) =>
+        entity.GlobalPosition + Vector3.Up * 0.7f;
+
+    private static Vector2 StormLightningPixelFromWorld(Node3D terrain, Vector3 world)
+    {
+        Vector3 local = terrain.ToLocal(world);
+        return new Vector2(local.X * 16f, -local.Y * 16f);
+    }
+
+    private static float StormLightningCenterDistancePixels(StormLightningStrike strike, Vector3 world) =>
+        strike.CenterWorld.DistanceTo(world) / StormLightningPixelWorldSize;
+
+    private static float StormLightningBodyRadiusWorld(Node3D node)
+    {
+        CollisionShape3D? collider = node switch
+        {
+            Player player => player.BodyShape,
+            Entity entity => entity.HitCollider,
+            _ => null,
+        };
+        return collider?.Shape switch
+        {
+            CapsuleShape3D capsule => capsule.Radius,
+            SphereShape3D sphere => sphere.Radius,
+            BoxShape3D box => Mathf.Max(box.Size.X, box.Size.Z) * 0.5f,
+            _ => 0.35f,
+        };
+    }
+
+    private static bool StormLightningIsLegendary(string? difficulty) =>
+        string.Equals(difficulty, "Legendary", StringComparison.OrdinalIgnoreCase);
+
+    private static float StormLightningPlayerTargetRadius(string? difficulty) =>
+        StormLightningIsLegendary(difficulty)
+            ? StormLightningPlayerTargetRadiusLegendaryPixels
+            : StormLightningPlayerTargetRadiusPixels;
+
+    private static int StormLightningPlayerTargetDelay(string? difficulty) =>
+        StormLightningIsLegendary(difficulty) ? 0 : StormLightningPlayerTargetDelayTicks;
+
+    /// <summary>GameDifficultyData.LightningPlayerDamageScaling LinearCurve sampled by world difficulty.</summary>
+    private static float StormLightningPlayerDamageScaling(string? difficulty) =>
+        (difficulty ?? "Classic").Trim().ToLowerInvariant() switch
+        {
+            "journey" or "creative" => 0.04f,
+            "classic" => 0.08f,
+            "expert" => 0.16f,
+            "master" => 0.24f,
+            "legendary" => 0.4f,
+            _ => 0.08f,
+        };
+
+    private void ApplyStormLightningHits(StormLightningStrike strike, Main main, Node3D terrain)
+    {
+        bool greenHeal = WorldPlan.MoreLightningWorld && WorldPlan.NoLightningWorld;
+        var seen = new HashSet<ulong>();
+        foreach (var entity in PlayerSentry.EnumerateHostiles(this, main.Player))
+        {
+            if (entity == null || !GodotObject.IsInstanceValid(entity) || entity.IsDead ||
+                entity.IsQueuedForDeletion() || entity.DamageImmune)
+                continue;
+            if (!seen.Add(entity.GetInstanceId())) continue;
+            if (!StormLightningTouchesNode(strike, terrain, entity, StormLightningEntityCenter(entity))) continue;
+            if (greenHeal)
+            {
+                if (entity.Health == null) continue;
+                int heal = (int)Math.Max(StormLightningBaseDamage, entity.Health.MaxHealth * 0.1f);
+                heal = Math.Min(heal, Math.Max(0, entity.Health.MaxHealth - entity.Health.CurrentHealth));
+                if (heal <= 0) continue;
+                entity.Health.Heal(heal);
+                StormLightningHealEvents++;
+                continue;
+            }
+            if (entity.Health != null && entity.Health.IsInvincible) continue;
+            int before = entity.Health?.CurrentHealth ?? 0;
+            Vector3 kb = entity.GlobalPosition - strike.CenterWorld;
+            kb.Y = 0f;
+            kb = kb.LengthSquared() > 0.0001f ? kb.Normalized() : Vector3.Forward;
+            entity.TakeDamage((int)StormLightningBaseDamage, kb, 0f, DamageType.Magic, false,
+                rollDamageVariance: true);
+            int after = entity.Health?.CurrentHealth ?? 0;
+            if (after < before || entity.Immortal) StormLightningDamageEvents++;
+        }
+
+        var player = main.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead) return;
+        if (!StormLightningTouchesNode(strike, terrain, player, player.GlobalPosition)) return;
+        if (player.InvincibilityTimeRemaining > 0f) return;
+        if (greenHeal)
+        {
+            int heal = Math.Min((int)StormLightningPlayerHeal, Math.Max(0, player.EffectiveMaxHealth - player.Health));
+            if (heal > 0)
+            {
+                player.Health += heal;
+                StormLightningHealEvents++;
+            }
+            LastStormLightningDamageToPlayer = 0;
+            return;
+        }
+        float scaling = StormLightningPlayerDamageScaling(main.WorldDifficulty);
+        int raw = Math.Max(1, (int)(StormLightningBaseDamage * scaling * 2f));
+        int hpBefore = player.Health;
+        Vector3 knockback = player.GlobalPosition.X >= strike.CenterWorld.X ? Vector3.Right : Vector3.Left;
+        player.TakeDamage(raw, knockback, 0f, DamageType.Contact);
+        int dealt = hpBefore - player.Health;
+        if (dealt <= 0) return;
+        StormLightningDamageEvents++;
+        LastStormLightningDamageToPlayer = dealt;
+    }
+
+    private bool StormLightningTouchesNode(StormLightningStrike strike, Node3D terrain,
+        Node3D node, Vector3 centerWorld)
+    {
+        float bodyRadius = StormLightningBodyRadiusWorld(node);
+        float pathRadius = bodyRadius + StormLightningHitInflatePixels * StormLightningPixelWorldSize;
+        foreach (var point in strike.WorldPath)
+        {
+            if (point.DistanceTo(centerWorld) <= pathRadius) return true;
+        }
+        if (strike.LocalAI0 == 1)
+        {
+            float explosionRadius = StormLightningExplosionHalfSizePixels * StormLightningPixelWorldSize;
+            if (strike.CenterWorld.DistanceTo(centerWorld) <= explosionRadius + bodyRadius) return true;
+        }
+        if (strike.LocalAI0 == 3)
+        {
+            float liquidRange = StormLightningLiquidRangePixels * StormLightningPixelWorldSize;
+            if (strike.CenterWorld.DistanceTo(centerWorld) < liquidRange)
+            {
+                Vector2I startCell = StormPixelToCell(strike.CenterPixel);
+                Vector2I endCell = StormPixelToCell(StormLightningPixelFromWorld(terrain, centerWorld));
+                if (StormLightningLineHitsLiquid(startCell.X, startCell.Y, endCell.X, endCell.Y, strike.Z))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private bool StormLightningLineHitsLiquid(int x0, int y0, int x1, int y1, int z)
+    {
+        bool hit = false;
+        PlotStormTileLine(x0, y0, x1, y1, (x, y) =>
+        {
+            if (GetStormLightningLiquidLevel(x, y, z) == 0) return true;
+            hit = true;
+            return false;
+        });
+        return hit;
     }
 
     private static Vector2 StormLightningTargetPixel(int tx, int ty, int liquid)

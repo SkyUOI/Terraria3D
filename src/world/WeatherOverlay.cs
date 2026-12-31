@@ -411,8 +411,11 @@ public partial class WeatherOverlay : Control
             }
             if (!valid || screen.Count < 2) continue;
             var points = screen.ToArray();
-            DrawPolyline(points, new Color(0.35f, 0.66f, 1f, alpha * 0.42f), 10f, true);
-            DrawPolyline(points, new Color(0.88f, 0.97f, 1f, alpha * 0.95f), 4f, true);
+            // Vanilla Projectile.GetLightningColor(1091): (80,220,220), or green
+            // (80,220,80) when both moreLightning and noLightning seeds are active.
+            Color lightning = strike.LightningColor;
+            DrawPolyline(points, new Color(lightning.R * 0.5f, lightning.G * 0.62f, lightning.B * 0.72f, alpha * 0.42f), 10f, true);
+            DrawPolyline(points, new Color(Mathf.Lerp(lightning.R, 1f, 0.55f), Mathf.Lerp(lightning.G, 1f, 0.35f), Mathf.Lerp(lightning.B, 1f, 0.35f), alpha * 0.95f), 4f, true);
         }
     }
 

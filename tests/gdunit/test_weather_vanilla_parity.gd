@@ -492,6 +492,116 @@ func test_secret_seed_lightning_flags_and_storm_lightning() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_storm_lightning_ai203_homing_damage_color_and_green_heal() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+	player.IncomingDamageVarianceRollOverrideForTest = 0
+	player.ResetDamageInvincibilityForTest()
+	world.SetMoreLightningWorldForTest(false)
+	world.SetNoLightningWorldForTest(false)
+	events.StormLightningSeedOverrideForTest = 12345
+	events.ClearStormLightningForTest()
+
+	# Vanilla Projectile.GetLightningColor(1091) and GameDifficultyData curves.
+	var cyan: Color = events.StormLightningColorForTest
+	assert_float(cyan.r).is_equal_approx(80.0 / 255.0, 0.002)
+	assert_float(cyan.g).is_equal_approx(220.0 / 255.0, 0.002)
+	assert_float(cyan.b).is_equal_approx(220.0 / 255.0, 0.002)
+	assert_float(events.StormLightningPlayerDamageScalingForTest("Journey")).is_equal_approx(0.04, 0.0001)
+	assert_float(events.StormLightningPlayerDamageScalingForTest("Classic")).is_equal_approx(0.08, 0.0001)
+	assert_float(events.StormLightningPlayerDamageScalingForTest("Expert")).is_equal_approx(0.16, 0.0001)
+	assert_float(events.StormLightningPlayerDamageScalingForTest("Master")).is_equal_approx(0.24, 0.0001)
+	assert_float(events.StormLightningPlayerDamageScalingForTest("Legendary")).is_equal_approx(0.4, 0.0001)
+	assert_int(events.StormLightningPlayerTargetRadiusForTest("Classic")).is_equal(14)
+	assert_int(events.StormLightningPlayerTargetRadiusForTest("Legendary")).is_equal(32)
+	assert_int(events.StormLightningPlayerTargetDelayForTest("Classic")).is_equal(5)
+	assert_int(events.StormLightningPlayerTargetDelayForTest("Legendary")).is_equal(0)
+
+	var base := Vector3i((terrain.to_local(player.global_position)).floor())
+	var hp_start := int(player.Health)
+	# Classic: 500 * 0.08 * 2 = 80 raw lightning damage (variance override 0).
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(base.x, base.y, base.z)).is_true()
+	assert_float(float(events.LastStormLightningLightningColor.g)).is_equal_approx(220.0 / 255.0, 0.002)
+	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+	assert_int(int(events.LastStormLightningDamageToPlayer)).is_equal(80)
+	assert_int(hp_start - int(player.Health)).is_equal(80)
+	# Player target delay is 5 ticks (acquired on the 6th tick), then 600px too-far cap.
+	events.AdvanceStormLightningStrikesForTest(5.0 / 60.0)
+	assert_str(str(events.LastStormLightningTargetKind)).is_equal("Player")
+	# Damage invincibility blocks repeats while active.
+	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+	assert_int(int(player.Health)).is_equal(hp_start - 80)
+
+	# Master difficulty: 500 * 0.24 * 2 = 240 raw damage.
+	player.ResetDamageInvincibilityForTest()
+	world.SetWorldDifficulty("Master")
+	events.ClearStormLightningForTest()
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(base.x, base.y, base.z)).is_true()
+	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+	assert_int(int(events.LastStormLightningDamageToPlayer)).is_equal(240)
+	assert_int(hp_start - 80 - int(player.Health)).is_equal(240)
+	world.SetWorldDifficulty("Classic")
+
+	# Both moreLightning and noLightning: vanilla green lightning and heal-only mode.
+	world.SetMoreLightningWorldForTest(true)
+	world.SetNoLightningWorldForTest(true)
+	var green: Color = events.StormLightningColorForTest
+	assert_float(green.r).is_equal_approx(80.0 / 255.0, 0.002)
+	assert_float(green.g).is_equal_approx(220.0 / 255.0, 0.002)
+	assert_float(green.b).is_equal_approx(80.0 / 255.0, 0.002)
+	player.ResetDamageInvincibilityForTest()
+	player.Health = 90000
+	events.ClearStormLightningForTest()
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(base.x, base.y, base.z)).is_true()
+	assert_float(float(events.LastStormLightningLightningColor.g)).is_equal_approx(220.0 / 255.0, 0.002)
+	assert_float(float(events.LastStormLightningLightningColor.b)).is_equal_approx(80.0 / 255.0, 0.002)
+	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+	assert_int(int(player.Health)).is_equal(90080)
+	assert_int(int(events.LastStormLightningDamageToPlayer)).is_equal(0)
+	assert_int(int(events.StormLightningHealEvents)).is_greater(0)
+	world.SetMoreLightningWorldForTest(false)
+	world.SetNoLightningWorldForTest(false)
+
+	# AI_203 target acquisition and path damage against a hostile entity.
+	var target := base + Vector3i(30, 25, 0)
+	world.SpawnManager.MaxSpawns = 50
+	world.SpawnManager.SpawnMinion("GreenSlime", terrain.to_global(
+		Vector3(target.x + 0.5, target.y + 0.5, target.z + 0.5)))
+	await get_tree().process_frame
+	var slime: Node = null
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(node) and str(node.TypeId) == "GreenSlime":
+			slime = node
+			break
+	assert_object(slime).is_not_null()
+	if slime != null:
+		if slime.has_node("Ai"):
+			slime.get_node("Ai").set_physics_process(false)
+		slime.set_physics_process(false)
+		slime.Health.MaxHealth = 100000
+		slime.Health.CurrentHealth = 100000
+		events.ClearStormLightningForTest()
+		assert_bool(events.SpawnStormLightningStrikeAtForTest(target.x, target.y, target.z)).is_true()
+		events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
+		assert_str(str(events.LastStormLightningTargetKind)).is_equal("Entity")
+		assert_int(int(events.StormLightningDamageEvents)).is_greater(0)
+		assert_bool(int(slime.Health.CurrentHealth) < 100000).is_true()
+		slime.queue_free()
+
+	# Cleanup hooks, weather, entity and difficulty state.
+	events.ClearStormLightningForTest()
+	events.StormLightningSeedOverrideForTest = -1
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	world.SetWorldDifficulty("Classic")
+	player.IncomingDamageVarianceRollOverrideForTest = -2147483648
+	player.ResetDamageInvincibilityForTest()
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_rain_vanilla_rolls_and_gates() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

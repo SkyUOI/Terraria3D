@@ -603,6 +603,9 @@ public partial class Enemy : Entity
             ReleaseAi113SlaveOnDeath();
         if (_ai001Active)
             AppendAi001BodyItemDrop();
+        if (TypeId == "RockGolem" &&
+            (WorldPlan.GetGoodWorld || RockGolemGoodWorldSpawnOverrideForTest))
+            SpawnAi003RockGolemGoodWorldBoulder();
         _wormChain?.OnMemberDied(this);
         base.OnDeath();
     }

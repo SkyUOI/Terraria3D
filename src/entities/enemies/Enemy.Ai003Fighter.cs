@@ -86,6 +86,7 @@ public partial class Enemy
         public bool HasButcher;
         public bool HasVampire;
         public bool HasGnome;
+        public bool HasRockGolem;
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -128,6 +129,7 @@ public partial class Enemy
         public int MedusaGazeDurationTicks;
         public bool VampireBatTransformTriggered;
         public bool GnomePetrifyTriggered;
+        public bool RockGolemProjectileTriggered;
     }
 
     public struct Ai003FighterContext
@@ -396,6 +398,23 @@ public partial class Enemy
     public const float Ai003FighterGoblinWarriorMaxSpeedPx = 1f;
     public const float Ai003FighterGoblinScoutMaxSpeedPx = 1.5f;
     public const float Ai003FighterGoblinThiefDoorProgressPerPush = 6f;
+    // Rock Golem 631 AI_003 special state machine (NPC.cs 47667-47723; Projectile 909).
+    public const float Ai003FighterRockGolemMaxSpeedPx = 0.9f;
+    public const float Ai003FighterRockGolemTriggerDistancePx = 320f;
+    public const float Ai003FighterRockGolemEnterSpeedPx = 0.01f;
+    public const float Ai003FighterRockGolemChargeMax = 100f;
+    public const float Ai003FighterRockGolemChargeDrag = 0.9f;
+    public const float Ai003FighterRockGolemChargeStopPx = 0.001f;
+    public const float Ai003FighterRockGolemAerialResetPx = 1f;
+    public const float Ai003FighterRockGolemShotCharge = 84f; // 100 - 32/2
+    public const float Ai003FighterRockGolemResumeCharge = 68f; // 100 - 32
+    public const float Ai003FighterRockGolemProjectileSpeedPx = 8f;
+    public const float Ai003FighterRockGolemProjectileJitterPx = 0.8f;
+    public const int Ai003FighterRockGolemProjectileDamage = 20;
+    public const int Ai003FighterRockGolemProjectileId = 909;
+    public const int Ai003FighterRockGolemBoulderDamage = 70;
+    public const float Ai003FighterRockGolemBoulderKnockback = 10f;
+    public const int Ai003FighterRockGolemBoulderId = 99;
 
     private static readonly Vector3I[] Ai003WallNormals =
     [
@@ -448,6 +467,10 @@ public partial class Enemy
     private int _ai003FighterChaosTeleports;
     private int _ai003FighterVampireBatTransforms;
     private bool _ai003FighterGnomePetrified;
+    private int _ai003FighterRockGolemShotsFired;
+    private int _ai003FighterRockGolemLastShotDamage;
+    private Vector3 _ai003FighterRockGolemLastShotVelocityPx;
+    private int _ai003FighterRockGolemBouldersSpawned;
 
     public bool IsAi003Fighter => _ai003FighterActive;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
@@ -487,7 +510,17 @@ public partial class Enemy
     public bool Ai003HasMedusa => _ai003FighterProfile.HasMedusa;
     public bool Ai003HasVampire => _ai003FighterProfile.HasVampire;
     public bool Ai003HasGnome => _ai003FighterProfile.HasGnome;
+    public bool Ai003HasRockGolem => _ai003FighterProfile.HasRockGolem;
     public bool Ai003GnomePetrified => _ai003FighterGnomePetrified;
+    public int Ai003RockGolemShotsFired => _ai003FighterRockGolemShotsFired;
+    public int Ai003RockGolemLastShotDamage => _ai003FighterRockGolemLastShotDamage;
+    public Vector3 Ai003RockGolemLastShotVelocityPx =>
+        _ai003FighterRockGolemLastShotVelocityPx;
+    public int Ai003RockGolemBouldersSpawned =>
+        _ai003FighterRockGolemBouldersSpawned;
+    public bool RockGolemGoodWorldSpawnOverrideForTest { get; set; }
+    public void SetRockGolemGoodWorldSpawnOverrideForTest(bool enabled) =>
+        RockGolemGoodWorldSpawnOverrideForTest = enabled;
     public bool Ai003BreaksDoorOnOpen => _ai003FighterProfile.BreaksDoorOnOpen;
     public float Ai003DoorProgressPerPush => _ai003FighterProfile.DoorProgressPerPush;
     public bool Ai003GoblinArmyDayExempt => _ai003FighterProfile.GoblinArmyDayExempt;
@@ -543,6 +576,7 @@ public partial class Enemy
             bool lihzahrd = false, bool lihzahrdCrawler = false,
             bool chaosElemental = false, bool medusa = false,
             bool butcher = false, bool vampire = false, bool gnome = false,
+            bool rockGolem = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -580,6 +614,7 @@ public partial class Enemy
                 HasButcher = butcher,
                 HasVampire = vampire,
                 HasGnome = gnome,
+                HasRockGolem = rockGolem,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -770,6 +805,12 @@ public partial class Enemy
             "GoblinScout" => P(Ai003FighterGoblinScoutMaxSpeedPx,
                 dayImmune: true),
 
+            // Rock Golem 631: 1.5-branch override 0.9 px/tick, accel .07,
+            // drag .8, flag8=false; ai[2] 0..100 charge/rock state machine,
+            // day-discouraged only while ai[2]==0, no EncourageDespawn.
+            "RockGolem" => P(Ai003FighterRockGolemMaxSpeedPx,
+                doorPushAllowed: false, rockGolem: true),
+
             // Butcher 460: max speed 3 + missing life * 3, accel ramps down
             // from 0.1 by x0.8 at each 2..5.5 px/tick threshold, overspeed
             // drag 0.7, rising boost x1.3/x1.1, forced door break (flag29).
@@ -947,6 +988,7 @@ public partial class Enemy
         state.MedusaGazeDurationTicks = 0;
         state.VampireBatTransformTriggered = false;
         state.GnomePetrifyTriggered = false;
+        state.RockGolemProjectileTriggered = false;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -1400,6 +1442,81 @@ public partial class Enemy
                 state.Ai2 = -Ai003FighterGraniteGolemStoneTicks;
             }
         }
+
+        if (profile.HasRockGolem)
+        {
+            // NPC.cs 47667-47723: ai[2] 0 standby -> 100 ready; while 1..99
+            // increment, decay horizontal velocity x0.9, fire Projectile 909
+            // at ai[2] == 84, clamp at 100 and return early; at 100 grounded
+            // near/LOS/overlap restarts the 32-tick charge at 68.
+            bool flag2 = ctx.TargetValid &&
+                ctx.TargetCenterDistancePx <
+                    Ai003FighterRockGolemTriggerDistancePx;
+            Vector3 golemHeading = targetHeading.LengthSquared() > 0.000001f
+                ? targetHeading
+                : Normalize3Heading(state.Heading);
+            if (golemHeading.LengthSquared() < 0.000001f)
+                golemHeading = Vector3.Right;
+            if (state.Ai2 == 0f)
+            {
+                state.Ai3 = 65f;
+                if (flag2 && ctx.AttackLineOfSight)
+                {
+                    state.Ai2 = Ai003FighterRockGolemChargeMax;
+                    state.Ai3 = 0f;
+                    state.VelocityPx.X = golemHeading.X *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                    state.VelocityPx.Z = golemHeading.Z *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                }
+            }
+            else if (state.Ai2 < Ai003FighterRockGolemChargeMax)
+            {
+                state.Ai2 += 1f;
+                Vector3 chargeHorizontal = Horizontal3(state.VelocityPx) *
+                    Ai003FighterRockGolemChargeDrag;
+                if (chargeHorizontal.Length() <
+                    Ai003FighterRockGolemChargeStopPx)
+                    chargeHorizontal = Vector3.Zero;
+                state.VelocityPx.X = chargeHorizontal.X;
+                state.VelocityPx.Z = chargeHorizontal.Z;
+                if (Mathf.Abs(state.VelocityPx.Y) >
+                    Ai003FighterRockGolemAerialResetPx)
+                    state.Ai2 = 0f;
+                if (state.Ai2 == Ai003FighterRockGolemShotCharge &&
+                    ctx.TargetValid && !ctx.PlayerOverlap &&
+                    ctx.AttackLineOfSight)
+                {
+                    state.RockGolemProjectileTriggered = true;
+                }
+                if (state.Ai2 >= Ai003FighterRockGolemChargeMax)
+                {
+                    state.Ai2 = Ai003FighterRockGolemChargeMax;
+                    state.Ai3 = 0f;
+                    state.VelocityPx.X = golemHeading.X *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                    state.VelocityPx.Z = golemHeading.Z *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                }
+                if (!ctx.OnFloor)
+                {
+                    state.VelocityPx.Y -= Ai003FighterGravityPx;
+                    if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                        state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                }
+                else
+                {
+                    state.VelocityPx.Y = 0f;
+                }
+                state.DespawnEncouraged = false;
+                return state;
+            }
+            else if (flag2 && state.VelocityPx.Y == 0f &&
+                (ctx.PlayerOverlap || ctx.AttackLineOfSight))
+            {
+                state.Ai2 = Ai003FighterRockGolemResumeCharge;
+            }
+        }
         Vector3 heading = Normalize3Heading(state.Heading);
         if (heading.LengthSquared() < 0.000001f)
             heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
@@ -1497,7 +1614,8 @@ public partial class Enemy
         }
         else
         {
-            if (ctx.DayAboveSurface && !profile.HasGnome)
+            if (ctx.DayAboveSurface && !profile.HasGnome &&
+                !profile.HasRockGolem)
                 state.DespawnEncouraged = true;
 
             Vector3 idleHorizontal = Horizontal3(state.VelocityPx);
@@ -2166,6 +2284,10 @@ public partial class Enemy
         _ai003FighterChaosTeleports = 0;
         _ai003FighterVampireBatTransforms = 0;
         _ai003FighterGnomePetrified = false;
+        _ai003FighterRockGolemShotsFired = 0;
+        _ai003FighterRockGolemLastShotDamage = 0;
+        _ai003FighterRockGolemLastShotVelocityPx = Vector3.Zero;
+        _ai003FighterRockGolemBouldersSpawned = 0;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = false;
     }
@@ -2745,9 +2867,12 @@ public partial class Enemy
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         bool goodWorld = WorldPlan.GetGoodWorld;
         bool goblinArmy = main?.WorldEvents?.ActiveInvasion == "GoblinArmy";
+        bool rockGolemChargeActive = _ai003FighterProfile.HasRockGolem &&
+            _ai003FighterState.Ai2 > 0f;
         bool discouraged = dayAboveSurface && !SpawnedFromStatue && !graveyard && !eclipse &&
             !_ai003FighterProfile.DayDiscouragedImmune &&
-            !(goblinArmy && _ai003FighterProfile.GoblinArmyDayExempt);
+            !(goblinArmy && _ai003FighterProfile.GoblinArmyDayExempt) &&
+            !rockGolemChargeActive;
 
         // Vanilla compares current position against oldPosition captured before
         // the previous tick's collision move; capture this tick's start position
@@ -2897,7 +3022,8 @@ public partial class Enemy
             _ai003FighterProfile.HasIceGolem ||
             _ai003FighterProfile.HasSwampThing ||
             _ai003FighterProfile.HasMedusa ||
-            _ai003FighterProfile.HasGnome)
+            _ai003FighterProfile.HasGnome ||
+            _ai003FighterProfile.HasRockGolem)
         {
             if (targetValid && target != null)
             {
@@ -3069,6 +3195,12 @@ public partial class Enemy
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.RockGolemProjectileTriggered &&
+            _ai003FighterProfile.HasRockGolem &&
+            targetValid && target != null)
+        {
+            SpawnAi003RockGolemProjectile(target, main);
+        }
         if (_ai003FighterState.GnomePetrifyTriggered)
         {
             ApplyAi003GnomePetrify(gnomeOrigin);
@@ -3283,6 +3415,19 @@ public partial class Enemy
         return Mathf.Max(1, (int)(Ai003FighterEyezorProjectileDamage * multiplier));
     }
 
+    private static int Ai003RockGolemShotDamage(string? difficulty)
+    {
+        // Projectile 909 raw damage 20; hostile projectile damage scaling.
+        float multiplier = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        return Mathf.Max(1, (int)(Ai003FighterRockGolemProjectileDamage * multiplier));
+    }
+
     private static int Ai003IceGolemShotDamage(string? difficulty)
     {
         // Raw Projectile 257 damage 32; hostile projectile scaling at spawn.
@@ -3418,6 +3563,44 @@ public partial class Enemy
         _ai003FighterIceGolemShotsFired++;
         _ai003FighterIceGolemLastShotDamage = damage;
         _ai003FighterIceGolemLastShotVelocityPx = velocityPx;
+    }
+
+    private void SpawnAi003RockGolemProjectile(Player target, Main? main)
+    {
+        if (main == null) return;
+        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.7f;
+        Vector3 delta = targetCenter - GlobalPosition;
+        Vector3 aimPx = delta.LengthSquared() > 0.000001f
+            ? delta.Normalized() * Ai003FighterRockGolemProjectileSpeedPx
+            : Vector3.Right * Ai003FighterRockGolemProjectileSpeedPx;
+        double jitterLimit = Ai003FighterRockGolemProjectileJitterPx;
+        Vector3 jitter = new(
+            (float)GD.RandRange(-jitterLimit, jitterLimit),
+            (float)GD.RandRange(-jitterLimit, jitterLimit),
+            0f);
+        Vector3 velocityPx = aimPx + jitter;
+        velocityPx = velocityPx.LengthSquared() > 0.000001f
+            ? velocityPx.Normalized() * Ai003FighterRockGolemProjectileSpeedPx
+            : aimPx;
+        int damage = Ai003RockGolemShotDamage(main.WorldDifficulty);
+        var projectile = RockGolemRockProjectile.Spawn(
+            main, target, GlobalPosition, velocityPx, damage);
+        if (projectile == null) return;
+        _ai003FighterRockGolemShotsFired++;
+        _ai003FighterRockGolemLastShotDamage = damage;
+        _ai003FighterRockGolemLastShotVelocityPx = velocityPx;
+    }
+
+    private void SpawnAi003RockGolemGoodWorldBoulder()
+    {
+        var main = Player?.MainScene;
+        if (main?.Terrain == null || main.Network?.IsClient == true) return;
+        var boulder = RockGolemBoulderProjectile.Spawn(
+            main, Player, GlobalPosition);
+        if (boulder == null) return;
+        boulder.Damage = Ai003FighterRockGolemBoulderDamage;
+        boulder.Knockback = Ai003FighterRockGolemBoulderKnockback;
+        _ai003FighterRockGolemBouldersSpawned++;
     }
 
     private void SpawnAi003EyezorShot(Main main)

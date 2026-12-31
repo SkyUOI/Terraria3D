@@ -277,9 +277,9 @@ public partial class MagicProjectile : Node3D
     public int TerrainBounceCount { get; private set; }
     public Vector3 LastTerrainBounceNormal { get; private set; }
     public bool HasWindLoop => _windLoopHandle > 0 &&
-        SoundManager.IsTrackedLoopedSoundActiveStatic(_windLoopHandle);
+        SoundManager.IsTrackedSoundActiveStatic(_windLoopHandle);
     public bool WindLoopActive => _windLoopHandle > 0 &&
-        SoundManager.IsTrackedLoopedSoundPlayingStatic(_windLoopHandle);
+        SoundManager.IsTrackedSoundPlayingStatic(_windLoopHandle);
     private int _windLoopHandle = -1;
 
     // On-hit child projectiles (Horseman's Blade pumpkins 321, North Pole snowflakes 344, etc.).
@@ -439,19 +439,25 @@ public partial class MagicProjectile : Node3D
         if (SpriteName == "Projectile_969")
         {
             BounceOnTerrain = true;
-            // Vanilla Weather Pain plays the looping DD2 Book Staff twister sound.
-            _windLoopHandle = SoundManager.PlayTrackedLoopedSoundIdStyle(
-                "DD2_BookStaffTwisterLoop",
-                GlobalPosition,
-                Callable.From<bool>(IsWindLoopOwnerAlive),
-                1f,
-                this);
+            // Vanilla AI_177: PlayTrackedSound(SoundID.DD2_BookStaffTwisterLoop)
+            // and then update the ActiveSound handle position/volume per tick.
+            _windLoopHandle = SoundManager.PlayTrackedSoundIdStyleHandle(
+                "DD2_BookStaffTwisterLoop", GlobalPosition);
         }
     }
 
-    private bool IsWindLoopOwnerAlive() =>
-        !_finished && GodotObject.IsInstanceValid(this) && IsInsideTree() &&
-        !IsQueuedForDeletion();
+    private void UpdateWeatherPainWindSound()
+    {
+        if (SpriteName != "Projectile_969" || _windLoopHandle <= 0) return;
+        if (!SoundManager.IsTrackedSoundActiveStatic(_windLoopHandle)) return;
+        // Vanilla ai[1] > 555 fades volume 1 -> 0 over 15 ticks (kills at >= 570).
+        var soundManager = SoundManager.Instance;
+        if (soundManager == null || !GodotObject.IsInstanceValid(soundManager)) return;
+        float volume = 1f - Math.Max(_ageTicksExact - 555f, 0f) / 15f;
+        soundManager.SetTrackedSoundPosition(_windLoopHandle, GlobalPosition);
+        soundManager.SetTrackedSoundVolumeScale(
+            _windLoopHandle, Mathf.Clamp(volume, 0f, 1f));
+    }
 
     /// <summary>
     /// Vanilla 1.4.6.2 tuning for magic weapons that Player.cs already dispatches through
@@ -619,6 +625,7 @@ public partial class MagicProjectile : Node3D
         _age += dt;
         _ageTicksExact += dt * 60f;
         AgeTicks = (int)_ageTicksExact;
+        UpdateWeatherPainWindSound();
         if (_age >= LifeSeconds)
         {
             FinishProjectile();

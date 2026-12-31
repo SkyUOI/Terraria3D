@@ -814,12 +814,6 @@ func test_deerclops_drop_items_behaviors() -> void:
 		assert_bool(saw_weather_dust).override_failure_message(
 			"Weather Pain bounce should spawn dust burst").is_true()
 		bp_tool.set_voxel(shell_cell, 0)
-		# Owner follow/condition removes the tracked loop after the projectile is freed.
-		tornado.queue_free()
-		await get_tree().process_frame
-		await get_tree().process_frame
-		assert_int(int(world.SoundManagerNode.GetActiveTrackedSoundCount(
-			"DD2_BookStaffTwisterLoop"))).is_equal(0)
 	await _clear_boss_stuff()
 
 	# Houndius Shootius: sentry with 3-piece Projectile_966 visual, fires Projectile_967

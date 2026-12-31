@@ -650,6 +650,9 @@ public partial class FrostLegionEnemy : Entity
         SpawnSnowDust(Math.Min(count, 50));
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         PlayEnemySound("NPC_Killed_15", -3f);

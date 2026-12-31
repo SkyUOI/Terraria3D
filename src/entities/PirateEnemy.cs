@@ -584,6 +584,9 @@ public partial class PirateEnemy : Entity
             SpawnDust(count, 5, 1.2f);
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;

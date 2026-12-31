@@ -214,6 +214,9 @@ public partial class MartianProbe : Entity
         SpawnProbeDust(count, 1.2f);
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         SoundManager.Play("NPC_Killed_14", -3f, 0.04f);

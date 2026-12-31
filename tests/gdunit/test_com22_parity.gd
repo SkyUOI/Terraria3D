@@ -237,7 +237,12 @@ func test_blood_moon_enemy_ai_audio_and_drops() -> void:
 		assert_bool(_has_projectile("Projectile_811")).override_failure_message(
 			"Shark projectile should use Projectile_811").is_true()
 		shark.set_physics_process(false)
+		var shark_death_played_before := int(world.SoundManagerNode.PlayedCount)
 		shark.Health.Kill()
+		assert_bool(str(world.SoundManagerNode.LastSpatialSound).begins_with(
+			"dd2_drakin_death_")).is_true()
+		assert_int(int(world.SoundManagerNode.PlayedCount)).is_equal(
+			shark_death_played_before + 1)
 	await get_tree().process_frame
 	assert_int(_drop_total("ChumBucket")).is_equal(7)
 	for item_id in ["SharpTears", "BloodHamaxe", "BloodMoonStarter"]:

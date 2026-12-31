@@ -840,6 +840,9 @@ public partial class MothronEnemy : Entity
             SpawnDust(2, new Color(0.98f, 0.55f, 0.72f), 1.0f, 0.07f);
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         PlayEnemySound(DeathSoundForNpc(NpcId), -3f);

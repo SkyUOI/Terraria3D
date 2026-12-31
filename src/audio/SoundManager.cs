@@ -84,10 +84,19 @@ public partial class SoundManager : Node
     private readonly Vector3[] _liquidPosition = new Vector3[2];
     private readonly string[] _liquidSound = new string[2];
 
-    private struct TrackedSoundLifetime
+    private sealed class TrackedSoundLifetime
     {
-        public string Field;
+        public int Handle;
+        public int ChannelIndex = -1;
+        public int Generation;
+        public string Field = string.Empty;
+        public string Sound = string.Empty;
         public float Remaining;
+        public float StyleVolume = 1f;
+        public float VolumeOverride = 1f;
+        public string SoundType = "Sound";
+        public float EffectiveVolume = 1f;
+        public Vector3 Position;
     }
 
     private sealed class TrackedLoopedSound
@@ -99,6 +108,7 @@ public partial class SoundManager : Node
         public Callable Condition;
         public bool HasCondition;
         public Node3D? Follow;
+        public float StyleVolume = 1f;
         public float BaseVolume;
         public string SoundType = "Sound";
         public float EffectiveVolume;
@@ -109,7 +119,8 @@ public partial class SoundManager : Node
     // lifetimes used for maxInstances suppression and active-count telemetry.
     private readonly List<TrackedSoundLifetime> _trackedSoundLifetimes = new();
     private readonly List<TrackedLoopedSound> _trackedLoopedSounds = new();
-    private int _nextTrackedLoopedHandle = 1;
+    private readonly int[] _pool3DGenerations = new int[Pool3DSize];
+    private int _nextTrackedSoundHandle = 1;
 
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
     private VanillaAmbientAudio? _ambientAudio;
@@ -262,8 +273,15 @@ public partial class SoundManager : Node
             var entry = _trackedSoundLifetimes[i];
             entry.Remaining -= delta;
             if (entry.Remaining <= 0f) _trackedSoundLifetimes.RemoveAt(i);
-            else _trackedSoundLifetimes[i] = entry;
         }
+    }
+
+    private int FindTrackedOneShotIndex(int handle)
+    {
+        if (handle <= 0) return -1;
+        for (int i = 0; i < _trackedSoundLifetimes.Count; i++)
+            if (_trackedSoundLifetimes[i].Handle == handle) return i;
+        return -1;
     }
 
     private int FindTrackedLoopIndex(int handle)
@@ -330,19 +348,126 @@ public partial class SoundManager : Node
         TrackedLoopStopCount++;
     }
 
-    /// <summary>Stop one SoundEngine tracked ActiveSound handle (one-shot handles are not mapped).</summary>
+    private void ApplyTrackedOneShotVoice(TrackedSoundLifetime entry,
+        bool updatePosition, bool updateVolume)
+    {
+        if (!_audioEnabled) return;
+        if (entry.ChannelIndex < 0 || entry.ChannelIndex >= Pool3DSize) return;
+        if (_pool3DGenerations[entry.ChannelIndex] != entry.Generation) return;
+        var voice = _pool3D[entry.ChannelIndex];
+        if (voice == null || !GodotObject.IsInstanceValid(voice)) return;
+        if (updatePosition) voice.GlobalPosition = entry.Position;
+        if (updateVolume)
+            voice.VolumeDb = Mathf.LinearToDb(Mathf.Max(entry.EffectiveVolume, 0.0001f));
+    }
+
+    private void StopTrackedOneShotAt(int index, bool stopVoice)
+    {
+        if (index < 0 || index >= _trackedSoundLifetimes.Count) return;
+        var entry = _trackedSoundLifetimes[index];
+        _trackedSoundLifetimes.RemoveAt(index);
+        if (!stopVoice || !_audioEnabled) return;
+        if (entry.ChannelIndex < 0 || entry.ChannelIndex >= Pool3DSize) return;
+        if (_pool3DGenerations[entry.ChannelIndex] != entry.Generation) return;
+        var voice = _pool3D[entry.ChannelIndex];
+        if (voice != null && GodotObject.IsInstanceValid(voice)) voice.Stop();
+    }
+
+    public bool IsTrackedSoundActive(int handle) =>
+        FindTrackedOneShotIndex(handle) >= 0 || FindTrackedLoopIndex(handle) >= 0;
+    public static bool IsTrackedSoundActiveStatic(int handle) =>
+        Instance != null && GodotObject.IsInstanceValid(Instance) &&
+        Instance.IsTrackedSoundActive(handle);
+    public bool IsTrackedSoundPlaying(int handle)
+    {
+        int oneShot = FindTrackedOneShotIndex(handle);
+        if (oneShot >= 0)
+        {
+            var entry = _trackedSoundLifetimes[oneShot];
+            if (entry.ChannelIndex < 0 || entry.ChannelIndex >= Pool3DSize) return false;
+            if (_pool3DGenerations[entry.ChannelIndex] != entry.Generation) return false;
+            var voice = _pool3D[entry.ChannelIndex];
+            return voice != null && GodotObject.IsInstanceValid(voice) && voice.Playing;
+        }
+        return IsTrackedLoopedSoundPlaying(handle);
+    }
+    public static bool IsTrackedSoundPlayingStatic(int handle) =>
+        Instance != null && GodotObject.IsInstanceValid(Instance) &&
+        Instance.IsTrackedSoundPlaying(handle);
+    public float GetTrackedSoundVolumeScale(int handle)
+    {
+        int oneShot = FindTrackedOneShotIndex(handle);
+        if (oneShot >= 0) return _trackedSoundLifetimes[oneShot].EffectiveVolume;
+        return GetTrackedLoopedSoundVolumeScale(handle);
+    }
+    public Vector3 GetTrackedSoundPosition(int handle)
+    {
+        int oneShot = FindTrackedOneShotIndex(handle);
+        if (oneShot >= 0) return _trackedSoundLifetimes[oneShot].Position;
+        return GetTrackedLoopedSoundPosition(handle);
+    }
+    public bool SetTrackedSoundPosition(int handle, Vector3 position)
+    {
+        int oneShot = FindTrackedOneShotIndex(handle);
+        if (oneShot >= 0)
+        {
+            var entry = _trackedSoundLifetimes[oneShot];
+            entry.Position = position;
+            ApplyTrackedOneShotVoice(entry, updatePosition: true, updateVolume: false);
+            return true;
+        }
+        int loop = FindTrackedLoopIndex(handle);
+        if (loop < 0) return false;
+        var loopEntry = _trackedLoopedSounds[loop];
+        loopEntry.Position = position;
+        var loopVoice = loopEntry.Voice;
+        if (loopVoice != null && GodotObject.IsInstanceValid(loopVoice))
+            loopVoice.GlobalPosition = position;
+        return true;
+    }
+    /// <summary>Vanilla ActiveSound.Volume override (multiplies Style.Volume).</summary>
+    public bool SetTrackedSoundVolumeScale(int handle, float volumeOverride)
+    {
+        float clamped = Mathf.Max(0f, volumeOverride);
+        int oneShot = FindTrackedOneShotIndex(handle);
+        if (oneShot >= 0)
+        {
+            var entry = _trackedSoundLifetimes[oneShot];
+            entry.VolumeOverride = clamped;
+            entry.EffectiveVolume = ComputeTrackedTypeVolume(
+                entry.StyleVolume * entry.VolumeOverride, entry.SoundType);
+            ApplyTrackedOneShotVoice(entry, updatePosition: false, updateVolume: true);
+            return true;
+        }
+        int loop = FindTrackedLoopIndex(handle);
+        if (loop < 0) return false;
+        var loopEntry = _trackedLoopedSounds[loop];
+        loopEntry.BaseVolume = loopEntry.StyleVolume * clamped;
+        loopEntry.EffectiveVolume = ComputeTrackedTypeVolume(loopEntry.BaseVolume, loopEntry.SoundType);
+        var loopVoice = loopEntry.Voice;
+        if (loopVoice != null && GodotObject.IsInstanceValid(loopVoice))
+            loopVoice.VolumeDb = Mathf.LinearToDb(Mathf.Max(loopEntry.EffectiveVolume, 0.0001f));
+        return true;
+    }
     public bool StopTrackedSound(int handle)
     {
+        int oneShot = FindTrackedOneShotIndex(handle);
+        if (oneShot >= 0)
+        {
+            StopTrackedOneShotAt(oneShot, stopVoice: true);
+            return true;
+        }
         int index = FindTrackedLoopIndex(handle);
         if (index < 0) return false;
         StopTrackedLoopedSoundAt(index);
         return true;
     }
 
-    /// <summary>Vanilla SoundEngine.StopTrackedSounds: clears every tracked ActiveSound.</summary>
+    /// <summary>Vanilla SoundEngine.StopTrackedSounds: stops and clears every tracked ActiveSound.</summary>
     public void StopTrackedSounds()
     {
-        _trackedSoundLifetimes.Clear();
+        for (int i = _trackedSoundLifetimes.Count - 1; i >= 0; i--)
+            StopTrackedOneShotAt(i, stopVoice: true);
         for (int i = _trackedLoopedSounds.Count - 1; i >= 0; i--)
             StopTrackedLoopedSoundAt(i);
     }
@@ -748,27 +873,28 @@ public partial class SoundManager : Node
         LastSpatialBus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
     }
 
-    private void PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
+    private int PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
         float pitchJitter, float maxDistance, float pitchOffset, float volumeScale,
         bool ambient = false, string? restartKey = null)
     {
-        if (string.IsNullOrEmpty(soundName)) return;
+        if (string.IsNullOrEmpty(soundName)) return -1;
         RecordSpatialPlayTelemetry(soundName, worldPosition, volumeScale, pitchOffset,
             pitchJitter, maxDistance, ambient);
         var stream = LocalAssets.Sound(soundName);
         if (stream == null)
         {
             SpatialMissingCount++;
-            return;
+            return -1;
         }
         int channelIndex = _cursor3D;
         var ch = _pool3D[channelIndex];
         _cursor3D = (_cursor3D + 1) % Pool3DSize;
+        _pool3DGenerations[channelIndex]++;
         _spatialChannelKeys[channelIndex] = restartKey ?? string.Empty;
         if (restartKey != null)
             _restartVoiceIndex[restartKey] = channelIndex;
-        if (!_audioEnabled) return;
-        if (!GodotObject.IsInstanceValid(ch)) return;
+        if (!_audioEnabled) return channelIndex;
+        if (!GodotObject.IsInstanceValid(ch)) return channelIndex;
 
         ch.Bus = LastSpatialBus;
         ch.Stream = stream;
@@ -777,6 +903,7 @@ public partial class SoundManager : Node
         ch.MaxDistance = LastSpatialMaxDistance;
         ch.GlobalPosition = worldPosition;
         ch.Play();
+        return channelIndex;
     }
 
     public static void PlayAt(string soundName, Vector3 worldPosition, float volumeDb = -4f,
@@ -1093,8 +1220,19 @@ public partial class SoundManager : Node
         float volumeScale,
         float pitchOffset,
         float volumeDb,
-        bool ambient = false)
+        bool ambient = false) =>
+        PlayResolution(resolution, position, volumeScale, pitchOffset, volumeDb, ambient, out _);
+
+    private bool PlayResolution(
+        LegacySoundResolution resolution,
+        Vector3? position,
+        float volumeScale,
+        float pitchOffset,
+        float volumeDb,
+        bool ambient,
+        out int spatialChannel)
     {
+        spatialChannel = -1;
         if (resolution.LiquidChannel >= 0)
         {
             return PlayLiquidLoop(
@@ -1153,7 +1291,7 @@ public partial class SoundManager : Node
         float totalScale = resolution.VolumeScale * volumeScale;
         float scaledDb = volumeDb + Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f));
         Vector3 origin = position ?? DefaultSpatialOrigin(preferBoss: false);
-        PlaySound3DInternal(
+        spatialChannel = PlaySound3DInternal(
             resolution.Sound,
             origin,
             scaledDb,
@@ -1260,7 +1398,7 @@ public partial class SoundManager : Node
     /// gate) for a generated SoundID field. Trackable ActiveSound styles only.
     /// </summary>
     public static bool PlayTrackedSoundIdStyle(string fieldName) =>
-        PlayTrackedSoundIdStyleCore(fieldName, null, checkMaxInstances: false, 1f);
+        PlayTrackedSoundIdStyleHandleCore(fieldName, null, checkMaxInstances: false, 1f) >= 0;
 
     /// <summary>
     /// Vanilla <c>SoundEngine.PlayTrackedSound(Style, position)</c>: enforces
@@ -1269,11 +1407,17 @@ public partial class SoundManager : Node
     /// style volume, and half-range PitchVariance.
     /// </summary>
     public static bool PlayTrackedSoundIdStyle(string fieldName, Vector3 position) =>
-        PlayTrackedSoundIdStyleCore(fieldName, position, checkMaxInstances: true, 1f);
+        PlayTrackedSoundIdStyleHandleCore(fieldName, position, checkMaxInstances: true, 1f) >= 0;
 
     public static bool PlayTrackedSoundIdStyle(string fieldName, Vector3 position,
         float volumeScale) =>
-        PlayTrackedSoundIdStyleCore(fieldName, position, checkMaxInstances: true, volumeScale);
+        PlayTrackedSoundIdStyleHandleCore(fieldName, position, checkMaxInstances: true, volumeScale) >= 0;
+
+    public static int PlayTrackedSoundIdStyleHandle(string fieldName, Vector3 position) =>
+        PlayTrackedSoundIdStyleHandleCore(fieldName, position, checkMaxInstances: true, 1f);
+
+    public static int PlayTrackedSoundIdStyleHandle(string fieldName) =>
+        PlayTrackedSoundIdStyleHandleCore(fieldName, null, checkMaxInstances: false, 1f);
 
     /// <summary>
     /// Convenience lookup by unique trackable base asset name (for example
@@ -1283,14 +1427,14 @@ public partial class SoundManager : Node
     {
         if (!VanillaSoundIdStyles.TryFindTrackableBySoundName(soundName, out var style))
             return false;
-        return PlayTrackedSoundIdStyleCore(style.Field, position, checkMaxInstances: true, 1f);
+        return PlayTrackedSoundIdStyleHandleCore(style.Field, position, checkMaxInstances: true, 1f) >= 0;
     }
 
     public static bool PlayTrackedSoundBySoundName(string soundName)
     {
         if (!VanillaSoundIdStyles.TryFindTrackableBySoundName(soundName, out var style))
             return false;
-        return PlayTrackedSoundIdStyleCore(style.Field, null, checkMaxInstances: false, 1f);
+        return PlayTrackedSoundIdStyleHandleCore(style.Field, null, checkMaxInstances: false, 1f) >= 0;
     }
 
     /// <summary>
@@ -1302,34 +1446,35 @@ public partial class SoundManager : Node
     {
         if (!VanillaSoundIdStyles.TryFindTrackableBySoundName(soundName, out var style))
             return false;
-        PlayTrackedSoundIdStyleCore(style.Field, position, checkMaxInstances: true, 1f);
+        PlayTrackedSoundIdStyleHandleCore(style.Field, position, checkMaxInstances: true, 1f);
         return true;
     }
 
-    private static bool PlayTrackedSoundIdStyleCore(string fieldName, Vector3? position,
+    private static int PlayTrackedSoundIdStyleHandleCore(string fieldName, Vector3? position,
         bool checkMaxInstances, float volumeScale)
     {
         var inst = Instance;
-        if (inst == null || !GodotObject.IsInstanceValid(inst)) return false;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return -1;
         if (!VanillaSoundIdStyles.TryGet(fieldName, out var style) || style.SoundId != 42)
-            return false;
+            return -1;
         if (checkMaxInstances && style.MaxInstances > 0 &&
             inst.GetActiveTrackedSoundCount(fieldName) >= style.MaxInstances)
         {
             inst.TrackedSoundSuppressedCount++;
-            return false;
+            return -1;
         }
         int styleIndex = style.BaseStyle;
         if (style.Variations > 1)
             styleIndex += GD.RandRange(0, style.Variations - 1);
         string sound = VanillaLegacySoundCatalog.TrackableSoundName(styleIndex);
-        if (string.IsNullOrEmpty(sound)) return false;
+        if (string.IsNullOrEmpty(sound)) return -1;
         float variance = Mathf.Max(0f, style.PitchVariance);
         float randomPitch = variance > 0f
             ? (float)GD.RandRange(-variance * 0.5f, variance * 0.5f)
             : 0f;
+        float volumeOverride = Mathf.Max(0f, volumeScale);
         float effectiveVolume = ComputeTrackedTypeVolume(
-            style.Volume * Mathf.Max(0f, volumeScale), style.SoundType);
+            style.Volume * volumeOverride, style.SoundType);
         var resolution = new LegacySoundResolution(sound, effectiveVolume);
         bool played = inst.PlayResolution(
             resolution,
@@ -1337,19 +1482,32 @@ public partial class SoundManager : Node
             1f,
             randomPitch,
             0f,
-            ambient: style.SoundType == "Ambient");
-        if (!played) return false;
+            style.SoundType == "Ambient",
+            out int spatialChannel);
+        if (!played) return -1;
         var stream = LocalAssets.Sound(sound);
         float length = stream != null && stream.GetLength() > 0.0
             ? (float)stream.GetLength()
             : 0.01f;
+        int handle = inst._nextTrackedSoundHandle++;
+        int generation = spatialChannel >= 0 && spatialChannel < Pool3DSize
+            ? inst._pool3DGenerations[spatialChannel] : 0;
         inst._trackedSoundLifetimes.Add(new TrackedSoundLifetime
         {
+            Handle = handle,
+            ChannelIndex = spatialChannel,
+            Generation = generation,
             Field = fieldName,
+            Sound = sound,
             Remaining = Mathf.Max(0.01f, length),
+            StyleVolume = style.Volume,
+            VolumeOverride = volumeOverride,
+            SoundType = style.SoundType,
+            EffectiveVolume = effectiveVolume,
+            Position = position ?? inst.DefaultSpatialOrigin(preferBoss: false),
         });
         inst.TrackedSoundStartCount++;
-        return true;
+        return handle;
     }
 
     private static float ComputeTrackedTypeVolume(float baseVolume, string soundType)
@@ -1403,7 +1561,7 @@ public partial class SoundManager : Node
         float randomPitch = variance > 0f
             ? (float)GD.RandRange(-variance * 0.5f, variance * 0.5f)
             : 0f;
-        int handle = inst._nextTrackedLoopedHandle++;
+        int handle = inst._nextTrackedSoundHandle++;
         bool ambient = style.SoundType == "Ambient";
         var entry = new TrackedLoopedSound
         {
@@ -1413,6 +1571,7 @@ public partial class SoundManager : Node
             Condition = condition,
             HasCondition = hasCondition,
             Follow = follow,
+            StyleVolume = style.Volume,
             BaseVolume = style.Volume * Mathf.Max(0f, volumeScale),
             SoundType = style.SoundType,
             Position = position,

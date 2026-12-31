@@ -597,6 +597,34 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	assert_bool(absf(float(sm.LastPlayedPitchOffset)) <= 0.03 + 0.0001).is_true()
 	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
 
+	# Tracked one-shot ActiveSound handle: updates handle position/volume and StopTrackedSound
+	# stops/removes it; StopTrackedSounds stops all pooled one-shot tracked instances too.
+	sm.StopTrackedSounds()
+	sm.SetSoundVolumeForTest(1.0)
+	var one_shot_handle := int(sm.PlayTrackedSoundIdStyleHandle(
+		"DD2_BookStaffTwisterLoop", pos))
+	assert_int(one_shot_handle).is_greater(0)
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_BookStaffTwisterLoop"))).is_equal(1)
+	assert_bool(bool(sm.IsTrackedSoundActive(one_shot_handle))).is_true()
+	assert_float(float(sm.GetTrackedSoundVolumeScale(one_shot_handle))).is_equal_approx(1.0, 0.0001)
+	assert_bool(sm.GetTrackedSoundPosition(one_shot_handle).is_equal_approx(pos)).is_true()
+	var one_shot_pos2 := pos + Vector3(2.0, 1.0, -1.5)
+	assert_bool(bool(sm.SetTrackedSoundPosition(one_shot_handle, one_shot_pos2))).is_true()
+	assert_bool(sm.GetTrackedSoundPosition(one_shot_handle).is_equal_approx(one_shot_pos2)).is_true()
+	assert_bool(bool(sm.SetTrackedSoundVolumeScale(one_shot_handle, 0.2))).is_true()
+	assert_float(float(sm.GetTrackedSoundVolumeScale(one_shot_handle))).is_equal_approx(0.2, 0.0001)
+	assert_bool(bool(sm.StopTrackedSound(one_shot_handle))).is_true()
+	assert_bool(bool(sm.IsTrackedSoundActive(one_shot_handle))).is_false()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_BookStaffTwisterLoop"))).is_zero()
+	assert_bool(bool(sm.StopTrackedSound(one_shot_handle))).is_false()
+	var pooled_handle := int(sm.PlayTrackedSoundIdStyleHandle("DD2_FlameburstTowerShot", pos))
+	assert_bool(bool(sm.IsTrackedSoundActive(pooled_handle))).is_true()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_FlameburstTowerShot"))).is_equal(1)
+	sm.StopTrackedSounds()
+	assert_bool(bool(sm.IsTrackedSoundActive(pooled_handle))).is_false()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_FlameburstTowerShot"))).is_zero()
+	assert_int(int(sm.TrackedSoundActiveCount)).is_zero()
+
 	# SoundEngine.PlayTrackedLoopedSound wrapper: condition lifecycle, live volume
 	# re-evaluation, explicit stop and shared style active-count/maxInstances.
 	sm.StopTrackedSounds()

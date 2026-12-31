@@ -702,6 +702,9 @@ public partial class MoonEventEnemy : Entity
             TransformIntoSpinningNutcracker();
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;

@@ -656,6 +656,9 @@ public partial class BloodMoonFishingEnemy : Entity
         SpawnDust(2, DustColor(NpcId), 1.0f, 0.075f);
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;

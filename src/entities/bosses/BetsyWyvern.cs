@@ -131,6 +131,9 @@ public partial class BetsyWyvern : Entity
         HurtSoundCount++;
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         SoundManager.PlayTrackedSoundBySoundName("dd2_wyvern_death", GlobalPosition);

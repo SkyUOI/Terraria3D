@@ -565,6 +565,9 @@ public partial class MartianEnemy : Entity
         SpawnDust(HitDustCount(NpcId, amount), dustId, 1.2f, scale);
     }
 
+    // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
+    protected override bool ShouldPlayDefaultNpcKillSound => false;
+
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;

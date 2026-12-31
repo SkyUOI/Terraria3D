@@ -1036,6 +1036,46 @@ public partial class SoundManager : Node
     public static void PlayDig(string blockId, Vector3 position) =>
         PlaySpatial(PickDigSound(blockId), position, -5f, 0.1f);
 
+    /// <summary>
+    /// Vanilla <c>SoundEngine.PlaySound(LegacySoundStyle type, ...)</c>: looks up the
+    /// SoundID field metadata, rolls a variation in [BaseStyle, BaseStyle+Variations),
+    /// applies the style's volume multiplier and GetRandomPitch range
+    /// [-PitchVariance/2, +PitchVariance/2].
+    /// </summary>
+    public static bool PlaySoundIdStyle(string fieldName) =>
+        PlaySoundIdStyleCore(fieldName, null, 1f, 0f);
+
+    public static bool PlaySoundIdStyle(string fieldName, Vector3 position) =>
+        PlaySoundIdStyleCore(fieldName, position, 1f, 0f);
+
+    public static bool PlaySoundIdStyle(string fieldName, Vector3 position,
+        float volumeScale, float pitchOffset) =>
+        PlaySoundIdStyleCore(fieldName, position, volumeScale, pitchOffset);
+
+    private static bool PlaySoundIdStyleCore(string fieldName, Vector3? position,
+        float volumeScale, float pitchOffset)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return false;
+        if (!VanillaSoundIdStyles.TryGet(fieldName, out var style)) return false;
+        int styleIndex = style.BaseStyle;
+        if (style.Variations > 1)
+            styleIndex += GD.RandRange(0, style.Variations - 1);
+        float variance = Mathf.Max(0f, style.PitchVariance);
+        float randomPitch = variance > 0f
+            ? (float)GD.RandRange(-variance * 0.5f, variance * 0.5f)
+            : 0f;
+        var played = inst.PlayLegacyWithRoll(
+            style.SoundId,
+            styleIndex,
+            position,
+            style.Volume * volumeScale,
+            pitchOffset + randomPitch,
+            0f,
+            null);
+        return played != null;
+    }
+
     // Vanilla WorldGen.KillTile_PlaySounds tile classification (1.4.6.2).
     private static readonly HashSet<int> TinkTiles =
     [

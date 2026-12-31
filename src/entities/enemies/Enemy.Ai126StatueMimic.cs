@@ -683,19 +683,17 @@ public partial class Enemy
         if (_ai126Events.PlayScareSound)
         {
             Ai126ScareSoundCount++;
-            SoundManager.PlayAt("statuemimic_scare", GlobalPosition, -4f, 0.1f);
+            SoundManager.PlaySoundIdStyle("StatueMimicScare", GlobalPosition);
         }
         if (_ai126Events.PlayJumpSound)
         {
             Ai126JumpSoundCount++;
-            SoundManager.PlayAt("statuemimic_jump", GlobalPosition, -8f, 0.1f);
+            SoundManager.PlaySoundIdStyle("StatueMimicJump", GlobalPosition);
         }
         if (_ai126Events.PlayLaughSound)
         {
             Ai126LaughSoundCount++;
-            int variant = GD.RandRange(0, 2);
-            SoundManager.PlayAt($"statuemimic_laugh_{variant}",
-                GlobalPosition, -4f, 0.1f);
+            SoundManager.PlaySoundIdStyle("StatueMimicLaugh", GlobalPosition);
         }
         if (_ai126Events.Emerged)
             Ai126EmergenceCount++;

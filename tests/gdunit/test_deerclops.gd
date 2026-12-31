@@ -586,9 +586,17 @@ func test_deerclops_terrain_collision_jump_audio_aura_and_grounded_spikes() -> v
 	boss.TakeDamage(13, Vector3.ZERO, 0.0, 0)
 	assert_bool(int(boss.DeerclopsHitSoundCount) > 0).override_failure_message(
 		"Deerclops hit should play the vanilla deerclops_hit sound").is_true()
+	var sound_manager = world.SoundManagerNode
+	assert_bool(str(sound_manager.LastSpatialSound).begins_with("deerclops_hit_")).override_failure_message(
+		"Deerclops hit sound should resolve SoundID.DeerclopsHit variants").is_true()
+	assert_float(float(sound_manager.LastPlayedVolumeScale)).is_equal_approx(0.3, 0.0001)
+	assert_float(float(sound_manager.LastPlayedPitchJitter)).is_zero()
 	boss.Health.Kill()
 	assert_bool(int(boss.DeerclopsDeathSoundCount) > 0).override_failure_message(
 		"Deerclops death should play the vanilla deerclops_death sound").is_true()
+	# Boss.OnDeath calls PlayDeerclopsDeathSfx, then base Entity.OnDeath plays the
+	# generic NPC_Killed_1 cue; DeerclopsDeath is therefore the previous spatial cue.
+	assert_str(str(sound_manager.PreviousSpatialSound)).is_equal("deerclops_death")
 	await Helper.dispose_world(self, world)
 
 
@@ -611,6 +619,9 @@ func test_deerclops_pets_and_eyebrella_effects() -> void:
 	assert_bool(player.SpecialEquip.ToggleChesterOpen()).override_failure_message(
 		"Chester should open when interacted with").is_true()
 	assert_bool(bool(player.SpecialEquip.IsChesterOpen)).is_true()
+	assert_bool(str(world.SoundManagerNode.LastSpatialSound) in ["chester_open_0", "chester_open_1"]).override_failure_message(
+		"Chester open should resolve SoundID.ChesterOpen variants").is_true()
+	assert_float(float(world.SoundManagerNode.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
 	for _i in range(16):
 		await get_tree().physics_frame
 	var chester_frame: int = int(player.SpecialEquip.ChesterCurrentFrame)
@@ -619,6 +630,9 @@ func test_deerclops_pets_and_eyebrella_effects() -> void:
 	assert_int(int(player.SpecialEquip.ChesterOpenCount)).is_equal(1)
 	assert_bool(player.SpecialEquip.ToggleChesterOpen()).is_false()
 	assert_bool(bool(player.SpecialEquip.IsChesterOpen)).is_false()
+	assert_bool(str(world.SoundManagerNode.LastSpatialSound) in ["chester_close_0", "chester_close_1"]).override_failure_message(
+		"Chester close should resolve SoundID.ChesterClose variants").is_true()
+	assert_float(float(world.SoundManagerNode.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
 	for _i in range(14):
 		await get_tree().physics_frame
 	assert_int(int(player.SpecialEquip.ChesterCloseCount)).is_equal(1)

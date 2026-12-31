@@ -320,14 +320,14 @@ public partial class SpecialEquipmentController
             _chesterCloseTimer = 0.16f;
             _chesterAnimClock = 0f;
             ChesterCloseCount++;
-            SoundManager.Play(GD.Randf() < 0.5f ? "chester_close_0" : "chester_close_1", -3f, 0.04f);
+            SoundManager.PlaySoundIdStyle("ChesterClose");
             return false;
         }
         IsChesterOpen = true;
         _chesterClosing = false;
         _chesterAnimClock = 0f;
         ChesterOpenCount++;
-        SoundManager.Play(GD.Randf() < 0.5f ? "chester_open_0" : "chester_open_1", -3f, 0.04f);
+        SoundManager.PlaySoundIdStyle("ChesterOpen");
         return true;
     }
 

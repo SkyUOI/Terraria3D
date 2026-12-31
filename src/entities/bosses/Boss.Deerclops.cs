@@ -125,37 +125,37 @@ public partial class Boss
 
     private void PlayDeerclopsScreamSfx()
     {
-        SoundManager.Play($"deerclops_scream_{GD.RandRange(0, 2)}", -1f, 0.03f);
+        SoundManager.PlaySoundIdStyle("DeerclopsScream", GlobalPosition);
         DeerclopsScreamCount++;
     }
 
     private void PlayDeerclopsRubbleSfx()
     {
-        SoundManager.Play("deerclops_rubble_attack", -6f, 0.03f);
+        SoundManager.PlaySoundIdStyle("DeerclopsRubbleAttack", GlobalPosition);
         DeerclopsRubbleSoundCount++;
     }
 
     private void PlayDeerclopsStepSfx()
     {
-        SoundManager.Play("deerclops_step", -14f, 0.04f);
+        SoundManager.PlaySoundIdStyle("DeerclopsStep", GlobalPosition);
         DeerclopsStepSoundCount++;
     }
 
     private void PlayDeerclopsIceSfx()
     {
-        SoundManager.Play($"deerclops_ice_attack_{GD.RandRange(0, 2)}", -14f, 0.03f);
+        SoundManager.PlaySoundIdStyle("DeerclopsIceAttack", GlobalPosition);
         DeerclopsIceSoundCount++;
     }
 
     private void PlayDeerclopsHitSfx()
     {
-        SoundManager.Play($"deerclops_hit_{GD.RandRange(0, 2)}", -9f, 0.04f);
+        SoundManager.PlaySoundIdStyle("DeerclopsHit", GlobalPosition);
         DeerclopsHitSoundCount++;
     }
 
     private void PlayDeerclopsDeathSfx()
     {
-        SoundManager.Play("deerclops_death", 0f, 0.02f);
+        SoundManager.PlaySoundIdStyle("DeerclopsDeath", GlobalPosition);
         DeerclopsDeathSoundCount++;
     }
 

@@ -964,4 +964,95 @@ public partial class AudioReferenceParityTests
             GameSettings.Save();
         }
     }
+
+    [TestCase]
+    public void SoundIdLegacyStyleMetadataMatchesVanillaSoundIdTable()
+    {
+        AssertInt(VanillaSoundIdStyles.Count).IsEqual(506);
+
+        var scream = VanillaSoundIdStyles.Get("DeerclopsScream");
+        AssertInt(scream.SoundId).IsEqual(42);
+        AssertInt(scream.BaseStyle).IsEqual(243);
+        AssertInt(scream.Variations).IsEqual(3);
+        AssertFloat(scream.Volume).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(scream.PitchVariance).IsEqual(0f);
+        AssertString(scream.SoundType).IsEqual("Sound");
+        AssertString(VanillaLegacySoundCatalog.TrackableSoundName(scream.BaseStyle))
+            .IsEqual("deerclops_scream_0");
+        AssertString(VanillaLegacySoundCatalog.TrackableSoundName(scream.BaseStyle + 2))
+            .IsEqual("deerclops_scream_2");
+
+        var ice = VanillaSoundIdStyles.Get("DeerclopsIceAttack");
+        AssertFloat(ice.Volume).IsEqualApprox(0.1f, 0.0001f);
+        AssertInt(ice.Variations).IsEqual(3);
+        AssertFloat(VanillaSoundIdStyles.Get("DeerclopsRubbleAttack").Volume)
+            .IsEqualApprox(0.5f, 0.0001f);
+        AssertFloat(VanillaSoundIdStyles.Get("DeerclopsStep").Volume)
+            .IsEqualApprox(0.2f, 0.0001f);
+        AssertFloat(VanillaSoundIdStyles.Get("DeerclopsHit").Volume)
+            .IsEqualApprox(0.3f, 0.0001f);
+
+        var scare = VanillaSoundIdStyles.Get("StatueMimicScare");
+        AssertInt(scare.BaseStyle).IsEqual(312);
+        AssertFloat(scare.Volume).IsEqualApprox(0.8f, 0.0001f);
+        AssertFloat(scare.PitchVariance).IsEqualApprox(0.1f, 0.0001f);
+        var jump = VanillaSoundIdStyles.Get("StatueMimicJump");
+        AssertFloat(jump.Volume).IsEqualApprox(0.3f, 0.0001f);
+        AssertFloat(jump.PitchVariance).IsEqualApprox(0.1f, 0.0001f);
+        var laugh = VanillaSoundIdStyles.Get("StatueMimicLaugh");
+        AssertInt(laugh.Variations).IsEqual(3);
+        AssertFloat(laugh.Volume).IsEqualApprox(0.8f, 0.0001f);
+
+        var chesterOpen = VanillaSoundIdStyles.Get("ChesterOpen");
+        AssertInt(chesterOpen.BaseStyle).IsEqual(251);
+        AssertInt(chesterOpen.Variations).IsEqual(2);
+        AssertFloat(chesterOpen.Volume).IsEqual(1f);
+        AssertFloat(chesterOpen.PitchVariance).IsEqual(0f);
+        AssertInt(VanillaSoundIdStyles.Get("ChesterClose").Variations).IsEqual(2);
+
+        AssertFloat(VanillaSoundIdStyles.Get("PalSummon").Volume)
+            .IsEqualApprox(0.15f, 0.0001f);
+        AssertFloat(VanillaSoundIdStyles.Get("PalFoxparksAttack").Volume)
+            .IsEqualApprox(0.18f, 0.0001f);
+        AssertFloat(VanillaSoundIdStyles.Get("PalCattivaPain").Volume)
+            .IsEqualApprox(0.35f, 0.0001f);
+
+        var flameburst = VanillaSoundIdStyles.Get("DD2_FlameburstTowerShot");
+        AssertInt(flameburst.MaxInstances).IsEqual(6);
+        AssertInt(flameburst.Variations).IsEqual(3);
+        var sonic = VanillaSoundIdStyles.Get("DD2_SonicBoomBladeSlash");
+        AssertFloat(sonic.Volume).IsEqualApprox(0.5f, 0.0001f);
+        AssertFloat(sonic.PitchVariance).IsEqualApprox(0.06f, 0.0001f);
+        var wrathShot = VanillaSoundIdStyles.Get("DD2_BetsysWrathShot");
+        AssertFloat(wrathShot.Volume).IsEqualApprox(0.4f, 0.0001f);
+        AssertInt(wrathShot.BaseStyle).IsEqual(29);
+        var blizzard = VanillaSoundIdStyles.Get("BlizzardStrongLoop");
+        AssertString(blizzard.SoundType).IsEqual("Ambient");
+        AssertFloat(blizzard.Volume).IsEqualApprox(0.5f, 0.0001f);
+        AssertInt(VanillaSoundIdStyles.Get("LiquidsHoneyWater").Variations).IsEqual(3);
+        var leafBlower = VanillaSoundIdStyles.Get("LeafBlower");
+        AssertInt(leafBlower.SoundId).IsEqual(2);
+        AssertInt(leafBlower.BaseStyle).IsEqual(34);
+        AssertFloat(leafBlower.Volume).IsEqualApprox(0.13f, 0.0001f);
+
+        var trackables = VanillaSoundIdStyles.All.Values
+            .Where(style => style.SoundId == 42)
+            .GroupBy(style => style.BaseStyle)
+            .Select(group => group.First())
+            .OrderBy(style => style.BaseStyle)
+            .ToList();
+        int nextStyle = 0;
+        foreach (var style in trackables)
+        {
+            AssertInt(style.BaseStyle).IsEqual(nextStyle);
+            string expected = style.Variations == 1
+                ? style.SoundName
+                : $"{style.SoundName}_0";
+            AssertString(VanillaLegacySoundCatalog.TrackableSoundName(style.BaseStyle))
+                .IsEqual(expected);
+            nextStyle += style.Variations;
+        }
+        AssertInt(nextStyle).IsEqual(VanillaLegacySoundCatalog.TrackableCount);
+        AssertInt(nextStyle).IsEqual(337);
+    }
 }

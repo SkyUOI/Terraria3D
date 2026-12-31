@@ -95,6 +95,11 @@ func test_ai126_statue_mimic_disguise_immunity_emergence_jump_sounds_and_telepor
 	var before_emerge: Vector3 = mimic.global_position
 	mimic.AdvanceAi126ForTest(1)
 	assert_int(int(mimic.Ai126ScareSoundCount)).is_equal(1)
+	var sm = world.SoundManagerNode
+	assert_str(str(sm.LastSpatialSound)).is_equal("statuemimic_scare")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.8, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
+	assert_bool(absf(float(sm.LastPlayedPitchOffset)) <= 0.05 + 0.0001).is_true()
 	assert_bool(bool(mimic.Immortal)).is_false()
 	assert_bool(bool(mimic.DamageImmune)).is_false()
 	assert_bool(bool(mimic.Ai126Immortal)).is_false()

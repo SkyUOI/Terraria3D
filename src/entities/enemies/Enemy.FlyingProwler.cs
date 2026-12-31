@@ -4,8 +4,9 @@ using Terraria3D.world;
 namespace Terraria3D.entities.enemies;
 
 /// <summary>
-/// Vanilla NPC 224 Flying Fish, 509 Giant Flying Antlion and 581 Flying Antlion
-/// (NPC.cs SetDefaults and aiStyle 44 block 25984-26193). noGravity tile-colliding
+/// Vanilla NPC 224 Flying Fish, 509 Giant Flying Antlion, 581 Flying Antlion
+/// and 587 Eyeball Flying Fish (NPC.cs SetDefaults and aiStyle 44 block
+/// 25984-26193). Flying Fish/Antlions: noGravity tile-colliding
 /// flyers: ai[0] hover timer resets to 90 when the target is invalid/dead, the
 /// player is wet, or line of sight exists, otherwise counts down to 0; at 0 it
 /// retreats (maxX*0.8, accelX*0.7, horizontal direction follows velocity,
@@ -15,6 +16,11 @@ namespace Terraria3D.entities.enemies;
 /// maxDistance shift the vertical target upward; wet gives +0.5 up lift (damp
 /// downward 0.95) capped 4; antlions rotate with vx*0.1 and push same-type
 /// neighbors apart by 0.05; collisions bounce to 1 px/tick along the normal.
+/// Eyeball Flying Fish 587 adds alpha 255 spawn fade (-15/tick to 0) with an
+/// upward 6 px/tick burst, ignores player wetness for the 90-tick target
+/// reset, skips wet lift, uses 0.13/0.09 accel &amp; 6.5/3.5 caps with zero
+/// horizontal deadzone and 250 px far-distance shift, tracks player top vs
+/// self top, and during daytime flips horizontal direction and targets upward.
 /// </summary>
 public partial class Enemy
 {
@@ -24,6 +30,7 @@ public partial class Enemy
         FlyingFish,
         FlyingAntlion,
         GiantFlyingAntlion,
+        EyeballFlyingFish,
     }
 
     public readonly record struct FlyingProwlerSpec(
@@ -34,7 +41,12 @@ public partial class Enemy
         float HorizontalDeadzonePx,
         float MaxDistancePx,
         float SeparationWidthPx,
-        bool RotatesWithVx);
+        bool RotatesWithVx)
+    {
+        public bool IgnorePlayerWet { get; init; }
+        public bool SkipWetLift { get; init; }
+        public bool IsEyeball { get; init; }
+    }
 
     public struct FlyingProwlerState
     {
@@ -43,6 +55,8 @@ public partial class Enemy
         public int DirectionX;          // vanilla direction (±1)
         public int DirectionY;          // vanilla directionY (-1 up, +1 down)
         public float RotationRadians;
+        public float Alpha;             // Eyeball Flying Fish spawn fade 255 -> 0
+        public bool LaunchBurst;        // Eyeball first-tick upward launch burst
     }
 
     public const float FlyingProwlerPixel = 0.03125f;
@@ -53,15 +67,26 @@ public partial class Enemy
     public const float FlyingProwlerWetLiftPx = 0.5f;
     public const float FlyingProwlerWetMaxRisePx = 4f;
     public const float FlyingProwlerSeparationPushPx = 0.05f;
+    public const float EyeballFlyingFishSpawnAlpha = 255f;
+    public const float EyeballFlyingFishAlphaFadePerTick = 15f;
+    public const float EyeballFlyingFishLaunchVelocityUpPx = 6f;
+    public const float EyeballFlyingFishPlayerHalfHeightPx = 21f;
+    public const float EyeballFlyingFishHalfHeightPx = 9f;
+    public const float EyeballFlyingFishDaytimeTargetDeltaPx = 1000f;
+    public const int EyeballFlyingFishBurstDustCount = 15;
+    public const int EyeballFlyingFishFadeDustCount = 2;
 
     private bool _flyingProwlerActive;
     private FlyingProwlerArchetype _flyingProwlerKind;
     private FlyingProwlerSpec _flyingProwlerSpec;
     private FlyingProwlerState _flyingProwlerState;
     private float _flyingProwlerTickAccumulator;
+    private int _flyingProwlerLaunchBursts;
 
     public bool IsFlyingProwler => _flyingProwlerActive;
     public FlyingProwlerArchetype FlyingProwlerKind => _flyingProwlerKind;
+    public float FlyingProwlerAlpha => _flyingProwlerState.Alpha;
+    public int FlyingProwlerLaunchBursts => _flyingProwlerLaunchBursts;
     public float FlyingProwlerTimer => _flyingProwlerState.Timer;
     public Vector3 FlyingProwlerVelocityPx => _flyingProwlerState.VelocityPx;
     public int FlyingProwlerDirectionX => _flyingProwlerState.DirectionX;
@@ -73,6 +98,12 @@ public partial class Enemy
         FlyingProwlerArchetype.FlyingFish => new(0.05f, 0.01f, 3f, 1f, 30f, 100f, 0f, false),
         FlyingProwlerArchetype.FlyingAntlion => new(0.06f, 0.02f, 4f, 2f, 40f, 150f, 30f, true),
         FlyingProwlerArchetype.GiantFlyingAntlion => new(0.08f, 0.03f, 4.5f, 2f, 40f, 150f, 40f, true),
+        FlyingProwlerArchetype.EyeballFlyingFish => new(0.13f, 0.09f, 6.5f, 3.5f, 0f, 250f, 0f, false)
+        {
+            IgnorePlayerWet = true,
+            SkipWetLift = true,
+            IsEyeball = true,
+        },
         _ => default,
     };
 
@@ -83,12 +114,19 @@ public partial class Enemy
             "FlyingFish" => FlyingProwlerArchetype.FlyingFish,
             "FlyingAntlion" => FlyingProwlerArchetype.FlyingAntlion,
             "GiantFlyingAntlion" => FlyingProwlerArchetype.GiantFlyingAntlion,
+            "EyeballFlyingFish" => FlyingProwlerArchetype.EyeballFlyingFish,
             _ => FlyingProwlerArchetype.None,
         };
         _flyingProwlerActive = _flyingProwlerKind != FlyingProwlerArchetype.None;
         if (!_flyingProwlerActive) return;
         _flyingProwlerSpec = GetFlyingProwlerSpec(_flyingProwlerKind);
-        _flyingProwlerState = new FlyingProwlerState { DirectionX = 1, DirectionY = 1 };
+        _flyingProwlerState = new FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Alpha = _flyingProwlerSpec.IsEyeball ? EyeballFlyingFishSpawnAlpha : 0f,
+        };
+        _flyingProwlerLaunchBursts = 0;
         _flyingProwlerTickAccumulator = 0f;
         IsFlying = true;
         if (Ai != null)
@@ -101,9 +139,20 @@ public partial class Enemy
     /// <summary>One fixed 60 Hz AI_044 flight tick for Flying Fish / Flying Antlions.</summary>
     public static FlyingProwlerState StepFlyingProwlerState(FlyingProwlerState state,
         Vector3 toTargetPx, FlyingProwlerSpec spec, bool wet, bool playerWet, bool canHit,
-        bool targetDeadOrInvalid)
+        bool targetDeadOrInvalid, bool daytime = false)
     {
-        bool resetTimer = targetDeadOrInvalid || playerWet || canHit;
+        state.LaunchBurst = false;
+        if (spec.IsEyeball)
+        {
+            if (state.Alpha >= EyeballFlyingFishSpawnAlpha)
+            {
+                state.VelocityPx.Y = EyeballFlyingFishLaunchVelocityUpPx;
+                state.LaunchBurst = true;
+            }
+            state.Alpha = Mathf.Max(0f, state.Alpha - EyeballFlyingFishAlphaFadePerTick);
+        }
+        bool resetTimer = targetDeadOrInvalid ||
+            (!spec.IgnorePlayerWet && playerWet) || canHit;
         bool targetCalled = resetTimer || state.Timer > 0f;
         if (resetTimer)
             state.Timer = FlyingProwlerTimerMax;
@@ -114,6 +163,8 @@ public partial class Enemy
             state.DirectionX = toTargetPx.X >= 0f ? 1 : -1;
             state.DirectionY = toTargetPx.Y > 0f ? -1 : 1;
         }
+        if (spec.IsEyeball && daytime)
+            state.DirectionX *= -1;
         bool hidden = state.Timer <= 0f;
         if (hidden)
         {
@@ -137,10 +188,17 @@ public partial class Enemy
         }
         else
         {
-            desiredDir = horizontalDistance > 0.0001f
-                ? targetHorizontal / horizontalDistance
-                : new Vector3(state.DirectionX, 0f, 0f);
-            state.DirectionX = desiredDir.X >= 0f ? 1 : -1;
+            if (spec.IsEyeball && daytime)
+            {
+                desiredDir = new Vector3(state.DirectionX, 0f, 0f);
+            }
+            else
+            {
+                desiredDir = horizontalDistance > 0.0001f
+                    ? targetHorizontal / horizontalDistance
+                    : new Vector3(state.DirectionX, 0f, 0f);
+                state.DirectionX = desiredDir.X >= 0f ? 1 : -1;
+            }
         }
 
         if (horizontalDistance > spec.HorizontalDeadzonePx)
@@ -160,9 +218,13 @@ public partial class Enemy
             state.VelocityPx.Z = desiredDir.Z * along;
         }
 
-        float targetDeltaY = hidden
-            ? -state.DirectionY * 1000f
-            : toTargetPx.Y;
+        float targetDeltaY;
+        if (hidden)
+            targetDeltaY = -state.DirectionY * 1000f;
+        else if (spec.IsEyeball && daytime)
+            targetDeltaY = EyeballFlyingFishDaytimeTargetDeltaPx;
+        else
+            targetDeltaY = toTargetPx.Y;
         if (horizontalDistance > spec.MaxDistancePx)
             targetDeltaY += spec.MaxDistancePx * 0.5f;
         if (targetDeltaY < 0f)
@@ -180,7 +242,7 @@ public partial class Enemy
         if (state.VelocityPx.Y < -spec.MaxY) state.VelocityPx.Y = -spec.MaxY;
         if (state.VelocityPx.Y > spec.MaxY) state.VelocityPx.Y = spec.MaxY;
 
-        if (wet)
+        if (wet && !spec.SkipWetLift)
         {
             if (state.VelocityPx.Y < 0f)
                 state.VelocityPx.Y *= FlyingProwlerWetDamp;
@@ -267,11 +329,37 @@ public partial class Enemy
         ApplyFlyingProwlerSeparation();
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 toTargetPx = (targetCenter - GlobalPosition) / FlyingProwlerPixel;
+        bool daytime = false;
+        if (_flyingProwlerSpec.IsEyeball)
+        {
+            var cycle = Player?.MainScene?.DayCycleNode;
+            daytime = cycle != null && !cycle.IsNight;
+            // NPC.cs 26102/26129 compares player top (position.Y) for 587.
+            float selfTopPx = GlobalPosition.Y / FlyingProwlerPixel +
+                EyeballFlyingFishHalfHeightPx;
+            float playerTopPx = targetCenter.Y / FlyingProwlerPixel +
+                EyeballFlyingFishPlayerHalfHeightPx;
+            toTargetPx.Y = playerTopPx - selfTopPx;
+        }
         bool wet = FlyingProwlerInWater();
         bool playerWet = FlyingProwlerPlayerInWater(target);
         bool canHit = FlyingProwlerCanHit(target, GlobalPosition, targetCenter);
+        float alphaBefore = _flyingProwlerState.Alpha;
         _flyingProwlerState = StepFlyingProwlerState(_flyingProwlerState, toTargetPx,
-            _flyingProwlerSpec, wet, playerWet, canHit, target.IsDead);
+            _flyingProwlerSpec, wet, playerWet, canHit, target.IsDead, daytime);
+        if (_flyingProwlerSpec.IsEyeball)
+        {
+            if (alphaBefore >= EyeballFlyingFishSpawnAlpha)
+            {
+                _flyingProwlerLaunchBursts++;
+                SpawnFlyingProwlerDust(EyeballFlyingFishBurstDustCount, 2.0f, 1.2f);
+            }
+            if (_flyingProwlerState.Alpha > 0f)
+                SpawnFlyingProwlerDust(EyeballFlyingFishFadeDustCount, 1.2f, 1.0f);
+            if (GD.RandRange(0, 2) == 0)
+                SpawnFlyingProwlerDust(1, 0.6f, 0.9f);
+            ApplyFlyingProwlerVisualAlpha();
+        }
 
         Vector3 motion = _flyingProwlerState.VelocityPx * FlyingProwlerPixel;
         var collision = MoveAndCollide(motion);
@@ -294,9 +382,35 @@ public partial class Enemy
         }
     }
 
+    private void SpawnFlyingProwlerDust(int count, float speed, float scale)
+    {
+        var main = Player?.MainScene;
+        if (main == null) return;
+        VanillaDustBurst.Spawn(main, GlobalPosition, 5, count, speed, 0.6f,
+            0.4f, scale, "eyeball_fish_dust", true);
+    }
+
+    private void ApplyFlyingProwlerVisualAlpha()
+    {
+        if (!_flyingProwlerSpec.IsEyeball) return;
+        float opacity = Mathf.Clamp(
+            1f - _flyingProwlerState.Alpha / EyeballFlyingFishSpawnAlpha, 0f, 1f);
+        _model3d?.SetOpacity(opacity);
+        var quad = GetNodeOrNull<Hd2dSprite>("Hd2dSprite")?
+            .GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (quad != null)
+            quad.Transparency = 1f - opacity;
+    }
+
     public void ResetFlyingProwlerStateForTest()
     {
-        _flyingProwlerState = new FlyingProwlerState { DirectionX = 1, DirectionY = 1 };
+        _flyingProwlerState = new FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Alpha = _flyingProwlerSpec.IsEyeball ? EyeballFlyingFishSpawnAlpha : 0f,
+        };
+        _flyingProwlerLaunchBursts = 0;
         _flyingProwlerTickAccumulator = 0f;
     }
 

@@ -216,7 +216,8 @@ public partial class Enemy : Entity
             ConfigureSwordProjectile();
         if (TypeId == "DungeonSpirit")
             ConfigureDungeonSpirit();
-        if (TypeId is "FlyingFish" or "FlyingAntlion" or "GiantFlyingAntlion")
+        if (TypeId is "FlyingFish" or "FlyingAntlion" or "GiantFlyingAntlion" or
+            "EyeballFlyingFish")
             ConfigureFlyingProwler();
         if (TypeId is "BlueJellyfish" or "PinkJellyfish" or "GreenJellyfish" or "BloodJelly" or
             "Squid" or "FungoFish")

@@ -852,3 +852,63 @@ func test_inactive_record_self_heals_when_voxel_replaced() -> void:
 	assert_int(int(wiring.InactiveBlockCount)).is_equal(0)
 	assert_bool(wiring.HasInactiveVisual(cell)).is_false()
 	await Helper.dispose_world(self, world)
+
+func test_actuator_direct_voxel_edits_notify_block_changes() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var wiring = world.Wiring
+	var base := _base_cell(world, player, 0)
+	var tool = world.Terrain.get_voxel_tool()
+	var moss = world.MossSystem
+	var ore_model: int = int(world.GetBlockModel("MythrilOre"))
+	assert_int(ore_model).is_greater(0)
+	var sw := base
+	var act := base + Vector3i.RIGHT * 3
+	tool.set_voxel(act, ore_model)
+	wiring.AddDeviceColored(sw, "Switch", 0)
+	wiring.PlaceWireColor(sw + Vector3i.RIGHT, 0)
+	wiring.PlaceWireColor(sw + Vector3i.RIGHT * 2, 0)
+	wiring.AddDeviceColored(act, "Actuator", 0)
+
+	# ToggleActuatedBlock deactivation/re-activation must advance BlockChangeVersion.
+	var version_before: int = int(moss.BlockChangeVersion)
+	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
+	assert_bool(wiring.IsCellInactive(act)).is_true()
+	assert_int(int(world.GetVoxelModel(act))).is_equal(0)
+	assert_int(int(moss.BlockChangeVersion)).override_failure_message(
+		"Actuator deactivation should notify MossSystem block changes").is_greater(version_before)
+	version_before = int(moss.BlockChangeVersion)
+	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
+	assert_bool(wiring.IsCellInactive(act)).is_false()
+	assert_int(int(world.GetVoxelModel(act))).is_equal(ore_model)
+	assert_int(int(moss.BlockChangeVersion)).override_failure_message(
+		"Actuator re-activation should notify MossSystem block changes").is_greater(version_before)
+
+	# Network snapshot clear restores inactive blocks through direct SetVoxel.
+	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
+	assert_bool(wiring.IsCellInactive(act)).is_true()
+	version_before = int(moss.BlockChangeVersion)
+	wiring.ClearDevicesAndInactiveForNetworkSnapshot()
+	assert_int(int(world.GetVoxelModel(act))).is_equal(ore_model)
+	assert_bool(wiring.IsCellInactive(act)).is_false()
+	assert_int(int(moss.BlockChangeVersion)).override_failure_message(
+		"Snapshot inactive restore should notify MossSystem block changes").is_greater(version_before)
+
+	# RestoreInactiveBlock and ClearAll both write direct voxels and must notify.
+	var inactive_cell := base + Vector3i.LEFT * 3
+	tool.set_voxel(inactive_cell, ore_model)
+	version_before = int(moss.BlockChangeVersion)
+	wiring.RestoreInactiveBlock(inactive_cell, ore_model)
+	assert_int(int(world.GetVoxelModel(inactive_cell))).is_equal(0)
+	assert_bool(wiring.IsCellInactive(inactive_cell)).is_true()
+	assert_int(int(moss.BlockChangeVersion)).override_failure_message(
+		"RestoreInactiveBlock should notify MossSystem block changes").is_greater(version_before)
+	version_before = int(moss.BlockChangeVersion)
+	wiring.ClearAll()
+	assert_int(int(world.GetVoxelModel(inactive_cell))).is_equal(ore_model)
+	assert_bool(wiring.IsCellInactive(inactive_cell)).is_false()
+	assert_int(int(moss.BlockChangeVersion)).override_failure_message(
+		"ClearAll inactive restore should notify MossSystem block changes").is_greater(version_before)
+	await Helper.dispose_world(self, world)
+

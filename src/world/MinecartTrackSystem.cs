@@ -76,6 +76,8 @@ public static class MinecartTrackSystem
         bool recordEdits, bool notifyNetwork = true)
     {
         tool.SetVoxel(cell, (ulong)nextModel);
+        main?.MossSystem?.NotifyBlockChanged(cell, nextModel);
+        main?.Trees?.NotifyBlockChanged(cell, nextModel);
         if (!recordEdits || main == null) return;
         main.Persistence?.RecordVoxelEdit(cell, nextModel);
         if (notifyNetwork)

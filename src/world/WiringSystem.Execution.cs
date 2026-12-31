@@ -462,6 +462,12 @@ public partial class WiringSystem
         return false;
     }
 
+    private void NotifyActuatedBlockChanged(Vector3I cell, int model)
+    {
+        MainScene?.MossSystem?.NotifyBlockChanged(cell, model);
+        MainScene?.Trees?.NotifyBlockChanged(cell, model);
+    }
+
     private void ToggleActuatedBlock(WiredDevice dev)
     {
         if (MainScene?.Terrain == null) return;
@@ -474,6 +480,7 @@ public partial class WiringSystem
             if (current == 0)
             {
                 tool.SetVoxel(cell, (ulong)storedModel);
+                NotifyActuatedBlockChanged(cell, storedModel);
                 if (MainScene.Network?.IsClient != true)
                     MainScene.Persistence?.RecordVoxelEdit(cell, storedModel);
             }
@@ -502,6 +509,7 @@ public partial class WiringSystem
         }
         _inactiveBlocks[cell] = model;
         tool.SetVoxel(cell, 0);
+        NotifyActuatedBlockChanged(cell, 0);
         ShowInactiveVisual(cell, model);
         dev.State = true;
         ActuatorToggleCount++;
@@ -883,7 +891,10 @@ public partial class WiringSystem
             using var tool = MainScene.Terrain.GetVoxelTool();
             if (tool != null)
                 foreach (var (cell, model) in _inactiveBlocks)
+                {
                     tool.SetVoxel(cell, (ulong)model);
+                    NotifyActuatedBlockChanged(cell, model);
+                }
         }
         _inactiveBlocks.Clear();
         ClearInactiveVisuals();
@@ -917,7 +928,10 @@ public partial class WiringSystem
         using var tool = MainScene.Terrain.GetVoxelTool();
         if (tool == null) return;
         if (tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One)))
+        {
             tool.SetVoxel(cell, 0);
+            NotifyActuatedBlockChanged(cell, 0);
+        }
         _inactiveBlocks[cell] = storedModel;
         ShowInactiveVisual(cell, storedModel);
         if (_devices.TryGetValue(cell, out var dev) && dev.DeviceType == "Actuator")
@@ -946,7 +960,10 @@ public partial class WiringSystem
             using var tool = MainScene.Terrain.GetVoxelTool();
             if (tool != null)
                 foreach (var (cell, model) in _inactiveBlocks)
+                {
                     tool.SetVoxel(cell, (ulong)model);
+                    NotifyActuatedBlockChanged(cell, model);
+                }
         }
         _inactiveBlocks.Clear();
         ClearInactiveVisuals();

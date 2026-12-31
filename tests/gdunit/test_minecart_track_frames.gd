@@ -98,9 +98,13 @@ func test_36_frame_placement_hammer_cycles_and_persistence() -> void:
 
 	# Real hammer cycles: end frame 3 -> 15 -> 25 -> 3; opposite end 2 -> 14 -> 24 -> 2.
 	_select(player, "WoodenHammer")
+	var hammer_version_before: int = int(world.MossSystem.BlockChangeVersion)
 	for expected_frame in [15, 25, 3]:
 		assert_bool(player.HammerVoxelAt(x_cells[3])).is_true()
 		assert_int(_frame(world, player, x_cells[3])).is_equal(int(expected_frame))
+	assert_int(int(world.MossSystem.BlockChangeVersion)).override_failure_message(
+		"Track hammer frame changes should notify MossSystem block changes").is_greater(
+		hammer_version_before)
 	for expected_frame in [14, 24, 2]:
 		assert_bool(player.HammerVoxelAt(x_cells[0])).is_true()
 		assert_int(_frame(world, player, x_cells[0])).is_equal(int(expected_frame))

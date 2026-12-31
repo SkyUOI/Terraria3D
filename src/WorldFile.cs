@@ -206,14 +206,28 @@ public class WorldFile
         uint? numericSeed = null;
         if (!string.IsNullOrWhiteSpace(seedText))
         {
-            if (uint.TryParse(seedText.Trim(), out uint parsed))
+            string trimmed = seedText.Trim();
+            if (uint.TryParse(trimmed, out uint parsed))
             {
                 seed = parsed;
                 numericSeed = parsed;
             }
+            else if (trimmed.Contains('|'))
+            {
+                string[] parts = trimmed.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (parts.Length > 0 && uint.TryParse(parts[^1], out uint pipeSeed))
+                {
+                    seed = pipeSeed;
+                    numericSeed = pipeSeed;
+                }
+                else
+                {
+                    seed = StableSeedFromText(trimmed);
+                }
+            }
             else
             {
-                seed = StableSeedFromText(seedText.Trim());
+                seed = StableSeedFromText(trimmed);
             }
         }
         else

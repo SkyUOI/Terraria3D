@@ -465,6 +465,39 @@ public static class WorldPlan
     /// </summary>
     public static SpecialSeedFlags DetectSpecialSeedFlags(string? seedText, uint? numericSeed = null)
     {
+        if (!string.IsNullOrWhiteSpace(seedText) && seedText.Contains('|'))
+        {
+            bool any = false;
+            var combined = default(SpecialSeedFlags);
+            foreach (string rawPart in seedText.Split('|'))
+            {
+                string part = rawPart.Trim();
+                if (part.Length == 0) continue;
+                uint? partNumeric = uint.TryParse(part, out uint parsed) ? parsed : null;
+                var f = DetectSpecialSeedFlagsSingle(part, partNumeric ?? numericSeed);
+                combined = new SpecialSeedFlags(
+                    combined.Drunk || f.Drunk,
+                    combined.GetGood || f.GetGood,
+                    combined.Remix || f.Remix,
+                    combined.NotTheBees || f.NotTheBees,
+                    combined.NoTraps || f.NoTraps,
+                    combined.TenthAnniversary || f.TenthAnniversary,
+                    combined.Infected || f.Infected,
+                    combined.DontStarve || f.DontStarve,
+                    combined.Skyblock || f.Skyblock,
+                    combined.Vampire || f.Vampire,
+                    combined.RainsForAYear || f.RainsForAYear,
+                    combined.MoreLightning || f.MoreLightning,
+                    combined.NoLightning || f.NoLightning);
+                any = true;
+            }
+            if (any) return combined;
+        }
+        return DetectSpecialSeedFlagsSingle(seedText, numericSeed);
+    }
+
+    private static SpecialSeedFlags DetectSpecialSeedFlagsSingle(string? seedText, uint? numericSeed)
+    {
         string norm = NormalizeSecretSeedText(seedText);
         bool drunk = norm is "05162020" or "drunk" || numericSeed == 5162020u;
         bool getGood = norm is "fortheworthy";

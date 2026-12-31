@@ -335,6 +335,10 @@ func test_secret_seed_lightning_flags_and_storm_lightning() -> void:
 		assert_bool(info.begins_with("01:")).override_failure_message(
 			"Secret seed phrase '%s' must persist NoLightningWorld, got %s" % [str(phrase), info]).is_true()
 	assert_bool(str(world.CreateAndReadLightningSeedFlagsForTest("LightningProbeNormal", "12345")).begins_with("00:")).is_true()
+	# Vanilla | combined secret seed phrases (all segments parsed; final numeric part seeds world).
+	assert_bool(str(world.CreateAndReadLightningSeedFlagsForTest("LightningProbePipe", "electric boogaloo|calm before the storm|")).begins_with("11:")).is_true()
+	assert_str(str(world.CreateAndReadLightningSeedFlagsForTest("LightningProbePipeNum", "electric boogaloo|777"))).is_equal("10:777")
+	assert_bool(str(world.CreateAndReadRainsForAYearSeedFlagForTest("RainsPipeProbe", "bring a towel|electric boogaloo|")).begins_with("1:")).is_true()
 	assert_bool(bool(world.MoreLightningWorldActiveForTest)).is_false()
 	assert_bool(bool(world.NoLightningWorldActiveForTest)).is_false()
 

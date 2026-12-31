@@ -423,6 +423,7 @@ public partial class Player
                 "WaterBolt" => 17f / 60f,
                 "BeeGun" => 12f / 60f,
                 "WaspGun" => 18f / 60f,
+                "BeeKeeper" => 20f / 60f,
                 "LaserRifle" => 12f / 60f,
                 "HeatRay" => 10f / 60f,
                 "StaffofEarth" => 24f / 60f,
@@ -756,6 +757,11 @@ public partial class Player
                     // Hook: notify mods of item hit
                     if (selected.ItemId != null)
                         HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, dmgKind);
+
+                    // Bee Keeper (1123): successful melee hit releases 1-3 homing bees.
+                    if (!isWhip && selected.ItemId == "BeeKeeper" && target is Node3D beeKeeperTarget)
+                        SpawnBeeKeeperBees(beeKeeperTarget.GlobalPosition + Vector3.Up * 0.7f,
+                            knockbackDir, damage);
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;

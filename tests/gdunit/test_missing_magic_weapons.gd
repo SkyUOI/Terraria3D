@@ -763,21 +763,25 @@ func test_legacy_magic_spec_projectile_upgrades() -> void:
 		assert_bool(water.DieOnTerrain).is_true()
 	await _clear_combat()
 	# Bee Gun / Wasp Gun: Projectile 181/189 sprites, penetrating 3, static immunity,
-	# 800 px homing; Wasp gets 10 armor penetration and higher speed.
-	for spec in [["BeeGun", "Projectile_181", 4, 11.25, 10.0], ["WaspGun", "Projectile_189", 4, 16.875, 10.0]]:
+	# 800 px homing; Wasp gets 10 armor penetration and higher speed. Vanilla fires
+	# 1-3 (+bonus) bees for Bee Gun and 2-4 wasps for Wasp Gun per use.
+	for spec in [["BeeGun", "Projectile_181", 4, 11.25, 1, 5], ["WaspGun", "Projectile_189", 4, 16.875, 2, 4]]:
 		var item_id: String = str(spec[0])
 		var sprite: String = str(spec[1])
 		var frames: int = int(spec[2])
 		var speed: float = float(spec[3])
+		var min_count: int = int(spec[4])
+		var max_count: int = int(spec[5])
 		player.ClearMainInventory()
 		player.GiveItem(item_id, 1)
 		assert_bool(player.SelectItemById(item_id)).is_true()
 		player.ResetUseCooldownForTest()
 		player.Mana = 500
 		player.UseSelectedItem()
-		var bee = _single(item_id)
-		assert_object(bee).override_failure_message(item_id + " UseSelectedItem projectile").is_not_null()
-		if bee != null:
+		var bees := _all_for(item_id)
+		assert_bool(bees.size() >= min_count and bees.size() <= max_count).override_failure_message(
+			"%s spawned %d projectiles, expected %d..%d" % [item_id, bees.size(), min_count, max_count]).is_true()
+		for bee in bees:
 			assert_str(str(bee.SpriteName)).is_equal(sprite)
 			assert_int(bee.SpriteFrames).is_equal(frames)
 			assert_float(bee.Velocity.length()).is_equal_approx(speed, 0.01)

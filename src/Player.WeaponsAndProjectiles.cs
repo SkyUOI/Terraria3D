@@ -807,6 +807,8 @@ public partial class Player
     {
         if (TryCastMissingMagicWeapon(itemId, baseDamage))
             return true;
+        if (itemId is "BeeGun" or "WaspGun")
+            return TryCastBeeGun(itemId, baseDamage);
         if (itemId is "BatScepter" or "Razorpine" or "BlizzardStaff")
             return TryCastMoonEventMagic(itemId, baseDamage);
         var spec = MagicWeaponSpec(itemId);

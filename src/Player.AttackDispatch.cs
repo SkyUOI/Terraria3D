@@ -1,0 +1,1260 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+using Terraria3D.audio;
+using Terraria3D.buffs;
+using Terraria3D.entities;
+using Terraria3D.entities.bosses;
+using Terraria3D.entities.npcs;
+using Terraria3D.items;
+using Terraria3D.modding.hooks;
+using Terraria3D.world;
+
+namespace Terraria3D;
+
+public partial class Player
+{
+    /// <summary>Use the selected hotbar item — weapon swing, tool, or consumable.</summary>
+    // ── Vanilla Item.UseSound playback helpers ────────────────────────
+
+    /// <summary>
+    /// Play the item's vanilla <c>Item.UseSound</c> (with its source volume,
+    /// pitch variance and random Item_1/18/19 or trackable variant roll).
+    /// Returns false when the item has no UseSound or playback is unavailable.
+    /// </summary>
+    private bool TryPlayItemUseSound(string? itemId, float volumeDb = -4f, float pitchOffset = 0f) =>
+        !string.IsNullOrEmpty(itemId) &&
+        SoundManager.PlayItemUse(itemId!, GlobalPosition, 1f, pitchOffset, volumeDb);
+
+    private void PlayItemUseOrSound(
+        string? itemId,
+        string fallbackSound,
+        float fallbackVolumeDb = -4f,
+        float fallbackPitchJitter = 0.08f,
+        float useVolumeDb = -4f)
+    {
+        if (TryPlayItemUseSound(itemId, useVolumeDb)) return;
+        SoundManager.Play(fallbackSound, fallbackVolumeDb, fallbackPitchJitter);
+    }
+
+    /// <summary>Positional variant of <see cref="PlayItemUseOrSound"/> for teleports that emit at two points.</summary>
+    private void PlayItemUseOrSoundAt(
+        string? itemId,
+        Vector3 position,
+        string fallbackSound,
+        float fallbackPitchJitter = 0.08f,
+        float useVolumeDb = -4f)
+    {
+        if (!string.IsNullOrEmpty(itemId) &&
+            SoundManager.PlayItemUse(itemId!, position, 1f, 0f, useVolumeDb)) return;
+        SoundManager.PlayAt(fallbackSound, position, useVolumeDb, fallbackPitchJitter);
+    }
+
+    private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = -6f, float pitchOffset = 0f)
+    {
+        if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        SoundManager.PlaySwing();
+        return false;
+    }
+
+    private bool PlayItemUseOrBow(items.ItemStack selected, float useVolumeDb = -5f, float pitchOffset = 0f)
+    {
+        if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        SoundManager.PlayBow();
+        return false;
+    }
+
+    private bool PlayItemUseOrMagic(items.ItemStack selected, float useVolumeDb = -5f, float pitchOffset = 0f)
+    {
+        if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        SoundManager.PlayMagic();
+        return false;
+    }
+
+    private void PerformAttack()
+    {
+        if (HasBuff("Stoned")) return;
+        var selected = Inventory.SelectedItem;
+        if (selected == null || selected.IsEmpty) return;
+        var type = selected.Type;
+        if (type == null) return;
+        string? selectedId = selected.ItemId;
+
+        // Smart Cursor item steps that use the resolved highlight instead of the camera ray
+        // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).
+        if (TryUseSmartCursorSpecialAction(selected)) return;
+
+        // Vanilla WorldGen.PlaceTile staffOfRegrowthBonus: Staff of Regrowth / Acorn Axe
+        // aimed directly at Dirt, Stone or GrayBrick converts it in place.
+        if (selected.ItemId != null && SmartCursorHelper.IsStaffOfRegrowth(selected.ItemId))
+        {
+            int staffBoost = TileInteractionBoost(selected.ItemId, placement: true);
+            using var staffHit = RaycastTerrain(TileInteractionRayDistanceBlocks(staffBoost));
+            if (staffHit != null && IsInTileInteractionRange(staffHit.Position, staffBoost))
+            {
+                if (Blocks.IsHerbModel(_main.GetVoxelModel(staffHit.Position)))
+                {
+                    using var harvestTool = _main.Terrain.GetVoxelTool();
+                    if (harvestTool != null && CutPlant(harvestTool, staffHit.Position))
+                    {
+                        _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+                        return;
+                    }
+                }
+                if (TryApplyStaffOfRegrowth(staffHit.Position))
+                {
+                    SoundManager.Play("Dig_0", -5f);
+                    _useCooldown = Mathf.Max(_useCooldown, 0.20f);
+                    return;
+                }
+            }
+        }
+
+        // Alchemy herb seeds (Items 307..312, 2357) are Material items in this registry,
+        // so route direct place attempts before category dispatch.
+        if (selected.ItemId != null && SmartCursorHelper.IsHerbSeedItem(selected.ItemId))
+        {
+            if (TryPlaceBlock()) _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+            return;
+        }
+        // Rope-family items are Material/Block entries without createTile metadata in
+        // items.json; route placement and Vanilla aiStyle 35 rope coil throws explicitly.
+        if (selected.ItemId != null && RopeRules.IsRopeItem(selected.ItemId))
+        {
+            if (TryPlaceBlock()) _useCooldown = Mathf.Max(_useCooldown, 8f / 60f);
+            return;
+        }
+        if (selected.ItemId != null && RopeRules.IsRopeCoilItem(selected.ItemId))
+        {
+            if (TryUseRopeCoil(selected.ItemId)) _useCooldown = Mathf.Max(_useCooldown, 20f / 60f);
+            return;
+        }
+
+        // Vanilla PlaceThing_PaintScraper_LongMoss also works on directly aimed LongMoss,
+        // independent of Smart Cursor targeting.
+        if (selected.ItemId != null && SmartCursorHelper.IsPaintScraper(selected.ItemId) &&
+            TryScrapePaintDirectAim(selected.ItemId))
+        {
+            _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+            return;
+        }
+
+        // Special tools / equipment activated directly from hotbar
+        if (selected.ItemId != null && _main?.Wiring != null &&
+            WiringSystem.IsWiringToolItem(selected.ItemId))
+        {
+            int wiringBoost = TileInteractionBoost(selected.ItemId, placement: true);
+            using var wiringHit = RaycastTerrain(TileInteractionRayDistanceBlocks(wiringBoost));
+            if (wiringHit != null)
+            {
+                Vector3I wiringTarget = selected.ItemId == "ActuationRod"
+                    ? wiringHit.Position : wiringHit.PreviousPosition;
+                bool wiringUsed = IsInTileInteractionRange(wiringTarget, wiringBoost) &&
+                    TryPlaceWiringItemAt(wiringTarget, selected.ItemId);
+                if (!wiringUsed && selected.ItemId == "WireCutter" && wiringTarget != wiringHit.Position &&
+                    IsInTileInteractionRange(wiringHit.Position, wiringBoost))
+                    wiringUsed = TryPlaceWiringItemAt(wiringHit.Position, selected.ItemId);
+                if (wiringUsed)
+                    _useCooldown = Mathf.Max(_useCooldown, 0.12f);
+            }
+            return;
+        }
+        if (selected.ItemId == "WoodFishingPole")
+        {
+            _main?.Fishing?.CastOrReel(this, _camera3D, _main.FluidSystem);
+            return;
+        }
+        if (selected.ItemId is "BugNet" or "GoldenBugNet" or "FireproofBugNet")
+        {
+            _swingDuration = SwingDuration;
+            _swingTimer = _swingDuration;
+            PlayItemUseOrSwing(selected);
+            bool caught = TryCatchAmbientCritter(selected.ItemId);
+            _useCooldown = Mathf.Max(_useCooldown, caught ? 0.35f : 0.30f);
+            return;
+        }
+        if (SpecialEquip?.IsHookItemId(selected.ItemId) == true)
+        {
+            FireGrapplingHook();
+            return;
+        }
+        if (SpecialEquip?.IsMountItemId(selected.ItemId) == true)
+        {
+            ToggleMount();
+            return;
+        }
+        if (selected.ItemId == "MechdusaSummon")
+        {
+            if (WorldPlan.Mechdusa && _main?.SpawnManager != null && !_main.SpawnManager.AnyMechdusaTargetAlive())
+            {
+                bool summoned = _main.Network?.IsClient == true
+                    ? RequestMechdusaSpawn()
+                    : _main.SpawnManager.SpawnMechdusaNearPlayer() != null;
+                if (summoned)
+                {
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    SoundManager.PlayBossRoar();
+                    _useCooldown = Mathf.Max(_useCooldown, 0.5f);
+                }
+            }
+            return;
+        }
+        if (selected.ItemId is "TeamHairDye" or "HairDyeRemover")
+        {
+            HairDyeId = selected.ItemId == "TeamHairDye" ? "TeamHairDye" : string.Empty;
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            RefreshAppearance();
+            PlayItemUseOrSound(selectedId, "Menu_Tick", -4f, 0.04f);
+            return;
+        }
+        if (selected.ItemId == "GoodieBag")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenGoodieBag();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "Present")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenPresent();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "HerbBag")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenHerbBag();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "CanOfWorms")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenCanOfWorms();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "Oyster")
+        {
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            OpenOyster();
+            SoundManager.PlayCoins();
+            return;
+        }
+        if (selected.ItemId == "Bottle")
+        {
+            if (TryFillBottleWithHoney()) return;
+        }
+        // Recall/travel items are registered as materials/accessories in this project,
+        // so handle them before category-specific weapon/block/consumable branches.
+        if (selected.ItemId == "RodofDiscord")
+        {
+            TryUseRodOfDiscord();
+            return;
+        }
+        if (selected.ItemId == "CellPhone")
+        {
+            UseCellPhoneTeleport();
+            return;
+        }
+        if (selected.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
+            "ShellphoneHell" or "ShellphoneDummy")
+        {
+            UseShellphoneTeleport(selected.ItemId);
+            return;
+        }
+        if (selected.ItemId == "MagicConch")
+        {
+            UseMagicConch();
+            return;
+        }
+        if (selected.ItemId == "DemonConch")
+        {
+            UseDemonConch();
+            return;
+        }
+        var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
+        float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
+        int baseDamage = ComputeSelectedWeaponBaseDamage(type);
+        int weaponCritBonus = SelectedItemCriticalBonus;
+        int weaponArmorPenetration = selectedPrefix?.ArmorPenetration ?? 0;
+
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
+        {
+            // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 36 ticks for the rest.
+            float summonUseTime = selected.ItemId is "SlimeStaff" or "PygmyStaff" or "RavenStaff"
+                ? 28f / 60f : 36f / 60f;
+            _useCooldown = Mathf.Max(_useCooldown, summonUseTime);
+            SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), playSound: true);
+            return;
+        }
+        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")
+        {
+            // Vanilla sentry staff useTime 30 ticks.
+            _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
+            SpawnPlayerSentry(selected.ItemId, ComputeSummonDamage(baseDamage));
+            PlayItemUseOrMagic(selected);
+            return;
+        }
+        if (selected.ItemId != null && Dd2SentryTower.ItemSpecs.ContainsKey(selected.ItemId))
+        {
+            // Vanilla DD2 sentry staff useTime 30 ticks.
+            _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
+            TryUseDd2SentryTower(selected.ItemId, ComputeSummonDamage(baseDamage));
+            return;
+        }
+        if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket"
+            or "BottomlessBucket" or "BottomlessLavaBucket" or "BottomlessHoneyBucket" or "BottomlessShimmerBucket")
+        {
+            // Vanilla bucket useTime 10 ticks.
+            _useCooldown = Mathf.Max(_useCooldown, 10f / 60f);
+            UseBucket(selected);
+            return;
+        }
+        if (selected.ItemId == "PortalGun")
+        {
+            FirePortalGun(false);
+            _useCooldown = 0.25f;
+            return;
+        }
+        if (selected.ItemId is "PumpkinMoonMedallion" or "NaughtyPresent")
+        {
+            TryUseMoonEventSummon(selected);
+            return;
+        }
+        if (selected.ItemId == "PirateMap")
+        {
+            TryUsePirateMap(selected);
+            return;
+        }
+        if (selected.ItemId == "SnowGlobe")
+        {
+            TryUseSnowGlobe(selected);
+            return;
+        }
+        if (selected.ItemId == "TorchGodsFavor")
+        {
+            TryUseTorchGodsFavor();
+            return;
+        }
+        if (selected.ItemId is "Clentaminator" or "Clentaminator2")
+        {
+            if (TryUseClentaminator(selected.ItemId == "Clentaminator2"))
+                _useCooldown = Mathf.Max(_useCooldown, 5f / 60f);
+            return;
+        }
+
+        if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
+        {
+            // Vanilla ItemCheck_PayMana_GetManaCostToPay gates magic items before
+            // ApplyItemTime/UseSound: insufficient mana does not swing, cast, or play sound.
+            if (selected.ItemId != null)
+            {
+                int magicManaCost = GetMagicManaCost(selected.ItemId);
+                if (magicManaCost >= 0 &&
+                    (_camera3D == null || _main == null || Mana < magicManaCost))
+                    return;
+            }
+            float scytheWhipSpeed = selected.ItemId == "ScytheWhip" && Buffs.HasBuff("ScytheWhip") ? 1.35f : 1f;
+            bool isShovel = MiningSystem.IsShovelTool(selected.ItemId);
+            bool isMiningTool = isShovel || (type.Category == ItemCategory.Tool &&
+                VanillaToolStats.TryGet(selected.ItemId, out ToolStats swingMiningStats) &&
+                swingMiningStats.IsMiningTool);
+            float meleeSpeed = UsesMeleeSpeedBonus(selected.ItemId, type) ? MeleeSpeedMultiplier : 1f;
+            if (isMiningTool)
+            {
+                // Tool animation uses vanilla useAnimation; pickSpeed applies to pickaxes.
+                // Gravedigger's Shovel (ItemID 4711) uses useTime 14 / useAnimation 22.
+                _swingDuration = (isShovel
+                    ? Mathf.Max(1, (int)(MiningSystem.GravediggerShovelAnimationTicks * PickSpeedMultiplier))
+                    : ToolAnimationTicks(selected.ItemId)) / 60f;
+            }
+            else
+            {
+                // Vanilla Player.ApplyItemAnimation: meleeSpeed multiplies melee weapon animation/use
+                // time; mining tools use their own useAnimation above.
+                _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed * meleeSpeed);
+            }
+            _swingTimer = _swingDuration;
+            float baseCooldown = selected.ItemId switch
+            {
+                "SDMG" => 0.085f,
+                "Celeb2" => 0.10f,
+                "LastPrism" or "LunarFlareBook" => 10f / 60f,
+                "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" => 0.42f,
+                "RedsYoyo" or "ValkyrieYoyo" => 25f / 60f,
+                "BubbleGun" => 9f / 60f,
+                "RazorbladeTyphoon" => 40f / 60f,
+                "PiercingStarlight" => 0.12f,
+                "FairyQueenMagicItem" => 2f / 60f,
+                "FairyQueenRangedItem" => 0.28f,
+                "SparkleGuitar" => 6f / 60f,
+                "EmpressBlade" => 0.36f,
+                "PewMaticHorn" => 0.25f,
+                "WeatherPain" => 45f / 60f,
+                "LucyTheAxe" => 0.25f,
+                "DD2SquireBetsySword" => 0.33f,
+                "DD2BetsyBow" => 0.5f,
+                "ApprenticeStaffT3" => 20f / 60f,
+                "MonkStaffT3" => 0.5f,
+                "DD2SquireDemonSword" => 0.33f,
+                "MonkStaffT1" => 0.5f,
+                "MonkStaffT2" => 0.45f,
+                "DD2PhoenixBow" => 0.3f,
+                "BookStaff" => 3f / 60f,
+                // MagicWeaponSpec fallback items: vanilla Item.useTime / 60.
+                "WandOfSparking" => 26f / 60f,
+                "WaterBolt" => 17f / 60f,
+                "BeeGun" => 12f / 60f,
+                "WaspGun" => 18f / 60f,
+                "LaserRifle" => 12f / 60f,
+                "HeatRay" => 10f / 60f,
+                "StaffofEarth" => 24f / 60f,
+                "NettleBurst" => 25f / 60f,
+                "LeafBlower" => 5f / 60f,
+                // Pirate drops: vanilla useTime / 60.
+                "Cutlass" => 16f / 60f,
+                "CoinGun" => 8f / 60f,
+                "DeadCellsBarrelLauncher" => 40f / 60f,
+                // Martian drops: vanilla useTime / 60.
+                "LaserMachinegun" => 20f / 60f,
+                "ElectrosphereLauncher" => 12f / 60f,
+                "Xenopopper" => 21f / 60f,
+                "LaserDrill" => 6f / 60f,
+                "ChargedBlasterCannon" => 20f / 60f,
+                "InfluxWaver" => 20f / 60f,
+                "ArcSurge" => 6f / 60f,
+                // Moon event weapons: vanilla useTime / 60.
+                "CandyCornRifle" => 0.15f,
+                "JackOLanternLauncher" => 25f / 60f,
+                "StakeLauncher" => 0.20f,
+                "ChainGun" => 4f / 60f,
+                "ElfMelter" => 0.10f,
+                "SnowmanCannon" => 0.25f,
+                "BatScepter" => 0.20f,
+                "Razorpine" => 8f / 60f,
+                "BlizzardStaff" => 5f / 60f,
+                "TheHorsemansBlade" => 26f / 60f,
+                "ChristmasTreeSword" => 23f / 60f,
+                "NorthPole" => 0.50f,
+                "ScytheWhip" => 27f / 60f,
+                // Guided/homing core magic staves: vanilla useTime / 60.
+                "MagicMissile" => 22f / 60f,
+                "RainbowRod" => 25f / 60f,
+                "Flamelash" => 30f / 60f,
+                "SpiritFlame" => 22f / 60f,
+                "MeteorStaff" => 10f / 60f,
+                "NebulaArcanum" => 30f / 60f,
+                "NebulaBlaze" => 12f / 60f,
+                _ => 0.28f,
+            };
+            if (MagicWeaponCatalog.TryGetUseTimeSeconds(selected.ItemId, out float catalogUseCooldown))
+                baseCooldown = catalogUseCooldown;
+            if (selected.ItemId == "ScytheWhip")
+                baseCooldown /= scytheWhipSpeed;
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
+            if (isMiningTool)
+            {
+                // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
+                // itemTime = (int)(useTime * pickSpeed); axe/hammer branches ApplyItemTime(useTime).
+                // Gravedigger's Shovel UseShovel sets itemTime = (int)(useTime * pickSpeed).
+                // Do not apply the generic 0.12s weapon floor to mining tools.
+                int miningUseTicks = isShovel
+                    ? Mathf.Max(1, (int)(MiningSystem.GravediggerShovelUseTicks * PickSpeedMultiplier))
+                    : ToolUseTicks(selected.ItemId);
+                _useCooldown = Math.Max(1f / 60f, miningUseTicks / 60f);
+            }
+            else
+            {
+                float useCooldown = baseCooldown / Math.Max(0.25f, 1f + prefixSpeed);
+                if (type.Category == ItemCategory.Tool)
+                    useCooldown *= PickSpeedMultiplier;
+                else if (meleeSpeed != 1f)
+                    useCooldown /= meleeSpeed;
+                _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f, useCooldown);
+                if (MagicWeaponCatalog.Exists(selected.ItemId) || MagicWeaponSpec(selected.ItemId).BaseCost >= 0)
+                    _useCooldown = Math.Max(1f / 60f, useCooldown);
+            }
+
+            // Vanilla Player.ItemCheck_CutTiles Sickle (1786) branch: cut the targeted
+            // plant first, then fall through to normal melee if no cuttable plant was hit.
+            if (selected.ItemId == PlantDropRules.SickleItemId && TryUseSickleCut()) return;
+
+            // Moon event ranged weapons (CandyCornRifle, JackOLanternLauncher, StakeLauncher,
+            // ChainGun, SnowmanCannon, ElfMelter) consume their vanilla ammo.
+            if (selected.ItemId != null && IsMoonEventGun(selected.ItemId))
+            {
+                if (TryFireMoonEventGun(selected.ItemId, baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Pirate drops: Coin Gun fires 158/159/160/161 from coins; Dead Cells Barrel
+            // Launcher fires Projectile 1023 bouncing explosive barrels.
+            if (selected.ItemId == "CoinGun")
+            {
+                if (TryFireCoinGun(baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            if (selected.ItemId == "DeadCellsBarrelLauncher")
+            {
+                if (TryFireBarrelLauncher(baseDamage))
+                    PlayItemUseOrSound(selected.ItemId, "Item_14", -3f, 0.08f);
+                return;
+            }
+            // Martian drops: ElectrosphereLauncher consumes Rockets (Projectile 442 -> 443),
+            // Xenopopper consumes Bullets (4-5 Projectile 444 bubbles that burst into shots).
+            if (selected.ItemId == "ElectrosphereLauncher")
+            {
+                if (TryFireElectrosphereLauncher(baseDamage))
+                    PlayItemUseOrSound(selected.ItemId, "Item_92", -4f, 0.06f);
+                return;
+            }
+            if (selected.ItemId == "Xenopopper")
+            {
+                if (TryFireXenopopper(baseDamage, weaponCritBonus))
+                    PlayItemUseOrSound(selected.ItemId, "Item_95", -4f, 0.06f);
+                return;
+            }
+            // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
+            // Pew-matic Horn converts bullets into Projectile 968 shots.
+            if (selected.ItemId is "SDMG" or "Celeb2" or "PewMaticHorn")
+            {
+                if (TryFireGun(selected.ItemId, baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Thrown Melee yoyo/flail: flies out with authentic projectile sprite, hits and returns.
+            if (selected.ItemId is "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" or "RedsYoyo" or "ValkyrieYoyo")
+            {
+                FireTerrarianYoyo(baseDamage, selected.ItemId);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
+
+            // Flying Dragon (3827): swings and launches Projectile 684 energy forward.
+            if (selected.ItemId == "DD2SquireBetsySword")
+            {
+                FireFlyingDragon(baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
+            // Aerial Bane (3859): one arrow -> six Projectile 710 arrows; splits on hit.
+            if (selected.ItemId == "DD2BetsyBow")
+            {
+                if (TryFireAerialBane(baseDamage, weaponCritBonus)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Sky Dragon's Fury (3858): channeled melee sweep projectile 707.
+            if (selected.ItemId == "MonkStaffT3")
+            {
+                FireSkyDragonsFury(baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
+            // Sleepy Octopod (3835): spin attack + delayed ground smash Projectile 698 (3x damage, +25 crit).
+            if (selected.ItemId == "MonkStaffT1")
+            {
+                FireSleepyOctopod(baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
+            // Phantom Phoenix (3854): alternating arrows; every 3rd shot is a 2x damage phoenix projectile.
+            if (selected.ItemId == "DD2PhoenixBow")
+            {
+                if (TryFirePhantomPhoenix(baseDamage, weaponCritBonus)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Tsunami: vanilla bow that fires five arrows at once for one arrow consumed.
+            if (selected.ItemId == "Tsunami")
+            {
+                if (TryFireBow(baseDamage, 5)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Eventide (FairyQueenRangedItem 4953): five-arrow fan with a double-damage piercing middle shot (932).
+            if (selected.ItemId == "FairyQueenRangedItem")
+            {
+                if (TryFireEventide(baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Ranged Bows: consume an arrow from Ammo slots first, then main inventory
+            if (selected.ItemId != null && selected.ItemId.EndsWith("Bow", StringComparison.OrdinalIgnoreCase))
+            {
+                if (TryFireBow(baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+
+            // Lunar Flare Book: three Projectile_645 flares fall from the sky onto the aimed point,
+            // each exploding in a magic AoE when it lands.
+            if (selected.ItemId == "LunarFlareBook")
+            {
+                int flareCost = ApplySelectedItemManaCost(9);
+                bool fired = false;
+                if (_main != null && Mana >= flareCost)
+                {
+                    Mana -= flareCost;
+                    FireLunarFlares(baseDamage);
+                    fired = true;
+                }
+                if (fired) PlayItemUseOrMagic(selected);
+                return;
+            }
+
+            // Martian magic weapons: Laser Machinegun (2 Projectile 440 bolts), Charged Blaster
+            // Cannon (Projectile 459 orb) and Arc Surge (instant Projectile 1122 lightning arcs).
+            if (selected.ItemId is "LaserMachinegun" or "ChargedBlasterCannon" or "ArcSurge")
+            {
+                bool fired = selected.ItemId switch
+                {
+                    "LaserMachinegun" => TryFireLaserMachinegun(baseDamage),
+                    "ChargedBlasterCannon" => TryFireChargedBlasterCannon(baseDamage),
+                    _ => TryFireArcSurge(baseDamage),
+                };
+                if (fired)
+                {
+                    string sound = selected.ItemId switch
+                    {
+                        "LaserMachinegun" => "Item_91",
+                        "ChargedBlasterCannon" => "Item_75",
+                        _ => "Item_15",
+                    };
+                    PlayItemUseOrSound(selected.ItemId, sound, -4f, 0.06f);
+                }
+                return;
+            }
+
+            // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
+            if (selected.ItemId != null)
+            {
+                if (TryCastMagicWeapon(selected.ItemId, baseDamage))
+                {
+                    if (selected.ItemId != "HiveWand") PlayItemUseOrMagic(selected);
+                    return;
+                }
+                // A recognized magic weapon that failed to cast must not fall through
+                // into melee swing/sound (e.g. insufficient mana).
+                if (GetMagicManaCost(selected.ItemId) >= 0)
+                    return;
+            }
+
+            // Moon event melee projectiles: Horseman's Blade (997 -> pumpkins), Christmas Tree
+            // Sword (907 -> 335 shards), North Pole (342 -> 344 snowflakes).
+            if (selected.ItemId is "TheHorsemansBlade" or "ChristmasTreeSword" or "NorthPole")
+            {
+                if (TryFireMoonEventMelee(selected.ItemId, baseDamage, weaponCritBonus))
+                    PlayItemUseOrSwing(selected);
+                return;
+            }
+
+            // Boomerang / chakram melee weapons (Projectile.cs aiStyle 3).
+            if (selected.ItemId != null &&
+                TryThrowBoomerangWeapon(selected.ItemId, baseDamage, weaponCritBonus))
+            {
+                PlayItemUseOrSwing(selected);
+                return;
+            }
+
+            // Spear / jousting-lance melee weapons (Projectile.cs aiStyle 19 AI_019_Spears).
+            // TryUseSpearWeapon handles PlayItemUseOrSwing itself so channeled lances do not
+            // replay the use sound on held-use repeats.
+            if (selected.ItemId != null &&
+                TryUseSpearWeapon(selected.ItemId, baseDamage, weaponCritBonus))
+                return;
+
+            PlayItemUseOrSwing(selected);
+
+            bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
+            // Legendary Beam Swords (Starfury / TerraBlade / Meowmere / StarWrath) also launch a bonus 3D energy projectile!
+            if (selected.ItemId is "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath")
+                FireSwordBeam(selected.ItemId, ComputeMeleeDamage(baseDamage),
+                    weaponCritBonus + MeleeCritChance);
+            // Influx Waver (2880): launches Projectile 451 that teleports between nearby foes.
+            if (selected.ItemId == "InfluxWaver")
+                FireInfluxWaverProjectile(baseDamage, weaponCritBonus);
+
+            // Melee: sphere cast in front of the camera
+            bool hitEntity = false;
+            IDamageable? meleeHitTarget = null;
+            var spaceState = GetWorld3D().DirectSpaceState;
+            var origin = _camera3D.GlobalPosition;
+            float range = isWhip ? 4.2f * WhipRangeMultiplier : (selected.ItemId == "PiercingStarlight" ? 3.1f : 2.5f);
+
+            var sphere = new SphereShape3D { Radius = 1.0f };
+            var query = new PhysicsShapeQueryParameters3D
+            {
+                Shape = sphere,
+                Transform = new Transform3D(Basis.Identity, origin - _camera3D.GlobalBasis.Z * range),
+                CollisionMask = 1,
+            };
+            var results = spaceState.IntersectShape(query);
+            int whipHitsThisSwing = 0;
+            var whipHitIds = new System.Collections.Generic.HashSet<ulong>();
+
+            foreach (var result in results)
+            {
+                var collider = result["collider"].As<Node>();
+                if (collider is not entities.npcs.Npc && collider is IDamageable target && target != this && !target.IsDead)
+                {
+                    if (isWhip && !whipHitIds.Add(collider.GetInstanceId()))
+                        continue;
+                    bool crit = !isWhip && RollCritical(weaponCritBonus + MeleeCritChance);
+                    int damage = isWhip ? ComputeSummonDamage(baseDamage) : ComputeMeleeDamage(baseDamage);
+                    Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
+                    float meleeKnockback = ApplySelectedPrefixKnockback(
+                        type.KnockBack ?? 5f);
+                    DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
+
+                    // Hook: allow mods to modify item damage
+                    if (selected.ItemId != null)
+                        damage = HookManager.FireWithReturn<int>(
+                            "ModifyItemDamage", selected.ItemId, damage, dmgKind, damage);
+
+                    if (isWhip)
+                    {
+                        var tagInfo = GetWhipTagInfo(selected.ItemId!);
+                        collider.SetMeta("whip_tagged", true);
+                        collider.SetMeta("whip_tag_bonus", tagInfo.Damage);
+                        collider.SetMeta("whip_tag_crit", tagInfo.CritChance);
+                        collider.SetMeta("whip_tag_item", selected.ItemId!);
+                        // Vanilla TagEffectStack: default tag duration 240 ticks (4s);
+                        // Constellation Whip keeps its tag for 480 ticks (8s).
+                        collider.SetMeta("whip_tag_expire", Time.GetTicksMsec() * 0.001 + tagInfo.DurationSeconds);
+                        WhipTagsAppliedTotal++;
+                        whipHitsThisSwing++;
+                        if (selected.ItemId == "ScytheWhip")
+                        {
+                            // Dark Harvest (item 4680): 15 tag damage, 3s Harvest Time whip-speed buff
+                            // (vanilla buff 311), and minion hits proc Projectile 916 black lightning.
+                            collider.SetMeta("scythe_whip_tagged", true);
+                            if (BuffRegistry.Exists("ScytheWhip"))
+                                ApplyBuff("ScytheWhip", 3f);
+                        }
+                    }
+
+                    if (target is Entity flaskTarget)
+                        damage = ApplyFlaskImbueToEntity(flaskTarget, damage, applyNaniteDamageBoost: !isWhip);
+                    if (isWhip && target is Entity whipVictim)
+                    {
+                        // Vanilla whip Projectile uses local NPC immunity (-1 cooldown); each swing
+                        // is a fresh projectile and bypasses the target's global 0.66s i-frame.
+                        whipVictim.ReceiveDamage(damage, knockbackDir, meleeKnockback, dmgKind, playerAttack: true,
+                            respectInvincibility: false, crit: false, rollDamageVariance: true,
+                            armorPenetration: weaponArmorPenetration);
+                    }
+                    else
+                    {
+                        target.TakeDamage(damage, knockbackDir, meleeKnockback, dmgKind, crit, rollDamageVariance: true,
+                            armorPenetration: weaponArmorPenetration);
+                    }
+
+                    // Hook: notify mods of item hit
+                    if (selected.ItemId != null)
+                        HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, dmgKind);
+
+                    GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
+                    hitEntity = true;
+                    meleeHitTarget ??= target;
+                    // Vanilla whips sweep their arc and can tag multiple enemies in one swing.
+                    if (!isWhip)
+                        break;
+                    continue;
+                }
+                if (!isWhip)
+                    continue;
+            }
+            if (isWhip)
+                WhipTargetsHitLastSwing = whipHitsThisSwing;
+            // Ghastly Glaive (3836): striking an enemy summons a homing monk ghast (Projectile 700).
+            if (hitEntity && selected.ItemId == "MonkStaffT2" && meleeHitTarget is Node3D ghastTarget &&
+                _main != null && _camera3D != null)
+            {
+                Vector3 ghastOrigin = ghastTarget.GlobalPosition - _camera3D.GlobalBasis.Z.Normalized() * 1.2f +
+                    _camera3D.GlobalBasis.X.Normalized() * (GD.Randf() < 0.5f ? -1.2f : 1.2f) + Vector3.Up * 0.9f;
+                Vector3 ghastAim = (ghastTarget.GlobalPosition + Vector3.Up * 0.6f - ghastOrigin).Normalized();
+                var ghast = new MagicProjectile
+                {
+                    Name = "MonkStaffGhast",
+                    OwnerPlayer = this,
+                    Position = ghastOrigin,
+                    Velocity = ghastAim * 12f,
+                    Damage = ComputeMeleeDamage(baseDamage),
+                    CritChance = weaponCritBonus + MeleeCritChance,
+                    ApplyDamageVariance = true,
+                    ArmorPenetration = weaponArmorPenetration,
+                    Knockback = ApplySelectedPrefixKnockback(7f),
+                    PierceRemaining = 999,
+                    BoltColor = new Color(0.62f, 0.86f, 1f),
+                    Kind = DamageType.Melee,
+                    SpriteName = "Projectile_700",
+                    SpriteFrames = 4,
+                    SpritePixelWorldSize = 0.03125f,
+                    SpriteFps = 12f,
+                    LifeSeconds = 1.0f,
+                    CollisionRadius = 0.75f,
+                };
+                _main.AddChild(ghast);
+                ghast.GlobalPosition = ghastOrigin;
+            }
+
+            if (!hitEntity && isShovel)
+                TryUseGravediggerShovel();
+            if (!hitEntity && type.Category == ItemCategory.Tool)
+            {
+                // Any tool with hammer power strikes walls (and altars) inside TryMineOrChop;
+                // wall strikes override the cooldown to vanilla sItem.useTime / 2 there.
+                TryMineOrChop();
+            }
+        }
+        // Several explicit definitions (e.g. golden pirate furniture, UltrabrightTorch) are materials.
+        // The placed mesh / torch registries determine whether their world action is placement.
+        else if (type.Category == ItemCategory.Block || PlacedHouseItem.HasModel(selected.ItemId) ||
+            MoonBossTrophyCatalog.TryGet(selected.ItemId, out _) ||
+            TorchGodCatalog.IsTorchItem(selected.ItemId))
+        {
+            if (TryPlaceBlock())
+                _useCooldown = Mathf.Max(_useCooldown, PlacementCooldownSeconds);
+        }
+        else if (type.Category == ItemCategory.Armor && !string.IsNullOrEmpty(selected.ItemId))
+        {
+            EquipSelectedArmor(selected.ItemId);
+        }
+        else if (type.Category == ItemCategory.Accessory && !string.IsNullOrEmpty(selected.ItemId))
+        {
+            EquipAccessory(selected.ItemId);
+        }
+        else if (type.Category == ItemCategory.Consumable)
+        {
+            if (selected.ItemId == "SuspiciousLookingEye")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("EyeOfCthulhu");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "SlimeCrown")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("KingSlime");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "ClothierVoodooDoll")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("Skeletron");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "GuideVoodooDoll")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("WallOfFlesh");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "CelestialSigil")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("MoonLord");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId == "WormFood")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer("EaterOfWorlds");
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId != null && BossCatalog.BossForSummonItem(selected.ItemId) is { } comBossId &&
+                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell" or "TruffleWorm" or "EmpressButterfly")
+            {
+                _main?.SpawnManager?.SpawnBossNearPlayer(comBossId!);
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId != null && BossCatalog.IsBossBag(selected.ItemId))
+            {
+                string bagId = selected.ItemId;
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                BossCatalog.OpenBossBag(bagId, this);
+                SoundManager.PlayCoins();
+                return;
+            }
+            if (selected.ItemId == "LifeCrystal")
+            {
+                if (HealthMax < 400)
+                {
+                    HealthMax = Math.Min(400, HealthMax + 20);
+                    Health = Math.Min(EffectiveMaxHealth, Health + 20);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    PlayItemUseOrSound(selectedId, "Item_4", -4f, 0.06f);
+                }
+                return;
+            }
+            if (selected.ItemId == "ManaCrystal")
+            {
+                if (ManaMax < 200)
+                {
+                    ManaMax = Math.Min(200, ManaMax + 20);
+                    Mana = Math.Min(EffectiveMaxMana, Mana + 20);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    PlayItemUseOrSound(selectedId, "Item_29", -4f, 0.06f);
+                }
+                return;
+            }
+            if (selected.ItemId == "QueenSlimeCrystal")
+            {
+                if (IsInHallowZone())
+                {
+                    _main?.SpawnManager?.SpawnBossNearPlayer("QueenSlime");
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    PlayItemUseOrMagic(selected);
+                }
+                return;
+            }
+            if (selected.ItemId == "DeerThing")
+            {
+                if (IsInSnowZone())
+                {
+                    _main?.SpawnManager?.SpawnBossNearPlayer("Deerclops");
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    PlayItemUseOrMagic(selected);
+                }
+                return;
+            }
+            if (selected.ItemId == "DD2ElderCrystal")
+            {
+                // Vanilla tile 466 interaction: place the carried crystal on a nearby stand.
+                TryPlaceEterniaCrystal();
+                return;
+            }
+            if (selected.ItemId == "ChumBucket")
+            {
+                // Vanilla ItemID 4608: consumable throw (Projectile 820, shootSpeed 7, useTime 19).
+                ThrowChumBucket();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 19f / 60f);
+                return;
+            }
+            if (selected.ItemId == "GelBalloon")
+            {
+                ThrowGelBalloon();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                return;
+            }
+            if (selected.ItemId is "LovePotion" or "StinkPotion")
+            {
+                // Vanilla ItemID 2352/2353: throw Projectile 370/371 (useTime 15 ticks).
+                ThrowAffectionPotion(selected.ItemId);
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 15f / 60f);
+                return;
+            }
+            if (selected.ItemId == "MagicMirror")
+            {
+                PrepareSpawn();
+                Enable = true;
+                return;
+            }
+            if (selected.ItemId == "RecallPotion")
+            {
+                // Vanilla ItemID 2350: one-shot teleport home, no Potion Sickness.
+                BeginRecallPotionUse("RecallPotion", Inventory.SelectedIndex);
+                return;
+            }
+            if (selected.ItemId == "TeleportationPotion")
+            {
+                // Vanilla ItemID 2351: random-location teleport, no buff.
+                UseTeleportationPotion();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                return;
+            }
+            if (selected.ItemId == "PotionOfReturn")
+            {
+                // Vanilla ItemID 4870: recall home and create a one-round-trip return portal.
+                BeginRecallPotionUse("PotionOfReturn", Inventory.SelectedIndex);
+                return;
+            }
+            if (selected.ItemId == "GenderChangePotion")
+            {
+                // Vanilla ItemID 2756: toggle male/female character flag.
+                UseGenderChangePotion();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                return;
+            }
+            if (selected.ItemId == "WormholePotion")
+            {
+                // Vanilla ItemID 2997: teleport to a multiplayer teammate; unusable/unconsumed without one.
+                if (TryUseWormholePotion())
+                {
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                }
+                return;
+            }
+            if (selected.ItemId == "RedPotion")
+            {
+                // Vanilla ItemID 678 (normal world): 11 debuffs for 216000 ticks = 3600s.
+                UseRedPotion();
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                _useCooldown = Mathf.Max(_useCooldown, 17f / 60f);
+                return;
+            }
+            if (selected.ItemId == "StrangeBrew")
+            {
+                // Vanilla ItemID 3001: random 70-120 heal, 40-70s Potion Sickness and
+                // 60/120/240-tick invulnerability roll (10%/20%/30%).
+                if (!Buffs.HasBuff("PotionSickness"))
+                {
+                    ApplyStrangeBrewEffect();
+                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (type.HealAmount > 0)
+            {
+                // Vanilla ItemCheck + ApplyPotionDelay: healing consumables are blocked while
+                // their Potion Sickness buff (21) is active and consume immediately when used.
+                bool potionSicknessActive = !string.IsNullOrEmpty(type.BuffOnUse) && Buffs.HasBuff(type.BuffOnUse);
+                if (!potionSicknessActive)
+                {
+                    Health = Math.Min(EffectiveMaxHealth, Health + type.HealAmount);
+                    if (!string.IsNullOrEmpty(type.BuffOnUse))
+                        Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (type.ManaAmount > 0)
+            {
+                if (Mana < EffectiveMaxMana)
+                {
+                    Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
+                    if (!string.IsNullOrEmpty(type.BuffOnUse))
+                        Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (selected.ItemId is "Bomb" or "Dynamite")
+            {
+                if (DetonateExplosive(selected.ItemId == "Dynamite" ? 3 : 2))
+                {
+                    PlayItemUseOrSound(selectedId, "Item_1", -6f, 0.08f);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (selected.ItemId == "PurificationPowder")
+            {
+                if (UsePurificationPowder())
+                {
+                    PlayItemUseOrSound(selectedId, "Item_1", -6f, 0.08f);
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                }
+                return;
+            }
+            if (selected.ItemId != null && PlayerAppearance.IsDyeItem(selected.ItemId))
+            {
+                AppliedDyeId = selected.ItemId;
+                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                RefreshAppearance();
+                PlayItemUseOrSound(selectedId, "Menu_Tick", -4f, 0.04f);
+                return;
+            }
+            if (type.BuffOnUse != null)
+                Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+            PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        }
+    }
+
+    /// <summary>Bomb/Dynamite: break a cube-ish sphere of voxels around the camera target.</summary>
+    private bool DetonateExplosive(int radius)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        var hit = RaycastTerrain(14f);
+        Vector3I center;
+        if (hit != null)
+        {
+            center = hit.Position;
+        }
+        else
+        {
+            Vector3 ahead = _camera3D.GlobalPosition - _camera3D.GlobalBasis.Z * 2.5f;
+            center = (Vector3I)_main.Terrain.ToLocal(ahead).Floor();
+        }
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        int radiusSq = radius * radius;
+        for (int dx = -radius; dx <= radius; dx++)
+            for (int dy = -radius; dy <= radius; dy++)
+                for (int dz = -radius; dz <= radius; dz++)
+                {
+                    if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
+                    Vector3I cell = center + new Vector3I(dx, dy, dz);
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    string blockId = Blocks.Id(model);
+                    if (string.IsNullOrEmpty(blockId) || blockId == "Air") continue;
+                    RemoveTerrainCell(tool, cell);
+                }
+        SoundManager.Play("Item_14", -3f, 0.08f);
+        return true;
+    }
+
+    private static readonly (string Id, string Mode)[] ClentaminatorSolutions =
+    [
+        ("GreenSolution", "Purify"),
+        ("BlueSolution", "Hallow"),
+        ("PurpleSolution", "Corruption"),
+        ("DarkBlueSolution", "Mushroom"),
+        ("RedSolution", "Crimson"),
+        ("SandSolution", "Sand"),
+        ("SnowSolution", "Snow"),
+        ("DirtSolution", "Dirt"),
+    ];
+
+    /// <summary>
+    /// Clentaminator / Terraformer (Item 779 / 5134): consumes one Solution ammo item and sprays
+    /// a 2-block (Terraformer 4-block) conversion sphere at the terrain target. Green Solution
+    /// purifies Hallow/Corruption/Crimson blocks; Blue/Purple/Red spread their respective biome.
+    /// </summary>
+    private bool TryUseClentaminator(bool terraformer)
+    {
+        if (_main?.Terrain == null) return false;
+        string solutionId = string.Empty;
+        string mode = string.Empty;
+        foreach (var (id, conversion) in ClentaminatorSolutions)
+        {
+            if (Inventory.CountItem(id) <= 0) continue;
+            solutionId = id;
+            mode = conversion;
+            break;
+        }
+        if (string.IsNullOrEmpty(solutionId)) return false;
+        using var hit = RaycastTerrain(terraformer ? 24f : 18f);
+        if (hit == null) return false;
+        var progress = _main.GetNodeOrNull<WorldProgress>("WorldProgress");
+        if (progress == null) return false;
+        progress.ConvertArea(hit.Position, terraformer ? 4 : 2, mode);
+        Inventory.ConsumeItem(solutionId, 1);
+        PlayItemUseOrSound(terraformer ? "Clentaminator2" : "Clentaminator", "Item_16", -5f, 0.06f);
+        return true;
+    }
+
+    /// <summary>Purification Powder: cleanse Corruption/Crimson/Hallow blocks near the target.</summary>
+    private bool UsePurificationPowder()
+    {
+        if (_main?.Terrain == null) return false;
+        var hit = RaycastTerrain(12f);
+        if (hit == null) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        const int radius = 4;
+        int converted = 0;
+        for (int dx = -radius; dx <= radius; dx++)
+            for (int dy = -radius; dy <= radius; dy++)
+                for (int dz = -radius; dz <= radius; dz++)
+                {
+                    if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+                    Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
+                    int model = (int)tool.GetVoxel(cell);
+                    if (model <= 0) continue;
+                    int next = WorldConvertRules.ConvertModel(model, WorldConvertRules.Purify);
+                    if (next == model) continue;
+                    tool.SetVoxel(cell, (ulong)next);
+                    _main.Persistence?.RecordVoxelEdit(cell, next);
+                    _main.Network?.NotifyLocalVoxelEdit(cell, next);
+                    _main.MossSystem?.NotifyBlockChanged(cell, next);
+                    converted++;
+                }
+        if (converted == 0) return false;
+        SoundManager.Play("Item_16", -4f, 0.05f);
+        return true;
+    }
+
+    private bool TryCatchAmbientCritter(string itemId)
+    {
+        if (_main?.Terrain == null || _camera3D == null) return false;
+        Vector3 from = _camera3D.GlobalPosition;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        float reach = itemId == "GoldenBugNet" ? 7.5f : 6.0f;
+        float limit = reach;
+        var wallHit = RaycastTerrain(reach);
+        if (wallHit != null) limit = Mathf.Clamp(wallHit.Distance / Constants.BlockSize + 0.5f, 1.0f, reach);
+        Vector3 end = from + forward * limit;
+        AmbientCritter? best = null;
+        float bestPath = float.PositiveInfinity;
+        foreach (Node node in GetTree().GetNodesInGroup("ambient_critters"))
+        {
+            if (node is not AmbientCritter critter || critter.IsQueuedForDeletion() || critter.IsDead) continue;
+            if (!critter.Catchable) continue;
+            if (critter.GlobalPosition.DistanceTo(GlobalPosition) > 8.0f) continue;
+            Vector3 center = critter.GlobalPosition + Vector3.Up * 0.12f;
+            Vector3 closest = Geometry3D.GetClosestPointToSegment(center, from, end);
+            float radius = 0.85f;
+            var collider = critter.HitCollider?.Shape as BoxShape3D;
+            if (collider != null) radius = Mathf.Max(0.55f, Mathf.Max(collider.Size.X, collider.Size.Z) * 0.9f);
+            if (center.DistanceTo(closest) > radius) continue;
+            float path = from.DistanceTo(closest);
+            if (path >= bestPath) continue;
+            best = critter;
+            bestPath = path;
+        }
+        if (best == null) return false;
+        // Vanilla NPC.CatchNPC special-cases the Mystic Frog (687): it teleports away
+        // instead of dropping a caught item, or poofs if no teleport spot is available.
+        if (best.TypeId == "BoundTownSlimeYellow")
+        {
+            bool escaped = false;
+            if (_main?.Terrain != null)
+            {
+                using var tool = _main.Terrain.GetVoxelTool();
+                if (tool != null)
+                {
+                    for (int attempt = 0; attempt < 12; attempt++)
+                    {
+                        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+                        float distance = (float)GD.RandRange(7.0, 12.0);
+                        Vector3 target = best.GlobalPosition +
+                            new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                        using var hit = tool.Raycast(target + Vector3.Up * 8f, Vector3.Down, 16f);
+                        if (hit == null) continue;
+                        Vector3 candidate = _main.Terrain.ToGlobal(
+                            (Vector3)hit.Position + new Vector3(0.5f, 1.1f, 0.5f));
+                        if (candidate.DistanceTo(GlobalPosition) < 4.0f) continue;
+                        best.GlobalPosition = candidate;
+                        best.Velocity = Vector3.Zero;
+                        escaped = true;
+                        break;
+                    }
+                }
+            }
+            if (!escaped) best.QueueFree();
+            SoundManager.Play("Item_10", -5f, 0.08f);
+            return true;
+        }
+        string catchItem = best.CatchItemId;
+        best.QueueFree();
+        if (!string.IsNullOrEmpty(catchItem))
+            _main.SpawnManager?.SpawnDroppedItem(catchItem, 1, GlobalPosition + Vector3.Up * 0.8f);
+        SoundManager.Play("Item_10", -5f, 0.08f);
+        return true;
+    }
+
+    public bool TryCatchAmbientCritterWithNetForTest(string itemId) => TryCatchAmbientCritter(itemId);
+
+    private bool TryFillBottleWithHoney()
+    {
+        var hit = RaycastTerrain(6f);
+        if (hit == null || _main?.Terrain == null) return false;
+        string blockId = _main.GetVoxelBlockId(hit.Position);
+        if (blockId is not ("HoneyBlock" or "CrispyHoneyBlock")) return false;
+        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        Inventory.AddItem("BottledHoney", 1);
+        SoundManager.PlaySplash();
+        return true;
+    }
+}

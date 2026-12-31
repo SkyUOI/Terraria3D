@@ -96,7 +96,12 @@ public partial class ChatOutputAuditTests
             .OverrideFailureMessage("ServerConsole broadcast bridge must preserve command colors")
             .IsFalse();
 
-        string multiplayer = ReadSource("src/net/MultiplayerManager.cs");
+        string multiplayer =
+            ReadSource("src/net/MultiplayerManager.cs")
+            + "\n"
+            + ReadSource("src/net/MultiplayerManager.WorldAndSync.cs")
+            + "\n"
+            + ReadSource("src/net/MultiplayerManager.ChatAndAdmin.cs");
         // Vanilla NetMessage.greetPlayer sends Main.motd verbatim to the joining player when set.
         AssertString(multiplayer).Contains("VanillaChat.GreetPlayerLines(worldName, _serverMotd, names)");
         AssertBool(multiplayer.Contains("_serverMotd", StringComparison.Ordinal))
@@ -304,6 +309,8 @@ public partial class ChatOutputAuditTests
         var expectedAdd = new HashSet<string>(StringComparer.Ordinal)
         {
             "src/commands/CommandCore.cs",
+            "src/net/MultiplayerManager.ChatAndAdmin.cs",
+            "src/net/MultiplayerManager.MiningAndProxies.cs",
             "src/net/MultiplayerManager.cs",
             "src/ui/main_game_ui/ChatHud.cs",
             "src/ui/main_game_ui/StatusHud.cs",
@@ -315,7 +322,7 @@ public partial class ChatOutputAuditTests
 
         var expectedPush = new HashSet<string>(StringComparer.Ordinal)
         {
-            "src/Player.cs",
+            "src/Player.PlacementAndInteractions.cs",
             "src/ui/main_game_ui/AchievementPopups.cs",
             "src/ui/main_game_ui/EquipmentHud.cs",
             "src/ui/main_game_ui/PylonHud.cs",

@@ -1,0 +1,1274 @@
+using Godot;
+using Terraria3D.entities.components;
+using Terraria3D.items;
+using Terraria3D.world;
+
+namespace Terraria3D.entities.enemies;
+
+public partial class Enemy
+{
+    /// <summary>One fixed 60 Hz AI_003 generic ground-melee tick (pure).</summary>
+    public static Ai003FighterState StepAi003FighterState(
+        Ai003FighterState state, Ai003FighterProfile profile, Ai003FighterContext ctx)
+    {
+        state.JumpedThisTick = false;
+        state.DoorInteractRequested = false;
+        state.DoorBreakRequested = false;
+        state.LungeThisTick = false;
+        state.DespawnEncouraged = false;
+        state.SwipeActive = false;
+        state.ShotTriggered = false;
+        state.ClownBombTriggered = false;
+        state.ClownTeethTriggered = false;
+        state.ClownBombVelocityPx = Vector3.Zero;
+        state.SwampAmbushHolding = false;
+        state.TransformationTriggered = false;
+        state.ChaosTeleportRequested = false;
+        state.MedusaGazeApplied = false;
+        state.MedusaGazeDurationTicks = 0;
+        state.VampireBatTransformTriggered = false;
+        state.GnomePetrifyTriggered = false;
+        state.RockGolemProjectileTriggered = false;
+        if (!profile.Valid) return state;
+
+        if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
+            ctx.GnomeGroundSolid && ctx.GnomeFurnitureFits)
+        {
+            // NPC.cs 47292-47323: turn into tile 567 GardenGnome and remove.
+            state.GnomePetrifyTriggered = true;
+            state.DespawnEncouraged = false;
+            return state;
+        }
+
+        Vector3 targetHeading = Normalize3Heading(ctx.TargetHeading);
+        bool justHit = ctx.JustHit;
+        bool entryHorizontalRest =
+            Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
+        bool chaosTeleportCleanup = false;
+        if (profile.HasChaosElemental &&
+            state.Ai3 == Ai003FighterChaosElementalTeleportReset)
+        {
+            // NPC.cs 48303-48325: after teleport, next AI clears velocity and
+            // ai[3], then continues the normal AI_003 tick.
+            state.VelocityPx = Vector3.Zero;
+            state.Ai3 = 0f;
+            chaosTeleportCleanup = true;
+        }
+        if (profile.HasLihzahrd && ShouldAi003LihzahrdTransform(ctx.LifeFraction))
+        {
+            // NPC.cs 48296-48297 / 67635-67691: type 198 at <=55% life calls
+            // Transform(199), resetting ai[0..3], localAI and justHit/alpha;
+            // velocity and facing are preserved and the same tick continues
+            // with the LihzahrdCrawler 199 profile (4/.1/.8, flag8=false).
+            state.TransformationTriggered = true;
+            state.Ai0 = 0f;
+            state.Ai1 = 0f;
+            state.Ai2 = 0f;
+            state.Ai3 = 0f;
+            state.LocalAi3 = 0f;
+            state.Alpha = 0f;
+            justHit = false;
+            profile = ResolveAi003FighterProfile("LihzahrdCrawler");
+        }
+
+        if (profile.HasMedusa)
+        {
+            // NPC.cs 47725-47890: ai[2] cooldown/charge state machine.
+            // Trigger at 0 on facing-side target within 900px + center LOS,
+            // then windup -(num23+num25) ticks and gaze -num23..-1; both
+            // charge phases decay horizontal velocity x0.9 and early-return
+            // (gravity remains). Gaze applies Stoned 156 for num24+(-ai2).
+            int failCooldown = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeFailCooldownTicks
+                : Ai003FighterMedusaFailCooldownTicks;
+            int finishCooldown = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeFinishCooldownTicks
+                : Ai003FighterMedusaFinishCooldownTicks;
+            int chargeTicks = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeChargeTicks
+                : Ai003FighterMedusaChargeTicks;
+            int stonedBaseTicks = ctx.MedusaLowLife
+                ? Ai003FighterMedusaLowLifeStonedBaseTicks
+                : Ai003FighterMedusaStonedBaseTicks;
+            if (state.Ai2 > 0f)
+            {
+                state.Ai2 -= 1f;
+            }
+            else if (state.Ai2 == 0f)
+            {
+                bool facingTarget =
+                    state.Heading.LengthSquared() > 0.000001f &&
+                    targetHeading.LengthSquared() > 0.000001f &&
+                    state.Heading.Dot(targetHeading) > 0.0001f;
+                if (ctx.TargetValid && facingTarget &&
+                    state.VelocityPx.Y == 0f &&
+                    ctx.TargetCenterDistancePx <
+                        Ai003FighterMedusaTriggerRangePx &&
+                    ctx.AttackLineOfSight)
+                {
+                    state.Ai2 = -chargeTicks -
+                        Ai003FighterMedusaWarningTicks;
+                }
+            }
+            else
+            {
+                bool interrupted = state.VelocityPx.Y < -2f ||
+                    state.VelocityPx.Y > 4f || justHit;
+                state.VelocityPx.X *= 0.9f;
+                state.VelocityPx.Z *= 0.9f;
+                if (state.Ai2 < -chargeTicks)
+                {
+                    // Windup phase (includes num25 warning ticks).
+                    if (interrupted)
+                        state.Ai2 = failCooldown;
+                    else
+                    {
+                        state.Ai2 += 1f;
+                        if (state.Ai2 == 0f)
+                            state.Ai2 = finishCooldown;
+                    }
+                    ApplyAi003MedusaEarlyGravity(ref state, ctx.OnFloor);
+                    return state;
+                }
+                else
+                {
+                    // Gaze phase -chargeTicks .. -1.
+                    if (interrupted)
+                        state.Ai2 = failCooldown;
+                    else
+                    {
+                        state.Ai2 += 1f;
+                        if (state.Ai2 == 0f)
+                            state.Ai2 = finishCooldown;
+                    }
+                    if (ctx.TargetValid && !ctx.TargetHasStoned &&
+                        state.Ai2 < 0f)
+                    {
+                        bool closeRange = ctx.TargetCenterDistancePx <
+                            Ai003FighterMedusaCloseRangePx;
+                        bool cone = ctx.TargetCenterDistancePx > 0.0001f &&
+                            ctx.HorizontalDistanceToTargetPx >
+                            ctx.TargetCenterDistancePx *
+                                Ai003FighterMedusaConeCosine;
+                        bool facingTarget =
+                            state.Heading.LengthSquared() > 0.000001f &&
+                            targetHeading.LengthSquared() > 0.000001f &&
+                            state.Heading.Dot(targetHeading) > 0.0001f;
+                        if (ctx.TargetCenterDistancePx <
+                                Ai003FighterMedusaGazeRangePx &&
+                            (closeRange || cone) && facingTarget &&
+                            ctx.PlayerFacingMedusa &&
+                            ctx.MedusaGazeLineOfSight &&
+                            !ctx.TargetCreativeGodMode)
+                        {
+                            state.MedusaGazeApplied = true;
+                            state.MedusaGazeDurationTicks =
+                                stonedBaseTicks + (int)(-state.Ai2);
+                        }
+                    }
+                    ApplyAi003MedusaEarlyGravity(ref state, ctx.OnFloor);
+                    return state;
+                }
+            }
+        }
+        bool preserveVerticalThisTick = false;
+
+        if (profile.HasPsychoStealth)
+        {
+            // Psycho 466 early block (NPC.cs 47326-47355) runs before stuck/motion.
+            if (state.Ai2 == 0f)
+            {
+                state.Alpha = Ai003FighterPsychoAlphaHidden;
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, targetHeading);
+                Vector3 hiddenHorizontal = Horizontal3(state.VelocityPx);
+                bool movedOrFell = hiddenHorizontal.LengthSquared() > 0.000001f ||
+                    state.VelocityPx.Y > 0f || state.VelocityPx.Y < -2f || justHit;
+                if ((ctx.TargetValid &&
+                        ctx.TargetCenterDistancePx < Ai003FighterPsychoTriggerDistancePx) ||
+                    movedOrFell)
+                    state.Ai2 = -Ai003FighterPsychoEmergeTicks;
+                if (state.Heading.LengthSquared() < 0.000001f)
+                    state.Heading = Vector3.Right;
+                return state;
+            }
+            if (state.Ai2 < 0f)
+            {
+                state.Alpha = Mathf.Max(0f,
+                    state.Alpha - Ai003FighterPsychoAlphaStep);
+                state.Ai2 += 1f;
+                if (state.Ai2 == 0f)
+                {
+                    state.Ai2 = 1f;
+                    Vector3 emergeHeading = Normalize3Heading(state.Heading);
+                    if (emergeHeading.LengthSquared() < 0.000001f)
+                        emergeHeading = Vector3.Right;
+                    Vector3 emergeVelocity = emergeHeading * 2f;
+                    state.VelocityPx.X = emergeVelocity.X;
+                    state.VelocityPx.Z = emergeVelocity.Z;
+                }
+                return state;
+            }
+            state.Alpha = 0f;
+        }
+
+        if (profile.HasSwampThing)
+        {
+            // Swamp Thing 166 (NPC.cs 47359-47386): 1/240 chance to enter an
+            // ambush wait (ai[2]=Rand(-480,-60)); while negative it faces the
+            // target, cancels on justHit or center line-of-sight, decays
+            // horizontal velocity x0.9 (clamp 0 below 0.1), increments ai[2],
+            // kicks to 0.1 along facing at 0, and early-returns (gravity stays).
+            if (ctx.SwampAmbushStartRoll == 0)
+                state.Ai2 = ctx.SwampAmbushDuration;
+            if (state.Ai2 < 0f)
+            {
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, targetHeading);
+                if (justHit)
+                    state.Ai2 = 0f;
+                if (ctx.AttackLineOfSight)
+                    state.Ai2 = 0f;
+                if (state.Ai2 < 0f)
+                {
+                    Vector3 ambushHorizontal = Horizontal3(state.VelocityPx) *
+                        Ai003FighterSwampThingAmbushDecay;
+                    if (ambushHorizontal.Length() <
+                        Ai003FighterSwampThingAmbushStopThresholdPx)
+                        ambushHorizontal = Vector3.Zero;
+                    state.VelocityPx.X = ambushHorizontal.X;
+                    state.VelocityPx.Z = ambushHorizontal.Z;
+                    state.Ai2 += 1f;
+                    if (state.Ai2 == 0f)
+                    {
+                        Vector3 ambushExit = Normalize3Heading(state.Heading);
+                        if (ambushExit.LengthSquared() < 0.000001f)
+                            ambushExit = Vector3.Right;
+                        state.VelocityPx.X = ambushExit.X *
+                            Ai003FighterSwampThingAmbushExitSpeedPx;
+                        state.VelocityPx.Z = ambushExit.Z *
+                            Ai003FighterSwampThingAmbushExitSpeedPx;
+                    }
+                    if (!ctx.OnFloor)
+                    {
+                        state.VelocityPx.Y -= Ai003FighterGravityPx;
+                        if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                            state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                    }
+                    else
+                    {
+                        state.VelocityPx.Y = 0f;
+                    }
+                    state.DespawnEncouraged = false;
+                    state.SwampAmbushHolding = true;
+                    return state;
+                }
+            }
+        }
+
+        if (profile.HasZombieMerman || profile.HasCreatureFromTheDeep)
+        {
+            // ZombieMerman 586 (NPC.cs 47459-47580) and Creature from the Deep
+            // 461 (NPC.cs 47387-47454) top blocks run before stuck/facing logic
+            // and return early while wet.
+            if (profile.HasZombieMerman)
+            {
+                if (state.Alpha == Ai003FighterZombieMermanAlphaStart)
+                {
+                    if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                        SetAi003Heading(ref state, targetHeading);
+                    state.VelocityPx.Y = Ai003FighterZombieMermanSpawnUpPx;
+                    state.JumpedThisTick = true;
+                    preserveVerticalThisTick = true;
+                }
+                state.Alpha = Mathf.Max(0f,
+                    state.Alpha - Ai003FighterZombieMermanAlphaStep);
+            }
+
+            if (ctx.Wet)
+            {
+                state.WasWet = true;
+                Vector3 wetHeading = Normalize3Heading(state.Heading);
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                {
+                    wetHeading = targetHeading;
+                    SetAi003Heading(ref state, targetHeading);
+                }
+                Vector3 wetVelocity = state.VelocityPx;
+                // NPC.cs 47507-47512: TargetClosest faces the target, then the
+                // wet branch overrides direction from the velocity.X sign.
+                Vector3 wetVelocityHeading = Normalize3Heading(wetVelocity);
+                if (wetVelocityHeading.LengthSquared() > 0.000001f)
+                {
+                    wetHeading = wetVelocityHeading;
+                    SetAi003Heading(ref state, wetVelocityHeading);
+                }
+                if (wetHeading.LengthSquared() < 0.000001f)
+                    wetHeading = Vector3.Right;
+                if (ctx.WetTargetCanHit)
+                {
+                    Vector3 deltaPx = targetHeading * ctx.HorizontalDistanceToTargetPx +
+                        Vector3.Up * ctx.VerticalCenterDeltaPx;
+                    float deltaLength = deltaPx.Length();
+                    if (profile.HasCreatureFromTheDeep)
+                    {
+                        // NPC.cs 47411-47416: velocity = (velocity*19 +
+                        // targetDirection*5) / 20, no sinking blend.
+                        Vector3 desired = deltaLength > 0.0001f
+                            ? deltaPx / deltaLength * Ai003FighterCreatureDeepSwimSpeedPx
+                            : Vector3.Zero;
+                        wetVelocity = (wetVelocity * Ai003FighterCreatureDeepLosWeight +
+                            desired) / Ai003FighterCreatureDeepLosDivisor;
+                        state.VelocityPx = wetVelocity;
+                    }
+                    else if (deltaLength > 0.0001f)
+                    {
+                        float desiredSpeed = Mathf.Clamp(
+                            1f + Mathf.Abs(ctx.VerticalCenterDeltaPx) /
+                                Ai003FighterZombieMermanSwimVerticalScalePx,
+                            Ai003FighterZombieMermanSwimMinSpeedPx,
+                            Ai003FighterZombieMermanSwimMaxSpeedPx);
+                        Vector3 desired = deltaPx / deltaLength * desiredSpeed;
+                        // Screen velocity.Y > 0 (sinking) maps to our Y < 0.
+                        if (wetVelocity.Y < 0f)
+                            wetVelocity = (wetVelocity * 29f + desired) / 30f;
+                        else
+                            wetVelocity = (wetVelocity * 4f + desired) / 5f;
+                        state.VelocityPx = wetVelocity;
+                    }
+                }
+                else
+                {
+                    float swimSpeed = Ai003FighterZombieMermanSwimMinSpeedPx;
+                    if (wetVelocity.Y < 0f)
+                        swimSpeed = 3f;
+                    else if (wetVelocity.Y > 0f)
+                        swimSpeed = 8f;
+                    Vector3 swimDir = (wetHeading + Vector3.Up).Normalized() * swimSpeed;
+                    if (swimSpeed < Ai003FighterZombieMermanSwimMinSpeedPx)
+                        wetVelocity = (wetVelocity * 24f + swimDir) / 25f;
+                    else
+                        wetVelocity = (wetVelocity * 9f + swimDir) / 10f;
+                    state.VelocityPx = wetVelocity;
+                }
+                SetAi003Heading(ref state, wetHeading);
+                state.DespawnEncouraged = false;
+                return state;
+            }
+
+            if (state.WasWet)
+            {
+                state.WasWet = false;
+                float exitMultiplier = profile.HasCreatureFromTheDeep
+                    ? Ai003FighterCreatureDeepExitMultiplier
+                    : Ai003FighterZombieMermanExitMultiplier;
+                float exitCap = profile.HasCreatureFromTheDeep
+                    ? Ai003FighterCreatureDeepExitCapPx
+                    : Ai003FighterZombieMermanExitCapPx;
+                float exitSpeed = state.VelocityPx.Length() * exitMultiplier;
+                if (exitSpeed > exitCap)
+                    exitSpeed = exitCap;
+                if (state.VelocityPx.LengthSquared() > 0.000001f)
+                    state.VelocityPx = state.VelocityPx.Normalized() * exitSpeed;
+                Vector3 exitHeading = Normalize3Heading(state.VelocityPx);
+                if (exitHeading.LengthSquared() > 0.000001f)
+                    SetAi003Heading(ref state, exitHeading);
+                state.JumpedThisTick = state.VelocityPx.Y > 0f;
+                preserveVerticalThisTick = true;
+            }
+        }
+
+        if (profile.HasThePossessed)
+        {
+            // The Possessed 469 (NPC.cs 48473-48509): near a background wall,
+            // ai[2]==0 bounces up +4.6 (screen -4.6) with horizontal x1.3 when
+            // vertical velocity is zero, or arms a dash when falling; armed
+            // dash with wall + target LOS steers 3D velocity 29/30 toward the
+            // player at 4.5 + distPx/300 px/tick, disables gravity and returns.
+            if (state.Ai2 == 0f && ctx.NearWall)
+            {
+                if (state.VelocityPx.Y == 0f)
+                {
+                    Vector3 wallJumpHorizontal = Horizontal3(state.VelocityPx) *
+                        Ai003FighterThePossessedWallJumpBoost;
+                    state.VelocityPx.X = wallJumpHorizontal.X;
+                    state.VelocityPx.Z = wallJumpHorizontal.Z;
+                    state.VelocityPx.Y = Ai003FighterThePossessedWallJumpUpPx;
+                    state.JumpedThisTick = true;
+                    preserveVerticalThisTick = true;
+                }
+                else if (state.VelocityPx.Y < 0f && ctx.TargetValid)
+                {
+                    state.Ai2 = 1f;
+                }
+            }
+            if (ctx.NearWall && state.Ai2 == 1f && ctx.TargetValid &&
+                ctx.DashLineOfSight)
+            {
+                Vector3 deltaPx = targetHeading * ctx.HorizontalDistanceToTargetPx +
+                    Vector3.Up * ctx.VerticalCenterDeltaPx;
+                float distancePx = deltaPx.Length();
+                Vector3 desiredDash = Vector3.Zero;
+                if (distancePx > 0.0001f)
+                {
+                    float dashSpeedPx = Ai003FighterThePossessedDashBaseSpeedPx +
+                        distancePx / Ai003FighterThePossessedDashDistanceDivisorPx;
+                    desiredDash = deltaPx / distancePx * dashSpeedPx;
+                }
+                state.VelocityPx = (state.VelocityPx * 29f + desiredDash) / 30f;
+                state.Ai2 = 1f;
+                state.DespawnEncouraged = false;
+                return state;
+            }
+            state.Ai2 = 0f;
+        }
+
+        if (profile.HasGraniteGolem)
+        {
+            // Granite Golem 482 (NPC.cs 47633-47671). ai[2] charges to 300;
+            // justHit adds 15; at >=300 && Y==0 it enters stone form (-120).
+            if (state.Ai2 < 0f)
+            {
+                state.Ai2 += 1f;
+                Vector3 stoneHorizontal = Horizontal3(state.VelocityPx) *
+                    Ai003FighterGraniteGolemStoneDrag;
+                if (stoneHorizontal.Length() <
+                    Ai003FighterGraniteGolemStoneMinHorizontalPx)
+                {
+                    Vector3 stoneDir = Normalize3Heading(state.Heading);
+                    if (stoneDir.LengthSquared() < 0.000001f)
+                        stoneDir = Vector3.Right;
+                    stoneHorizontal = stoneDir *
+                        Ai003FighterGraniteGolemStoneMinHorizontalPx;
+                }
+                state.VelocityPx.X = stoneHorizontal.X;
+                state.VelocityPx.Z = stoneHorizontal.Z;
+                if (Mathf.Abs(state.VelocityPx.Y) >
+                    Ai003FighterGraniteGolemStoneFallThresholdPx)
+                    state.Ai2 += Ai003FighterGraniteGolemStoneFallBonus;
+                if (state.Ai2 >= 0f)
+                {
+                    Vector3 stoneDir = Normalize3Heading(state.Heading);
+                    if (stoneDir.LengthSquared() < 0.000001f)
+                        stoneDir = Vector3.Right;
+                    Vector3 kicked = Horizontal3(state.VelocityPx) +
+                        stoneDir * Ai003FighterGraniteGolemStoneExitKickPx;
+                    state.VelocityPx.X = kicked.X;
+                    state.VelocityPx.Z = kicked.Z;
+                }
+                // Vanilla returns from AI_003_Fighters here; NPC.Update still
+                // applies gravity to the stone form.
+                if (!ctx.OnFloor)
+                {
+                    state.VelocityPx.Y -= Ai003FighterGravityPx;
+                    if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                        state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                }
+                else
+                {
+                    state.VelocityPx.Y = 0f;
+                }
+                state.DespawnEncouraged = false;
+                return state;
+            }
+            if (state.Ai2 < Ai003FighterGraniteGolemChargeMax)
+            {
+                if (justHit)
+                    state.Ai2 += Ai003FighterGraniteGolemJustHitCharge;
+                state.Ai2 += 1f;
+            }
+            else if (state.VelocityPx.Y == 0f)
+            {
+                state.Ai2 = -Ai003FighterGraniteGolemStoneTicks;
+            }
+        }
+
+        if (profile.HasRockGolem)
+        {
+            // NPC.cs 47667-47723: ai[2] 0 standby -> 100 ready; while 1..99
+            // increment, decay horizontal velocity x0.9, fire Projectile 909
+            // at ai[2] == 84, clamp at 100 and return early; at 100 grounded
+            // near/LOS/overlap restarts the 32-tick charge at 68.
+            bool flag2 = ctx.TargetValid &&
+                ctx.TargetCenterDistancePx <
+                    Ai003FighterRockGolemTriggerDistancePx;
+            Vector3 golemHeading = targetHeading.LengthSquared() > 0.000001f
+                ? targetHeading
+                : Normalize3Heading(state.Heading);
+            if (golemHeading.LengthSquared() < 0.000001f)
+                golemHeading = Vector3.Right;
+            if (state.Ai2 == 0f)
+            {
+                state.Ai3 = 65f;
+                if (flag2 && ctx.AttackLineOfSight)
+                {
+                    state.Ai2 = Ai003FighterRockGolemChargeMax;
+                    state.Ai3 = 0f;
+                    state.VelocityPx.X = golemHeading.X *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                    state.VelocityPx.Z = golemHeading.Z *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                }
+            }
+            else if (state.Ai2 < Ai003FighterRockGolemChargeMax)
+            {
+                state.Ai2 += 1f;
+                Vector3 chargeHorizontal = Horizontal3(state.VelocityPx) *
+                    Ai003FighterRockGolemChargeDrag;
+                if (chargeHorizontal.Length() <
+                    Ai003FighterRockGolemChargeStopPx)
+                    chargeHorizontal = Vector3.Zero;
+                state.VelocityPx.X = chargeHorizontal.X;
+                state.VelocityPx.Z = chargeHorizontal.Z;
+                if (Mathf.Abs(state.VelocityPx.Y) >
+                    Ai003FighterRockGolemAerialResetPx)
+                    state.Ai2 = 0f;
+                if (state.Ai2 == Ai003FighterRockGolemShotCharge &&
+                    ctx.TargetValid && !ctx.PlayerOverlap &&
+                    ctx.AttackLineOfSight)
+                {
+                    state.RockGolemProjectileTriggered = true;
+                }
+                if (state.Ai2 >= Ai003FighterRockGolemChargeMax)
+                {
+                    state.Ai2 = Ai003FighterRockGolemChargeMax;
+                    state.Ai3 = 0f;
+                    state.VelocityPx.X = golemHeading.X *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                    state.VelocityPx.Z = golemHeading.Z *
+                        Ai003FighterRockGolemEnterSpeedPx;
+                }
+                if (!ctx.OnFloor)
+                {
+                    state.VelocityPx.Y -= Ai003FighterGravityPx;
+                    if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                        state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                }
+                else
+                {
+                    state.VelocityPx.Y = 0f;
+                }
+                state.DespawnEncouraged = false;
+                return state;
+            }
+            else if (flag2 && state.VelocityPx.Y == 0f &&
+                (ctx.PlayerOverlap || ctx.AttackLineOfSight))
+            {
+                state.Ai2 = Ai003FighterRockGolemResumeCharge;
+            }
+        }
+        Vector3 heading = Normalize3Heading(state.Heading);
+        if (heading.LengthSquared() < 0.000001f)
+            heading = targetHeading.LengthSquared() > 0.000001f ? targetHeading : Vector3.Right;
+        state.Heading = heading;
+        if (state.FacingSign == 0)
+            state.FacingSign = heading.X < -0.0001f ? -1 : 1;
+
+        bool grounded = ctx.OnFloor;
+        if (grounded && !preserveVerticalThisTick)
+            state.VelocityPx.Y = 0f;
+        bool initialHorizontalRest =
+            Horizontal3(state.VelocityPx).LengthSquared() < 0.000001f;
+        // Vanilla flag6 is captured before Transform's SetDefaults clears
+        // justHit, and before Chaos Elemental's teleport cleanup zeroes velocity;
+        // rest-hop eligibility still sees the entry velocity/justHit state.
+        bool restHopStartRest = chaosTeleportCleanup
+            ? entryHorizontalRest
+            : initialHorizontalRest;
+        bool canRestHop = restHopStartRest && !ctx.JustHit;
+
+        // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
+        float stuckThreshold = Ai003StuckThresholdTicks(profile);
+        bool wrongWay = grounded && Horizontal3(state.VelocityPx).Dot(state.Heading) < -0.01f;
+        if (!ctx.MovedHorizontally || state.Ai3 >= stuckThreshold || wrongWay)
+            state.Ai3 += 1f;
+        else if (Mathf.Abs(Horizontal3(state.VelocityPx).Dot(state.Heading)) > 0.9f && state.Ai3 > 0f)
+            state.Ai3 -= 1f;
+        if (state.Ai3 > stuckThreshold * 10f)
+            state.Ai3 = 0f;
+        if (justHit)
+            state.Ai3 = 0f;
+        if (ctx.PlayerOverlap)
+            state.Ai3 = 0f;
+
+        if (profile.HasNailheadVolley)
+        {
+            // Nailhead 463 (NPC.cs 48404-48409): localAI3 cooldown decrements
+            // every tick; justHit with cooldown expired and 1/3 roll starts a
+            // 30-tick cooldown and requests the projectile-498 volley.
+            if (state.LocalAi3 > 0f)
+                state.LocalAi3 -= 1f;
+            if (justHit && state.LocalAi3 <= 0f && ctx.NailheadHitRollSuccess)
+            {
+                state.LocalAi3 = Ai003FighterNailheadCooldownTicks;
+                state.ShotTriggered = true;
+            }
+        }
+
+        if (profile.HasGnome && ctx.TargetValid)
+        {
+            // NPC.cs 48543-48558: without line of sight in non-remix worlds
+            // Gnome marks itself stuck and faces up; beyond 500 px while not
+            // due to petrify it only decelerates x0.95 (clamp <0.1 to 0) and
+            // returns from this AI tick (gravity/collision still apply).
+            if (!ctx.RemixWorld && !ctx.AttackLineOfSight)
+            {
+                state.Ai3 = stuckThreshold;
+                if (!ctx.GnomeShouldTurnToStone &&
+                    ctx.TargetCenterDistancePx >
+                        Ai003FighterGnomeNoLosDistancePx)
+                {
+                    Vector3 slowed = Horizontal3(state.VelocityPx) *
+                        Ai003FighterGnomeNoLosDrag;
+                    if (slowed.Length() < Ai003FighterGnomeNoLosStopPx)
+                        slowed = Vector3.Zero;
+                    state.VelocityPx.X = slowed.X;
+                    state.VelocityPx.Z = slowed.Z;
+                    if (!grounded)
+                    {
+                        state.VelocityPx.Y -= Ai003FighterGravityPx;
+                        if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                            state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+                    }
+                    else
+                    {
+                        state.VelocityPx.Y = 0f;
+                    }
+                    state.DespawnEncouraged = false;
+                    return state;
+                }
+            }
+            else if (ctx.VerticalCenterDeltaPx <
+                Ai003FighterGnomePlayerResetUpPx)
+            {
+                state.Ai3 = 0f;
+            }
+        }
+
+        // NotDiscouraged branch (NPC.cs 48570-48620).
+        bool targetBranch = state.Ai3 < stuckThreshold && !ctx.Discouraged;
+        if (targetBranch)
+        {
+            if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                SetAi003Heading(ref state, targetHeading);
+        }
+        else
+        {
+            if (ctx.DayAboveSurface && !profile.HasGnome &&
+                !profile.HasRockGolem)
+                state.DespawnEncouraged = true;
+
+            Vector3 idleHorizontal = Horizontal3(state.VelocityPx);
+            if (idleHorizontal.LengthSquared() < 0.000001f)
+            {
+                if (grounded && state.VelocityPx.Y == 0f)
+                {
+                    state.Ai0 += 1f;
+                    if (state.Ai0 >= 2f)
+                        FlipAi003Heading(ref state);
+                }
+            }
+            else
+            {
+                state.Ai0 = 0f;
+            }
+
+            if (state.Heading.LengthSquared() < 0.000001f)
+                state.Heading = Vector3.Right;
+        }
+
+        // Horizontal acceleration / over-speed drag.
+        float lifeFraction = ctx.LifeFraction > 0f ? Mathf.Clamp(ctx.LifeFraction, 0f, 1f) : 1f;
+        float maxSpeed = profile.BaseMaxSpeedPx;
+        float accel = profile.AccelPx;
+        float drag = profile.Drag;
+        if (profile.IsMummy)
+        {
+            if (lifeFraction < 0.5f)
+            {
+                maxSpeed = 2f;
+                accel = Ai003FighterMummyLowLifeAccelPx;
+            }
+            else
+            {
+                maxSpeed = 1f;
+                accel = Ai003FighterMummyAccelPx;
+            }
+            if (profile.DarkMummy)
+                maxSpeed *= 1.5f;
+            drag = 0.7f;
+        }
+        if (profile.HasBloodZombieSpeed)
+        {
+            // NPC.cs 49266-49274: distance in pixels *0.0025 clamped to 1.5,
+            // Classic (2.5 - d) / Expert (3.0 - d), then *0.8.
+            float distanceScaled = Mathf.Min(1.5f, ctx.TargetCenterDistancePx * 0.0025f);
+            maxSpeed = ((ctx.ExpertMode ? 3f : 2.5f) - distanceScaled) * 0.8f;
+        }
+        if (profile.HasZombieMerman)
+        {
+            // NPC.cs 48785-48786: 1.5 + missing life fraction * 3.5.
+            maxSpeed = Ai003FighterZombieMermanBaseSpeedPx +
+                (1f - lifeFraction) * Ai003FighterZombieMermanMissingLifeSpeedPx;
+        }
+        if (profile.HasButcher)
+        {
+            // NPC.cs 49044-49069: 3 + missing life fraction * 3.
+            maxSpeed = Ai003FighterButcherBaseSpeedPx +
+                (1f - lifeFraction) * Ai003FighterButcherMissingLifeSpeedPx;
+        }
+        if (profile.HasEyezor)
+        {
+            // NPC.cs 49000-49014: 1 + missing life * 2, accel .08 + missing * .2.
+            float missingLife = 1f - lifeFraction;
+            maxSpeed = Ai003FighterEyezorBaseSpeedPx +
+                missingLife * Ai003FighterEyezorMissingLifeSpeedPx;
+            accel = Ai003FighterEyezorBaseAccelPx +
+                missingLife * Ai003FighterEyezorMissingLifeAccelPx;
+        }
+        if (profile.HasIceGolem)
+        {
+            // NPC.cs 48980-48991: 1 + missing life * 1.5, accel .07 + missing * .15.
+            float missingLife = 1f - lifeFraction;
+            maxSpeed = Ai003FighterIceGolemBaseSpeedPx +
+                missingLife * Ai003FighterIceGolemMissingLifeSpeedPx;
+            accel = Ai003FighterIceGolemBaseAccelPx +
+                missingLife * Ai003FighterIceGolemMissingLifeAccelPx;
+        }
+        if (profile.HasMedusa)
+        {
+            // NPC.cs 48777-48778: 1.5 + missing life fraction * 2.
+            maxSpeed = Ai003FighterMedusaBaseSpeedPx +
+                (1f - lifeFraction) * Ai003FighterMedusaMissingLifeSpeedPx;
+        }
+
+        // Fritz 462 charger leap (NPC.cs 48519-48543): grounded, player center
+        // within 150 px, moving toward target faster than 3 px/tick.
+        if (profile.HasFritzLeap && grounded && state.VelocityPx.Y == 0f &&
+            ctx.TargetValid && ctx.TargetCenterDistancePx < Ai003FighterFritzLeapRangePx &&
+            targetHeading.LengthSquared() > 0.000001f)
+        {
+            Vector3 fritzHorizontal = Horizontal3(state.VelocityPx);
+            if (fritzHorizontal.Dot(targetHeading) > Ai003FighterFritzLeapMinSpeedPx)
+            {
+                fritzHorizontal *= Ai003FighterFritzLeapSpeedMultiplier;
+                float fritzSpeed = fritzHorizontal.Length();
+                if (fritzSpeed > Ai003FighterFritzLeapMaxSpeedPx)
+                    fritzHorizontal = fritzHorizontal / fritzSpeed * Ai003FighterFritzLeapMaxSpeedPx;
+                state.VelocityPx.X = fritzHorizontal.X;
+                state.VelocityPx.Z = fritzHorizontal.Z;
+                float leapUp = Ai003FighterFritzLeapBaseUpPx;
+                if (ctx.VerticalCenterDeltaPx > 20f) leapUp += 0.5f;
+                if (ctx.VerticalCenterDeltaPx > 40f) leapUp += 1f;
+                if (ctx.VerticalCenterDeltaPx > 80f) leapUp += 1.5f;
+                if (ctx.VerticalCenterDeltaPx > 100f) leapUp += 1.5f;
+                state.VelocityPx.Y = leapUp;
+                state.JumpedThisTick = true;
+            }
+        }
+
+        heading = Normalize3Heading(state.Heading);
+        Vector3 horizontal = Horizontal3(state.VelocityPx);
+        float along = horizontal.Dot(heading);
+        Vector3 lateral = horizontal - heading * along;
+
+        if (profile.HasVampire)
+        {
+            // NPC.cs 48610-48634: speed-6 branch with facing-relative velocity
+            // along the heading. Grounded movement opposite facing is dragged
+            // x0.95; >6 on the floor drags x0.8 and skips acceleration; below
+            // 6 reverses x0.99 when grounded then accelerates x0.07 to cap 6.
+            if (along < 0f)
+                along *= Ai003FighterVampireCounterDrag;
+            bool overspeed = Mathf.Abs(along) > Ai003FighterVampireMaxSpeedPx;
+            if (overspeed)
+            {
+                if (state.VelocityPx.Y == 0f)
+                {
+                    along *= Ai003FighterVampireGroundDrag;
+                    lateral *= Ai003FighterVampireGroundDrag;
+                }
+            }
+            else
+            {
+                if (along < Ai003FighterVampireMaxSpeedPx)
+                {
+                    if (state.VelocityPx.Y == 0f && along < 0f)
+                        along *= Ai003FighterVampireReversalDrag;
+                    along += Ai003FighterVampireAccelPx;
+                    if (along > Ai003FighterVampireMaxSpeedPx)
+                        along = Ai003FighterVampireMaxSpeedPx;
+                }
+                if (state.VelocityPx.Y == 0f &&
+                    lateral.LengthSquared() > 0.00000001f)
+                    lateral *= Ai003FighterVampireGroundDrag;
+            }
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
+        else if (profile.HasSwipeAttack && state.Ai2 != 0f)
+        {
+            // Armed zombie active swipe branch (NPC.cs 49201-49229): skip speed
+            // acceleration, award 1.5x damage this tick, force ai[3]=1, decay
+            // speed by 0.9 and end after 20 ticks / airborne / day above surface.
+            state.SwipeActive = true;
+            horizontal *= Ai003FighterSwipeDecay;
+            if (horizontal.Length() < Ai003FighterSwipeMinSpeedPx)
+                horizontal = Vector3.Zero;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            state.Ai3 = 1f;
+            state.Ai2 += 1f;
+            if (state.Ai2 >= Ai003FighterSwipeTicks || !grounded || ctx.DayAboveSurface)
+                state.Ai2 = 0f;
+            along = horizontal.Dot(heading);
+        }
+        else
+        {
+            if (profile.HasButcher)
+            {
+                // NPC.cs 49045-49063: acceleration starts at 0.1 and is
+                // multiplied by 0.8 for each strict |velocity.X| threshold
+                // exceeded in 0.5 px/tick steps from >2 through >5.5.
+                accel = Ai003FighterButcherBaseAccelPx;
+                float absAlong = Mathf.Abs(along);
+                for (int thresholdIndex = 0;
+                     thresholdIndex < Ai003FighterButcherAccelThresholdCount;
+                     thresholdIndex++)
+                {
+                    float threshold = Ai003FighterButcherAccelThresholdStartPx +
+                        thresholdIndex * Ai003FighterButcherAccelThresholdStepPx;
+                    if (absAlong > threshold)
+                        accel *= Ai003FighterButcherAccelDecay;
+                }
+            }
+            bool zeroVerticalDrag =
+                profile.HasButcher || profile.HasEyezor || profile.HasIceGolem ||
+                profile.HasClown || profile.HasCrab || profile.HasSwampThing ||
+                profile.HasFrankenstein || profile.HasFaceMonster ||
+                profile.HasLihzahrdCrawler || profile.HasChaosElemental ||
+                profile.HasMedusa
+                ? state.VelocityPx.Y == 0f
+                : grounded && state.VelocityPx.Y == 0f;
+            bool overspeed = along > maxSpeed || along < -maxSpeed;
+            if (overspeed)
+            {
+                // Vanilla drag only applies when vertical velocity is zero;
+                // Fritz's same-tick leap has already set upward velocity.
+                if (zeroVerticalDrag)
+                {
+                    along *= drag;
+                    lateral *= drag;
+                }
+            }
+            else if (along < maxSpeed)
+            {
+                // MushiLadybug 258 and Psycho 466 reverse-direction helpers.
+                if (profile.HasMushiJump && grounded && state.VelocityPx.Y == 0f && along < 0f)
+                    along *= 0.99f;
+                if (profile.HasPsychoStealth && grounded && state.VelocityPx.Y == 0f &&
+                    along < -Ai003FighterPsychoReversalThresholdPx)
+                    along *= Ai003FighterPsychoReversalDrag;
+                if (profile.HasZombieMerman && grounded && state.VelocityPx.Y == 0f &&
+                    along < -Ai003FighterZombieMermanReversalThresholdPx)
+                    along *= Ai003FighterZombieMermanReversalDrag;
+                if (profile.HasButcher && along < 0f)
+                    along *= Ai003FighterButcherReversalDrag;
+                if (profile.HasSwampThing && state.VelocityPx.Y == 0f &&
+                    along < 0f)
+                    along *= Ai003FighterSwampThingReversalDrag;
+                if (profile.HasLihzahrdCrawler && state.VelocityPx.Y == 0f &&
+                    along < 0f)
+                    along *= Ai003FighterLihzahrdCrawlerReversalDrag;
+                if (profile.HasChaosElemental && state.VelocityPx.Y == 0f &&
+                    along < 0f)
+                    along *= Ai003FighterChaosElementalReversalDrag;
+                along = Mathf.Min(maxSpeed, along + accel);
+            }
+            // 3D-only lateral knockback/steering component: ground friction drags it
+            // toward the heading instead of retaining unbounded sideways speed.
+            if (grounded && state.VelocityPx.Y == 0f && !overspeed &&
+                lateral.LengthSquared() > 0.00000001f)
+                lateral *= drag;
+
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+
+            if (profile.HasSwipeAttack && grounded && state.VelocityPx.Y == 0f &&
+                ctx.SwipeTimeAndDepthAllowed && ctx.TargetValid &&
+                ctx.TargetCenterDistancePx < profile.SwipeRangePx &&
+                ctx.SwipeTargetHasLineOfSight)
+            {
+                // Armed zombie swipe trigger (NPC.cs 49214-49220).
+                horizontal *= Ai003FighterSwipeStartSlow;
+                state.VelocityPx.X = horizontal.X;
+                state.VelocityPx.Z = horizontal.Z;
+                along = horizontal.Dot(heading);
+                state.Ai2 = 1f;
+            }
+        }
+
+        if (profile.HasEyezor || profile.HasIceGolem)
+        {
+            if (justHit)
+                state.Ai2 -= ctx.AttackJustHitReduction;
+            if (state.Ai2 < 0f)
+                state.Ai2 = 0f;
+            state.Ai2 += 1f;
+            bool facingTarget = ctx.HorizontalDistanceToTargetPx > 0.0001f &&
+                targetHeading.LengthSquared() > 0.000001f &&
+                state.Heading.Dot(targetHeading) > 0.0001f;
+            if (profile.HasEyezor)
+            {
+                // Eyezor 251 (NPC.cs 49721-49766): at threshold the timer always resets.
+                float attackThreshold = ctx.AttackRoll * lifeFraction +
+                    Ai003FighterEyezorBaseCooldownTicks;
+                if (state.Ai2 >= attackThreshold && state.VelocityPx.Y == 0f &&
+                    ctx.TargetValid && !ctx.TargetFrozen)
+                {
+                    bool inFiringRect =
+                        ctx.HorizontalDistanceToTargetPx <= Ai003FighterEyezorFiringHalfWidthPx &&
+                        Mathf.Abs(ctx.VerticalCenterDeltaPx) <= Ai003FighterEyezorFiringHalfHeightPx;
+                    if (facingTarget && inFiringRect && ctx.AttackLineOfSight)
+                        state.ShotTriggered = true;
+                    state.Ai2 = 0f;
+                }
+            }
+            else
+            {
+                // IceGolem 243 (NPC.cs 49686-49720): every gate is in one
+                // condition; timer only resets when the FrostBeam actually fires.
+                float attackThreshold = ctx.AttackRoll * lifeFraction +
+                    Ai003FighterIceGolemBaseCooldownTicks;
+                if (state.Ai2 >= attackThreshold && state.VelocityPx.Y == 0f &&
+                    ctx.TargetValid && !ctx.TargetFrozen && facingTarget &&
+                    ctx.AttackLineOfSight)
+                {
+                    state.ShotTriggered = true;
+                    state.Ai2 = 0f;
+                }
+            }
+        }
+
+        if (profile.HasClown && ctx.TargetValid)
+        {
+            // Clown 109 (NPC.cs 50429-50454): ai[2] justHit resets, +1/tick;
+            // >60: out-of-range resets 0; 4/5 (or any 378 alive) throws
+            // HappyBomb 75, otherwise spawns ChatteringTeethBomb 378 and
+            // sets ai[2]=-120.
+            if (justHit)
+                state.Ai2 = 0f;
+            state.Ai2 += 1f;
+            if (state.Ai2 > Ai003FighterClownAttackTicks)
+            {
+                bool inFiringRange =
+                    ctx.HorizontalDistanceToTargetPx <=
+                        Ai003FighterClownFiringHalfWidthPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) <=
+                        Ai003FighterClownFiringHalfHeightPx;
+                if (!inFiringRange)
+                {
+                    state.Ai2 = 0f;
+                }
+                else if (ctx.ClownAttackRoll != 0 ||
+                    ctx.HasChatteringTeethBomb)
+                {
+                    Vector3 clownHeading = Normalize3Heading(state.Heading);
+                    if (clownHeading.LengthSquared() < 0.000001f)
+                        clownHeading = Vector3.Right;
+                    state.ClownBombVelocityPx =
+                        clownHeading * (float)ctx.ClownVelocityRollX +
+                        Vector3.Up * (float)ctx.ClownVelocityRollY;
+                    state.ClownBombTriggered = true;
+                    state.Ai2 = 0f;
+                }
+                else
+                {
+                    state.ClownTeethTriggered = true;
+                    state.Ai2 = Ai003FighterClownTeethPenaltyTicks;
+                }
+            }
+        }
+
+        if (profile.HasMushiJump)
+        {
+            if (!grounded)
+            {
+                // NPC.cs 49322-49338: airborne steering toward the player.
+                Vector3 mushiHorizontal = Horizontal3(state.VelocityPx);
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                {
+                    float toward = mushiHorizontal.Dot(targetHeading);
+                    if (toward < 0f)
+                    {
+                        mushiHorizontal *= Ai003FighterMushiAirAwayDrag;
+                        toward = mushiHorizontal.Dot(targetHeading);
+                    }
+                    if (toward < Ai003FighterMushiAirMaxTowardPx)
+                    {
+                        mushiHorizontal += targetHeading * Ai003FighterMushiAirSteerPx;
+                        float newToward = mushiHorizontal.Dot(targetHeading);
+                        if (newToward > Ai003FighterMushiAirMaxTowardPx)
+                            mushiHorizontal -= targetHeading *
+                                (newToward - Ai003FighterMushiAirMaxTowardPx);
+                    }
+                    state.VelocityPx.X = mushiHorizontal.X;
+                    state.VelocityPx.Z = mushiHorizontal.Z;
+                    along = mushiHorizontal.Dot(heading);
+                }
+            }
+            else if (state.VelocityPx.Y == 0f && ctx.MushiJumpAvailable)
+            {
+                // Grounded jump when player center is >50px above enemy top.
+                state.VelocityPx.Y = Ai003FighterMushiJumpPx;
+                state.JumpedThisTick = true;
+            }
+        }
+
+        if (profile.HasFritzLeap && state.VelocityPx.Y == 0f)
+        {
+            // NPC.cs 48818-48819: grounded Fritz moving opposite its facing
+            // direction gets an extra x0.9 horizontal drag.
+            horizontal = Horizontal3(state.VelocityPx);
+            if (horizontal.Dot(heading) < 0f)
+            {
+                horizontal *= 0.9f;
+                state.VelocityPx.X = horizontal.X;
+                state.VelocityPx.Z = horizontal.Z;
+                along = horizontal.Dot(heading);
+            }
+        }
+
+        if (grounded)
+        {
+            // Door push/open (NPC.cs 50579-50675). Armed zombies have flag8=false
+            // and never enter this branch; their ai[2] remains the swipe timer.
+            if (profile.DoorPushAllowed && ctx.DoorAhead)
+            {
+                state.Ai2 += 1f;
+                state.Ai3 = 0f;
+                if (state.Ai2 >= Ai003FighterDoorPushTicks)
+                {
+                    state.Ai2 = 0f;
+                    // Flag25 types reset ai[1] on non-BloodMoon / non-GoodWorld
+                    // pushes unless Graveyard random or unbreakable-wall check
+                    // suppresses the reset (flag26/27/28, NPC.cs 50584-50610).
+                    bool resetProgress = profile.DoorNeedsBloodMoon &&
+                        (!ctx.BloodMoon || ctx.GoodWorld) &&
+                        !ctx.DoorGraveyardSkipReset &&
+                        !ctx.InsideUnbreakableWalls;
+                    if (resetProgress)
+                        state.Ai1 = 0f;
+                    state.Ai1 += ctx.InsideUnbreakableWalls
+                        ? Ai003FighterDoorProgressUnbreakableWalls
+                        : profile.DoorProgressPerPush;
+                    along = -0.5f;
+                    horizontal = heading * along + lateral;
+                    state.VelocityPx.X = horizontal.X;
+                    state.VelocityPx.Z = horizontal.Z;
+                    if (state.Ai1 >= Ai003FighterDoorOpenProgress)
+                    {
+                        state.Ai1 = Ai003FighterDoorOpenProgress;
+                        if (profile.BreaksDoorOnOpen)
+                        {
+                            // NPC.cs 50624-50628: GoblinPeon destroys the door
+                            // at flag29 instead of opening it.
+                            state.DoorBreakRequested = true;
+                        }
+                        else
+                        {
+                            state.DoorInteractRequested = true;
+                        }
+                        if (ctx.DoorLocked)
+                            state.Ai3 = stuckThreshold;
+                    }
+                    if (profile.HasButcher)
+                    {
+                        // NPC.cs 50619-50621: Butcher forces flag29=true on
+                        // the first 60-tick door push, breaking the door.
+                        state.DoorInteractRequested = false;
+                        state.DoorBreakRequested = true;
+                        if (ctx.DoorLocked)
+                            state.Ai3 = stuckThreshold;
+                    }
+                }
+            }
+            else
+            {
+                if (profile.DoorPushAllowed)
+                {
+                    // No door tile ahead: flag8 resets door counters.
+                    state.Ai1 = 0f;
+                    state.Ai2 = 0f;
+                }
+
+                bool movingForward = along > 0.0001f;
+                if (movingForward)
+                {
+                    // Wall / obstacle jumps (NPC.cs 50660-50700).
+                    if (ctx.AheadHeadBlocked)
+                    {
+                        state.VelocityPx.Y = ctx.AheadAboveHeadBlocked
+                            ? Ai003FighterJumpThreeBlockPx
+                            : Ai003FighterJumpTwoBlockPx;
+                        state.JumpedThisTick = true;
+                    }
+                    else if (ctx.AheadTorsoBlocked)
+                    {
+                        // Gnome 624 (NPC.cs 50672-50680): a high one-block
+                        // obstacle launches at 8 px/tick; a solid ceiling 8
+                        // tiles above the floor reverses direction and sets
+                        // horizontal speed to 3 px/tick toward the new facing.
+                        state.VelocityPx.Y = profile.HasGnome
+                            ? Ai003FighterGnomeJumpPx
+                            : Ai003FighterJumpOneBlockPx;
+                        state.JumpedThisTick = true;
+                        if (profile.HasGnome &&
+                            ctx.GnomeObstacleCeilingBlocked)
+                        {
+                            FlipAi003Heading(ref state);
+                            heading = Normalize3Heading(state.Heading);
+                            if (heading.LengthSquared() < 0.000001f)
+                                heading = Vector3.Left;
+                            horizontal = heading *
+                                Ai003FighterGnomeRedirectSpeedPx;
+                            lateral = Vector3.Zero;
+                            along = Ai003FighterGnomeRedirectSpeedPx;
+                            state.VelocityPx.X = horizontal.X;
+                            state.VelocityPx.Z = horizontal.Z;
+                        }
+                    }
+                    else if (ctx.TinyStepOffset && ctx.AheadFootSolid)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpTinyStepPx;
+                        state.JumpedThisTick = true;
+                    }
+                    else if (!profile.HasCrab && ctx.TargetAtOrAboveBottom &&
+                        ctx.LedgeAheadNoFloor)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpLedgePx;
+                        along *= Ai003FighterLedgeSpeedMultiplier;
+                        horizontal = heading * along + lateral;
+                        state.VelocityPx.X = horizontal.X;
+                        state.VelocityPx.Z = horizontal.Z;
+                        state.JumpedThisTick = true;
+                    }
+
+                    // Rest hop: velocity.X was zero at tick start (flag6), then
+                    // acceleration pushed it into facing; requires ai[3] == 1.
+                    if (state.VelocityPx.Y == 0f && canRestHop && state.Ai3 == 1f)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpRestPx;
+                        state.JumpedThisTick = true;
+                    }
+
+                    // ZombieMerman 586 elevated-target jump (always available,
+                    // even Classic; NPC.cs 50704-50723) before Expert 7.9.
+                    if (state.VelocityPx.Y == 0f && ctx.ZombieMermanJumpUpPx > 0f)
+                    {
+                        state.VelocityPx.Y = ctx.ZombieMermanJumpUpPx;
+                        state.JumpedThisTick = true;
+                    }
+
+                    // Expert elevated target within 6 tiles and 3 player widths.
+                    if (state.VelocityPx.Y == 0f && ctx.ExpertJumpAvailable)
+                    {
+                        state.VelocityPx.Y = Ai003FighterJumpExpertPx;
+                        state.JumpedThisTick = true;
+                    }
+                }
+
+                // ArmoredSkeleton (NPC 77) and generic lunge group
+                // (NPC.cs 50742-50783). BoneLee 287 uses its own 150px range
+                // and sets speed 8 / up 4 before its rising air boost.
+                if (profile.CanLunge && state.VelocityPx.Y == 0f &&
+                    Mathf.Abs(ctx.HorizontalDistanceToTargetPx) < profile.LungeRangeXPx &&
+                    Mathf.Abs(ctx.VerticalCenterDeltaPx) < profile.LungeRangeYPx &&
+                    along >= 1f)
+                {
+                    if (profile.HasBoneLeeLeap)
+                    {
+                        along = Ai003FighterBoneLeeLeapSpeedPx;
+                        horizontal = heading * along;
+                        state.VelocityPx.X = horizontal.X;
+                        state.VelocityPx.Z = horizontal.Z;
+                        state.VelocityPx.Y = Ai003FighterBoneLeeLeapUpPx;
+                    }
+                    else
+                    {
+                        along = Mathf.Min(Ai003FighterLungeMaxSpeedPx, along * 2f);
+                        horizontal = heading * along + lateral;
+                        state.VelocityPx.X = horizontal.X;
+                        state.VelocityPx.Z = horizontal.Z;
+                        state.VelocityPx.Y = Ai003FighterLungeJumpPx;
+                    }
+                    state.JumpedThisTick = true;
+                    state.LungeThisTick = true;
+                }
+            }
+        }
+        else if (profile.DoorPushAllowed)
+        {
+            state.Ai1 = 0f;
+            state.Ai2 = 0f;
+        }
+
+        if (profile.HasBoneLeeLeap && state.VelocityPx.Y > 0f)
+        {
+            // NPC.cs 50794-50797: every rising tick multiplies horizontal x1.2
+            // and upward velocity x1.1 (applies to jumps and the leap).
+            horizontal = Horizontal3(state.VelocityPx) * Ai003FighterBoneLeeAirSpeedBoost;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            state.VelocityPx.Y *= Ai003FighterBoneLeeAirUpBoost;
+        }
+        if (profile.HasButcher && state.JumpedThisTick && state.VelocityPx.Y > 0f)
+        {
+            // NPC.cs 50799-50802: the rising boost runs inside the grounded
+            // wall/jump block on the jump tick (vanilla flag5 is only true
+            // while the feet-row tile scan hits solid ground), so it must not
+            // apply every airborne tick.
+            horizontal = Horizontal3(state.VelocityPx) * Ai003FighterButcherAirHorizontalBoost;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            state.VelocityPx.Y *= Ai003FighterButcherAirVerticalBoost;
+        }
+        if (profile.HasChaosElemental && state.JumpedThisTick &&
+            state.VelocityPx.Y > 0f)
+        {
+            // NPC.cs 50785-50786: grounded jump tick upward velocity x1.1.
+            state.VelocityPx.Y *= Ai003FighterChaosElementalJumpBoost;
+        }
+
+        if (profile.HasChaosElemental && ctx.TargetValid &&
+            state.Ai3 >= Ai003FighterChaosElementalStuckThresholdTicks)
+            state.ChaosTeleportRequested = true;
+
+        if (profile.HasVampire && ctx.TargetValid &&
+            ctx.TargetCenterDistancePx > Ai003FighterVampireTransformDistancePx)
+            state.VampireBatTransformTriggered = true;
+
+        // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
+        if (!grounded || state.JumpedThisTick)
+        {
+            state.VelocityPx.Y -= Ai003FighterGravityPx;
+            if (state.VelocityPx.Y < -Ai003FighterMaxFallPx)
+                state.VelocityPx.Y = -Ai003FighterMaxFallPx;
+        }
+        else
+        {
+            state.VelocityPx.Y = 0f;
+        }
+
+        state.Heading = Normalize3Heading(state.Heading);
+        if (state.Heading.LengthSquared() < 0.000001f)
+            state.Heading = Vector3.Right;
+        if (Mathf.Abs(state.Heading.X) > 0.0001f)
+            state.FacingSign = state.Heading.X < 0f ? -1 : 1;
+        return state;
+    }
+}

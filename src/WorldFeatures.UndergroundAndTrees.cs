@@ -1,0 +1,767 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Terraria3D.world;
+
+namespace Terraria3D;
+
+internal static partial class WorldFeatures
+{
+    private static ushort UnderworldBlock(int x, int y, int z, int depth, ushort rock)
+    {
+        EnsureBlockCache();
+        ushort ash = _ash != 0 ? _ash : rock;
+        int ceilingDepth = 408 + Mathf.RoundToInt(UnderworldCeilingNoise.GetNoise2D(x, z) * 8f);
+        int floorDepth = 456 + Mathf.RoundToInt(UnderworldFloorNoise.GetNoise2D(x, z) * 14f);
+
+        if (depth < ceilingDepth)
+        {
+            if (Caverns.GetNoise3D(x * 0.7f, y * 0.9f, z * 0.7f) > 0.48f) return 0;
+            return ash;
+        }
+
+        if (depth < floorDepth)
+        {
+            if (Caverns.GetNoise3D(x * 0.45f, y * 0.25f, z * 0.45f) > 0.66f) return ash;
+            return 0;
+        }
+
+        // Outer flanks (|x| > 110): Vanilla Ash Grass covering exposed Ash islands (WorldGen.cs:11546)
+        if (depth == floorDepth && Math.Abs(x) > WorldPlan.UnderworldHellHouseHalfX && _ashGrass != 0)
+            return _ashGrass;
+
+        if (Caverns.GetNoise3D(x * 0.85f, y * 1.15f, z * 0.85f) > 0.44f) return 0;
+        uint uh = Hash(x >> 2, y >> 2, z >> 2);
+        if ((uh % 11u) == 0 && _hellstoneOre != 0)
+            return _hellstoneOre;
+        if ((uh % 17u) == 0)
+        {
+            // Vanilla FinishRemixWorld kills active Obsidian (TileID 56) tiles; skip
+            // native Underworld Obsidian directly in Remix worlds (same final air cell).
+            if (WorldPlan.RemixTerrainActive) return 0;
+            if (_obsidian != 0) return _obsidian;
+        }
+        return ash;
+    }
+
+    /// <summary>True when a cell is raw, exposed Underworld floor Ash with solid support
+    /// inside the bounded Hell Fortress region (before the 1/15 FinishGetGoodWorld roll).</summary>
+    public static bool IsGoodAshLavaPocketCandidate(int x, int y, int z)
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return false;
+        if (!IsInGoodAshLavaRegion(x, z)) return false;
+        EnsureBlockCache();
+        int depth = BiomeDetector.GetSurfaceHeight(x, z) - y;
+        if (depth <= 398) return false;
+        ushort rock = _stone != 0 ? _stone : _ash;
+        if (UnderworldBlock(x, y, z, depth, rock) != _ash) return false;
+        return UnderworldBlock(x, y + 1, z, depth - 1, rock) == 0 &&
+            UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash;
+    }
+
+    /// <summary>True for the 1/15 exposed Ash cells selected by the FinishGetGoodWorld
+    /// lava-pocket transformation (non-Remix, Hell Fortress region).</summary>
+    public static bool IsGoodAshLavaPocketCell(int x, int y, int z)
+    {
+        if (!WorldPlan.GetGoodWorld || WorldPlan.RemixTerrainActive) return false;
+        if (!IsInGoodAshLavaRegion(x, z)) return false;
+        if (!GoodAshLavaRoll(x, y, z)) return false;
+        EnsureBlockCache();
+        int depth = BiomeDetector.GetSurfaceHeight(x, z) - y;
+        if (depth <= 398) return false;
+        ushort rock = _stone != 0 ? _stone : _ash;
+        if (UnderworldBlock(x, y, z, depth, rock) != _ash) return false;
+        return UnderworldBlock(x, y + 1, z, depth - 1, rock) == 0 &&
+            UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash;
+    }
+
+    public static ushort Underground(int x, int y, int z, int depth, ushort rock, ushort soil,
+        string biomeName, int rockLayerDepth)
+    {
+        EnsureBlockCache();
+
+        // 1. Underworld Layer (depth >= 395):
+        //    Ash ceiling -> huge open vault -> Ash islands (+ outer AshGrass Ash Forests) + native HellstoneOre & Obsidian.
+        if (depth >= 395)
+        {
+            ushort block = UnderworldBlock(x, y, z, depth, rock);
+            // Vanilla WorldGen.FinishGetGoodWorld converts 1/15 Ash tiles into full-lava
+            // pockets (non-Remix only). Compressed 3D mapping: exposed Underworld floor Ash
+            // in the bounded Hell Fortress region becomes an air cavity backed by a full
+            // FluidSystem lava simulation cell (seeded once in Main).
+            if (block == _ash && depth > 398 && WorldPlan.GetGoodWorld &&
+                !WorldPlan.RemixTerrainActive && IsInGoodAshLavaRegion(x, z) &&
+                GoodAshLavaRoll(x, y, z) &&
+                UnderworldBlock(x, y + 1, z, depth - 1, rock) == 0 &&
+                UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash)
+                return 0;
+            return block;
+        }
+
+        // 2. Underground Cabin (Vanilla CaveHouseBiome)
+        if (depth >= 36 && depth <= 140)
+        {
+            int cx = x >> 5, cy = y >> 4, cz = z >> 5;
+            uint ch = Hash(cx, cy, cz);
+            if ((ch % 29) == 0)
+            {
+                int lx = x & 31, ly = y & 15, lz = z & 31;
+                if (lx >= 10 && lx <= 20 && ly >= 4 && ly <= 9 && lz >= 10 && lz <= 20)
+                {
+                    bool shell = lx == 10 || lx == 20 || ly == 4 || ly == 9 || lz == 10 || lz == 20;
+                    return shell ? (_wood != 0 ? _wood : rock) : (ushort)0;
+                }
+            }
+        }
+
+        // 3. Multi-tier Vanilla Caves
+        bool protectSpawn = x * x + z * z < 100 && depth < 9;
+        if (!protectSpawn)
+        {
+            if (depth <= 28 && IsSurfaceCaveOpening(x, y, z, depth))
+                return 0;
+
+            if (depth >= 9)
+            {
+                float ta = TunnelA.GetNoise3D(x, y * 1.15f, z);
+                float tb = TunnelB.GetNoise3D(x + 41.3f, y * 1.15f - 17.9f, z - 29.1f);
+                float tunnelRadius = depth < rockLayerDepth ? 0.088f : 0.114f;
+                if (MathF.Abs(ta) < tunnelRadius && MathF.Abs(tb) < tunnelRadius)
+                    return 0;
+            }
+
+            float threshold = depth switch
+            {
+                < 12 => 0.56f,
+                < 55 => 0.42f,
+                < 115 => 0.34f,
+                _ => 0.25f,
+            };
+            if (Caverns.GetNoise3D(x, y * 1.25f, z) > threshold)
+                return 0;
+        }
+
+        // 4. Vanilla Dirt-Layer vs Rock-Layer stratification (RocksInDirt, Clay, DirtInRocks, Silt, Slush, HardenedSand)
+        ushort baseBlock;
+        float pocket = PocketNoise.GetNoise3D(x, y * 1.3f, z);
+        if (depth < rockLayerDepth)
+        {
+            if (biomeName == "Desert" && depth >= 14 && _hardenedSand != 0)
+                baseBlock = pocket > 0.28f ? rock : _hardenedSand;
+            else if (biomeName == "Forest" && depth >= 8 && pocket < -0.45f && _clay != 0)
+                baseBlock = _clay;
+            else if (biomeName == "Snow" && depth >= 16 && pocket > 0.46f && _slush != 0)
+                baseBlock = _slush;
+            else
+                baseBlock = pocket > 0.28f ? rock : soil;
+        }
+        else
+        {
+            if (biomeName == "Snow" && pocket > 0.48f && _slush != 0)
+                baseBlock = _slush;
+            else if (depth <= 260 && pocket > 0.56f && _silt != 0)
+                baseBlock = _silt;
+            else if (pocket < -0.44f && soil != 0)
+                baseBlock = soil;
+            else
+                baseBlock = rock;
+        }
+
+        // 5. Vanilla Depth-Tiered Per-World Alt Ores + Rare Evil Ores + Gemstones (OresAndShinies + Gems)
+        uint h = Hash(x >> 3, y >> 3, z >> 3);
+        if ((h & 3u) != 0)
+        {
+            int dx = (x & 7) - 2 - (int)((h >> 2) & 3u);
+            int dy = (y & 7) - 2 - (int)((h >> 4) & 3u);
+            int dz = (z & 7) - 2 - (int)((h >> 6) & 3u);
+            int maxDist2 = 2 + (int)((h >> 8) & 3u);
+            if (dx * dx + 2 * dy * dy + dz * dz <= maxDist2)
+            {
+                uint roll = (h >> 10) % 100u;
+                // Rare Cavern Demonite / Crimtane veins (WorldGen.cs:11359)
+                if (depth >= 85 && roll == 99)
+                {
+                    ushort evilOre = ((h >> 18) & 1u) == 0 ? _demoniteOre : _crimtaneOre;
+                    if (evilOre != 0) return evilOre;
+                }
+                else if (depth >= 24 && roll >= 86)
+                {
+                    ushort gem = PickGemBlock(biomeName, depth, h >> 17);
+                    if (gem != 0) return gem;
+                }
+                else if (roll < 72)
+                {
+                    ushort ore = roll switch
+                    {
+                        < 12 when depth >= 55 => _tier4Ore,
+                        < 30 when depth >= 24 => _tier3Ore,
+                        < 52 when depth >= 10 => _tier2Ore,
+                        _ when depth >= 6 => _tier1Ore,
+                        _ => (ushort)0,
+                    };
+                    if (ore != 0) return ore;
+                }
+            }
+        }
+
+        return baseBlock;
+    }
+
+    private static ushort PickGemBlock(string biomeName, int depth, uint pick)
+    {
+        if (biomeName == "Desert" && _amber != 0)
+            return _amber;
+        return (depth, pick % 4u) switch
+        {
+            ( >= 110, 0) => _diamond != 0 ? _diamond : _ruby,
+            ( >= 80, 1) => _ruby != 0 ? _ruby : _emerald,
+            ( >= 55, 2) => _emerald != 0 ? _emerald : _sapphire,
+            ( >= 40, _) => (pick & 1u) == 0 ? _sapphire : _topaz,
+            _ => (pick & 1u) == 0 ? _amethyst : _topaz,
+        };
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.PlantAlch / PlaceSuitableHerbHere / MatureTheHerbPlants mapped to
+    /// deterministic world-space generation. Every exposed air cell above a matching
+    /// PlaceAlch soil block hashes to a sparse wild herb (TileID 82/83/84) with its style
+    /// determined by the support block (Grass -> Daybloom, JungleGrass -> Moonglow,
+    /// Dirt/Mud -> Blinkroot, evil soil -> Deathweed, Sand/Pearlsand -> Waterleaf,
+    /// AshBlock/AshGrass -> Fireblossom, Snow/Ice -> Shiverthorn).
+    /// </summary>
+    public static void PlaceNaturalHerbs(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        EnsureBlockCache();
+        if (_herbModels[0] == 0 || _herbSupportStyle.Count == 0) return;
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                int wx = origin.X + x, wz = origin.Z + z;
+                int colBase = (z * size.X + x) * size.Y;
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int idx = colBase + y;
+                    if (data[idx] != 0) continue;
+                    int wy = origin.Y + y;
+                    ushort below = y > 0 ? data[idx - 1] : BaseBlock(wx, wy - 1, wz);
+                    if (!_herbSupportStyle.TryGetValue(below, out int style)) continue;
+                    ushort above = y + 1 < size.Y ? data[idx + 1] : BaseBlock(wx, wy + 1, wz);
+                    if (above != 0) continue;
+                    // Vanilla AlchemyHerbs pass never places submerged ocean flora.
+                    if (WorldPlan.IsInOceanWaterStrip(wx, wz) &&
+                        wy <= WorldPlan.OceanWaterLevelY)
+                        continue;
+                    uint h = Hash(wx, 0x48B2, wz) ^
+                        unchecked((uint)wy * 0x9E3779B1u) ^ unchecked((uint)(style + 1) * 0x85EBCA77u);
+                    if ((h % 53u) != 0u) continue;
+                    uint stageRoll = (h >> 8) % 100u;
+                    int stage = stageRoll < 50u ? 0 : stageRoll < 84u ? 1 : 2;
+                    ushort herb = _herbModels[style * HerbRules.StageCount + stage];
+                    if (herb != 0) data[idx] = herb;
+                }
+            }
+    }
+
+    /// <summary>Seed-oriented, world-size-scaled shallow surface chest anchors (shared by air clearing and chest placement).</summary>
+    public static (string Key, int X, int Z)[] GetSurfaceChestSites()
+    {
+        int ds = WorldPlan.DungeonSide;
+        int nf = WorldPlan.NorthFlip;
+        static int ScaleSurface(int v) => Math.Max(14, (int)MathF.Round(v * Math.Min(1f, WorldPlan.HorizontalScale)));
+        return
+        [
+            ("Surface1", -ds * ScaleSurface(24), -nf * ScaleSurface(32)),
+            ("Surface2", ds * ScaleSurface(24), -nf * ScaleSurface(28)),
+            ("Surface3", -ds * ScaleSurface(18), nf * ScaleSurface(64)),
+        ];
+    }
+
+    public static int OceanChestAbsX => WorldPlan.IsBounded
+        ? Math.Min(WorldPlan.BoundHalfX - 10, WorldPlan.OceanWaterStartX + 18)
+        : 190;
+
+    /// <summary>
+    /// Vanilla worldgen creates structure chests before foliage passes, so flora never
+    /// occupies chest cells or the three clear air cells below hanging banners.
+    /// Compressed 3D furnishing is instantiated at runtime after chunk generation; clear
+    /// those reserved air cells after all LOD0 feature passes so plants/saplings cannot
+    /// hide chests or fill banner footprints and overlap generation stays deterministic.
+    /// </summary>
+    public static void ClearReservedStructureAir(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        // Structure chests & vault cells across all overlapping sites (core + infinite outer regions).
+        var sites = WorldSiteRegistry.GetSitesOverlapping(origin, size);
+        for (int i = 0; i < sites.Count; i++)
+        {
+            var s = sites[i];
+            switch (s.Kind)
+            {
+                case WorldSiteKind.SkyIsland:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY + 1, s.Z);
+                    break;
+                case WorldSiteKind.Dungeon:
+                    ClearReservedCell(data, origin, size, s.X + 3, s.AnchorY - 17, s.Z + 2);
+                    ClearReservedCell(data, origin, size, s.X - 8, s.AnchorY - 37, s.Z + 6);
+                    ClearReservedCell(data, origin, size, s.X + 8, s.AnchorY - 59, s.Z - 6);
+                    if (s.IsPrimaryCore)
+                    {
+                        ClearReservedCell(data, origin, size, s.X - 5, s.AnchorY - 17, s.Z + 3);
+                        ClearReservedCell(data, origin, size, s.X - 2, s.AnchorY - 17, s.Z - 4);
+                        ClearReservedCell(data, origin, size, s.X - 12, s.AnchorY - 37, s.Z + 9);
+                        ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 59, s.Z - 9);
+                        ClearReservedCell(data, origin, size, s.X + 11, s.AnchorY - 59, s.Z - 9);
+                    }
+                    break;
+                case WorldSiteKind.JungleTemple:
+                    ClearReservedCell(data, origin, size, s.X + 3, s.AnchorY - 10, s.Z + 2);
+                    ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 30, s.Z + 3);
+                    break;
+                case WorldSiteKind.CorruptionChasm:
+                    if (WorldPlan.HasCorruption)
+                        ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 36, s.Z);
+                    break;
+                case WorldSiteKind.CrimsonChasm:
+                    if (WorldPlan.HasCrimson)
+                        ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 30, s.Z);
+                    break;
+                case WorldSiteKind.LivingTree:
+                    ClearReservedCell(data, origin, size, s.X + 2, s.SurfaceY - 24, s.Z + 2);
+                    break;
+                case WorldSiteKind.DesertPyramid:
+                    ClearReservedCell(data, origin, size, s.X - 2, s.SurfaceY - 11, s.Z);
+                    if (s.IsPrimaryCore)
+                    {
+                        var deadMansChest = WorldSpecialRules.DeadMansChestSite;
+                        ClearReservedCell(data, origin, size, deadMansChest.X, deadMansChest.Y, deadMansChest.Z);
+                    }
+                    ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 87, s.Z);
+                    break;
+                case WorldSiteKind.SwordShrine:
+                    ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 35, s.Z);
+                    break;
+                case WorldSiteKind.GlowingMushroom:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
+                    break;
+                case WorldSiteKind.Beehive:
+                    ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 3, s.Z);
+                    break;
+                case WorldSiteKind.MarbleCave:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 3, s.Z);
+                    break;
+                case WorldSiteKind.GraniteCave:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
+                    break;
+                case WorldSiteKind.SpiderCave:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 3, s.Z);
+                    break;
+                case WorldSiteKind.HellFort:
+                    ClearReservedCell(data, origin, size, s.X, s.AnchorY + 1, s.Z);
+                    break;
+            }
+        }
+
+        // Shallow surface wooden chests and Underwater Ocean chests.
+        foreach (var (_, scx, scz) in GetSurfaceChestSites())
+            ClearReservedCell(data, origin, size, scx, GetPlayableSurfaceY(scx, scz) + 1, scz);
+        int oceanChestX = OceanChestAbsX;
+        ClearReservedCell(data, origin, size, -oceanChestX, GetPlayableSurfaceY(-oceanChestX, 0) + 1, 0);
+        ClearReservedCell(data, origin, size, oceanChestX, GetPlayableSurfaceY(oceanChestX, 0) + 1, 0);
+
+        // Hanging banners are skipped in Remix worlds (see Main.EnsureStructureDecorations).
+        if (!WorldPlan.RemixTerrainActive)
+            foreach (var site in BannerWorldRules.Sites)
+            {
+                ClearReservedCell(data, origin, size, site.X, site.Y, site.Z);
+                ClearReservedCell(data, origin, size, site.X, site.Y - 1, site.Z);
+                ClearReservedCell(data, origin, size, site.X, site.Y - 2, site.Z);
+            }
+    }
+
+    private static void ClearReservedCell(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int y, int z)
+    {
+        if ((uint)(x - origin.X) >= (uint)size.X ||
+            (uint)(y - origin.Y) >= (uint)size.Y ||
+            (uint)(z - origin.Z) >= (uint)size.Z) return;
+        int index = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y + (y - origin.Y);
+        int model = data[index];
+        if (model == 0) return;
+        // Only remove flora that would hide a reserved chest/banner cell. Never punch holes
+        // through solid structure bricks (e.g. Drunk-world fixed-coordinate banner sites that
+        // overlap shifted dungeon masonry, which must still feed the FinishDrunkGen scan).
+        string blockId = Blocks.Id(model);
+        if (!Blocks.IsCuttableModel(model) &&
+            !Blocks.IsTreeTrunk(blockId) &&
+            !Blocks.IsTreeFoliage(blockId))
+            return;
+        data[index] = 0;
+    }
+
+    public static void PlantDecorations(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        int minY = WorldPlan.RemixTerrainActive ? -340 : 8;
+        if (origin.Y + size.Y < minY || origin.Y > 140) return;
+        ushort grass = (ushort)Blocks.Model("Grass");
+        ushort jungleGrass = (ushort)Blocks.Model("JungleGrass");
+        ushort tallGrass = (ushort)Blocks.Model("TallGrass");
+        ushort marigold = (ushort)Blocks.Model("YellowMarigold");
+        ushort blueFlower = (ushort)Blocks.Model("SkyBlueFlower");
+        ushort jungleRose = (ushort)Blocks.Model("JungleRose");
+        ushort vines = (ushort)Blocks.Model("Vines");
+        ushort corruptGrass = (ushort)Blocks.Model("CorruptGrass");
+        ushort crimsonGrass = (ushort)Blocks.Model("CrimsonGrass");
+        ushort corruptPlants = (ushort)Blocks.Model("CorruptPlants");
+        ushort corruptThorns = (ushort)Blocks.Model("CorruptThorns");
+        ushort corruptVines = (ushort)Blocks.Model("CorruptVines");
+        ushort crimsonPlants = (ushort)Blocks.Model("CrimsonPlants");
+        ushort crimsonThorns = (ushort)Blocks.Model("CrimsonThorns");
+        ushort crimsonVines = (ushort)Blocks.Model("CrimsonVines");
+        if (grass == 0 || tallGrass == 0 || marigold == 0 || blueFlower == 0) return;
+
+        for (int z = origin.Z; z < origin.Z + size.Z; z++)
+            for (int x = origin.X; x < origin.X + size.X; x++)
+            {
+                if (WorldPlan.IsInOceanBeachStrip(x, z)) continue;
+                uint h = Hash(x, 733, z);
+                string biomeName = BiomeDetector.GetGenerationBiome(x, z);
+                // Vanilla GrassPlantsEvilPlantsAndPumpkinsOnSurface places TileID 24
+                // CorruptPlants / TileID 201 CrimsonPlants on exposed evil grass.
+                // 3D mapping adds deterministic thorns/vines variants on the same grass.
+                if (biomeName is "Corruption" or "Crimson")
+                {
+                    // Leave spaces for Nature's evil herbs (PlaceAlchemyHerbs) instead of
+                    // covering every exposed evil-grass surface cell.
+                    if (h % 5 != 0) continue;
+                    int evilGround = GetPlayableSurfaceY(x, z);
+                    int evilY = evilGround + 1;
+                    if (evilY <= origin.Y || evilY >= origin.Y + size.Y) continue;
+                    int evilBase = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
+                    int evilIndex = evilBase + (evilY - origin.Y);
+                    if (data[evilIndex] != 0) continue;
+                    ushort evilBelow = data[evilIndex - 1];
+                    uint evilPick = h >> 8;
+                    if (biomeName == "Corruption" && evilBelow == corruptGrass && corruptPlants != 0)
+                    {
+                        data[evilIndex] = evilPick % 17 == 0 && corruptThorns != 0
+                            ? corruptThorns
+                            : evilPick % 13 == 0 && corruptVines != 0 ? corruptVines : corruptPlants;
+                    }
+                    else if (biomeName == "Crimson" && evilBelow == crimsonGrass && crimsonPlants != 0)
+                    {
+                        data[evilIndex] = evilPick % 17 == 0 && crimsonThorns != 0
+                            ? crimsonThorns
+                            : evilPick % 13 == 0 && crimsonVines != 0 ? crimsonVines : crimsonPlants;
+                    }
+                    continue;
+                }
+                // Vanilla Forest.png has lush meadow clusters of grass blades & wildflowers.
+                if (h % 5 != 0) continue;
+                if (biomeName is not ("Forest" or "Jungle")) continue;
+                int ground = GetPlayableSurfaceY(x, z);
+                int y = ground + 1;
+                if (y <= origin.Y || y >= origin.Y + size.Y) continue;
+                int baseIndex = ((z - origin.Z) * size.X + (x - origin.X)) * size.Y;
+                int index = baseIndex + (y - origin.Y);
+                ushort below = data[index - 1];
+                if ((below != grass && below != jungleGrass) || data[index] != 0) continue;
+                uint pick = h >> 8;
+                // Keep meadow primarily lush green grass tufts punctuated by wildflowers & vines.
+                bool vineColumn = vines != 0 && (biomeName == "Forest" && pick % 14 == 0 ||
+                    biomeName == "Jungle" && pick % 9 == 0);
+                data[index] = vineColumn
+                    ? vines
+                    : biomeName == "Jungle" && jungleRose != 0 && pick % 6 == 0
+                        ? jungleRose
+                        : pick % 9 == 0 ? marigold : (pick % 7 == 0 ? blueFlower : tallGrass);
+            }
+    }
+
+    public static void PlantTrees(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        const int radius = 5;
+        const int cellSize = 10;
+        int minY = WorldPlan.RemixTerrainActive ? -340 : 8;
+        if (origin.Y + size.Y < minY || origin.Y > 140) return;
+        ushort oakTrunk = (ushort)Blocks.Model("Trunk");
+        ushort borealTrunk = (ushort)Blocks.Model("BorealTrunk");
+        ushort mahoganyTrunk = (ushort)Blocks.Model("MahoganyTrunk");
+        ushort palmTrunk = (ushort)Blocks.Model("PalmTrunk");
+        ushort ebonTrunk = (ushort)Blocks.Model("EbonwoodTrunk");
+        ushort shadeTrunk = (ushort)Blocks.Model("ShadewoodTrunk");
+        ushort leaves = (ushort)Blocks.Model("Leaves");
+        ushort pine = (ushort)Blocks.Model("PineTreeBlock");
+        ushort cactus = (ushort)Blocks.Model("CactusBlock");
+        ushort snow = (ushort)Blocks.Model("Snow");
+        if (borealTrunk == 0) borealTrunk = oakTrunk;
+        if (mahoganyTrunk == 0) mahoganyTrunk = oakTrunk;
+        if (palmTrunk == 0) palmTrunk = oakTrunk;
+        if (ebonTrunk == 0) ebonTrunk = oakTrunk;
+        if (shadeTrunk == 0) shadeTrunk = oakTrunk;
+        if (pine == 0) pine = leaves;
+        if (cactus == 0) cactus = leaves;
+
+        static int FloorDiv(int value, int divisor) =>
+            value >= 0 ? value / divisor : (value - divisor + 1) / divisor;
+
+        int minCz = FloorDiv(origin.Z - radius, cellSize);
+        int maxCz = FloorDiv(origin.Z + size.Z - 1 + radius, cellSize);
+        int minCx = FloorDiv(origin.X - radius, cellSize);
+        int maxCx = FloorDiv(origin.X + size.X - 1 + radius, cellSize);
+
+        for (int cz = minCz; cz <= maxCz; cz++)
+            for (int cx = minCx; cx <= maxCx; cx++)
+            {
+                uint h = Hash(cx, 131, cz);
+                int x = cx * cellSize + (int)(h % (cellSize - 2)) + 1;
+                int z = cz * cellSize + (int)((h >> 4) % (cellSize - 2)) + 1;
+                if (Math.Abs(x) < 7 && Math.Abs(z) < 7) continue;
+                if (Math.Abs(x - PondCenterX) <= PondHalfX + 3 && Math.Abs(z - PondCenterZ) <= PondHalfZ + 3) continue;
+                if (WorldSiteRegistry.IsInsideSurfaceStructureExclusion(x, z)) continue;
+                if (IsSurfaceCaveOpening(x, 0, z, 0)) continue;
+
+                int ground = GetPlayableSurfaceY(x, z);
+                if (WorldPlan.IsInOceanWaterStrip(x, z)) continue;
+
+                // Ocean Beach Palm Trees (PalmTrunk -> drops PalmWood)
+                bool onOceanBeach = Math.Abs(x) >= WorldPlan.OceanStartX - 2 &&
+                    Math.Abs(x) < WorldPlan.OceanWaterStartX - 2 &&
+                    Math.Abs(z) <= WorldPlan.MacroHalfZ + 20;
+                if (onOceanBeach)
+                {
+                    if (((h >> 8) % 3) != 0) continue;
+                    StampPalmTree(data, origin, size, x, ground, z, h, palmTrunk, leaves);
+                    continue;
+                }
+
+                string biome = BiomeDetector.GetGenerationBiome(x, z);
+                if (biome == "Desert")
+                {
+                    if (((h >> 8) % 3) != 0) continue;
+                    StampDesertCactus(data, origin, size, x, ground, z, h, cactus);
+                    continue;
+                }
+
+                if (biome != "Jungle" && (h >> 8) % 5 < 2) continue;
+
+                if (biome == "Snow")
+                {
+                    StampBorealPine(data, origin, size, x, ground, z, h, borealTrunk, pine, snow);
+                    continue;
+                }
+
+                ushort trunk = biome switch
+                {
+                    "Jungle" => mahoganyTrunk,
+                    "Corruption" => ebonTrunk,
+                    "Crimson" => shadeTrunk,
+                    _ => oakTrunk,
+                };
+
+                int trunkHeight = biome == "Jungle"
+                    ? 14 + (int)((h >> 12) % 8)
+                    : 12 + (int)((h >> 12) % 9);
+                int crown = ground + trunkHeight;
+                // Vanilla Forest.png / Corrupt.png: slender tall trees with rounded tufted crowns
+                // instead of massive boxy Minecraft canopy blocks.
+                int crownRadius = biome == "Jungle" ? 3 : 2 + (int)((h >> 18) & 1);
+                int crownTop = crown + (biome == "Jungle" ? 2 : 3);
+                int crownBottom = crown - 1;
+                if (origin.Y > crownTop || origin.Y + size.Y <= ground + 1) continue;
+
+                int rootMask = (int)((h >> 20) & 0xF);
+                if (rootMask == 0) rootMask = 0b0101;
+
+                int branchCount = 1 + (int)((h >> 24) & 1);
+                int b1Dir = (int)((h >> 25) & 3);
+                int b1Y = ground + 5 + (int)((h >> 27) % Math.Max(1, trunkHeight - 8));
+                int b1HasLeaves = (int)((h >> 30) & 1);
+                int b2Dir = (b1Dir + 1 + (int)((h >> 16) & 1)) & 3;
+                int b2Y = Math.Min(crownBottom - 1, b1Y + 2 + (int)((h >> 17) & 1));
+
+                static (int dx, int dz) DirOffset(int dir) => dir switch
+                {
+                    0 => (1, 0),
+                    1 => (-1, 0),
+                    2 => (0, 1),
+                    _ => (0, -1)
+                };
+
+                var (b1x, b1z) = DirOffset(b1Dir);
+                var (b2x, b2z) = DirOffset(b2Dir);
+
+                int minWz = Math.Max(z - crownRadius - 1, origin.Z);
+                int maxWz = Math.Min(z + crownRadius + 1, origin.Z + size.Z - 1);
+                int minWx = Math.Max(x - crownRadius - 1, origin.X);
+                int maxWx = Math.Min(x + crownRadius + 1, origin.X + size.X - 1);
+
+                for (int wz = minWz; wz <= maxWz; wz++)
+                    for (int wx = minWx; wx <= maxWx; wx++)
+                    {
+                        int dx = wx - x;
+                        int dz = wz - z;
+                        int r2 = dx * dx + dz * dz;
+                        int offset = ((wz - origin.Z) * size.X + wx - origin.X) * size.Y;
+
+                        int minWy = Math.Max(ground + 1, origin.Y);
+                        int maxWy = Math.Min(crownTop, origin.Y + size.Y - 1);
+
+                        for (int wy = minWy; wy <= maxWy; wy++)
+                        {
+                            ref ushort cell = ref data[offset + wy - origin.Y];
+
+                            if (r2 == 0 && wy <= crown)
+                            {
+                                cell = trunk;
+                                continue;
+                            }
+
+                            if (wy == ground + 1 && r2 == 1)
+                            {
+                                int dirBit = dx == 1 ? 1 : dx == -1 ? 2 : dz == 1 ? 4 : 8;
+                                if ((rootMask & dirBit) != 0 && cell == 0)
+                                {
+                                    cell = trunk;
+                                    continue;
+                                }
+                            }
+
+                            if (wy == b1Y && dx == b1x && dz == b1z && cell == 0)
+                            {
+                                cell = trunk;
+                                continue;
+                            }
+                            if (b1HasLeaves == 1 && cell == 0 &&
+                                Math.Abs(dx - b1x * 2) <= 1 && Math.Abs(dz - b1z * 2) <= 1 &&
+                                (wy == b1Y || wy == b1Y + 1) &&
+                                (dx - b1x * 2) * (dx - b1x * 2) + (dz - b1z * 2) * (dz - b1z * 2) + (wy - b1Y) <= 1)
+                            {
+                                cell = leaves;
+                                continue;
+                            }
+
+                            if (branchCount >= 2 && b2Y > b1Y && b2Y < crownBottom)
+                            {
+                                if (wy == b2Y && dx == b2x && dz == b2z && cell == 0)
+                                {
+                                    cell = trunk;
+                                    continue;
+                                }
+                                if (cell == 0 &&
+                                    Math.Abs(dx - b2x * 2) <= 1 && Math.Abs(dz - b2z * 2) <= 1 &&
+                                    (wy == b2Y || wy == b2Y + 1) &&
+                                    (dx - b2x * 2) * (dx - b2x * 2) + (dz - b2z * 2) * (dz - b2z * 2) + (wy - b2Y) <= 1)
+                                {
+                                    cell = leaves;
+                                    continue;
+                                }
+                            }
+
+                            if (cell == 0 && wy >= crownBottom && wy <= crownTop)
+                            {
+                                float dy = (wy - (crown + 0.65f)) * (biome == "Jungle" ? 1.45f : 1.08f);
+                                float dist2 = r2 + dy * dy;
+                                // Taper top & bottom layers for rounded Terraria tree crown silhouette.
+                                float layerScale = wy == crownTop ? 0.62f : (wy == crownBottom ? 0.80f : 1.0f);
+                                float edgeNoise = ((Hash(wx, wy, wz) & 7) - 3) * 0.25f;
+                                float maxR2 = (crownRadius * layerScale) * (crownRadius * layerScale) + 0.45f + edgeNoise;
+                                if (dist2 <= maxR2)
+                                    cell = leaves;
+                            }
+                        }
+                    }
+            }
+    }
+
+    private static void StampBorealPine(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int ground, int z, uint h, ushort trunk, ushort pine, ushort snow)
+    {
+        int height = 10 + (int)((h >> 12) % 7);
+        int topY = ground + height;
+        if (origin.Y > topY + 2 || origin.Y + size.Y <= ground + 1) return;
+
+        for (int wy = ground + 1; wy <= topY; wy++)
+            SetIfInBounds(data, origin, size, x, wy, z, trunk);
+
+        for (int wy = ground + 3; wy <= topY + 1; wy++)
+        {
+            int fromTop = topY + 1 - wy;
+            int r = fromTop switch
+            {
+                0 => 0,
+                <= 2 => 1,
+                <= 5 => 2,
+                _ => ((wy - ground) % 2 == 0) ? 3 : 2,
+            };
+            for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (dx == 0 && dz == 0 && wy <= topY) continue;
+                    if (dx * dx + dz * dz > r * r + 1) continue;
+                    ushort block = (fromTop <= 2 && snow != 0 && ((Hash(x + dx, wy, z + dz) & 1u) == 0))
+                        ? snow
+                        : pine;
+                    SetIfInBounds(data, origin, size, x + dx, wy, z + dz, block);
+                }
+        }
+    }
+
+    private static void StampDesertCactus(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int ground, int z, uint h, ushort cactusBlock)
+    {
+        int height = 4 + (int)((h >> 12) % 4);
+        if (origin.Y > ground + height + 1 || origin.Y + size.Y <= ground + 1) return;
+        ushort cactusArm = (ushort)Blocks.FrameVariantModel("CactusBlock", TileFrameKind.CactusArm);
+        if (cactusArm == 0) cactusArm = cactusBlock;
+        for (int wy = ground + 1; wy <= ground + height; wy++)
+            SetIfInBounds(data, origin, size, x, wy, z, cactusBlock);
+        int arm1Y = ground + 2 + (int)((h >> 16) % 2);
+        int axis = (int)((h >> 18) & 1);
+        int ax = axis == 0 ? 1 : 0;
+        int az = axis == 0 ? 0 : 1;
+        SetIfInBounds(data, origin, size, x + ax, arm1Y, z + az, cactusArm);
+        SetIfInBounds(data, origin, size, x + ax, arm1Y + 1, z + az, cactusArm);
+        if (((h >> 19) & 1) == 1 && height >= 5)
+        {
+            int arm2Y = ground + 3;
+            SetIfInBounds(data, origin, size, x - ax, arm2Y, z - az, cactusArm);
+            SetIfInBounds(data, origin, size, x - ax, arm2Y + 1, z - az, cactusArm);
+            SetIfInBounds(data, origin, size, x - ax, arm2Y + 2, z - az, cactusArm);
+        }
+    }
+
+    private static void StampPalmTree(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int ground, int z, uint h, ushort trunk, ushort leaves)
+    {
+        // Vanilla Sea.png: tall graceful single-lean palm trunk with arching feathery fronds.
+        int height = 10 + (int)((h >> 12) % 6);
+        int leanX = x >= 0 ? 1 : -1;
+        if (origin.Y > ground + height + 3 || origin.Y + size.Y <= ground + 1) return;
+        int bendY = height * 3 / 5;
+        int topX = x + leanX;
+        for (int dy = 1; dy <= height; dy++)
+        {
+            int curX = x + (dy > bendY ? leanX : 0);
+            SetIfInBounds(data, origin, size, curX, ground + dy, z, trunk);
+            if (dy == bendY)
+                SetIfInBounds(data, origin, size, curX + leanX, ground + dy, z, trunk);
+        }
+        int crownY = ground + height;
+        // Central palm tuft cap
+        SetIfInBounds(data, origin, size, topX, crownY + 1, z, leaves);
+        SetIfInBounds(data, origin, size, topX, crownY + 2, z, leaves);
+        // 8 graceful arching palm fronds (rise slightly then droop outward)
+        int[] fdx = [1, -1, 0, 0, 1, -1, 1, -1];
+        int[] fdz = [0, 0, 1, -1, 1, -1, -1, 1];
+        for (int f = 0; f < fdx.Length; f++)
+        {
+            SetIfInBounds(data, origin, size, topX + fdx[f], crownY + 1, z + fdz[f], leaves);
+            SetIfInBounds(data, origin, size, topX + fdx[f] * 2, crownY + 1, z + fdz[f] * 2, leaves);
+            SetIfInBounds(data, origin, size, topX + fdx[f] * 2, crownY, z + fdz[f] * 2, leaves);
+            if (f < 4)
+            {
+                SetIfInBounds(data, origin, size, topX + fdx[f] * 3, crownY, z + fdz[f] * 3, leaves);
+                SetIfInBounds(data, origin, size, topX + fdx[f] * 3, crownY - 1, z + fdz[f] * 3, leaves);
+            }
+        }
+    }
+}

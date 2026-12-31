@@ -1625,7 +1625,11 @@ func test_storm_noise_shaders_match_vanilla_screen_shader_fx() -> void:
 	# Exact ps_2_0 minimax cosine polynomial constants ported in both shaders.
 	var filter_code := FileAccess.get_file_as_string("res://src/world/weather_noise_filter.gdshader")
 	var dome_code := FileAccess.get_file_as_string("res://src/world/terraria_sky_dome.gdshader")
-	var weather_code := FileAccess.get_file_as_string("res://src/world/WorldEventManager.Weather.cs")
+	var weather_code := (
+		FileAccess.get_file_as_string("res://src/world/WorldEventManager.Weather.cs")
+		+ "\n"
+		+ FileAccess.get_file_as_string("res://src/world/WeatherOverlay.cs")
+	)
 	for key in ["-2.52398507e-7", "2.47609005e-5", "- 0.00138883968", "0.0416666418",
 			"vignette_radius_offset", "feather"]:
 		assert_bool(filter_code.contains(key)).override_failure_message(

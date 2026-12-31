@@ -149,6 +149,22 @@ func test_rain_state_machine_cloud_alpha_and_strength_ranges() -> void:
 	events.RainChangeRollForTest = -1.0
 	events.AdvanceWeatherAtmosphere(20.0)
 	assert_bool(bool(events.IsItRaining)).is_false()
+
+	# Vanilla Main.UpdateWeather wind current target uses maxRaining (float), not
+	# a boolean raining flag: target = windSpeedTarget * (1 + 5/9 * maxRaining).
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.SetWindForTest(0.0, 0.4)
+	events.StartRain(false, 0.5)
+	events.AdvanceWeatherAtmosphere(10.0)
+	assert_float(float(events.CloudAlpha)).override_failure_message(
+		"Non-instant StartRain should still be ramping cloudAlpha at 10s").is_equal_approx(0.3, 0.001)
+	assert_float(float(events.WindSpeedCurrent)).override_failure_message(
+		"Wind current target must use maxRaining 0.5, not 1.0").is_equal_approx(
+			0.4 * (1.0 + 5.0 / 9.0 * 0.5), 0.001)
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = -1
+	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
 
 
@@ -929,9 +945,11 @@ func test_windy_day_and_thunderstorm_hysteresis() -> void:
 	events.SetWindForTest(0.0, 0.4)
 	assert_bool(bool(events.IsThunderstorm)).is_true()
 
-	# Blizzard suppresses thunderstorm.
+	# Vanilla Main.IsItStorming (_shouldUseStormMusic) does not depend on Blizzard;
+	# physical storm lightning is gated separately by player.ZoneSnow.
 	events.SetBlizzardForTest(true)
-	assert_bool(bool(events.IsThunderstorm)).is_false()
+	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
+		"Blizzard must not clear vanilla IsItStorming").is_true()
 	events.SetBlizzardForTest(false)
 	assert_bool(bool(events.IsThunderstorm)).is_true()
 	events.SetRain(false)
@@ -1763,6 +1781,31 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.SnowCoverageOverrideForTest = 0.0
 	await get_tree().create_timer(0.1).timeout
 	assert_int(int(events.ActiveVisibleRainDropCount)).is_greater(0)
+
+	# Vanilla Rain.MakeRain returns while shimmerAlpha > 0 or ZoneRain is false
+	# (Main.raining && SurfaceAtmospherics); cloudAlpha fade-out must not respawn drops.
+	events.SetShimmerAlphaForTest(1.0)
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"ShimmerAlpha > 0 must suppress Rain.MakeRain").is_equal(0)
+	events.SetShimmerAlphaForTest(0.0)
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
+	events.StopRain(false)
+	assert_bool(bool(events.IsRaining)).is_false()
+	assert_float(float(events.CloudAlpha)).is_equal_approx(1.0, 0.0001)
+	await get_tree().create_timer(0.1).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Rain.MakeRain must not spawn drops when Main.raining is false").is_equal(0)
+	# Vanilla Rain.GetRainFallVelocity() = (windSpeedCurrent * 18, 14) px/tick.
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.SetRain(true)
+	events.SetWindForTest(0.75, 0.75)
+	assert_bool(bool(events.RainFallVelocityPxPerTick.is_equal_approx(Vector2(13.5, 14.0)))).is_true()
+	assert_float(float(events.RainFallSpeedWorldPerSecond)).is_equal_approx(26.25, 0.0001)
+	events.CoinRainLuckRollOverrideForTest = -1
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
 
 
@@ -1979,6 +2022,11 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 	# Move the player into open sky so the 169x124 planar SceneMetrics scan contains only
 	# the test's four sand tone groups (all four in the player's local Z slice).
 	player.global_position = terrain.to_global(Vector3(local.x, local.y + 30.0, local.z))
+	# Let the VoxelViewer stream the chunks around the teleported player before
+	# editing them (VoxelTool rejects edits on not-yet-loaded chunks).
+	for _i in range(12):
+		await get_tree().physics_frame
+	await get_tree().process_frame
 	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
@@ -2017,6 +2065,9 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 
 	# Empty sky scan: all palette counts zero -> WeightedRandom default/first normal sand.
 	player.global_position = terrain.to_global(Vector3(local.x, local.y + 140.0, local.z))
+	for _i in range(12):
+		await get_tree().physics_frame
+	await get_tree().process_frame
 	events.SetBlizzardForTest(false)
 	assert_int(int(events.PlayerSandstormYellowTileCount)).is_equal(0)
 	assert_int(int(events.PlayerSandstormPurpleTileCount)).is_equal(0)

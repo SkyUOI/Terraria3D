@@ -117,9 +117,25 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	assert_bool(bool(events.LightningBoltVisible)).is_true()
 	assert_int(int(events.ThunderSoundCueCount)).override_failure_message(
 		"Delayed thunder should play one vanilla Thunder_* cue").is_equal(sounds_before + 1)
-	# Instant thunder has thunderDistance=0: cue is positioned at the player location.
+	# Instant thunder has thunderDistance=0: X/Z follow the player, while vanilla
+	# UpdateWeather clamps the cue Y to worldSurface*16 - 500 (31.25 tiles above surface).
 	var player: CharacterBody3D = world.get_node("Player")
-	assert_bool(events.LastThunderCueWorldPosition.distance_to(player.global_position) < 0.1).is_true()
+	var terrain_node: Node3D = world.get_node("Terrarin")
+	var cue_local := terrain_node.to_local(events.LastThunderCueWorldPosition)
+	var player_local := terrain_node.to_local(player.global_position)
+	assert_float(absf(cue_local.x - player_local.x)).is_less(0.05)
+	assert_float(absf(cue_local.z - player_local.z)).is_less(0.05)
+	assert_bool(cue_local.y > player_local.y + 20.0 and cue_local.y < player_local.y + 40.0).override_failure_message(
+		"Thunder cue Y must clamp to sky level ~31 tiles above surface, got cue %.2f player %.2f" % [
+			cue_local.y, player_local.y]).is_true()
+	# High in the sky above the clamp, the cue remains at the player position.
+	var saved_player_position := player.global_position
+	player.global_position = saved_player_position + Vector3.UP * 60.0
+	events.TriggerLightningForTest(true)
+	events.AdvanceWeatherVisualsForTest(1.0 / 60.0)
+	assert_bool(events.LastThunderCueWorldPosition.distance_to(player.global_position) < 0.05).override_failure_message(
+		"Sky thunder cue should not be clamped when already above worldSurface-31.25").is_true()
+	player.global_position = saved_player_position
 	events.SetLightningFlashForTest(0.05, false)
 	await get_tree().create_timer(0.25).timeout
 	assert_bool(float(events.LightningFlash) <= 0.001).is_true()
@@ -128,8 +144,9 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	await get_tree().process_frame
 	assert_bool(bool(events.IsThunderstorm)).is_false()
 
-	# 2b. Snow biome rain becomes Blizzard (Dust 76 white snow + cold tint),
-	#     which suppresses thunder/lightning and announces start/end.
+	# 2b. Snow biome rain becomes Blizzard (Dust 76 white snow + cold tint) and
+	#     announces start/end. Vanilla IsItStorming (storm music flag) still follows
+	#     cloudAlpha/wind; physical storm lightning is gated separately by ZoneSnow.
 	events.SetWindForTest(0.55, 0.55)
 	events.SetRain(true)
 	events.SetBlizzardForTest(true)
@@ -138,7 +155,15 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	assert_bool(bool(events.BlizzardActive)).override_failure_message(
 		"Rain in snow biome should activate Blizzard").is_true()
 	assert_bool(bool(events.IsThunderstorm)).override_failure_message(
-		"Blizzard should replace Thunderstorm").is_false()
+		"Vanilla IsItStorming is not cleared by Blizzard").is_true()
+	# Blizzard requires ZoneRain SurfaceAtmospherics (tileCenter.Y <= worldSurface).
+	cycle.CurrentDepth = 2
+	events.SetBlizzardForTest(true)
+	assert_bool(bool(events.BlizzardActive)).override_failure_message(
+		"Blizzard must be inactive below surface atmosphere").is_false()
+	cycle.CurrentDepth = 0
+	events.SetBlizzardForTest(true)
+	assert_bool(bool(events.BlizzardActive)).is_true()
 	await get_tree().create_timer(0.3).timeout
 	assert_int(int(events.WeatherParticleCount)).override_failure_message(
 		"Blizzard should emit Dust.png 76 snow particles").is_greater(0)

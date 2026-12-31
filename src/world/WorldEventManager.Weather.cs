@@ -63,7 +63,8 @@ public partial class WorldEventManager
     public int WeatherParticleCount => _weatherOverlay?.ActiveParticleCount ?? 0;
     public bool WeatherOverlayVisible => _weatherOverlay != null && _weatherOverlay.IsVisibleInTree();
     public bool BlizzardActive { get; private set; }
-    public bool IsThunderstorm => _stormMusic && !BlizzardActive;
+    /// <summary>Vanilla Main.IsItStorming = _shouldUseStormMusic (does not exclude Blizzard).</summary>
+    public bool IsThunderstorm => _stormMusic;
     public bool IsWindyDay => _windyDayMusic;
     private bool HasSufficientSandstormWind() => Math.Abs(WindSpeedCurrent) >= 0.6f;
 
@@ -858,13 +859,21 @@ public partial class WorldEventManager
     /// per tick -> slanted 3D streaks around the player. Drops collide with the terrain
     /// surface column and emit Dust water splashes.
     /// </summary>
+    /// <summary>Vanilla Rain.GetRainFallVelocity: (windSpeedCurrent * 18, 14) px/tick.</summary>
+    public Vector2 RainFallVelocityPxPerTick => new(WindSpeedCurrent * 18f, 14f);
+    public float RainFallSpeedWorldPerSecond =>
+        14f * PlayerMovementRules.PxPerTickToWorldPerSec;
+
     private void UpdateRainVisuals(float dt, Node3D player)
     {
         if (_rainContainer == null) return;
         UpdateRainSplashes(dt);
-        // Vanilla SceneMetrics: ZoneSandstorm clears ZoneRain; underground/cavern rain
-        // is blocked by the ceiling/solid tiles above so it never reaches the camera.
+        // Vanilla SceneMetrics: ZoneRain = Main.raining && SurfaceAtmospherics;
+        // ZoneSandstorm clears ZoneRain; Rain.MakeRain also returns while
+        // Main.shimmerAlpha > 0. The pool is not respawned during cloudAlpha fade-out.
         bool surface = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
+        bool zoneRain = IsRaining && surface && ShimmerAlpha <= 0f &&
+            !(SandstormHappening && SandstormZoneVisible);
         float snowCoverage = SnowCoverageOverrideForTest >= 0f
             ? Mathf.Clamp(SnowCoverageOverrideForTest, 0f, 1f)
             : _rainSnowCoverage;
@@ -877,8 +886,7 @@ public partial class WorldEventManager
             Mathf.RoundToInt(RainDropPoolSize * Mathf.Clamp(CloudAlpha, 0f, 1f) *
                 (1f - snowFactor)),
             0, RainDropPoolSize);
-        bool active = CloudAlpha > 0.001f && surface && activeCount > 0 &&
-            !(SandstormHappening && SandstormZoneVisible);
+        bool active = zoneRain && CloudAlpha > 0.001f && activeCount > 0;
         _rainContainer.Visible = active;
         if (!active)
         {
@@ -887,8 +895,12 @@ public partial class WorldEventManager
             return;
         }
         _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
-        float fallSpeed = 24f;
-        float horizontalSpeed = WindSpeedCurrent * 18f / 14f * fallSpeed;
+        // Vanilla Rain.GetRainFallVelocity (px/tick) mapped through 16px = 1 voxel,
+        // 60 ticks/second: w*18 px/tick horizontal, 14 px/tick vertical.
+        Vector2 fallVelocityPx = RainFallVelocityPxPerTick;
+        float fallSpeed = fallVelocityPx.Y * PlayerMovementRules.PxPerTickToWorldPerSec;
+        float horizontalSpeed =
+            fallVelocityPx.X * PlayerMovementRules.PxPerTickToWorldPerSec;
         float tilt = Mathf.Atan2(horizontalSpeed, fallSpeed);
         for (int i = 0; i < _rainDrops.Count; i++)
         {
@@ -1219,8 +1231,11 @@ public partial class WorldEventManager
             _playerInSnowBiome = _playerSnowTileCount >= SnowTileThreshold;
             _playerInDesertBiome = _playerDesertSandTileCount >= DesertTileThreshold;
         }
-        BlizzardActive = IsRaining && (_blizzardForcedForTest || _playerInSnowBiome) &&
-            !SandstormHappening;
+        // Vanilla SceneMetrics.ZoneRain = Main.raining && SurfaceAtmospherics;
+        // SceneState blizzard = ZoneRain && ZoneSnow.
+        bool surfaceAtmosphere = Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface;
+        BlizzardActive = IsRaining && surfaceAtmosphere &&
+            (_blizzardForcedForTest || _playerInSnowBiome) && !SandstormHappening;
     }
 
     public void SetLightningFlashForTest(float flash, bool bolt = true)
@@ -1542,8 +1557,9 @@ public partial class WorldEventManager
 
     private void UpdateWindCurrent(float ticks)
     {
-        float maxRaining = IsRaining ? 1f : 0f;
-        float target = WindSpeedTarget * (1f + 5f / 9f * maxRaining);
+        // Vanilla Main.UpdateWeather: windSpeedTarget * (1f + 5f/9f * maxRaining),
+        // using the float Main.maxRaining value (not a boolean raining flag).
+        float target = WindSpeedTarget * (1f + 5f / 9f * MaxRaining);
         float diff = target - WindSpeedCurrent;
         if (Mathf.Abs(diff) < 0.00001f)
         {
@@ -1789,7 +1805,14 @@ public partial class WorldEventManager
                         Vector3 local = terrain.ToLocal(player.GlobalPosition);
                         float offsetCells = _thunderDistance * 15f / 16f *
                             (RollInt(2) == 0 ? -1f : 1f);
-                        cueWorld = terrain.ToGlobal(new Vector3(local.X + offsetCells, local.Y, local.Z));
+                        // Vanilla: int num2 = (int)(worldSurface * 16.0) - 500;
+                        // if (center.Y > num2) center.Y = num2; (500 px = 31.25 tiles
+                        // above the world surface; 3D local Y grows upward).
+                        int surface = BiomeDetector.GetPlayableSurfaceHeight(
+                            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Z));
+                        float cueY = Mathf.Max(local.Y, surface + 500f / 16f);
+                        cueWorld = terrain.ToGlobal(new Vector3(
+                            local.X + offsetCells, cueY, local.Z));
                     }
                     LastThunderCueWorldPosition = cueWorld;
                     SoundManager.Instance?.PlayLegacyWithRoll(43, 1, cueWorld, 1f, 0f, -2f, null);

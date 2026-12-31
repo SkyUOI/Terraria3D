@@ -375,10 +375,45 @@ public partial class WeatherOverlay : Control
             StormNoiseFilterVisible ||
             BloodMoonOverlayAlpha > 0.001f || BlackoutOverlayAlpha > 0.001f ||
             _skySlimes.Count > 0 || _partyBalloons.Count > 0 ||
-            Manager.LightningFlash > 0.001f || _particles.Count > 0;
+            Manager.LightningFlash > 0.001f || Manager.ActiveStormLightningCount > 0 ||
+            _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
             QueueRedraw();
         _hadVisuals = hasVisuals;
+    }
+
+    private void DrawStormLightningStrikes()
+    {
+        var manager = Manager;
+        if (manager == null || manager.ActiveStormLightningCount == 0) return;
+        var camera = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (camera == null) return;
+        foreach (var strike in manager.ActiveStormLightningStrikes)
+        {
+            var path = strike.WorldPath;
+            if (path.Length < 2) continue;
+            // Vanilla StormLightningParticle is a brief bright bolt; gameplay projectile
+            // remains alive 240 ticks (AI_203), while our screen bolt fades over its first ~84 ticks.
+            float alpha = Mathf.Clamp(
+                1f - strike.AgeTicks / Mathf.Max(1f, strike.LifetimeTicks * 0.35f), 0f, 1f);
+            if (alpha <= 0.001f) continue;
+            var screen = new List<Vector2>(path.Length);
+            bool valid = true;
+            for (int i = 0; i < path.Length; i++)
+            {
+                Vector3 world = path[i];
+                if (camera.IsPositionBehind(world))
+                {
+                    valid = false;
+                    break;
+                }
+                screen.Add(camera.UnprojectPosition(world));
+            }
+            if (!valid || screen.Count < 2) continue;
+            var points = screen.ToArray();
+            DrawPolyline(points, new Color(0.35f, 0.66f, 1f, alpha * 0.42f), 10f, true);
+            DrawPolyline(points, new Color(0.88f, 0.97f, 1f, alpha * 0.95f), 4f, true);
+        }
     }
 
     private void UpdateStormNoiseFilter(float dt, bool blizzard, bool sandstorm)
@@ -768,6 +803,7 @@ public partial class WeatherOverlay : Control
                 _boltSeed = (_boltSeed * 13 + 7) % 997;
             }
         }
+        DrawStormLightningStrikes();
         if (BlackoutOverlayAlpha > 0.001f && _blackoutVignette != null)
         {
             // Torch God Blackout: darken the view into a soft vignette around the player

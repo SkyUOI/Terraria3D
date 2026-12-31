@@ -8,8 +8,12 @@ public partial class Main
     public bool DontStarveWorldActiveForTest => WorldPlan.DontStarveWorld;
     public bool VampireWorldActiveForTest => WorldPlan.VampireWorld;
     public bool RainsForAYearWorldActiveForTest => WorldPlan.RainsForAYearWorld;
+    public bool MoreLightningWorldActiveForTest => WorldPlan.MoreLightningWorld;
+    public bool NoLightningWorldActiveForTest => WorldPlan.NoLightningWorld;
     public void SetVampireWorldForTest(bool enabled) => WorldPlan.SetVampireWorldForTest(enabled);
     public void SetRainsForAYearWorldForTest(bool enabled) => WorldPlan.SetRainsForAYearWorldForTest(enabled);
+    public void SetMoreLightningWorldForTest(bool enabled) => WorldPlan.SetMoreLightningWorldForTest(enabled);
+    public void SetNoLightningWorldForTest(bool enabled) => WorldPlan.SetNoLightningWorldForTest(enabled);
     public int DontStarveDarknessTimerForTest => DontStarveDarkness?.DarknessTimerForTest ?? -1;
     public int DontStarveDarknessHitTimerForTest => DontStarveDarkness?.DarknessHitTimerForTest ?? 0;
     public bool DontStarveSaidMessageForTest => DontStarveDarkness?.SaidMessageForTest ?? false;
@@ -90,5 +94,13 @@ public partial class Main
         var data = WorldFile.ReadWorldData(worldName);
         if (data == null) return "missing";
         return $"{(data.RainsForAYearWorld ? 1 : 0)}:{data.Seed}";
+    }
+
+    public string CreateAndReadLightningSeedFlagsForTest(string worldName, string seedText)
+    {
+        WorldFile.CreateWorld(worldName, seedText, "Medium", "Classic", "Corruption");
+        var data = WorldFile.ReadWorldData(worldName);
+        if (data == null) return "missing";
+        return $"{(data.MoreLightningWorld ? 1 : 0)}{(data.NoLightningWorld ? 1 : 0)}:{data.Seed}";
     }
 }

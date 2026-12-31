@@ -580,8 +580,18 @@ public partial class WorldEventManager
     {
         RainTime = RainingForAYearTicks;
         IsRaining = true;
-        ChangeRain(instant: true);
-        NumClouds = 200;
+        if (WorldPlan.MoreLightningWorld)
+        {
+            NumClouds = 200;
+            ChangeRain(instant: true, 1f);
+            CloudAlpha = 0.9f;
+            WindSpeedTarget = 0.8f * (RollInt(2) != 0 ? 1f : -1f);
+        }
+        else
+        {
+            ChangeRain(instant: true);
+            NumClouds = 200;
+        }
         _numCloudsTemp = 200;
         SyncRainVisualState();
         UpdateWindyDayState();
@@ -1235,6 +1245,7 @@ public partial class WorldEventManager
             UpdateWeatherClouds(ticks);
             UpdateCoinRain(ticks);
             TryScheduleLightning(ticks);
+            AdvanceStormLightning(ticks);
         }
         UpdateWindyDayState();
     }
@@ -1763,6 +1774,7 @@ public partial class WorldEventManager
                 _thunderSkipSound = false;
             }
         }
+        UpdateStormLightningStrikes(dt);
         AdvanceOutsideWeatherEffectIntensity(dt * 60f);
         _weatherOverlay.Size = GetViewport().GetVisibleRect().Size;
         _weatherOverlay.Tick(dt);

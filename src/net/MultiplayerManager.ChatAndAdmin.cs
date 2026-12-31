@@ -554,6 +554,8 @@ public sealed class WorldIdentityPayload
     public bool InfectedWorld { get; set; }
     public bool DontStarveWorld { get; set; }
     public bool RainsForAYearWorld { get; set; }
+    public bool MoreLightningWorld { get; set; }
+    public bool NoLightningWorld { get; set; }
     public bool SkyblockWorld { get; set; }
     public bool VampireWorld { get; set; }
 }

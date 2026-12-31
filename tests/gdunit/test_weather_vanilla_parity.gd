@@ -284,6 +284,214 @@ func test_raining_forever_vanilla_guards() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_rains_for_a_year_with_more_lightning_seed_branch() -> void:
+	var wld_abs := ProjectSettings.globalize_path("user://Worlds/Test.wld")
+	var state_abs := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_abs):
+		DirAccess.remove_absolute(state_abs)
+	var wld := FileAccess.open(wld_abs, FileAccess.WRITE)
+	assert_object(wld).is_not_null()
+	if wld != null:
+		wld.store_string('{"WorldName":"Test","Seed":2111255746,"RainsForAYearWorld":true,"MoreLightningWorld":true}')
+		wld.close()
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	assert_bool(bool(world.RainsForAYearWorldActiveForTest)).is_true()
+	assert_bool(bool(world.MoreLightningWorldActiveForTest)).is_true()
+	var events = world.WorldEvents
+	events.AutoWeatherEnabled = false
+	assert_bool(bool(events.IsRainingForever)).is_true()
+	assert_bool(bool(events.IsRaining)).is_true()
+	assert_int(int(events.NumClouds)).is_equal(200)
+	assert_float(float(events.MaxRaining)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.9, 0.0001)
+	assert_float(float(events.WindSpeedTarget)).is_equal_approx(0.8 * signf(float(events.WindSpeedTarget)), 0.0001)
+	world.SetMoreLightningWorldForTest(false)
+	world.SetRainsForAYearWorldForTest(false)
+	await Helper.dispose_world(self, world)
+	wld = FileAccess.open(wld_abs, FileAccess.WRITE)
+	if wld != null:
+		wld.store_string('{"WorldName":"Test","Seed":2111255746}')
+		wld.close()
+	if FileAccess.file_exists(state_abs):
+		DirAccess.remove_absolute(state_abs)
+
+
+func test_secret_seed_lightning_flags_and_storm_lightning() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+
+	# Secret seed phrases and persistence flags.
+	for phrase in ["electric boogaloo", "Electric-Boogaloo!", "electricboogaloo"]:
+		var info := str(world.CreateAndReadLightningSeedFlagsForTest("LightningProbe", str(phrase)))
+		assert_bool(info.begins_with("10:")).override_failure_message(
+			"Secret seed phrase '%s' must persist MoreLightningWorld, got %s" % [str(phrase), info]).is_true()
+	for phrase in ["calm before the storm", "CalmBeforeTheStorm", "calm-before-the-storm!"]:
+		var info := str(world.CreateAndReadLightningSeedFlagsForTest("LightningProbe", str(phrase)))
+		assert_bool(info.begins_with("01:")).override_failure_message(
+			"Secret seed phrase '%s' must persist NoLightningWorld, got %s" % [str(phrase), info]).is_true()
+	assert_bool(str(world.CreateAndReadLightningSeedFlagsForTest("LightningProbeNormal", "12345")).begins_with("00:")).is_true()
+	assert_bool(bool(world.MoreLightningWorldActiveForTest)).is_false()
+	assert_bool(bool(world.NoLightningWorldActiveForTest)).is_false()
+
+	# Multiplayer identity transport + legacy default.
+	world.SetMoreLightningWorldForTest(true)
+	var more_json := str(world.Network.BuildWorldIdentityJsonForTest())
+	var more_parsed = JSON.parse_string(more_json)
+	assert_bool(more_parsed is Dictionary).is_true()
+	if more_parsed is Dictionary:
+		assert_bool(bool(more_parsed.get("MoreLightningWorld", false))).is_true()
+		assert_bool(bool(more_parsed.get("NoLightningWorld", true))).is_false()
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(more_json))).is_true()
+	world.SetMoreLightningWorldForTest(false)
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(more_json))).is_false()
+	world.SetNoLightningWorldForTest(true)
+	var no_json := str(world.Network.BuildWorldIdentityJsonForTest())
+	var no_parsed = JSON.parse_string(no_json)
+	assert_bool(no_parsed is Dictionary).is_true()
+	if no_parsed is Dictionary:
+		assert_bool(bool(no_parsed.get("NoLightningWorld", false))).is_true()
+		assert_bool(bool(no_parsed.get("MoreLightningWorld", true))).is_false()
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(no_json))).is_true()
+	world.SetNoLightningWorldForTest(false)
+	var normal_json := str(world.Network.BuildWorldIdentityJsonForTest())
+	var normal_parsed = JSON.parse_string(normal_json)
+	assert_bool(normal_parsed is Dictionary).is_true()
+	var legacy_json := normal_json.replace('"MoreLightningWorld":false,', "").replace(',"NoLightningWorld":false', "")
+	assert_bool(not legacy_json.contains("MoreLightningWorld") and not legacy_json.contains("NoLightningWorld")).is_true()
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(legacy_json))).is_true()
+
+	# Vanilla TileID sets (leaves + AttractsStormLightning) and roof/attractor helpers.
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(6)).is_true()
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(5)).is_true()
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(323)).is_true()
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(753)).is_true()
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(1)).is_false()
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(30)).is_false()
+	assert_bool(events.IsStormLightningAttractorTileIdForTest(0)).is_false()
+
+	var base := Vector3i((terrain.to_local(player.global_position)).floor())
+	var target := base + Vector3i(30, 25, 0)
+	events.StormLightningHasForcedTargetCellForTest = true
+	events.StormLightningForcedTargetCellForTest = target
+	events.StormLightningSeedOverrideForTest = 777
+	events.StormLightningZoneRainOverrideForTest = 1
+	events.StormLightningZoneSnowOverrideForTest = 0
+	events.StormLightningAfkCounterOverrideForTest = 0
+	events.StormLightningSleepingOverrideForTest = 0
+	events.StormLightningFishingPoleOverrideForTest = 0
+	events.StormLightningAnyDangerOverrideForTest = 0
+	events.ClearStormLightningForTest()
+
+	# Thunderstorm gating + deterministic forced spawn.
+	events.StopRain(true)
+	events.SetWindForTest(0.5, 0.5)
+	events.StartRain(true, 0.5)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	assert_bool(events.TrySpawnStormLightningForTest()).is_true()
+	assert_int(int(events.StormLightningStrikeCount)).is_equal(1)
+	assert_int(int(events.ActiveStormLightningCount)).is_equal(1)
+	assert_int(events.LastStormLightningCell.x).is_equal(target.x)
+	assert_int(events.LastStormLightningCell.y).is_equal(target.y)
+	assert_int(events.LastStormLightningCell.z).is_equal(target.z)
+	assert_int(int(events.LastStormLightningPathPointCount)).is_greater(2)
+	assert_bool(float(events.LastStormLightningPathStart.y) > float(events.LastStormLightningPathEnd.y)).is_true()
+	assert_bool(events.LastStormLightningPathStart.distance_to(events.LastStormLightningPathEnd) > 10.0).is_true()
+	# Existing strike within 800 px blocks further strikes for this player.
+	assert_bool(events.TrySpawnStormLightningForTest()).is_false()
+	assert_int(int(events.StormLightningStrikeCount)).is_equal(1)
+	# AI_203 lifetime 240 ticks = 4s.
+	events.AdvanceStormLightningStrikesForTest(4.1)
+	assert_int(int(events.ActiveStormLightningCount)).is_equal(0)
+	assert_bool(bool(events.LastStormLightningExpired)).is_true()
+	assert_bool(events.TrySpawnStormLightningForTest()).is_true()
+	assert_int(int(events.StormLightningStrikeCount)).is_equal(2)
+
+	# Normal world: non-thunderstorm rain never spawns; moreLightning allows and
+	# speeds it up; noLightning blocks even storms; both together behave like normal.
+	events.ClearStormLightningForTest()
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	events.StartRain(true, 0.2)
+	assert_bool(bool(events.IsThunderstorm)).is_false()
+	assert_bool(events.TrySpawnStormLightningForTest()).is_false()
+	world.SetMoreLightningWorldForTest(true)
+	assert_int(int(events.StormLightningDenominatorForTest(false, false, false))).is_equal(375)
+	assert_bool(events.TrySpawnStormLightningForTest()).is_true()
+	world.SetMoreLightningWorldForTest(false)
+	world.SetNoLightningWorldForTest(true)
+	events.StopRain(true)
+	events.SetWindForTest(0.5, 0.5)
+	events.StartRain(true, 0.5)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	events.AdvanceStormLightningStrikesForTest(4.1)
+	assert_bool(events.TrySpawnStormLightningForTest()).is_false()
+	world.SetNoLightningWorldForTest(false)
+	world.SetMoreLightningWorldForTest(true)
+	world.SetNoLightningWorldForTest(true)
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	events.StartRain(true, 0.2)
+	assert_bool(events.TrySpawnStormLightningForTest()).is_false()
+	events.StopRain(true)
+	events.SetWindForTest(0.5, 0.5)
+	events.StartRain(true, 0.5)
+	assert_bool(events.TrySpawnStormLightningForTest()).is_true()
+	world.SetMoreLightningWorldForTest(false)
+	world.SetNoLightningWorldForTest(false)
+
+	# ZoneSnow / AFK gates and denominator multipliers (fishing pole/sleep/danger).
+	events.ClearStormLightningForTest()
+	events.StormLightningZoneSnowOverrideForTest = 1
+	assert_bool(events.TrySpawnStormLightningForTest()).is_false()
+	events.StormLightningZoneSnowOverrideForTest = 0
+	events.StormLightningAfkCounterOverrideForTest = 10800
+	assert_bool(events.TrySpawnStormLightningForTest()).is_false()
+	events.StormLightningAfkCounterOverrideForTest = 0
+	assert_int(int(events.StormLightningDenominatorForTest(false, false, false))).is_equal(150)
+	assert_int(int(events.StormLightningDenominatorForTest(true, false, false))).is_equal(225)
+	assert_int(int(events.StormLightningDenominatorForTest(false, true, false))).is_equal(300)
+	assert_int(int(events.StormLightningDenominatorForTest(false, false, true))).is_equal(300)
+	assert_int(int(events.StormLightningDenominatorForTest(true, true, true))).is_equal(900)
+
+	# Roof safespot and deterministic lightning path collision.
+	assert_bool(events.IsStormLightningSafeFromRainAtCellForTest(target.x, target.y, target.z)).is_false()
+	var open_probe := str(events.ProbeStormLightningBoltForTest(12345, target.x, target.y, target.z))
+	assert_bool(open_probe.begins_with("0:")).override_failure_message(
+		"Open-sky storm bolt must not collide with terrain, got %s" % open_probe).is_true()
+	# Vanilla IsSafeFromRain plots opposite Rain.GetRainFallVelocity(), so wind shifts cover.
+	events.SetWindForTest(0.5, 0.5)
+	for dx in range(-12, -7):
+		world.SetVoxelForTest(target + Vector3i(dx, 16, 0), "Stone")
+	assert_bool(events.IsStormLightningSafeFromRainAtCellForTest(target.x, target.y, target.z)).is_true()
+	events.SetWindForTest(0.0, 0.0)
+	assert_bool(events.IsStormLightningSafeFromRainAtCellForTest(target.x, target.y, target.z)).is_false()
+	for dx in range(-40, 41):
+		world.SetVoxelForTest(target + Vector3i(dx, 15, 0), "Stone")
+	assert_bool(events.IsStormLightningSafeFromRainAtCellForTest(target.x, target.y, target.z)).is_true()
+	var roof_probe := str(events.ProbeStormLightningBoltForTest(12345, target.x, target.y, target.z))
+	assert_bool(roof_probe.begins_with("1:")).override_failure_message(
+		"Storm bolt must collide with a solid roof, got %s" % roof_probe).is_true()
+
+	# Cleanup hooks and weather state.
+	events.ClearStormLightningForTest()
+	events.StormLightningHasForcedTargetCellForTest = false
+	events.StormLightningSeedOverrideForTest = -1
+	events.StormLightningZoneRainOverrideForTest = -1
+	events.StormLightningZoneSnowOverrideForTest = -1
+	events.StormLightningAfkCounterOverrideForTest = -1
+	events.StormLightningSleepingOverrideForTest = -1
+	events.StormLightningFishingPoleOverrideForTest = -1
+	events.StormLightningAnyDangerOverrideForTest = -1
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_rain_vanilla_rolls_and_gates() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

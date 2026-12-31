@@ -68,6 +68,8 @@ public class WorldFile
                 InfectedWorld = hostIdentity.InfectedWorld,
                 DontStarveWorld = hostIdentity.DontStarveWorld,
                 RainsForAYearWorld = hostIdentity.RainsForAYearWorld,
+                MoreLightningWorld = hostIdentity.MoreLightningWorld,
+                NoLightningWorld = hostIdentity.NoLightningWorld,
                 SkyblockWorld = hostIdentity.SkyblockWorld,
                 VampireWorld = hostIdentity.VampireWorld,
                 CreatedAt = hostIdentity.CreatedAt,
@@ -187,6 +189,8 @@ public class WorldFile
         WorldPlan.SetSkyblockWorld(data.SkyblockWorld);
         WorldPlan.SetVampireWorld(data.VampireWorld);
         WorldPlan.SetRainsForAYearWorld(data.RainsForAYearWorld);
+        WorldPlan.SetMoreLightningWorld(data.MoreLightningWorld);
+        WorldPlan.SetNoLightningWorld(data.NoLightningWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -237,6 +241,8 @@ public class WorldFile
             InfectedWorld = special.Infected,
             DontStarveWorld = special.DontStarve,
             RainsForAYearWorld = special.RainsForAYear,
+            MoreLightningWorld = special.MoreLightning,
+            NoLightningWorld = special.NoLightning,
             SkyblockWorld = special.Skyblock,
             VampireWorld = special.Vampire,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
@@ -303,6 +309,8 @@ public class WorldFile
             InfectedWorld = hostIdentity?.InfectedWorld ?? false,
             DontStarveWorld = hostIdentity?.DontStarveWorld ?? false,
             RainsForAYearWorld = hostIdentity?.RainsForAYearWorld ?? false,
+            MoreLightningWorld = hostIdentity?.MoreLightningWorld ?? false,
+            NoLightningWorld = hostIdentity?.NoLightningWorld ?? false,
             SkyblockWorld = hostIdentity?.SkyblockWorld ?? false,
             VampireWorld = hostIdentity?.VampireWorld ?? false,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
@@ -473,6 +481,9 @@ public class WldData
     public bool DontStarveWorld { get; set; }
     /// <summary>Vanilla SecretSeed.rainsForAYear ("bring a towel") world flag.</summary>
     public bool RainsForAYearWorld { get; set; }
+    /// <summary>Vanilla Main.moreLightningSeed / noLightningSeed secret seed world flags.</summary>
+    public bool MoreLightningWorld { get; set; }
+    public bool NoLightningWorld { get; set; }
     /// <summary>Vanilla WorldFileData.SkyblockWorld (WorldSeedOption_Skyblock).</summary>
     public bool SkyblockWorld { get; set; }
     public bool VampireWorld { get; set; }

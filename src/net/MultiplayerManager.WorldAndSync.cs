@@ -427,6 +427,8 @@ public partial class MultiplayerManager
             DontStarveWorld = WorldPlan.DontStarveWorld,
             VampireWorld = WorldPlan.VampireWorld,
             RainsForAYearWorld = WorldPlan.RainsForAYearWorld,
+            MoreLightningWorld = WorldPlan.MoreLightningWorld,
+            NoLightningWorld = WorldPlan.NoLightningWorld,
         };
         return JsonSerializer.Serialize(identity);
     }
@@ -547,7 +549,9 @@ public partial class MultiplayerManager
             WorldPlan.InfectedSeed == identity.InfectedWorld &&
             WorldPlan.DontStarveWorld == identity.DontStarveWorld &&
             WorldPlan.VampireWorld == identity.VampireWorld &&
-            WorldPlan.RainsForAYearWorld == identity.RainsForAYearWorld;
+            WorldPlan.RainsForAYearWorld == identity.RainsForAYearWorld &&
+            WorldPlan.MoreLightningWorld == identity.MoreLightningWorld &&
+            WorldPlan.NoLightningWorld == identity.NoLightningWorld;
     }
 
     private static WldData ToWldData(WorldIdentityPayload identity) => new(identity.Seed)
@@ -566,6 +570,8 @@ public partial class MultiplayerManager
         InfectedWorld = identity.InfectedWorld,
         DontStarveWorld = identity.DontStarveWorld,
         RainsForAYearWorld = identity.RainsForAYearWorld,
+        MoreLightningWorld = identity.MoreLightningWorld,
+        NoLightningWorld = identity.NoLightningWorld,
         SkyblockWorld = identity.SkyblockWorld,
         VampireWorld = identity.VampireWorld,
     };

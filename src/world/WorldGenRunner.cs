@@ -261,6 +261,8 @@ public sealed class WorldGenRunner : IDisposable
         WorldPlan.SetSkyblockWorld(d.SkyblockWorld);
         WorldPlan.SetVampireWorld(d.VampireWorld);
         WorldPlan.SetRainsForAYearWorld(d.RainsForAYearWorld);
+        WorldPlan.SetMoreLightningWorld(d.MoreLightningWorld);
+        WorldPlan.SetNoLightningWorld(d.NoLightningWorld);
         ctx.SpawnGroundY = WorldFeatures.GetSpawnGroundHeight(0, 0);
         ctx.Data.BoundHalfX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : 0;
         ctx.Data.BoundHalfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : 0;

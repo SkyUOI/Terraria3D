@@ -420,6 +420,10 @@ public static class WorldPlan
     public static bool VampireWorld { get; private set; }
     /// <summary>Vanilla SecretSeed.rainsForAYear ("bring a towel"): neverending rain world.</summary>
     public static bool RainsForAYearWorld { get; private set; }
+    /// <summary>Vanilla Main.moreLightningSeed (SecretSeed.moreLightning "electric boogaloo").</summary>
+    public static bool MoreLightningWorld { get; private set; }
+    /// <summary>Vanilla Main.noLightningSeed (SecretSeed.noLightning "calm before the storm").</summary>
+    public static bool NoLightningWorld { get; private set; }
     /// <summary>Vanilla Main.skyblockWorld (WorldSeedOption_Skyblock).</summary>
     public static bool SkyblockWorld { get; private set; }
     /// <summary>Vanilla WorldGen.Skyblock.lowTiles: Skyblock worlds with active tile density below 10%.</summary>
@@ -449,7 +453,9 @@ public static class WorldPlan
         bool DontStarve,
         bool Skyblock,
         bool Vampire = false,
-        bool RainsForAYear = false);
+        bool RainsForAYear = false,
+        bool MoreLightning = false,
+        bool NoLightning = false);
 
     /// <summary>
     /// Canonical vanilla special-seed text detection. Returns Drunk, For the Worthy
@@ -476,6 +482,9 @@ public static class WorldPlan
         bool vampire = norm == "whatahorriblenighttohaveacurse";
         // Vanilla SecretSeed.rainsForAYear ("bring a towel"): DoRainsForAYear world flag.
         bool rainsForAYear = norm == "bringatowel";
+        // Vanilla SecretSeed.moreLightning / noLightning secret seed phrases.
+        bool moreLightning = norm == "electricboogaloo";
+        bool noLightning = norm == "calmbeforethestorm";
         if (norm is "getfixedboi" or "everything" or "zenith")
         {
             getGood = true;
@@ -486,7 +495,7 @@ public static class WorldPlan
             dontStarve = true;
         }
         return new SpecialSeedFlags(drunk, getGood, remix, notTheBees, noTraps, tenthAnniversary, infected,
-            dontStarve, skyblock, vampire, rainsForAYear);
+            dontStarve, skyblock, vampire, rainsForAYear, moreLightning, noLightning);
     }
 
     /// <summary>Legacy 4-tuple view used by existing UI/test callers.</summary>
@@ -499,7 +508,8 @@ public static class WorldPlan
 
     public static void SetSpecialSeedFlags(bool drunk, bool getGood, bool remix, bool notTheBees = false,
         bool noTraps = false, bool tenthAnniversary = false, bool infectedSeed = false, bool dontStarve = false,
-        bool skyblock = false, bool vampire = false, bool rainsForAYear = false)
+        bool skyblock = false, bool vampire = false, bool rainsForAYear = false, bool moreLightning = false,
+        bool noLightning = false)
     {
         DrunkWorld = drunk;
         GetGoodWorld = getGood;
@@ -512,6 +522,8 @@ public static class WorldPlan
         SetSkyblockWorld(skyblock);
         VampireWorld = vampire;
         RainsForAYearWorld = rainsForAYear;
+        MoreLightningWorld = moreLightning;
+        NoLightningWorld = noLightning;
     }
 
     public static void SetVampireWorld(bool enabled) => VampireWorld = enabled;
@@ -519,6 +531,11 @@ public static class WorldPlan
 
     public static void SetRainsForAYearWorld(bool enabled) => RainsForAYearWorld = enabled;
     public static void SetRainsForAYearWorldForTest(bool enabled) => RainsForAYearWorld = enabled;
+
+    public static void SetMoreLightningWorld(bool enabled) => MoreLightningWorld = enabled;
+    public static void SetMoreLightningWorldForTest(bool enabled) => MoreLightningWorld = enabled;
+    public static void SetNoLightningWorld(bool enabled) => NoLightningWorld = enabled;
+    public static void SetNoLightningWorldForTest(bool enabled) => NoLightningWorld = enabled;
 
     public static void SetDontStarveWorldForTest(bool enabled) => DontStarveWorld = enabled;
     /// <summary>

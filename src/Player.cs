@@ -588,6 +588,7 @@ public partial class Player : CharacterBody3D, IDamageable
         int netDamage = DamageCalculator.CalculatePlayerHit(
             amount, defense, _main?.WorldDifficulty ?? "Classic", reduction);
         netDamage = ShareDamageWithPaladinShield(netDamage);
+        RestoreManaFromMagicCuffs(amount);
         Health -= netDamage;
         DamageTakenSerial++;
         if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");

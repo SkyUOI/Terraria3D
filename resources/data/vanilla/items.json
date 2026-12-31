@@ -1836,6 +1836,9 @@
       "displayName": "Arcane Flower",
       "category": "Accessory",
       "maxStack": 1,
+      "manaCostReduction": 0.08,
+      "magicCritBonus": 5,
+      "magicDamageBonus": 0.05,
       "icon": "Item_3991",
       "price": 500000
     },
@@ -6740,6 +6743,7 @@
       "category": "Accessory",
       "maxStack": 1,
       "defense": 2,
+      "manaBonus": 40,
       "icon": "Item_2221",
       "price": 160000
     },
@@ -6747,6 +6751,7 @@
       "displayName": "Celestial Emblem",
       "category": "Accessory",
       "maxStack": 1,
+      "magicDamageBonus": 0.15,
       "icon": "Item_2220",
       "price": 160000
     },
@@ -26184,6 +26189,7 @@
       "category": "Accessory",
       "maxStack": 1,
       "defense": 2,
+      "manaBonus": 40,
       "icon": "Item_1595",
       "price": 100000
     },

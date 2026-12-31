@@ -84,6 +84,8 @@ public partial class DroppedItem : RigidBody3D
     public const float TreasureMagnetGrabRangeBonus = 150f * 0.03125f;
     /// <summary>Vanilla Item.manaGrabRange = 300 px; ManaCloakStar (4143) always gets this bonus.</summary>
     public const float ManaCloakStarGrabRangeBonus = 300f * 0.03125f;
+    /// <summary>Vanilla manaMagnet adds Item.manaGrabRange (300 px) to mana stars.</summary>
+    public const float ManaMagnetStarGrabRangeBonus = 300f * 0.03125f;
     /// <summary>Vanilla WorldItem.UpdateItem: ManaCloakStar despawns after 300 ticks (5 seconds).</summary>
     public const float ManaCloakStarDespawnTime = 5f;
 
@@ -98,6 +100,8 @@ public partial class DroppedItem : RigidBody3D
                 radius += Target.HeartPickupRangeBonus;
             if (ItemId == "ManaCloakStar")
                 radius += ManaCloakStarGrabRangeBonus;
+            if (ItemId == "Star" && Target.Equipment.HasManaMagnet)
+                radius += ManaMagnetStarGrabRangeBonus;
             if (Target.Equipment.HasAccessory("TreasureMagnet") ||
                 Target.Equipment.HasAccessory("HandOfCreation"))
                 radius += TreasureMagnetGrabRangeBonus;

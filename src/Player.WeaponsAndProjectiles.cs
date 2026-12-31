@@ -1201,6 +1201,8 @@ public partial class Player
     public bool QuickMana()
     {
         if (HasBuff("Stoned")) return false;
+        // Vanilla QuickMana returns while manaPotionDelay > 0 (Mana Sickness active).
+        if (HasBuff("ManaSickness")) return false;
         if (Mana >= EffectiveMaxMana) return false;
         for (int i = 0; i < Inventory.Main.Length; i++)
         {

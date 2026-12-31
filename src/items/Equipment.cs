@@ -317,7 +317,20 @@ public class Equipment
     /// <summary>Templar's Sling: vanilla accGolemSentryBackpack grants sentries a 10% crit chance.</summary>
     public bool HasGolemSentryBackpack => HasAccessory("TemplarSling");
     public int AggroReduction => (HasAccessory("ScoutSling") ? 400 : 0) +
-        (HasAccessory("StalkersQuiver") ? 400 : 0);
+        (HasAccessory("StalkersQuiver") ? 400 : 0) +
+        (HasAccessory("ArcaneFlower") ? 400 : 0);
+
+    /// <summary>Vanilla manaFlower flag: Mana Flower (555), Magnet Flower (4000), Arcane Flower (3991).</summary>
+    public bool HasManaFlower => HasAccessory("ManaFlower") || HasAccessory("MagnetFlower") ||
+        HasAccessory("ArcaneFlower");
+
+    /// <summary>Vanilla manaMagnet flag: Celestial Magnet (2219), Celestial Emblem (2220),
+    /// Celestial Cuffs (2221), Magnet Flower (4000).</summary>
+    public bool HasManaMagnet => HasAccessory("CelestialMagnet") || HasAccessory("CelestialEmblem") ||
+        HasAccessory("CelestialCuffs") || HasAccessory("MagnetFlower");
+
+    /// <summary>Vanilla magicCuffs flag: Magic Cuffs (1595), Celestial Cuffs (2221).</summary>
+    public bool HasMagicCuffs => HasAccessory("MagicCuffs") || HasAccessory("CelestialCuffs");
 
     /// <summary>
     /// Vanilla Player.UpdateEquips longInvince accessory flags: Cross Necklace (554),

@@ -363,7 +363,7 @@ public partial class Player
             {
                 int magicManaCost = GetMagicManaCost(selected.ItemId);
                 if (magicManaCost >= 0 &&
-                    (_camera3D == null || _main == null || Mana < magicManaCost))
+                    (_camera3D == null || _main == null || !EnsureManaAvailableForCast(magicManaCost)))
                     return;
             }
             // Vanilla summonerWeaponSpeedBonus (Player.ApplyItemAnimation, whip branch): every

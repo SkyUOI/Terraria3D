@@ -163,6 +163,7 @@ public partial class WeatherOverlay : Control
         public Vector2 Velocity;
         public float Scale;
         public float Alpha;
+        public float FadeIn;
         public Color Tint;
     }
 
@@ -371,9 +372,9 @@ public partial class WeatherOverlay : Control
         BlizzardOverlayStrength = blizzard
             ? Mathf.Clamp(Manager.CloudAlpha * 2f, 0f, 1f) * outsideWeather
             : 0f;
-        // Vanilla Sandstorm.ShowSandstormVisuals requires Happening && ZoneSandstorm.
-        bool sandstorm = stormEffects && !blizzard && Manager.SandstormHappening &&
-            Manager.SandstormZoneVisible;
+        // Vanilla Sandstorm.ShowSandstormVisuals requires Happening && ZoneSandstorm
+        // && IsDesertVariant[bgStyle] && bgDelay < 50.
+        bool sandstorm = stormEffects && !blizzard && Manager.ShowSandstormVisuals;
         SandstormOverlayStrength = sandstorm
             ? Mathf.Clamp(Manager.SandstormSeverity * 1.5f, 0f, 1f)
             : 0f;
@@ -393,12 +394,12 @@ public partial class WeatherOverlay : Control
         // Vanilla Sandstorm.EmitDust: if |windSpeedCurrent| < 0.01 no dust; target
         // ~= 1000*(screenWidth/1920) * (gfxQuality*0.5+0.5) + 100*(screenWidth/1920).
         float windCurrentAbs = Mathf.Abs(Manager.WindSpeedCurrent);
+        float gfxQuality = Mathf.Clamp(Manager.GfxQuality, 0f, 1f);
         int targetSand = 0;
+        float sandNum7 = 1000f * (viewport.X / 1920f);
+        float sandBudget = sandNum7 * (gfxQuality * 0.5f + 0.5f) + sandNum7 * 0.1f;
         if (sandstorm && windCurrentAbs >= 0.01f)
-        {
-            float screenRatio = viewport.X / 1920f;
-            targetSand = Mathf.Max(1, Mathf.RoundToInt(1100f * screenRatio));
-        }
+            targetSand = Mathf.Max(1, Mathf.RoundToInt(sandBudget));
         SandstormDustTargetCount = targetSand;
         int targetWind = windy ? 72 : 0;
         // Vanilla Main.snowing: active whenever SnowTileCount > 0 && SurfaceAtmospherics
@@ -423,8 +424,9 @@ public partial class WeatherOverlay : Control
                 snowChance /= 20f;
                 num4 /= 3;
             }
-            // gfxQuality = 1: num4*(0.5+0.5)+num4*0.1 = 1.1*num4.
-            snowCap = Mathf.Max(0, Mathf.CeilToInt(num4 * 1.1f));
+            // Vanilla snowDust limit: num4*(gfxQuality*0.5+0.5) + num4*0.1.
+            float snowLimit = num4 * (gfxQuality * 0.5f + 0.5f) + num4 * 0.1f;
+            snowCap = Mathf.Max(0, Mathf.CeilToInt(snowLimit));
         }
         SnowDustSpawnChance = snowChance;
         SnowDustTargetCount = snowCap;
@@ -456,7 +458,7 @@ public partial class WeatherOverlay : Control
             snowTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
 
         float ticks = Mathf.Max(0f, dt * 60f);
-        bool sandstormVisuals = Manager.SandstormHappening && Manager.SandstormZoneVisible;
+        bool sandstormVisuals = Manager.ShowSandstormVisuals;
         int sandAttempts = 0;
         int sandPassDivisor = 0;
         int sandMaxExtra = 0;
@@ -470,8 +472,7 @@ public partial class WeatherOverlay : Control
                 sandPassDivisor = Mathf.Max(0, (int)num4 / 4);
                 float amount = (value - 0.77f) / 0.23000002f;
                 sandMaxExtra = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(1f, 10f, amount)));
-                float num7 = 1000f * (viewport.X / 1920f);
-                float num9 = num7 * 1.1f - currentSand;
+                float num9 = sandBudget - currentSand;
                 if (num9 > 0f)
                 {
                     float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
@@ -483,14 +484,15 @@ public partial class WeatherOverlay : Control
                         Vector2 position = RollSandSpawnPosition(viewport, windSign);
                         // Vanilla EmitDust tile lookup: InWorld(..., 10) && wall == 0.
                         if (IsSandstormSpawnBlockedAtScreen(position)) continue;
-                        for (int j = 0; j < 1; j++)
+                        // Vanilla inner j loop: spawn, then if rand.Next(maxValue2) != 0
+                        // decrement j (repeat) after shifting position by
+                        // RandomVector2(-10,10) + velocity * -1.1.
+                        while (currentSand < targetSand)
                         {
-                            if (currentSand >= targetSand) break;
                             SpawnSandParticleAt(position, windSign, windAbs,
                                 desertCount, value, severity, out Vector2 velocityPx);
                             currentSand++;
                             if (currentSand >= targetSand) break;
-                            // Vanilla: if (rand.Next(maxValue2) != 0) { j--; reposition; }
                             if (RandomSandNext(sandMaxExtra) == 0) break;
                             position += new Vector2(
                                 (float)GD.RandRange(-10.0, 10.0),
@@ -526,20 +528,22 @@ public partial class WeatherOverlay : Control
             {
                 // Vanilla Dust.cs type 268: velocity *= 1.0050251; scale += 0.01
                 // (and -0.05 when !ShowSandstormVisuals); falling player drag;
-                // solid collision scale *= 0.9 / velocity *= 0.25, else Y sine fall.
+                // solid collision (only when fadeIn == 0) scale *= 0.9 / velocity *= 0.25,
+                // else Y sine fall.
                 p.Velocity *= Mathf.Pow(1.0050251f, ticks);
                 p.Scale += sandstormVisuals ? 0.01f * ticks : -0.05f * ticks;
                 if (snowFallPx > 0f)
                 {
                     float vyPx = p.Velocity.Y / 60f;
-                    if (vyPx < snowFallPx)
+                    if (p.FadeIn == 0f && vyPx < snowFallPx)
                     {
                         vyPx = Mathf.Lerp(vyPx, snowFallPx, 1f - Mathf.Pow(0.96f, ticks));
                         p.Velocity = new Vector2(p.Velocity.X, vyPx * 60f);
                     }
                     p.Position.Y += snowFallPx * 0.2f * ticks;
                 }
-                if (IsSolidCollisionAtScreen(p.Position, snowTool,
+                if (p.FadeIn == 0f &&
+                    IsSolidCollisionAtScreen(p.Position, snowTool,
                         Manager.SandstormTileBlockingOverrideForTest))
                 {
                     p.Scale *= Mathf.Pow(0.9f, ticks);
@@ -574,6 +578,21 @@ public partial class WeatherOverlay : Control
                 }
             }
             p.Position += p.Velocity * dt;
+            // Vanilla Dust.Update generic fadeIn/scale tail (all non-304 dust types):
+            // fadeIn>0: scale += 0.03/tick until scale > fadeIn (then fadeIn=0),
+            // otherwise scale -= 0.01/tick.
+            if (p.Kind == 0 || p.Kind == 2)
+            {
+                if (p.FadeIn > 0f && p.FadeIn < 100f)
+                {
+                    p.Scale += 0.03f * ticks;
+                    if (p.Scale > p.FadeIn) p.FadeIn = 0f;
+                }
+                else
+                {
+                    p.Scale -= 0.01f * ticks;
+                }
+            }
             if (p.Kind == 1)
                 p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
             bool remove = p.Kind == 0
@@ -918,6 +937,7 @@ public partial class WeatherOverlay : Control
             Velocity = velocityPx * 60f,
             Scale = 0.9f,
             Alpha = 1f,
+            FadeIn = num13 * 0.2f,
             Tint = new Color(baseColor.R, baseColor.G, baseColor.B, baseColor.A),
         });
     }
@@ -971,13 +991,17 @@ public partial class WeatherOverlay : Control
     }
 
     /// <summary>
-    /// Vanilla 2D tile-plane mapping for the weather overlay: 16 overlay pixels equal one
-    /// tile / one voxel (PlayerMovementRules.PixelWorldSize) on a fixed local X/Y plane
-    /// through the player's Z slice (the 3D equivalent of Terraria's side-view tile plane).
+    /// Vanilla 2D tile plane mapping for weather overlays: a screen-aligned 16x16 px virtual
+    /// tile grid (16 px = 1 voxel) centered on the player's voxel cell at the player's local
+    /// Z slice. Tile indices map 1:1 to voxel cells, so tile lookups and 10x10 px solid box
+    /// overlaps are exact on the tile grid.
     /// </summary>
-    private bool TryProjectSnowLocal(Vector2 screenPoint, out Vector3 local)
+    private bool TryGetWeatherPlane(out Vector3I baseCell, out int centerTileX,
+        out int centerTileY)
     {
-        local = default;
+        baseCell = default;
+        centerTileX = 0;
+        centerTileY = 0;
         var main = Manager?.MainScene;
         var terrain = main?.Terrain;
         var player = main?.Player;
@@ -990,19 +1014,24 @@ public partial class WeatherOverlay : Control
             viewport = vp != null ? vp.GetVisibleRect().Size : new Vector2(1920f, 1080f);
         }
         Vector3 p = terrain.ToLocal(player.GlobalPosition);
-        local = new Vector3(
-            p.X + (screenPoint.X - viewport.X * 0.5f) * PlayerMovementRules.PixelWorldSize,
-            p.Y - (screenPoint.Y - viewport.Y * 0.5f) * PlayerMovementRules.PixelWorldSize,
-            p.Z);
+        baseCell = new Vector3I(
+            Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z));
+        centerTileX = Mathf.FloorToInt(viewport.X * 0.5f / 16f);
+        centerTileY = Mathf.FloorToInt(viewport.Y * 0.5f / 16f);
         return true;
     }
 
     private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
     {
         cell = default;
-        if (!TryProjectSnowLocal(screenPoint, out Vector3 local)) return false;
+        if (!TryGetWeatherPlane(out Vector3I baseCell, out int centerTileX,
+                out int centerTileY)) return false;
+        int tx = Mathf.FloorToInt(screenPoint.X / 16f);
+        int ty = Mathf.FloorToInt(screenPoint.Y / 16f);
         cell = new Vector3I(
-            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+            baseCell.X + tx - centerTileX,
+            baseCell.Y - (ty - centerTileY),
+            baseCell.Z);
         return true;
     }
 
@@ -1034,21 +1063,32 @@ public partial class WeatherOverlay : Control
         if (overrideValue == 0) return false;
         if (overrideValue == 1) return true;
         if (tool == null) return false;
-        if (!TryProjectSnowLocal(screenPoint, out Vector3 local)) return false;
+        if (!TryGetWeatherPlane(out Vector3I baseCell, out int centerTileX,
+                out int centerTileY)) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): exact overlap of
-        // the 10x10 px box converted to voxel cells at 16 px = 1 voxel.
-        float half = 5f * PlayerMovementRules.PixelWorldSize;
-        int minX = Mathf.FloorToInt(local.X - half);
-        int maxX = Mathf.FloorToInt(local.X + half);
-        int minY = Mathf.FloorToInt(local.Y - half);
-        int maxY = Mathf.FloorToInt(local.Y + half);
-        int z = Mathf.FloorToInt(local.Z);
-        for (int x = minX; x <= maxX; x++)
+        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): tile cells whose
+        // 16x16 px rectangle intersects [x-5,x+5] x [y-5,y+5]; mapped 1:1 to voxel cells.
+        float left = screenPoint.X - 5f;
+        float right = screenPoint.X + 5f;
+        float top = screenPoint.Y - 5f;
+        float bottom = screenPoint.Y + 5f;
+        int minTx = Mathf.FloorToInt(left / 16f) - 1;
+        int maxTx = Mathf.FloorToInt(right / 16f) + 2;
+        int minTy = Mathf.FloorToInt(top / 16f) - 1;
+        int maxTy = Mathf.FloorToInt(bottom / 16f) + 2;
+        for (int tx = minTx; tx <= maxTx; tx++)
         {
-            for (int y = minY; y <= maxY; y++)
+            float tileLeft = tx * 16f;
+            if (!(right > tileLeft && left < tileLeft + 16f)) continue;
+            for (int ty = minTy; ty <= maxTy; ty++)
             {
-                if (Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, y, z))))
+                float tileTop = ty * 16f;
+                if (!(bottom > tileTop && top < tileTop + 16f)) continue;
+                var cell = new Vector3I(
+                    baseCell.X + tx - centerTileX,
+                    baseCell.Y - (ty - centerTileY),
+                    baseCell.Z);
+                if (Blocks.IsSolidModel((int)tool.GetVoxel(cell)))
                     return true;
             }
         }

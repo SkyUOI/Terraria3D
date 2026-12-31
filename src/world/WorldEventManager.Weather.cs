@@ -171,12 +171,132 @@ public partial class WorldEventManager
     private bool _playerInDesertBiome;
     private bool _sandstormZoneForcedForTest;
     private float _snowBiomeScanTimer;
+    private int _backgroundStyle;
+    private float _backgroundDelay;
 
     /// <summary>Vanilla SceneMetrics.ZoneSandstorm = ZoneDesert && SurfaceAtmospherics && Sandstorm.Happening.</summary>
     public bool SandstormZoneVisible =>
         _sandstormZoneForcedForTest ||
         (SandstormHappening && _playerInDesertBiome &&
             (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface));
+
+    public int BackgroundStyle => _backgroundStyle;
+    public float BackgroundDelay => _backgroundDelay;
+    public int PreferredBackgroundStyleForTest() => CalculatePreferredBackgroundStyle();
+    public void SetBackgroundStyleForTest(int style, float delay = 0f)
+    {
+        _backgroundStyle = Mathf.Clamp(style, 0, 15);
+        _backgroundDelay = delay;
+    }
+    public void AdvanceBackgroundStyleForTest(float seconds) =>
+        UpdateBackgroundStyle(Mathf.Max(0f, seconds * 60f));
+    public float ForestBackgroundHalfWidthForTest =>
+        WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
+    public bool ShowSandstormVisualsForTest => ShowSandstormVisuals;
+    public bool ShowSandstormVisuals =>
+        SandstormHappening && SandstormZoneVisible &&
+        IsDesertVariantBackgroundStyle(_backgroundStyle) && _backgroundDelay < 50f;
+    public static bool IsDesertVariantBackgroundStyle(int style) =>
+        style is 2 or 5 or 13 or 14;
+    public static bool IsForestBackgroundStyle(int style) =>
+        style is 0 or 10 or 11 or 12;
+
+    public void SetSandstormPaletteCountsForTest(int yellow, int purple, int crimson, int hallow)
+    {
+        _playerSandstormYellowTileCount = Mathf.Max(0, yellow);
+        _playerSandstormPurpleTileCount = Mathf.Max(0, purple);
+        _playerSandstormCrimsonTileCount = Mathf.Max(0, crimson);
+        _playerSandstormHallowTileCount = Mathf.Max(0, hallow);
+    }
+
+    public float GfxQualityOverrideForTest { get; set; } = -1f;
+    public float GfxQuality => GfxQualityOverrideForTest >= 0f
+        ? Mathf.Clamp(GfxQualityOverrideForTest, 0f, 1f)
+        : GameSettings.GraphicsQuality switch
+        {
+            2 => 0.5f,
+            3 => 0f,
+            _ => 1f,
+        };
+
+    public int CalculatePreferredBackgroundStyle()
+    {
+        if (_sandstormZoneForcedForTest) return 2;
+        var main = MainScene;
+        if (main?.Terrain == null || main.Player == null ||
+            !GodotObject.IsInstanceValid(main.Player))
+            return 0;
+        Vector3 local = main.Terrain.ToLocal(main.Player.GlobalPosition);
+        string biome = Cycle?.ActiveVisualBiome ?? "Forest";
+        // Vanilla GetPreferredBGStyleForPlayer order: ZoneBeach, ZoneGlowshroom,
+        // ZoneDesert, Hallow, Corruption, Crimson, Jungle, Snow, forest tree variants.
+        if (biome is "Ocean" or "Beach" || WorldPlan.IsInOceanBandVoxelX(local.X))
+        {
+            return biome switch
+            {
+                "Hallow" => 6,
+                "Corruption" => 1,
+                "Crimson" => 8,
+                _ => 4,
+            };
+        }
+        if (biome is "GlowingMushroom" or "Mushroom" or "Glowshroom") return 9;
+        bool desertZone = _playerInDesertBiome || biome == "Desert";
+        if (desertZone)
+        {
+            int purple = _playerSandstormPurpleTileCount;
+            int crimson = _playerSandstormCrimsonTileCount;
+            int hallow = _playerSandstormHallowTileCount;
+            bool corrupt = biome == "Corruption" || (purple > 0 && purple > crimson && purple > hallow);
+            bool crimsonZone = biome == "Crimson" || (crimson > 0 && crimson > hallow);
+            if (corrupt && purple >= crimson && purple >= hallow) return 5;
+            if (crimsonZone) return 14;
+            if (biome == "Hallow" || hallow > 0) return 13;
+            return 2;
+        }
+        switch (biome)
+        {
+            case "Hallow": return 6;
+            case "Corruption": return 1;
+            case "Crimson": return 8;
+            case "Jungle": return 3;
+            case "Snow":
+            case "Tundra":
+            case "Ice": return 7;
+        }
+        // 3D mapping of WorldGen treeX[] forest background bands 0 / 10 / 11 / 12.
+        float half = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
+        if (local.X < -half * 0.5f) return 0;
+        if (local.X < 0f) return 10;
+        if (local.X < half * 0.5f) return 11;
+        return 12;
+    }
+
+    private void UpdateBackgroundStyle(float ticks)
+    {
+        if (ticks <= 0f) return;
+        int preferred = CalculatePreferredBackgroundStyle();
+        if (_backgroundDelay < 0f)
+        {
+            _backgroundDelay += ticks;
+            return;
+        }
+        if (preferred != _backgroundStyle)
+        {
+            bool newForest = IsForestBackgroundStyle(preferred);
+            int limit = newForest ? 60 : 30;
+            _backgroundDelay += ticks;
+            if (_backgroundDelay > limit)
+            {
+                _backgroundDelay = -60f;
+                _backgroundStyle = preferred;
+                if (newForest) _backgroundDelay = 0f;
+            }
+            return;
+        }
+        if (_backgroundDelay > 0f)
+            _backgroundDelay = Mathf.Max(0f, _backgroundDelay - ticks);
+    }
 
     private CanvasLayer _weatherCanvas = null!;
     private WeatherOverlay _weatherOverlay = null!;
@@ -274,18 +394,7 @@ public partial class WorldEventManager
         if (fountain >= 0) return fountain;
         if (IsBloodMoon && Cycle?.IsNight == true) return 9;
         string biome = Cycle?.ActiveVisualBiome ?? "Forest";
-        int bgStyle = biome switch
-        {
-            "Ocean" or "Beach" => 4,
-            "Desert" => 2,
-            "Jungle" => 3,
-            "Snow" or "Tundra" or "Ice" => 7,
-            "Corruption" => 1,
-            "Crimson" => 8,
-            "Hallow" => 6,
-            "GlowingMushroom" or "Mushroom" or "Glowshroom" => 9,
-            _ => 0,
-        };
+        int bgStyle = _backgroundStyle;
         switch (bgStyle)
         {
             case 1:
@@ -1165,9 +1274,14 @@ public partial class WorldEventManager
         // Vanilla Rain.NewRain: num5 = clamp(SnowTileCount / SnowTileThreshold)^2;
         // num2 *= (1 - num5). In 3D, sample snow-biome columns around the player.
         float snowFactor = snowCoverage * snowCoverage;
-        int maxActive = Mathf.Clamp(
-            Mathf.RoundToInt(RainDropPoolSize * cloudAlpha * (1f - snowFactor)),
-            0, RainDropPoolSize);
+        // Vanilla Rain.NewRain: int(maxRain*cloudAlpha), *(1-snow^2), then
+        // gfx factor (1+gfxQuality)/2 applied only when < 0.9.
+        int maxActive = (int)(RainDropPoolSize * cloudAlpha);
+        maxActive = (int)(maxActive * (1f - snowFactor));
+        float gfxFactor = (Mathf.Clamp(GfxQuality, 0f, 1f) + 1f) * 0.5f;
+        if (gfxFactor < 0.9f)
+            maxActive = (int)(maxActive * gfxFactor);
+        maxActive = Mathf.Clamp(maxActive, 0, RainDropPoolSize);
 
         // Vanilla Rain.MakeRain per-tick spawn attempt count:
         // num = (screenWidth/1920) * 25 * (0.25 + cloudAlpha); AnyDanger scales
@@ -1523,6 +1637,11 @@ public partial class WorldEventManager
     public void SetSandstormZoneForTest(bool inZone)
     {
         _sandstormZoneForcedForTest = inZone;
+        if (inZone)
+        {
+            _backgroundStyle = 2;
+            _backgroundDelay = 0f;
+        }
         _weatherOverlay?.QueueRedraw();
     }
 
@@ -2175,6 +2294,7 @@ public partial class WorldEventManager
     private void UpdateWeatherVisuals(float dt)
     {
         if (_weatherOverlay == null) return;
+        UpdateBackgroundStyle(dt * 60f);
         UpdateBlizzardState(dt);
         UpdateWindyDayState();
         UpdateBlizzardAudio(dt);

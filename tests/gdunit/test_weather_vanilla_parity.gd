@@ -64,6 +64,10 @@ func _spawn_world() -> Array:
 	world.WorldEvents.SandstormDesertTileCountOverrideForTest = -1
 	world.WorldEvents.SandstormTileBlockingOverrideForTest = -1
 	world.WorldEvents.WaterStyleFountainOverrideForTest = -1
+	world.WorldEvents.GfxQualityOverrideForTest = -1.0
+	world.WorldEvents.SetBackgroundStyleForTest(0, 0.0)
+	world.WorldEvents.SetSandstormPaletteCountsForTest(0, 0, 0, 0)
+	world.WorldEvents.SetSandstormZoneForTest(false)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]
@@ -1944,24 +1948,28 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_bool(min_scale < max_scale).override_failure_message(
 		"Rain drop scales must vary per drop").is_true()
 	assert_bool(type_seen.size() >= 1).is_true()
-	# Main.CalculateWaterStyle: biome / active fountain mapping selects Rain.png frames.
-	for pair in [["Snow", 5], ["Desert", 6], ["Jungle", 3], ["Corruption", 2],
-			["Crimson", 10], ["Hallow", 4], ["Ocean", 13]]:
+	# Main.CalculateWaterStyle: current bgStyle / active fountain mapping selects frames.
+	for pair in [["Snow", 7, 5], ["Desert", 2, 6], ["Jungle", 3, 3], ["Corruption", 1, 2],
+			["Crimson", 8, 10], ["Hallow", 6, 4], ["Ocean", 4, 13],
+			["Forest", 10, 0], ["Forest", 11, 0], ["Forest", 12, 0]]:
 		world.DayCycleNode.ForceVisualBiomeForTest(str(pair[0]))
+		events.SetBackgroundStyleForTest(int(pair[1]), 0.0)
 		assert_int(events.CalculateWaterStyleForTest()).override_failure_message(
-			"Biome %s must calculate waterStyle %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
+			"bgStyle %s for %s must calculate waterStyle %d" % [pair[1], pair[0], pair[2]]).is_equal(
+				int(pair[2]))
 	events.WaterStyleFountainOverrideForTest = 12
 	assert_int(events.CalculateWaterStyleForTest()).is_equal(12)
 	events.WaterStyleFountainOverrideForTest = -1
 	# Snow waterStyle 5 selects Rain.png frames 15..17 on newly spawned snow rain.
 	world.DayCycleNode.ForceVisualBiomeForTest("Snow")
+	events.SetBackgroundStyleForTest(7, 0.0)
 	events.StopRain(true)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.StartRain(true, 1.0)
 	for _i in range(12):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(events.CurrentWaterStyleForTest).override_failure_message(
-		"Snow biome waterStyle must be 5").is_equal(5)
+		"Snow bgStyle 7 waterStyle must be 5").is_equal(5)
 	for i in range(160):
 		var snow_type := int(events.RainDropTypeForTest(i))
 		assert_bool(snow_type >= 15 and snow_type <= 17).override_failure_message(
@@ -1969,6 +1977,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 		assert_float(float(events.RainDropUvOffsetForTest(i).x)).is_equal_approx(
 			snow_type * 4.0 / 168.0, 0.001)
 	world.DayCycleNode.ForceVisualBiomeForTest("Forest")
+	events.SetBackgroundStyleForTest(0, 0.0)
 	events.RainAnyDangerOverrideForTest = -1
 	events.RainViewportWidthOverrideForTest = -1.0
 	events.CoinRainLuckRollOverrideForTest = -1
@@ -1994,8 +2003,8 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	var snow_pos_before: Vector2 = events.FirstSnowDustPositionForTest
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_float(float(events.FirstSnowDustScaleForTest)).override_failure_message(
-		"Vanilla Dust 76 scale += 0.009 per update tick").is_equal_approx(
-			snow_scale_before + 0.009, 0.0005)
+		"Vanilla Dust 76 scale += 0.009 type branch and generic fadeIn0 -= 0.01 -> -0.001").is_equal_approx(
+			snow_scale_before - 0.001, 0.0005)
 	assert_bool(events.FirstSnowDustPositionForTest.distance_to(snow_pos_before) > 0.5).is_true()
 	# cloudAlpha 0.5, 1500 snow tiles: chance = (1500/6000)^(4-1.5) = 0.25^2.5.
 	events.StartRain(true, 0.5)
@@ -2044,8 +2053,12 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	assert_bool(events.SnowScreenPointCellForTest(probe + Vector2(7.0, 7.0)) == cell).override_failure_message(
 		"Points within a 16x16 px tile cell must project to the same snow tile").is_true()
 	var next_tile_cell: Vector3i = events.SnowScreenPointCellForTest(probe + Vector2(8.0, 0.0))
-	assert_bool(next_tile_cell != cell).override_failure_message(
-		"Adjacent 16px tile cell must map to adjacent 3D voxel cell").is_true()
+	assert_bool(next_tile_cell == cell + Vector3i(1, 0, 0)).override_failure_message(
+		"Adjacent 16px tile cell must map exactly one voxel +X, got %s vs %s" % [
+			str(next_tile_cell), str(cell)]).is_true()
+	var lower_tile_cell: Vector3i = events.SnowScreenPointCellForTest(probe + Vector2(0.0, 8.0))
+	assert_bool(lower_tile_cell == cell + Vector3i(0, -1, 0)).override_failure_message(
+		"Lower 16px tile cell must map exactly one voxel -Y").is_true()
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
 	# Clear probe cell so it is known inactive (vanilla !tile.nactive()).
@@ -2072,7 +2085,9 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	var box_center_cell := Vector3i.ZERO
 	var box_corner_cell := Vector3i.ZERO
 	for shift in range(16):
-		var candidate := viewport_size * 0.5 + Vector2(shift, shift)
+		# Half-pixel offset avoids landing exactly on tile boundaries so the
+		# strict vanilla rect overlap `boxRight > tileLeft` can cross.
+		var candidate := viewport_size * 0.5 + Vector2(shift, shift) + Vector2(0.5, 0.5)
 		var candidate_center: Vector3i = events.SnowRawScreenPointCellForTest(candidate)
 		var candidate_corner: Vector3i = events.SnowRawScreenPointCellForTest(
 			candidate + Vector2(5.0, 5.0))
@@ -2109,7 +2124,7 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_float(float(events.FirstSnowDustScaleForTest)).override_failure_message(
-		"Dust 76 collision: (1.0 + 0.009) * 0.9 = 0.9081").is_equal_approx(0.9081, 0.0005)
+		"Dust 76 collision: (1.0 + 0.009) * 0.9 - 0.01 = 0.8981").is_equal_approx(0.8981, 0.0005)
 	assert_float(events.FirstSnowDustVelocityForTest.y).override_failure_message(
 		"Dust 76 collision: velocity.y *= 0.25").is_equal_approx(150.0, 0.01)
 	# Without solid collision only scale += 0.009 and velocity stays unchanged.
@@ -2117,7 +2132,7 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	events.ClearWeatherParticlesForTest()
 	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
-	assert_float(float(events.FirstSnowDustScaleForTest)).is_equal_approx(1.009, 0.0005)
+	assert_float(float(events.FirstSnowDustScaleForTest)).is_equal_approx(0.999, 0.0005)
 	assert_float(events.FirstSnowDustVelocityForTest.y).is_equal_approx(600.0, 0.01)
 
 	# 3. Player falling velocity: spawn y offset and Dust 76 velocity lerp/position shift.
@@ -2442,6 +2457,9 @@ func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_int(events.SandDustCountForTest).override_failure_message(
 		"Unblocked EmitDust must spawn Dust 268 within the num9 budget").is_greater(0)
+	assert_float(events.FirstSandDustScaleForTest).override_failure_message(
+		"EmitDust fadeIn > 0 first tick: 0.9 +0.01 type branch +0.03 fadeIn block = 0.94").is_equal_approx(
+			0.94, 0.001)
 	# desert count 200 -> int(2000/200)=10 -> divisor 10/4=2, value .77 -> maxValue2=1.
 	events.ClearWeatherParticlesForTest()
 	events.SandstormDesertTileCountOverrideForTest = 200
@@ -2485,7 +2503,7 @@ func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
 	events.AddSandParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_float(events.FirstSandDustScaleForTest).override_failure_message(
-		"Dust 268 collision: (1.0 + 0.01) * 0.9 = 0.909").is_equal_approx(0.909, 0.0005)
+		"Dust 268 collision: (1.0 + 0.01) * 0.9 - 0.01 = 0.899").is_equal_approx(0.899, 0.0005)
 	assert_float(events.FirstSandDustVelocityForTest.y).override_failure_message(
 		"Dust 268 collision: 600 * 1.0050251 * 0.25 = 150.75").is_equal_approx(150.7538, 0.05)
 	tool.set_voxel(collision_cell, 0)
@@ -2493,7 +2511,7 @@ func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
 	events.AddSandParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_float(events.FirstSandDustScaleForTest).override_failure_message(
-		"Open air Dust 268 scale += 0.01/tick while ShowSandstormVisuals").is_equal_approx(1.01, 0.0005)
+		"Open air Dust 268: +0.01 type branch and -0.01 generic tail = net 1.0").is_equal_approx(1.0, 0.0005)
 	var expected_sine_y := (sin(probe.x * 0.004398) * 2.0 + 3.0) * 60.0
 	assert_float(events.FirstSandDustVelocityForTest.y).override_failure_message(
 		"Open air Dust 268 velocity.Y = (sin(X*0.004398)*2+3) px/tick").is_equal_approx(
@@ -2502,6 +2520,129 @@ func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
 	events.SetSandstormZoneForTest(false)
 	events.SandstormDesertTileCountOverrideForTest = -1
 	events.SandstormTileBlockingOverrideForTest = -1
+	events.ClearWeatherParticlesForTest()
+	await Helper.dispose_world(self, world)
+
+
+func test_background_style_desert_variants_transitions_and_gfx_quality() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	var terrain = world.get_node("Terrarin")
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.ClearWeatherParticlesForTest()
+	var saved_pos := player.global_position
+	var local_pos: Vector3 = terrain.to_local(saved_pos)
+
+	# 1. Preferred background style biome/forest band mapping.
+	cycle.ForceVisualBiomeForTest("Forest")
+	var half := float(events.ForestBackgroundHalfWidthForTest)
+	for band in [[-(half * 0.5 + 10.0), 0], [-10.0, 10], [10.0, 11], [half * 0.5 + 10.0, 12]]:
+		player.global_position = terrain.to_global(Vector3(float(band[0]), local_pos.y, local_pos.z))
+		assert_int(events.PreferredBackgroundStyleForTest()).override_failure_message(
+			"Forest local X %.1f must select forest bgStyle %d" % [band[0], band[1]]).is_equal(int(band[1]))
+	for pair in [["Snow", 7], ["Desert", 2], ["Ocean", 4], ["Jungle", 3],
+			["Corruption", 1], ["Crimson", 8], ["Hallow", 6], ["GlowingMushroom", 9]]:
+		cycle.ForceVisualBiomeForTest(str(pair[0]))
+		player.global_position = saved_pos
+		assert_int(events.PreferredBackgroundStyleForTest()).override_failure_message(
+			"Biome %s must prefer bgStyle %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
+	# Desert mixed tile groups: corrupt 5, crimson 14, hallow 13, normal 2.
+	cycle.ForceVisualBiomeForTest("Desert")
+	events.SetSandstormPaletteCountsForTest(100, 100, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(5)
+	events.SetSandstormPaletteCountsForTest(100, 0, 100, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(14)
+	events.SetSandstormPaletteCountsForTest(100, 0, 0, 100)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(13)
+	events.SetSandstormPaletteCountsForTest(100, 0, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(2)
+	events.SetSandstormPaletteCountsForTest(0, 0, 0, 0)
+
+	# 2. bgDelay transitions: non-forest limit 30, forest limit 60.
+	cycle.ForceVisualBiomeForTest("Desert")
+	player.global_position = saved_pos
+	events.SetBackgroundStyleForTest(0, 0.0)
+	events.AdvanceBackgroundStyleForTest(0.5) # 30 ticks, needs > 30
+	assert_int(events.BackgroundStyle).is_equal(0)
+	assert_float(events.BackgroundDelay).is_equal_approx(30.0, 0.1)
+	events.AdvanceBackgroundStyleForTest(0.05)
+	assert_int(events.BackgroundStyle).is_equal(2)
+	assert_float(events.BackgroundDelay).is_equal_approx(-60.0, 0.1)
+	cycle.ForceVisualBiomeForTest("Forest")
+	player.global_position = terrain.to_global(Vector3(10.0, local_pos.y, local_pos.z))
+	events.SetBackgroundStyleForTest(0, 0.0)
+	events.AdvanceBackgroundStyleForTest(1.0) # 60 ticks, needs > 60
+	assert_int(events.BackgroundStyle).is_equal(0)
+	assert_float(events.BackgroundDelay).is_equal_approx(60.0, 0.1)
+	events.AdvanceBackgroundStyleForTest(0.05)
+	assert_int(events.BackgroundStyle).is_equal(11)
+	assert_float(events.BackgroundDelay).is_equal_approx(0.0, 0.001)
+
+	# 3. ShowSandstormVisuals: bgStyle must be desert variant and bgDelay < 50.
+	player.global_position = saved_pos
+	events.SetBackgroundStyleForTest(0, 0.0)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	assert_bool(events.ShowSandstormVisualsForTest).is_true()
+	events.SetBackgroundStyleForTest(0, 0.0)
+	assert_bool(events.ShowSandstormVisualsForTest).override_failure_message(
+		"Non-desert bgStyle must hide ShowSandstormVisuals").is_false()
+	events.SetBackgroundStyleForTest(2, 50.0)
+	assert_bool(events.ShowSandstormVisualsForTest).override_failure_message(
+		"bgDelay >= 50 must hide ShowSandstormVisuals").is_false()
+	events.SetBackgroundStyleForTest(2, 49.0)
+	assert_bool(events.ShowSandstormVisualsForTest).is_true()
+	events.SetBackgroundStyleForTest(2, 0.0)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetBackgroundStyleForTest(0, 0.0)
+
+	# 4. gfxQuality affects snowing cap, Rain.NewRain cap and Sandstorm budget.
+	events.GfxQualityOverrideForTest = 0.0
+	var viewport_width := get_viewport().get_visible_rect().size.x
+	var num4 := int(floor(500.0 * viewport_width / 1920.0))
+	var snow_limit_gfx0 := num4 * 0.5 + num4 * 0.1
+	events.SnowTileBlockingOverrideForTest = 0
+	events.SnowTileCountOverrideForTest = 6000
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(events.SnowDustTargetCountForTest).override_failure_message(
+		"Snow cap uses num4*(gfxQuality*0.5+0.5)+num4*0.1").is_equal(int(ceil(snow_limit_gfx0)))
+	events.SnowTileBlockingOverrideForTest = -1
+	events.SnowTileCountOverrideForTest = -1
+
+	events.RainViewportWidthOverrideForTest = 1920.0
+	events.RainAnyDangerOverrideForTest = 0
+	events.SetBackgroundStyleForTest(0, 0.0)
+	events.StartRain(true, 1.0)
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(events.ActiveVisibleRainDropCount).override_failure_message(
+		"gfxQuality 0 Rain.NewRain cap factor (1+0)/2=0.5 -> 80 drops").is_equal(80)
+	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	events.RainViewportWidthOverrideForTest = -1.0
+	events.RainAnyDangerOverrideForTest = -1
+
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.SetWindForTest(0.7, 0.7)
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	var sand_num7 := 1000.0 * viewport_width / 1920.0
+	var sand_target_gfx0 := maxi(1, int(round(sand_num7 * 0.5 + sand_num7 * 0.1)))
+	assert_int(events.SandstormDustTargetCount).override_failure_message(
+		"gfxQuality 0 Sandstorm budget = num7*(0.5)+num7*0.1").is_equal(sand_target_gfx0)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.GfxQualityOverrideForTest = -1.0
 	events.ClearWeatherParticlesForTest()
 	await Helper.dispose_world(self, world)
 

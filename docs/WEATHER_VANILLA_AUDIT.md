@@ -43,8 +43,8 @@ Status values:
 | `Rain.GetRainFallVelocity` = `(windSpeedCurrent * 18, 14)` px/tick | `Rain.GetRainFallVelocity` | Ported | Round 48; mapped through `PlayerMovementRules.PxPerTickToWorldPerSec` (26.25 / 33.75*world/s). |
 | `Rain.NewRain`: count = `maxRain * cloudAlpha`, `(1 - snowCoverage^2)`, `atmo^9`, `atmo < 0.4 => 0` | `Rain.NewRain` | Mapped | 3D pool of 160 drops scales by `CloudAlpha * (1 - snowCoverage^2)`; underground hides pool (`atmo` mapped to surface layer). |
 | `Rain.Update` collision/wet -> water splash Dust | `Rain.Update` | Mapped | 3D surface-column hit -> `SpawnRainSplash` Dust water; splash lifetime 0.22s custom 3D effect. |
-| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Rounds 49-52; density exponent, integer `num4`, gfx cap, dry/raining velocity branches, scale/cloud multipliers, player falling Y spawn offset, Deerclops modifiers (`num /= 20`, `num4 /= 3`, `scale -= 0.5`) are ported. Overlay maps 16 px = 1 voxel on the fixed local X/Y plane at the player's Z slice; spawn tile lookup snaps the containing 16x16 px cell to the corresponding voxel for active tile/wall checks. |
-| Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain`, `Main.CalculateWaterStyle`, `Main.DrawRain` | Mapped | Rounds 51-52; `CalculateWaterStyle` maps active fountains, blood moon night, DayCycle visual biome and depth to waterStyle 0..13; `type = waterStyle*3 + rand(3)` selects all 42 vanilla `weather/Rain.png` 2x40 frames at `x = type*4` on camera-facing quads. |
+| `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Rounds 49-54; density exponent, integer `num4`, gfx cap `num4*(gfxQuality*0.5+0.5)+num4*0.1`, dry/raining velocity branches, scale/cloud multipliers, player falling Y spawn offset, Deerclops modifiers are ported. Round 54 maps a screen-aligned 16x16 px virtual tile grid (16 px = 1 voxel, centered on the player's voxel cell at local Z slice) so tile cells map 1:1 to voxel cells for active/wall checks. |
+| Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain`, `Main.CalculateWaterStyle`, `Main.DrawRain` | Mapped | Rounds 51-54; `CalculateWaterStyle` uses the current transitioned bgStyle (forest variants 10..12 included), active fountains, blood moon, biome/depth and desert mixed tile groups (2/5/13/14) to select waterStyle 0..13; `type = waterStyle*3 + rand(3)` selects all 42 vanilla `weather/Rain.png` 2x40 frames at `x = type*4`. Round 54 adds gfxQuality `(1+gfx)/2` Rain.NewRain cap factor when <0.9. |
 
 ## SceneMetrics / SceneState / Blizzard / Sandstorm
 
@@ -56,6 +56,9 @@ Status values:
 | `ZoneRain` / `ZoneSandstorm` / `SurfaceAtmospherics` / ZoneSnow | `SceneMetrics`, `WorldGen.IsSurfaceForAtmospherics` | Ported | Round 48; `SurfaceAtmospherics` mapped to `DepthLayer.Surface` (sky and <=5 below surface). |
 | `SceneState` blizzard visual strength `min(1, cloudAlpha*2) * outsideWeatherEffectIntensity` | `SceneState.Update` | Ported | `BlizzardOverlayStrength`, `UpdateStormNoiseFilter`. |
 | `SceneState` Deerclops smoothed blizzard effect (MoveTowards 0.003333/tick, intensity/opacity lerp 50% toward half) | `SceneState.Update` | Ported | Round 50; `_deerclopsBlizzardSmoothedEffect` and `IsDeerclopsNearScreen` (live Deerclops boss). |
+| `Main.GetPreferredBGStyleForPlayer` bgStyle mapping + forest variants 10..12 + desert variants 2/5/13/14 | `Main.cs`, `SurfaceBackgroundID.cs` | Mapped | Round 54; biome/desert tile groups/forest bands (3D mapping: X bands at quarter world-width around player) produce preferred background style. |
+| `Main.DrawBG` bgDelay transition (`bgDelay < 0` recovery, non-forest limit 30, forest limit 60; reset -60 / 0) | `Main.DrawBG_HandleBackgroundTransition` | Ported | Round 54; `UpdateBackgroundStyle` advances `BackgroundDelay` and latency for `ShowSandstormVisuals`. |
+| `Sandstorm.ShowSandstormVisuals` requires `Happening && ZoneSandstorm && IsDesertVariant[bgStyle] && bgDelay < 50` | `Sandstorm.ShowSandstormVisuals` | Ported | Round 54; `ShowSandstormVisuals` gates SceneState sandstorm filters, Sky/Overlay fade and EmitDust; test hook forcing ZoneSandstorm sets bgStyle 2/delay 0. |
 | `SceneState` sandstorm filter opacity/intensity/overlay formulas | `SceneState.Update` | Ported | `UpdateStormNoiseFilter`, parity assertions for preshader constants. |
 | `outsideWeatherEffectIntensity` easing `0.005/tick` toward -0.1/1.1 | `SceneState.Update` | Ported | `AdvanceOutsideWeatherEffectIntensity`. |
 | Blizzard active = `ZoneRain && ZoneSnow` | `SceneState.Update` | Ported | Round 48 added `SurfaceAtmospherics` gate; ZoneSnow threshold from scan. |
@@ -64,9 +67,9 @@ Status values:
 | `Sandstorm.WorldClear`, start/stop duration 28800..86400, hardmode 2x vs 3x start chance | `Sandstorm.UpdateTime` | Ported | `UpdateSandstorm`. |
 | `Sandstorm` wind drain 15x, zero wind clears, 0.003/tick severity smoothing and sign snap | `Sandstorm.UpdateTime/UpdateSeverity` | Ported | `UpdateSandstorm`. |
 | `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
-| `Sandstorm.EmitDust` wind/desert gates, `20*Severity` attempts, `rand.Next(num5/4)`, `num9` budget, palette weights, inner `maxValue2` repeat, InWorld/wall rejection | `Sandstorm.EmitDust` | Mapped | Round 53; `WeatherOverlay` runs per-tick attempt loop with exact `num4=2000/desertCount`, divisor `(int)num4/4`, `value=clamp(3/num4,0.77,1)`, `maxValue2=Lerp(1,10,amount)`, `num9=1100*screenWidth/1920-currentDust`, and fixed local X/Y tile projection for `InWorld(...,10)` / `tile.wall != 0` rejection (active tiles allowed). Palette and spawn geometry/velocity multipliers follow vanilla. |
-| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, falling drag, solid collision `scale*=0.9 velocity*=0.25`, Y sine `0.004398` | `Dust.cs` | Mapped | Round 53; overlay applies per-tick constants, falling-player lerp 0.04 / position shift 0.2*velocity.Y, exact 10x10 px solid collision via the local X/Y voxel plane, and else-branch Y sine fall. |
-| `Dust 76` scale `+0.009`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-52; overlay applies `scale += 0.009/tick`, falling-player velocity lerp (0.04) and position shift (0.2*velocity.Y), solid collision damping (`scale*=0.9`, `velocity*=0.25`), per-tick velocity integration and bottom removal. Round 52 converts the exact 10x10 px box `position-(5,5)` at 16 px = 1 voxel to the overlapping local X/Y voxel cells. |
+| `Sandstorm.EmitDust` wind/desert gates, `20*Severity` attempts, `rand.Next(num5/4)`, `num9` budget, palette weights, inner `maxValue2` repeat, InWorld/wall rejection | `Sandstorm.EmitDust` | Mapped | Rounds 53-54; per-tick attempt loop with `num4=2000/desertCount`, divisor `(int)num4/4`, `value`, `maxValue2`, `num9=num7*(gfx*0.5+0.5)+num7*0.1-currentDust`, fadeIn set from `num13*0.2`, and tile-grid `InWorld(...,10)` / `tile.wall != 0` rejection (active tiles allowed). |
+| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, fading/drag/collision/sine + generic fadeIn tail | `Dust.cs` | Mapped | Rounds 53-54; `FadeIn` gate on collision/player velocity, `scale*=0.9 velocity*=0.25`, sine else; generic tail `fadeIn>0 -> scale+=0.03 and clear when scale>fadeIn`, otherwise `scale-=0.01`. 10x10 box overlaps exact tile-grid voxel cells. |
+| `Dust 76` scale `+0.009`, generic fadeIn tail `-0.01`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-54; type branch + generic tail, falling-player lerp/position shift, collision damping, exact 10x10 tile-grid box overlap, bottom removal. |
 
 ## Player / Storm Lightning
 
@@ -81,21 +84,21 @@ Status values:
 
 ## Remaining mapped approximations / gaps
 
-1. `Main.snowing`/Dust 76 tile plane is the fixed local X/Y plane through the player's Z
-   slice with 16 px = 1 voxel (the 3D mapping of the 2D side-view tile plane); exact 10x10 px
-   box overlap maps to that plane's voxel cells. Wall checks map any wall face on the cell.
-2. Rain `CalculateWaterStyle` uses the simplified 3D mapping (visual biome + placed active
-   fountains + blood moon + depth); blended tile-count background styles / tree-line forest
-   variants 10..12 are not selected. Rain drops reuse the 160-streak 3D pool while spawn
-   attempts follow vanilla MakeRain numbers.
+1. `Main.snowing`/Dust 76/Sandstorm tile plane is a screen-aligned 16x16 px virtual tile
+   grid (16 px = 1 voxel) mapped 1:1 to voxel cells at the player's local Z slice; exact
+   10x10 px box overlap maps to the tile grid. Wall checks map any wall face on the cell.
+2. Rain `CalculateWaterStyle` now follows transitioned bgStyle (including forest 10..12 and
+   desert mixed variants 2/5/13/14), placed active fountains, blood moon and depth; 3D
+   forest band boundaries are fixed quarter-width ranges instead of vanilla per-seed treeX
+   lines. Rain drops reuse the 160-streak 3D pool while spawn attempts follow vanilla
+   MakeRain numbers.
 3. Background lightning `atmo == 1` maps each column's `SkyCeilingY - surface` as its world
    surface row and uses WorldSize's vanilla maxTilesX for `num`; this is not the exact 2D
    worldSurface/maxTilesY row coordinate system.
-4. `Sandstorm.EmitDust`/Dust 268 use the same fixed local X/Y 16px=voxel plane mapping as
-   snowing for `tile.wall`/InWorld and 10x10 px collision; damage/camera-screen-space
-   details (dust.fadeIn accumulation, exact 2D screenPosition/background-style check,
-   gfxQuality below 1) are mapped or fixed at gfxQuality=1.
-5. Remaining weather paths not fully audited after Round 53: Sandstorm
-   `ShowSandstormVisuals` background-style desert variant/bgDelay transition, other
-   SceneMetrics biome/background-style combinations, and non-rain/Blizzard weather
-   effects (Aurora/HeatDistortion) are still only partially covered by existing suites.
+4. `Sandstorm.EmitDust`/Dust 268/Dust 76 now model fadeIn tail and gfxQuality (mapped from
+   GameSettings.GraphicsQuality; Auto treated as 1.0 rather than dynamically adapting).
+   Exact 2D screenPosition coordinates/background-style transition same-tree instant rule
+   and vanilla main auto gfxQuality adaptation are still 3D-mapped.
+5. Remaining weather paths not fully audited after Round 54: Aurora/HeatDistortion and
+   other non-rain/Blizzard SceneState effects, plus deeper SceneMetrics mixed
+   biome/background combinations, are covered only partially by existing suites.

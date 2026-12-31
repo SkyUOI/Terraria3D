@@ -224,7 +224,7 @@ public partial class Enemy
         if (_sharkronLaunchSoundPlayed) return;
         _sharkronLaunchSoundPlayed = true;
         SharkronLaunchSoundCount++;
-        SoundManager.Play("NPC_Killed_19", -3f, 0.04f);
+        SoundManager.PlayNpcKill(19, GlobalPosition);
     }
 
     private void TickSharkron(float dt)
@@ -263,7 +263,7 @@ public partial class Enemy
         if (_sharkronState.CrashedThisTick)
         {
             _sharkronCrashDeath = true;
-            SoundManager.Play("NPC_Killed_1", -3f, 0.04f);
+            SoundManager.PlayNpcKill(1, GlobalPosition);
             ApplySharkronVisualAlpha();
             Health?.Kill();
             return;

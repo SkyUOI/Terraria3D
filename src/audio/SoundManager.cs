@@ -1855,8 +1855,35 @@ public partial class SoundManager : Node
     }
     public static void PlayNpcHit() => PlayLegacySpatial(3, 1, null);
     public static void PlayNpcHit(Vector3 position) => PlayLegacySpatial(3, 1, position);
+    /// <summary>Vanilla <c>SoundEngine.PlaySound(SoundID.NPCHitX, position)</c>.</summary>
+    public static void PlayNpcHit(int style, Vector3 position) => Instance?.PlayLegacy(3, style, position);
     public static void PlayNpcKill() => PlayLegacySpatial(4, 1, null);
     public static void PlayNpcKill(Vector3 position) => PlayLegacySpatial(4, 1, position);
+    /// <summary>Vanilla <c>SoundEngine.PlaySound(SoundID.NPCDeathX, position)</c>.</summary>
+    public static void PlayNpcKill(int style, Vector3 position) => Instance?.PlayLegacy(4, style, position);
+
+    /// <summary>
+    /// Resolve a SoundID table field name (<c>NPC_Hit_N</c> / <c>NPC_Killed_N</c>)
+    /// through LegacySoundPlayer types 3/4 so source volume multipliers, pitch jitter
+    /// and restart/single-instance rules match vanilla. Returns false for non-NPC names.
+    /// </summary>
+    public static bool TryPlayNpcLegacySoundName(string sound, Vector3 position)
+    {
+        if (string.IsNullOrEmpty(sound)) return false;
+        if (sound.StartsWith("NPC_Hit_", StringComparison.Ordinal) &&
+            int.TryParse(sound.AsSpan(8), out int hitStyle))
+        {
+            Instance?.PlayLegacy(3, hitStyle, position);
+            return true;
+        }
+        if (sound.StartsWith("NPC_Killed_", StringComparison.Ordinal) &&
+            int.TryParse(sound.AsSpan(11), out int killStyle))
+        {
+            Instance?.PlayLegacy(4, killStyle, position);
+            return true;
+        }
+        return false;
+    }
     public static void PlayPlayerHit() => PlayLegacySpatial(1, 1, null);
     public static void PlayPlayerHit(Vector3 position) => PlayLegacySpatial(1, 1, position);
     public static void PlayBossRoar() => PlayBossRoarAt(null);

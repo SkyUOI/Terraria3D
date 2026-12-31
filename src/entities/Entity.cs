@@ -396,7 +396,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                     type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon);
             }
             FloatingDamageText.Spawn(GetTree()?.CurrentScene, GlobalPosition, actualDmg, isPlayerHit: false);
-            if (!IsDead) audio.SoundManager.PlayNpcHit(GlobalPosition);
+            if (!IsDead && ShouldPlayDefaultNpcHitSound)
+                audio.SoundManager.PlayNpcHit(GlobalPosition);
             _hitFlashTimer = 0.14f;
             SetHitTint(new Color(1f, 0.38f, 0.38f));
 
@@ -535,6 +536,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         GD.Print($"[Entity] {TypeId} took {amount} damage, HP: {Health?.CurrentHealth}");
     }
+
+    /// <summary>
+    /// True when the subclass relies on the generic NPC_Hit_1 base cue. Subclasses
+    /// that play their own vanilla HitSound override this to avoid a duplicate cue.
+    /// </summary>
+    protected virtual bool ShouldPlayDefaultNpcHitSound => true;
 
     /// <summary>
     /// True when the subclass relies on the generic NPC_Killed_1 base cue. Subclasses

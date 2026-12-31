@@ -237,7 +237,9 @@ public partial class MoonEventEnemy : Entity
 
     private void PlayEnemySound(string sound, float volumeDb, float pitchJitter = 0.04f)
     {
-        if (string.IsNullOrEmpty(sound) || LocalAssets.Sound(sound) == null) return;
+        if (string.IsNullOrEmpty(sound)) return;
+        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
+        if (LocalAssets.Sound(sound) == null) return;
         SoundManager.Play(sound, volumeDb, pitchJitter);
     }
 
@@ -701,6 +703,8 @@ public partial class MoonEventEnemy : Entity
         if (NpcId == 348 && Health != null && Health.CurrentHealth <= Health.MaxHealth * 0.55f)
             TransformIntoSpinningNutcracker();
     }
+
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
 
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;

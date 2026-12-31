@@ -129,7 +129,9 @@ public partial class Boss
 
     private void PlayMoonBossSound(string sound, float volumeDb)
     {
-        if (string.IsNullOrEmpty(sound) || LocalAssets.Sound(sound) == null) return;
+        if (string.IsNullOrEmpty(sound)) return;
+        if (audio.SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
+        if (LocalAssets.Sound(sound) == null) return;
         audio.SoundManager.Play(sound, volumeDb, 0.04f);
     }
 

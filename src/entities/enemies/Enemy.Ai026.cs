@@ -365,7 +365,7 @@ public partial class Enemy
         if (_ai026State.JumpSound)
         {
             Ai026JumpSoundCount++;
-            SoundManager.Play("NPC_Hit_11", -8f, 0.04f);
+            SoundManager.PlayNpcHit(11, GlobalPosition);
         }
     }
 
@@ -420,7 +420,7 @@ public partial class Enemy
             if (_ai026State.JumpSound)
             {
                 Ai026JumpSoundCount++;
-                SoundManager.Play("NPC_Hit_11", -8f, 0.04f);
+                SoundManager.PlayNpcHit(11, GlobalPosition);
             }
         }
         Velocity = _ai026State.VelocityPx * (Ai026Pixel * 60f);

@@ -203,11 +203,13 @@ public partial class MartianProbe : Entity
             DustBurstsSpawned++;
     }
 
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        SoundManager.Play("NPC_Hit_4", -8f, 0.04f);
+        SoundManager.PlayNpcHit(4, GlobalPosition);
         HurtSoundCount++;
         int hp = Math.Max(1, Health?.MaxHealth ?? 500);
         int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 50.0));
@@ -219,7 +221,7 @@ public partial class MartianProbe : Entity
 
     public override void OnDeath()
     {
-        SoundManager.Play("NPC_Killed_14", -3f, 0.04f);
+        SoundManager.PlayNpcKill(14, GlobalPosition);
         DeathSoundCount++;
         SpawnProbeDust(10, 2.0f);
         base.OnDeath();

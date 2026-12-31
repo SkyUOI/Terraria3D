@@ -131,6 +131,8 @@ public partial class BetsyWyvern : Entity
         HurtSoundCount++;
     }
 
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
+
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;
 

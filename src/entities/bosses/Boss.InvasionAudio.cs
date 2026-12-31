@@ -46,8 +46,9 @@ public partial class Boss
 
     private void PlayInvasionBossSound(string soundName, float volumeDb)
     {
-        if (!string.IsNullOrEmpty(soundName))
-            SoundManager.Play(soundName, volumeDb, 0.04f);
+        if (string.IsNullOrEmpty(soundName)) return;
+        if (SoundManager.TryPlayNpcLegacySoundName(soundName, GlobalPosition)) return;
+        SoundManager.Play(soundName, volumeDb, 0.04f);
     }
 
     private void SpawnInvasionBossDust(Vector3 worldPos, int dustId, int count, float speed,

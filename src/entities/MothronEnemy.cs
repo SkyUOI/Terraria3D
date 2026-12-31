@@ -223,6 +223,7 @@ public partial class MothronEnemy : Entity
     private void PlayEnemySound(string sound, float volumeDb)
     {
         if (string.IsNullOrEmpty(sound)) return;
+        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
         SoundManager.Play(sound, volumeDb, 0.04f);
     }
 
@@ -839,6 +840,8 @@ public partial class MothronEnemy : Entity
         else
             SpawnDust(2, new Color(0.98f, 0.55f, 0.72f), 1.0f, 0.07f);
     }
+
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
 
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;

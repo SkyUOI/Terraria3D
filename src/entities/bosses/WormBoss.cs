@@ -348,7 +348,7 @@ public partial class WormBoss : Boss
         seg.Hp -= effective;
         BossDamageTracker.RecordDamage(this, dealt, null, playerAttack: true);
         seg.Invulnerability = HealthComponent.InvincibilityDuration;
-        SoundManager.PlayNpcHit();
+        SoundManager.PlayNpcHit(1, GlobalPosition);
         if (seg.Hp <= 0)
         {
             seg.Hp = 0;

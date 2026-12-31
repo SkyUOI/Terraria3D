@@ -284,10 +284,12 @@ public partial class BloodMoonFishingEnemy : Entity
         _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
     }
 
-    private void PlaySoundVariant(string sound, int variants, float volumeDb, float pitchJitter = 0.04f)
+    private void PlaySoundVariant(string sound, int variants, float volumeDb,
+        float pitchJitter = 0.04f, bool npcHitOrDeathCue = false)
     {
         if (string.IsNullOrEmpty(sound)) return;
         if (SoundManager.TryPlayTrackedSoundBySoundName(sound, GlobalPosition)) return;
+        if (npcHitOrDeathCue && SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
         string chosen = variants > 1 ? $"{sound}_{GD.RandRange(0, variants - 1)}" : sound;
         SoundManager.Play(chosen, volumeDb, pitchJitter);
     }
@@ -651,10 +653,12 @@ public partial class BloodMoonFishingEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
-        PlaySoundVariant(Data.HitSound, Data.SoundVariants, -8f, 0.04f);
+        PlaySoundVariant(Data.HitSound, Data.SoundVariants, -8f, 0.04f, npcHitOrDeathCue: true);
         HurtSoundCount++;
         SpawnDust(2, DustColor(NpcId), 1.0f, 0.075f);
     }
+
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
 
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;
@@ -662,7 +666,7 @@ public partial class BloodMoonFishingEnemy : Entity
     public override void OnDeath()
     {
         var main = GetTree()?.CurrentScene as Main;
-        PlaySoundVariant(Data.DeathSound, Data.SoundVariants, -3f, 0.04f);
+        PlaySoundVariant(Data.DeathSound, Data.SoundVariants, -3f, 0.04f, npcHitOrDeathCue: true);
         DeathSoundCount++;
         SpawnDust(8, DustColor(NpcId), 1.8f, 0.105f);
         if (NpcId == 618)

@@ -645,6 +645,8 @@ public partial class OldOnesArmyEnemy : Entity
         SpawnEnemyDust(3, 0.9f);
     }
 
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
+
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;
 

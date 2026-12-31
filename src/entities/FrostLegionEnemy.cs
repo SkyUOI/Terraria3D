@@ -394,6 +394,7 @@ public partial class FrostLegionEnemy : Entity
     private void PlayEnemySound(string sound, float volumeDb)
     {
         if (string.IsNullOrEmpty(sound)) return;
+        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
         SoundManager.Play(sound, volumeDb, 0.04f);
     }
 
@@ -649,6 +650,8 @@ public partial class FrostLegionEnemy : Entity
         int count = Math.Max(1, (int)Math.Ceiling(amount / (double)hp * 100.0));
         SpawnSnowDust(Math.Min(count, 50));
     }
+
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
 
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;

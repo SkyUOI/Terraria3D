@@ -273,8 +273,9 @@ public partial class MartianEnemy : Entity
 
     private void PlayEnemySound(string sound, float volumeDb)
     {
-        if (!string.IsNullOrEmpty(sound))
-            SoundManager.Play(sound, volumeDb, 0.04f);
+        if (string.IsNullOrEmpty(sound)) return;
+        if (SoundManager.TryPlayNpcLegacySoundName(sound, GlobalPosition)) return;
+        SoundManager.Play(sound, volumeDb, 0.04f);
     }
 
     private void SpawnDust(int count, int dustId, float speed = 1.6f, float scale = 1f, bool noGravity = false)
@@ -564,6 +565,8 @@ public partial class MartianEnemy : Entity
         var (dustId, scale) = HitDustProfile(NpcId);
         SpawnDust(HitDustCount(NpcId, amount), dustId, 1.2f, scale);
     }
+
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
 
     // OnDeath plays the vanilla custom DeathSound; suppress Entity's generic NPC_Killed_1.
     protected override bool ShouldPlayDefaultNpcKillSound => false;

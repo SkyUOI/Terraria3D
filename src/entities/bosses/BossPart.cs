@@ -111,11 +111,14 @@ public abstract partial class BossPart : Entity
             DustBurstsSpawned++;
     }
 
+    // Invasion parts play their own NPC_Hit_4 cue; other parts keep the generic hit cue.
+    protected override bool ShouldPlayDefaultNpcHitSound => !UsesInvasionPartSfx;
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead || !UsesInvasionPartSfx) return;
-        SoundManager.Play("NPC_Hit_4", -8f, 0.05f);
+        SoundManager.PlayNpcHit(4, GlobalPosition);
         HurtSoundCount++;
         // Vanilla HitEffect: 392/393/394/395 dust 228 scale 0.5, count = dmg/lifeMax*20;
         // NPC 492 only emits dust on death, not while alive.
@@ -185,7 +188,7 @@ public abstract partial class BossPart : Entity
     {
         if (UsesInvasionPartSfx)
         {
-            SoundManager.Play("NPC_Killed_14", -3f, 0.04f);
+            SoundManager.PlayNpcKill(14, GlobalPosition);
             DeathSoundCount++;
             // Vanilla HitEffect: Saucer parts 30x dust 228 scale 0.5; NPC 492 7x dust 31 scale 1.5.
             if (OwnerBoss?.TypeId == "MartianSaucer")

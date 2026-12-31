@@ -1809,6 +1809,10 @@ public partial class Boss : Entity
         TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" or "Betsy" ||
         TypeId is "MartianSaucer" or "PirateShip";
 
+    // Bosses with specialized vanilla HitSound cues above must not also play
+    // Entity.TakeDamage's generic NPC_Hit_1 cue; same specialization set.
+    protected override bool ShouldPlayDefaultNpcHitSound => !HasSpecializedBossDeathCue;
+
     // Bosses with specialized vanilla DeathSound cues above must not also play
     // Entity.OnDeath's generic NPC_Killed_1 cue.
     protected override bool ShouldPlayDefaultNpcKillSound => !HasSpecializedBossDeathCue;

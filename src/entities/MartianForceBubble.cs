@@ -191,12 +191,14 @@ public partial class MartianForceBubble : Entity
             _light.LightEnergy = 1.35f + Mathf.Sin(_pulseClock * 4.2f) * 0.25f;
     }
 
+    protected override bool ShouldPlayDefaultNpcHitSound => false;
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
         _flashRestoreTimer = 0.16f;
-        SoundManager.Play("NPC_Hit_43", -8f, 0.04f);
+        SoundManager.PlayNpcHit(43, GlobalPosition);
         HurtSoundCount++;
         // Vanilla NPC 384 HitEffect: dust 226 count = dmg / lifeMax * 50, scale 0.5.
         int count = Math.Max(1, (int)Math.Ceiling(amount / (double)Math.Max(1, Health.MaxHealth) * 50.0));
@@ -205,7 +207,7 @@ public partial class MartianForceBubble : Entity
 
     public override void OnDeath()
     {
-        SoundManager.Play("NPC_Killed_45", -3f, 0.04f);
+        SoundManager.PlayNpcKill(45, GlobalPosition);
         DeathSoundCount++;
         // Vanilla NPC 384 death HitEffect: 70 dust 226, scale 0.5.
         SpawnDust(70, 1.8f);

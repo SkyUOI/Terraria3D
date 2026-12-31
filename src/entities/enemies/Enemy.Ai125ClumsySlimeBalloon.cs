@@ -401,7 +401,7 @@ public partial class Enemy
         _ai125PopHandled = true;
         Ai125PopCount++;
         Ai125PopSoundCount++;
-        SoundManager.PlayAt("NPC_Killed_63", GlobalPosition, -4f, 0.04f);
+        SoundManager.PlayNpcKill(63, GlobalPosition);
         var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         if (main?.Network?.IsClient == true)
         {

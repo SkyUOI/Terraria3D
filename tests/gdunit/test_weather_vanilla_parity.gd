@@ -661,6 +661,11 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 	# Leafy-tree-top storm strike spawns Projectile 400-402 leaf children.
 	events.ClearStormLightningForTest()
 	world.SetVoxelForTest(target, "Leaves")
+	var top_probe := target + Vector3i(0, 0, 2)
+	world.SetVoxelForTest(top_probe, "Leaves")
+	world.SetVoxelForTest(top_probe + Vector3i(0, 1, 0), "Leaves")
+	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_true()
+	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y, top_probe.z)).is_false()
 	assert_bool(events.SpawnStormLightningStrikeAtForTest(target.x, target.y, target.z)).is_true()
 	events.AdvanceStormLightningStrikesForTest(1.0 / 60.0)
 	assert_int(int(events.StormLightningLeafProjectilesSpawned)).is_greater_equal(2)

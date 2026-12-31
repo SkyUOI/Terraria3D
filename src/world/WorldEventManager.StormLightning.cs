@@ -953,14 +953,27 @@ public partial class WorldEventManager
             new Vector2(halfWidth, halfHeight) * radius;
     }
 
+    public bool IsStormLightningLeafyTreeTopForTest(int x, int y, int z) =>
+        IsStormLightningLeafyTreeTop(x, y, z);
+
     private bool IsStormLightningLeafyTreeTop(int x, int y, int z)
+    {
+        if (!IsStormLightningFoliageCell(x, y, z)) return false;
+        // Vanilla IsTileALeafyTreeTop checks leaf frameX/frameY for exposed canopy cells.
+        // 3D voxel foliage has no per-model frameX/frameY, so require the cell to be the
+        // topmost canopy layer: no foliage/solid cell directly above it.
+        return !IsStormLightningFoliageCell(x, y + 1, z) &&
+            !IsStormSolidCell(x, y + 1, z);
+    }
+
+    private bool IsStormLightningFoliageCell(int x, int y, int z)
     {
         var main = MainScene;
         if (main == null || !StormLightningInBounds(x, y, z)) return false;
         int model = main.GetVoxelModel(new Vector3I(x, y, z));
         if (model == 0) return false;
         string id = Blocks.Id(model);
-        if (id == "Leaves" || id.EndsWith("Leaves", StringComparison.Ordinal)) return true;
+        if (Blocks.IsTreeFoliage(id)) return true;
         int tileId = Blocks.TileId(id);
         return tileId >= 0 && StormLightningLeafTiles.Contains(tileId);
     }
@@ -1171,7 +1184,11 @@ public partial class WorldEventManager
             entity.TakeDamage((int)StormLightningBaseDamage, kb, 0f, DamageType.Magic, false,
                 rollDamageVariance: true);
             int after = entity.Health?.CurrentHealth ?? 0;
-            if (after < before || entity.Immortal) StormLightningDamageEvents++;
+            if (after < before || entity.Immortal)
+            {
+                StormLightningDamageEvents++;
+                main.Network?.NotifyStormLightningEntityDamage(entity);
+            }
         }
 
         ApplyStormLightningRemotePlayerHits(strike, terrain, main, greenHeal);

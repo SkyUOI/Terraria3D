@@ -698,6 +698,20 @@ public partial class MultiplayerManager
 
     public int StormLightningRemoteHitsSent { get; private set; }
     public int StormLightningRemoteHitsReceived { get; private set; }
+    public int StormLightningEntityDamageSyncs { get; private set; }
+
+    /// <summary>Immediately replicate host entity/boss damage state after a lightning hit.</summary>
+    public void NotifyStormLightningEntityDamage(Terraria3D.entities.Entity? entity)
+    {
+        if (!IsHosting || entity == null || !GodotObject.IsInstanceValid(entity)) return;
+        foreach (var (netId, hostEntity) in _hostEntities)
+        {
+            if (!ReferenceEquals(hostEntity, entity)) continue;
+            BroadcastEntityState(netId, entity);
+            StormLightningEntityDamageSyncs++;
+            return;
+        }
+    }
 
     public List<(long PeerId, Vector3 Position)> GetRemotePlayerAvatarPositions()
     {

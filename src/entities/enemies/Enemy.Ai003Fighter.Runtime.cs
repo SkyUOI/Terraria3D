@@ -56,6 +56,7 @@ public partial class Enemy
         _ai003FighterDoorInteractions = 0;
         _ai003FighterLunges = 0;
         _ai003FighterLihzahrdTransforms = 0;
+        _ai003DesertScorpionWallTransforms = 0;
         _ai003FighterChaosTeleports = 0;
         _ai003FighterVampireBatTransforms = 0;
         _ai003FighterGnomePetrified = false;
@@ -115,6 +116,72 @@ public partial class Enemy
         if (_model3d == null &&
             GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
             fallbackSprite.SuppressMesh = false;
+    }
+
+    private bool Ai003DesertScorpionTransformSpaceAvailable()
+    {
+        // Approximate Collision.TryChangingSizeFromBottomCenter for 530
+        // (50x20) -> 531 (36x36): require no solid voxel in the extra upward
+        // headroom above the scorpion's current center.
+        var main = Player?.MainScene;
+        if (main?.Terrain == null) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        using var hit = tool.Raycast(GlobalPosition + Vector3.Up * 0.2f,
+            Vector3.Up, 0.45f);
+        return hit == null;
+    }
+
+    private void ApplyAi003DesertScorpionWallTransform()
+    {
+        if (TypeId != "DesertScorpionWalk" ||
+            !_ai003FighterProfile.HasDesertScorpionWalk)
+            return;
+        var oldData = EntityRegistry.Get(TypeId);
+        var newData = EntityRegistry.Get("DesertScorpionWall");
+        var newStats = NpcDifficultyScaling.ApplyForEntity(
+            this, "DesertScorpionWall", newData);
+        int oldMax = Health != null && Health.MaxHealth > 0
+            ? Health.MaxHealth
+            : NpcDifficultyScaling.ApplyForEntity(this, TypeId, oldData).LifeMax;
+        int oldLife = Health?.CurrentHealth ?? oldMax;
+        int newLife = Ai003LihzahrdTransformedLife(oldLife, oldMax,
+            newStats.LifeMax);
+        TypeId = "DesertScorpionWall";
+        MoveSpeed = newData.MoveSpeed;
+        ContactDamage = newStats.Damage;
+        AggroRange = newData.AggroRange;
+        IsFlying = newData.IsFlying;
+        if (Health != null)
+        {
+            Health.MaxHealth = newStats.LifeMax;
+            Health.CurrentHealth = newLife;
+            Health.Defense = newStats.Defense;
+            Health.KnockbackResistance = newStats.KnockbackResistance;
+        }
+        if (Ai != null)
+            Ai.AggroRange = AggroRange;
+        if (Loot != null)
+            Loot.LootTable = LootComponent.GetDefaultTable("DesertScorpionWall");
+        _ai003FighterActive = false;
+        _ai003FighterProfile = default;
+        _ai003FighterState = default;
+        _ai003DesertScorpionWallTransforms++;
+
+        if (GetNodeOrNull<Node3D>("Enemy3dModel") is { } oldModel)
+        {
+            RemoveChild(oldModel);
+            oldModel.QueueFree();
+        }
+        if (GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } sprite)
+            sprite.SuppressMesh = false;
+        _model3d = null;
+        ApplyEnemySprite();
+        _model3d = EnemyModel3D.TryAttach(this);
+        if (_model3d == null &&
+            GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
+            fallbackSprite.SuppressMesh = false;
+        ConfigureWallCreeperAi040();
     }
 
     private void ApplyAi003VampireBatTransform()
@@ -966,12 +1033,20 @@ public partial class Enemy
             GnomeGroundSolid = gnomeGroundSolid,
             GnomeFurnitureFits = gnomeFurnitureFits,
             GnomeObstacleCeilingBlocked = gnomeCeilingBlocked,
+            WallTransformAvailable = _ai003FighterProfile.HasDesertScorpionWalk &&
+                Ai003DesertScorpionTransformSpaceAvailable(),
         };
         bool graniteGolemStoneTick = _ai003FighterProfile.HasGraniteGolem &&
             _ai003FighterState.Ai2 < 0f;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.WallTransformRequested &&
+            _ai003FighterProfile.HasDesertScorpionWalk)
+        {
+            ApplyAi003DesertScorpionWallTransform();
+            return;
+        }
         if (_ai003FighterState.RockGolemProjectileTriggered &&
             _ai003FighterProfile.HasRockGolem &&
             targetValid && target != null)

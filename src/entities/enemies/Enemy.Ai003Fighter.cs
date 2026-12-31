@@ -98,6 +98,10 @@ public partial class Enemy
         public float SwipeRangePx;
         public float LungeRangeXPx;
         public float LungeRangeYPx;
+        public bool HasLamiaSteering;
+        public bool HasWalkingAntlionSteering;
+        public bool HasLarvaeAntlionSteering;
+        public bool HasDesertScorpionWalk;
     }
 
     public struct Ai003FighterState
@@ -124,6 +128,8 @@ public partial class Enemy
         public bool SwampAmbushHolding;
         public bool WasWet; // ZombieMerman 586 was swimming last tick
         public bool TransformationTriggered; // Lihzahrd 198 -> LihzahrdCrawler 199
+        public float LocalAi1; // DesertScorpionWalk 530 wall-transform cooldown
+        public bool WallTransformRequested; // 530 -> DesertScorpionWall 531
         public bool ChaosTeleportRequested;
         public bool MedusaGazeApplied;
         public int MedusaGazeDurationTicks;
@@ -191,6 +197,7 @@ public partial class Enemy
         public bool GnomeGroundSolid;
         public bool GnomeFurnitureFits;
         public bool GnomeObstacleCeilingBlocked;
+        public bool WallTransformAvailable;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -471,6 +478,7 @@ public partial class Enemy
     private int _ai003FighterRockGolemLastShotDamage;
     private Vector3 _ai003FighterRockGolemLastShotVelocityPx;
     private int _ai003FighterRockGolemBouldersSpawned;
+    private int _ai003DesertScorpionWallTransforms;
 
     public bool IsAi003Fighter => _ai003FighterActive;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
@@ -525,6 +533,18 @@ public partial class Enemy
     public float Ai003DoorProgressPerPush => _ai003FighterProfile.DoorProgressPerPush;
     public bool Ai003GoblinArmyDayExempt => _ai003FighterProfile.GoblinArmyDayExempt;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
+    public int Ai003DesertScorpionWallTransforms =>
+        _ai003DesertScorpionWallTransforms;
+    public float Ai003LocalAi1 => _ai003FighterState.LocalAi1;
+    public bool Ai003WallTransformRequested =>
+        _ai003FighterState.WallTransformRequested;
+    public bool Ai003HasLamiaSteering => _ai003FighterProfile.HasLamiaSteering;
+    public bool Ai003HasWalkingAntlionSteering =>
+        _ai003FighterProfile.HasWalkingAntlionSteering;
+    public bool Ai003HasLarvaeAntlionSteering =>
+        _ai003FighterProfile.HasLarvaeAntlionSteering;
+    public bool Ai003HasDesertScorpionWalk =>
+        _ai003FighterProfile.HasDesertScorpionWalk;
     public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
     public int Ai003VampireBatTransforms => _ai003FighterVampireBatTransforms;
     public bool Ai003MedusaGazeApplied => _ai003FighterState.MedusaGazeApplied;
@@ -581,7 +601,11 @@ public partial class Enemy
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
-            float lungeRangeY = Ai003FighterLungeVerticalLimitPx) =>
+            float lungeRangeY = Ai003FighterLungeVerticalLimitPx,
+            bool lamiaSteering = false,
+            bool walkingAntlionSteering = false,
+            bool larvaeAntlionSteering = false,
+            bool desertScorpionWalk = false) =>
             new()
             {
                 Valid = true,
@@ -625,6 +649,10 @@ public partial class Enemy
                 SwipeRangePx = swipe ? swipeRange : 0f,
                 LungeRangeXPx = lungeRangeX,
                 LungeRangeYPx = lungeRangeY,
+                HasLamiaSteering = lamiaSteering,
+                HasWalkingAntlionSteering = walkingAntlionSteering,
+                HasLarvaeAntlionSteering = larvaeAntlionSteering,
+                HasDesertScorpionWalk = desertScorpionWalk,
             };
         Ai003FighterProfile profile = typeId switch
         {
@@ -863,6 +891,27 @@ public partial class Enemy
             "HellArmoredBonesSpikeShield" => P(1.8f),  // 278
             "HellArmoredBonesMace" => P(1.3f),         // 279
             "HellArmoredBonesSword" => P(2.5f),        // 280
+
+            // Desert AI_003 fighters (NPC.cs 48689/48711/49093/49145/49671):
+            // 528/529 Lamia speed 3/.07/.8 reversal .99, day-immune, no door;
+            // 530 ScorpionWalk speed 2/.07/.8 + localAI1 wall-transform to 531;
+            // 532 DesertBeast speed 5/.15/.98, day-immune, no door;
+            // 534 DemonTaxCollector generic speed 1/.07/.8 normal door/day;
+            // 580/508 Walking/GiantWalkingAntlion and 582 LarvaeAntlion use
+            // custom speed-scaled steering branches, day-immune, no door.
+            "DesertLamiaLight" or "DesertLamiaDark" => P(3f,
+                dayImmune: true, doorPushAllowed: false,
+                lamiaSteering: true),
+            "DesertScorpionWalk" => P(2f, dayImmune: true,
+                doorPushAllowed: false, desertScorpionWalk: true),
+            "DesertBeast" => P(5f, dayImmune: true,
+                doorPushAllowed: false, accel: 0.15f, drag: 0.98f),
+            "DemonTaxCollector" => P(1f),
+            "WalkingAntlion" or "GiantWalkingAntlion" => P(3.5f,
+                dayImmune: true, doorPushAllowed: false,
+                walkingAntlionSteering: true),
+            "LarvaeAntlion" => P(3f, dayImmune: true,
+                doorPushAllowed: false, larvaeAntlionSteering: true),
 
             // Mummies (NPC.cs 48936-48957): base 1 -> 2 below half life;
             // all mummies skip daytime discouragement.

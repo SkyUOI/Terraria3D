@@ -23,6 +23,7 @@ public partial class Enemy
         state.ClownBombVelocityPx = Vector3.Zero;
         state.SwampAmbushHolding = false;
         state.TransformationTriggered = false;
+        state.WallTransformRequested = false;
         state.ChaosTeleportRequested = false;
         state.MedusaGazeApplied = false;
         state.MedusaGazeDurationTicks = 0;
@@ -825,6 +826,64 @@ public partial class Enemy
                 state.Ai2 = 0f;
             along = horizontal.Dot(heading);
         }
+        else if (profile.HasWalkingAntlionSteering ||
+            profile.HasLarvaeAntlionSteering)
+        {
+            // NPC.cs 49093-49144: 508/580 Walking/GiantWalkingAntlion and 582
+            // LarvaeAntlion speed-scaled steering. 3D maps velocity.X to the
+            // heading-projected `along` component; Z stays lateral.
+            bool larvae = profile.HasLarvaeAntlionSteering;
+            float topSpeed = larvae ? 2.25f : 2.5f;
+            float dragCount = larvae ? 7f : 10f;
+            float absAlong = Mathf.Abs(along);
+            if (larvae)
+            {
+                if (absAlong > 2.5f)
+                {
+                    topSpeed = 3f;
+                    dragCount += 75f;
+                }
+                else if (absAlong > 2f)
+                {
+                    topSpeed = 2.75f;
+                    dragCount += 55f;
+                }
+            }
+            else
+            {
+                if (absAlong > 2.75f)
+                {
+                    topSpeed = 3.5f;
+                    dragCount += 80f;
+                }
+                else if (absAlong > 2.25f)
+                {
+                    topSpeed = 3f;
+                    dragCount += 60f;
+                }
+            }
+            if (Mathf.Abs(state.VelocityPx.Y) < 0.5f && along < 0f)
+            {
+                along *= 0.95f;
+                lateral *= 0.95f;
+                state.VelocityPx.Y *= 0.95f;
+            }
+            if (Mathf.Abs(state.VelocityPx.Y) > Ai003FighterGravityPx)
+                dragCount *= larvae ? 2f : 3f;
+            if (along >= 0f)
+            {
+                along = (along * dragCount + topSpeed) / (dragCount + 1f);
+            }
+            else if (Mathf.Abs(ctx.HorizontalDistanceToTargetPx) > 20f &&
+                Mathf.Abs(state.VelocityPx.Y) <= Ai003FighterGravityPx)
+            {
+                along = along * 0.99f + 0.025f;
+            }
+            horizontal = heading * along + lateral;
+            state.VelocityPx.X = horizontal.X;
+            state.VelocityPx.Z = horizontal.Z;
+            along = horizontal.Dot(heading);
+        }
         else
         {
             if (profile.HasButcher)
@@ -867,6 +926,8 @@ public partial class Enemy
             {
                 // MushiLadybug 258 and Psycho 466 reverse-direction helpers.
                 if (profile.HasMushiJump && grounded && state.VelocityPx.Y == 0f && along < 0f)
+                    along *= 0.99f;
+                if (profile.HasLamiaSteering && state.VelocityPx.Y == 0f && along < 0f)
                     along *= 0.99f;
                 if (profile.HasPsychoStealth && grounded && state.VelocityPx.Y == 0f &&
                     along < -Ai003FighterPsychoReversalThresholdPx)
@@ -1041,6 +1102,19 @@ public partial class Enemy
                 state.VelocityPx.Z = horizontal.Z;
                 along = horizontal.Dot(heading);
             }
+        }
+
+        if (profile.HasDesertScorpionWalk)
+        {
+            // NPC.cs 49671-49682: grounded 530 with cooldown 0 and room for
+            // wall-crawler hitbox requests Transform(531), then cooldown 12.
+            if (state.VelocityPx.Y == 0f && state.LocalAi1 == 0f &&
+                ctx.WallTransformAvailable)
+            {
+                state.WallTransformRequested = true;
+                state.LocalAi1 = 12f;
+            }
+            state.LocalAi1 = Mathf.Max(0f, state.LocalAi1 - 1f);
         }
 
         if (grounded)

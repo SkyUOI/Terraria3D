@@ -124,6 +124,7 @@ public partial class SoundManager : Node
 
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
     private VanillaAmbientAudio? _ambientAudio;
+    private VanillaLiquidAmbience? _liquidAmbience;
     private int _musicActiveIndex;
     private int _musicOutgoingIndex = -1;
     private int _activeMusicCue;
@@ -584,6 +585,9 @@ public partial class SoundManager : Node
     /// <summary>SoundManager-owned vanilla Music_28/45 rain/wind ambient layers.</summary>
     public VanillaAmbientAudio? AmbientAudio => _ambientAudio;
     public VanillaAmbientAudio? AmbientAudioForTest => _ambientAudio;
+    /// <summary>Runtime waterfall/lavafall caller feeding legacy types 34/35.</summary>
+    public VanillaLiquidAmbience? LiquidAmbience => _liquidAmbience;
+    public VanillaLiquidAmbience? LiquidAmbienceForTest => _liquidAmbience;
 
     public override void _Notification(int what)
     {
@@ -665,6 +669,8 @@ public partial class SoundManager : Node
         // Music_28 (Rain Ambience) and Music_45 (Wind Ambience) layers.
         _ambientAudio = new VanillaAmbientAudio { Name = "VanillaAmbientAudio" };
         AddChild(_ambientAudio);
+        _liquidAmbience = new VanillaLiquidAmbience { Name = "VanillaLiquidAmbience" };
+        AddChild(_liquidAmbience);
     }
 
     public override void _ExitTree()

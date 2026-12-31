@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,14 @@ public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
     private readonly Dictionary<Vector3I, (int FrameX, int FrameY)> _voxelFrames = new();
+    private static readonly ConcurrentDictionary<Vector3I, (int FrameX, int FrameY)> GeneratedVoxelFrames = new();
+
+    /// <summary>World-generator thread hook: record natural foliage frame metadata for persistence.</summary>
+    public static void RegisterGeneratedVoxelFrame(Vector3I pos, int frameX, int frameY) =>
+        GeneratedVoxelFrames[pos] = (frameX, frameY);
+
+    public static bool HasGeneratedVoxelFrameForTest(Vector3I pos) =>
+        GeneratedVoxelFrames.ContainsKey(pos);
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
     private readonly Dictionary<string, (string TypeId, string BoundSiteKey, bool MovedIn, bool ShimmerVariant, int TownPetVariation, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
@@ -216,7 +225,8 @@ public sealed class WorldPersistence
 
     public bool TryGetVoxelFrame(Vector3I pos, out int frameX, out int frameY)
     {
-        if (_voxelFrames.TryGetValue(pos, out var frame))
+        if (_voxelFrames.TryGetValue(pos, out var frame) ||
+            GeneratedVoxelFrames.TryGetValue(pos, out frame))
         {
             frameX = frame.FrameX;
             frameY = frame.FrameY;
@@ -234,13 +244,13 @@ public sealed class WorldPersistence
         SetVoxelFrame(new Vector3I(x, y, z), frameX, frameY);
 
     public bool HasVoxelFrameForTest(int x, int y, int z) =>
-        _voxelFrames.ContainsKey(new Vector3I(x, y, z));
+        TryGetVoxelFrame(new Vector3I(x, y, z), out _, out _);
 
     public int VoxelFrameXForTest(int x, int y, int z) =>
-        _voxelFrames.TryGetValue(new Vector3I(x, y, z), out var f) ? f.FrameX : 0;
+        TryGetVoxelFrame(new Vector3I(x, y, z), out int fx, out _) ? fx : 0;
 
     public int VoxelFrameYForTest(int x, int y, int z) =>
-        _voxelFrames.TryGetValue(new Vector3I(x, y, z), out var f) ? f.FrameY : 0;
+        TryGetVoxelFrame(new Vector3I(x, y, z), out _, out int fy) ? fy : 0;
 
     public void MarkBossDefeated(string bossId)
     {
@@ -256,6 +266,7 @@ public sealed class WorldPersistence
         WorldName = worldName;
         _voxelEdits.Clear();
         _voxelFrames.Clear();
+        GeneratedVoxelFrames.Clear();
         _pendingReapply.Clear();
         _pendingNpcStates.Clear();
         _pendingFluidCells.Clear();
@@ -1044,7 +1055,9 @@ public sealed class WorldPersistence
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
-        foreach (var (pos, frame) in _voxelFrames)
+        var persistedFrames = new Dictionary<Vector3I, (int FrameX, int FrameY)>(GeneratedVoxelFrames);
+        foreach (var pair in _voxelFrames) persistedFrames[pair.Key] = pair.Value;
+        foreach (var (pos, frame) in persistedFrames)
             dto.VoxelFrames.Add(new VoxelFrameDto
             {
                 X = pos.X, Y = pos.Y, Z = pos.Z, FrameX = frame.FrameX, FrameY = frame.FrameY,

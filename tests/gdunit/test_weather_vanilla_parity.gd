@@ -778,6 +778,13 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 	assert_bool(world.Network.GetRemotePosition(2).distance_to(remote_pos) < 0.01).is_true()
 	assert_bool(events.StormLightningTouchesWorldPointForTest(remote_pos)).is_true()
 	events.ClearStormLightningForTest()
+	# Real fluid voxels: 3D DDA liquid-chain probe hits water and misses dry line.
+	world.FluidSystem.AddFluidBox("StormLiquidReg", 1,
+		terrain.to_global(Vector3(base.x + 0.5, base.y + 12.5, base.z + 0.5)), Vector3(1, 1, 1))
+	assert_bool(events.StormLightningLineHitsLiquid3DForTest(
+		base.x, base.y, base.z, base.x, base.y + 12, base.z)).is_true()
+	assert_bool(events.StormLightningLineHitsLiquid3DForTest(
+		base.x + 30, base.y, base.z, base.x + 30, base.y + 12, base.z)).is_false()
 
 	# Cleanup.
 	events.StormLightningSeedOverrideForTest = -1

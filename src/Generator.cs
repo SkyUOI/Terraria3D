@@ -84,6 +84,7 @@ partial class Generator : VoxelGeneratorScript
                     ext.Clear();
                     FillTerrain(ext, extOrigin, extSize, 1);
                     ApplyLod0WorldFeatures(ext, extOrigin, extSize);
+                    RegisterGeneratedLeafFrames(ext, extOrigin, extSize);
                     // Vanilla WorldGen.FinalSeedCleanup runs after all worldgen passes and
                     // prevents generated floating Sand/Silt/Slush from immediately collapsing.
                     Terraria3D.world.SeedFinalCleanup.Apply(ext, extSize);
@@ -117,6 +118,27 @@ partial class Generator : VoxelGeneratorScript
             LastGenerateMilliseconds = watch.Elapsed.TotalMilliseconds;
             LastGeneratedVoxelCount = count;
         }
+    }
+
+    private static void RegisterGeneratedLeafFrames(Span<ushort> data, Vector3I origin, Vector3I size)
+    {
+        for (int z = 0; z < size.Z; z++)
+            for (int x = 0; x < size.X; x++)
+            {
+                int baseIndex = (z * size.X + x) * size.Y;
+                for (int y = 0; y < size.Y; y++)
+                {
+                    int model = data[baseIndex + y];
+                    if (model <= 0) continue;
+                    string id = Blocks.Id(model);
+                    if (!Blocks.IsTreeFoliage(id)) continue;
+                    int tileId = Blocks.TileId(id);
+                    int fx = tileId == 323 ? 88 : 22;
+                    int fy = fx == 22 ? 200 : 0;
+                    WorldPersistence.RegisterGeneratedVoxelFrame(
+                        new Vector3I(origin.X + x, origin.Y + y, origin.Z + z), fx, fy);
+                }
+            }
     }
 
     private static void ApplyLod0WorldFeatures(Span<ushort> data, Vector3I origin, Vector3I size)

@@ -157,6 +157,9 @@ public partial class WeatherOverlay : Control
         }
     }
     public float SnowPlayerVelocityYOffsetPixelsForTest { get; private set; }
+    public Vector2 LastSnowSpawnBasePositionForTest { get; private set; }
+    public Vector2 LastSnowSpawnPositionForTest { get; private set; }
+    public float SnowSpawnHorizontalOverrideForTest { get; set; } = -1f;
     public float DeerclopsBlizzardEffectForTest => _deerclopsBlizzardSmoothedEffect;
     public bool HasSnowProjection
     {
@@ -168,7 +171,8 @@ public partial class WeatherOverlay : Control
         }
     }
     public void ClearWeatherParticlesForTest() => _particles.Clear();
-    public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity)
+    public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity,
+        float fadeIn = 0f)
     {
         _particles.Add(new WeatherParticle
         {
@@ -179,6 +183,7 @@ public partial class WeatherOverlay : Control
             Velocity = velocity,
             Scale = scale,
             Alpha = 1f,
+            FadeIn = fadeIn,
             Tint = new Color(1f, 1f, 1f, 0.9f),
         });
     }
@@ -427,7 +432,15 @@ public partial class WeatherOverlay : Control
     {
         if (Manager == null) return;
         Vector2 viewport = Size;
-        if (viewport.X <= 0f || viewport.Y <= 0f) return;
+        if (viewport.X <= 0f || viewport.Y <= 0f)
+        {
+            var vp = IsInsideTree() ? GetViewport() : null;
+            viewport = vp != null
+                ? vp.GetVisibleRect().Size : new Vector2(1920f, 1080f);
+            if (viewport.X <= 0f || viewport.Y <= 0f)
+                viewport = new Vector2(1920f, 1080f);
+            Size = viewport;
+        }
         bool stormEffects = GameSettings.StormEffects;
         bool blizzard = stormEffects && Manager.BlizzardActive;
         float outsideWeather = Mathf.Clamp(Manager.OutsideWeatherEffectIntensity, 0f, 1f);
@@ -632,7 +645,7 @@ public partial class WeatherOverlay : Control
                 if (snowFallPx > 0f)
                 {
                     float vyPx = p.Velocity.Y / 60f;
-                    if (vyPx < snowFallPx)
+                    if (p.FadeIn == 0f && vyPx < snowFallPx)
                     {
                         float lerp = 1f - Mathf.Pow(0.96f, ticks);
                         vyPx = Mathf.Lerp(vyPx, snowFallPx, lerp);
@@ -1223,6 +1236,8 @@ public partial class WeatherOverlay : Control
             x = (float)GD.RandRange(0, 499) - 500f;
         else if (GD.RandRange(0, 4) == 0)
             x = (float)GD.RandRange(0, 499) + viewport.X;
+        if (SnowSpawnHorizontalOverrideForTest >= 0f)
+            x = SnowSpawnHorizontalOverrideForTest;
         if (x < 0f || x > viewport.X)
         {
             int yRange = Math.Max(1, (int)(viewport.Y * 0.8f));
@@ -1231,6 +1246,13 @@ public partial class WeatherOverlay : Control
         // Vanilla tile check: only spawn where the tile is inactive and wall == 0.
         if (IsSnowSpawnBlockedAtScreen(new Vector2(x, y), snowTool))
             return false;
+        LastSnowSpawnBasePositionForTest = new Vector2(x, y);
+        // Vanilla Dust.NewDust(position, 10, 10, 76): position jitter
+        // rand.Next(width/height - 4) + 4 = +4..9 px on both axes.
+        Vector2 dustPosition = new(
+            x + GD.RandRange(4, 9),
+            y + GD.RandRange(4, 9));
+        LastSnowSpawnPositionForTest = dustPosition;
         // Dust.NewDust base scale 1 + rand(-20,21)*0.01, then snowing + cloudAlpha*0.2.
         float scale = 1f + GD.RandRange(-20, 20) * 0.01f;
         scale += cloudAlpha * 0.2f;
@@ -1262,7 +1284,7 @@ public partial class WeatherOverlay : Control
             DustId = 76,
             Sub = GD.RandRange(0, 2),
             Kind = 2,
-            Position = new Vector2(x, y),
+            Position = dustPosition,
             Velocity = new Vector2(
                 velocityX * velocityScale * tickToSecond,
                 velocityY * velocityScale * tickToSecond),

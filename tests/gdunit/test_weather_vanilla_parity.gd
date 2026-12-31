@@ -1647,7 +1647,7 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 	assert_int(int(events.RainSplashSpawnCount)).override_failure_message(
 		"Rain drops must collide with the surface and spawn splashes").is_greater(0)
 	events.SetRain(false)
-	await get_tree().create_timer(0.4).timeout
+	await get_tree().create_timer(0.6).timeout
 	assert_int(int(events.ActiveRainSplashCount)).is_equal(0)
 
 	# cloudBG overcast layers Background_112/113 exist and drive sky backdrop parallax.
@@ -2146,14 +2146,22 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 		"Player world velocity -18.75/s must map to vanilla 10 px/tick fall").is_equal_approx(10.0, 0.001)
 	events.SnowTileCountOverrideForTest = 6000
 	events.SnowTileBlockingOverrideForTest = 0
-	var saw_fall_offset := false
-	for _try in range(24):
-		events.ClearWeatherParticlesForTest()
-		if events.SpawnSnowParticleForTest() and events.FirstSnowDustPositionForTest.y <= -10.0:
-			saw_fall_offset = true
-			break
-	assert_bool(saw_fall_offset).override_failure_message(
-		"Falling player must offset Main.snowing spawn y by -(int)velocity.Y px").is_true()
+	var vp_size := get_viewport().get_visible_rect().size
+	events.SnowSpawnHorizontalOverrideForTest = vp_size.x * 0.5
+	events.ClearWeatherParticlesForTest()
+	assert_bool(events.SpawnSnowParticleForTest()).is_true()
+	events.SnowSpawnHorizontalOverrideForTest = -1.0
+	var snow_base: Vector2 = events.LastSnowSpawnBasePositionForTest
+	var snow_dust_pos: Vector2 = events.LastSnowSpawnPositionForTest
+	var snow_jitter := snow_dust_pos - snow_base
+	assert_bool(snow_base.y <= -10.0).override_failure_message(
+		"Falling player must offset on-screen Main.snowing spawn y by -(int)velocity.Y px, got base %s" %
+		str(snow_base)).is_true()
+	assert_bool(snow_jitter.x >= 4.0 and snow_jitter.x <= 9.0 and
+		snow_jitter.y >= 4.0 and snow_jitter.y <= 9.0).override_failure_message(
+		"Dust.NewDust(10x10) must add +4..9 px jitter on both axes, got %s" %
+		str(snow_jitter)).is_true()
+	assert_bool(snow_dust_pos.is_equal_approx(events.FirstSnowDustPositionForTest)).is_true()
 	events.ClearWeatherParticlesForTest()
 	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 0.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
@@ -2161,6 +2169,12 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	assert_float(events.FirstSnowDustVelocityForTest.y).override_failure_message(
 		"Falling player must lerp Dust 76 velocity.Y toward player velocity by 0.04").is_equal_approx(
 		24.0, 0.01)
+	# Dust 76 fadeIn != 0 gates the falling-player velocity lerp but not position shift.
+	events.ClearWeatherParticlesForTest()
+	events.AddSnowParticleWithFadeInForTest(probe, 1.0, Vector2(0.0, 0.0), 0.5)
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(events.FirstSnowDustVelocityForTest.y).override_failure_message(
+		"Dust 76 fadeIn must skip falling-player velocity lerp").is_equal_approx(0.0, 0.0001)
 	player.velocity = Vector3.ZERO
 
 	# 4. Deerclops modifier: chance /= 20, num4 /= 3, spawn scale -0.5.
@@ -2589,15 +2603,20 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	events.AdvanceBackgroundStyleForTest(0.05)
 	assert_int(events.BackgroundStyle).is_equal(11)
 	assert_float(events.BackgroundDelay).is_equal_approx(0.0, 0.001)
-	# Same treeBG group: instantBGTransitionCounter=1 -> switches on next frame.
+	# Initial forest treeBG groups are four distinct values (RandomizeBackgrounds).
+	events.ClearForestTreeBackgroundOverridesForTest()
+	var distinct_groups := {}
+	for forest_style in [0, 10, 11, 12]:
+		distinct_groups[int(events.GetForestTreeBackgroundForStyle(forest_style))] = true
+	assert_int(distinct_groups.size()).override_failure_message(
+		"Forest styles 0/10/11/12 must start with four distinct treeBG groups").is_equal(4)
+	# Same treeBG group: DrawBG switches bgStyle immediately in the same call.
 	events.SetForestTreeBackgroundForTest(0, 4)
 	events.SetForestTreeBackgroundForTest(11, 4)
 	events.SetBackgroundStyleForTest(0, 0.0)
 	events.AdvanceBackgroundStyleForTest(1.0 / 60.0)
-	assert_int(events.BackgroundStyle).is_equal(0)
-	events.AdvanceBackgroundStyleForTest(1.0 / 60.0)
 	assert_int(events.BackgroundStyle).override_failure_message(
-		"Same GetCurrentBackgroundOfStyle forest transition must be instant").is_equal(11)
+		"Same GetCurrentBackgroundOfStyle forest transition must switch immediately").is_equal(11)
 	assert_float(events.BackgroundDelay).is_equal_approx(0.0, 0.001)
 	events.ClearForestTreeBackgroundOverridesForTest()
 
@@ -2793,6 +2812,79 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	events.SetAutoGfxQualityForTest(1.0, 0.01)
 	events.GfxQualityOverrideForTest = 1.0
 	events.ClearWeatherParticlesForTest()
+	await Helper.dispose_world(self, world)
+
+
+func test_rain_splash_dust_water_gfx_gate_and_billboard_lifecycle() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.ClearWeatherParticlesForTest()
+
+	# Dust.dustWater(): 0/1/11/13 -> 33, 2..9 -> 98..105, 10 -> 123, 12 -> 288.
+	var expected := {
+		0: 33, 1: 33, 2: 98, 3: 99, 4: 100, 5: 101, 6: 102, 7: 103,
+		8: 104, 9: 105, 10: 123, 11: 33, 12: 288, 13: 33,
+	}
+	for style in range(14):
+		assert_int(events.DustWaterTypeForStyleForTest(style)).override_failure_message(
+			"Dust.dustWater waterStyle %d" % style).is_equal(int(expected[style]))
+
+	# Rain.Update collision splash: rand.Next(100) < gfxQuality * 100.
+	events.WaterStyleFountainOverrideForTest = 10
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(events.CurrentWaterStyleForTest).is_equal(10)
+	events.GfxQualityOverrideForTest = 0.5
+	events.RainSplashRollOverrideForTest = 50
+	var spawn_before := int(events.RainSplashSpawnCount)
+	var rejected_before := int(events.RainSplashGfxRejectedCount)
+	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	assert_int(events.RainSplashSpawnCount).is_equal(spawn_before)
+	assert_int(events.RainSplashGfxRejectedCount).is_equal(rejected_before + 1)
+
+	events.RainSplashRollOverrideForTest = 49
+	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	assert_int(events.RainSplashSpawnCount).override_failure_message(
+		"gfxQuality 0.5 roll 49 < 50 must spawn splash").is_equal(spawn_before + 1)
+	assert_int(events.LastRainSplashDustType).is_equal(123)
+	assert_float(events.LastRainSplashInitialAlpha).is_equal(38.0)
+	assert_float(events.LastRainSplashInitialScale).is_equal_approx(0.6, 0.0001)
+	# velocity.Y after NewDust water branch + Rain.Update overrides:
+	# ([-2..2]*0.5 + 1)*0.1 - 14*0.025 - 2 = -2.25 +- 0.1 px/tick.
+	assert_float(events.LastRainSplashVelocityPx.y).override_failure_message(
+		"Rain splash initial velocity.Y must follow Dust water + Rain.Update formula, got %.4f" %
+		float(events.LastRainSplashVelocityPx.y)).is_equal_approx(-2.25, 0.11)
+
+	# gfxQuality 0 rejects every collision splash; gfxQuality 1 accepts roll 99.
+	events.GfxQualityOverrideForTest = 0.0
+	events.RainSplashRollOverrideForTest = 0
+	spawn_before = int(events.RainSplashSpawnCount)
+	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	assert_int(events.RainSplashSpawnCount).is_equal(spawn_before)
+	events.GfxQualityOverrideForTest = 1.0
+	events.RainSplashRollOverrideForTest = 99
+	events.WaterStyleFountainOverrideForTest = 12
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(events.CurrentWaterStyleForTest).is_equal(12)
+	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	assert_int(events.RainSplashSpawnCount).is_equal(spawn_before + 1)
+	assert_int(events.LastRainSplashDustType).is_equal(288)
+	assert_int(events.ActiveRainSplashCount).is_equal(2)
+
+	# Water dust lifecycle: net scale -0.025/tick, alpha +2/tick, 24-tick life.
+	events.AdvanceRainSplashesForTest(1.0 / 60.0)
+	assert_int(events.ActiveRainSplashCount).is_equal(2)
+	events.AdvanceRainSplashesForTest(0.5)
+	assert_int(events.ActiveRainSplashCount).is_equal(0)
+
+	events.WaterStyleFountainOverrideForTest = -1
+	events.GfxQualityOverrideForTest = 1.0
+	events.RainSplashRollOverrideForTest = -1
 	await Helper.dispose_world(self, world)
 
 

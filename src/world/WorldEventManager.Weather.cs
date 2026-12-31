@@ -80,6 +80,27 @@ public partial class WorldEventManager
     public int CoinRainLuckRollOverrideForTest { get; set; } = -1;
     public float ShimmerAlpha { get; private set; }
     public int RainSplashSpawnCount { get; private set; }
+    public int RainSplashGfxRejectedCount { get; private set; }
+    public int RainSplashRollOverrideForTest { get; set; } = -1;
+    public int LastRainSplashDustType { get; private set; } = -1;
+    public float LastRainSplashInitialScale { get; private set; }
+    public float LastRainSplashInitialAlpha { get; private set; }
+    public Vector2 LastRainSplashVelocityPx { get; private set; }
+    /// <summary>Vanilla Dust.dustWater(): water style -> splash DustID.</summary>
+    public static int DustWaterTypeForStyle(int waterStyle) => waterStyle switch
+    {
+        2 => 98,
+        3 => 99,
+        4 => 100,
+        5 => 101,
+        6 => 102,
+        7 => 103,
+        8 => 104,
+        9 => 105,
+        10 => 123,
+        12 => 288,
+        _ => 33,
+    };
     public int ActiveVisibleRainDropCount
     {
         get
@@ -95,8 +116,8 @@ public partial class WorldEventManager
         get
         {
             int count = 0;
-            foreach (float life in _rainSplashLife)
-                if (life > 0f) count++;
+            foreach (var splash in _rainSplashes)
+                if (splash.Active) count++;
             return count;
         }
     }
@@ -173,7 +194,6 @@ public partial class WorldEventManager
     private float _snowBiomeScanTimer;
     private int _backgroundStyle;
     private float _backgroundDelay;
-    private int _instantBackgroundTransitionCounter;
     private readonly Dictionary<int, int> _forestTreeBackgroundOverrideForTest = new();
     private float _autoGfxQuality = 1f;
     private float _autoGfxRate = 0.01f;
@@ -202,18 +222,28 @@ public partial class WorldEventManager
     public float ForestBackgroundHalfWidthForTest =>
         WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
 
-    /// <summary>Vanilla WorldGen.GetCurrentBackgroundOfStyle forest treeBG group.</summary>
+    /// <summary>Vanilla WorldGen.GetCurrentBackgroundOfStyle forest treeBG group.
+    /// WorldGen.RandomizeBackgrounds picks four distinct groups for styles 0/10/11/12.</summary>
     public int GetForestTreeBackgroundForStyle(int style)
     {
         if (_forestTreeBackgroundOverrideForTest.TryGetValue(style, out int ov)) return ov;
-        uint salt = style switch
+        int index = style switch { 0 => 0, 10 => 1, 11 => 2, 12 => 3, _ => -1 };
+        if (index < 0) return -1;
+        var groups = new int[4];
+        for (int i = 0; i < groups.Length; i++)
         {
-            10 => 0xF002u,
-            11 => 0xF003u,
-            12 => 0xF004u,
-            _ => 0xF001u,
-        };
-        return (int)(WorldPlan.HashSeed(WorldPlan.Seed, salt) % 9u);
+            int group = (int)(WorldPlan.HashSeed(WorldPlan.Seed, 0xF001u + (uint)i) % 9u);
+            for (int probe = 0; probe < 4; probe++)
+            {
+                bool used = false;
+                for (int j = 0; j < i; j++)
+                    if (groups[j] == group) { used = true; break; }
+                if (!used) break;
+                group = (group + 1) % 9;
+            }
+            groups[i] = group;
+        }
+        return groups[index];
     }
     public void SetForestTreeBackgroundForTest(int style, int group) =>
         _forestTreeBackgroundOverrideForTest[style] = group;
@@ -398,13 +428,6 @@ public partial class WorldEventManager
     {
         if (ticks <= 0f) return;
         int preferred = CalculatePreferredBackgroundStyle();
-        if (_instantBackgroundTransitionCounter > 0)
-        {
-            _instantBackgroundTransitionCounter--;
-            _backgroundStyle = preferred;
-            _backgroundDelay = 0f;
-            return;
-        }
         if (_backgroundDelay < 0f)
         {
             _backgroundDelay += ticks;
@@ -418,7 +441,11 @@ public partial class WorldEventManager
                 GetForestTreeBackgroundForStyle(_backgroundStyle) ==
                 GetForestTreeBackgroundForStyle(preferred))
             {
-                _instantBackgroundTransitionCounter = 1;
+                // Vanilla DrawBG_HandleBackgroundTransition sets
+                // instantBGTransitionCounter=1; the same DrawBG call then switches
+                // bgStyle immediately (the counter only forces transition speed 1).
+                _backgroundStyle = preferred;
+                _backgroundDelay = 0f;
                 return;
             }
             int limit = newForest ? 60 : 30;
@@ -440,8 +467,18 @@ public partial class WorldEventManager
     private bool _weatherSaveDirty;
     public int WeatherSaveWriteCount { get; private set; }
     public int WeatherSaveLoadCount { get; private set; }
-    private readonly List<MeshInstance3D> _rainSplashes = new();
-    private readonly List<float> _rainSplashLife = new();
+    private sealed class RainSplashParticle
+    {
+        public MeshInstance3D Node = null!;
+        public Vector2 VelocityPx;
+        public float Scale;
+        public float Alpha;
+        public bool Active;
+    }
+    private readonly List<RainSplashParticle> _rainSplashes = new();
+    private QuadMesh? _rainSplashMesh;
+    private Image? _rainSplashAtlas;
+    private readonly Dictionary<int, StandardMaterial3D> _rainSplashMaterialCache = new();
     private float[] _rainGroundY = [];
     private int _rainSplashCursor;
     private float _rainSnowCoverage;
@@ -669,6 +706,19 @@ public partial class WorldEventManager
         _weatherOverlay?.FirstSnowDustVelocityForTest ?? Vector2.Zero;
     public float SnowPlayerVelocityYOffsetPixelsForTest =>
         _weatherOverlay?.SnowPlayerVelocityYOffsetPixelsForTest ?? 0f;
+    public Vector2 LastSnowSpawnBasePositionForTest =>
+        _weatherOverlay?.LastSnowSpawnBasePositionForTest ?? Vector2.Zero;
+    public Vector2 LastSnowSpawnPositionForTest =>
+        _weatherOverlay?.LastSnowSpawnPositionForTest ?? Vector2.Zero;
+    public float SnowSpawnHorizontalOverrideForTest
+    {
+        get => _weatherOverlay?.SnowSpawnHorizontalOverrideForTest ?? -1f;
+        set
+        {
+            if (_weatherOverlay != null)
+                _weatherOverlay.SnowSpawnHorizontalOverrideForTest = value;
+        }
+    }
     public float DeerclopsBlizzardEffectForTest =>
         _weatherOverlay?.DeerclopsBlizzardEffectForTest ?? 0f;
     public bool SnowScreenProjectionAvailableForTest => _weatherOverlay?.HasSnowProjection ?? false;
@@ -686,6 +736,9 @@ public partial class WorldEventManager
     public void ClearWeatherParticlesForTest() => _weatherOverlay?.ClearWeatherParticlesForTest();
     public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity) =>
         _weatherOverlay?.AddSnowParticleForTest(position, scale, velocity);
+    public void AddSnowParticleWithFadeInForTest(Vector2 position, float scale,
+        Vector2 velocity, float fadeIn) =>
+        _weatherOverlay?.AddSnowParticleForTest(position, scale, velocity, fadeIn);
     // Vanilla SceneMetrics thresholds: 1500 normally, 300 when WorldGen.Skyblock.lowTiles.
     public const int SnowTileNormalThreshold = 1500;
     public const int SnowTileSkyblockThreshold = 300;
@@ -767,27 +820,63 @@ public partial class WorldEventManager
             _rainGroundY[i] = float.NaN;
         for (int i = 0; i < _rainDropScale.Length; i++)
             _rainDropScale[i] = 1f;
-        var mesh = new BoxMesh { Size = new Vector3(0.10f, 0.015f, 0.10f) };
-        var mat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.72f, 0.86f, 1f, 0.78f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        };
+        _rainSplashMesh = new QuadMesh { Size = Vector2.One };
         for (int i = 0; i < splashPoolSize; i++)
         {
-            var splash = new MeshInstance3D
+            var node = new MeshInstance3D
             {
                 Name = $"RainSplash{i}",
-                Mesh = mesh,
-                MaterialOverride = mat,
+                Mesh = _rainSplashMesh,
                 Visible = false,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
-            AddChild(splash);
-            _rainSplashes.Add(splash);
-            _rainSplashLife.Add(0f);
+            AddChild(node);
+            _rainSplashes.Add(new RainSplashParticle { Node = node });
         }
+    }
+
+    private StandardMaterial3D GetRainSplashMaterial(int dustType, int sub)
+    {
+        int key = dustType * 3 + sub;
+        if (_rainSplashMaterialCache.TryGetValue(key, out var cached)) return cached;
+        _rainSplashAtlas ??= LocalAssets.RawImage("Dust");
+        StandardMaterial3D? material = null;
+        if (_rainSplashAtlas != null && !_rainSplashAtlas.IsEmpty())
+        {
+            int column = dustType % 100;
+            int band = dustType / 100;
+            var region = new Rect2I(column * 10, (band * 3 + sub) * 10, 8, 8);
+            if (region.Position.X + region.Size.X <= _rainSplashAtlas.GetWidth() &&
+                region.Position.Y + region.Size.Y <= _rainSplashAtlas.GetHeight())
+            {
+                // StandardMaterial3D ignores AtlasTexture remapping in 3D, so bake
+                // each vanilla 8x8 Dust.png water frame like VanillaDustBurst.
+                var frame = _rainSplashAtlas.GetRegion(region);
+                material = new StandardMaterial3D
+                {
+                    AlbedoTexture = ImageTexture.CreateFromImage(frame),
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+                    BillboardKeepScale = true,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                    // Vanilla dust is drawn after tiles, so terrain/grass never occludes it.
+                    NoDepthTest = true,
+                };
+            }
+        }
+        if (material == null)
+        {
+            material = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.72f, 0.86f, 1f, 0.78f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            };
+        }
+        _rainSplashMaterialCache[key] = material;
+        return material;
     }
 
     public static string WeatherStatePath(string worldName) =>
@@ -1186,36 +1275,90 @@ public partial class WorldEventManager
         index >= 0 && index < _rainDropScale.Length ? _rainDropScale[index] : 0f;
     public int RainDropTypeForTest(int index) =>
         index >= 0 && index < _rainDropType.Length ? _rainDropType[index] : -1;
+    public int DustWaterTypeForStyleForTest(int waterStyle) => DustWaterTypeForStyle(waterStyle);
+    public void SpawnRainSplashForTest(Vector3 worldPosition, Vector2 rainVelocityPx) =>
+        SpawnRainSplash(worldPosition, rainVelocityPx);
+    public void AdvanceRainSplashesForTest(float seconds) =>
+        UpdateRainSplashes(Mathf.Max(0f, seconds));
 
-    private void SpawnRainSplash(Vector3 worldPosition)
+    private void SpawnRainSplash(Vector3 worldPosition, Vector2 rainVelocityPx)
     {
+        // Vanilla Rain.Update: rand.Next(100) < gfxQuality * 100f.
+        float gfx = Mathf.Clamp(GfxQuality, 0f, 1f);
+        int gfxRoll = RainSplashRollOverrideForTest >= 0
+            ? RainSplashRollOverrideForTest : RollRange(0, 100);
+        if (gfxRoll >= gfx * 100f)
+        {
+            RainSplashGfxRejectedCount++;
+            return;
+        }
         if (_rainSplashes.Count == 0) return;
         int index = _rainSplashCursor;
         _rainSplashCursor = (_rainSplashCursor + 1) % _rainSplashes.Count;
         var splash = _rainSplashes[index];
-        splash.GlobalPosition = worldPosition;
-        splash.Scale = Vector3.One;
-        splash.Visible = true;
-        _rainSplashLife[index] = 0.22f;
+        int dustType = DustWaterTypeForStyle(CurrentWaterStyle);
+        int sub = RollRange(0, 3);
+        // Dust.NewDust random velocity + water-type special branch, then Rain.Update
+        // overrides: alpha=38, velocity *= 0.1, += -rainVelocity * 0.025, Y -= 2,
+        // scale=0.6, noGravity=true. Screen coordinates use +Y downward.
+        float vx = RollRange(-20, 21) * 0.1f;
+        float vy = RollRange(-20, 21) * 0.1f;
+        vx *= 0.5f;
+        vy = vy * 0.5f + 1f;
+        vx = vx * 0.1f - rainVelocityPx.X * 0.025f;
+        vy = vy * 0.1f - rainVelocityPx.Y * 0.025f - 2f;
+        splash.VelocityPx = new Vector2(vx, vy);
+        splash.Scale = 0.6f;
+        splash.Alpha = 38f;
+        splash.Active = true;
+        splash.Node.MaterialOverride = GetRainSplashMaterial(dustType, sub);
+        splash.Node.GlobalPosition = worldPosition +
+            new Vector3(4f, -4f, 0f) * PlayerMovementRules.PixelWorldSize;
+        splash.Node.Scale = Vector3.One *
+            (8f * splash.Scale * PlayerMovementRules.PixelWorldSize);
+        splash.Node.Transparency = Mathf.Clamp(splash.Alpha / 255f, 0f, 1f);
+        splash.Node.Visible = true;
+        LastRainSplashDustType = dustType;
+        LastRainSplashInitialScale = splash.Scale;
+        LastRainSplashInitialAlpha = splash.Alpha;
+        LastRainSplashVelocityPx = splash.VelocityPx;
         RainSplashSpawnCount++;
     }
 
     private void UpdateRainSplashes(float dt)
     {
-        for (int i = 0; i < _rainSplashes.Count; i++)
+        float ticks = Mathf.Max(0f, dt * 60f);
+        if (ticks <= 0f) return;
+        foreach (var splash in _rainSplashes)
         {
-            if (_rainSplashLife[i] <= 0f) continue;
-            _rainSplashLife[i] -= dt;
-            var splash = _rainSplashes[i];
-            if (_rainSplashLife[i] <= 0f)
+            if (!splash.Active) continue;
+            // Vanilla Dust.Update order: position += velocity; water-type branch
+            // (alpha +2, scale -0.005, alpha>255 => scale=0, Y clamp<=4, noGravity
+            // scale +0.03 / vx *=1.05 / vy +=0.15); non-304 vx*=0.99; generic
+            // fadeIn=0 scale -0.01; final noGravity velocity*=0.92, scale -0.04.
+            splash.Node.GlobalPosition +=
+                new Vector3(splash.VelocityPx.X, -splash.VelocityPx.Y, 0f) *
+                PlayerMovementRules.PixelWorldSize * ticks;
+            splash.Alpha += 2f * ticks;
+            splash.Scale -= 0.005f * ticks;
+            if (splash.Alpha > 255f) splash.Scale = 0f;
+            if (splash.VelocityPx.Y > 4f) splash.VelocityPx.Y = 4f;
+            splash.Scale += 0.03f * ticks;
+            splash.VelocityPx.X *= Mathf.Pow(1.05f, ticks);
+            splash.VelocityPx.Y += 0.15f * ticks;
+            splash.VelocityPx.X *= Mathf.Pow(0.99f, ticks);
+            splash.Scale -= 0.01f * ticks;
+            splash.VelocityPx *= Mathf.Pow(0.92f, ticks);
+            splash.Scale -= 0.04f * ticks;
+            if (splash.Scale <= 0f || splash.Alpha >= 255f)
             {
-                splash.Visible = false;
+                splash.Active = false;
+                splash.Node.Visible = false;
                 continue;
             }
-            float t = 1f - _rainSplashLife[i] / 0.22f;
-            float s = 1f + t * 1.8f;
-            splash.Scale = new Vector3(s, 1f + t * 0.6f, s);
-            splash.GlobalPosition += Vector3.Up * (dt * 0.18f);
+            splash.Node.Scale = Vector3.One *
+                (8f * splash.Scale * PlayerMovementRules.PixelWorldSize);
+            splash.Node.Transparency = Mathf.Clamp(splash.Alpha / 255f, 0f, 1f);
         }
     }
 
@@ -1521,7 +1664,8 @@ public partial class WorldEventManager
             if (hitGround && !leftRange)
             {
                 SpawnRainSplash(_rainContainer.GlobalPosition +
-                    new Vector3(p.X, groundY + 0.02f, p.Z));
+                    new Vector3(p.X, groundY + 0.02f, p.Z),
+                    fallVelocityPx * dropScale);
             }
             if (hitGround || leftRange)
             {

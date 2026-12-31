@@ -39,6 +39,10 @@ public sealed class WorldPersistence
     public bool NaturalTempleDoorSeeded { get; set; }
     /// <summary>True after deterministic natural surface Sunflowers were seeded once.</summary>
     public bool NaturalSunflowersSeeded { get; set; }
+    /// <summary>True after vanilla pot sites (cabins + cave scatter, WorldGen.PlacePot) were seeded once.</summary>
+    public bool PotSitesSeeded { get; set; }
+    /// <summary>Pot site keys ("x,y,z") already shattered by players (never respawn, CheckPot loot rolls once).</summary>
+    public HashSet<string> BrokenPots { get; } = new(StringComparer.Ordinal);
     /// <summary>True after the Drunk-world FinishDrunkGen dungeon brick paint was seeded once.</summary>
     public bool DrunkDungeonPaintSeeded { get; set; }
     /// <summary>True after the Drunk-world FinishDrunkGen Lihzahrd Temple paint was seeded once.</summary>
@@ -169,6 +173,15 @@ public sealed class WorldPersistence
     public bool IsStructureChestRemoved(string chestKey) =>
         !string.IsNullOrEmpty(chestKey) && HarvestedStructureChests.Contains(chestKey);
 
+    /// <summary>Vanilla WorldGen.CheckPot loot rolls run once per pot; broken sites never respawn.</summary>
+    public void MarkPotBroken(string potKey)
+    {
+        if (!string.IsNullOrEmpty(potKey)) BrokenPots.Add(potKey);
+    }
+
+    public bool IsPotBroken(string potKey) =>
+        !string.IsNullOrEmpty(potKey) && BrokenPots.Contains(potKey);
+
     public void MarkShadowOrbSmashed(string key)
     {
         ShadowOrbSmashed = true;
@@ -255,6 +268,8 @@ public sealed class WorldPersistence
         HarvestedCoralSites.Clear();
         HarvestedWiringDevices.Clear();
         HarvestedStructureChests.Clear();
+        BrokenPots.Clear();
+        PotSitesSeeded = false;
         NaturalJungleWallChunks.Clear();
         NaturalTempleWiringSeeded = false;
         NaturalTempleDoorSeeded = false;
@@ -413,6 +428,12 @@ public sealed class WorldPersistence
             NaturalTempleWiringSeeded = state.NaturalTempleWiringSeeded;
             NaturalTempleDoorSeeded = state.NaturalTempleDoorSeeded;
             NaturalSunflowersSeeded = state.NaturalSunflowersSeeded;
+            PotSitesSeeded = state.PotSitesSeeded;
+            if (state.BrokenPots != null)
+            {
+                foreach (var p in state.BrokenPots)
+                    if (!string.IsNullOrEmpty(p)) BrokenPots.Add(p);
+            }
             DrunkDungeonPaintSeeded = state.DrunkDungeonPaintSeeded;
             DrunkTemplePaintSeeded = state.DrunkTemplePaintSeeded;
             GetGoodDungeonPaintSeeded = state.GetGoodDungeonPaintSeeded;
@@ -967,6 +988,8 @@ public sealed class WorldPersistence
             NaturalTempleWiringSeeded = NaturalTempleWiringSeeded,
             NaturalTempleDoorSeeded = NaturalTempleDoorSeeded,
             NaturalSunflowersSeeded = NaturalSunflowersSeeded,
+            PotSitesSeeded = PotSitesSeeded,
+            BrokenPots = [.. BrokenPots],
             DrunkDungeonPaintSeeded = DrunkDungeonPaintSeeded,
             DrunkTemplePaintSeeded = DrunkTemplePaintSeeded,
             GetGoodDungeonPaintSeeded = GetGoodDungeonPaintSeeded,
@@ -1332,6 +1355,8 @@ public sealed class WorldPersistence
         public bool NaturalTempleWiringSeeded { get; set; }
         public bool NaturalTempleDoorSeeded { get; set; }
         public bool NaturalSunflowersSeeded { get; set; }
+        public bool PotSitesSeeded { get; set; }
+        public List<string>? BrokenPots { get; set; }
         public bool DrunkDungeonPaintSeeded { get; set; }
         public bool DrunkTemplePaintSeeded { get; set; }
         public bool GetGoodDungeonPaintSeeded { get; set; }

@@ -86,10 +86,11 @@ func run():
 		return fail("Open doorway is obstructed")
 	# The player is on the +Z side, so the door opens away toward -Z.
 	if int(doors[3].OpenDirection) != -1: return fail("Door did not swing away toward -Z")
+	# The open leaf parks perpendicular just outside the -X jamb, clear of the doorway.
 	var swept: Vector3 = doors[3].global_position + Vector3(0, 0.75, -0.5)
-	var across = PhysicsRayQueryParameters3D.create(swept + Vector3.RIGHT * 0.45, swept + Vector3.LEFT * 0.45)
+	var across = PhysicsRayQueryParameters3D.create(swept + Vector3.RIGHT * 0.05, swept + Vector3.LEFT * 1.0)
 	if space.intersect_ray(across).get("collider") != hinge:
-		return fail("Open door collider did not rotate")
+		return fail("Open door collider did not rotate outside the doorway")
 	var pivot = doors[3].get_child(0)
 	if not player.TryToggleFixture(camera.unproject_position(pivot.get_child(0).global_position + Vector3.UP * 0.7)) or doors[3].IsOpen:
 		return fail("Closing failed")

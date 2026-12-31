@@ -467,6 +467,61 @@ public partial class Main
     }
 
     /// <summary>
+    /// Vanilla breakable pots (TileID.Pots 28; WorldGen.PlacePot/CheckPot/SpawnThingsFromPot):
+    /// seeded once per world like the other deterministic decoration passes. Cabin pots
+    /// (vanilla CaveHouseBiome, WorldGen.cs:23085) anchor on hashed cabin floors; cave
+    /// scatter mirrors the cave-generation pot stamping at WorldGen.cs:50696 with biome
+    /// pot families (snow/jungle/desert/corrupt/crimson). Placed pots persist through the
+    /// world Furniture list; shattered sites never respawn (Persistence.BrokenPots), so
+    /// CheckPot loot rolls exactly once per pot.
+    /// </summary>
+    private void EnsurePots()
+    {
+        if (Terrain == null || Persistence == null || Persistence.PotSitesSeeded) return;
+        int placed = 0;
+        // 1. Underground cabin pots (vanilla ~1 pot per cabin).
+        var cabinSites = WorldFeatures.CabinPotSites();
+        foreach (var (x, y, z) in cabinSites)
+        {
+            if (Persistence.IsPotBroken($"{x},{y},{z}")) continue;
+            if (PlacedHouseItem.SpawnPot(this, new Vector3I(x, y, z), "Pot") != null) placed++;
+        }
+
+        GD.Print($"[WorldPostProcess] pots: {cabinSites.Count} cabin sites, {placed} placed");
+
+        // 2. Cave scatter (vanilla WorldGen.cs:50696 stamps PlacePot styles Next(4)
+        // during cave carving; compressed biomes take their vanilla pot families).
+        int underworldLimit = WorldPlan.UnderworldBaseDepth - 56;
+        int halfX = WorldPlan.MacroHalfX, halfZ = WorldPlan.MacroHalfZ;
+        for (int x = -halfX + 2; x <= halfX - 2; x += 8)
+        {
+            for (int z = -halfZ + 2; z <= halfZ - 2; z += 8)
+            {
+                string family = BiomeDetector.GetGenerationBiome(x, z) switch
+                {
+                    "Snow" => "PotSnow",
+                    "Jungle" => "PotJungle",
+                    "Desert" => "PotDesert",
+                    "Corruption" => "PotCorrupt",
+                    "Crimson" => "PotCrimson",
+                    _ => "Pot",
+                };
+                int surface = BiomeDetector.GetSurfaceHeight(x, z);
+                for (int depth = 12; depth < underworldLimit; depth += 6)
+                {
+                    if (WorldFeatures.PotScatterHash(x, depth, z) % 97u != 0u) continue;
+                    if (Persistence.IsPotBroken($"{x},{surface - depth},{z}")) continue;
+                    if (PlacedHouseItem.SpawnPot(this, new Vector3I(x, surface - depth, z), family) != null)
+                        placed++;
+                }
+            }
+        }
+
+        Persistence.PotSitesSeeded = true;
+        GD.Print($"[WorldPostProcess] pots: {placed} total seeded (caves + cabins)");
+    }
+
+    /// <summary>
     /// Vanilla 1.4.6.2 Dungeon entrance architectural details (stained glass windows, Skeletron /
     /// Moon Lord mosaics, Wrought Iron Fence balcony/brazier railings, interactive Dungeon Doors,
     /// Campfire braziers, hanging Dungeon lanterns, Water Candles, and entrance torches). Seeded

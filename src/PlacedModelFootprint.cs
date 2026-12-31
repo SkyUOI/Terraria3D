@@ -275,6 +275,10 @@ public partial class PlacedHouseItem
 
     internal static void FloorSupportChanged(Main main, Vector3I cell)
     {
+        // Vanilla WorldGen.CheckPot (47941-47951): pots standing on a mined-out floor
+        // shatter with their full SpawnThingsFromPot loot roll, like a pickaxe break.
+        if (PotAt(main, cell + Vector3I.Up) is { } potAbove && !PotSupported(main, potAbove.VoxelPos))
+            potAbove.TakePot(main);
         if (FloorAt(main, cell + Vector3I.Up) is { } item && item.VoxelPos.Y == cell.Y + 1 &&
             !SupportsFloorAnchor(main, cell))
         {
@@ -355,6 +359,7 @@ public partial class PlacedHouseItem
         item.GetParent() is Main &&
         !IsDoorFurniture(item.FurnitureId) &&
         !IsFishingCrate(item.FurnitureId) &&
+        !IsPotFurniture(item.FurnitureId) &&
         !item.IsBanner &&
         !PlacedChest.IsStorage(item.FurnitureId) &&
         !PlacedChest.IsTrappedChestItem(item.FurnitureId);
@@ -369,7 +374,8 @@ public partial class PlacedHouseItem
     {
         if (string.IsNullOrEmpty(itemId) || FloorSize(itemId) != Vector2I.Zero) return false;
         if (itemId is "WoodenDoor" or "GoldenDoor") return false;
-        if (IsPanel(itemId) || IsDoorFurniture(itemId) || IsFishingCrate(itemId)) return false;
+        if (IsPanel(itemId) || IsDoorFurniture(itemId) || IsFishingCrate(itemId) ||
+            IsPotFurniture(itemId)) return false;
         if (PlacedChest.IsStorage(itemId) || PlacedChest.IsTrappedChestItem(itemId)) return false;
         if (MeshFor(itemId)?.HasMeta("hanging_banner") == true) return false;
         if (IsHangingFurniture(itemId)) return false;

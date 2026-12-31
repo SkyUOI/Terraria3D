@@ -188,7 +188,18 @@ public partial class Player
     public float MeleeDamageMultiplier =>
         1f + Equipment.TotalMeleeDamageBonus + Equipment.TotalDamageBonus + NebulaDamageBonus;
     public int MeleeCritChance => Equipment.TotalMeleeCritBonus;
-    public float MeleeSpeedMultiplier => 1f + Equipment.TotalMeleeSpeedBonus;
+    /// <summary>Vanilla Player.meleeSpeed; Player.CapAttackSpeeds caps the total at 3x.</summary>
+    public float MeleeSpeedMultiplier => MathF.Min(3f, 1f + Equipment.TotalMeleeSpeedBonus);
+    /// <summary>
+    /// Vanilla Player.summonerWeaponSpeedBonus: whip-hit player buffs boost whip attack speed and
+    /// stack additively — SwordWhipPlayerBuff (308) +25%, ScytheWhipPlayerBuff (311) +35%,
+    /// ThornWhipPlayerBuff (314) +12% (Player.UpdateBuffs), duration 180 ticks / 3s.
+    /// Applies to every whip item (ItemID.Sets.SummonerWeaponThatScalesWithAttackSpeed),
+    /// and Player.CapAttackSpeeds caps the total at 3x.
+    /// </summary>
+    public float WhipSpeedBonus => (Buffs.HasBuff("SwordWhip") ? 0.25f : 0f) +
+        (Buffs.HasBuff("ScytheWhip") ? 0.35f : 0f) + (Buffs.HasBuff("ThornWhip") ? 0.12f : 0f);
+    public float WhipSpeedMultiplier => MathF.Min(3f, 1f + WhipSpeedBonus);
     public float LifeRegenBonus => Equipment.TotalLifeRegenBonus;
     public float ManaCostMultiplier => Mathf.Max(0.05f, 1f - Equipment.TotalManaCostReduction);
     public int MaxMinionCount => BaseMaxMinions + Equipment.TotalMaxMinionsBonus;

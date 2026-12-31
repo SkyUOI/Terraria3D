@@ -75,6 +75,43 @@ internal static partial class WorldFeatures
             UnderworldBlock(x, y - 1, z, depth + 1, rock) == _ash;
     }
 
+    /// <summary>
+    /// Vanilla CaveHouseBiome interior pots (WorldGen.cs:23085 stamps pots into
+    /// underground cabins): one pot per hashed cabin, anchored on the wooden interior
+    /// floor row. Mirrors the Underground() cabin shell — hash(cx, cy, cz) % 29 == 0,
+    /// interior lx 10..20, ly 4..9, lz 10..20 at depth 36..140. Pot anchors are
+    /// terrain-verified again at spawn time, so sloped-surface cabins that lost part
+    /// of their shell simply skip.
+    /// </summary>
+    public static List<(int X, int Y, int Z)> CabinPotSites()
+    {
+        var sites = new List<(int, int, int)>();
+        int halfX = WorldPlan.BoundHalfX, halfZ = WorldPlan.BoundHalfZ;
+        for (int cx = -halfX >> 5; cx <= halfX >> 5; cx++)
+        {
+            for (int cz = -halfZ >> 5; cz <= halfZ >> 5; cz++)
+            {
+                int centerX = (cx << 5) + 15, centerZ = (cz << 5) + 15;
+                int surface = BiomeDetector.GetSurfaceHeight(centerX, centerZ);
+                for (int cy = (surface - 140) >> 4; cy <= (surface - 36) >> 4; cy++)
+                {
+                    uint ch = Hash(cx, cy, cz);
+                    if ((ch % 29) != 0) continue;
+                    // Vanilla CabinBiome averages ~1 pot per cabin; pick a deterministic
+                    // interior floor cell away from the shell walls (lx/lz 12..18).
+                    int lx = 12 + (int)((ch >> 8) % 7);
+                    int lz = 12 + (int)((ch >> 16) % 7);
+                    sites.Add(((cx << 5) + lx, (cy << 4) + 5, (cz << 5) + lz));
+                }
+            }
+        }
+
+        return sites;
+    }
+
+    /// <summary>Deterministic scatter roll for cave pot sites (see Main.EnsurePots).</summary>
+    internal static uint PotScatterHash(int x, int depth, int z) => Hash(x, depth ^ 0x507, z);
+
     public static ushort Underground(int x, int y, int z, int depth, ushort rock, ushort soil,
         string biomeName, int rockLayerDepth)
     {

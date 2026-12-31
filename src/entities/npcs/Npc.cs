@@ -629,12 +629,14 @@ public partial class Npc : Entity
             ConfigureAi007();
 
         // Keep town NPCs from falling through unloaded voxel chunks during initial world
-        // entry or while far outside the player's collision bubble (mirrors Player.StartRunning).
+        // entry or while outside the player's collision bubble (mirrors Player.StartRunning).
+        // Voxel collision streams in a 3D box around the viewer, so vertical distance must
+        // be checked too: a player deep underground below a surface town still unloads the
+        // surface floor even when XZ proximity is close.
         if (Player != null && GodotObject.IsInstanceValid(Player))
         {
-            float dx = GlobalPosition.X - Player.GlobalPosition.X;
-            float dz = GlobalPosition.Z - Player.GlobalPosition.Z;
-            if (dx * dx + dz * dz > 32f * 32f)
+            Vector3 toPlayer = GlobalPosition - Player.GlobalPosition;
+            if (toPlayer.LengthSquared() > 32f * 32f)
             {
                 _terrainReady = false;
                 Velocity = Vector3.Zero;

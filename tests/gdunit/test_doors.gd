@@ -8,8 +8,9 @@ func test_panel_doors():
 	await Helper.wait_for_player_floor(self, player)
 	var anchor := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(3, 9, 0)
 	var tool = world.Terrain.get_voxel_tool()
-	for x in 2:
-		for z in 2:
+	# Clear the doorway (2 columns) plus the -X swing columns used by the open leaf.
+	for x in range(-2, 4):
+		for z in range(-1, 4):
 			for y in range(-1, 4):
 				tool.set_voxel(anchor + Vector3i(x, y, z), 0)
 	var stone = world.GetBlockModel("Stone")
@@ -40,14 +41,19 @@ func test_panel_doors():
 		assert_float(collider.shape.size.y).is_equal(1.5)
 		assert_bool(collider.global_position.is_equal_approx(mesh.to_global(mesh.mesh.get_aabb().get_center()))).is_true()
 		var closed: Vector3 = mesh.global_position
+		var thickness: float = mesh.mesh.get_aabb().size.z * mesh.scale.z
 		player.GiveItem("StoneBlock", 1)
 		player.SelectItemById("StoneBlock")
 		assert_bool(player.PlaceSelectedBlockAt(anchor + Vector3i(1, 2, 0))).is_false()
 		door.ToggleDoor()
 		assert_bool(door.IsOpen).is_true()
-		assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.BACK * 0.25)).is_true()
+		assert_bool(mesh.global_position.is_equal_approx(
+			door.global_position + Vector3(-0.25 - thickness * 0.5, 0.0, 0.75))).override_failure_message(
+			id + " open leaf should park just outside the -X jamb").is_true()
 		assert_bool(collider.global_position.is_equal_approx(mesh.to_global(mesh.mesh.get_aabb().get_center()))).is_true()
-		assert_bool(player.PlaceSelectedBlockAt(anchor + Vector3i(0, 1, 1))).is_false()
+		# The open leaf must clear the 2x3 doorway opening completely.
+		assert_float(door.DoorBounds.end.x).is_equal_approx(door.global_position.x - 0.25, 0.001)
+		assert_bool(player.PlaceSelectedBlockAt(anchor + Vector3i(-1, 1, 1))).is_false()
 		door.ToggleDoor()
 		assert_bool(mesh.global_position.is_equal_approx(closed)).is_true()
 		# Vanilla panel door tile 10 needs 100 pickaxe damage: CopperPickaxe 35 x 3 hits.
@@ -131,32 +137,40 @@ func test_door_bidirectional_clearance_anticlip_and_auto() -> void:
 	var back: Vector3 = door.global_position + Vector3(0.25, 0.75, 0.8)
 	var hinge = door.get_child(0)
 	var mesh = hinge.get_child(0)
+	var thickness: float = mesh.mesh.get_aabb().size.z * mesh.scale.z
 
 	# Approaching from -Z opens toward +Z; approaching from +Z opens toward -Z.
 	assert_bool(door.UseDoorFrom(world, front)).is_true()
 	assert_bool(door.IsOpen).is_true()
 	assert_int(int(door.OpenDirection)).is_equal(1)
-	assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.BACK * 0.25)).is_true()
+	assert_bool(mesh.global_position.is_equal_approx(
+		door.global_position + Vector3(-0.25 - thickness * 0.5, 0.0, 0.75))).is_true()
+	assert_float(door.DoorBounds.end.x).is_equal_approx(door.global_position.x - 0.25, 0.001)
+	assert_float(door.DoorBounds.position.z).is_equal_approx(door.global_position.z + 0.25, 0.001)
 	assert_bool(door.UseDoorFrom(world, front)).is_true()
 	assert_bool(door.IsOpen).is_false()
 	assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.RIGHT * 0.25)).is_true()
 	assert_bool(door.UseDoorFrom(world, back)).is_true()
 	assert_int(int(door.OpenDirection)).is_equal(-1)
-	assert_bool(mesh.global_position.is_equal_approx(door.global_position + Vector3.FORWARD * 0.25)).is_true()
+	assert_bool(mesh.global_position.is_equal_approx(
+		door.global_position + Vector3(-0.25 - thickness * 0.5, 0.0, -0.75))).is_true()
+	assert_float(door.DoorBounds.end.x).is_equal_approx(door.global_position.x - 0.25, 0.001)
+	assert_float(door.DoorBounds.end.z).is_equal_approx(door.global_position.z - 0.25, 0.001)
 	assert_bool(door.UseDoorFrom(world, back)).is_true()
 	assert_bool(door.IsOpen).is_false()
 
 	# Blocked preferred side falls back to the other side; both blocked refuses to open.
-	tool.set_voxel(anchor + Vector3i(0, 0, -1), stone)
+	# Open leaves park in column -X, so the swing space is one cell left of the frame.
+	tool.set_voxel(anchor + Vector3i(-1, 1, -1), stone)
 	assert_bool(door.UseDoorFrom(world, back)).is_true()
 	assert_int(int(door.OpenDirection)).is_equal(1)
 	assert_bool(door.UseDoorFrom(world, front)).is_true()
 	assert_bool(door.IsOpen).is_false()
-	tool.set_voxel(anchor + Vector3i(0, 0, 1), stone)
+	tool.set_voxel(anchor + Vector3i(-1, 1, 1), stone)
 	assert_bool(door.UseDoorFrom(world, front)).is_false()
 	assert_bool(door.IsOpen).is_false()
-	tool.set_voxel(anchor + Vector3i(0, 0, -1), 0)
-	tool.set_voxel(anchor + Vector3i(0, 0, 1), 0)
+	tool.set_voxel(anchor + Vector3i(-1, 1, -1), 0)
+	tool.set_voxel(anchor + Vector3i(-1, 1, 1), 0)
 
 	# Player/NPC in the doorway or swing prevents closing (anti-clip).
 	var guide = null
@@ -235,12 +249,12 @@ func test_door_wiring_and_saved_direction() -> void:
 	assert_bool(wiring.TriggerAtColor(sw, 0) > 0).is_true()
 	assert_bool(door.IsOpen).override_failure_message("Second wired pulse should close door").is_false()
 
-	tool.set_voxel(anchor + Vector3i(0, 0, 1), stone)
+	tool.set_voxel(anchor + Vector3i(-1, 1, 1), stone)
 	wiring.TriggerAtColor(sw, 0)
 	assert_bool(door.IsOpen).is_true()
 	assert_int(int(door.OpenDirection)).override_failure_message(
 		"Blocked +Z swing should fall back to -Z").is_equal(-1)
-	tool.set_voxel(anchor + Vector3i(0, 0, 1), 0)
+	tool.set_voxel(anchor + Vector3i(-1, 1, 1), 0)
 	wiring.TriggerAtColor(sw, 0)
 	assert_bool(door.IsOpen).is_false()
 

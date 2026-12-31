@@ -489,6 +489,18 @@
       "defaultDuration": 3,
       "cancelable": false
     },
+    "SwordWhip": {
+      "name": "Durendal's Blessing",
+      "category": "Buff",
+      "defaultDuration": 3,
+      "cancelable": false
+    },
+    "ThornWhip": {
+      "name": "Jungle's Fury",
+      "category": "Buff",
+      "defaultDuration": 3,
+      "cancelable": false
+    },
     "Shine": {
       "name": "Shine",
       "category": "Buff",

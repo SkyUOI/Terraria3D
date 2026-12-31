@@ -14,6 +14,16 @@ public partial class PlacedHouseItem
     private int _doorDir = DoorDirBack;
     private bool _doorAutoOpened;
     private Node3D? _doorLockVisual;
+    private DoorSwingPose _doorPose = DoorSwingPose.Perpendicular;
+    private float _doorThickness = Constants.BlockSize;
+
+    private enum DoorSwingPose
+    {
+        // Swung 90 degrees out of the frame, parked just outside the jamb.
+        Perpendicular,
+        // Swung flat against the wall face beside the frame (tight 1-cell corridors).
+        WallFlat,
+    }
 
     /// <summary>Current swing direction: +1 opens toward +Z (Back), -1 toward -Z (Forward).</summary>
     public int OpenDirection => _doorDir;
@@ -34,8 +44,82 @@ public partial class PlacedHouseItem
         if (direction == 0)
             return new Aabb(GlobalPosition - new Vector3(0.5f, 0, 0.5f) * s,
                 new Vector3(2, 3, 1) * s);
-        Vector3 start = direction > 0 ? new Vector3(0.5f, 0, 0.5f) : new Vector3(0.5f, 0, 1.5f);
-        return new Aabb(GlobalPosition - start * s, new Vector3(1, 3, 2) * s);
+        float t = _doorThickness;
+        if (_doorPose == DoorSwingPose.WallFlat)
+        {
+            float x = GlobalPosition.X - 2.5f * s;
+            float z = direction > 0
+                ? GlobalPosition.Z + 0.5f * s
+                : GlobalPosition.Z - 0.5f * s - t;
+            return new Aabb(new Vector3(x, GlobalPosition.Y, z), new Vector3(2f * s, 3f * s, t));
+        }
+        // Perpendicular open leaf sits just outside the jamb on -X and sticks one
+        // panel width (2 cells) out from the wall face on the swing side.
+        float px = GlobalPosition.X - 0.5f * s - t;
+        float pz = direction > 0
+            ? GlobalPosition.Z + 0.5f * s
+            : GlobalPosition.Z - 0.5f * s - 2f * s;
+        return new Aabb(new Vector3(px, GlobalPosition.Y, pz), new Vector3(t, 3f * s, 2f * s));
+    }
+
+    private bool IsOpenLeafCell(Vector3I delta)
+    {
+        if ((uint)delta.Y >= 3) return false;
+        if (_doorPose == DoorSwingPose.WallFlat)
+            return delta.Z == _doorDir && (delta.X == -1 || delta.X == -2);
+        return delta.X == -1 && (delta.Z == _doorDir || delta.Z == _doorDir * 2);
+    }
+
+    private static bool OpenCellsClear(Main main, Vector3I pos, int direction, DoorSwingPose pose)
+    {
+        if (main?.Terrain == null) return false;
+        if (pose == DoorSwingPose.WallFlat)
+        {
+            for (int y = 0; y < 3; y++)
+                for (int dx = -2; dx <= -1; dx++)
+                    if (main.GetVoxelModel(pos + new Vector3I(dx, y, direction)) != 0) return false;
+            return true;
+        }
+        for (int y = 0; y < 3; y++)
+        {
+            if (main.GetVoxelModel(pos + new Vector3I(-1, y, direction)) != 0) return false;
+            if (main.GetVoxelModel(pos + new Vector3I(-1, y, direction * 2)) != 0) return false;
+        }
+        return true;
+    }
+
+    private DoorSwingPose PickOpenPose(Main? main, int direction)
+    {
+        if (main == null) return DoorSwingPose.Perpendicular;
+        if (OpenCellsClear(main, VoxelPos, direction, DoorSwingPose.Perpendicular))
+            return DoorSwingPose.Perpendicular;
+        if (OpenCellsClear(main, VoxelPos, direction, DoorSwingPose.WallFlat))
+            return DoorSwingPose.WallFlat;
+        return DoorSwingPose.Perpendicular;
+    }
+
+    private void ApplyDoorPose()
+    {
+        if (_doorPivot is not Node3D hinge || !IsPanel(FurnitureId)) return;
+        float s = Constants.BlockSize;
+        float t = _doorThickness;
+        if (!IsOpen)
+        {
+            // Closed canvas fills the 2x3 doorway opening (canvas center at doorway center).
+            hinge.Position = new Vector3(0.5f * s, 0f, 0f);
+            hinge.RotationDegrees = Vector3.Zero;
+            return;
+        }
+        if (_doorPose == DoorSwingPose.WallFlat)
+        {
+            hinge.Position = new Vector3(-1.5f * s, 0f,
+                _doorDir > 0 ? 0.5f * s + 0.5f * t : -0.5f * s - 0.5f * t);
+            hinge.RotationDegrees = Vector3.Zero;
+            return;
+        }
+        hinge.Position = new Vector3(-0.5f * s - 0.5f * t, 0f,
+            _doorDir > 0 ? 1.5f * s : -1.5f * s);
+        hinge.RotationDegrees = new Vector3(0f, _doorDir > 0 ? -90f : 90f, 0f);
     }
 
     internal Aabb DoorBounds => DoorBoundsFor(IsOpen ? _doorDir : 0);
@@ -52,15 +136,19 @@ public partial class PlacedHouseItem
         var hinge = new StaticBody3D { Name = "DoorHinge" };
         _doorPivot = hinge;
         AddChild(hinge);
-        visual.Position = Vector3.Right * (Constants.BlockSize / 2);
+        // The hinge owns the panel pose; the mesh and its collider stay centred on the
+        // hinge origin so the whole leaf (visual + box) moves and rotates together.
+        visual.Position = Vector3.Zero;
         hinge.AddChild(visual);
         var bounds = visual.Mesh.GetAabb();
+        _doorThickness = bounds.Size.Z * visual.Scale.Z;
         hinge.AddChild(new CollisionShape3D
         {
-            Position = visual.Position + bounds.GetCenter() * visual.Scale,
+            Position = bounds.GetCenter() * visual.Scale,
             Shape = new BoxShape3D { Size = bounds.Size * visual.Scale },
         });
         BuildDoorLockVisual(hinge);
+        ApplyDoorPose();
     }
 
     /// <summary>
@@ -72,11 +160,14 @@ public partial class PlacedHouseItem
         var lockRoot = new Node3D
         {
             Name = "DoorLockVisual",
-            Position = new Vector3(0.56f, 0.72f, 0f),
+            Position = new Vector3(0.3125f, 0.72f, 0f),
             Visible = IsDoorLocked,
         };
         hinge.AddChild(lockRoot);
         _doorLockVisual = lockRoot;
+        // Keep the plates just proud of the panel face for both 6-voxel and 8-voxel doors.
+        float plateZ = _doorThickness * 0.5f + 0.015f;
+        float slotZ = plateZ + 0.019f;
 
         var brass = new StandardMaterial3D
         {
@@ -95,21 +186,21 @@ public partial class PlacedHouseItem
             lockRoot.AddChild(new MeshInstance3D
             {
                 Name = $"LockPlate{suffix}",
-                Position = new Vector3(0f, 0f, side * 0.202f),
+                Position = new Vector3(0f, 0f, side * plateZ),
                 Mesh = new BoxMesh { Size = new Vector3(0.20f, 0.25f, 0.03f) },
                 MaterialOverride = brass,
             });
             lockRoot.AddChild(new MeshInstance3D
             {
                 Name = $"LockKeyholeSlot{suffix}",
-                Position = new Vector3(0f, -0.018f, side * 0.221f),
+                Position = new Vector3(0f, -0.018f, side * slotZ),
                 Mesh = new BoxMesh { Size = new Vector3(0.042f, 0.10f, 0.012f) },
                 MaterialOverride = dark,
             });
             lockRoot.AddChild(new MeshInstance3D
             {
                 Name = $"LockKeyholeRound{suffix}",
-                Position = new Vector3(0f, 0.025f, side * 0.221f),
+                Position = new Vector3(0f, 0.025f, side * slotZ),
                 Mesh = new SphereMesh { Radius = 0.030f, Height = 0.060f },
                 MaterialOverride = dark,
             });
@@ -142,18 +233,10 @@ public partial class PlacedHouseItem
             }
             else if ((uint)d.Y < 3)
             {
-                if (!door.IsOpen)
-                {
-                    if ((d.X == 0 || d.X == 1) && d.Z == 0) return door;
-                }
-                else if (door.OpenDirection > 0)
-                {
-                    if (d.X == 0 && (d.Z == 0 || d.Z == 1)) return door;
-                }
-                else if (d.X == 0 && (d.Z == 0 || d.Z == -1))
-                {
-                    return door;
-                }
+                // Both poses keep addressing the original 2x3 doorway frame (vanilla
+                // tile 11 still spans the door frame) plus the parked open leaf cells.
+                if (d.Z == 0 && (d.X == 0 || d.X == 1)) return door;
+                if (door.IsOpen && door.IsOpenLeafCell(d)) return door;
             }
         }
         return null;
@@ -174,16 +257,16 @@ public partial class PlacedHouseItem
     /// open panel when swung, so new dynamic furniture cannot overlap an open door's
     /// closed footprint and later be clipped when the door swings back.
     /// </summary>
-    internal static bool DoorReservesCell(Main main, Vector3I cell)
+    internal static bool DoorReservesCell(Main main, Vector3I cell, PlacedHouseItem? ignore = null)
     {
         if (main?.GetTree() == null) return false;
         foreach (var node in main.GetTree().GetNodesInGroup("placed_doors"))
         {
-            if (node is not PlacedHouseItem door || door.IsQueuedForDeletion() || door.GetParent() != main) continue;
+            if (node is not PlacedHouseItem door || door == ignore || door.IsQueuedForDeletion() || door.GetParent() != main) continue;
             var d = cell - door.VoxelPos;
             if ((uint)d.Y >= 3) continue;
             if (d.Z == 0 && (d.X == 0 || d.X == 1)) return true;
-            if (door.IsOpen && d.X == 0 && d.Z == door.OpenDirection) return true;
+            if (door.IsOpen && door.IsOpenLeafCell(d)) return true;
         }
         return false;
     }
@@ -193,7 +276,7 @@ public partial class PlacedHouseItem
         for (int y = 0; y < 3; y++)
         {
             var cell = bottom + Vector3I.Up * y;
-            if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || DoorReservesCell(main, cell) ||
+            if (main.GetVoxelModel(cell) != 0 || FloorAt(main, cell) != null || DoorReservesCell(main, cell, ignore) ||
                 CrateAt(main, cell) != null || BannerAt(main, cell) != null ||
                 PlacedChest.At(main, cell) != null || main.Walls.MountedAt(cell) != null) return false;
         }
@@ -284,15 +367,6 @@ public partial class PlacedHouseItem
         return false;
     }
 
-    private bool CanOpenDirection(Main main, int direction, bool checkEntities = true, Node3D? ignoreBody = null)
-    {
-        if (main?.Terrain == null) return false;
-        direction = direction < 0 ? -1 : 1;
-        var side = VoxelPos + new Vector3I(0, 0, direction);
-        // Vanilla WorldGen.OpenDoor validates only the destination swing tiles (no entity test).
-        return ColumnClear(main, side, this);
-    }
-
     private bool CanCloseDoor(Main main, bool forced)
     {
         if (!IsOpen) return false;
@@ -305,10 +379,25 @@ public partial class PlacedHouseItem
     internal bool TryOpenDoor(Main main, int direction, bool autoOpened, bool checkEntities = true, Node3D? ignoreBody = null)
     {
         if (IsOpen || IsQueuedForDeletion() || IsDoorLocked) return false;
+        if (main?.Terrain == null) return false;
         direction = direction < 0 ? -1 : 1;
-        if (!CanOpenDirection(main, direction, checkEntities, ignoreBody)) return false;
-        ApplyDoorState(true, direction, autoOpened);
-        return true;
+        // Vanilla WorldGen.OpenDoor validates only the destination swing tiles (no entity
+        // test). Prefer swinging away from the actor, then the opposite side; prefer the
+        // perpendicular 90-degree pose, falling back to a flat wall pose in tight spaces.
+        foreach (int d in new[] { direction, -direction })
+        {
+            foreach (var pose in new[] { DoorSwingPose.Perpendicular, DoorSwingPose.WallFlat })
+            {
+                if (!OpenCellsClear(main, VoxelPos, d, pose)) continue;
+                _doorDir = d;
+                _doorPose = pose;
+                IsOpen = true;
+                _doorAutoOpened = autoOpened;
+                ApplyDoorPose();
+                return true;
+            }
+        }
+        return false;
     }
 
     internal bool TryCloseDoor(Main main, bool forced = false, bool autoClose = false)
@@ -326,6 +415,14 @@ public partial class PlacedHouseItem
         _doorDir = direction < 0 ? DoorDirForward : DoorDirBack;
         IsOpen = open;
         _doorAutoOpened = open && autoOpened;
+        if (IsPanel(FurnitureId))
+        {
+            // Recompute the open pose from voxel geometry so host, client mirrors and
+            // reloaded saves always land on the same leaf transform.
+            _doorPose = open ? PickOpenPose(GetParent() as Main, _doorDir) : DoorSwingPose.Perpendicular;
+            ApplyDoorPose();
+            return;
+        }
         if (_doorPivot != null)
         {
             float angle = IsOpen ? (_doorDir > 0 ? -90f : 90f) : 0f;
@@ -487,12 +584,15 @@ public partial class PlacedHouseItem
         for (int y = 0; y < 3; y++)
         {
             var up = VoxelPos + Vector3I.Up * y;
-            if (cells.Contains(up)) return true;
-            if (IsOpen)
+            if (cells.Contains(up) || cells.Contains(up + Vector3I.Right)) return true;
+            if (!IsOpen) continue;
+            if (_doorPose == DoorSwingPose.WallFlat)
             {
-                if (cells.Contains(up + new Vector3I(0, 0, _doorDir))) return true;
+                if (cells.Contains(up + new Vector3I(-1, 0, _doorDir)) ||
+                    cells.Contains(up + new Vector3I(-2, 0, _doorDir))) return true;
             }
-            else if (cells.Contains(up + Vector3I.Right))
+            else if (cells.Contains(up + new Vector3I(-1, 0, _doorDir)) ||
+                     cells.Contains(up + new Vector3I(-1, 0, _doorDir * 2)))
             {
                 return true;
             }

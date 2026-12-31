@@ -364,7 +364,12 @@ public partial class Player
                     (_camera3D == null || _main == null || Mana < magicManaCost))
                     return;
             }
-            float scytheWhipSpeed = selected.ItemId == "ScytheWhip" && Buffs.HasBuff("ScytheWhip") ? 1.35f : 1f;
+            // Vanilla summonerWeaponSpeedBonus (Player.ApplyItemAnimation, whip branch): every
+            // whip-hit player buff (SwordWhip/ScytheWhip/ThornWhip) speeds up ALL whip items,
+            // not just the whip that applied the buff.
+            bool isWhipItem = selected.ItemId != null &&
+                selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
+            float whipSpeed = isWhipItem ? WhipSpeedMultiplier : 1f;
             bool isShovel = MiningSystem.IsShovelTool(selected.ItemId);
             bool isMiningTool = isShovel || (type.Category == ItemCategory.Tool &&
                 VanillaToolStats.TryGet(selected.ItemId, out ToolStats swingMiningStats) &&
@@ -381,8 +386,8 @@ public partial class Player
             else
             {
                 // Vanilla Player.ApplyItemAnimation: meleeSpeed multiplies melee weapon animation/use
-                // time; mining tools use their own useAnimation above.
-                _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * scytheWhipSpeed * meleeSpeed);
+                // time; whips use summonerWeaponSpeedBonus; mining tools use their own useAnimation.
+                _swingDuration = SwingDuration / Math.Max(0.25f, (1f + prefixSpeed) * whipSpeed * meleeSpeed);
             }
             _swingTimer = _swingDuration;
             float baseCooldown = selected.ItemId switch
@@ -459,8 +464,10 @@ public partial class Player
             };
             if (MagicWeaponCatalog.TryGetUseTimeSeconds(selected.ItemId, out float catalogUseCooldown))
                 baseCooldown = catalogUseCooldown;
-            if (selected.ItemId == "ScytheWhip")
-                baseCooldown /= scytheWhipSpeed;
+            // Vanilla whip refire follows itemAnimation (Projectile.MatchItemTimeToItemAnimation),
+            // so the whip speed bonus scales the whip use cooldown too.
+            if (isWhipItem)
+                baseCooldown /= whipSpeed;
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
             if (isMiningTool)
             {

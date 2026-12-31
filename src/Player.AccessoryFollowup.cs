@@ -151,11 +151,14 @@ public partial class Player
         target.SetMeta("whip_tag_crit", tagInfo.CritChance);
         target.SetMeta("whip_tag_item", itemId);
         target.SetMeta("whip_tag_expire", expire);
-        if (itemId == "ScytheWhip")
+        // Vanilla whip player buffs (Projectile hit switch in the whip damage block):
+        // 3s / 180-tick hidden buffs that speed up whip attacks (see Player.WhipSpeedBonus).
+        if (itemId is "SwordWhip" or "ScytheWhip" or "ThornWhip")
         {
-            target.SetMeta("scythe_whip_tagged", true);
-            if (BuffRegistry.Exists("ScytheWhip"))
-                ApplyBuff("ScytheWhip", 3f);
+            if (itemId == "ScytheWhip")
+                target.SetMeta("scythe_whip_tagged", true);
+            if (BuffRegistry.Exists(itemId))
+                ApplyBuff(itemId, 3f);
         }
         WhipTagsAppliedTotal++;
     }

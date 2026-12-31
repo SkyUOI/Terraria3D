@@ -563,6 +563,8 @@ public partial class Player
         if (PlacedChest.At(_main, voxelPos) is { } chest)
             return !isAxe && TryMinePlacedChest(chest, Inventory.SelectedItem?.ItemId);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
+        if (!isAxe && PlacedHouseItem.PotAt(_main, voxelPos) is { } pot)
+            return TryMinePlacedPot(pot, Inventory.SelectedItem?.ItemId);
         if (!isAxe && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
             return TryMinePlacedCrate(crate, Inventory.SelectedItem?.ItemId);
         if (!isAxe && FindStationAt(voxelPos, "LihzahrdAltar") is { } lihzahrdAltar)

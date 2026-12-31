@@ -176,8 +176,8 @@ func test_dynamic_furniture_cross_footprints():
 	var door1 = get_tree().get_nodes_in_group("placed_doors").back()
 	assert_bool(door1.UseDoorFrom(world, door1.global_position + Vector3(0.25, 0.75, -0.8))).is_true()
 	assert_bool(bool(door1.IsOpen)).is_true()
-	_stone(world, [b1 + Vector3i(0, 4, 1)])
-	_expect_rejected(player, "RedBanner", b1 + Vector3i(0, 3, 1), "banner must not overlap open door panel")
+	_stone(world, [b1 + Vector3i(-1, 4, 1)])
+	_expect_rejected(player, "RedBanner", b1 + Vector3i(-1, 3, 1), "banner must not overlap open door panel")
 
 	# Lane 2: crate footprint overlaps closed door second column from an outside cursor.
 	var b2 := base + Vector3i(0, 0, 0)

@@ -212,6 +212,7 @@ public partial class Main : Node3D
         EnsureFloatingIslandChest();
         EnsureStructureDecorations();
         EnsureNaturalSunflowers();
+        EnsurePots();
         EnsureNaturalSkyIslandWalls();
         EnsureNaturalDungeonEntranceDetails();
         EnsureNotTheBeesHiveWalls();
@@ -895,6 +896,9 @@ public partial class Main : Node3D
     public bool GetGoodWorldActiveForTest => WorldPlan.GetGoodWorld;
     public bool NotTheBeesWorldActiveForTest => WorldPlan.NotTheBeesWorld;
     public bool GetGoodLavaPocketsSeededForTest => Persistence.GetGoodLavaPocketsSeeded;
+
+    /// <summary>Pot persistence check for GDScript showcases (Persistence binds opaque).</summary>
+    public bool PotSiteBrokenForTest(Vector3I cell) => Persistence.IsPotBroken($"{cell.X},{cell.Y},{cell.Z}");
     public int GetGoodLavaPocketCountForTest => _getGoodLavaPocketCells.Count;
     public Vector3I GetGoodLavaPocketCellAtForTest(int index) =>
         index >= 0 && index < _getGoodLavaPocketCells.Count ? _getGoodLavaPocketCells[index] : default;

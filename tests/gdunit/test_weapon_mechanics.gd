@@ -469,6 +469,42 @@ func test_whip_tags_multi_target_and_expiry() -> void:
 	await _clear_combat()
 	await Helper.dispose_world(self, world)
 
+func test_whip_speed_buffs_stack_and_apply_to_all_whips() -> void:
+	# Vanilla whip player buffs: Durendal's Blessing (308) +25%, Jungle's Fury (314) +12%,
+	# Harvest Time (311) +35% — 3s each, stacking additively, speeding up EVERY whip.
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	await _stage(player)
+	await _clear_combat()
+	player.ClearWeaponHitImmunityForTest()
+	var cam: Camera3D = get_tree().root.get_camera_3d()
+	var forward: Vector3 = -cam.global_basis.z
+	var dummy = _spawn_dummy(world, cam.global_position + forward * 3.4)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if dummy != null:
+		_use(player, "SwordWhip")
+		await get_tree().process_frame
+		assert_bool(player.HasBuff("SwordWhip")).override_failure_message(
+			"Durendal hit should apply SwordWhipPlayerBuff 308").is_true()
+		assert_bool(absf(float(player.GetBuffRemainingTime("SwordWhip")) - 3.0) < 0.5).is_true()
+
+		_use(player, "ThornWhip")
+		await get_tree().process_frame
+		assert_bool(player.HasBuff("ThornWhip")).override_failure_message(
+			"Snapthorn hit should apply ThornWhipPlayerBuff 314").is_true()
+		assert_bool(absf(float(player.WhipSpeedMultiplier) - 1.37) < 0.001).override_failure_message(
+			"Whip speed buffs should stack additively (got %.3f)" % float(player.WhipSpeedMultiplier)).is_true()
+
+		# The stacked buffs speed up a third whip too (vanilla applies to all whips).
+		_use(player, "ScytheWhip")
+		await get_tree().process_frame
+		assert_bool(float(player.UseCooldownRemaining) < 0.45).override_failure_message(
+			"Whip speed buffs should speed up other whips (got %.3f)" % float(player.UseCooldownRemaining)).is_true()
+	await _clear_combat()
+	await Helper.dispose_world(self, world)
+
 func test_summon_minion_independent_ai_profiles() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

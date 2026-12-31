@@ -2224,6 +2224,42 @@ public partial class MultiplayerManager
         PlacedHouseItem.CrateAt(MainScene, voxelPos)?.RemoveFromNetwork();
     }
 
+    // ── Vanilla pots (TileID 28): host-authoritative CheckPot loot rolls ──
+
+    /// <summary>Host broadcasts a shattered worldgen pot so clients drop their mirror.</summary>
+    public void NotifyHostPotRemoved(Vector3I voxelPos)
+    {
+        if (!IsHosting) return;
+        if (ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientRemovePot), voxelPos);
+    }
+
+    /// <summary>Client optimistically removes its local pot and asks the host to shatter it.</summary>
+    public void RequestPotRemove(Vector3I voxelPos)
+    {
+        if (!SessionActive || IsHosting) return;
+        RpcId(1, nameof(ServerRequestPotRemove), voxelPos);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerRequestPotRemove(Vector3I voxelPos)
+    {
+        if (!IsHosting || MainScene == null) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        var pot = PlacedHouseItem.PotAt(MainScene, voxelPos);
+        if (pot == null || pot.IsQueuedForDeletion()) return;
+        // Host shatters the authoritative pot, rolling SpawnThingsFromPot loot once.
+        pot.TakePot(MainScene);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientRemovePot(Vector3I voxelPos)
+    {
+        if (IsHosting || MainScene == null) return;
+        PlacedHouseItem.PotAt(MainScene, voxelPos)?.RemoveFromNetwork();
+    }
+
     internal BannerProgress RemoteBanners { get; } = new();
     // Reliable, ordered responses. Only an unconsumed part of a real grant may become a drop.
     private readonly Dictionary<long, Queue<(string Item, int Amount)>> _bannerGrants = new();

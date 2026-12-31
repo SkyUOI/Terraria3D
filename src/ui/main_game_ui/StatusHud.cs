@@ -97,6 +97,8 @@ public partial class MainGameUi
         ["Oiled"] = (204, "Oiled"),
         ["BallistaPanic"] = (205, "BallistaPanic"),
         ["ScytheWhip"] = (311, "ScytheWhipPlayerBuff"),
+        ["SwordWhip"] = (308, "SwordWhipPlayerBuff"),
+        ["ThornWhip"] = (314, "ThornWhipPlayerBuff"),
         ["MonsterBanner"] = (147, "MonsterBanner"),
         ["WarTable"] = (348, "WarTable"),
         ["Poisoned"] = (20, "Poisoned"),

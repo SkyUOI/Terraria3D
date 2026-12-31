@@ -621,6 +621,8 @@ public partial class Player
         }
         if (PlacedChest.At(_main, voxelPos) is { } chest)
             return stats.Pick > 0 && TryMinePlacedChest(chest, toolId);
+        if (stats.Pick > 0 && PlacedHouseItem.PotAt(_main, voxelPos) is { } pot)
+            return TryMinePlacedPot(pot, toolId);
         if (stats.Pick > 0 && PlacedHouseItem.CrateAt(_main, voxelPos) is { } crate)
             return TryMinePlacedCrate(crate, toolId);
         using var tool = _main.Terrain.GetVoxelTool();

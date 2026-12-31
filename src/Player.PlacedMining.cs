@@ -93,6 +93,19 @@ public partial class Player
     private bool TryMinePlacedBanner(PlacedHouseItem? banner, string? toolId) =>
         MinePlaceable(banner, toolId, crate: false) == PlaceableMiningOutcome.Removed;
 
+    // ── Vanilla Pots (TileID 28) ─────────────────────────────────────────
+
+    /// <summary>
+    /// Vanilla WorldGen.CheckPot pots shatter on any pickaxe strike (min pick 0) and
+    /// never drop themselves — SpawnThingsFromPot loot rolls instead (PlacedPot.TakePot).
+    /// </summary>
+    private bool TryMinePlacedPot(PlacedHouseItem? pot, string? toolId)
+    {
+        if (pot == null || !GodotObject.IsInstanceValid(pot) || _main == null) return false;
+        if (MiningSystem.GetPickaxePower(toolId) <= 0) return false;
+        return pot.TakePot(_main);
+    }
+
     // ── Floor Furniture & Small Decor ────────────────────────────────────
 
     private FloorFurnitureMiningOutcome MineFurniture(PlacedHouseItem? item, string? toolId, bool smallDecor)

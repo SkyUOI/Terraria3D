@@ -149,13 +149,18 @@ public partial class Player
             "RavenStaff" => "Raven",
             "PirateStaff" => "Pirate",
             "XenoStaff" => "Xeno",
+            "SpiderStaff" => "Spider",
+            "FlinxStaff" => "Flinx",
+            "DeadlySphereStaff" => "DeadlySphere",
             _ => "BabySlime",
         };
+        int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;
         var minion = new SummonMinion
         {
             Name = $"Minion_{kind}_{_activeMinions.Count}",
             OwnerPlayer = this,
             MinionKind = kind,
+            SpriteVariant = spriteVariant,
             BaseDamage = baseDamage,
             SlotIndex = _activeMinions.Count,
             Position = GlobalPosition + new Vector3(1.2f, 1.0f, 0f),

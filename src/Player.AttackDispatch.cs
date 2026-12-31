@@ -290,7 +290,7 @@ public partial class Player
         int weaponCritBonus = SelectedItemCriticalBonus;
         int weaponArmorPenetration = SelectedItemPrefixArmorPenetration;
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff")
         {
             // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 22 for
             // Hornet Staff (Item 2364), 36 ticks for the rest.
@@ -300,7 +300,7 @@ public partial class Player
             SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), playSound: true);
             return;
         }
-        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius")
+        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff")
         {
             // Vanilla sentry staff useTime 30 ticks.
             _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);

@@ -22,12 +22,15 @@ public partial class PlayerSentry : Node3D
     public const float HoundiusAttackInterval = 90f / 60f;
     public const float HoundiusInitialDelay = 120f / 60f;
     public const float HoundiusTargetingRange = 1000f * 0.03125f;
+    public const float QueenSpiderAttackInterval = 60f / 60f;
+    public const float QueenSpiderInitialDelay = 120f / 60f;
+    public const float QueenSpiderTargetingRange = 1000f * 0.03125f;
     /// <summary>Vanilla Projectile 641/643 spawn with timeLeft = 36000 ticks (600 s at 60 ticks/s).</summary>
     public const int VanillaLifetimeTicks = 36000;
     public const float VanillaLifetimeSeconds = VanillaLifetimeTicks / 60f;
 
     public Player? OwnerPlayer { get; set; }
-    /// <summary>"LunarPortal" (Projectile_641), "RainbowCrystal" (Projectile_643), or "HoundiusShootius" (Projectile_966).</summary>
+    /// <summary>"LunarPortal" (641), "RainbowCrystal" (643), "HoundiusShootius" (966) or "QueenSpider" (377).</summary>
     public string SentryKind { get; set; } = "LunarPortal";
     public int BaseDamage { get; set; } = 100;
     public long NetId { get; set; }
@@ -54,6 +57,7 @@ public partial class PlayerSentry : Node3D
     {
         "RainbowCrystal" => "RainbowCrystalStaff",
         "HoundiusShootius" => "HoundiusShootius",
+        "QueenSpider" => "QueenSpiderStaff",
         _ => "MoonlordTurretStaff",
     };
 
@@ -61,6 +65,7 @@ public partial class PlayerSentry : Node3D
     {
         "RainbowCrystal" => "RainbowCrystal",
         "HoundiusShootius" => "HoundiusShootius",
+        "QueenSpider" => "QueenSpider",
         _ => "LunarPortal",
     };
 
@@ -68,6 +73,7 @@ public partial class PlayerSentry : Node3D
     {
         "RainbowCrystal" => "RainbowCrystalSentry",
         "HoundiusShootius" => "HoundiusShootiusSentry",
+        "QueenSpider" => "QueenSpiderSentry",
         _ => "LunarPortalSentry",
     };
 
@@ -94,6 +100,40 @@ public partial class PlayerSentry : Node3D
                 LightColor = new Color(1.0f, 0.62f, 0.6f),
                 LightEnergy = 1.8f,
                 OmniRange = 7.0f,
+                ShadowEnabled = false,
+            });
+            return;
+        }
+        if (SentryKind == "QueenSpider")
+        {
+            // Main.projFrames[377] = 9; texture is 132x450 -> 132x50 per frame.
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_377", 9);
+            if (frames.Length > 0)
+            {
+                _sprite = new Hd2dSprite
+                {
+                    Name = "SentrySprite",
+                    SpriteName = "Projectile_377",
+                    TotalFrames = 9,
+                    SheetColumns = 1,
+                    SheetRows = 9,
+                    IdleFrame = 4,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 0,
+                    AnimationFps = 4f,
+                    PixelWorldSize = 0.022f,
+                    BottomOffsetY = -frames[0].Height * 0.022f * 0.5f,
+                    AlwaysAnimate = false,
+                };
+                AddChild(_sprite);
+            }
+            _attackCooldown = QueenSpiderInitialDelay;
+            AddChild(new OmniLight3D
+            {
+                Name = "SentryLight",
+                LightColor = new Color(0.55f, 0.95f, 0.35f),
+                LightEnergy = 1.8f,
+                OmniRange = 6.5f,
                 ShadowEnabled = false,
             });
             return;
@@ -273,7 +313,12 @@ public partial class PlayerSentry : Node3D
             _attackCooldown -= dt;
             return;
         }
-        float range = SentryKind == "HoundiusShootius" ? HoundiusTargetingRange : TargetingRange;
+        float range = SentryKind switch
+        {
+            "HoundiusShootius" => HoundiusTargetingRange,
+            "QueenSpider" => QueenSpiderTargetingRange,
+            _ => TargetingRange,
+        };
         var target = FindNearestHostile(this, OwnerPlayer, range);
         if (target == null)
         {
@@ -292,6 +337,11 @@ public partial class PlayerSentry : Node3D
             FireHoundiusBlast(targetCenter, false);
             _attackCooldown = HoundiusAttackInterval;
         }
+        else if (SentryKind == "QueenSpider")
+        {
+            FireQueenSpiderEgg(targetCenter, false);
+            _attackCooldown = QueenSpiderAttackInterval;
+        }
         else
         {
             FirePortalLaser(targetCenter, false);
@@ -309,8 +359,58 @@ public partial class PlayerSentry : Node3D
             FireRainbowBolts(targetCenter, true);
         else if (SentryKind == "HoundiusShootius")
             FireHoundiusBlast(targetCenter, true);
+        else if (SentryKind == "QueenSpider")
+            FireQueenSpiderEgg(targetCenter, true);
         else
             FirePortalLaser(targetCenter, true);
+    }
+
+    private void FireQueenSpiderEgg(Vector3 targetCenter, bool visualOnly)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 1.05f;
+        Vector3 aim = targetCenter - origin;
+        if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
+        aim = aim.Normalized();
+        const float pxWorld = 0.5f / 16f;
+        var egg = new MagicProjectile
+        {
+            Name = "QueenSpiderEgg",
+            Position = origin,
+            Velocity = aim * (9f * pxWorld * 60f),
+            Damage = visualOnly ? 0 : BaseDamage,
+            CritChance = 0,
+            ApplyDamageVariance = !visualOnly,
+            OwnerPlayer = visualOnly ? null : OwnerPlayer,
+            Kind = DamageType.Summon,
+            SpriteName = "Projectile_378",
+            SpriteFrames = 1,
+            SpriteColumns = 1,
+            SpriteRows = 1,
+            SpritePixelWorldSize = pxWorld,
+            SpriteFps = 8f,
+            InitialScale = 0.9f,
+            LifeSeconds = 60f / 60f,
+            CollisionRadius = 0.4f,
+            PierceRemaining = 9999,
+            IgnoreEntityHits = true,
+            Knockback = 7.5f,
+            GravityScale = 0.2f * pxWorld * 3600f / 9.8f,
+            GravityDelaySeconds = 5f / 60f,
+            MaxFallSpeed = 16f * pxWorld * 60f,
+            BounceOnTerrain = true,
+            MaxTerrainBounces = -1,
+            TerrainBounceDamping = 0.5f,
+            TerrainBounceMinSpeedPx = 1f,
+            TerrainGroundFrictionPerTick = 0.97f,
+            DieOnTerrain = true,
+            SourceItemId = "QueenSpiderEgg",
+            SkipLegacySpecDefaults = true,
+        };
+        main.AddChild(egg);
+        egg.GlobalPosition = origin;
+        AttacksPerformed++;
     }
 
     private void Despawn()

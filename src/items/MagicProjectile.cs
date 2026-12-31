@@ -1781,6 +1781,10 @@ public partial class MagicProjectile : Node3D
         if (SourceItemId is "HolyWater" or "UnholyWater" or "BloodWater" &&
             OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
             OwnerPlayer.ConvertWaterFlaskAt(SourceItemId!, GlobalPosition);
+        if (SourceItemId == "QueenSpiderEgg" && OwnerPlayer != null &&
+            GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.SpawnQueenSpiderlings(GlobalPosition, Velocity, Damage, Knockback,
+                ArmorPenetration);
         if (ExplodeOnDeath)
             TriggerExplosion();
         ApplyFinishEffects();

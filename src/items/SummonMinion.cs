@@ -14,6 +14,8 @@ public partial class SummonMinion : Node3D
     public string MinionKind { get; set; } = "BabySlime";
     public int BaseDamage { get; set; } = 12;
     public int SlotIndex { get; set; }
+    /// <summary>Spider Staff cycles Projectiles 390/391/392 via 0..2 variant.</summary>
+    public int SpriteVariant { get; set; }
     public string ActiveSpriteName { get; private set; } = string.Empty;
     public int XenoShotCount { get; private set; }
     public int HitsDealt { get; private set; }
@@ -35,6 +37,9 @@ public partial class SummonMinion : Node3D
         "Sharknado" => "VortexMelee",
         "EnchantedDagger" => "FastStab",
         "Pirate" => "CutlassMelee",
+        "Spider" => "VenomChase",
+        "Flinx" => "BounceMelee",
+        "DeadlySphere" => "ChargeMelee",
         _ => "HopMelee",
     };
     /// <summary>Last Hornet stinger interval in ticks: 90 normally, 70 with Hive Pack strongBees.</summary>
@@ -191,6 +196,83 @@ public partial class SummonMinion : Node3D
                 return;
             }
         }
+        if (MinionKind == "Spider")
+        {
+            // Vanilla Spider Staff (item 2551) cycles Projectiles 390/391/392, each an
+            // 11-frame 30/32/28 x 34/34/32 sheet.
+            string spiderSprite = $"Projectile_{390 + Mathf.PosMod(SpriteVariant, 3)}";
+            var frames = Hd2dSprite.GetOrBuildSheet(spiderSprite, 11);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = spiderSprite;
+                AddChild(new Hd2dSprite
+                {
+                    Name = "SpiderMinionSprite",
+                    SpriteName = spiderSprite,
+                    TotalFrames = 11,
+                    SheetColumns = 1,
+                    SheetRows = 11,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 11,
+                    AnimationFps = 12f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+        if (MinionKind == "Flinx")
+        {
+            // Flinx Staff (item 5069) summons Projectile 951 (12-frame 42x42 sheet).
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_951", 12);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_951";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "FlinxMinionSprite",
+                    SpriteName = "Projectile_951",
+                    TotalFrames = 12,
+                    SheetColumns = 1,
+                    SheetRows = 12,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 12,
+                    AnimationFps = 14f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+        if (MinionKind == "DeadlySphere")
+        {
+            // Deadly Sphere Staff (item 3249) summons Projectile 533 (21-frame 48x48 sheet).
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_533", 21);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_533";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "DeadlySphereMinionSprite",
+                    SpriteName = "Projectile_533",
+                    TotalFrames = 21,
+                    SheetColumns = 1,
+                    SheetRows = 21,
+                    IdleFrame = 4,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 21,
+                    AnimationFps = 18f,
+                    PixelWorldSize = 0.03f,
+                    BottomOffsetY = -frames[0].Height * 0.03f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
         if (MinionKind == "Pirate")
         {
             // Vanilla Pirate Staff (item 2584) spawns one of Projectile 393/394/395, each a
@@ -271,7 +353,13 @@ public partial class SummonMinion : Node3D
             LastAiAction = "TeleportToOwner";
         }
 
-        Entity? target = FindNearestHostile(16f);
+        float searchRange = MinionKind switch
+        {
+            "DeadlySphere" => 32f,
+            "Spider" or "Flinx" => 25f,
+            _ => 16f,
+        };
+        Entity? target = FindNearestHostile(searchRange);
         CurrentTargetTypeId = target?.TypeId ?? string.Empty;
         if (target == null)
         {
@@ -305,9 +393,72 @@ public partial class SummonMinion : Node3D
             case "Raven":
                 UpdateSwoopMinion(dt, target, targetCenter);
                 break;
+            case "Spider":
+                UpdateSpiderMinion(dt, target, targetCenter);
+                break;
+            case "Flinx":
+                UpdateFlinxMinion(dt, target, targetCenter);
+                break;
+            case "DeadlySphere":
+                UpdateDeadlySphereMinion(dt, target, targetCenter);
+                break;
             default:
                 UpdateMeleeMinion(dt, target, targetCenter);
                 break;
+        }
+    }
+
+    private void UpdateSpiderMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla AI_026 Projectiles 390-392: fast ground spider chases up to 800 px,
+        // jumps at targets, shares 15-tick static NPC immunity and applies Venom 2-4s.
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        if (dist > 1.0f)
+            GlobalPosition += toTarget.Normalized() * Mathf.Min(dist, 12.2f * dt);
+        if (dist <= 1.9f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 15f / 60f;
+            LastAiAction = "SpiderLunge";
+            if (WeaponHitImmunity.AllowStatic(target.GetInstanceId(), "Minion_Spider", 15f / 60f))
+            {
+                if (DealMinionHit(target, toTarget.Normalized(), BaseDamage, 0.01f, out _))
+                    target.ApplyEntityDebuff("Venom", GD.RandRange(2, 4));
+            }
+        }
+    }
+
+    private void UpdateFlinxMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla AI_067 type 951: ground/air flinx chases at 5.5 px/tick, bounces on hit,
+        // shares 10-tick static NPC immunity (usesIDStaticNPCImmunity idStaticNPCHitCooldown 10).
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        if (dist > 0.85f)
+            GlobalPosition += toTarget.Normalized() * Mathf.Min(dist, 10.3125f * dt);
+        if (dist <= 1.6f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 10f / 60f;
+            LastAiAction = "FlinxBounce";
+            if (WeaponHitImmunity.AllowStatic(target.GetInstanceId(), "Projectile_951", 10f / 60f))
+                DealMinionHit(target, toTarget.Normalized(), BaseDamage, 0.01f, out _);
+        }
+    }
+
+    private void UpdateDeadlySphereMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla aiStyle 66 type 533: tracks targets within 1500 px, charges at 12 px/tick
+        // and damages with 12-tick local NPC immunity.
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        if (dist > 1.1f)
+            GlobalPosition += toTarget.Normalized() * Mathf.Min(dist, 22.5f * dt);
+        if (dist <= 1.9f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 12f / 60f;
+            DashCount++;
+            LastAiAction = "DeadlySphereCharge";
+            DealMinionHit(target, toTarget.Normalized(), BaseDamage, 12f / 60f, out _);
         }
     }
 
@@ -316,8 +467,10 @@ public partial class SummonMinion : Node3D
         float radius = MinionKind switch
         {
             "Sharknado" => 2.5f,
+            "DeadlySphere" => 2.4f,
             "Raven" => 2.2f,
-            "Imp" or "Hornet" or "Pygmy" => 2.0f,
+            "Imp" or "Hornet" or "Pygmy" or "Flinx" => 2.0f,
+            "Spider" => 1.8f,
             "Terraprisma" => 1.9f,
             _ => 1.6f,
         };
@@ -575,10 +728,11 @@ public partial class SummonMinion : Node3D
         LastAiAction = "MiniTwinLaser";
     }
 
-    private void DealMinionHit(Entity target, Vector3 direction, int baseDamage, float localCooldown,
+    private bool DealMinionHit(Entity target, Vector3 direction, int baseDamage, float localCooldown,
         out int tagBonus, int armorPenetration = 0)
     {
         tagBonus = 0;
+        bool hitLanded = false;
         bool crit = false;
         if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
             tagBonus = OwnerPlayer.ReadWhipTagBonusForMinion(target, out crit);
@@ -598,6 +752,7 @@ public partial class SummonMinion : Node3D
                 DamageType.Summon, playerAttack: true, respectInvincibility: false, crit: crit,
                 rollDamageVariance: true, armorPenetration: armorPenetration);
             HitsDealt++;
+            hitLanded = true;
         }
         // Dark Harvest (ScytheWhip): minion hits on a Dark Harvest-tagged target proc
         // vanilla Projectile 916 black lightning (15 tag damage, 3 pierce, 50 armor penetration).
@@ -633,6 +788,7 @@ public partial class SummonMinion : Node3D
             main.AddChild(lash);
             lash.GlobalPosition = lashPos;
         }
+        return hitLanded;
     }
 
     private static bool HasActiveTag(Entity target, string metaKey)

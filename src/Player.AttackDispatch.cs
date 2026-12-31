@@ -724,7 +724,8 @@ public partial class Player
                         collider.SetMeta("whip_tag_item", selected.ItemId!);
                         // Vanilla TagEffectStack: default tag duration 240 ticks (4s);
                         // Constellation Whip keeps its tag for 480 ticks (8s).
-                        collider.SetMeta("whip_tag_expire", Time.GetTicksMsec() * 0.001 + tagInfo.DurationSeconds);
+                        collider.SetMeta("whip_tag_expire", Time.GetTicksMsec() * 0.001 +
+                            tagInfo.DurationSeconds * Equipment.TagEffectDurationMultiplier);
                         WhipTagsAppliedTotal++;
                         whipHitsThisSwing++;
                         if (selected.ItemId == "ScytheWhip")
@@ -769,7 +770,11 @@ public partial class Player
                     continue;
             }
             if (isWhip)
+            {
                 WhipTargetsHitLastSwing = whipHitsThisSwing;
+                if (TryBeginSnakeBandExtraWhipSwing(out string extraWhipItemId, out ItemStack extraWhipStack))
+                    ExecuteSnakeBandExtraWhipSwing(extraWhipItemId, extraWhipStack);
+            }
             // Ghastly Glaive (3836): striking an enemy summons a homing monk ghast (Projectile 700).
             if (hitEntity && selected.ItemId == "MonkStaffT2" && meleeHitTarget is Node3D ghastTarget &&
                 _main != null && _camera3D != null)
@@ -970,7 +975,7 @@ public partial class Player
                 {
                     Health = Math.Min(EffectiveMaxHealth, Health + type.HealAmount);
                     if (!string.IsNullOrEmpty(type.BuffOnUse))
-                        Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                        ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
                     PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
@@ -982,7 +987,7 @@ public partial class Player
                 {
                     Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
                     if (!string.IsNullOrEmpty(type.BuffOnUse))
-                        Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                        ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
                     PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
@@ -1015,7 +1020,7 @@ public partial class Player
                 return;
             }
             if (type.BuffOnUse != null)
-                Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
             PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         }

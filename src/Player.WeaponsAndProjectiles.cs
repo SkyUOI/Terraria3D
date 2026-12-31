@@ -1118,7 +1118,7 @@ public partial class Player
         }
         Health = Math.Min(EffectiveMaxHealth, Health + bestType.HealAmount);
         if (!string.IsNullOrEmpty(bestType.BuffOnUse))
-            Buffs.ApplyBuff(bestType.BuffOnUse, bestType.BuffDuration);
+            ApplyBuff(bestType.BuffOnUse, bestType.BuffDuration ?? -1f);
         PlayItemUseOrSound(bestItemId, "Item_3", -4f, 0.04f);
         return true;
     }
@@ -1129,7 +1129,7 @@ public partial class Player
         Health = Math.Min(EffectiveMaxHealth, Health + heal);
         int delayTicks = StrangeBrewDelayTicksOverrideForTest >= 0
             ? StrangeBrewDelayTicksOverrideForTest : GD.RandRange(2400, 4200);
-        Buffs.ApplyBuff("PotionSickness", delayTicks / 60f);
+        ApplyBuff("PotionSickness", delayTicks / 60f);
         float roll = StrangeBrewImmuneRollOverrideForTest >= 0f ? StrangeBrewImmuneRollOverrideForTest : GD.Randf();
         int immuneTicks = roll <= 0.1f ? 240 : roll <= 0.3f ? 120 : roll <= 0.6f ? 60 : 0;
         if (immuneTicks > 0)
@@ -1207,7 +1207,7 @@ public partial class Player
             Inventory.RemoveItem(i, 1);
             Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
             if (!string.IsNullOrEmpty(type.BuffOnUse))
-                Buffs.ApplyBuff(type.BuffOnUse, type.BuffDuration);
+                ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
             PlayItemUseOrSound(itemId, "Item_3", -4f, 0.04f);
             return true;
         }
@@ -1247,7 +1247,7 @@ public partial class Player
                 }
             }
             if (sameGroupActive) continue;
-            Buffs.ApplyBuff(buffId, type.BuffDuration);
+            ApplyBuff(buffId, type.BuffDuration ?? -1f);
             Inventory.RemoveItem(i, 1);
             lastUsedItemId = itemId;
             consumed = true;

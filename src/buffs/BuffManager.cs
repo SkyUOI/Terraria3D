@@ -33,6 +33,8 @@ public class BuffManager
     private float _healthRegenAccumulator;
     private float _manaRegenAccumulator;
     private float _damageAccumulator;
+    /// <summary>Vanilla UpdateLifeRegen honey +4 lifeRegen clamp before Honey's own +2: 2 HP/s.</summary>
+    public const float HoneyNegativeRegenCancellationPerSec = 2f;
 
     /// <summary>Read-only view of all active buffs.</summary>
     public IReadOnlyList<ActiveBuff> ActiveBuffs => _buffs;
@@ -77,9 +79,12 @@ public class BuffManager
             _manaRegenAccumulator = 0f;
         }
 
-        if (combined.DamagePerSec > 0f)
+        float damagePerSec = combined.DamagePerSec;
+        if (damagePerSec > 0f && HasBuff("Honey"))
+            damagePerSec = Mathf.Max(0f, damagePerSec - HoneyNegativeRegenCancellationPerSec);
+        if (damagePerSec > 0f)
         {
-            _damageAccumulator += combined.DamagePerSec * dt;
+            _damageAccumulator += damagePerSec * dt;
             int whole = WholeUnits(ref _damageAccumulator);
             if (whole != 0)
                 player.ApplyBuffDamage(whole);

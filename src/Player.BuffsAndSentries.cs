@@ -27,6 +27,13 @@ public partial class Player
     {
         if (buffId == "OnFire" && IsLavaImmune) return;
         float? customDuration = duration >= 0f ? duration : null;
+        if (buffId == "PotionSickness")
+        {
+            float baseDuration = customDuration ?? BuffRegistry.Get(buffId).DefaultDuration;
+            if (HasPhilosopherStoneEffect)
+                baseDuration *= PhilosopherStoneDurationMultiplier;
+            customDuration = baseDuration;
+        }
         if (HasBuff("Warmth") && buffId is "Chilled" or "Frozen")
         {
             float baseDuration = customDuration ?? BuffRegistry.Get(buffId).DefaultDuration;

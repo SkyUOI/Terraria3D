@@ -277,6 +277,41 @@ public class Equipment
         (HasAccessory("SharkToothNecklace") ? 5 : 0) + (HasAccessory("StingerNecklace") ? 5 : 0);
 
     /// <summary>
+    /// Vanilla Player.UpdateEquips accSnakeBand sources: Snake Band (6157),
+    /// Ouroboros Ring (6162), Druidic Serpent Cloak (6186). Does not stack.
+    /// </summary>
+    public bool HasSnakeBand => HasAccessory("SnakeBand") ||
+        HasAccessory("OuroborosRing") || HasAccessory("DruidicSerpentCloak");
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips pStone sources: Philosopher's Stone (535),
+    /// Charm of Myths (860), Catalyst Band (6185).
+    /// </summary>
+    public bool HasPhilosopherStoneEffect => HasAccessory("PhilosophersStone") ||
+        HasAccessory("CharmofMyths") || HasAccessory("CatalystBand");
+
+    /// <summary>Vanilla Catalyst Band (6185) catalystBand flag.</summary>
+    public bool HasCatalystBand => HasAccessory("CatalystBand");
+
+    /// <summary>
+    /// Vanilla Player.maxTagEffects: base 1 + Silver Bracer/Twilight Grasp/Silver Shield
+    /// (+1), Mobius Strip/Ouroboros Ring (+1), Wicked Armlet/Twilight Grasp (+1).
+    /// </summary>
+    public int MaxTagEffects => 1 +
+        (HasAccessory("SilverBracer") || HasAccessory("TwilightGrasp") ||
+            HasAccessory("SilverShield") ? 1 : 0) +
+        (HasAccessory("MobiusStrip") || HasAccessory("OuroborosRing") ? 1 : 0) +
+        (HasAccessory("WickedArmlet") || HasAccessory("TwilightGrasp") ? 1 : 0);
+
+    /// <summary>
+    /// Vanilla tagEffectDuration: base 1.0; accSilverBracer (+2) => 3x tag duration
+    /// (Silver Bracer / Twilight Grasp / Silver Shield inherit accSilverBracer).
+    /// </summary>
+    public float TagEffectDurationMultiplier =>
+        HasAccessory("SilverBracer") || HasAccessory("TwilightGrasp") ||
+        HasAccessory("SilverShield") ? 3f : 1f;
+
+    /// <summary>
     /// Vanilla Player.Hurt starCloakItem override order: Star Veil 725, Bee Cloak 724,
     /// Mana Cloak 723, Druidic Serpent Cloak 1133; the last matching override wins.
     /// Default Star Cloak projectile is 726.

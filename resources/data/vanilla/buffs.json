@@ -200,7 +200,7 @@
       "category": "Buff",
       "defaultDuration": 5,
       "effects": {
-        "healthRegenPerSec": 2
+        "healthRegenPerSec": 1
       }
     },
     "Hunger": {

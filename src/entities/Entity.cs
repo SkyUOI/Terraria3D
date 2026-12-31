@@ -184,6 +184,11 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         _ => 0f,
     };
 
+    /// <summary>Afflictions that use DOTTally.AddPoison/AddFlamable/AddBloodLoss (SupportAcceleration).</summary>
+    private static bool IsAcceleratePoisonsBoostable(string debuffId) =>
+        debuffId is "Poisoned" or "OnFire" or "OnFire3" or "Frostburn" or "CursedInferno" or
+            "ShadowFlame" or "Venom" or "PotentAcid" or "ChlorophyteSpore";
+
     private void UpdateDebuffs(float delta)
     {
         if (delta <= 0f) return;
@@ -197,6 +202,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         // Debuffs are removed below after their remaining time elapses; refresh the
         // vanilla checkArmorPenetration contributions afterwards (see below).
         float totalDps = 0f;
+        float boostableDps = 0f;
         _debuffKeysScratch.Clear();
         foreach (string key in _entityDebuffs.Keys)
             _debuffKeysScratch.Add(key);
@@ -209,9 +215,16 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             else
             {
                 _entityDebuffs[id] = remaining;
-                totalDps += EntityDebuffDps(id);
+                float dps = EntityDebuffDps(id);
+                totalDps += dps;
+                if (IsAcceleratePoisonsBoostable(id))
+                    boostableDps += dps;
             }
         }
+        // Vanilla NPC.UpdateNPC_BuffApplyDOTs with acceleratePoisons:
+        // num2 = (total - boostable) + int(boostable * 2f).
+        if (HasDebuff("AcceleratePoisons") && boostableDps > 0f)
+            totalDps += boostableDps;
         if (Health != null) Health.DefensePenalty = ComputeArmorPenetrationDebuffs();
         if (totalDps > 0f && Health != null && !IsDead)
         {
@@ -390,6 +403,11 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                 Velocity += knockbackDirection * knockbackForce * kbScale;
             }
             OnDamage(actualDmg, knockbackDirection, knockbackForce);
+            // Vanilla Player.StatusToNPC / Projectile.StatusNPC catalystBand:
+            // apply buff 398 AcceleratePoisons for 300 ticks on player hits.
+            if (playerAttack && !IsDead && Player != null && GodotObject.IsInstanceValid(Player) &&
+                Player.HasCatalystBandEffect)
+                ApplyEntityDebuff("AcceleratePoisons", 300f / 60f);
         }
     }
 

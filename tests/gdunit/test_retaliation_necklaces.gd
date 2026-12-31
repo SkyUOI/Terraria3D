@@ -278,13 +278,13 @@ func test_honey_comb_bees_honey_buff_and_hud() -> void:
 		assert_str(str(bee.ImmunityKey)).is_equal("Projectile_181")
 		assert_float(float(bee.HomingRange)).is_greater(0.0)
 
-	# Honey heals 2 HP/s and shows Buff_48 icon/tooltip.
+	# Honey heals vanilla +1 HP/s (lifeRegen +2/tick at 120 count/HP) and shows Buff_48 icon/tooltip.
 	player.Health = 1000
 	await _assert_buff_hud(ui, "Buff_48.png", "Honey")
 	await get_tree().create_timer(1.15).timeout
 	assert_int(int(player.Health)).override_failure_message(
-		"Honey buff should regenerate at least 2 HP in 1.15s").is_greater_equal(1002)
-	assert_int(int(player.Health)).is_less_equal(1006)
+		"Honey buff should regenerate at least 1 HP in 1.15s").is_greater_equal(1001)
+	assert_int(int(player.Health)).is_less_equal(1003)
 
 	# Bees home to the nearby dummy and deal damage.
 	var hit := false

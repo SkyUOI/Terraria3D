@@ -827,6 +827,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_invincibilityTimer > 0)
             _invincibilityTimer -= dt;
         TickRetaliationAccessoryCooldowns(dt);
+        TickAccessoryFollowupEffects(dt);
 
         // Band of Regeneration (+1 HP/s) & vanilla passive Mana regen
         if (Enable && !IsDead)

@@ -249,6 +249,7 @@ public partial class GraveyardSystem : Node
             return false;
         }
         tool.SetVoxel(plantCell, (ulong)model);
+        MainScene.MossSystem?.NotifyBlockChanged(plantCell, model);
         MainScene.Persistence?.RecordVoxelEdit(plantCell, model);
         MainScene.Network?.NotifyLocalVoxelEdit(plantCell, model);
         _knownAbigailFlowers.Add(plantCell);

@@ -103,9 +103,13 @@ func test_remaining_smart_cursor_steps() -> void:
 	_select(player, "GrassSeeds", 2)
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
 	_expect_step(player, "Step_GrassSeeds", spot, "Grass Seeds")
+	var grass_seed_version_before: int = int(world.MossSystem.BlockChangeVersion)
 	player.UseSelectedItem()
 	assert_str(str(world.GetVoxelBlockId(spot))).is_equal("Grass")
 	assert_int(int(player.CountInventoryItem("GrassSeeds"))).is_equal(1)
+	assert_int(int(world.MossSystem.BlockChangeVersion)).override_failure_message(
+		"Grass seed conversion should notify MossSystem block changes").is_greater(
+		grass_seed_version_before)
 	tool.set_voxel(spot, mud)
 	_select(player, "JungleGrassSeeds")
 	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
@@ -296,9 +300,13 @@ func test_remaining_smart_cursor_steps() -> void:
 	_select(player, "LawnMower")
 	_aim_local(player, terrain, Vector3(mow_cell) + Vector3(0.5, 1.4, 2.2), Vector3(mow_cell) + Vector3.ONE * 0.5)
 	_expect_step(player, "Step_LawnMower", mow_cell, "Lawn Mower")
+	var mow_version_before: int = int(world.MossSystem.BlockChangeVersion)
 	player.UseSelectedItem()
 	assert_int(int(world.GetVoxelModel(mow_cell + Vector3i.UP))).override_failure_message(
 		"Lawn Mower should cut TallGrass above the highlighted grass").is_equal(0)
+	assert_int(int(world.MossSystem.BlockChangeVersion)).override_failure_message(
+		"Lawn Mower should notify MossSystem for mowed grass and cut flora").is_greater(
+		mow_version_before + 1)
 	assert_int(int(world.GetVoxelModel(mow_cell))).override_failure_message(
 		"Vanilla Player.MowGrassTile turns Grass (2) into GolfGrass (477)").is_equal(
 			int(world.GetBlockModel("GolfGrass")))

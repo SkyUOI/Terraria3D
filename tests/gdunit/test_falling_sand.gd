@@ -91,9 +91,14 @@ func test_falling_column_gravity_order_and_all_six_blocks() -> void:
 	var drop_before := _fill_drop_count("SandBlock") + _fill_drop_count("SiltBlock") + \
 		_fill_drop_count("SlushBlock") + _fill_drop_count("PearlsandBlock") + \
 		_fill_drop_count("EbonsandBlock") + _fill_drop_count("CrimsandBlock")
+	var moss = world.MossSystem
+	var trigger_version_before: int = int(moss.BlockChangeVersion)
 	assert_bool(player.HitVoxelWithTool(origin + Vector3i.UP, "Picksaw")).override_failure_message(
 		"Picksaw should break Dirt support").is_true()
 	assert_str(_id_at(world, tool, origin + Vector3i.UP)).is_equal("Air")
+	assert_int(int(moss.BlockChangeVersion) - trigger_version_before).override_failure_message(
+		"Clearing falling source cells should notify MossSystem block changes").is_greater(
+		column.size())
 
 	# Trigger clears all unsupported source cells and creates one falling entity per block.
 	assert_int(player.ActiveFallingBlockCountForTest()).override_failure_message(
@@ -103,8 +108,12 @@ func test_falling_column_gravity_order_and_all_six_blocks() -> void:
 			"source cell %d should clear when falling starts" % i).is_equal("Air")
 
 	# Advance fixed 60Hz ticks (vanilla 0.41 px/tick^2, max 10 px/tick); bottom lands first.
+	var landing_version_before: int = int(moss.BlockChangeVersion)
 	player.AdvanceFallingBlocksForTest(600)
 	assert_int(player.ActiveFallingBlockCountForTest()).is_equal(0)
+	assert_int(int(moss.BlockChangeVersion) - landing_version_before).override_failure_message(
+		"Falling block landings should notify MossSystem block changes").is_greater(
+		column.size() - 1)
 	# Final stack: y1..y6 must preserve order on stone floor y0 and not drop items.
 	for i in range(column.size()):
 		var expected_cell := origin + Vector3i.UP * (1 + i)
@@ -237,6 +246,8 @@ func test_falling_block_damages_player_and_enemy() -> void:
 	await get_tree().process_frame
 	player.Health = 100
 	player.HealthMax = 100
+	player.InvincibilityTime = 0.0
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	var player_before := int(player.Health)
 	player.ClearMainInventory()
 	player.GiveItem("SandBlock", 1)

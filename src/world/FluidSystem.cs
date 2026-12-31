@@ -1246,6 +1246,8 @@ public partial class FluidSystem : Node3D
                 return false;
             }
             tool.SetVoxel(cell, (ulong)model);
+            MainScene.MossSystem?.NotifyBlockChanged(cell, model);
+            MainScene.Trees?.NotifyBlockChanged(cell, model);
             MainScene.Persistence?.RecordVoxelEdit(cell, model);
             MainScene.Network?.NotifyLocalVoxelEdit(cell, model);
             return true;
@@ -1268,6 +1270,8 @@ public partial class FluidSystem : Node3D
                 var (pos, model) = _pendingSolidEdits[i];
                 if (!tool.IsAreaEditable(new Aabb((Vector3)pos, Vector3.One))) continue;
                 tool.SetVoxel(pos, (ulong)model);
+                MainScene.MossSystem?.NotifyBlockChanged(pos, model);
+                MainScene.Trees?.NotifyBlockChanged(pos, model);
                 MainScene.Persistence?.RecordVoxelEdit(pos, model);
                 MainScene.Network?.NotifyLocalVoxelEdit(pos, model);
                 _pendingSolidEdits.RemoveAt(i);

@@ -494,6 +494,7 @@ public partial class Player
         int model = Blocks.Model(grassBlockId);
         if (model <= 0) return false;
         tool.SetVoxel(cell, (ulong)model);
+        _main.MossSystem?.NotifyBlockChanged(cell, model);
         _main.Persistence?.RecordVoxelEdit(cell, model);
         _main.Network?.NotifyLocalVoxelEdit(cell, model);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -534,6 +535,8 @@ public partial class Player
                     int model = (int)tool.GetVoxel(cell);
                     if (model <= 0 || !Blocks.IsCuttableModel(model)) continue;
                     tool.SetVoxel(cell, 0);
+                    _main.MossSystem?.NotifyBlockChanged(cell, 0);
+                    _main.Trees?.NotifyBlockChanged(cell, 0);
                     _main.Persistence?.RecordVoxelEdit(cell, 0);
                     _main.Network?.NotifyLocalVoxelEdit(cell, 0);
                     changed = true;

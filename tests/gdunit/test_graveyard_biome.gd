@@ -36,6 +36,7 @@ func _spawn_world() -> Array:
 	world.WorldEvents.AutoWeatherEnabled = false
 	world.WorldEvents.set_process(false)
 	world.WorldEvents.SetRain(false)
+	world.Graveyard.AbigailGrowthEnabledForTest = false
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player, ui]
@@ -301,3 +302,34 @@ func test_graveyard_metrics_ecto_mist_visual_filter_spawns_and_shops() -> void:
 	await get_tree().process_frame
 
 	await Helper.dispose_world(self, world)
+
+func test_abigail_flower_growth_notifies_block_changes() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var grass: int = int(world.GetBlockModel("Grass"))
+	var dirt: int = int(world.GetBlockModel("Dirt"))
+	var base := Vector3i(world.Terrain.to_local(player.global_position).floor())
+	var origin := base + Vector3i(4, 4, 4)
+	var edit_box := AABB(Vector3(origin.x - 3, origin.y - 3, origin.z - 3), Vector3(7, 8, 7))
+	for _i in range(240):
+		if tool.is_area_editable(edit_box):
+			break
+		await get_tree().physics_frame
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			for dy in range(0, 4):
+				tool.set_voxel(origin + Vector3i(dx, dy, dz), 0)
+			tool.set_voxel(origin + Vector3i(dx, -1, dz), grass)
+			tool.set_voxel(origin + Vector3i(dx, -2, dz), dirt)
+	await get_tree().process_frame
+	world.Graveyard.ClearKnownAbigailFlowersForTest()
+	var version_before: int = int(world.MossSystem.BlockChangeVersion)
+	assert_bool(world.Graveyard.TryGrowAbigailsFlowerNearForTest(origin, 0, 0, 0)).override_failure_message(
+		"Abigail flower should grow on graveyard grass").is_true()
+	assert_str(str(world.GetVoxelBlockId(origin))).is_equal("AbigailsFlower")
+	assert_int(int(world.MossSystem.BlockChangeVersion)).override_failure_message(
+		"Abigail flower growth should notify MossSystem block changes").is_greater(version_before)
+	await Helper.dispose_world(self, world)
+

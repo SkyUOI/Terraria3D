@@ -411,6 +411,12 @@ public partial class FallingBlockSystem : Node3D
         }
     }
 
+    private void NotifyBlockChanged(Vector3I cell, int model)
+    {
+        MainScene?.MossSystem?.NotifyBlockChanged(cell, model);
+        MainScene?.Trees?.NotifyBlockChanged(cell, model);
+    }
+
     private void ClearFallSourceCell(VoxelTool tool, Vector3I cell)
     {
         if (MainScene == null) return;
@@ -420,6 +426,7 @@ public partial class FallingBlockSystem : Node3D
             return;
         }
         tool.SetVoxel(cell, 0);
+        NotifyBlockChanged(cell, 0);
         MainScene.Persistence?.RecordVoxelEdit(cell, 0);
         MainScene.Network?.NotifyLocalVoxelEdit(cell, 0);
     }
@@ -635,6 +642,7 @@ public partial class FallingBlockSystem : Node3D
                         // Falling blocks cut through vanilla cutout plants (tileCut) without
                         // mutating the active list while StepTick is iterating.
                         tool.SetVoxel(nextCell, 0);
+                        NotifyBlockChanged(nextCell, 0);
                         MainScene.MiningSystem?.ClearBlockDamage(nextCell);
                         MainScene.Persistence?.RecordVoxelEdit(nextCell, 0);
                         MainScene.Network?.NotifyLocalVoxelEdit(nextCell, 0);
@@ -710,6 +718,7 @@ public partial class FallingBlockSystem : Node3D
         if (fullModel <= 0) return;
         Vector3 center = MainScene.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
         tool.SetVoxel(cell, (ulong)fullModel);
+        NotifyBlockChanged(cell, fullModel);
         MainScene.MiningSystem?.ClearBlockDamage(cell);
         PlacedHouseItem.SupportChanged(MainScene, cell, fullModel);
         PlacedHouseItem.CrateSupportChanged(MainScene, cell);
@@ -752,6 +761,7 @@ public partial class FallingBlockSystem : Node3D
         }
         Vector3 center = MainScene.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
         tool.SetVoxel(cell, 0);
+        NotifyBlockChanged(cell, 0);
         MainScene.MiningSystem?.ClearBlockDamage(cell);
         MainScene.Persistence?.RecordVoxelEdit(cell, 0);
         MainScene.Network?.NotifyLocalVoxelEdit(cell, 0);
@@ -774,6 +784,7 @@ public partial class FallingBlockSystem : Node3D
         foreach (Vector3I target in cells)
         {
             tool.SetVoxel(target, 0);
+            NotifyBlockChanged(target, 0);
             MainScene.MiningSystem?.ClearBlockDamage(target);
             MainScene.Persistence?.RecordVoxelEdit(target, 0);
             MainScene.Network?.NotifyLocalVoxelEdit(target, 0);
@@ -797,6 +808,7 @@ public partial class FallingBlockSystem : Node3D
             return;
         }
         tool.SetVoxel(fall.Cell, (ulong)fall.Model);
+        NotifyBlockChanged(fall.Cell, fall.Model);
         MainScene.MiningSystem?.ClearBlockDamage(fall.Cell);
         MainScene.Persistence?.RecordVoxelEdit(fall.Cell, fall.Model);
         MainScene.Network?.NotifyLocalVoxelEdit(fall.Cell, fall.Model);

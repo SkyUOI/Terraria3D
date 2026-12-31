@@ -91,9 +91,13 @@ func test_merge_table_shimmer_volume_and_contact_blocks() -> void:
 	fluids.ClearSimulation()
 	fluids.SetSimulationCell(same_cell, 1, 8)
 	var mix_before := int(fluids.MixEvents)
+	var mix_version_before: int = int(world.MossSystem.BlockChangeVersion)
 	assert_bool(bool(fluids.AddSimulationSource(_cell_to_world(world, same_cell), 4, 8))).is_true()
 	assert_str(str(fluids.LastMixResult)).is_equal("ShimmerBlock")
 	assert_int(int(fluids.MixEvents)).is_equal(mix_before + 1)
+	assert_int(int(world.MossSystem.BlockChangeVersion)).override_failure_message(
+		"Liquid merge solidification should notify MossSystem block changes").is_greater(
+		mix_version_before)
 	assert_str(world.GetVoxelBlockId(same_cell)).override_failure_message(
 		"Same-cell Water+Shimmer contact must place ShimmerBlock").is_equal("ShimmerBlock")
 	assert_int(int(fluids.GetSimulationFluidTypeAt(_cell_to_world(world, same_cell)))).is_equal(0)

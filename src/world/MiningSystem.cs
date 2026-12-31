@@ -635,8 +635,10 @@ public partial class MiningSystem : Node3D
     /// Vanilla WorldGen.CanKillTile for a terrain voxel: wall 350 guard and active/inactive
     /// tile-above support checks (tree trunks/cactus and block-different tile types
     /// 21/26/72/77/88/467/488 + placed chests/stations with matching footprints).
-    /// 2D frame-specific tree-branch/cactus-arm exceptions are approximated because 3D
-    /// voxels carry no 2D frame metadata.
+    /// 3D mapping: non-blocking 2D tree branch / cactus arm frames use TileFrameKind
+    /// model aliases (TreeBranchOrRoot / CactusArm); blocking vertical trunks, roots,
+    /// and cactus stalks keep the base model. Remaining 2D frame subcases (e.g. palm
+    /// trunk frameX 66/220) are approximated by that base/floating-frame distinction.
     /// </summary>
     public static bool CanKillTileAt(Main? main, VoxelTerrain? terrain, Vector3I cell, string? blockId = null)
     {

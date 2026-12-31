@@ -130,3 +130,33 @@ func test_biome_tree_trunks_drop_matching_wood_and_clear_foliage() -> void:
 			"%s foliage should be cleared" % leaf_id).is_equal(0)
 		assert_int(int(tool.get_voxel(leaf_b))).is_equal(0)
 		index += 1
+
+
+func test_chopping_tree_removes_branch_frame_alias_cells() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var branch_model := int(world.GetBlockFrameVariantModel("Trunk", 1))
+	assert_int(branch_model).override_failure_message(
+		"TreeBranchOrRoot frame alias model missing").is_greater(0)
+	var base := _surface_cell(world, 7, -9)
+	var start := _place_test_tree(world, base, "Trunk", "Leaves", 4)
+	var branch_cell := start + Vector3i(1, 2, 0)
+	tool.set_voxel(branch_cell, branch_model)
+	player.TreeBonusWoodRoll35ForTest = 34
+	player.TreeBonusWoodRoll3ForTest = 1
+	player.TreeAcornRollForTest = 1
+	player.ClearMainInventory()
+	player.GiveItem("CopperAxe", 1)
+	assert_bool(player.SelectItemById("CopperAxe")).is_true()
+	var before := int(player.CountInventoryItem("Wood"))
+	assert_bool(player.MineVoxelAt(start, true)).override_failure_message(
+		"chopping tree trunk with branch alias should succeed").is_true()
+	assert_int(int(tool.get_voxel(branch_cell))).override_failure_message(
+		"tree branch frame alias must be removed with its trunk instead of floating").is_equal(0)
+	assert_int(int(tool.get_voxel(start))).is_equal(0)
+	player.CollectAllWorldDropsForTest()
+	assert_int(int(player.CountInventoryItem("Wood"))).override_failure_message(
+		"5 trunk cells plus 1 branch cell should drop 6 Wood").is_equal(before + 6)
+	await Helper.dispose_world(self, world)

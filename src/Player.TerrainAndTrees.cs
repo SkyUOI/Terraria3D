@@ -720,7 +720,6 @@ public partial class Player
         int startModel = (int)tool.GetVoxel(startPos);
         string startBlock = Blocks.Id(startModel);
         if (!Blocks.IsTreeTrunk(startBlock)) return false;
-        int trunkModel = startModel;
         string foliageId = Blocks.TreeFoliageForTrunk(startBlock) ?? "Leaves";
         int leavesModel = Blocks.Model(foliageId);
         var visited = new HashSet<Vector3I>();
@@ -732,8 +731,17 @@ public partial class Player
         int leavesRemoved = 0;
         const int maxTreeBlocks = 512;
 
-        bool IsTreePart(int id) =>
-            id == trunkModel || (leavesModel > 0 && id == leavesModel);
+        // Trunk frame variants (branch/root aliases and echo-coated aliases) all map to
+        // the same tree species block ID, so chopping must remove every adjacent variant.
+        bool IsTreePart(int model)
+        {
+            if (model <= 0) return false;
+            if (leavesModel > 0 &&
+                (model == leavesModel || Blocks.BaseModel(model) == leavesModel))
+                return true;
+            string blockId = Blocks.Id(model);
+            return Blocks.IsTreeTrunk(blockId) && blockId == startBlock;
+        }
 
         while (queue.Count > 0 && visited.Count < maxTreeBlocks)
         {
@@ -742,7 +750,7 @@ public partial class Player
             if (!IsTreePart(id)) continue;
 
             RemoveTerrainCell(tool, pos);
-            if (id == trunkModel)
+            if (Blocks.IsTreeTrunk(Blocks.Id(id)))
                 trunkCells.Add(pos);
             else
                 leavesRemoved++;

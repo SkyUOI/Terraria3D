@@ -947,6 +947,33 @@ func test_tree_branch_and_cactus_arm_frame_aliases_allow_cankill() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_generated_tree_branches_use_nonblocking_frame_alias() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var progress = world.get_node("WorldProgress")
+	var alias_models := []
+	for trunk_id in ["Trunk", "BorealTrunk", "MahoganyTrunk", "EbonwoodTrunk", "ShadewoodTrunk"]:
+		var alias_model := int(world.GetBlockFrameVariantModel(trunk_id, 1))
+		if alias_model > 0:
+			alias_models.append(alias_model)
+			assert_int(int(world.GetBlockFrameKind(alias_model))).is_equal(1)
+	var surface_y := int(progress.GetSurfaceHeightAt(64, 64))
+	var origin := Vector3i(32, surface_y - 28, 32)
+	var gen_size := Vector3i(64, 48, 64)
+	var buf := VoxelBuffer.new()
+	buf.create(gen_size.x, gen_size.y, gen_size.z)
+	world.Terrain.generator.generate_block(buf, origin, 0)
+	var alias_count := 0
+	for z in gen_size.z:
+		for x in gen_size.x:
+			for y in gen_size.y:
+				if alias_models.has(int(buf.get_voxel(x, y, z, 0))):
+					alias_count += 1
+	assert_int(alias_count).override_failure_message(
+		"generated trees must emit non-blocking branch frame alias models (found %d)" % alias_count).is_greater(0)
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_temple_locked_door_worldgen_source() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

@@ -488,6 +488,14 @@ internal static partial class WorldFeatures
         ushort palmTrunk = (ushort)Blocks.Model("PalmTrunk");
         ushort ebonTrunk = (ushort)Blocks.Model("EbonwoodTrunk");
         ushort shadeTrunk = (ushort)Blocks.Model("ShadewoodTrunk");
+        // Vanilla tree branches use distinct trunk frames that do not block
+        // WorldGen.CanKillTile or DeActive below them; roots keep the normal blocking
+        // trunk frame. The 3D branch alias model carries that non-blocking frame kind.
+        ushort oakBranch = (ushort)Blocks.FrameVariantModel("Trunk", TileFrameKind.TreeBranchOrRoot);
+        ushort borealBranch = (ushort)Blocks.FrameVariantModel("BorealTrunk", TileFrameKind.TreeBranchOrRoot);
+        ushort mahoganyBranch = (ushort)Blocks.FrameVariantModel("MahoganyTrunk", TileFrameKind.TreeBranchOrRoot);
+        ushort ebonBranch = (ushort)Blocks.FrameVariantModel("EbonwoodTrunk", TileFrameKind.TreeBranchOrRoot);
+        ushort shadeBranch = (ushort)Blocks.FrameVariantModel("ShadewoodTrunk", TileFrameKind.TreeBranchOrRoot);
         ushort leaves = (ushort)Blocks.Model("Leaves");
         ushort pine = (ushort)Blocks.Model("PineTreeBlock");
         ushort cactus = (ushort)Blocks.Model("CactusBlock");
@@ -497,6 +505,11 @@ internal static partial class WorldFeatures
         if (palmTrunk == 0) palmTrunk = oakTrunk;
         if (ebonTrunk == 0) ebonTrunk = oakTrunk;
         if (shadeTrunk == 0) shadeTrunk = oakTrunk;
+        if (oakBranch == 0) oakBranch = oakTrunk;
+        if (borealBranch == 0) borealBranch = borealTrunk;
+        if (mahoganyBranch == 0) mahoganyBranch = mahoganyTrunk;
+        if (ebonBranch == 0) ebonBranch = ebonTrunk;
+        if (shadeBranch == 0) shadeBranch = shadeTrunk;
         if (pine == 0) pine = leaves;
         if (cactus == 0) cactus = leaves;
 
@@ -555,6 +568,13 @@ internal static partial class WorldFeatures
                     "Corruption" => ebonTrunk,
                     "Crimson" => shadeTrunk,
                     _ => oakTrunk,
+                };
+                ushort branchTrunk = biome switch
+                {
+                    "Jungle" => mahoganyBranch,
+                    "Corruption" => ebonBranch,
+                    "Crimson" => shadeBranch,
+                    _ => oakBranch,
                 };
 
                 int trunkHeight = biome == "Jungle"
@@ -627,7 +647,7 @@ internal static partial class WorldFeatures
 
                             if (wy == b1Y && dx == b1x && dz == b1z && cell == 0)
                             {
-                                cell = trunk;
+                                cell = branchTrunk;
                                 continue;
                             }
                             if (b1HasLeaves == 1 && cell == 0 &&
@@ -643,7 +663,7 @@ internal static partial class WorldFeatures
                             {
                                 if (wy == b2Y && dx == b2x && dz == b2z && cell == 0)
                                 {
-                                    cell = trunk;
+                                    cell = branchTrunk;
                                     continue;
                                 }
                                 if (cell == 0 &&

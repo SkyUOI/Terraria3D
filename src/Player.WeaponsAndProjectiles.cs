@@ -132,39 +132,43 @@ public partial class Player
         if (_main == null) return null;
         _activeMinions.RemoveAll(m => !GodotObject.IsInstanceValid(m));
         int maxMinions = Math.Max(1, MaxMinionCount);
-        if (staffId == "StormTigerStaff")
+        if (staffId is "StormTigerStaff" or "AbigailsFlower")
         {
-            SummonMinion? existingTiger = null;
+            string stackKind = staffId == "StormTigerStaff" ? "DesertTiger" : "Abigail";
+            SummonMinion? existingStacked = null;
             foreach (var existing in _activeMinions)
             {
                 if (existing == null || !GodotObject.IsInstanceValid(existing) ||
-                    existing.IsQueuedForDeletion() || existing.MinionKind != "DesertTiger")
+                    existing.IsQueuedForDeletion() || existing.MinionKind != stackKind)
                     continue;
-                existingTiger = existing;
+                existingStacked = existing;
                 break;
             }
-            if (existingTiger != null)
+            if (existingStacked != null)
             {
-                // Vanilla Desert Tiger: every cast adds one hidden 831 gem minion slot;
-                // the rank changes at 4 and 7 gems and the rules stay one minion.
+                // Vanilla Desert Tiger (831) and Abigail (970): every cast adds one
+                // hidden gem minion slot while the visible summon stays a single unit.
                 if (TotalMinionSlotCost() >= maxMinions)
                 {
                     SummonMinion? donor = null;
                     foreach (var m in _activeMinions)
                     {
-                        if (m == null || m == existingTiger || !GodotObject.IsInstanceValid(m) ||
+                        if (m == null || m == existingStacked || !GodotObject.IsInstanceValid(m) ||
                             m.IsQueuedForDeletion()) continue;
                         donor = m;
                         break;
                     }
-                    if (donor == null) return existingTiger;
+                    if (donor == null) return existingStacked;
                     _activeMinions.Remove(donor);
                     donor.QueueFree();
                 }
-                existingTiger.AddStormTigerStack(baseDamage);
+                if (staffId == "StormTigerStaff")
+                    existingStacked.AddStormTigerStack(baseDamage);
+                else
+                    existingStacked.AddAbigailStack(baseDamage);
                 if (playSound && !TryPlayItemUseSound(staffId))
                     SoundManager.PlayMagic();
-                return existingTiger;
+                return existingStacked;
             }
         }
         if (staffId == "StardustDragonStaff")
@@ -205,6 +209,7 @@ public partial class Player
             "BabyBirdStaff" => "Finch",
             "VampireFrogStaff" => "VampireFrog",
             "StormTigerStaff" => "DesertTiger",
+            "AbigailsFlower" => "Abigail",
             _ => "BabySlime",
         };
         int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;

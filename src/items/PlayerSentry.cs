@@ -25,12 +25,15 @@ public partial class PlayerSentry : Node3D
     public const float QueenSpiderAttackInterval = 60f / 60f;
     public const float QueenSpiderInitialDelay = 120f / 60f;
     public const float QueenSpiderTargetingRange = 1000f * 0.03125f;
+    public const float FrostHydraAttackInterval = 60f / 60f;
+    public const float FrostHydraInitialDelay = 120f / 60f;
+    public const float FrostHydraTargetingRange = 1000f * 0.03125f;
     /// <summary>Vanilla Projectile 641/643 spawn with timeLeft = 36000 ticks (600 s at 60 ticks/s).</summary>
     public const int VanillaLifetimeTicks = 36000;
     public const float VanillaLifetimeSeconds = VanillaLifetimeTicks / 60f;
 
     public Player? OwnerPlayer { get; set; }
-    /// <summary>"LunarPortal" (641), "RainbowCrystal" (643), "HoundiusShootius" (966) or "QueenSpider" (377).</summary>
+    /// <summary>"LunarPortal" (641), "RainbowCrystal" (643), "HoundiusShootius" (966), "QueenSpider" (377) or "FrostHydra" (308).</summary>
     public string SentryKind { get; set; } = "LunarPortal";
     public int BaseDamage { get; set; } = 100;
     public long NetId { get; set; }
@@ -58,6 +61,7 @@ public partial class PlayerSentry : Node3D
         "RainbowCrystal" => "RainbowCrystalStaff",
         "HoundiusShootius" => "HoundiusShootius",
         "QueenSpider" => "QueenSpiderStaff",
+        "FrostHydra" => "StaffoftheFrostHydra",
         _ => "MoonlordTurretStaff",
     };
 
@@ -66,6 +70,7 @@ public partial class PlayerSentry : Node3D
         "RainbowCrystal" => "RainbowCrystal",
         "HoundiusShootius" => "HoundiusShootius",
         "QueenSpider" => "QueenSpider",
+        "FrostHydra" => "FrostHydra",
         _ => "LunarPortal",
     };
 
@@ -74,6 +79,7 @@ public partial class PlayerSentry : Node3D
         "RainbowCrystal" => "RainbowCrystalSentry",
         "HoundiusShootius" => "HoundiusShootiusSentry",
         "QueenSpider" => "QueenSpiderSentry",
+        "FrostHydra" => "FrostHydraSentry",
         _ => "LunarPortalSentry",
     };
 
@@ -104,10 +110,47 @@ public partial class PlayerSentry : Node3D
             });
             return;
         }
+        if (SentryKind == "FrostHydra")
+        {
+            // Main.projFrames[308] = 10; texture 188x780 with two 94x78 columns
+            // (Main.cs 29889 divides width by 2); draw column 0 rows 0..9.
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_308", 10, 2, 10, columnMajor: true);
+            if (frames.Length > 0)
+            {
+                _sprite = new Hd2dSprite
+                {
+                    Name = "SentrySprite",
+                    SpriteName = "Projectile_308",
+                    TotalFrames = 10,
+                    SheetColumns = 2,
+                    SheetRows = 10,
+                    ColumnMajorFrames = true,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 2,
+                    AnimationFps = 4f,
+                    PixelWorldSize = 0.028f,
+                    BottomOffsetY = -frames[0].Height * 0.028f * 0.5f,
+                    AlwaysAnimate = true,
+                };
+                AddChild(_sprite);
+            }
+            _attackCooldown = FrostHydraInitialDelay;
+            AddChild(new OmniLight3D
+            {
+                Name = "SentryLight",
+                LightColor = new Color(0.55f, 0.85f, 1.0f),
+                LightEnergy = 1.9f,
+                OmniRange = 7.0f,
+                ShadowEnabled = false,
+            });
+            return;
+        }
         if (SentryKind == "QueenSpider")
         {
-            // Main.projFrames[377] = 9; texture is 132x450 -> 132x50 per frame.
-            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_377", 9);
+            // Main.projFrames[377] = 9; texture 132x450 has two 66x50 columns
+            // (Main.cs 29889 divides width by 2); draw column 0 rows 0..8.
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_377", 9, 2, 9, columnMajor: true);
             if (frames.Length > 0)
             {
                 _sprite = new Hd2dSprite
@@ -115,14 +158,15 @@ public partial class PlayerSentry : Node3D
                     Name = "SentrySprite",
                     SpriteName = "Projectile_377",
                     TotalFrames = 9,
-                    SheetColumns = 1,
+                    SheetColumns = 2,
                     SheetRows = 9,
+                    ColumnMajorFrames = true,
                     IdleFrame = 4,
                     WalkStartFrame = 0,
                     WalkFrameCount = 0,
                     AnimationFps = 4f,
-                    PixelWorldSize = 0.022f,
-                    BottomOffsetY = -frames[0].Height * 0.022f * 0.5f,
+                    PixelWorldSize = 0.03f,
+                    BottomOffsetY = -frames[0].Height * 0.03f * 0.5f,
                     AlwaysAnimate = false,
                 };
                 AddChild(_sprite);
@@ -317,6 +361,7 @@ public partial class PlayerSentry : Node3D
         {
             "HoundiusShootius" => HoundiusTargetingRange,
             "QueenSpider" => QueenSpiderTargetingRange,
+            "FrostHydra" => FrostHydraTargetingRange,
             _ => TargetingRange,
         };
         var target = FindNearestHostile(this, OwnerPlayer, range);
@@ -342,6 +387,11 @@ public partial class PlayerSentry : Node3D
             FireQueenSpiderEgg(targetCenter, false);
             _attackCooldown = QueenSpiderAttackInterval;
         }
+        else if (SentryKind == "FrostHydra")
+        {
+            FireFrostHydraBlast(targetCenter, false);
+            _attackCooldown = FrostHydraAttackInterval;
+        }
         else
         {
             FirePortalLaser(targetCenter, false);
@@ -361,8 +411,49 @@ public partial class PlayerSentry : Node3D
             FireHoundiusBlast(targetCenter, true);
         else if (SentryKind == "QueenSpider")
             FireQueenSpiderEgg(targetCenter, true);
+        else if (SentryKind == "FrostHydra")
+            FireFrostHydraBlast(targetCenter, true);
         else
             FirePortalLaser(targetCenter, true);
+    }
+
+    private void FireFrostHydraBlast(Vector3 targetCenter, bool visualOnly)
+    {
+        var main = GetTree()?.CurrentScene as Main;
+        if (main == null) return;
+        Vector3 origin = GlobalPosition + Vector3.Up * 0.9f;
+        Vector3 aim = targetCenter - origin;
+        if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
+        aim = aim.Normalized();
+        const float pxWorld = 0.5f / 16f;
+        // Vanilla Projectile 309: aiStyle28, 9 px/tick with extraUpdates=3 (36 px/tick),
+        // penetrate 3, local NPC immunity 10 ticks, Frostburn (324) 300 ticks.
+        var blast = new MagicProjectile
+        {
+            Name = "FrostHydraBlast",
+            Position = origin,
+            Velocity = aim * (9f * pxWorld * 60f * 4f),
+            Damage = visualOnly ? 0 : BaseDamage,
+            CritChance = visualOnly ? 0 : SentryCritChancePercent,
+            ApplyDamageVariance = !visualOnly,
+            OwnerPlayer = visualOnly ? null : OwnerPlayer,
+            Kind = DamageType.Summon,
+            BoltColor = new Color(0.55f, 0.86f, 1.0f),
+            LifeSeconds = 1.5f,
+            CollisionRadius = 0.32f,
+            PierceRemaining = 3,
+            UsesLocalNPCImmunity = true,
+            LocalHitCooldownSeconds = 10f / 60f,
+            HitBuffId = "Frostburn",
+            HitBuffSeconds = 300f / 60f,
+            Knockback = 7.5f,
+            DieOnTerrain = true,
+            SourceItemId = "FrostHydraBlast",
+            SkipLegacySpecDefaults = true,
+        };
+        main.AddChild(blast);
+        blast.GlobalPosition = origin;
+        AttacksPerformed++;
     }
 
     private void FireQueenSpiderEgg(Vector3 targetCenter, bool visualOnly)

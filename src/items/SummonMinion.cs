@@ -40,6 +40,24 @@ public partial class SummonMinion : Node3D
     public float StormTigerPounceCooldown => _tigerPounceCooldown;
     public int StormTigerPounceCount { get; private set; }
     public void SetStormTigerPounceCooldownForTest(float seconds) => _tigerPounceCooldown = seconds;
+    public int AbigailStacks { get; private set; } = 1;
+    public int AbigailScaledDamage
+    {
+        get
+        {
+            float perGem = GetTree()?.CurrentScene is Main main && main.IsHardmode ? 1.3f : 0.55f;
+            return Mathf.Max(1, (int)(BaseDamage *
+                (1f + Mathf.Max(0, AbigailStacks - 1) * perGem)));
+        }
+    }
+    public void AddAbigailStack(int newCastDamage)
+    {
+        if (MinionKind != "Abigail") return;
+        AbigailStacks++;
+        MinionSlotCost = AbigailStacks;
+        if (newCastDamage > BaseDamage)
+            BaseDamage = Mathf.Max(1, newCastDamage);
+    }
     public string ActiveSpriteName { get; private set; } = string.Empty;
     public int XenoShotCount { get; private set; }
     public int HitsDealt { get; private set; }
@@ -86,6 +104,7 @@ public partial class SummonMinion : Node3D
         "Finch" => "BirdPeck",
         "VampireFrog" => "FrogLeap",
         "DesertTiger" => "TigerPounce",
+        "Abigail" => "AbigailChaseAttack",
         _ => "HopMelee",
     };
     /// <summary>Last Hornet stinger interval in ticks: 90 normally, 70 with Hive Pack strongBees.</summary>
@@ -113,6 +132,7 @@ public partial class SummonMinion : Node3D
     private const int MaxStardustDragonSegments = 100;
     private float _tigerPounceCooldown;
     private readonly List<Hd2dSprite> _tigerRankSprites = new();
+    private float _abigailAttackTimer;
 
     public override void _Ready()
     {
@@ -393,6 +413,33 @@ public partial class SummonMinion : Node3D
             BuildDesertTigerVisuals();
             return;
         }
+        if (MinionKind == "Abigail")
+        {
+            // Vanilla Abigail's Flower (item 5114) summons Projectile 963:
+            // Main.cs uses 4x13 grid frames and draws column 0 ghost frames (0..12).
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_963", 13, 4, 13, columnMajor: true);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_963";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "AbigailMinionSprite",
+                    SpriteName = "Projectile_963",
+                    TotalFrames = 13,
+                    SheetColumns = 4,
+                    SheetRows = 13,
+                    ColumnMajorFrames = true,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 13,
+                    AnimationFps = 10f,
+                    PixelWorldSize = 0.03f,
+                    BottomOffsetY = -frames[0].Height * 0.03f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
         if (MinionKind == "StardustCell")
         {
             // Vanilla Stardust Cell Staff (item 3474) summons Projectile 613
@@ -490,6 +537,8 @@ public partial class SummonMinion : Node3D
         if (_stardustCounterCooldown > 0f) _stardustCounterCooldown -= dt;
         if (_stardustDashCooldown > 0f) _stardustDashCooldown -= dt;
         if (_tigerPounceCooldown > 0f) _tigerPounceCooldown -= dt;
+        if (_abigailAttackTimer > 0f)
+            _abigailAttackTimer = Mathf.Max(0f, _abigailAttackTimer - dt);
 
         if (MinionKind == "StardustDragon")
         {
@@ -502,7 +551,7 @@ public partial class SummonMinion : Node3D
             return;
         }
         // Avoid getting left behind after teleports / long falls (vanilla minion catch-up).
-        float catchupRange = MinionKind is "StardustCell" or "Finch" or "VampireFrog" or "DesertTiger"
+        float catchupRange = MinionKind is "StardustCell" or "Finch" or "VampireFrog" or "DesertTiger" or "Abigail"
             ? 62.5f : 24f;
         if (OwnerPlayer.GlobalPosition.DistanceTo(GlobalPosition) > catchupRange)
         {
@@ -522,8 +571,8 @@ public partial class SummonMinion : Node3D
             "Spider" => (800f + 40f * Mathf.Max(0, SlotIndex)) * 0.03125f,
             // Flinx (951 AI_067): num2 = 800 px.
             "Flinx" => 800f * 0.03125f,
-            // Stardust Cell (613 AI_062): 2000 px scan measured from the owner.
-            "StardustCell" => 2000f * 0.03125f,
+            // Stardust Cell (613 AI_062) and Abigail (963 AI_062): 2000 px scan from owner.
+            "StardustCell" or "Abigail" => 2000f * 0.03125f,
             // Finch (759 AI_158), Vampire Frog (758 AI_067), Desert Tiger (833-835 AI_067): 800 px.
             "Finch" or "VampireFrog" or "DesertTiger" => 800f * 0.03125f,
             _ => 16f,
@@ -583,9 +632,47 @@ public partial class SummonMinion : Node3D
             case "DesertTiger":
                 UpdateDesertTigerMinion(dt, target, targetCenter);
                 break;
+            case "Abigail":
+                UpdateAbigailMinion(dt, target, targetCenter);
+                break;
             default:
                 UpdateMeleeMinion(dt, target, targetCenter);
                 break;
+        }
+    }
+
+    private void UpdateAbigailMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla Projectile 963 AI_062:
+        // - damage = highest cast damage * (1 + (gems-1) * 0.55 classic / 1.3 hardmode)
+        // - far speed 6 + 1.4*(gems-1) px/tick; near speed 4 + 1.4*(gems-1) px/tick
+        // - <=50px enters attack state for max(5, 40 - 4*(gems-1)) ticks, velocity *= num5
+        // - contact damage uses 20-tick local NPC immunity.
+        const float pxWorld = 0.5f / 16f;
+        float extra = Mathf.Max(0, AbigailStacks - 1);
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        Vector3 dir = dist > 0.0001f ? toTarget / dist : Vector3.Forward;
+        float attackTrigger = 50f * pxWorld;
+        if (_abigailAttackTimer <= 0f)
+        {
+            if (dist <= attackTrigger)
+            {
+                _abigailAttackTimer = Mathf.Max(5, 40 - extra * 4) / 60f;
+                LastAiAction = "AbigailAttack";
+            }
+            else
+            {
+                float speedPx = (dist > 200f * pxWorld ? 6f : 4f) + extra * 1.4f;
+                float moveSpeed = speedPx * pxWorld * 60f;
+                GlobalPosition += dir * Mathf.Min(Mathf.Max(0f, dist - 1.0f), moveSpeed * dt);
+            }
+        }
+        if (dist <= 1.75f && _attackCooldown <= 0f)
+        {
+            _attackCooldown = 20f / 60f;
+            LastAiAction = "AbigailHit";
+            DealMinionHit(target, dir, AbigailScaledDamage, 20f / 60f, out _);
         }
     }
 

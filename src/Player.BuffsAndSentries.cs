@@ -695,7 +695,7 @@ public partial class Player
 
     private PlayerSentry? SpawnPlayerSentryInternal(string itemId, int damage, Vector3? position)
     {
-        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff")) return null;
+        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff" or "StaffoftheFrostHydra")) return null;
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main == null) return null;
         string kind = itemId switch
@@ -703,6 +703,7 @@ public partial class Player
             "RainbowCrystalStaff" => "RainbowCrystal",
             "HoundiusShootius" => "HoundiusShootius",
             "QueenSpiderStaff" => "QueenSpider",
+            "StaffoftheFrostHydra" => "FrostHydra",
             _ => "LunarPortal",
         };
         int normalizedDamage = Math.Max(1, damage);
@@ -717,6 +718,7 @@ public partial class Player
                 "RainbowCrystal" => "RainbowCrystalSentry",
                 "HoundiusShootius" => "HoundiusShootiusSentry",
                 "QueenSpider" => "QueenSpiderSentry",
+                "FrostHydra" => "FrostHydraSentry",
                 _ => "LunarPortalSentry",
             },
             OwnerPlayer = this,

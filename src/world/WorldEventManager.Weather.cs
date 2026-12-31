@@ -1624,6 +1624,45 @@ public partial class WorldEventManager
             SandstormSeverity = SandstormIntendedSeverity;
     }
 
+    private void ComputeLightningRollInterval(out int minInt, out int maxInt)
+    {
+        float minTicks = 600f;
+        float maxTicks = 1600f;
+        float maxRaining = MaxRaining;
+        if (maxRaining > 0.8f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
+        if (maxRaining > 0.7f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
+        if (maxRaining > 0.6f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
+        float absWind = Math.Abs(WindSpeedTarget);
+        if (absWind > 0.7f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
+        if (absWind > 0.6f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
+        if (absWind > 0.5f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
+        minInt = Math.Max(1, (int)minTicks);
+        maxInt = Math.Max(minInt + 1, (int)maxTicks);
+    }
+
+    private int ComputeLightningChanceDenominator(float roll)
+    {
+        // Vanilla Main.UpdateWeather: num5 uses Main.maxRaining, not cloudAlpha.
+        roll *= (1f - MaxRaining + 1f) / 2f;
+        roll *= (1f - WindSpeedTarget + 1f) / 2f;
+        return Math.Max(1, (int)roll);
+    }
+
+    public int ComputeLightningMinRollForTest()
+    {
+        ComputeLightningRollInterval(out int minInt, out _);
+        return minInt;
+    }
+
+    public int ComputeLightningMaxRollForTest()
+    {
+        ComputeLightningRollInterval(out _, out int maxInt);
+        return maxInt;
+    }
+
+    public int ComputeLightningChanceDenominatorForTest(float roll) =>
+        ComputeLightningChanceDenominator(roll);
+
     private void TryScheduleLightning(float ticks)
     {
         if (ticks <= 0f || _lightningSpeed > 0f || LightningFlash > 0f || _thunderDelayTicks > 0f)
@@ -1639,21 +1678,9 @@ public partial class WorldEventManager
         if (ShimmerAlpha > 0f) return;
         if (IsThunderstorm)
         {
-            float minTicks = 600f;
-            float maxTicks = 1600f;
-            if (CloudAlpha > 0.8f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
-            if (CloudAlpha > 0.7f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
-            if (CloudAlpha > 0.6f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
-            float absWind = Math.Abs(WindSpeedTarget);
-            if (absWind > 0.7f) { minTicks *= 0.6f; maxTicks *= 0.8f; }
-            if (absWind > 0.6f) { minTicks *= 0.7f; maxTicks *= 0.9f; }
-            if (absWind > 0.5f) { minTicks *= 0.8f; maxTicks *= 0.95f; }
-            int minInt = Math.Max(1, (int)minTicks);
-            int maxInt = Math.Max(minInt + 1, (int)maxTicks);
+            ComputeLightningRollInterval(out int minInt, out int maxInt);
             float roll = RollRange(minInt, maxInt);
-            roll *= (1f - CloudAlpha + 1f) / 2f;
-            roll *= (1f - WindSpeedTarget + 1f) / 2f;
-            int chanceDenominator = Math.Max(1, (int)roll);
+            int chanceDenominator = ComputeLightningChanceDenominator(roll);
             if (GD.Randf() < ticks / chanceDenominator)
                 TriggerLightning(instant: false, skipSound: false);
         }

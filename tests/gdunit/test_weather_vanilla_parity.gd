@@ -441,6 +441,37 @@ func test_wind_target_simulation_and_max_life_clamp() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_lightning_schedule_uses_vanilla_max_raining() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetWindForTest(0.5, 0.5)
+	events.StartRain(true, 0.5)
+	# Vanilla Main.UpdateWeather lightning interval/chance uses Main.maxRaining.
+	# ChangeRain updates maxRaining while cloudAlpha stays at 0.5 (still IsItStorming).
+	events.ChangeRain(false, 0.9)
+	assert_bool(bool(events.IsThunderstorm)).is_true()
+	assert_float(float(events.MaxRaining)).is_equal_approx(0.9, 0.0001)
+	assert_float(float(events.CloudAlpha)).is_equal_approx(0.5, 0.0001)
+	assert_int(int(events.ComputeLightningMinRollForTest())).override_failure_message(
+		"maxRaining>0.8/0.7/0.6 thresholds must reduce 600 to int(201), not cloudAlpha 600").is_equal(201)
+	assert_int(int(events.ComputeLightningMaxRollForTest())).override_failure_message(
+		"maxRaining>0.8/0.7/0.6 thresholds must reduce 1600 to int(1094), not cloudAlpha 1600").is_equal(1094)
+	assert_int(int(events.ComputeLightningChanceDenominatorForTest(1000.0))).override_failure_message(
+		"num5 *= (1-maxRaining+1)/2 * (1-windTarget+1)/2 = 1000*0.55*0.75 = 412").is_equal(412)
+
+	# At maxRaining 0.5 the vanilla thresholds do not apply.
+	events.ChangeRain(false, 0.5)
+	assert_int(int(events.ComputeLightningMinRollForTest())).is_equal(600)
+	assert_int(int(events.ComputeLightningMaxRollForTest())).is_equal(1600)
+	assert_int(int(events.ComputeLightningChanceDenominatorForTest(1000.0))).is_equal(562)
+	events.StopRain(true)
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
 func test_weather_radio_texts_wind_suffix_and_sandstorm() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

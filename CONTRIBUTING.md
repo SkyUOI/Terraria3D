@@ -94,6 +94,18 @@ dotnet run --project /path/to/terraria-decompile-tool/src/TerrariaDecompileTool 
 
 3. Verify that `vanilla-source/decompiled/Terraria/Main.cs` and `vanilla-source/decompiled/Terraria/Localization/Content/en-US/Main.json` are accessible locally, and verify `git status` does not show `vanilla-source/`.
 
+### Keeping NPC base stats in sync after a vanilla update
+
+When `vanilla-source/` is replaced with a newer Terraria build (for example 1.4.6.3), regenerate the entity tables instead of hand-checking `resources/data/vanilla/entities.json`:
+
+```bash
+python scripts/gen_npc_difficulty_tables.py      # entity TypeId -> NPCID map (src/entities/VanillaNpcIdMap.cs)
+python scripts/gen_vanilla_npc_stats.py --check  # report baseHealth/defense/contactDamage drift
+python scripts/gen_vanilla_npc_stats.py --write  # patch entities.json + the parity snapshot
+```
+
+`--check` exits non-zero on drift. `--write` patches only the changed numeric fields (formatting preserved) and refreshes `tests/data/vanilla_npc_stats_snapshot.json`, which `tests/gdunit/EntityStatsVanillaParityTests.cs` locks for all registry entities. Both scripts interpret the decompiled `NPC.cs` `SetDefaults` / `SetDefaultsFromNetId` bodies directly; intentional registry deviations live at the top of `scripts/gen_vanilla_npc_stats.py` (`HARDMODE_STAT_ENTITIES`, `FIELD_EXCEPTIONS`).
+
 ---
 
 ## 3. Obtaining `vanilla-resource/` (Extracted Terraria 1.4.6.2 Assets)

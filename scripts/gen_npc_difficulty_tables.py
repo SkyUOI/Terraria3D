@@ -52,29 +52,49 @@ ALIASES = {
 }
 
 
-def main() -> int:
-    if not NPCID_CS.exists():
-        print(f"Missing vanilla source: {NPCID_CS}", file=sys.stderr)
-        return 1
-    source = NPCID_CS.read_text(encoding="utf-8-sig")
-    constants = {}
+def load_npcid_constants(source: str) -> dict[str, int]:
+    """Parse ``public const short/int <Name> = <id>;`` entries from NPCID.cs."""
+    constants: dict[str, int] = {}
     for match in re.finditer(
         r"^\tpublic const (?:short|int) (\w+) = (?:\(s?byte\))?(-?\d+);",
         source,
         re.M,
     ):
         constants[match.group(1)] = int(match.group(2))
-    entities = json.loads(ENTITIES_JSON.read_text(encoding="utf-8"))["entities"]
+    return constants
 
+
+def build_entity_mapping(
+    entities: dict[str, object], constants: dict[str, int]
+) -> tuple[dict[str, int], list[str]]:
+    """Map every EntityRegistry TypeId to its vanilla NPC ID.
+
+    Returns ``(mapping, missing)`` where ``missing`` lists registry entities that
+    have neither a same-named NPCID constant nor an entry in ``ALIASES``.
+    """
     mapping: dict[str, int] = {}
     missing: list[str] = []
     for type_id in entities:
-        if type_id in constants:
-            mapping[type_id] = constants[type_id]
-        elif type_id in ALIASES:
+        if type_id in ALIASES:
+            # Explicit overrides win over same-named NPCID constants (e.g. the
+            # Martian Saucer entity is the whole boss, NPC 395 core, not the
+            # 392 hull constant).
             mapping[type_id] = ALIASES[type_id]
+        elif type_id in constants:
+            mapping[type_id] = constants[type_id]
         else:
             missing.append(type_id)
+    return mapping, missing
+
+
+def main() -> int:
+    if not NPCID_CS.exists():
+        print(f"Missing vanilla source: {NPCID_CS}", file=sys.stderr)
+        return 1
+    source = NPCID_CS.read_text(encoding="utf-8-sig")
+    constants = load_npcid_constants(source)
+    entities = json.loads(ENTITIES_JSON.read_text(encoding="utf-8"))["entities"]
+    mapping, missing = build_entity_mapping(entities, constants)
     if missing:
         print(f"Could not map entity TypeIds: {missing}", file=sys.stderr)
         return 1

@@ -279,7 +279,7 @@ public static class VanillaNpcIdMap
         ["MartianEngineer"] = 386,
         ["MartianOfficer"] = 383,
         ["MartianProbe"] = 399,
-        ["MartianSaucer"] = 392,
+        ["MartianSaucer"] = 395,
         ["MartianTurret"] = 387,
         ["MartianWalker"] = 520,
         ["Mechanic"] = 124,

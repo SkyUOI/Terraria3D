@@ -1,4 +1,8 @@
+using System.IO;
+using System.Linq;
+using System.Text.Json;
 using GdUnit4;
+using Godot;
 using Terraria3D.entities;
 using Terraria3D.modding;
 using static GdUnit4.Assertions;
@@ -6,12 +10,16 @@ using static GdUnit4.Assertions;
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// NPC-HEALTH-VANILLA-1436: regression lock for vanilla 1.4.6.2 NPC.SetDefaults stats
-/// (Classic / standard world) that were previously drifted in entities.json.
+/// Regression lock for vanilla NPC.SetDefaults stats (Classic / standard world).
+/// tests/data/vanilla_npc_stats_snapshot.json is generated from the decompiled
+/// NPC.cs by scripts/gen_vanilla_npc_stats.py, so updating vanilla only needs
+/// re-running that script (--write) instead of hand-checking entities one by one.
 /// </summary>
 [TestSuite]
 public partial class EntityStatsVanillaParityTests
 {
+    private static string ProjectRoot => ProjectSettings.GlobalizePath("res://");
+
     [TestCase]
     [RequireGodotRuntime]
     public void CorrectedEntityStatsMatchVanillaSetDefaults()
@@ -49,5 +57,60 @@ public partial class EntityStatsVanillaParityTests
         var skeletonMerchant = EntityRegistry.Get("SkeletonMerchant");
         AssertInt(skeletonMerchant.BaseHealth).IsEqual(250);
         AssertInt(skeletonMerchant.Defense).IsEqual(30);
+    }
+
+    /// <summary>
+    /// Locks baseHealth / defense / contactDamage for every entity in
+    /// resources/data/vanilla/entities.json against the generated vanilla snapshot.
+    /// </summary>
+    [TestCase]
+    [RequireGodotRuntime]
+    public void AllRegistryEntitiesMatchVanillaStatsSnapshot()
+    {
+        ModLoader.Initialize();
+        EntityRegistry.SetRegistry(ModLoader.Content.Entities);
+
+        string snapshotPath = Path.Combine(
+            ProjectRoot, "tests", "data", "vanilla_npc_stats_snapshot.json");
+        AssertBool(File.Exists(snapshotPath))
+            .OverrideFailureMessage("Missing tests/data/vanilla_npc_stats_snapshot.json")
+            .IsTrue();
+
+        using var document = JsonDocument.Parse(File.ReadAllText(snapshotPath));
+        var snapshotEntities = document.RootElement.GetProperty("entities");
+        int locked = 0;
+        foreach (var entry in snapshotEntities.EnumerateObject())
+        {
+            string id = entry.Name;
+            AssertBool(EntityRegistry.Exists(id))
+                .OverrideFailureMessage($"Snapshot entity '{id}' is missing from EntityRegistry")
+                .IsTrue();
+            var data = EntityRegistry.Get(id);
+            var expected = entry.Value;
+            AssertInt(data.BaseHealth)
+                .OverrideFailureMessage($"{id} baseHealth mismatches vanilla snapshot")
+                .IsEqual(expected.GetProperty("baseHealth").GetInt32());
+            AssertInt(data.Defense)
+                .OverrideFailureMessage($"{id} defense mismatches vanilla snapshot")
+                .IsEqual(expected.GetProperty("defense").GetInt32());
+            AssertInt(data.ContactDamage)
+                .OverrideFailureMessage($"{id} contactDamage mismatches vanilla snapshot")
+                .IsEqual(expected.GetProperty("contactDamage").GetInt32());
+            locked++;
+        }
+
+        // The snapshot must cover exactly the registry's entities.json entries,
+        // so adding or removing an entity cannot silently escape the lock.
+        string entitiesPath = Path.Combine(
+            ProjectRoot, "resources", "data", "vanilla", "entities.json");
+        using var entitiesDocument = JsonDocument.Parse(File.ReadAllText(entitiesPath));
+        int registryCount = entitiesDocument.RootElement
+            .GetProperty("entities")
+            .EnumerateObject()
+            .Count();
+        AssertInt(locked)
+            .OverrideFailureMessage(
+                "Snapshot coverage differs from entities.json; rerun scripts/gen_vanilla_npc_stats.py --write")
+            .IsEqual(registryCount);
     }
 }

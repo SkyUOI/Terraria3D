@@ -108,7 +108,10 @@ public partial class WorldSaver : VoxelStreamScript
         {
             var result = GetRegionStream().LoadVoxelBlock(outBuffer, positionInBlocks, lod);
             if (result == VoxelStream.ResultCode.BlockFound)
+            {
+                LoadChunkFramesForChunk(positionInBlocks);
                 return ResultBlockFound;
+            }
             if (result == VoxelStream.ResultCode.Error)
                 return ResultError;
 
@@ -119,6 +122,7 @@ public partial class WorldSaver : VoxelStreamScript
                 byte[] raw = Decompress(File.ReadAllBytes(legacyPath));
                 outBuffer.SetChannelFromByteArray(VoxelBuffer.ChannelId.ChannelType, raw);
                 outBuffer.CompressUniformChannels();
+                LoadChunkFramesForChunk(positionInBlocks);
                 return ResultBlockFound;
             }
             return ResultBlockNotFound;
@@ -136,11 +140,41 @@ public partial class WorldSaver : VoxelStreamScript
         try
         {
             GetRegionStream().SaveVoxelBlock(buffer, positionInBlocks, lod);
+            SaveChunkFramesForChunk(positionInBlocks);
         }
         catch (Exception ex)
         {
             GD.PushWarning($"[WorldSaver] Failed to save chunk {positionInBlocks}: {ex.Message}");
         }
+    }
+
+    public static string GetChunkFramesPath(string worldName, Vector3I chunkPos) =>
+        WorldFile.GetChunksPath(worldName).PathJoin("frames").PathJoin(WorldFile.GetChunkFileName(chunkPos) + ".frames");
+
+    public void SaveChunkFramesForChunk(Vector3I chunkPos)
+    {
+        if (string.IsNullOrEmpty(_worldName)) return;
+        string path = GetChunkFramesPath(_worldName, chunkPos);
+        byte[] data = VoxelFrameStore.SerializeChunk(chunkPos);
+        if (VoxelFrameStore.TryGetChunkFrameCount(chunkPos) == 0)
+        {
+            if (File.Exists(path)) File.Delete(path);
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, data);
+    }
+
+    public void LoadChunkFramesForChunk(Vector3I chunkPos)
+    {
+        if (string.IsNullOrEmpty(_worldName)) return;
+        string path = GetChunkFramesPath(_worldName, chunkPos);
+        if (!File.Exists(path))
+        {
+            VoxelFrameStore.LoadChunk(chunkPos, null);
+            return;
+        }
+        VoxelFrameStore.LoadChunk(chunkPos, File.ReadAllBytes(path));
     }
 
     /// <summary>Eagerly create the native region stream on the caller (main) thread before streaming starts.</summary>

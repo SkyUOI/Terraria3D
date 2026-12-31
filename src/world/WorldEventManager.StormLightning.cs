@@ -71,6 +71,30 @@ public partial class WorldEventManager
         if (MainScene != null)
             MainScene.Persistence.Save(MainScene.WorldName, MainScene);
     }
+
+    private static Vector3I StormChunkOf(int x, int y, int z)
+    {
+        static int FloorDiv(int value, int divisor) =>
+            value >= 0 ? value / divisor : -(((-value) + divisor - 1) / divisor);
+        return new Vector3I(FloorDiv(x, 16), FloorDiv(y, 16), FloorDiv(z, 16));
+    }
+
+    public string SaveChunkFramesForTest(int x, int y, int z)
+    {
+        string worldName = MainScene?.WorldName ?? "Test";
+        var chunk = StormChunkOf(x, y, z);
+        using var saver = new WorldSaver { WorldName = worldName };
+        saver.SaveChunkFramesForChunk(chunk);
+        return WorldSaver.GetChunkFramesPath(worldName, chunk);
+    }
+
+    public void ClearAndLoadChunkFramesForTest(int x, int y, int z)
+    {
+        VoxelFrameStore.Clear();
+        string worldName = MainScene?.WorldName ?? "Test";
+        using var saver = new WorldSaver { WorldName = worldName };
+        saver.LoadChunkFramesForChunk(StormChunkOf(x, y, z));
+    }
     private const int StormLightningVisualSnapshotVersion = 1;
     private const float StormLightningLightEnergyScale = 10f; // maps vanilla num9 <= 0.3 to OmniLight energy 3
 

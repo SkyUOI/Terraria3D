@@ -17,15 +17,7 @@ namespace Terraria3D;
 public sealed class WorldPersistence
 {
     private readonly Dictionary<Vector3I, int> _voxelEdits = new();
-    private readonly Dictionary<Vector3I, (int FrameX, int FrameY)> _voxelFrames = new();
-    private static readonly ConcurrentDictionary<Vector3I, (int FrameX, int FrameY)> GeneratedVoxelFrames = new();
 
-    /// <summary>World-generator thread hook: record natural foliage frame metadata for persistence.</summary>
-    public static void RegisterGeneratedVoxelFrame(Vector3I pos, int frameX, int frameY) =>
-        GeneratedVoxelFrames[pos] = (frameX, frameY);
-
-    public static bool HasGeneratedVoxelFrameForTest(Vector3I pos) =>
-        GeneratedVoxelFrames.ContainsKey(pos);
     private readonly Queue<(Vector3I Pos, int ModelId)> _pendingReapply = new();
     private readonly Dictionary<string, (string TypeId, string BoundSiteKey, bool MovedIn, bool ShimmerVariant, int TownPetVariation, Vector3 HomePosition, bool HasHome)> _pendingNpcStates = new();
     private readonly List<(Vector3I Cell, int Type, int Level)> _pendingFluidCells = new();
@@ -218,27 +210,14 @@ public sealed class WorldPersistence
     public bool HasRecordedVoxelEdit(Vector3I pos) => _voxelEdits.ContainsKey(pos);
 
     /// <summary>Persist sparse vanilla tile frameX/frameY metadata for a voxel (old saves omit it).</summary>
-    public void SetVoxelFrame(Vector3I pos, int frameX, int frameY)
-    {
-        _voxelFrames[pos] = (frameX, frameY);
-    }
+    public void SetVoxelFrame(Vector3I pos, int frameX, int frameY) =>
+        VoxelFrameStore.Set(pos, frameX, frameY);
 
-    public bool TryGetVoxelFrame(Vector3I pos, out int frameX, out int frameY)
-    {
-        if (_voxelFrames.TryGetValue(pos, out var frame) ||
-            GeneratedVoxelFrames.TryGetValue(pos, out frame))
-        {
-            frameX = frame.FrameX;
-            frameY = frame.FrameY;
-            return true;
-        }
-        frameX = 0;
-        frameY = 0;
-        return false;
-    }
+    public bool TryGetVoxelFrame(Vector3I pos, out int frameX, out int frameY) =>
+        VoxelFrameStore.TryGet(pos, out frameX, out frameY);
 
-    public void RemoveVoxelFrame(Vector3I pos) => _voxelFrames.Remove(pos);
-    public int RecordedVoxelFrameCount => _voxelFrames.Count;
+    public void RemoveVoxelFrame(Vector3I pos) => VoxelFrameStore.Remove(pos);
+    public int RecordedVoxelFrameCount => VoxelFrameStore.GetChunkCount();
 
     public void SetVoxelFrameForTest(int x, int y, int z, int frameX, int frameY) =>
         SetVoxelFrame(new Vector3I(x, y, z), frameX, frameY);
@@ -265,8 +244,7 @@ public sealed class WorldPersistence
     {
         WorldName = worldName;
         _voxelEdits.Clear();
-        _voxelFrames.Clear();
-        GeneratedVoxelFrames.Clear();
+        VoxelFrameStore.Clear();
         _pendingReapply.Clear();
         _pendingNpcStates.Clear();
         _pendingFluidCells.Clear();
@@ -464,12 +442,6 @@ public sealed class WorldPersistence
                     _voxelEdits[pos] = e.ModelId;
                     _pendingReapply.Enqueue((pos, e.ModelId));
                 }
-            }
-
-            if (state.VoxelFrames != null)
-            {
-                foreach (var f in state.VoxelFrames)
-                    _voxelFrames[new Vector3I(f.X, f.Y, f.Z)] = (f.FrameX, f.FrameY);
             }
 
             if (state.Torches != null)
@@ -1055,18 +1027,6 @@ public sealed class WorldPersistence
 
         foreach (var (pos, modelId) in _voxelEdits)
             dto.VoxelEdits.Add(new VoxelEditDto { X = pos.X, Y = pos.Y, Z = pos.Z, ModelId = modelId });
-        var persistedFrames = new Dictionary<Vector3I, (int FrameX, int FrameY)>(GeneratedVoxelFrames);
-        foreach (var pair in _voxelFrames) persistedFrames[pair.Key] = pair.Value;
-        foreach (var (pos, frame) in persistedFrames)
-            dto.VoxelFrames.Add(new VoxelFrameDto
-            {
-                X = pos.X,
-                Y = pos.Y,
-                Z = pos.Z,
-                FrameX = frame.FrameX,
-                FrameY = frame.FrameY,
-            });
-
         var tree = main.GetTree();
         if (tree != null)
         {

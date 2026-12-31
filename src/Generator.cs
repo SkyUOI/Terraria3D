@@ -135,8 +135,7 @@ partial class Generator : VoxelGeneratorScript
                     int tileId = Blocks.TileId(id);
                     int fx = tileId == 323 ? 88 : 22;
                     int fy = fx == 22 ? 200 : 0;
-                    WorldPersistence.RegisterGeneratedVoxelFrame(
-                        new Vector3I(origin.X + x, origin.Y + y, origin.Z + z), fx, fy);
+                    VoxelFrameStore.Set(new Vector3I(origin.X + x, origin.Y + y, origin.Z + z), fx, fy);
                 }
             }
     }

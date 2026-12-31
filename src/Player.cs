@@ -571,6 +571,7 @@ public partial class Player : CharacterBody3D, IDamageable
             amount = RollIncomingDamageVariance(amount);
         if (type == DamageType.Cold && HasBuff("Warmth"))
             amount = Math.Max(1, (int)(amount * 0.7f));
+        ResetPsychoStealthOnHitOrHurt();
         BeginDamageCause(type);
         ApplyDamageAmount(amount, knockbackDir, knockbackForce, applyKnockback: true, setInvincibility: true);
         ClearPendingDeathCause();
@@ -1081,6 +1082,7 @@ public partial class Player : CharacterBody3D, IDamageable
             return;
         }
         Move(delta);
+        UpdatePsychoKnifeStealth((float)delta);
         if (_tileContactDamageTicks > 0) _tileContactDamageTicks--;
         using var physicsVoxelTool = _main?.Terrain?.GetVoxelTool();
         UpdateTileSuffocation(physicsVoxelTool);

@@ -55,7 +55,9 @@ public partial class Player
     }
 
     /// <summary>Vanilla moveSpeed multiplier applied to runAcceleration and maxRunSpeed.</summary>
-    public float MoveSpeedMultiplier => (1f + PositiveMoveSpeedBonus) * StrongestMoveSpeedDebuff;
+    public float MoveSpeedMultiplier =>
+        (1f + PositiveMoveSpeedBonus) * StrongestMoveSpeedDebuff *
+        (SelectedItemIsPsychoKnife ? PsychoStealthMoveSpeedMultiplier : 1f);
 
     /// <summary>Vanilla Player.CCed: Stoned, Frozen or Webbed disables movement input and jumping.</summary>
     public bool IsIncapacitated => HasBuff("Stoned") || HasBuff("Frozen") || HasBuff("Webbed");
@@ -488,6 +490,10 @@ public partial class Player
         float slowdown = PlayerMovementRules.DefaultRunSlowdownWorld * fluidMoveScale;
         bool grounded = onFloor || onLiquidSurface || Mathf.Abs(velocity.Y) <= 0.0001f;
         float accRunSpeed = AccRunSpeedPixelsPerTick * scale * fluidMoveScale;
+        // Vanilla Player.cs 21612-21616: while Psycho Knife is selected and stealth < 1,
+        // maxRunSpeed is halved progressively and accRunSpeed is clamped to maxRunSpeed.
+        if (SelectedItemIsPsychoKnife && PsychoStealth < 1f)
+            accRunSpeed = maxSpeed;
 
         // Vanilla Player.Update floor/projectile-on-ground modifiers (Player.cs 21541-21562).
         string floorBlock = floorBlockOverride ?? (grounded ? GetStandingFloorBlockForBoots() : string.Empty);

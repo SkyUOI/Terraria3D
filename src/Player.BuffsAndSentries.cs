@@ -336,7 +336,10 @@ public partial class Player
 
     public int ComputeMeleeDamage(int baseDamage, bool forceCrit = false)
     {
-        int damage = Mathf.Max(1, (int)(baseDamage * MeleeDamageMultiplier + 5e-6f));
+        float multiplier = MeleeDamageMultiplier;
+        if (SelectedItemIsPsychoKnife)
+            multiplier += PsychoStealthDamageBonus;
+        int damage = Mathf.Max(1, (int)(baseDamage * multiplier + 5e-6f));
         return forceCrit ? damage * 2 : damage;
     }
 

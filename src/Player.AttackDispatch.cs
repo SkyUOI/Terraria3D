@@ -440,6 +440,9 @@ public partial class Player
                 "LastPrism" or "LunarFlareBook" => 10f / 60f,
                 "Terrarian" or "Kraken" or "Flairon" or "FlaironFlail" => 0.42f,
                 "RedsYoyo" or "ValkyrieYoyo" => 25f / 60f,
+                "FetidBaghnakhs" or "PsychoKnife" => 8f / 60f,
+                "TrueExcalibur" => 18f / 60f,
+                "TrueNightsEdge" => 32f / 60f,
                 "BubbleGun" => 9f / 60f,
                 "RazorbladeTyphoon" => 40f / 60f,
                 "PiercingStarlight" => 0.12f,
@@ -513,6 +516,9 @@ public partial class Player
             if (isWhipItem)
                 baseCooldown /= whipSpeed;
             bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
+            // Vanilla useTime 8 / useAnimation 8 melee weapons; with meleeSpeed up to 3x
+            // their itemTime goes below 0.08s, so the generic 0.12s/0.08s floors must not apply.
+            bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife";
             if (isMiningTool)
             {
                 // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
@@ -531,9 +537,16 @@ public partial class Player
                     useCooldown *= PickSpeedMultiplier;
                 else if (meleeSpeed != 1f)
                     useCooldown /= meleeSpeed;
-                _useCooldown = Math.Max(rapidWeapon ? 0.08f : 0.12f, useCooldown);
+                _useCooldown = Math.Max(
+                    ultraFastMelee ? 1f / 60f : rapidWeapon ? 0.08f : 0.12f, useCooldown);
                 if (MagicWeaponCatalog.Exists(selected.ItemId) || MagicWeaponSpec(selected.ItemId).BaseCost >= 0)
                     _useCooldown = Math.Max(1f / 60f, useCooldown);
+            }
+            if (selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or "TrueExcalibur" or "TrueNightsEdge")
+            {
+                // useAnimation == useTime for all four items (8/8, 8/8, 18/18, 32/32).
+                _swingDuration = _useCooldown;
+                _swingTimer = _useCooldown;
             }
 
             // Vanilla Player.ItemCheck_CutTiles Sickle (1786) branch: cut the targeted
@@ -718,6 +731,15 @@ public partial class Player
                 TryUseSpearWeapon(selected.ItemId, baseDamage, weaponCritBonus))
                 return;
 
+            // True Excalibur (674) and True Night's Edge (675): shoot-every-use
+            // aiStyle 190 spinning sword cones + True Night's Edge Projectile 973 blade.
+            if (selected.ItemId is "TrueExcalibur" or "TrueNightsEdge")
+            {
+                FireTrueSwordWeapon(selected.ItemId, baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
+
             PlayItemUseOrSwing(selected);
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
@@ -757,12 +779,17 @@ public partial class Player
                 {
                     if (isWhip && !whipHitIds.Add(collider.GetInstanceId()))
                         continue;
-                    bool crit = !isWhip && RollCritical(weaponCritBonus + MeleeCritChance);
+                    int critChance = weaponCritBonus + MeleeCritChance;
+                    if (!isWhip && selected.ItemId == "PsychoKnife")
+                        critChance = Mathf.Min(100, critChance + PsychoStealthBonusCrit);
+                    bool crit = !isWhip && RollCritical(critChance);
                     int damage = isWhip ? ComputeSummonDamage(baseDamage) : ComputeMeleeDamage(baseDamage);
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     float meleeKnockback = ApplySelectedPrefixKnockback(
                         type.KnockBack ?? 5f);
                     if (isWhip) meleeKnockback += MinionKnockbackBonus;
+                    if (!isWhip && selected.ItemId == "PsychoKnife")
+                        meleeKnockback *= PsychoStealthKnockbackMultiplier;
                     DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
 
                     // Hook: allow mods to modify item damage
@@ -807,6 +834,8 @@ public partial class Player
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;
                     meleeHitTarget ??= target;
+                    if (!isWhip && selected.ItemId == "PsychoKnife")
+                        ResetPsychoStealthOnHitOrHurt();
                     // Vanilla whips sweep their arc and can tag multiple enemies in one swing.
                     if (!isWhip)
                         break;

@@ -383,6 +383,7 @@ public partial class Enemy
     public const float Ai003FighterVortexLarvaMaxSpeedPx = 0.5f;
     public const float Ai003FighterVortexLarvaAccelPx = 0.03f;
     public const float Ai003FighterVortexLarvaDrag = 0.7f;
+    public const float Ai003FighterVortexSoldierMaxSpeedPx = 4f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -886,6 +887,13 @@ public partial class Enemy
                     doorPushAllowed: false, noJump: true,
                     accel: Ai003FighterVortexLarvaAccelPx,
                     drag: Ai003FighterVortexLarvaDrag),
+
+            // VortexSoldier 429 (runtime TypeId Vortexian, Lunar Events):
+            // speed-4 standard branch (accel .07, drag .8), flag8=true door
+            // push with flag25=false, flag10=true stuck counter, normal jumps,
+            // DespawnEncouragement_NotDiscouraged always true (dayImmune).
+            "LunarEnemy_429" or "VortexSoldier" or "Vortexian" =>
+                P(Ai003FighterVortexSoldierMaxSpeedPx, dayImmune: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

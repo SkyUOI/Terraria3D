@@ -12,6 +12,10 @@ namespace Terraria3D.entities.enemies;
 /// bounce -0.5 with min 2/1 speeds, water damping/lift, and every 20/40/60/80 ticks
 /// fires hostile Projectile 44 Demon Sickle (damage 21, 0.2 px/tick initial speed,
 /// *1.06 per tick from tick 30..99, 300 tick lifetime).
+/// Also covers the AI_014 family variants: Flying Snake NPC 226 (line-of-sight
+/// locked velocity-sign steering with 0.2/0.1 acceleration and 4/2.5 caps) and
+/// Queen Slime Purple minion NPC 660 (fast 0.35/0.3 acceleration, 6/5 caps,
+/// no water lift, no ranged volley).
 /// </summary>
 public partial class Enemy
 {
@@ -70,6 +74,22 @@ public partial class Enemy
     public const float VampireBatCounterSteerPx = 0.05f;
     public const float VampireBatHoverIncrement = 2f;
     public const float VampireBatTransformDistancePx = 200f;
+    // NPC 226 Flying Snake (NPC.cs 19545-19587).
+    public const float FlyingSnakeMaxHorizontalPx = 4f;
+    public const float FlyingSnakeHorizontalAccel = 0.2f;
+    public const float FlyingSnakeHorizontalCounter = 0.05f;
+    public const float FlyingSnakeHorizontalFast = 0.1f;
+    public const float FlyingSnakeMaxVerticalPx = 2.5f;
+    public const float FlyingSnakeVerticalAccel = 0.1f;
+    public const float FlyingSnakeVerticalCounter = 0.03f;
+    public const float FlyingSnakeVerticalFast = 0.05f;
+    // NPC 660 QueenSlimeMinionPurple (NPC.cs 19588-19640).
+    public const float QueenSlimeMinionMaxHorizontalPx = 6f;
+    public const float QueenSlimeMinionHorizontalAccel = 0.35f;
+    public const float QueenSlimeMinionHorizontalCounter = 0.175f;
+    public const float QueenSlimeMinionMaxVerticalPx = 5f;
+    public const float QueenSlimeMinionVerticalAccel = 0.3f;
+    public const float QueenSlimeMinionVerticalCounter = 0.225f;
 
     public enum Ai014Volley
     {
@@ -90,6 +110,8 @@ public partial class Enemy
     private bool _demonActive;
     private bool _ai014Hellbat;
     private bool _ai014VampireBat;
+    private bool _ai014FlyingSnake;
+    private bool _ai014QueenSlimeMinion;
     private bool _ai014WaterBehavior = true;
     private bool _ai014HarpyOrDemonCoefficients;
     private Ai014Volley _ai014Volley;
@@ -99,6 +121,8 @@ public partial class Enemy
 
     public bool IsDemon => _demonActive;
     public bool Ai014IsVampireBat => _ai014VampireBat;
+    public bool Ai014IsFlyingSnake => _ai014FlyingSnake;
+    public bool Ai014IsQueenSlimeMinion => _ai014QueenSlimeMinion;
     public int DemonVampireTransforms => _demonVampireTransforms;
     public bool Ai014UsesWater => _ai014WaterBehavior;
     public Ai014Volley DemonVolleyKind => _ai014Volley;
@@ -115,7 +139,10 @@ public partial class Enemy
         _demonActive = true;
         _ai014Hellbat = TypeId == "Hellbat";
         _ai014VampireBat = TypeId == "VampireBat";
-        _ai014WaterBehavior = TypeId is not ("Slimer" or "RedDevil" or "VampireBat");
+        _ai014FlyingSnake = TypeId == "FlyingSnake";
+        _ai014QueenSlimeMinion = TypeId == "QueenSlimeMinionPurple";
+        _ai014WaterBehavior = TypeId is not ("Slimer" or "RedDevil" or
+            "VampireBat" or "FlyingSnake" or "QueenSlimeMinionPurple");
         _ai014HarpyOrDemonCoefficients = TypeId is "Harpy" or "Demon" or "VoodooDemon";
         _ai014Volley = TypeId switch
         {
@@ -137,70 +164,101 @@ public partial class Enemy
         }
     }
 
-    private static float SteerDemonHorizontal(float value, float direction,
-        float fastStep, float counterStep)
+    private static float SteerDemonAxis(float value, float direction,
+        float maxSpeed, float accel, float counterStep, float fastStep)
     {
-        if (direction < 0f && value > -DemonHorizontalMaxSpeed)
+        if (direction > 0f && value < maxSpeed)
         {
-            value -= DemonHorizontalAccel;
-            if (value > DemonHorizontalMaxSpeed)
-                value -= fastStep;
-            else if (value > 0f)
-                value += counterStep;
-            if (value < -DemonHorizontalMaxSpeed)
-                value = -DemonHorizontalMaxSpeed;
-        }
-        else if (direction > 0f && value < DemonHorizontalMaxSpeed)
-        {
-            value += DemonHorizontalAccel;
-            if (value < -DemonHorizontalMaxSpeed)
+            value += accel;
+            if (value < -maxSpeed)
                 value += fastStep;
             else if (value < 0f)
                 value -= counterStep;
-            if (value > DemonHorizontalMaxSpeed)
-                value = DemonHorizontalMaxSpeed;
+            if (value > maxSpeed)
+                value = maxSpeed;
+        }
+        else if (direction < 0f && value > -maxSpeed)
+        {
+            value -= accel;
+            if (value > maxSpeed)
+                value -= fastStep;
+            else if (value > 0f)
+                value += counterStep;
+            if (value < -maxSpeed)
+                value = -maxSpeed;
         }
         return value;
     }
 
-    private static float SteerDemonVertical(float vy, float dirY, float fastDamp, float counterDamp)
-    {
-        if (dirY > 0f && vy < DemonVerticalMaxSpeed)
-        {
-            // Target above in Godot Y-up coordinates (vanilla directionY == -1).
-            vy += DemonVerticalAccel;
-            if (vy < -DemonVerticalMaxSpeed)
-                vy += fastDamp;
-            else if (vy < 0f)
-                vy -= counterDamp;
-            if (vy > DemonVerticalMaxSpeed)
-                vy = DemonVerticalMaxSpeed;
-        }
-        else if (dirY < 0f && vy > -DemonVerticalMaxSpeed)
-        {
-            vy -= DemonVerticalAccel;
-            if (vy > DemonVerticalMaxSpeed)
-                vy -= fastDamp;
-            else if (vy > 0f)
-                vy += counterDamp;
-            if (vy < -DemonVerticalMaxSpeed)
-                vy = -DemonVerticalMaxSpeed;
-        }
-        return vy;
-    }
+    private static float SteerDemonHorizontal(float value, float direction,
+        float fastStep, float counterStep) =>
+        SteerDemonAxis(value, direction, DemonHorizontalMaxSpeed,
+            DemonHorizontalAccel, counterStep, fastStep);
+
+    private static float SteerDemonVertical(float vy, float dirY, float fastDamp, float counterDamp) =>
+        SteerDemonAxis(vy, dirY, DemonVerticalMaxSpeed,
+            DemonVerticalAccel, counterDamp, fastDamp);
 
     internal static DemonState StepDemonState(DemonState state, Vector3 toTargetPx, bool wet,
-        bool hellbat = false, bool canHit = true, bool harpyOrDemonCoefficients = false)
+        bool hellbat = false, bool canHit = true, bool harpyOrDemonCoefficients = false,
+        bool flyingSnake = false, bool queenSlimeMinion = false)
     {
-        state.VelocityPxPerTick.X = SteerDemonHorizontal(
-            state.VelocityPxPerTick.X, Mathf.Sign(toTargetPx.X),
-            DemonHorizontalAccel, DemonHorizontalCounterSteer);
-        state.VelocityPxPerTick.Z = SteerDemonHorizontal(
-            state.VelocityPxPerTick.Z, Mathf.Sign(toTargetPx.Z),
-            DemonHorizontalAccel, DemonHorizontalCounterSteer);
-        state.VelocityPxPerTick.Y = SteerDemonVertical(
-            state.VelocityPxPerTick.Y, Mathf.Sign(toTargetPx.Y),
-            DemonVerticalFastDamp, DemonVerticalCounterDamp);
+        float dirX = Mathf.Sign(toTargetPx.X);
+        float dirZ = Mathf.Sign(toTargetPx.Z);
+        float dirY = Mathf.Sign(toTargetPx.Y);
+        if (flyingSnake && !canHit)
+        {
+            // NPC.cs 19478-19489: without line of sight keep moving along the
+            // velocity signs captured before TargetClosest (num230/num231).
+            dirX = state.VelocityPxPerTick.X < 0f ? -1f : 1f;
+            dirZ = state.VelocityPxPerTick.Z < 0f ? -1f :
+                (state.VelocityPxPerTick.Z > 0f ? 1f : 0f);
+            // Vanilla num231 = velocity.Y < 0 ? -1 : 1 (screen Y down), which
+            // in Godot Y-up keeps the current vertical direction.
+            dirY = state.VelocityPxPerTick.Y > 0f ? 1f : -1f;
+        }
+        if (queenSlimeMinion)
+        {
+            state.VelocityPxPerTick.X = SteerDemonAxis(
+                state.VelocityPxPerTick.X, dirX,
+                QueenSlimeMinionMaxHorizontalPx, QueenSlimeMinionHorizontalAccel,
+                QueenSlimeMinionHorizontalCounter, QueenSlimeMinionHorizontalAccel);
+            state.VelocityPxPerTick.Z = SteerDemonAxis(
+                state.VelocityPxPerTick.Z, dirZ,
+                QueenSlimeMinionMaxHorizontalPx, QueenSlimeMinionHorizontalAccel,
+                QueenSlimeMinionHorizontalCounter, QueenSlimeMinionHorizontalAccel);
+            state.VelocityPxPerTick.Y = SteerDemonAxis(
+                state.VelocityPxPerTick.Y, dirY,
+                QueenSlimeMinionMaxVerticalPx, QueenSlimeMinionVerticalAccel,
+                QueenSlimeMinionVerticalCounter, QueenSlimeMinionVerticalAccel);
+        }
+        else if (flyingSnake)
+        {
+            state.VelocityPxPerTick.X = SteerDemonAxis(
+                state.VelocityPxPerTick.X, dirX,
+                FlyingSnakeMaxHorizontalPx, FlyingSnakeHorizontalAccel,
+                FlyingSnakeHorizontalCounter, FlyingSnakeHorizontalFast);
+            state.VelocityPxPerTick.Z = SteerDemonAxis(
+                state.VelocityPxPerTick.Z, dirZ,
+                FlyingSnakeMaxHorizontalPx, FlyingSnakeHorizontalAccel,
+                FlyingSnakeHorizontalCounter, FlyingSnakeHorizontalFast);
+            state.VelocityPxPerTick.Y = SteerDemonAxis(
+                state.VelocityPxPerTick.Y, dirY,
+                FlyingSnakeMaxVerticalPx, FlyingSnakeVerticalAccel,
+                FlyingSnakeVerticalCounter, FlyingSnakeVerticalFast);
+        }
+        else
+        {
+            state.VelocityPxPerTick.X = SteerDemonHorizontal(
+                state.VelocityPxPerTick.X, dirX,
+                DemonHorizontalAccel, DemonHorizontalCounterSteer);
+            state.VelocityPxPerTick.Z = SteerDemonHorizontal(
+                state.VelocityPxPerTick.Z, dirZ,
+                DemonHorizontalAccel, DemonHorizontalCounterSteer);
+            state.VelocityPxPerTick.Y = SteerDemonVertical(
+                state.VelocityPxPerTick.Y, dirY,
+                DemonVerticalFastDamp, DemonVerticalCounterDamp);
+        }
 
         if (wet)
         {
@@ -457,7 +515,9 @@ public partial class Enemy
             return;
         }
         _demonState = StepDemonState(_demonState, toTargetPx,
-            _ai014WaterBehavior && wet, _ai014Hellbat, canHit, _ai014HarpyOrDemonCoefficients);
+            _ai014WaterBehavior && wet, _ai014Hellbat, canHit,
+            _ai014HarpyOrDemonCoefficients, _ai014FlyingSnake,
+            _ai014QueenSlimeMinion);
 
         Vector3 motion = _demonState.VelocityPxPerTick * DemonPixel;
         var collision = MoveAndCollide(motion);

@@ -236,7 +236,8 @@ public partial class Enemy : Entity
             ConfigureFungalSpore();
         if (TypeId is "Demon" or "VoodooDemon" or "Harpy" or "RedDevil" or "CaveBat" or
             "JungleBat" or "Hellbat" or "GiantBat" or "Slimer" or "IlluminantBat" or
-            "IceBat" or "Lavabat" or "GiantFlyingFox" or "SporeBat" or "VampireBat")
+            "IceBat" or "Lavabat" or "GiantFlyingFox" or "SporeBat" or "VampireBat" or
+            "FlyingSnake" or "QueenSlimeMinionPurple")
             ConfigureDemon();
         if (ResolveAi001SlimeKind(TypeId) != Ai001SlimeKind.None)
             ConfigureAi001Slime();

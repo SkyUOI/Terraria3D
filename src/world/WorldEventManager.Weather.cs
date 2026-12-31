@@ -866,6 +866,10 @@ public partial class WorldEventManager
     public float DeerclopsBlizzardEffectForTest =>
         _weatherOverlay?.DeerclopsBlizzardEffectForTest ?? 0f;
     public bool SnowScreenProjectionAvailableForTest => _weatherOverlay?.HasSnowProjection ?? false;
+    public float WeatherProjectionDepthForTest =>
+        _weatherOverlay?.WeatherProjectionDepthForTest ?? 4f;
+    public Vector3 SnowScreenPointWorldForTest(Vector2 screenPoint) =>
+        _weatherOverlay?.ProjectSnowScreenPointWorldForTest(screenPoint) ?? Vector3.Zero;
     public Vector3I SnowScreenPointCellForTest(Vector2 screenPoint) =>
         _weatherOverlay?.ProjectSnowScreenPointVoxelForTest(screenPoint) ??
         new Vector3I(int.MinValue, int.MinValue, int.MinValue);

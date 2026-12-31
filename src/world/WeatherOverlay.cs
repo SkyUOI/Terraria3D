@@ -176,7 +176,8 @@ public partial class WeatherOverlay : Control
         {
             var main = Manager?.MainScene;
             return main?.Terrain != null && main.Player != null &&
-                GodotObject.IsInstanceValid(main.Player);
+                GodotObject.IsInstanceValid(main.Player) && main.IsInsideTree() &&
+                main.GetViewport()?.GetCamera3D() != null;
         }
     }
     public void ClearWeatherParticlesForTest() => _particles.Clear();
@@ -1058,8 +1059,8 @@ public partial class WeatherOverlay : Control
         int overrideValue = Manager?.SandstormTileBlockingOverrideForTest ?? -1;
         if (overrideValue == 1) return true;
         if (overrideValue == 0) return false;
-        if (!TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell))
-            return false;
+        if (!TryProjectSnowScreenPoint(screenPoint, out Vector3I cell))
+            return true;
         if (!IsInWorldWithMargin(cell, 10)) return true;
         return Manager?.HasAnyWallAtCell(cell) == true;
     }
@@ -1097,63 +1098,68 @@ public partial class WeatherOverlay : Control
     }
 
     /// <summary>
-    /// Vanilla 2D tile plane mapping for weather overlays: a screen-aligned 16x16 px virtual
-    /// tile grid (16 px = 1 voxel) centered on the player's voxel cell at the player's local
-    /// Z slice. Tile indices map 1:1 to voxel cells, so tile lookups and 10x10 px solid box
-    /// overlaps are exact on the tile grid.
+    /// Camera-projected 3D weather plane: screen points are unprojected onto a
+    /// camera-facing plane 4 world units (8 voxels) ahead of the active Camera3D,
+    /// then converted to actual world X/Y/Z voxel cells via terrain.ToLocal. The
+    /// previous screen-aligned 16px virtual grid tied to the player's local Z slice
+    /// is removed; snow/sand spawn/wall/solid probes use real 3D cells.
     /// </summary>
-    private bool TryGetWeatherPlane(out Vector3I baseCell, out int centerTileX,
-        out int centerTileY)
+    public const float WeatherProjectionDepth = 4f;
+    public float WeatherProjectionDepthForTest => WeatherProjectionDepth;
+
+    private bool TryGetWeatherProjection(out Camera3D camera, out Vector2 viewport)
     {
-        baseCell = default;
-        centerTileX = 0;
-        centerTileY = 0;
+        camera = null!;
+        viewport = Size;
         var main = Manager?.MainScene;
-        var terrain = main?.Terrain;
-        var player = main?.Player;
-        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player))
-            return false;
-        Vector2 viewport = Size;
+        if (main?.Terrain == null || !main.IsInsideTree()) return false;
+        camera = main.GetViewport()?.GetCamera3D() ?? null!;
+        if (camera == null || !GodotObject.IsInstanceValid(camera)) return false;
         if (viewport.X <= 0f || viewport.Y <= 0f)
         {
             var vp = IsInsideTree() ? GetViewport() : null;
             viewport = vp != null ? vp.GetVisibleRect().Size : new Vector2(1920f, 1080f);
         }
-        Vector3 p = terrain.ToLocal(player.GlobalPosition);
-        baseCell = new Vector3I(
-            Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z));
-        centerTileX = Mathf.FloorToInt(viewport.X * 0.5f / 16f);
-        centerTileY = Mathf.FloorToInt(viewport.Y * 0.5f / 16f);
+        return viewport.X > 0f && viewport.Y > 0f;
+    }
+
+    private bool TryProjectScreenToWeatherWorld(Vector2 screenPoint, out Vector3 world)
+    {
+        world = default;
+        if (!TryGetWeatherProjection(out Camera3D camera, out Vector2 viewport))
+            return false;
+        float depth = WeatherProjectionDepth;
+        float halfH = depth * Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
+        float halfW = halfH * (viewport.X / viewport.Y);
+        float ndcX = (screenPoint.X / viewport.X) * 2f - 1f;
+        float ndcY = 1f - (screenPoint.Y / viewport.Y) * 2f;
+        var local = new Vector3(ndcX * halfW, ndcY * halfH, -depth);
+        world = camera.GlobalTransform * local;
         return true;
     }
+
+    public Vector3 ProjectSnowScreenPointWorldForTest(Vector2 screenPoint) =>
+        TryProjectScreenToWeatherWorld(screenPoint, out Vector3 world) ? world : Vector3.Zero;
 
     private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
     {
         cell = default;
-        if (!TryGetWeatherPlane(out Vector3I baseCell, out int centerTileX,
-                out int centerTileY)) return false;
-        int tx = Mathf.FloorToInt(screenPoint.X / 16f);
-        int ty = Mathf.FloorToInt(screenPoint.Y / 16f);
+        var terrain = Manager?.MainScene?.Terrain;
+        if (terrain == null || !TryProjectScreenToWeatherWorld(screenPoint, out Vector3 world))
+            return false;
+        Vector3 voxel = terrain.ToLocal(world);
         cell = new Vector3I(
-            baseCell.X + tx - centerTileX,
-            baseCell.Y - (ty - centerTileY),
-            baseCell.Z);
+            Mathf.FloorToInt(voxel.X), Mathf.FloorToInt(voxel.Y), Mathf.FloorToInt(voxel.Z));
         return true;
     }
-
-    private static Vector2 SnowTileCellCenter(Vector2 screenPoint) => new(
-        Mathf.Floor(screenPoint.X / 16f) * 16f + 8f,
-        Mathf.Floor(screenPoint.Y / 16f) * 16f + 8f);
 
     private bool IsSnowSpawnBlockedAtScreen(Vector2 screenPoint, VoxelTool? tool)
     {
         int overrideValue = Manager?.SnowTileBlockingOverrideForTest ?? -1;
         if (overrideValue == 1) return true;
         if (overrideValue == 0) return false;
-        // Vanilla tile lookup uses num6/16, num7/16: check the projected center of the
-        // containing 16x16 px virtual tile cell.
-        if (!TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell))
-            return false;
+        if (!TryProjectSnowScreenPoint(screenPoint, out Vector3I cell))
+            return true;
         if (!WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z)) return true;
         if (tool != null)
         {
@@ -1169,35 +1175,43 @@ public partial class WeatherOverlay : Control
         if (overrideValue == 0) return false;
         if (overrideValue == 1) return true;
         if (tool == null) return false;
-        if (!TryGetWeatherPlane(out Vector3I baseCell, out int centerTileX,
-                out int centerTileY)) return false;
+        var terrain = Manager?.MainScene?.Terrain;
+        if (terrain == null) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): tile cells whose
-        // 16x16 px rectangle intersects [x-5,x+5] x [y-5,y+5]; mapped 1:1 to voxel cells.
-        float left = screenPoint.X - 5f;
-        float right = screenPoint.X + 5f;
-        float top = screenPoint.Y - 5f;
-        float bottom = screenPoint.Y + 5f;
-        int minTx = Mathf.FloorToInt(left / 16f) - 1;
-        int maxTx = Mathf.FloorToInt(right / 16f) + 2;
-        int minTy = Mathf.FloorToInt(top / 16f) - 1;
-        int maxTy = Mathf.FloorToInt(bottom / 16f) + 2;
-        for (int tx = minTx; tx <= maxTx; tx++)
+        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): project all four
+        // corners of the 10x10 px screen rectangle onto the 3D weather plane and check
+        // every actual voxel cell overlapped by its terrain-space AABB.
+        Vector2[] corners =
+        [
+            screenPoint + new Vector2(-5f, -5f),
+            screenPoint + new Vector2(5f, -5f),
+            screenPoint + new Vector2(-5f, 5f),
+            screenPoint + new Vector2(5f, 5f),
+        ];
+        Vector3 localMin = new(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        Vector3 localMax = new(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+        foreach (Vector2 corner in corners)
         {
-            float tileLeft = tx * 16f;
-            if (!(right > tileLeft && left < tileLeft + 16f)) continue;
-            for (int ty = minTy; ty <= maxTy; ty++)
-            {
-                float tileTop = ty * 16f;
-                if (!(bottom > tileTop && top < tileTop + 16f)) continue;
-                var cell = new Vector3I(
-                    baseCell.X + tx - centerTileX,
-                    baseCell.Y - (ty - centerTileY),
-                    baseCell.Z);
-                if (Blocks.IsSolidModel((int)tool.GetVoxel(cell)))
-                    return true;
-            }
+            if (!TryProjectScreenToWeatherWorld(corner, out Vector3 world)) continue;
+            Vector3 local = terrain.ToLocal(world);
+            localMin = localMin.Min(local);
+            localMax = localMax.Max(local);
         }
+        if (float.IsInfinity(localMin.X)) return false;
+        int minX = Mathf.FloorToInt(localMin.X);
+        int maxX = Mathf.FloorToInt(localMax.X);
+        int minY = Mathf.FloorToInt(localMin.Y);
+        int maxY = Mathf.FloorToInt(localMax.Y);
+        int minZ = Mathf.FloorToInt(localMin.Z);
+        int maxZ = Mathf.FloorToInt(localMax.Z);
+        for (int x = minX; x <= maxX; x++)
+            for (int y = minY; y <= maxY; y++)
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    if (!WorldPlan.IsWithinWorldBounds(x, y, z)) continue;
+                    if (Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, y, z))))
+                        return true;
+                }
         return false;
     }
 
@@ -1206,7 +1220,7 @@ public partial class WeatherOverlay : Control
             Manager?.SnowTileBlockingOverrideForTest ?? -1);
 
     public Vector3I ProjectSnowScreenPointVoxelForTest(Vector2 screenPoint) =>
-        TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell)
+        TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)
             ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
 
     public Vector3I ProjectSnowRawScreenPointVoxelForTest(Vector2 screenPoint) =>

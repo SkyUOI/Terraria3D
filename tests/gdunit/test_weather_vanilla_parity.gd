@@ -2081,27 +2081,32 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	events.ClearWeatherParticlesForTest()
 
-	# 1. Main.snowing wall/tile check mapped via screen->world voxel projection.
+	# 1. Main.snowing wall/tile check mapped via camera projection to real 3D cells.
 	assert_bool(bool(events.SnowScreenProjectionAvailableForTest)).override_failure_message(
 		"Headless world must expose active camera + terrain for snowing projection").is_true()
 	var viewport_size := get_viewport().get_visible_rect().size
-	# Center of a 16x16 px vanilla tile cell near the screen center.
-	var probe := Vector2(
-		floor(viewport_size.x / 32.0) * 16.0 + 8.0,
-		floor(viewport_size.y / 32.0) * 16.0 + 8.0)
+	# Upper-screen probe: camera-projected weather plane cell is open sky.
+	var probe := Vector2(viewport_size.x * 0.5, viewport_size.y * 0.25) + Vector2(0.5, 0.5)
 	var cell: Vector3i = events.SnowScreenPointCellForTest(probe)
 	assert_bool(cell.x != -2147483648).is_true()
-	# Vanilla 16px tile lookup: all points in the same 16x16 cell use the same tile;
-	# the adjacent 16px cell maps one voxel away (16px = 1 voxel).
-	assert_bool(events.SnowScreenPointCellForTest(probe + Vector2(7.0, 7.0)) == cell).override_failure_message(
-		"Points within a 16x16 px tile cell must project to the same snow tile").is_true()
-	var next_tile_cell: Vector3i = events.SnowScreenPointCellForTest(probe + Vector2(8.0, 0.0))
-	assert_bool(next_tile_cell == cell + Vector3i(1, 0, 0)).override_failure_message(
-		"Adjacent 16px tile cell must map exactly one voxel +X, got %s vs %s" % [
-			str(next_tile_cell), str(cell)]).is_true()
-	var lower_tile_cell: Vector3i = events.SnowScreenPointCellForTest(probe + Vector2(0.0, 8.0))
-	assert_bool(lower_tile_cell == cell + Vector3i(0, -1, 0)).override_failure_message(
-		"Lower 16px tile cell must map exactly one voxel -Y").is_true()
+	# Camera-projected 3D weather plane at fixed forward depth, not local-Z virtual grid.
+	var cam := world.get_viewport().get_camera_3d()
+	var projection_depth := float(events.WeatherProjectionDepthForTest)
+	assert_float(projection_depth).is_equal_approx(4.0, 0.0001)
+	var projected_world: Vector3 = events.SnowScreenPointWorldForTest(probe)
+	var camera_forward: Vector3 = -cam.global_transform.basis.z
+	assert_float((projected_world - cam.global_position).dot(camera_forward)).override_failure_message(
+		"Snow screen projection must lie on camera-facing weather plane at depth 4").is_equal_approx(
+			projection_depth, 0.001)
+	var projected_local: Vector3 = terrain.to_local(projected_world)
+	var expected_cell := Vector3i(floor(projected_local.x), floor(projected_local.y), floor(projected_local.z))
+	assert_bool(cell == expected_cell).override_failure_message(
+		"Snow screen point must map to the actual world X/Y/Z voxel cell, got %s vs %s" % [
+			str(cell), str(expected_cell)]).is_true()
+	var player_local: Vector3 = terrain.to_local(player.global_position)
+	if absf(camera_forward.z) > 0.1:
+		assert_bool(cell.z != int(floor(player_local.z))).override_failure_message(
+			"Snow projection must not be fixed to the player's local-Z slice").is_true()
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
 	# Clear probe cell so it is known inactive (vanilla !tile.nactive()).
@@ -2130,7 +2135,8 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	for shift in range(16):
 		# Half-pixel offset avoids landing exactly on tile boundaries so the
 		# strict vanilla rect overlap `boxRight > tileLeft` can cross.
-		var candidate := viewport_size * 0.5 + Vector2(shift, shift) + Vector2(0.5, 0.5)
+		var candidate := (Vector2(viewport_size.x * 0.5, viewport_size.y * 0.25) +
+			Vector2(shift, shift) + Vector2(0.5, 0.5))
 		var candidate_center: Vector3i = events.SnowRawScreenPointCellForTest(candidate)
 		var candidate_corner: Vector3i = events.SnowRawScreenPointCellForTest(
 			candidate + Vector2(5.0, 5.0))
@@ -2163,8 +2169,11 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	events.SnowSpawnHorizontalOverrideForTest = -1.0
 
 	# 2. Dust 76 collision damping: scale += 0.009 then *0.9, velocity *= 0.25.
+	# Dust.Update moves position += velocity first: 600px/s * 1/60 = +10px screen y.
 	events.SnowTileBlockingOverrideForTest = -1
-	tool.set_voxel(cell, int(world.GetBlockModel("Stone")))
+	var snow_collision_cell: Vector3i = events.SnowRawScreenPointCellForTest(
+		probe + Vector2(0.0, 10.0))
+	tool.set_voxel(snow_collision_cell, int(world.GetBlockModel("Stone")))
 	events.ClearWeatherParticlesForTest()
 	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
@@ -2173,7 +2182,7 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	assert_float(events.FirstSnowDustVelocityForTest.y).override_failure_message(
 		"Dust 76 collision: velocity.y *= 0.25").is_equal_approx(150.0, 0.01)
 	# Without solid collision only scale += 0.009 and velocity stays unchanged.
-	tool.set_voxel(cell, 0)
+	tool.set_voxel(snow_collision_cell, 0)
 	events.ClearWeatherParticlesForTest()
 	events.AddSnowParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
@@ -2552,9 +2561,7 @@ func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
 	events.SetSandstormZoneForTest(false)
 	events.SetWindForTest(0.0, 0.0)
 	var viewport_size := get_viewport().get_visible_rect().size
-	var probe := Vector2(
-		floor(viewport_size.x / 32.0) * 16.0 + 8.0,
-		floor(viewport_size.y / 32.0) * 16.0 + 8.0)
+	var probe := Vector2(viewport_size.x * 0.5, viewport_size.y * 0.25) + Vector2(0.5, 0.5)
 	var cell: Vector3i = events.SnowScreenPointCellForTest(probe)
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE

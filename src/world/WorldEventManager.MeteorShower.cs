@@ -340,7 +340,7 @@ public partial class WorldEventManager
         int cues = GD.RandRange(1, 3);
         for (int i = 0; i < cues; i++)
         {
-            SoundManager.Play($"meteor_shower_{GD.RandRange(0, 5)}", -2f, 0.25f);
+            SoundManager.PlayTrackedSoundIdStyle("MeteorShower", worldPos);
             MeteorShowerSoundCues++;
         }
         DeerclopsDustBurst.Spawn(this, worldPos, 10, new Color("ff8a72"), 2.8f, 0.65f, 0.55f,

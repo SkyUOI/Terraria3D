@@ -945,7 +945,7 @@ public partial class Boss
                 _cultistRitualEffect = effect;
             }
         }
-        SoundManager.Play("Item_123", -4f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_123");
     }
 
     private void SpawnCultistRitualDragon()

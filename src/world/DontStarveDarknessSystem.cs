@@ -88,7 +88,7 @@ public partial class DontStarveDarknessSystem : Node
             {
                 // Vanilla DontStarveDarknessDamageDealer: SoundID.Item1 at player.Center,
                 // Hurt(PlayerDeathReason.ByOther(17), 250, 0), then reset the hit timer.
-                SoundManager.Play("Item_1", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Item_1");
                 if (player.TakeDontStarveDarknessDamage(DamagePerHit))
                     DamageHitsForTest++;
                 _darknessHitTimer = 0;

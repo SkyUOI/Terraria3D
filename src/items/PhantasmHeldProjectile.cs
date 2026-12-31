@@ -128,7 +128,7 @@ public partial class PhantasmHeldProjectile : Node3D
             // Vanilla suppresses the first held-projectile Item5 because the item
             // use itself already played Item5 at ai[0] == 1.
             if (Ai0 > 1f)
-                SoundManager.Play(PhantasmCatalog.UseSound, -7f, 0.05f);
+                SoundManager.PlayLegacyNamedCue(PhantasmCatalog.UseSound);
         }
 
         GlobalPosition = OwnerPlayer.GetPhantasmHeldAnchor(AimDirection);

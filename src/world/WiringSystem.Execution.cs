@@ -19,7 +19,7 @@ public partial class WiringSystem
         {
             if (net.IsClient)
             {
-                SoundManager.Play("Menu_Tick", -3f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 net.RequestWiringPulse(origin, colorIndex);
                 return 1;
             }
@@ -35,7 +35,7 @@ public partial class WiringSystem
     {
         if (colorIndex < 0 || colorIndex > 3) return 0;
         if (!_wiresByColor[colorIndex].Contains(origin)) return 0;
-        SoundManager.Play("Menu_Tick", -3f);
+        SoundManager.PlayLegacyNamedCue("Menu_Tick");
         ToggleSourceDevice(origin);
         int total = PulseColor([origin], (WireColor)colorIndex);
         FlushLogicGates();
@@ -57,7 +57,7 @@ public partial class WiringSystem
         {
             if (net.IsClient)
             {
-                SoundManager.Play("Mech_0", pitchJitter: 0.1f);
+                SoundManager.PlayLegacyNamedCue("Mech_0");
                 net.RequestWiringGemLockPulse(center, normal);
                 return;
             }
@@ -71,7 +71,7 @@ public partial class WiringSystem
 
     internal void TriggerGemLockLocal(Vector3I center, Vector3I normal)
     {
-        SoundManager.Play("Mech_0", pitchJitter: 0.1f);
+        SoundManager.PlayLegacyNamedCue("Mech_0");
         var across = new Vector3I(normal.Z, 0, -normal.X);
         var sources = new HashSet<Vector3I>();
         for (int x = -1; x <= 1; x++)
@@ -729,7 +729,7 @@ public partial class WiringSystem
             dev.Disabled = true;
             RefreshDeviceVisual(dev);
         }
-        SoundManager.Play("Mech_0", -7f, 0.12f);
+        SoundManager.PlayLegacyNamedCue("Mech_0");
         if (MainScene == null) return;
         Vector3 spawn = origin + dir * 0.45f;
         var projectile = new MagicProjectile
@@ -807,7 +807,7 @@ public partial class WiringSystem
                 PumpTransferEvents++;
                 PumpTransferredLevels += moved;
                 LastPumpTransferAmount = moved;
-                SoundManager.Play("Mech_0", -8f, 0.08f);
+                SoundManager.PlayLegacyNamedCue("Mech_0");
                 if (level <= 0) break;
             }
         }
@@ -856,7 +856,7 @@ public partial class WiringSystem
             }
         if (!moved) return;
         TeleportCount++;
-        SoundManager.Play("Item_6", -3f);
+        SoundManager.PlayLegacyNamedCue("Item_6");
     }
 
     private static bool IsOnTeleporterPad(Vector3 position, Vector3 padCenter)

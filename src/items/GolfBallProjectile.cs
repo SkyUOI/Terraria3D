@@ -234,7 +234,7 @@ public partial class GolfBallProjectile : Node3D
                     ownerName, ballName, StrokeCount);
             }
             SunkCupBroadcastsForTest++;
-            SoundManager.Play("Item_129", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Item_129");
         }
         Finish();
     }

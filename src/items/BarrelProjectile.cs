@@ -159,7 +159,7 @@ public partial class BarrelProjectile : Node3D
                     Bounced = true;
                     BounceCount++;
                     GlobalPosition = hitPos + normal * 0.35f;
-                    SoundManager.Play("Tink_0", -7f, 0.12f);
+                    SoundManager.PlayLegacyNamedCue("Tink_0");
                     return;
                 }
             }

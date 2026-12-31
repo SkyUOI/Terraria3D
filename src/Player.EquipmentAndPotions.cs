@@ -760,7 +760,7 @@ public partial class Player
         if (SoundManager.Instance != null)
             SoundManager.Instance.PlayLegacy(2, 3, GlobalPosition);
         else
-            SoundManager.Play("Item_3", -4f, 0.06f);
+            SoundManager.PlayLegacyNamedCue("Item_3");
     }
 
     private void CancelPendingPotionUse()

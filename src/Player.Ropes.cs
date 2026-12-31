@@ -63,7 +63,7 @@ public partial class Player
         _main.Network?.NotifyLocalVoxelEdit(voxelPos, modelId);
         _main.MossSystem?.NotifyBlockChanged(voxelPos, modelId);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.Play("Dig_0", -6f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         return true;
     }
 
@@ -107,7 +107,7 @@ public partial class Player
         _main.AddChild(projectile);
         projectile.GlobalPosition = origin;
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.Play("Item_1", -4f, 0.06f);
+        SoundManager.PlayLegacyNamedCue("Item_1");
         return true;
     }
 

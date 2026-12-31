@@ -1152,7 +1152,7 @@ public partial class FallingBlockSystem : Node3D
         LastDebrisImpactX = debris.X;
         LastDebrisImpactY = debris.Y;
         Vector3 worldCenter = MainScene.Terrain.ToGlobal(DebrisLocalCenter(debris));
-        SoundManager.PlayAt("Item_127", worldCenter, -5f, 0.1f);
+        SoundManager.PlayLegacyNamedCue("Item_127", worldCenter);
         int dustId = CrackedBrickDebrisDustId(debris.ProjectileId);
         if (dustId >= 0)
         {

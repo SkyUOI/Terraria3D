@@ -848,7 +848,7 @@ public partial class SpecialEquipmentController : Node3D
         ActiveHookKind = spec.Kind;
         ActiveHookItemId = spec.ItemId;
         UpdateHookVisuals();
-        SoundManager.Play(antiGravity ? "Item_1" : "Tink_0", -4f);
+        SoundManager.PlayLegacyNamedCue(antiGravity ? "Item_1" : "Tink_0");
         return true;
     }
 
@@ -884,7 +884,7 @@ public partial class SpecialEquipmentController : Node3D
             _trackAxis = 0;
             TrackSpeed = 0f;
             ApplyMountVisuals();
-            SoundManager.Play("Menu_Close", -4f);
+            SoundManager.PlayLegacyNamedCue("Menu_Close");
             return false;
         }
         string kind = ResolveMountKind();
@@ -908,7 +908,7 @@ public partial class SpecialEquipmentController : Node3D
             "Scutlix" => "Item_90",
             _ => "Double_Jump",
         };
-        SoundManager.Play(mountSound, -4f, 0.06f);
+        SoundManager.PlayLegacyNamedCue(mountSound);
         return true;
     }
 
@@ -1566,7 +1566,7 @@ public partial class SpecialEquipmentController : Node3D
             DetachTrack();
             _trackReattachCooldown = 0.28f;
             TrackJumpedOffThisTick = true;
-            SoundManager.Play("Double_Jump", -4f, 0.05f);
+            SoundManager.PlayLegacyNamedCue("Double_Jump");
             return false;
         }
 
@@ -1650,7 +1650,7 @@ public partial class SpecialEquipmentController : Node3D
             {
                 TrackPressurePulses++;
                 player.MainScene?.Wiring?.TriggerAt(trackCell);
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
             }
             else if (trackId == "BoosterTrack")
             {
@@ -1757,7 +1757,7 @@ public partial class SpecialEquipmentController : Node3D
                     : Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
                 s += boostDir * 4f;
                 TrackBoostsTriggered++;
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
             }
             float centerErr = (trackCell.Z + 0.5f) - localCenter.Z;
             float lateral = Mathf.Clamp(centerErr * Constants.BlockSize * 10f, -2.2f, 2.2f);
@@ -1779,7 +1779,7 @@ public partial class SpecialEquipmentController : Node3D
                     : Mathf.Abs(s) > 0.1f ? Mathf.Sign(s) : (Mathf.Abs(input) > 0.05f ? Mathf.Sign(input) : 1f);
                 s += boostDir * 4f;
                 TrackBoostsTriggered++;
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
             }
             float centerErr = (trackCell.X + 0.5f) - localCenter.X;
             float lateral = Mathf.Clamp(centerErr * Constants.BlockSize * 10f, -2.2f, 2.2f);
@@ -1845,7 +1845,7 @@ public partial class SpecialEquipmentController : Node3D
                 _trackReattachCooldown = 0.25f;
                 TrackRampLaunchedThisTick = true;
                 TrackRampLaunches++;
-                SoundManager.Play("Menu_Tick", -4f, 0.06f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 return false;
             }
             if (magnetResult.HitOpenEnd)
@@ -1876,13 +1876,13 @@ public partial class SpecialEquipmentController : Node3D
                     newAlong = 0f;
                     TrackBumperStoppedThisTick = true;
                     TrackRegularBumperHits++;
-                    SoundManager.Play("Menu_Tick", -6f, 0.05f);
+                    SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 }
                 else if (magnetResult.BouncyBumper)
                 {
                     TrackBumperBouncedThisTick = true;
                     TrackBouncyBumperHits++;
-                    SoundManager.Play("Menu_Tick", -4f, 0.05f);
+                    SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 }
                 velocity = axis == 1
                     ? new Vector3(newAlong, 0f, velocity.Z)
@@ -1950,7 +1950,7 @@ public partial class SpecialEquipmentController : Node3D
                         _trackReattachCooldown = 0.25f;
                         TrackRampLaunchedThisTick = true;
                         TrackRampLaunches++;
-                        SoundManager.Play("Menu_Tick", -4f, 0.06f);
+                        SoundManager.PlayLegacyNamedCue("Menu_Tick");
                         return false;
                     }
                     if (marker == -4)
@@ -1979,7 +1979,7 @@ public partial class SpecialEquipmentController : Node3D
                         TrackSpeed = Mathf.Abs(bounced);
                         TrackBumperBouncedThisTick = true;
                         TrackBouncyBumperHits++;
-                        SoundManager.Play("Menu_Tick", -4f, 0.05f);
+                        SoundManager.PlayLegacyNamedCue("Menu_Tick");
                     }
                     else
                     {
@@ -1989,7 +1989,7 @@ public partial class SpecialEquipmentController : Node3D
                         TrackSpeed = 0f;
                         TrackBumperStoppedThisTick = true;
                         TrackRegularBumperHits++;
-                        SoundManager.Play("Menu_Tick", -6f, 0.05f);
+                        SoundManager.PlayLegacyNamedCue("Menu_Tick");
                     }
                 }
             }
@@ -2013,7 +2013,7 @@ public partial class SpecialEquipmentController : Node3D
         float targetCenterLocalY = surface + feetOffsetLocal;
         float targetWorldY = terrain.ToGlobal(new Vector3(0f, targetCenterLocalY, 0f)).Y;
         player.GlobalPosition = new Vector3(player.GlobalPosition.X, targetWorldY, player.GlobalPosition.Z);
-        if (newlyAttached) SoundManager.Play("Menu_Tick", -4f, 0.08f);
+        if (newlyAttached) SoundManager.PlayLegacyNamedCue("Menu_Tick");
         return true;
     }
 

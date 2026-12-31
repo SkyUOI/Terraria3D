@@ -279,7 +279,7 @@ public partial class WorldEventManager
     private void LandFallenStar(Vector3 worldPos)
     {
         FallenStarsLanded++;
-        SoundManager.Play("Item_10", -3f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Item_10");
         // Vanilla projectile 12 impact: cornflower-blue and gold dust ring.
         DeerclopsDustBurst.Spawn(this, worldPos, 6, new Color("9fd4ff"), 2.2f, 0.55f, 0.45f,
             0.13f, "fallen_star_dust");

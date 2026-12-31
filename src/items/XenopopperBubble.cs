@@ -149,7 +149,7 @@ public partial class XenopopperBubble : Node3D
             bullet.GlobalPosition = GlobalPosition;
         }
         BulletsFired = 1;
-        SoundManager.Play("Item_96", -8f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Item_96");
         QueueFree();
     }
 }

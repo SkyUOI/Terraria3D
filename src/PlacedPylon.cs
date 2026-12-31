@@ -463,7 +463,7 @@ public static class PylonNetwork
         if (player == null || destination == null) return false;
         player.GlobalPosition = destination.GlobalPosition + Vector3.Up * 1.1f;
         player.Velocity = Vector3.Zero;
-        SoundManager.Play("Item_6", -4f, 0.04f);
+        SoundManager.PlayLegacyNamedCue("Item_6");
         return true;
     }
 

@@ -279,6 +279,6 @@ public partial class Player
         };
         _main.AddChild(beam);
         LaserDrillBeamCount++;
-        SoundManager.Play("Item_132", -8f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_132");
     }
 }

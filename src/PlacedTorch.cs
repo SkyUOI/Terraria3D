@@ -380,7 +380,7 @@ public partial class PlacedTorch : Node3D
         if (playSplash)
             SoundManager.PlaySplash();
         else
-            SoundManager.Play("Dig_0", -6f, 0.08f);
+            SoundManager.PlayLegacyNamedCue("Dig_0");
         if (!IsNetworkProxy)
             main?.SpawnManager?.SpawnDroppedItem(IconItemId, 1, GlobalPosition + Vector3.Up * 0.25f);
         main?.Network?.NotifyHostTorchRemoved(cell);

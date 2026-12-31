@@ -84,7 +84,7 @@ public partial class Player
                 {
                     _main.Network?.NotifyWallPlaced(smart.VoxelPos, smart.WallNormal, wallItemId);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    SoundManager.Play("Dig_0", -5f);
+                    SoundManager.PlayLegacyNamedCue("Dig_0");
                     return true;
                 }
                 return false;
@@ -193,7 +193,7 @@ public partial class Player
         if (trophy == null) return false;
         _main.Network?.NotifyWallDecorationPlaced(trophy);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.Play("Menu_Tick", -4f, 0.04f);
+        SoundManager.PlayLegacyNamedCue("Menu_Tick");
         return true;
     }
 
@@ -233,7 +233,7 @@ public partial class Player
             if (!wiring.PlaceWireColor(voxelPos, WiringSystem.WireRed)) return false;
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             _main.Network?.NotifyPlayerWiringOperation("wire", voxelPos, WiringSystem.WireRed, string.Empty);
-            SoundManager.Play("Menu_Tick", -3f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
         if (WiringSystem.IsWiringDeviceItem(itemId))
@@ -241,7 +241,7 @@ public partial class Player
             if (!wiring.PlaceDeviceItem(voxelPos, itemId)) return false;
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             _main.Network?.NotifyPlayerWiringOperation("device", voxelPos, 0, itemId);
-            SoundManager.Play("Menu_Tick", -3f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
         if (itemId == "WireCutter")
@@ -249,14 +249,14 @@ public partial class Player
             int cut = wiring.CutWiresAt(voxelPos);
             if (cut <= 0) return false;
             _main.Network?.NotifyPlayerWiringOperation("cut", voxelPos, 0, string.Empty);
-            SoundManager.Play("Menu_Tick", -3f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
         if (itemId == "ActuationRod")
         {
             int toggled = wiring.ActuateNear(voxelPos, 2);
             if (toggled <= 0) return false;
-            SoundManager.Play("Mech_0", -4f, 0.08f);
+            SoundManager.PlayLegacyNamedCue("Mech_0");
             return true;
         }
         int color = WiringSystem.WrenchColorIndex(itemId);
@@ -270,7 +270,7 @@ public partial class Player
             if (itemId is "MulticolorWrench" or "WireKite")
                 MulticolorWrenchColorIndex = (color + 1) & 3;
             _main.Network?.NotifyPlayerWiringOperation("wire", voxelPos, color, string.Empty);
-            SoundManager.Play("Menu_Tick", -3f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
         return false;
@@ -326,7 +326,7 @@ public partial class Player
             _main.AddChild(pylon);
             _main.Network?.NotifyPylonPlaced(pylon);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
 
@@ -370,7 +370,7 @@ public partial class Player
             _main.AddChild(torch);
             _main.Network?.NotifyTorchPlaced(voxelPos, torchStyle);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Dig_0", -6f, 0.08f);
+            SoundManager.PlayLegacyNamedCue("Dig_0");
             return true;
         }
 
@@ -390,7 +390,7 @@ public partial class Player
             if (trophy == null) return false;
             _main.Network?.NotifyRelicPlaced(trophy);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
 
@@ -420,7 +420,7 @@ public partial class Player
             _main.AddChild(table);
             _main.Network?.NotifyStationPlaced(table);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
 
@@ -440,7 +440,7 @@ public partial class Player
             };
             _main.AddChild(stand);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
 
@@ -537,7 +537,7 @@ public partial class Player
                 return false;
             _main.Network?.NotifyWallPlaced(solidCell, wallNormal, selected.ItemId);
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-            SoundManager.Play("Dig_0", -5f);
+            SoundManager.PlayLegacyNamedCue("Dig_0");
             return true;
         }
 
@@ -557,7 +557,7 @@ public partial class Player
             {
                 if (!PlacedHouseItem.FloorFits(_main, voxelPos, cells)) return false;
                 if (cells.X % 2 == 0) worldPos.X += Constants.BlockSize / 2;
-                SoundManager.Play("Dig_1", -5f);
+                SoundManager.PlayLegacyNamedCue("Dig_1");
             }
             else if (!PlacedHouseItem.CanPlaceSmallDecor(_main, voxelPos, selected.ItemId))
             {
@@ -757,7 +757,7 @@ public partial class Player
                 table.GlobalPosition.DistanceTo(GlobalPosition) <= maxDistance)
             {
                 ApplyBuff("WarTable", 1800f);
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 return true;
             }
         }

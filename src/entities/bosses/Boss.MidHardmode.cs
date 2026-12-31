@@ -140,7 +140,7 @@ public partial class Boss
         hazard.ArcGravity = data.Gravity;
 
         // Vanilla SoundID.Item150 + three dust 31 particles at the projectile position.
-        SoundManager.PlayAt("Item_150", position, -4f, 0.04f);
+        SoundManager.PlayLegacyNamedCue("Item_150", position);
         Terraria3D.entities.VanillaDustBurst.Spawn(main, position, 31, 3, 1.5f, 0.45f, 0.45f,
             0.8f, "mechdusa_reflect_dust");
 

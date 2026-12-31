@@ -1144,7 +1144,7 @@ public partial class BossHazardProjectile : Node3D
         int baseDamage = TreeShakeConfiguredBaseDamage;
         TreeShakeLastExplosionBaseDamage = baseDamage;
         TreeShakeLastExplosionRadiusTiles = trapBomb ? TreeShakeRules.TrapBombExplosionRadiusTiles : 0;
-        SoundManager.Play("Item_14", -3f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Item_14");
         SpawnTreeShakeBombFlash(main, center, BoltColor, trapBomb ? 1f : 0.82f);
 
         float explosionRadius = TreeShakeRules.BombExplosionBoxPx * 0.5f * pxToWorld;

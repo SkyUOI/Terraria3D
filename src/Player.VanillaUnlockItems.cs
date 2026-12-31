@@ -271,12 +271,12 @@ public partial class Player
             float strength = GolfHorizontalShotStrengthPxPerTick(props);
             ball.ApplyClubHit(dir * (strength * GolfBallProjectile.VelocityScale));
             // Vanilla AI_150: SoundID.Item1 at player, then SoundID.Item126 at the struck ball.
-            SoundManager.Play("Item_1", -4f, 0.04f);
-            SoundManager.Play("Item_126", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Item_1");
+            SoundManager.PlayLegacyNamedCue("Item_126");
         }
         else
         {
-            SoundManager.Play("Item_1", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Item_1");
         }
         _useCooldown = Mathf.Max(_useCooldown, 12f / 60f);
         return true;

@@ -543,7 +543,7 @@ public partial class Player : CharacterBody3D, IDamageable
         SetGravityFlipped(!_gravityFlipped);
         _fallStartY = GlobalPosition.Y;
         _canDoubleJump = Equipment.HasAccessory("CloudInABottle");
-        SoundManager.Play("Item_8", -5f, 0.1f);
+        SoundManager.PlayLegacyNamedCue("Item_8");
     }
 
     private void ResetGravityFlipIfNeeded()
@@ -1169,8 +1169,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 Consider(mesh, () =>
                 {
                     fixture.ToggleFixture();
-                    if (fixture.MusicCue >= 0) SoundManager.Play("Mech_0", pitchJitter: 0.1f);
-                    else SoundManager.Play("Menu_Tick", -3f);
+                    if (fixture.MusicCue >= 0) SoundManager.PlayLegacyNamedCue("Mech_0");
+                    else SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 });
         foreach (var device in _main.Wiring.Devices)
             if (device.DeviceType is "Switch" or "Lever" && device.Visual is MeshInstance3D lever)

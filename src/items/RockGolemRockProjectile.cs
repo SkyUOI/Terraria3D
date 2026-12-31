@@ -233,7 +233,7 @@ public partial class RockGolemRockProjectile : BossHazardProjectile
                 KillDustCount, 0.8f, 0.5f, 0.4f, 0.75f,
                 "rock_golem_rock_dust");
         }
-        SoundManager.Play(KillSoundName, -5f, 0.08f);
+        SoundManager.PlayLegacyNamedCue(KillSoundName);
         QueueFree();
     }
 

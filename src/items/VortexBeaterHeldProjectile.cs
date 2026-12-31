@@ -121,7 +121,7 @@ public partial class VortexBeaterHeldProjectile : Node3D
             VolleysFired++;
             if (special)
                 SpecialVolleysFired++;
-            SoundManager.Play(VortexBeaterCatalog.HeldVolleySound, -7f, 0.05f);
+            SoundManager.PlayLegacyNamedCue(VortexBeaterCatalog.HeldVolleySound);
         }
         Vector3 anchor = OwnerPlayer.GlobalPosition +
             Vector3.Up * VortexBeaterCatalog.HeldUpOffset +

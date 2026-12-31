@@ -87,7 +87,7 @@ public partial class Player
         _main.MossSystem?.NotifyBlockChanged(cell, model);
         _main.Trees?.NotifyBlockChanged(cell, model);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.Play("Dig_0", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         return true;
     }
 
@@ -114,7 +114,7 @@ public partial class Player
         Vector3 center = _main.Terrain.ToGlobal((Vector3)cell + Vector3.One * 0.5f);
         RemoveTerrainCell(tool, cell);
         _main.Trees?.NotifyBlockChanged(cell, 0);
-        SoundManager.Play("Dig_0", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         return true;
     }
 }

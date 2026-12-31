@@ -193,7 +193,7 @@ public partial class FrostSnowballProjectile : Node3D
                 KillDustCount, 0.6f, 0.4f, 0.4f, 0.6f,
                 "frost_snowball_dust");
         }
-        SoundManager.Play(KillSoundName, -5f, 0.08f);
+        SoundManager.PlayLegacyNamedCue(KillSoundName);
         QueueFree();
     }
 

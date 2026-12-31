@@ -45,7 +45,7 @@ public partial class OceanCoralNode : Node3D
         if (drop == null) return false;
         Harvested = true;
         main.Persistence.MarkCoralHarvested(VoxelPos);
-        SoundManager.Play("Dig_1", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_1");
         RemoveFromGroup(GroupName);
         QueueFree();
         return true;

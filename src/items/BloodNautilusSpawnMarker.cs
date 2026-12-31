@@ -87,7 +87,7 @@ public partial class BloodNautilusSpawnMarker : Node3D
         MarkerState = BloodMoonFishingEnemy.StepAi117MarkerState(MarkerState);
         TicksProcessed++;
         if (MarkerState.SoundAt90)
-            SoundManager.Play("Item_8", -5f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Item_8");
         if (MarkerState.SpawnSquidThisTick && !SquidSpawned)
             SpawnBloodSquid();
         if (TicksProcessed % 6 == 0 && MarkerState.Ai0 <= 180)

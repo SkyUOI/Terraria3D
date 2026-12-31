@@ -681,7 +681,7 @@ public partial class Player
         {
             return false;
         }
-        SoundManager.Play("Item_1", -6f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Item_1");
         return true;
     }
 

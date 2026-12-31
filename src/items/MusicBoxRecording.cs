@@ -175,7 +175,7 @@ public static class MusicBoxRecording
         selected.ItemId = recorded;
         selected.Amount = 1;
         selected.PrefixId = 0;
-        SoundManager.PlayAt(RecordSound, player.GlobalPosition + Vector3.Up * 0.9f, -4f, 0f);
+        SoundManager.PlayLegacyNamedCue(RecordSound, player.GlobalPosition + Vector3.Up * 0.9f);
         return true;
     }
 }

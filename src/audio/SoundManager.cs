@@ -1853,6 +1853,83 @@ public partial class SoundManager : Node
         }
         PlayLegacySpatial(2, 8, position);
     }
+    private static void PlayLegacyNamedResolution(int type, int style, Vector3? position) =>
+        Instance?.PlayLegacyWithRoll(type, style, position, 1f, 0f, 0f, null);
+
+    /// <summary>
+    /// Resolve a canonical vanilla legacy asset name (Item_N, Dig_N, Tink_N, Menu_Tick,
+    /// Mech_0, Double_Jump, Menu_Close, Splash_N, NPC_Hit_N/NPC_Killed_N, ...) through
+    /// LegacySoundPlayer type/style rules. Returns false for non-legacy named assets.
+    /// </summary>
+    public static bool TryPlayLegacyNamedCue(string soundName) =>
+        TryPlayLegacyNamedCueCore(soundName, null);
+
+    public static bool TryPlayLegacyNamedCue(string soundName, Vector3 position) =>
+        TryPlayLegacyNamedCueCore(soundName, position);
+
+    private static bool TryPlayLegacyNamedCueCore(string soundName, Vector3? position)
+    {
+        if (string.IsNullOrEmpty(soundName)) return false;
+        if (soundName.StartsWith("NPC_Hit_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(8), out int hitStyle))
+        {
+            PlayLegacyNamedResolution(3, hitStyle, position);
+            return true;
+        }
+        if (soundName.StartsWith("NPC_Killed_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(11), out int killStyle))
+        {
+            PlayLegacyNamedResolution(4, killStyle, position);
+            return true;
+        }
+        if (soundName.StartsWith("Item_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(5), out int itemStyle) &&
+            itemStyle > 0 && itemStyle < VanillaLegacySoundCatalog.ItemSoundCount)
+        {
+            PlayLegacyNamedResolution(2, itemStyle, position);
+            return true;
+        }
+        if (soundName.StartsWith("Dig_", StringComparison.Ordinal))
+        {
+            PlayLegacyNamedResolution(0, 1, position);
+            return true;
+        }
+        if (soundName.StartsWith("Tink_", StringComparison.Ordinal))
+        {
+            PlayLegacyNamedResolution(21, 1, position);
+            return true;
+        }
+        if (soundName.StartsWith("Splash_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(7), out int splashStyle) &&
+            splashStyle >= 0 && splashStyle <= 5)
+        {
+            PlayLegacyNamedResolution(19, splashStyle, position);
+            return true;
+        }
+        switch (soundName)
+        {
+            case "Menu_Open": PlayLegacyNamedResolution(10, 1, position); return true;
+            case "Menu_Close": PlayLegacyNamedResolution(11, 1, position); return true;
+            case "Menu_Tick": PlayLegacyNamedResolution(12, 1, position); return true;
+            case "Double_Jump": PlayLegacyNamedResolution(16, 1, position); return true;
+            case "Mech_0": PlayLegacyNamedResolution(28, 0, position); return true;
+            case "Grass": PlayLegacyNamedResolution(6, 1, position); return true;
+            case "Grab": PlayLegacyNamedResolution(7, 1, position); return true;
+            case "Shatter": PlayLegacyNamedResolution(13, 1, position); return true;
+            case "Run": PlayLegacyNamedResolution(17, 1, position); return true;
+            case "Coins": PlayLegacyNamedResolution(18, 1, position); return true;
+            case "rainbow_boulder": PlayLegacyNamedResolution(42, 274, position); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>Play a canonical named legacy cue; unknown names are ignored.</summary>
+    public static void PlayLegacyNamedCue(string soundName) =>
+        _ = TryPlayLegacyNamedCueCore(soundName, null);
+
+    public static void PlayLegacyNamedCue(string soundName, Vector3 position) =>
+        _ = TryPlayLegacyNamedCueCore(soundName, position);
+
     public static void PlayNpcHit() => PlayLegacySpatial(3, 1, null);
     public static void PlayNpcHit(Vector3 position) => PlayLegacySpatial(3, 1, position);
     /// <summary>Vanilla <c>SoundEngine.PlaySound(SoundID.NPCHitX, position)</c>.</summary>

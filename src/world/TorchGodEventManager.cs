@@ -238,7 +238,7 @@ public partial class TorchGodEventManager : Node3D
         main.AddChild(projectile);
         projectile.GlobalPosition = origin;
         ProjectileSpawnCount++;
-        SoundManager.Play("Item_8", -8f, 0.14f);
+        SoundManager.PlayLegacyNamedCue("Item_8");
         return projectile;
     }
 

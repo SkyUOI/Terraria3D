@@ -1377,7 +1377,7 @@ public partial class Enemy
         {
             CasterTeleportSoundCount += _casterEvents.TeleportSoundCount;
             for (int i = 0; i < _casterEvents.TeleportSoundCount; i++)
-                SoundManager.PlayAt("Item_8", GlobalPosition, -5f, 0.06f);
+                SoundManager.PlayLegacyNamedCue("Item_8", GlobalPosition);
         }
         if (_casterEvents.TeleportDustBursts > 0)
         {
@@ -1408,7 +1408,7 @@ public partial class Enemy
         {
             CasterCastSoundCount += _casterEvents.CastSoundCount;
             for (int i = 0; i < _casterEvents.CastSoundCount; i++)
-                SoundManager.PlayAt("Item_8", GlobalPosition, -5f, 0.06f);
+                SoundManager.PlayLegacyNamedCue("Item_8", GlobalPosition);
         }
         if (_casterEvents.SpawnSummon)
             SpawnCasterSummonAt(_casterEvents.SummonTypeId,

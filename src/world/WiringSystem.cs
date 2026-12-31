@@ -632,7 +632,7 @@ public partial class WiringSystem : Node3D
                 dev.TimerRemainingTicks += TimerIntervals[dev.DeviceType];
                 dev.FireCount++;
                 TimerFires++;
-                SoundManager.Play("Mech_0", -8f, 0.1f);
+                SoundManager.PlayLegacyNamedCue("Mech_0");
                 TriggerSourceCell(dev.VoxelPos);
             }
         }
@@ -1350,7 +1350,7 @@ public partial class WiringSystem : Node3D
         {
             if (net.IsClient)
             {
-                SoundManager.Play("Menu_Tick", -3f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 net.RequestWiringPulse(origin, -1);
                 return 1;
             }
@@ -1366,7 +1366,7 @@ public partial class WiringSystem : Node3D
     {
         int mask = GetWireColorMask(origin);
         if (mask == 0) return 0;
-        SoundManager.Play("Menu_Tick", -3f);
+        SoundManager.PlayLegacyNamedCue("Menu_Tick");
         ToggleSourceDevice(origin);
         int total = 0;
         for (int c = 0; c < 4; c++)

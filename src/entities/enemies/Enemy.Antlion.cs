@@ -188,7 +188,7 @@ public partial class Enemy
         if (_antlionState.PlaySoundThisTick)
         {
             AntlionSoundCount++;
-            SoundManager.Play("Item_5", -5f, 0.08f);
+            SoundManager.PlayLegacyNamedCue("Item_5");
         }
         if (_antlionState.FireThisTick)
             SpawnAntlionSandBall(target);

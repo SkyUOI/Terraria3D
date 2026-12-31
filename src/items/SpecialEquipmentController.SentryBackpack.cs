@@ -97,7 +97,7 @@ public partial class SpecialEquipmentController
             tower.GlobalPosition = ComputeSentryCarryPosition(SentryTowerCarryHeight);
             SentryBackpackGrabCooldown = 0.25f;
             SentryBackpackPickupCount++;
-            SoundManager.Play("Item_28", -6f, 0.05f);
+            SoundManager.PlayLegacyNamedCue("Item_28");
         }
     }
 
@@ -122,7 +122,7 @@ public partial class SpecialEquipmentController
             sentry.GlobalPosition = ComputeSentryCarryPosition(SentryOrbCarryHeight);
             SentryBackpackGrabCooldown = 0.25f;
             SentryBackpackPickupCount++;
-            SoundManager.Play("Item_28", -6f, 0.05f);
+            SoundManager.PlayLegacyNamedCue("Item_28");
         }
     }
 
@@ -180,7 +180,7 @@ public partial class SpecialEquipmentController
         SentryBackpackGrabCooldown = 0.25f;
         SentryBackpackPickupCount++;
         SentryBackpackRelocationCount++;
-        SoundManager.Play("Item_28", -5f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_28");
         return true;
     }
 
@@ -200,7 +200,7 @@ public partial class SpecialEquipmentController
         if (!dropped) return false;
         SentryBackpackGrabCooldown = 0.2f;
         SentryBackpackRelocationCount++;
-        SoundManager.Play("Item_28", -5f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_28");
         if (Player.GetTree()?.CurrentScene is Main main)
             DeerclopsDustBurst.Spawn(main, dropPos + Vector3.Up * 0.2f, 8,
                 new Color(0.82f, 0.78f, 0.66f), 1.5f, 0.35f, 0.25f, 0.07f, "sentry_backpack_dust");

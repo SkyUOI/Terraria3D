@@ -401,7 +401,7 @@ public partial class PlayerSentry : Node3D
         aim = aim.Normalized();
         // Vanilla Projectile 967: 12.5 px/tick optic blast, collides 10 px larger, plays
         // Item60 on launch (10 dust 219) and Item45 + 20 dust 219 on impact.
-        SoundManager.Play("Item_60", -6f, 0.06f);
+        SoundManager.PlayLegacyNamedCue("Item_60");
         HoundiusSoundCount++;
         if (main != null)
         {

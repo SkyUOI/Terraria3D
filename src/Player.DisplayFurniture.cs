@@ -24,7 +24,7 @@ public partial class Player
         var target = PlacedHouseItem.TargetDisplayFloorModel(_main, from, end);
         if (target == null || !target.IsDisplayDollFurniture) return false;
         if (!target.ChangeDisplayDollPose()) return false;
-        SoundManager.Play("Dig_1", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_1");
         return true;
     }
 }

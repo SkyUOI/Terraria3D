@@ -225,7 +225,7 @@ public partial class Player
         stack.ItemId = next;
         LastShellphoneVariant = next;
         ShellphoneCycles++;
-        SoundManager.Play("Menu_Tick", -3f);
+        SoundManager.PlayLegacyNamedCue("Menu_Tick");
         return next;
     }
 

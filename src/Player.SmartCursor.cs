@@ -136,7 +136,7 @@ public partial class Player
     {
         if (IsDead) wanted = false;
         if (playSound && wanted != _smartCursorWanted)
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
         _smartCursorWanted = wanted;
         if (!wanted)
         {
@@ -166,7 +166,7 @@ public partial class Player
         {
             if (pressed && !isEcho)
             {
-                SoundManager.Play("Menu_Tick", -4f, 0.04f);
+                SoundManager.PlayLegacyNamedCue("Menu_Tick");
                 _smartCursorWanted = !_smartCursorWanted;
                 if (!_smartCursorWanted)
                 {
@@ -180,7 +180,7 @@ public partial class Player
 
         // Hold mode (vanilla Main.cSmartCursorModeIsToggleAndNotHold == false)
         if (pressed && !_smartCursorKeyHeld && !isEcho)
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
 
         _smartCursorKeyHeld = pressed;
 
@@ -280,9 +280,9 @@ public partial class Player
     {
         fixture.ToggleFixture();
         if (fixture.FurnitureId == "EchoMonolith" || fixture.MusicCue >= 0)
-            SoundManager.Play("Mech_0", pitchJitter: 0.1f);
+            SoundManager.PlayLegacyNamedCue("Mech_0");
         else
-            SoundManager.Play("Menu_Tick", -3f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
         return true;
     }
 
@@ -365,13 +365,13 @@ public partial class Player
             case SmartCursorTargetKind.CultivateDirt:
                 if (!SmartCursorHelper.IsStaffOfRegrowth(itemId)) return false;
                 if (!TryApplyStaffOfRegrowth(smart.VoxelPos)) return false;
-                SoundManager.Play("Dig_0", -5f);
+                SoundManager.PlayLegacyNamedCue("Dig_0");
                 _useCooldown = Mathf.Max(_useCooldown, 0.20f);
                 return true;
 
             case SmartCursorTargetKind.PlantSeed:
                 if (!TryPlantGrassSeed(smart.VoxelPos, itemId)) return false;
-                SoundManager.Play("Dig_0", -5f);
+                SoundManager.PlayLegacyNamedCue("Dig_0");
                 _useCooldown = Mathf.Max(_useCooldown, 0.20f);
                 return true;
 
@@ -384,7 +384,7 @@ public partial class Player
             case SmartCursorTargetKind.PlantSapling:
                 if (!SmartCursorHelper.IsSaplingItem(itemId)) return false;
                 if (!TryPlantSaplingAt(smart.VoxelPos, itemId)) return false;
-                SoundManager.Play("Dig_0", -5f);
+                SoundManager.PlayLegacyNamedCue("Dig_0");
                 _useCooldown = Mathf.Max(_useCooldown, 0.20f);
                 return true;
 
@@ -468,7 +468,7 @@ public partial class Player
         _main.Network?.NotifyLocalVoxelEdit(cell, model);
         _main.MossSystem?.NotifyBlockChanged(cell, model);
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-        SoundManager.Play("Dig_0", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         return true;
     }
 
@@ -542,7 +542,7 @@ public partial class Player
                     changed = true;
                 }
         if (!changed) return false;
-        SoundManager.Play("Dig_0", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         return true;
     }
 
@@ -569,7 +569,7 @@ public partial class Player
             }
             // Vanilla PlaceThing_PaintScraper calls TryScraping then LongMoss on the same tile.
             bool scrapedLongMoss = TryScrapeLongMossAtWithTool(smart.VoxelPos, itemId);
-            if (scrapedPaint) SoundManager.Play("Dig_1", -5f);
+            if (scrapedPaint) SoundManager.PlayLegacyNamedCue("Dig_1");
             return scrapedPaint || scrapedLongMoss;
         }
         var paintStack = WorldPaint.FindPaintOrCoating(Inventory);
@@ -620,7 +620,7 @@ public partial class Player
         if (!changed) return false;
         paintStack.Amount--;
         if (paintStack.Amount <= 0) paintStack.Clear();
-        SoundManager.Play("Dig_0", -5f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         return true;
     }
 

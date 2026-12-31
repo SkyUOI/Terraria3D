@@ -716,7 +716,7 @@ public partial class Player
             return TryCycleShellphoneSelected();
         if (TryToggleFlaironForm(Inventory.SelectedItem))
         {
-            SoundManager.Play("Menu_Tick", -4f, 0.04f);
+            SoundManager.PlayLegacyNamedCue("Menu_Tick");
             return true;
         }
         if (Inventory.SelectedItem?.ItemId != "BookStaff" || _main == null || _camera3D == null) return false;

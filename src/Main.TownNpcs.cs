@@ -202,7 +202,7 @@ public partial class Main
         _bartenderEncounterUnlocked = false;
         _bartenderSpawnElapsed = 0f;
         SaveBartenderProgress();
-        audio.SoundManager.Play("Item_28", -4f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_28");
         GD.Print("[NPC] Unconscious Man woke up: the Tavernkeep has joined the town.");
     }
 
@@ -583,7 +583,7 @@ public partial class Main
         _boundNpcSpawnElapsed.Remove(boundType);
         if (!string.IsNullOrEmpty(WorldName))
             Persistence.Save(WorldName, this);
-        audio.SoundManager.Play("Item_28", -4f, 0.05f);
+        SoundManager.PlayLegacyNamedCue("Item_28");
         GD.Print($"[NPC] Freed {boundType}: {targetType} has joined the town.");
         return npc;
     }
@@ -894,7 +894,7 @@ public partial class Main
             if (player != null && GodotObject.IsInstanceValid(player))
                 player.TakeDamage(Math.Max(1, player.Health / 2), Vector3.Zero, 0f, entities.DamageType.Contact,
                     PlayerDeathSource.ByOther(Player.VanillaDeathOtherSlain));
-            audio.SoundManager.Play("Tink_0", -4f, 0.06f);
+            SoundManager.PlayLegacyNamedCue("Tink_0");
             GD.Print("[Altar] A Pwnhammer and Hardmode are required to smash a Demon/Crimson Altar.");
             return false;
         }
@@ -905,7 +905,7 @@ public partial class Main
             return false;
         if (!broke)
         {
-            audio.SoundManager.Play("Dig_1", -5f);
+            SoundManager.PlayLegacyNamedCue("Dig_1");
             return true;
         }
 

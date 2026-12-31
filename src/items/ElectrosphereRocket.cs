@@ -142,7 +142,7 @@ public partial class ElectrosphereRocket : Node3D
         };
         parent.AddChild(orb);
         orb.GlobalPosition = GlobalPosition;
-        SoundManager.Play("Item_94", -4f, 0.06f);
+        SoundManager.PlayLegacyNamedCue("Item_94");
         QueueFree();
     }
 }

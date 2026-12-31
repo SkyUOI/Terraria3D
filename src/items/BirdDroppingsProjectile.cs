@@ -278,7 +278,7 @@ public partial class BirdDroppingsProjectile : Node3D
                 KillDustCount, 0.8f, 0.5f, 0.4f, 0.7f,
                 "bird_droppings_dust");
         }
-        SoundManager.Play(KillSoundName, -5f, 0.08f);
+        SoundManager.PlayLegacyNamedCue(KillSoundName);
         QueueFree();
     }
 

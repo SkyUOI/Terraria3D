@@ -433,7 +433,7 @@ public partial class MultiplayerManager
     {
         if (IsHosting) return;
         AltarHammerRejectionsReceived++;
-        audio.SoundManager.Play("Tink_0", -4f, 0.06f);
+        Terraria3D.audio.SoundManager.PlayLegacyNamedCue("Tink_0");
     }
 
     // ── Teleportation pylons (PlacedPylon) ─────────────────────────────

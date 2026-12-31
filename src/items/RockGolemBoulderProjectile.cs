@@ -333,7 +333,7 @@ public partial class RockGolemBoulderProjectile : Node3D
             VanillaDustBurst.Spawn(main, GlobalPosition, 1, 10,
                 0.8f, 0.5f, 0.4f, 0.75f, "rock_golem_boulder_dust");
         }
-        SoundManager.Play("Dig_0", -5f, 0.08f);
+        SoundManager.PlayLegacyNamedCue("Dig_0");
         QueueFree();
     }
 

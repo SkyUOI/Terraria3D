@@ -601,7 +601,7 @@ public partial class SpecialEquipmentController
         var view = NearestRadioThingMonolith(6.0f);
         if (view == null) return false;
         view.Toggle();
-        SoundManager.Play("Menu_Tick", -3f, 0.04f);
+        SoundManager.PlayLegacyNamedCue("Menu_Tick");
         return true;
     }
 

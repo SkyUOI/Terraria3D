@@ -87,14 +87,17 @@ func test_minecart_follows_legacy_corner_rail_with_momentum() -> void:
 		"Cart should snap onto left approach track").is_true()
 	assert_int(int(spec.CurrentTrackCell.x)).is_equal(left.x)
 
+	var magnet_steps_before := int(spec.TrackMagnetStepCount)
 	Input.action_press("move_right")
 	var reached_back := false
 	var saw_corner := false
+	var corner_magnet_steps := magnet_steps_before
 	for _i in range(180):
 		await get_tree().physics_frame
 		var cell: Vector3i = spec.CurrentTrackCell
 		if bool(spec.IsOnMinecartTrack) and cell.x == corner.x and cell.z == corner.z:
 			saw_corner = true
+			corner_magnet_steps = int(spec.TrackMagnetStepCount)
 		if bool(spec.IsOnMinecartTrack) and cell.x == back.x and cell.z == back.z:
 			reached_back = true
 			break
@@ -105,6 +108,8 @@ func test_minecart_follows_legacy_corner_rail_with_momentum() -> void:
 	assert_bool(reached_back).override_failure_message(
 		"Cart should follow the legacy corner rail onto +Z track cell (cell=%s, on=%s)" % [
 			str(spec.CurrentTrackCell), str(spec.IsOnMinecartTrack)]).is_true()
+	assert_int(corner_magnet_steps).override_failure_message(
+		"Legacy dual-axis corner should run synthesized pure TrackCollision magnet stepping").is_greater(magnet_steps_before)
 	assert_bool(bool(spec.IsOnMinecartTrack)).is_true()
 	var end_local: Vector3 = world.Terrain.to_local(player.global_position)
 	assert_float(end_local.x).is_equal_approx(float(corner.x) + 0.5, 0.2)

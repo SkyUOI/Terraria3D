@@ -1,0 +1,46 @@
+# High-noise binary assets, Godot metadata, and vendored/build trees.
+# Speeds up ripgrep/fd/OpenCode searches without affecting Git tracking.
+# Keeps src/**/*.cs, *.tscn, *.gdshader, resources/data/, resources/locales/overrides/,
+# scripts/, tools/tracker/ (excluding node_modules/dist), and tests/ searchable.
+
+# Godot metadata & binary/packed assets
+*.uid
+*.import
+*.res
+*.scn
+*.glb
+*.blend
+*.png
+*.wav
+*.ogg
+*.mp3
+*.fnt
+*.translation
+
+# Asset-heavy directories under src/ (keep shaders searchable)
+src/items/models/
+src/furniture/placed/*
+!src/furniture/placed/*.gdshader
+src/entities/*/models/
+src/ui/start_game/background/
+src/ui/start_game/clouds/
+src/ui/loading/SplashScreens/
+
+# Asset-heavy directories under resources/ (keep resources/data/ & resources/locales/overrides/)
+resources/images/
+resources/sounds/
+resources/music/
+resources/fonts/
+resources/font_maps/
+resources/model/
+resources/tiles/
+resources/references/
+
+# Vendored plugins, frontend deps, and local build/cache directories
+addons/
+tools/tracker/frontend/node_modules/
+tools/tracker/frontend/dist/
+.godot/
+specified_godot/
+vanilla-resource/
+reports/

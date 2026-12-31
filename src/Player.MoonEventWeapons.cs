@@ -48,18 +48,37 @@ public partial class Player
         if (!MoonGunSpecs.TryGetValue(itemId, out var spec)) return false;
         if (!TryConsumeAmmo(spec.AmmoKind, 0f, out int ammoDamage)) return false;
 
+        bool stakeAmmo = spec.AmmoKind == "stake";
+        if (stakeAmmo && Equipment.HasSharpBarb)
+            ammoDamage += 1;
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        float quiverSpeed = 1f;
+        if (stakeAmmo && Equipment.HasMagicQuiver)
+            quiverSpeed *= 1.1f;
+        if (stakeAmmo && Buffs.HasBuff("Archery"))
+        {
+            float pxPerTick = spec.Speed /
+                (SpecialRangedWeaponCatalog.WorldUnitsPerPixel * SpecialRangedWeaponCatalog.TicksPerSecond);
+            if (pxPerTick * quiverSpeed < 20f)
+                quiverSpeed *= 1.2f;
+        }
+        int shotDamage = stakeAmmo
+            ? ComputeArrowDamageFromParts(baseDamage, ammoDamage)
+            : ComputeRangedDamage(baseDamage + ammoDamage);
+        float shotKnockback = ApplySelectedPrefixKnockback(spec.Knockback);
+        if (stakeAmmo && Equipment.HasMagicQuiver)
+            shotKnockback *= 1.1f;
         Vector3 spawnPos = _camera3D.GlobalPosition + forward * 0.9f;
         var projectile = new GunProjectile
         {
             Name = itemId + "Shot",
-            Velocity = forward * spec.Speed,
-            Damage = ComputeRangedDamage(baseDamage + ammoDamage),
+            Velocity = forward * spec.Speed * quiverSpeed,
+            Damage = shotDamage,
             CritChance = RangedCritChance + spec.CritBonus + SelectedItemPrefixCritBonus,
             ApplyDamageVariance = true,
             OwnerPlayer = this,
             Kind = DamageType.Ranged,
-            Knockback = ApplySelectedPrefixKnockback(spec.Knockback),
+            Knockback = shotKnockback,
             BoltColor = spec.Color,
             ExplosionColor = spec.ExplosionColor,
             ExplosionRadius = spec.ExplosionRadius,

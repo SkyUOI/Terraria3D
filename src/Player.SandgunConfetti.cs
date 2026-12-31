@@ -110,7 +110,7 @@ public partial class Player
         }
         if (stack == null || found == null) return false;
         ammo = found;
-        float saveChance = Mathf.Clamp(Equipment.TotalAmmoSaveChance, 0f, 1f);
+        float saveChance = Mathf.Clamp(Equipment.GetAmmoSaveChanceForAmmo("sand"), 0f, 1f);
         bool saved = saveChance > 0f && GD.Randf() < saveChance;
         if (!saved)
         {

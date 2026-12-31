@@ -682,6 +682,54 @@ public partial class AudioReferenceParityTests
     }
 
     [TestCase]
+    public void LegacyDynamicPitchStarGameAndMoonLordCryDistanceRules()
+    {
+        static Func<int, int, int> Pick(int value) => (_, _) => value;
+
+        foreach (int instrumentStyle in new[] { 26, 35, 47 })
+        {
+            var dynamicPitch = VanillaLegacySoundCatalog.Resolve(
+                2, instrumentStyle, null, musicPitch: 0.33f)!.Value;
+            AssertString(dynamicPitch.Sound).IsEqual($"Item_{instrumentStyle}");
+            AssertFloat(dynamicPitch.VolumeScale).IsEqualApprox(0.75f, 0.0001f);
+            AssertFloat(dynamicPitch.PitchOffset).IsEqualApprox(0.33f, 0.0001f);
+            AssertFloat(dynamicPitch.PitchJitter).IsZero();
+
+            var defaultPitch = VanillaLegacySoundCatalog.Resolve(2, instrumentStyle)!.Value;
+            AssertFloat(defaultPitch.PitchOffset).IsZero();
+            AssertFloat(defaultPitch.PitchJitter).IsZero();
+        }
+
+        var kite = VanillaLegacySoundCatalog.Resolve(
+            2, 192, null, kiteSoundPitch: -0.06f)!.Value;
+        AssertString(kite.Sound).IsEqual("Item_192");
+        AssertFloat(kite.VolumeScale).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(kite.PitchOffset).IsEqualApprox(-0.06f, 0.0001f);
+        AssertFloat(kite.PitchJitter).IsZero();
+        AssertBool(kite.RestartPrevious).IsTrue();
+
+        // Main.starGame branches for legacy type 37 (Item_57/58) and 38 (Coin_0..4).
+        var normalStar = VanillaLegacySoundCatalog.Resolve(37, 1, Pick(57))!.Value;
+        AssertString(normalStar.Sound).IsEqual("Item_57");
+        AssertFloat(normalStar.VolumeScale).IsEqualApprox(0.05f, 0.0001f);
+        var starGameItem = VanillaLegacySoundCatalog.Resolve(37, 1, Pick(57), starGame: true)!.Value;
+        AssertString(starGameItem.Sound).IsEqual("Item_57");
+        AssertFloat(starGameItem.VolumeScale).IsEqualApprox(0.15f, 0.0001f);
+        var normalCoin = VanillaLegacySoundCatalog.Resolve(38, 1, Pick(4))!.Value;
+        AssertString(normalCoin.Sound).IsEqual("Coin_4");
+        AssertFloat(normalCoin.VolumeScale).IsEqualApprox(1f, 0.0001f);
+        var starGameCoin = VanillaLegacySoundCatalog.Resolve(38, 1, Pick(4), starGame: true)!.Value;
+        AssertFloat(starGameCoin.VolumeScale).IsEqualApprox(0.15f, 0.0001f);
+
+        // Legacy type 41 NPC_Killed_10 overrides volume with 1/(1 + vanilla pixel distance).
+        AssertFloat(VanillaLegacySoundCatalog.MoonLordCryVolumeScale(0f)).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.MoonLordCryVolumeScale(99f)).IsEqualApprox(0.01f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.MoonLordCryVolumeScale(999f)).IsEqualApprox(0.001f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.MoonLordCryVolumeScale(-5f)).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(VanillaLegacySoundCatalog.VanillaPixelsPerWorldUnit).IsEqualApprox(32f, 0.0001f);
+    }
+
+    [TestCase]
     public void LegacyRestartPreviousFlagsMatchVanillaItemAndHitRules()
     {
         static Func<int, int, int> Pick(int value) => (_, _) => value;
@@ -711,6 +759,35 @@ public partial class AudioReferenceParityTests
     }
 
     [TestCase]
+    public void LegacyRestartPreviousAndBlockingFlagsCoverAllLegacyCases()
+    {
+        static int First(int lo, int _) => lo;
+        foreach (int restartType in new[] { 0, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 20, 21, 22, 23, 40, 43, 63, 64 })
+        {
+            var res = VanillaLegacySoundCatalog.Resolve(restartType, 1, First)!.Value;
+            AssertBool(res.RestartPrevious)
+                .OverrideFailureMessage($"Legacy type {restartType} ({res.Sound}) stops/restarts its previous instance")
+                .IsTrue();
+        }
+        foreach (int overlapType in new[] { 4, 14, 15, 18, 19, 24, 25, 26, 27, 29, 30, 31, 36, 37, 38, 39, 41, 42, 44, 45, 46 })
+        {
+            var res = VanillaLegacySoundCatalog.Resolve(overlapType, 1, First)!.Value;
+            AssertBool(res.RestartPrevious)
+                .OverrideFailureMessage($"Legacy type {overlapType} ({res.Sound}) does not restart a previous instance")
+                .IsFalse();
+        }
+        // Player/non-item categories reset per chosen random variant, matching the
+        // SoundInstance array slots (e.g. SoundInstanceDig[index], Thunder[index]).
+        AssertString(VanillaLegacySoundCatalog.Resolve(0, 1, (_, _) => 2)!.Value.Sound).IsEqual("Dig_2");
+        AssertString(VanillaLegacySoundCatalog.Resolve(20, 1, (_, _) => 2)!.Value.Sound).IsEqual("Female_Hit_2");
+        AssertString(VanillaLegacySoundCatalog.Resolve(21, 1, (_, _) => 2)!.Value.Sound).IsEqual("Tink_2");
+        AssertString(VanillaLegacySoundCatalog.Resolve(43, 1, (_, _) => 5)!.Value.Sound).IsEqual("Thunder_5");
+        AssertString(VanillaLegacySoundCatalog.Resolve(63, 1, (_, _) => 3)!.Value.Sound).IsEqual("Research_3");
+        AssertBool(VanillaLegacySoundCatalog.Resolve(4, 10)!.Value.SingleInstance).IsTrue();
+        AssertBool(VanillaLegacySoundCatalog.Resolve(4, 10)!.Value.RestartPrevious).IsFalse();
+    }
+
+    [TestCase]
     public void LegacySingleInstanceFlagsAndGroupsMatchVanillaChecks()
     {
         static Func<int, int, int> Pick(int value) => (_, _) => value;
@@ -732,6 +809,48 @@ public partial class AudioReferenceParityTests
         var item53 = VanillaLegacySoundCatalog.Resolve(2, 53)!.Value;
         AssertBool(item53.SingleInstance).IsTrue();
         AssertString(item53.SingleInstanceGroup ?? string.Empty).IsEqual(string.Empty);
+
+        // Splash (type 19): each style suppresses itself while playing; styles 4/5
+        // share SoundInstanceSplash[4]/[5] mutual exclusion in vanilla.
+        foreach (int splashStyle in new[] { 0, 1, 2, 3 })
+        {
+            var splash = VanillaLegacySoundCatalog.Resolve(19, splashStyle)!.Value;
+            AssertBool(splash.SingleInstance)
+                .OverrideFailureMessage($"Splash style {splashStyle} suppresses repeats while playing").IsTrue();
+            AssertString(splash.SingleInstanceGroup ?? string.Empty).IsEqual(string.Empty);
+        }
+        foreach (int splashStyle in new[] { 4, 5 })
+        {
+            var splash = VanillaLegacySoundCatalog.Resolve(19, splashStyle)!.Value;
+            AssertBool(splash.SingleInstance).IsTrue();
+            AssertString(splash.SingleInstanceGroup).IsEqual("Splash_4_5");
+        }
+
+        // Owl (type 46): vanilla checks Zombie_110/111 playing before rolling.
+        int[] normalValues = { 111, 1 };
+        int normalIndex = 0;
+        int NextNormal(int lo, int _) => normalValues[normalIndex++];
+        var normalOwl = VanillaLegacySoundCatalog.Resolve(46, 1, NextNormal)!.Value;
+        AssertString(normalOwl.Sound).IsEqual("Zombie_111");
+        AssertBool(normalOwl.SingleInstance).IsTrue();
+        AssertString(normalOwl.SingleInstanceGroup).IsEqual("Zombie_110_111");
+        AssertString(normalOwl.BlockedBySingleInstanceGroup ?? string.Empty).IsEqual(string.Empty);
+
+        int[] rareValues = { 110, 0, 0 };
+        int rareIndex = 0;
+        int NextRare(int lo, int _) => rareValues[rareIndex++];
+        var rareOwl = VanillaLegacySoundCatalog.Resolve(46, 1, NextRare)!.Value;
+        AssertString(rareOwl.Sound).IsEqual("Zombie_114");
+        AssertBool(rareOwl.SingleInstance).IsFalse();
+        AssertString(rareOwl.BlockedBySingleInstanceGroup).IsEqual("Zombie_110_111");
+
+        int[] rare112Values = { 111, 0, 1, 1 };
+        int rare112Index = 0;
+        int NextRare112(int lo, int _) => rare112Values[rare112Index++];
+        var rare112Owl = VanillaLegacySoundCatalog.Resolve(46, 1, NextRare112)!.Value;
+        AssertString(rare112Owl.Sound).IsEqual("Zombie_112");
+        AssertBool(rare112Owl.SingleInstance).IsFalse();
+        AssertString(rare112Owl.BlockedBySingleInstanceGroup).IsEqual("Zombie_110_111");
     }
 
     [TestCase]

@@ -41,12 +41,41 @@ public partial class Player
 
         int itemBaseDamage = ItemPrefix.ApplyWeaponDamage(def.BaseDamage, selected?.PrefixId ?? 0);
         int primaryProjectileId = ResolveSpecialRangedProjectileId(def, ammo);
-        int combinedDamage = SpecialAmmoCatalog.ApplyPickAmmoDamageMultiplier(
-            primaryProjectileId, itemBaseDamage + ammo.Damage);
-        int volleyDamage = ComputeRangedDamage(combinedDamage);
-        float knockback = def.Knockback * (prefix?.KnockbackMult ?? 1f) + ammo.Knockback;
+        bool arrowAmmo = def.AmmoKind == "arrow";
+        int ammoDamage = ammo.Damage;
+        if (arrowAmmo)
+        {
+            if (Equipment.HasSharpBarb)
+                ammoDamage += 1;
+            // Vanilla hasMoltenQuiver converts Projectile 1 to a FlamingArrow (+2 ammo
+            // damage) during PickAmmo even when ItemCheck_Shoot later forces PulseBolt 357.
+            if (Equipment.HasMoltenQuiver &&
+                ammo.ProjectileId == SpecialArrowCatalog.WoodenArrowProjectileId)
+                ammoDamage += 2;
+        }
+        int volleyDamage;
+        if (arrowAmmo)
+        {
+            volleyDamage = ComputeArrowDamageFromParts(itemBaseDamage, ammoDamage);
+        }
+        else
+        {
+            int combinedDamage = SpecialAmmoCatalog.ApplyPickAmmoDamageMultiplier(
+                primaryProjectileId, itemBaseDamage + ammoDamage);
+            volleyDamage = ComputeRangedDamage(combinedDamage);
+        }
+        bool magicQuiver = arrowAmmo && Equipment.HasMagicQuiver;
+        float knockback = def.Knockback * (prefix?.KnockbackMult ?? 1f) *
+            (magicQuiver ? 1.1f : 1f) + ammo.Knockback;
         float shootSpeedMult = prefix?.ShootSpeedMult ?? 1f;
         float baseSpeedPx = (def.ShootSpeedPxPerTick + ammo.ShootSpeedPxPerTick) * shootSpeedMult;
+        if (magicQuiver)
+            baseSpeedPx *= 1.1f;
+        if (arrowAmmo && Buffs.HasBuff("Archery") && baseSpeedPx < 20f)
+        {
+            baseSpeedPx *= ArrowSpeedMultiplier;
+            if (baseSpeedPx > 20f) baseSpeedPx = 20f;
+        }
 
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         if (forward.LengthSquared() < 0.001f) forward = Vector3.Forward;
@@ -63,6 +92,8 @@ public partial class Player
             out var ammoProjectileSpec)
             ? ammoProjectileSpec.MaxUpdates
             : SpecialRangedWeaponCatalog.GetProjectileSpec(def.ProjectileId).MaxUpdates;
+        if (magicQuiver && arrowAmmo && primaryMaxUpdates < 2)
+            primaryMaxUpdates = 2;
         float primarySpreadScale = SpecialRangedWeaponCatalog.SpreadWorldPerPxTick(primaryMaxUpdates);
         float primarySpeedWorld = SpecialRangedWeaponCatalog.PxPerTickToWorldPerSec(
             baseSpeedPx, primaryMaxUpdates);
@@ -256,7 +287,8 @@ public partial class Player
         }
         if (stack == null || found == null) return false;
         ammo = found;
-        float saveChance = 1f - (1f - Mathf.Clamp(Equipment.TotalAmmoSaveChance, 0f, 1f)) *
+        float equipmentSave = Equipment.GetAmmoSaveChanceForAmmo(ammoKind);
+        float saveChance = 1f - (1f - Mathf.Clamp(equipmentSave, 0f, 1f)) *
             (1f - Mathf.Clamp(weaponSaveChance, 0f, 1f));
         bool saved = saveChance > 0f && GD.Randf() < saveChance;
         if (!saved && found.Consumable)

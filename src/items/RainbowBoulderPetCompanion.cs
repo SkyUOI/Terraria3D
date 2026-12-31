@@ -10,11 +10,13 @@ namespace Terraria3D.items;
 ///   units per source pixel.
 /// - Vanilla Projectile AI_067 rolls/bounces on terrain behind the owner (15 +
 ///   player.width/2 px behind), accelerates at 0.5 px/tick² up to 4 px/tick, drags
-///   horizontally by 0.9/tick within 50 px, hops upward at 5.1 px/tick when a fast
-///   impact/obstacle sets flag19, and teleports when more than 2000 px away.
+///   horizontally by 0.9/tick within 50 px, hops upward at 5.1 px/tick on a fast
+///   impact and selects a 5.1/7.1/9.1/10.1/11.1 px/tick step-up jump tier from
+///   wall height when an obstacle sets flag19, and teleports past 2000 px.
 /// - 3D mapping: horizontal XZ steering toward the ground point behind the player,
 ///   vertical gravity/collision via VoxelTool raycasts (32 px = 0.5 world-unit radius),
-///   fast-impact terrain bounce, wall hop, rolling spin and 62.5u (2000 px) snap.
+///   ground derived from hit-voxel cell tops, wall-height hop tiers, signed
+///   player-right-axis rolling rotation and 62.5u (2000 px) snap.
 ///   While active it applies permanent Buff 382 (Buff_382.png).
 /// </summary>
 public partial class RainbowBoulderPetCompanion : Node3D
@@ -48,6 +50,17 @@ public partial class RainbowBoulderPetCompanion : Node3D
     public bool Grounded { get; private set; }
     public Vector3 Velocity { get; set; }
     public float SpinRadians { get; private set; }
+    public int SpinDirection { get; private set; } = 1;
+    public float LastWallJumpPx { get; private set; } = JumpSpeedPxTick;
+    private bool _targetOverrideActive;
+    private Vector3 _targetOverride;
+    /// <summary>Deterministic test override for the AI_067 follow target.</summary>
+    public void SetTargetOverrideForTest(Vector3 target)
+    {
+        _targetOverride = target;
+        _targetOverrideActive = true;
+    }
+    public void ClearTargetOverrideForTest() => _targetOverrideActive = false;
 
     private Hd2dSprite? _sprite;
 
@@ -99,7 +112,7 @@ public partial class RainbowBoulderPetCompanion : Node3D
         }
 
         var main = OwnerPlayer.MainScene ?? GetTree()?.CurrentScene as Main;
-        Vector3 target = ComputeFollowTarget(OwnerPlayer, main);
+        Vector3 target = _targetOverrideActive ? _targetOverride : ComputeFollowTarget(OwnerPlayer, main);
         if (GlobalPosition.DistanceTo(target) >= SnapDistance)
         {
             GlobalPosition = target;
@@ -156,36 +169,48 @@ public partial class RainbowBoulderPetCompanion : Node3D
         Vector3 horizontalStep = horizontal * dt;
         float horizontalDistance = horizontalStep.Length();
         bool hitWall = false;
+        Vector3I wallHitCell = default;
         using (var tool = main?.Terrain?.GetVoxelTool())
         {
             if (tool != null && horizontalDistance > 0.0001f)
             {
                 Vector3 dir = horizontalStep / horizontalDistance;
-                var hit = tool.Raycast(GlobalPosition, dir, horizontalDistance + BodyRadius);
-                if (hit != null && Mathf.Abs(hit.Normal.Y) < 0.5f)
+                using var hit = tool.Raycast(GlobalPosition, dir, horizontalDistance + BodyRadius);
+                if (hit != null)
                 {
-                    hitWall = true;
-                    TerrainWallHits++;
-                    horizontal = Vector3.Zero;
+                    Vector3 normal = hit.Normal.LengthSquared() > 0.0001f
+                        ? hit.Normal.Normalized() : -dir;
+                    if (Mathf.Abs(normal.Y) < 0.5f)
+                    {
+                        hitWall = true;
+                        wallHitCell = hit.Position;
+                        TerrainWallHits++;
+                        horizontal = Vector3.Zero;
+                    }
                 }
             }
         }
         if (!hitWall)
             GlobalPosition += new Vector3(horizontal.X, 0f, horizontal.Z) * dt;
 
-        // Vertical move and voxel ground collision.
+        // Vertical move and voxel ground collision. Ground height is derived from the
+        // hit voxel cell top rather than VoxelRaycastResult.Distance because the Voxel
+        // addon's world-distance conversion scales by terrain_scale^2 instead of scale.
         GlobalPosition = new Vector3(GlobalPosition.X, GlobalPosition.Y + verticalVelocity * dt, GlobalPosition.Z);
         bool landed = false;
         float groundTopY = 0f;
+        Vector3I groundHitCell = default;
         using (var groundTool = main?.Terrain?.GetVoxelTool())
         {
             if (groundTool != null)
             {
                 Vector3 castOrigin = GlobalPosition + Vector3.Up * (BodyRadius + 0.1f);
-                var hit = groundTool.Raycast(castOrigin, Vector3.Down, BodyRadius + 1.1f);
-                if (hit != null)
+                using var hit = groundTool.Raycast(castOrigin, Vector3.Down, BodyRadius + 1.1f);
+                if (hit != null && main?.Terrain != null)
                 {
-                    groundTopY = castOrigin.Y - hit.Distance;
+                    groundHitCell = hit.Position;
+                    groundTopY = main.Terrain.ToGlobal(new Vector3(
+                        groundHitCell.X + 0.5f, groundHitCell.Y + 1f, groundHitCell.Z + 0.5f)).Y;
                     if (GlobalPosition.Y <= groundTopY + BodyRadius + 0.02f)
                     {
                         GlobalPosition = new Vector3(GlobalPosition.X, groundTopY + BodyRadius, GlobalPosition.Z);
@@ -198,11 +223,16 @@ public partial class RainbowBoulderPetCompanion : Node3D
         if (landed)
         {
             // Vanilla AI_067: flag19 (fast velocity > 5 px/tick or obstacle) launches
-            // the grounded pet upward at 5.1 px/tick; otherwise it rests/rolls on ground.
+            // the grounded pet upward; wall height selects a 5.1/7.1/9.1/10.1/11.1
+            // px/tick step-up jump tier.
             bool launch = fastBeforeMove || hitWall || verticalVelocity < -FastImpactPxTick * PxTickToWorld;
             if (launch)
             {
-                Velocity = new Vector3(horizontal.X, JumpSpeedPxTick * PxTickToWorld, horizontal.Z);
+                float jumpPx = hitWall
+                    ? ComputeWallJumpSpeedPx(main, wallHitCell, groundHitCell)
+                    : JumpSpeedPxTick;
+                if (hitWall) LastWallJumpPx = jumpPx;
+                Velocity = new Vector3(horizontal.X, jumpPx * PxTickToWorld, horizontal.Z);
                 Grounded = false;
                 BounceCount++;
             }
@@ -218,15 +248,51 @@ public partial class RainbowBoulderPetCompanion : Node3D
             Grounded = false;
         }
 
-        // Rolling spin from horizontal speed (AI_067 rotation += velocity.X / 16 * 0.5).
+        // Rolling spin from horizontal velocity projected on the player's right axis
+        // (AI_067 rotation += velocity.X / 16 * 0.5; sign follows movement direction).
         Vector3 flatVelocity = new(Velocity.X, 0f, Velocity.Z);
         float rollSpeed = flatVelocity.Length();
         if (rollSpeed > 0.0001f)
         {
-            SpinRadians += rollSpeed / BodyRadius * dt;
+            Vector3 cameraRight = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
+                ? OwnerPlayer.GlobalBasis.X : Vector3.Right;
+            float signedSpeed = flatVelocity.Dot(cameraRight);
+            if (Mathf.Abs(signedSpeed) > 0.0001f)
+            {
+                SpinDirection = signedSpeed > 0f ? 1 : -1;
+                SpinRadians += signedSpeed / BodyRadius * dt;
+            }
+            else
+            {
+                SpinRadians += rollSpeed / BodyRadius * dt;
+            }
             if (_sprite != null)
                 _sprite.Rotation = new Vector3(0f, 0f, SpinRadians);
         }
+    }
+
+    /// <summary>
+    /// Vanilla AI_067 obstacle jump tier (Projectile.cs): count the solid wall column
+    /// above the ground floor and pick 5.1/7.1/9.1/10.1/11.1 px/tick:
+    /// height 1 -> 5.1, 2 -> 7.1, 3-4 -> 9.1, 5 -> 10.1, >=6 -> 11.1.
+    /// </summary>
+    private static float ComputeWallJumpSpeedPx(Main? main, Vector3I wallCell, Vector3I groundCell)
+    {
+        if (main?.Terrain == null) return JumpSpeedPxTick;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return JumpSpeedPxTick;
+        int topY = wallCell.Y;
+        for (int step = 0; step < 16; step++)
+        {
+            if (tool.GetVoxel(new Vector3I(wallCell.X, topY + 1, wallCell.Z)) == 0) break;
+            topY++;
+        }
+        int height = topY - groundCell.Y;
+        if (height <= 1) return 5.1f;
+        if (height == 2) return 7.1f;
+        if (height <= 4) return 9.1f;
+        if (height == 5) return 10.1f;
+        return 11.1f;
     }
 
     private static Vector3 ComputeFollowTarget(Player player, Main? main)
@@ -246,11 +312,14 @@ public partial class RainbowBoulderPetCompanion : Node3D
 
     private static float ResolveGroundY(Main? main, Vector3 position, float fallbackY)
     {
-        using var tool = main?.Terrain?.GetVoxelTool();
+        if (main?.Terrain == null) return fallbackY;
+        using var tool = main.Terrain.GetVoxelTool();
         if (tool == null) return fallbackY;
         Vector3 origin = new(position.X, fallbackY + 1.0f, position.Z);
-        var hit = tool.Raycast(origin, Vector3.Down, 3.0f);
-        return hit != null ? origin.Y - hit.Distance : fallbackY;
+        using var hit = tool.Raycast(origin, Vector3.Down, 3.0f);
+        if (hit == null) return fallbackY;
+        Vector3I cell = hit.Position;
+        return main.Terrain.ToGlobal(new Vector3(cell.X + 0.5f, cell.Y + 1f, cell.Z + 0.5f)).Y;
     }
 
     private static bool HasEquippedOrCarriedPet(Player player)

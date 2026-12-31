@@ -40,12 +40,32 @@ public partial class Player
             return true;
 
         int itemBaseDamage = ItemPrefix.ApplyWeaponDamage(def.BaseDamage, selected.PrefixId);
-        int arrowDamage = ComputeArrowDamage(itemBaseDamage + ammo.Damage);
-        float knockback = (def.Knockback + ammo.Knockback) * (prefix?.KnockbackMult ?? 1f);
+        int ammoProjectileId = ammo.ProjectileId > 0
+            ? ammo.ProjectileId
+            : SpecialBowCatalog.WoodenArrowProjectileId;
+        int projectileId = ResolveSpecialBowProjectile(def, ammoProjectileId);
+        // Vanilla PickAmmo applies bow-specific projectile overrides first, then
+        // hasMoltenQuiver converts only a remaining WoodenArrow (Projectile 1)
+        // into FlamingArrow (Projectile 2) with +2 ammo damage.
+        int ammoDamage = ammo.Damage;
+        if (Equipment.HasSharpBarb)
+            ammoDamage += 1;
+        if (Equipment.HasMoltenQuiver &&
+            projectileId == SpecialBowCatalog.WoodenArrowProjectileId)
+        {
+            projectileId = SpecialArrowCatalog.FlamingArrowProjectileId;
+            ammoDamage += 2;
+        }
+        int arrowDamage = ComputeArrowDamageFromParts(itemBaseDamage, ammoDamage);
+        bool magicQuiver = Equipment.HasMagicQuiver;
+        float knockback = def.Knockback * (prefix?.KnockbackMult ?? 1f) *
+            (magicQuiver ? 1.1f : 1f) + ammo.Knockback;
         int critChance = RangedCritChance +
             Math.Max(selected.Type.CritBonus, def.CritBonus) + SelectedItemPrefixCritBonus;
         float shootSpeedMult = prefix?.ShootSpeedMult ?? 1f;
         float speedPx = (def.ShootSpeedPxPerTick + ammo.ShootSpeedPxPerTick) * shootSpeedMult;
+        if (magicQuiver)
+            speedPx *= 1.1f;
         if (Buffs.HasBuff("Archery") && speedPx < 20f)
         {
             speedPx *= ArrowSpeedMultiplier;
@@ -60,14 +80,13 @@ public partial class Player
         if (up.LengthSquared() < 0.001f) up = Vector3.Up;
         Vector3 origin = _camera3D.GlobalPosition + forward * 0.8f;
 
-        int ammoProjectileId = ammo.ProjectileId > 0
-            ? ammo.ProjectileId
-            : SpecialBowCatalog.WoodenArrowProjectileId;
-        int projectileId = ResolveSpecialBowProjectile(def, ammoProjectileId);
         var spec = SpecialArrowCatalog.GetProjectileSpec(projectileId);
+        // MagicQuiver raises arrow extraUpdates to 1 when it was 0; velocity must
+        // convert using the resulting MaxUpdates (two physics substeps per tick).
+        int effectiveMaxUpdates = Math.Max(spec.MaxUpdates, magicQuiver ? 2 : 1);
         float speedWorld = SpecialRangedWeaponCatalog.PxPerTickToWorldPerSec(
-            speedPx, spec.MaxUpdates);
-        float spreadScale = SpecialRangedWeaponCatalog.SpreadWorldPerPxTick(spec.MaxUpdates);
+            speedPx, effectiveMaxUpdates);
+        float spreadScale = SpecialRangedWeaponCatalog.SpreadWorldPerPxTick(effectiveMaxUpdates);
 
         switch (def.Kind)
         {
@@ -104,7 +123,7 @@ public partial class Player
                     bool piercing = false;
                     foreach (float pierceId in SpecialBowCatalog.StormbowPiercingProjectileIds)
                     {
-                        if ((int)pierceId == ammoProjectileId)
+                        if ((int)pierceId == projectileId)
                         {
                             piercing = true;
                             break;
@@ -239,6 +258,11 @@ public partial class Player
         _main!.AddChild(arrow);
         arrow.GlobalPosition = origin;
         arrow.HallowStarTriggerY = null;
+        // Projectile.Update: magicQuiver raises extraUpdates to 1 for arrows
+        // whose native extraUpdates is below 1.
+        if (Equipment.HasMagicQuiver && arrow.IsVanillaArrowProjectile &&
+            arrow.ExtraUpdates < 1)
+            arrow.ExtraUpdates = 1;
         SpecialArrowProjectilesSpawned++;
         return arrow;
     }
@@ -272,7 +296,7 @@ public partial class Player
         }
         if (stack == null || found == null) return false;
         ammo = found;
-        float saveChance = Mathf.Clamp(Equipment.TotalAmmoSaveChance, 0f, 1f);
+        float saveChance = Mathf.Clamp(Equipment.GetAmmoSaveChanceForAmmo("arrow"), 0f, 1f);
         bool saved = saveChance > 0f && GD.Randf() < saveChance;
         if (!saved && found.Consumable)
         {

@@ -83,6 +83,8 @@ public partial class MagicProjectile : Node3D
     public int SplitShardsSpawned { get; private set; }
     public bool SpawnSoundPlayed { get; private set; }
     public bool IsAerialBaneShrapnel { get; private set; }
+    /// <summary>Vanilla Projectile.arrow=true on legacy MagicProjectile arrows (Eventide 932, Aerial Bane 710).</summary>
+    public bool TriggersPhantasmEcho { get; set; }
     public int ImpactSoundCount { get; private set; }
     public int AirborneBonusHits { get; private set; }
     public int LastAppliedDamage { get; private set; }
@@ -947,6 +949,10 @@ public partial class MagicProjectile : Node3D
                 }
                 if (appliedDamage > 0 && target is Entity statusVictim)
                     ApplyHitStatus(statusVictim);
+                if (TriggersPhantasmEcho && target is Entity echoVictim &&
+                    OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                    OwnerPlayer.SpawnPhantasmEchoesForLegacyArrowHit(Damage,
+                        ArmorPenetration, echoVictim, kb);
                 if (SpawnOnHitCount > 0 && !string.IsNullOrEmpty(SpawnOnHitSprite) && SpawnOnHitDamage > 0)
                 {
                     Vector3 childOrigin = collider is Node3D hitNode
@@ -1762,6 +1768,7 @@ public partial class MagicProjectile : Node3D
                 Crit = Crit,
                 CritChance = CritChance,
                 ApplyDamageVariance = ApplyDamageVariance,
+                TriggersPhantasmEcho = TriggersPhantasmEcho,
                 ArmorPenetration = ArmorPenetration,
                 PierceRemaining = 1,
                 GravityScale = SplitGravityScale,

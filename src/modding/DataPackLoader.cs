@@ -412,6 +412,9 @@ public static class DataPackLoader
             HealAmount = GetInt(el, "healAmount", baseItem.HealAmount),
             ManaAmount = GetInt(el, "manaAmount", baseItem.ManaAmount),
             TileBoost = GetInt(el, "tileBoost", baseItem.TileBoost),
+            KnockBack = el.TryGetProperty("knockBack", out var kbEl) && kbEl.ValueKind == JsonValueKind.Number
+                ? kbEl.GetSingle()
+                : baseItem.KnockBack,
         };
         return true;
     }

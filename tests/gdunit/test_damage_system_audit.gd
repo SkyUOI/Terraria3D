@@ -227,6 +227,16 @@ func test_vanilla_item_combat_stats_match_1_4_6_2_source() -> void:
 		var entry: Dictionary = items[item_id]
 		assert_int(int(entry.get("critBonus", 0))).override_failure_message(
 			"%s critBonus should match vanilla 1.4.6.2 Item.crit" % item_id).is_equal(int(expected_crit[item_id]))
+	var expected_knockback := {
+		"WoodenSword": 5.0, "TerraBlade": 6.5, "CopperAxe": 4.5,
+		"LeatherWhip": 1.0, "StaffofEarth": 7.5, "SpaceGun": 0.75,
+		"MusketBall": 2.0,
+	}
+	for item_id in expected_knockback:
+		var entry: Dictionary = items[item_id]
+		assert_float(float(entry.get("knockBack", -1.0))).override_failure_message(
+			"%s knockBack should match vanilla 1.4.6.2 Item.knockBack" % item_id).is_equal_approx(
+				float(expected_knockback[item_id]), 0.001)
 
 func test_accessory_prefixes_use_vanilla_ids_and_stats() -> void:
 	var holder: Array = await _spawn_world()

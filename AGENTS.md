@@ -6,6 +6,16 @@ Every change is judged by one standard: **can a vanilla Terraria player recogniz
 
 ---
 
+## Codebase Navigation (Cold-Start Efficiency)
+
+- **Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first** instead of exploring the repo from scratch; it contains the boot flow, module map, non-obvious partial-class index, and task routing table.
+- **Never run broad recursive `list`/`glob`/`find`** over the repo root, `resources/`, `tests/`, `src/items/models/`, `src/furniture/placed/`, `src/entities/*/models/`, `addons/`, `specified_godot/`, `.godot/`, or `vanilla-resource/` (the repo has 270k+ files; `src/` alone has 9,566 files but only 582 `.cs`).
+- **Scope every search:** filter code searches to `src/` with `*.cs`/`*.tscn`/`*.gdshader` (or a specific subdirectory), `resources/data/vanilla/`, `resources/locales/overrides/`, or `tests/gdunit/`. Search `vanilla-source/decompiled/Terraria/` only by exact class/method/ID name.
+- **Never read monolithic files end-to-end** (`src/Player.cs`, `src/entities/bosses/Boss.cs`, `src/BlockPalette.cs`, `src/net/MultiplayerManager.cs`, `src/WorldFeatures.cs`, `src/entities/enemies/Enemy.Ai003Fighter.cs`): grep the target symbol first and read targeted line ranges.
+- **Iterate with single-suite tests:** use `python specified_godot.py test --no-python --test-path tests/gdunit/<suite_file>` (add `--no-build` when C# is unchanged) while iterating, then run the full gate before handoff.
+
+---
+
 ## Godot automation on Linux
 
 All agents must keep automated Godot windows off the user's desktop. Use `--headless` for non-rendering jobs. For rendered screenshots use `bash scripts/capture-game.sh <name> <test_script> <WxH>`. Linux `python specified_godot.py test --headed` and voxel batch previews automatically use a private Xvfb display with Openbox. For any other rendered game, editor or smoke test, prefix the engine command with `python scripts/godot_offscreen.py --timeout 70`.

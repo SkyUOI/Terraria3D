@@ -39,7 +39,8 @@ public partial class Player
             var stack = Inventory.Coins[i];
             if (stack.IsEmpty || stack.ItemId != CoinAmmoTable[i].CoinId || stack.Amount <= 0) continue;
             ammo = CoinAmmoTable[i];
-            bool saved = Equipment.TotalAmmoSaveChance > 0f && GD.Randf() < Equipment.TotalAmmoSaveChance;
+            float coinSave = Equipment.GetAmmoSaveChanceForAmmo("coin");
+            bool saved = coinSave > 0f && GD.Randf() < coinSave;
             if (!saved)
             {
                 stack.Amount--;

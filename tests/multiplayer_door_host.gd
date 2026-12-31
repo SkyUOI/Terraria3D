@@ -138,6 +138,8 @@ func run_host():
 	if not await _wait_until(func(): return not door_a.IsOpen and int(net.DoorStateRequestsReceived) >= 2, 30.0,
 			"Client remote close of door A never reached host."):
 		return
+	# Let the client mirror observe the closed broadcast before the next wired open.
+	await create_timer(0.8).timeout
 
 	# Host wiring opens the closed door; state broadcasts to the client.
 	var wiring = world.Wiring

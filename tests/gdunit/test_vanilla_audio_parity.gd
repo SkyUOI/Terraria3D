@@ -180,6 +180,92 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	sm.PlayLegacy(2, 53, pos)
 	assert_int(int(sm.PlayedCount)).is_equal(single_before + 5)
 
+	# Vanilla LegacySoundPlayer non-item types that stop/restart the previous
+	# logical instance (PlayerKilled, Grab, Door/Menu, Shatter, DoubleJump, Run,
+	# Unlock, Drown, Camera, Research_0).
+	sm.AdvanceSfxTimersForTest(100.0)
+	var type_restart_before := int(sm.RestartPreviousCount)
+	for legacy_type in [5, 7, 8, 9, 10, 11, 12, 13, 16, 17, 22, 23, 40, 64]:
+		sm.PlayLegacy(legacy_type, 1, pos)
+		sm.PlayLegacy(legacy_type, 1, pos)
+	assert_int(int(sm.RestartPreviousCount)).is_equal(type_restart_before + 14)
+	# Types that overwrite a SoundInstance field without stopping it (Coins,
+	# Chat, MaxMana, type 36 Roar branch, trackable sound) do not restart.
+	var overwrite_restart_before := int(sm.RestartPreviousCount)
+	for _i in range(2):
+		sm.PlayLegacy(18, 1, pos)
+		sm.PlayLegacy(24, 1, pos)
+		sm.PlayLegacy(25, 1, pos)
+		sm.PlayLegacy(36, 0, pos)
+		sm.PlayLegacy(42, 0, pos)
+	assert_int(int(sm.RestartPreviousCount)).is_equal(overwrite_restart_before)
+
+	# Splash (type 19) suppresses repeats per style and styles 4/5 share their
+	# mutual-exclusion group while playing.
+	sm.AdvanceSfxTimersForTest(100.0)
+	var splash_played_before := int(sm.PlayedCount)
+	var splash_suppressed_before := int(sm.SingleInstanceSuppressedCount)
+	sm.PlayLegacy(19, 4, pos)
+	sm.PlayLegacy(19, 5, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(splash_played_before + 1)
+	assert_int(int(sm.SingleInstanceSuppressedCount)).is_equal(splash_suppressed_before + 1)
+	sm.PlayLegacy(19, 1, pos)
+	sm.PlayLegacy(19, 1, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(splash_played_before + 2)
+	assert_int(int(sm.SingleInstanceSuppressedCount)).is_equal(splash_suppressed_before + 2)
+	sm.AdvanceSingleInstanceTimersForTest(100.0)
+	sm.PlayLegacy(19, 5, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(splash_played_before + 3)
+
+	# Dynamic Main.musicPitch drives item styles 26/35/47 (no random jitter).
+	sm.MusicPitch = 0.33
+	for legacy_item_style in [26, 35, 47]:
+		sm.PlayLegacy(2, legacy_item_style, pos)
+		assert_str(str(sm.LastSpatialSound)).is_equal("Item_%d" % legacy_item_style)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.75, 0.0001)
+		assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(0.33, 0.0001)
+		assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
+	sm.MusicPitch = 0.0
+
+	# Dynamic Projectile.kiteSoundPitch drives item style 192 (no random jitter).
+	sm.KiteSoundPitch = -0.06
+	sm.PlayLegacy(2, 192, pos)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_192")
+	assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(-0.06, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
+	sm.KiteSoundPitch = 0.0
+
+	# Main.starGame type 37/38 volume branches.
+	sm.StarGame = true
+	sm.PlayLegacy(37, 1, pos)
+	assert_bool(str(sm.LastSpatialSound) in ["Item_57", "Item_58"]).is_true()
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.15, 0.0001)
+	sm.PlayLegacy(38, 1, pos)
+	assert_bool(str(sm.LastSpatialSound).begins_with("Coin_")).is_true()
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.15, 0.0001)
+	sm.StarGame = false
+	sm.PlayLegacy(37, 1, pos)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.05, 0.0001)
+
+	# Type 41 NPC_Killed_10 volume = 1/(1 + vanilla pixel distance to local player).
+	var player = world.get_node("Player")
+	sm.PlayLegacy(41, 1, player.global_position)
+	assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Killed_10")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	var far_sound_position: Vector3 = player.global_position + Vector3(3.125, 0.0, 0.0)
+	sm.PlayLegacy(41, 1, far_sound_position)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0 / 101.0, 0.0001)
+
+	# FocusHelper.AllowInputProcessing gates legacy Menu_Tick (type 12).
+	sm.AllowInputProcessing = false
+	var gated_played_before := int(sm.PlayedCount)
+	assert_bool(sm.PlayLegacy(12, 1, pos) == null).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(gated_played_before)
+	sm.AllowInputProcessing = true
+	sm.PlayLegacy(12, 1, pos)
+	assert_int(int(sm.PlayedCount)).is_equal(gated_played_before + 1)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Menu_Tick")
+
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()
 

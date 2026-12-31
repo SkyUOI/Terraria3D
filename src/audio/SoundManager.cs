@@ -105,6 +105,14 @@ public partial class SoundManager : Node
     private readonly List<string> _singleInstanceKeysScratch = new(8);
 
     public static SoundManager? Instance { get; private set; }
+    /// <summary>Vanilla Main.musicPitch: instrument pitch used by legacy item styles 26/35/47.</summary>
+    public float MusicPitch { get; set; }
+    /// <summary>Vanilla Projectile.kiteSoundPitch: kite tension pitch used by legacy item style 192.</summary>
+    public float KiteSoundPitch { get; set; }
+    /// <summary>Vanilla Main.starGame: affects legacy type 37/38 item/coin volume branches.</summary>
+    public bool StarGame { get; set; }
+    /// <summary>Vanilla FocusHelper.AllowInputProcessing: gates legacy Menu_Tick (type 12).</summary>
+    public bool AllowInputProcessing { get; set; } = true;
     public int PlayedCount { get; private set; }
     public int SingleInstanceSuppressedCount { get; private set; }
     public int RestartPreviousCount { get; private set; }
@@ -534,16 +542,39 @@ public partial class SoundManager : Node
         float volumeDb,
         Func<int, int, int>? nextInt)
     {
-        var resolution = VanillaLegacySoundCatalog.Resolve(type, style, nextInt);
-        if (resolution == null) return null;
+        if (type == 12 && !AllowInputProcessing) return null;
+        var resolved = VanillaLegacySoundCatalog.Resolve(
+            type, style, nextInt, MusicPitch, KiteSoundPitch, StarGame);
+        if (resolved == null) return null;
+        var resolution = resolved.Value;
+        if (type == 41)
+        {
+            // LegacySoundPlayer case 41 overwrites Volume with 1/(1+distancePixels)
+            // measured from the local player position, then applies volumeScale.
+            float distancePx = ResolveVanillaPlayerDistancePixels(position);
+            resolution = resolution with
+            {
+                VolumeScale = VanillaLegacySoundCatalog.MoonLordCryVolumeScale(distancePx),
+            };
+        }
         bool played = PlayResolution(
-            resolution.Value,
+            resolution,
             position,
             volumeScale,
             pitchOffset,
             volumeDb,
             ambient: VanillaLegacySoundCatalog.DoesSoundScaleWithAmbientVolume(type));
         return played ? resolution : null;
+    }
+
+    private float ResolveVanillaPlayerDistancePixels(Vector3? position)
+    {
+        var main = GetParent() as Main ?? GetTree()?.CurrentScene as Main;
+        if (main?.Player == null || !GodotObject.IsInstanceValid(main.Player))
+            return 0f;
+        Vector3 listener = main.Player.GlobalPosition;
+        Vector3 source = position ?? listener;
+        return source.DistanceTo(listener) * VanillaLegacySoundCatalog.VanillaPixelsPerWorldUnit;
     }
 
     private bool PlayResolution(
@@ -555,6 +586,14 @@ public partial class SoundManager : Node
         bool ambient = false)
     {
         string? restartKey = null;
+        if (!string.IsNullOrEmpty(resolution.BlockedBySingleInstanceGroup) &&
+            _singleInstanceRemaining.TryGetValue(
+                resolution.BlockedBySingleInstanceGroup, out float blockedRemaining) &&
+            blockedRemaining > 0f)
+        {
+            SingleInstanceSuppressedCount++;
+            return false;
+        }
         if (resolution.SingleInstance)
         {
             string key = resolution.SingleInstanceGroup ?? resolution.Sound;
@@ -629,7 +668,8 @@ public partial class SoundManager : Node
     {
         var inst = Instance;
         if (inst == null || !GodotObject.IsInstanceValid(inst)) return false;
-        var resolution = VanillaItemUseSounds.Resolve(itemId, nextInt);
+        var resolution = VanillaItemUseSounds.Resolve(
+            itemId, nextInt, inst.MusicPitch, inst.KiteSoundPitch, inst.StarGame);
         if (resolution == null) return false;
         // A single-instance suppression still resolves the item's UseSound; return true
         // so callers do not fall back to a different legacy swing/magic sound.

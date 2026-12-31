@@ -66,6 +66,13 @@ func find_air(base: Vector3i, offset: Vector3i, sky: int = 20) -> Vector3i:
 			return c
 	return Vector3i(99999, 99999, 99999)
 
+func find_floor_air(base: Vector3i, offset: Vector3i, range_y: int = 24) -> Vector3i:
+	for dy in range(range_y, -range_y - 1, -1):
+		var c := base + offset + Vector3i(0, dy, 0)
+		if current_scene.GetVoxelModel(c) == 0 and current_scene.GetVoxelModel(c + Vector3i.DOWN) != 0:
+			return c
+	return find_air(base, offset, range_y)
+
 func run_phase():
 	if phase == 1:
 		save_phase()
@@ -92,13 +99,13 @@ func save_phase():
 	style_torch.add_to_group("placed_torch")
 	saved["style_torch_pos"] = [style_torch.global_position.x, style_torch.global_position.y, style_torch.global_position.z]
 
-	# 1. Player-placed housing furniture
+	# 1. Player-placed housing furniture (on natural solid ground, matching placement support rules).
 	var furniture_ids := ["WoodenTable", "WoodenChair", "WoodenDoor"]
 	for i in range(furniture_ids.size()):
 		var id: String = furniture_ids[i]
 		player.GiveItem(id, 1)
 		player.SelectItemById(id)
-		var c := find_air(base, Vector3i(4 + i * 2, 0, 4), 24)
+		var c := find_floor_air(base, Vector3i(4 + i * 2, 0, 4), 24)
 		if not player.PlaceSelectedBlockAt(c):
 			return fail("Could not place furniture %s for persistence test." % id)
 
@@ -213,7 +220,7 @@ func save_phase():
 	guide.HasMovedIn = true
 
 	# 7. Placed Pylon (3D model + family) persists across reloads.
-	var pylon_cell := find_air(base, Vector3i(-12, 2, 4), 24)
+	var pylon_cell := find_floor_air(base, Vector3i(-12, 2, 4), 24)
 	player.GiveItem("TeleportationPylonPurity", 1)
 	player.SelectItemById("TeleportationPylonPurity")
 	if not player.PlaceSelectedBlockAt(pylon_cell):
@@ -469,14 +476,16 @@ func verify_phase():
 			pylon_ok = true
 	if not pylon_ok:
 		return fail("Placed Pylon was not restored after reload.")
-	if get_nodes_in_group("npc").size() < 9:
-		return fail("Expanded town NPC roster with Tavernkeep was not restored after reload.")
-	var tavernkeep_found := false
+	# Vanilla normal-world starter roster is Guide (+ Dungeon Old Man) plus
+	# progression-arrived Tavernkeep; verify those persisted rather than an old
+	# pre-vanilla lineup of nine starter NPCs.
+	var restored_roster := {}
 	for npc in get_nodes_in_group("npc"):
-		if is_instance_valid(npc) and str(npc.TypeId) == "Tavernkeep":
-			tavernkeep_found = true
-	if not tavernkeep_found:
-		return fail("Tavernkeep did not return after reload once Brain of Cthulhu was defeated.")
+		if is_instance_valid(npc):
+			restored_roster[str(npc.TypeId)] = true
+	for expected_npc in ["Guide", "OldMan", "Tavernkeep"]:
+		if not restored_roster.has(expected_npc):
+			return fail("Town NPC %s was not restored after reload." % expected_npc)
 	var expected_stand: Vector3i = arr_to_vec(saved["eternia_stand_cell"])
 	var stand_ok := false
 	for node in get_nodes_in_group("placed_eternia_stand"):

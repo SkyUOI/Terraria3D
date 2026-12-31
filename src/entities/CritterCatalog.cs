@@ -176,6 +176,12 @@ public static class CritterCatalog
         // Vanilla Hallow critter: NPC 661 EmpressButterfly (AI_065, catch item 4961).
         C("EmpressButterfly", "EmpressButterfly", 661, 3, 10, 10, true, [], [],
             weight: 1),
+        // Vanilla AI_066 ground worms/crawlers not in the natural pools.
+        C("TruffleWorm", "TruffleWorm", 374, 4, 20, 10, false, [], [],
+            weight: 1),
+        C("EnchantedNightcrawler", "EnchantedNightcrawler", 484, 2, 10, 4,
+            false, [], [], weight: 1),
+        C("Maggot", "Maggot", 606, 2, 10, 4, false, [], [], weight: 1),
     ];
 
     /// <summary>

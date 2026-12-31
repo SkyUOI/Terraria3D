@@ -158,8 +158,54 @@ public class Equipment
 
     public bool HasChiselSpeed => HasAccessory("AncientChisel") || HasAccessory("HandOfCreation");
 
-    public float TotalRangedDamageBonus => ComputeBonus(i => i.RangedDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
-    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + _buffEffects.CritBonus + AccessoryPrefixCritBonus;
+    /// <summary>
+    /// Vanilla Player.UpdateEquips quiver flags (Items 1321 Magic Quiver,
+    /// 4002 Molten Quiver, 4006 Stalker's Quiver, 6181 Phoenix Quiver).
+    /// </summary>
+    public static bool IsQuiverAccessoryId(string? itemId) =>
+        itemId is "MagicQuiver" or "StalkersQuiver" or "MoltenQuiver" or "PhoenixQuiver";
+
+    public int EquippedQuiverCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var acc in Accessories)
+            {
+                if (acc != null && !acc.IsEmpty && IsQuiverAccessoryId(acc.ItemId))
+                    count++;
+            }
+            return count;
+        }
+    }
+
+    public bool HasMagicQuiver => EquippedQuiverCount > 0;
+    public bool HasMoltenQuiver => HasAccessory("MoltenQuiver") || HasAccessory("PhoenixQuiver");
+    public bool HasPhoenixQuiver => HasAccessory("PhoenixQuiver");
+    /// <summary>Vanilla deprecated internal accessory 6160 (still grants its effect if equipped).</summary>
+    public bool HasSharpBarb => HasAccessory("SharpBarb");
+
+    /// <summary>Vanilla arrowDamageAdditiveStack: +0.1 per equipped quiver.</summary>
+    public float ArrowDamageAdditiveStack => EquippedQuiverCount * 0.1f;
+
+    public static bool IsArrowFamilyAmmoKind(string? ammoKind) =>
+        ammoKind is "arrow" or "stake";
+
+    /// <summary>
+    /// Vanilla PickAmmo magicQuiver branch: independent 1/5 no-consume roll for
+    /// Arrow/Stake ammo only; bullets/rockets/specialist ammo never benefit.
+    /// </summary>
+    public float GetAmmoSaveChanceForAmmo(string ammoKind)
+    {
+        float baseChance = Math.Clamp(TotalAmmoSaveChance, 0f, 1f);
+        float quiverChance = HasMagicQuiver && IsArrowFamilyAmmoKind(ammoKind) ? 0.2f : 0f;
+        return 1f - (1f - baseChance) * (1f - quiverChance);
+    }
+
+    public float TotalRangedDamageBonus => ComputeBonusExcludingQuivers(i => i.RangedDamageBonus) +
+        (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
+    public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) + (HasSharpBarb ? 8 : 0) +
+        _buffEffects.CritBonus + AccessoryPrefixCritBonus;
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus;
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus;
     public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus;
@@ -188,11 +234,24 @@ public class Equipment
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);
     public float TotalWhipRangeBonus => ComputeBonus(i => i.WhipRangeBonus);
     public float TotalManaCostReduction => ComputeBonus(i => i.ManaCostReduction);
-    public float TotalAmmoSaveChance => ComputeBonus(i => i.AmmoSaveChance) + _buffEffects.AmmoSaveChance;
+    public float TotalAmmoSaveChance => ComputeBonusExcludingQuivers(i => i.AmmoSaveChance) +
+        _buffEffects.AmmoSaveChance;
 
     /// <summary>Whether the player currently has a specific accessory equipped.</summary>
     public bool HasAccessory(string itemId) =>
         Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId == itemId);
+
+    /// <summary>Regression hook: equip even vanilla deprecated/unobtainable accessories such as SharpBarb.</summary>
+    public void EquipAccessoryForTest(string itemId, int prefixId = 0)
+    {
+        for (int i = 0; i < Accessories.Length; i++)
+        {
+            if (Accessories[i] != null && !Accessories[i].IsEmpty) continue;
+            Accessories[i] = new ItemStack(itemId, 1, prefixId);
+            return;
+        }
+        Accessories[0] = new ItemStack(itemId, 1, prefixId);
+    }
 
     /// <summary>Vanilla Item.shieldSlot &gt; 0 accessories that let Brand of the Inferno guard.</summary>
     public bool HasRaisableShield => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
@@ -375,6 +434,25 @@ public class Equipment
         total += StatOrZeroF(LegsArmor, selector);
         foreach (var acc in Accessories)
             total += StatOrZeroF(acc, selector);
+        return total;
+    }
+
+    /// <summary>
+    /// Quiver items store stale generic rangedDamageBonus/ammoSaveChance data from the
+    /// earlier approximation; vanilla applies those only through arrowDamageAdditiveStack
+    /// and PickAmmo arrow/stake rules, so exclude the quiver entries here.
+    /// </summary>
+    private float ComputeBonusExcludingQuivers(Func<ItemType, float> selector)
+    {
+        float total = 0f;
+        total += StatOrZeroF(HeadArmor, selector);
+        total += StatOrZeroF(BodyArmor, selector);
+        total += StatOrZeroF(LegsArmor, selector);
+        foreach (var acc in Accessories)
+        {
+            if (acc == null || acc.IsEmpty || IsQuiverAccessoryId(acc.ItemId)) continue;
+            total += StatOrZeroF(acc, selector);
+        }
         return total;
     }
 

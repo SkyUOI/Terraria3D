@@ -52,7 +52,8 @@ public record ItemType(
     float LifeRegenBonus = 0f,
     int HealAmount = 0,
     int ManaAmount = 0,
-    int TileBoost = 0
+    int TileBoost = 0,
+    float? KnockBack = null
 );
 
 /// <summary>

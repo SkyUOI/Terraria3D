@@ -11,7 +11,8 @@ public readonly record struct LegacySoundResolution(
     bool SingleInstance = false,
     string? SingleInstanceGroup = null,
     bool RestartPrevious = false,
-    string? RestartGroup = null);
+    string? RestartGroup = null,
+    string? BlockedBySingleInstanceGroup = null);
 
 /// <summary>
 /// Pure port of vanilla <c>Terraria.Audio.LegacySoundPlayer.PlaySound</c> and
@@ -23,6 +24,8 @@ public readonly record struct LegacySoundResolution(
 public static class VanillaLegacySoundCatalog
 {
     public const int ItemSoundCount = 211;
+    /// <summary>Vanilla 16 px tile = 0.5 Terraria3D world units (Constants.BlockSize).</summary>
+    public const float VanillaPixelsPerWorldUnit = 32f;
 
     private static readonly string[] TrackableSounds =
     [
@@ -97,6 +100,13 @@ public static class VanillaLegacySoundCatalog
     public static bool DoesSoundScaleWithAmbientVolume(int type) =>
         type is 30 or 31 or 32 or 33 or 34 or 35 or 39 or 43 or 44 or 45 or 46 or 67 or 68 or 69;
 
+    /// <summary>
+    /// Vanilla LegacySoundPlayer case 41 (<c>NPC_Killed_10</c>): volume is overwritten
+    /// with <c>1 / (1 + distanceInPixels)</c> before volumeScale is applied.
+    /// </summary>
+    public static float MoonLordCryVolumeScale(float distancePixels) =>
+        1f / (1f + Math.Max(0f, distancePixels));
+
     private static LegacySoundResolution Make(
         string sound,
         float volumeScale = 1f,
@@ -105,9 +115,10 @@ public static class VanillaLegacySoundCatalog
         bool singleInstance = false,
         string? singleInstanceGroup = null,
         bool restartPrevious = false,
-        string? restartGroup = null) =>
+        string? restartGroup = null,
+        string? blockedBySingleInstanceGroup = null) =>
         new(sound, volumeScale, pitchOffset, pitchJitter, singleInstance, singleInstanceGroup,
-            restartPrevious, restartGroup);
+            restartPrevious, restartGroup, blockedBySingleInstanceGroup);
 
     private static int Next(Func<int, int, int>? next, int minInclusive, int maxExclusive)
     {
@@ -126,7 +137,10 @@ public static class VanillaLegacySoundCatalog
     public static LegacySoundResolution? Resolve(
         int type,
         int style = 1,
-        Func<int, int, int>? nextInt = null)
+        Func<int, int, int>? nextInt = null,
+        float musicPitch = 0f,
+        float kiteSoundPitch = 0f,
+        bool starGame = false)
     {
         switch (type)
         {
@@ -135,49 +149,49 @@ public static class VanillaLegacySoundCatalog
             case 1:
                 return Make($"Player_Hit_{Next(nextInt, 0, 3)}", restartPrevious: true);
             case 2:
-                return ResolveItem(style, nextInt);
+                return ResolveItem(style, nextInt, musicPitch, kiteSoundPitch);
             case 3:
                 return ResolveNpcHit(style);
             case 4:
                 return ResolveNpcKilled(style);
             case 5:
-                return Make("Player_Killed");
+                return Make("Player_Killed", restartPrevious: true);
             case 6:
-                return Make("Grass", pitchJitter: 0.30f);
+                return Make("Grass", pitchJitter: 0.30f, restartPrevious: true);
             case 7:
-                return Make("Grab", pitchJitter: 0.10f);
+                return Make("Grab", pitchJitter: 0.10f, restartPrevious: true);
             case 8:
-                return Make("Door_Opened", pitchJitter: 0.20f);
+                return Make("Door_Opened", pitchJitter: 0.20f, restartPrevious: true);
             case 9:
-                return Make("Door_Closed", pitchJitter: 0.20f);
+                return Make("Door_Closed", pitchJitter: 0.20f, restartPrevious: true);
             case 10:
-                return Make("Menu_Open");
+                return Make("Menu_Open", restartPrevious: true);
             case 11:
-                return Make("Menu_Close");
+                return Make("Menu_Close", restartPrevious: true);
             case 12:
-                return Make("Menu_Tick");
+                return Make("Menu_Tick", restartPrevious: true);
             case 13:
-                return Make("Shatter");
+                return Make("Shatter", restartPrevious: true);
             case 14:
                 return ResolveZombieCall(style, nextInt);
             case 15:
                 return ResolveRoar(style);
             case 16:
-                return Make("Double_Jump", pitchJitter: 0.10f);
+                return Make("Double_Jump", pitchJitter: 0.10f, restartPrevious: true);
             case 17:
-                return Make("Run", pitchJitter: 0.10f);
+                return Make("Run", pitchJitter: 0.10f, restartPrevious: true);
             case 18:
                 return Make("Coins");
             case 19:
                 return ResolveSplash(style);
             case 20:
-                return Make($"Female_Hit_{Next(nextInt, 0, 3)}");
+                return Make($"Female_Hit_{Next(nextInt, 0, 3)}", restartPrevious: true);
             case 21:
-                return Make($"Tink_{Next(nextInt, 0, 3)}");
+                return Make($"Tink_{Next(nextInt, 0, 3)}", restartPrevious: true);
             case 22:
-                return Make("Unlock");
+                return Make("Unlock", restartPrevious: true);
             case 23:
-                return Make("Drown");
+                return Make("Drown", restartPrevious: true);
             case 24:
                 return Make("Chat");
             case 25:
@@ -208,25 +222,26 @@ public static class VanillaLegacySoundCatalog
                 if (style < 0 || style > 2) return null;
                 return Make($"Roar_{style}");
             case 37:
-                return Make($"Item_{Next(nextInt, 57, 59)}", Math.Max(0, style) * 0.05f, pitchJitter: 0.40f);
+                return Make($"Item_{Next(nextInt, 57, 59)}",
+                    starGame ? 0.15f : Math.Max(0, style) * 0.05f, pitchJitter: 0.40f);
             case 38:
-                return Make($"Coin_{Next(nextInt, 0, 5)}", pitchJitter: 0.08f);
+                return Make($"Coin_{Next(nextInt, 0, 5)}", starGame ? 0.15f : 1f, pitchJitter: 0.08f);
             case 39:
                 if (style < 0 || style > 2) return null;
                 return Make($"Drip_{style}", 0.5f, pitchJitter: 0.30f);
             case 40:
-                return Make("Camera");
+                return Make("Camera", restartPrevious: true);
             case 41:
                 return Make("NPC_Killed_10", pitchJitter: 0.10f);
             case 42:
                 if (style < 0 || style >= TrackableSounds.Length) return null;
                 return Make(TrackableSounds[style]);
             case 43:
-                return Make($"Thunder_{Next(nextInt, 0, 6)}", pitchJitter: 0.10f);
+                return Make($"Thunder_{Next(nextInt, 0, 6)}", pitchJitter: 0.10f, restartPrevious: true);
             case 63:
-                return Make($"Research_{Next(nextInt, 1, 4)}");
+                return Make($"Research_{Next(nextInt, 1, 4)}", restartPrevious: true);
             case 64:
-                return Make("Research_0");
+                return Make("Research_0", restartPrevious: true);
             case 44:
                 return Make($"Zombie_{Next(nextInt, 106, 109)}", 0.2f, -0.35f, 0.35f);
             case 45:
@@ -260,7 +275,8 @@ public static class VanillaLegacySoundCatalog
         }
     }
 
-    private static LegacySoundResolution? ResolveItem(int style, Func<int, int, int>? next)
+    private static LegacySoundResolution? ResolveItem(
+        int style, Func<int, int, int>? next, float musicPitch, float kiteSoundPitch)
     {
         if (style <= 0 || style >= ItemSoundCount) return null;
         float volume = 1f;
@@ -318,8 +334,15 @@ public static class VanillaLegacySoundCatalog
 
         if (style is 26 or 35 or 47)
         {
+            // Vanilla: Volume = num2 * 0.75; Pitch = Main.musicPitch (instrument pitch).
             volume *= 0.75f;
-            pitch = 0f;
+            pitch = musicPitch;
+            jitter = 0f;
+        }
+        if (style == 192)
+        {
+            // Vanilla: Pitch = Projectile.kiteSoundPitch (kite tension pitch).
+            pitch = kiteSoundPitch;
             jitter = 0f;
         }
         if (style == 169) pitch -= 0.8f;
@@ -370,9 +393,12 @@ public static class VanillaLegacySoundCatalog
     {
         if (style < 0 || style > 5) return null;
         float volume = style is >= 2 and <= 5 ? 0.75f : 1f;
+        // LegacySoundPlayer case 19: while SoundInstanceSplash[style] is playing
+        // the call is skipped; styles 4 and 5 additionally suppress each other.
         if (style is 4 or 5)
-            return Make($"Splash_{style}", volume, -0.10f, 0.10f);
-        return Make($"Splash_{style}", volume, pitchJitter: 0.10f);
+            return Make($"Splash_{style}", volume, -0.10f, 0.10f,
+                singleInstance: true, singleInstanceGroup: "Splash_4_5");
+        return Make($"Splash_{style}", volume, pitchJitter: 0.10f, singleInstance: true);
     }
 
     private static LegacySoundResolution? ResolveZombieAmbient(int style)
@@ -405,6 +431,13 @@ public static class VanillaLegacySoundCatalog
             int rarePick = Next(next, 0, 3);
             style = rarePick == 0 ? 114 : Next(next, 0, 2) != 0 ? 112 : 113;
         }
-        return Make($"Zombie_{style}", 0.9f, pitchJitter: 0.10f, singleInstance: true);
+        // Vanilla checks SoundInstanceZombie[110] and [111] before rolling. The
+        // normal 110/111 outcomes share one suppression group; rare 112/113/114
+        // outcomes are blocked while that group is active but do not arm it.
+        bool normalOwl = style is 110 or 111;
+        return Make($"Zombie_{style}", 0.9f, pitchJitter: 0.10f,
+            singleInstance: normalOwl,
+            singleInstanceGroup: normalOwl ? "Zombie_110_111" : null,
+            blockedBySingleInstanceGroup: normalOwl ? null : "Zombie_110_111");
     }
 }

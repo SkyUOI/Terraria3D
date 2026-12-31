@@ -37,7 +37,10 @@ public static class VanillaItemUseSounds
     /// </summary>
     public static LegacySoundResolution? Resolve(
         string? itemId,
-        Func<int, int, int>? nextInt = null)
+        Func<int, int, int>? nextInt = null,
+        float musicPitch = 0f,
+        float kiteSoundPitch = 0f,
+        bool starGame = false)
     {
         if (!TryGet(itemId, out var info) || string.IsNullOrWhiteSpace(info.Sound))
             return null;
@@ -45,7 +48,8 @@ public static class VanillaItemUseSounds
         if (info.Sound.StartsWith("Item_", StringComparison.Ordinal) &&
             int.TryParse(info.Sound.AsSpan(5), out int style))
         {
-            var resolved = VanillaLegacySoundCatalog.Resolve(2, style, nextInt);
+            var resolved = VanillaLegacySoundCatalog.Resolve(
+                2, style, nextInt, musicPitch, kiteSoundPitch, starGame);
             if (resolved == null) return null;
             return resolved.Value with
             {

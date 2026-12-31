@@ -37,6 +37,8 @@ public partial class AmbientCritter : Entity
             InitializeAi064Runtime();
         else if (IsAi065Type(TypeId))
             InitializeAi065Runtime();
+        else if (IsAi066Type(TypeId))
+            InitializeAi066Runtime();
     }
 
     /// <summary>
@@ -195,6 +197,12 @@ public partial class AmbientCritter : Entity
                 _wetProbeTimer = 0.15f;
                 TryTransformForWaterOrFall(IsWet(), falling: false);
             }
+        }
+        if (_isAi066)
+        {
+            if (!TickEntityBaseStatus(dt)) return;
+            AdvanceAi066Runtime(dt);
+            return;
         }
         if (_isAi024)
         {

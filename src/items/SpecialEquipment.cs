@@ -332,6 +332,14 @@ public partial class SpecialEquipmentController : Node3D
     public float MinecartVisualRollRadians { get; private set; }
     public bool MinecartVisualSlopeActive { get; private set; }
     public bool MinecartVisualBillboardEnabled => _minecartMountSprite?.BillboardEnabled ?? true;
+    public float RiderVisualRollRadians { get; private set; }
+    public bool RiderVisualSlopeActive { get; private set; }
+    public bool RiderVisualBillboardEnabled =>
+        _riderTiltMaterial == null || !GodotObject.IsInstanceValid(_riderTiltMaterial) ||
+        _riderTiltMaterial.BillboardMode == BaseMaterial3D.BillboardModeEnum.FixedY;
+    private ulong _riderTiltModelId;
+    private Transform3D _riderOriginalLocalTransform;
+    private StandardMaterial3D? _riderTiltMaterial;
     private float _trackReattachCooldown;
     private Vector3I? _lastTrackCell;
     private int _trackAxis;
@@ -1113,6 +1121,7 @@ public partial class SpecialEquipmentController : Node3D
         {
             RestoreCartBillboard(_pirateMinecartSprite);
             RestoreCartBillboard(_minecartMountSprite);
+            RestoreRiderSlopeVisual();
             MinecartVisualRollRadians = 0f;
             MinecartVisualSlopeActive = false;
             return;
@@ -1122,6 +1131,7 @@ public partial class SpecialEquipmentController : Node3D
         {
             RestoreCartBillboard(_pirateMinecartSprite);
             RestoreCartBillboard(_minecartMountSprite);
+            RestoreRiderSlopeVisual();
             MinecartVisualRollRadians = 0f;
             MinecartVisualSlopeActive = false;
             return;
@@ -1131,6 +1141,7 @@ public partial class SpecialEquipmentController : Node3D
         {
             RestoreCartBillboard(_pirateMinecartSprite);
             RestoreCartBillboard(_minecartMountSprite);
+            RestoreRiderSlopeVisual();
             MinecartVisualRollRadians = 0f;
             MinecartVisualSlopeActive = false;
             return;
@@ -1143,8 +1154,63 @@ public partial class SpecialEquipmentController : Node3D
         Basis cameraBasis = camera.GlobalBasis.Orthonormalized();
         Basis rolled = cameraBasis * new Basis(Vector3.Back, roll);
         activeCart.GlobalTransform = new Transform3D(rolled, activeCart.GlobalPosition);
+        ApplyRiderSlopeVisual(cameraBasis, rolled, roll);
         MinecartVisualRollRadians = roll;
         MinecartVisualSlopeActive = true;
+    }
+
+    /// <summary>Rotate the third-person rider PlayerModel around the player's feet pivot with the
+    /// same camera-space roll as the cart, disabling its FixedY billboard for the tilt.</summary>
+    private void ApplyRiderSlopeVisual(Basis cameraBasis, Basis rolledWorld, float roll)
+    {
+        var model = Player?.PlayerModel;
+        if (model == null || !GodotObject.IsInstanceValid(model) || !Player!.ThirdPersonView ||
+            !Player.PlayerModelVisible)
+        {
+            RestoreRiderSlopeVisual();
+            return;
+        }
+        var quad = model.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad");
+        if (quad?.MaterialOverride is not StandardMaterial3D material)
+        {
+            RestoreRiderSlopeVisual();
+            return;
+        }
+        ulong modelId = model.GetInstanceId();
+        if (_riderTiltModelId != modelId)
+        {
+            _riderOriginalLocalTransform = model.Transform;
+            _riderTiltModelId = modelId;
+        }
+        Basis playerBasis = Player.GlobalBasis.Orthonormalized();
+        Basis localRolled = playerBasis.Inverse() * rolledWorld;
+        Vector3 pivot = Vector3.Down * Player.FeetOffsetY;
+        Transform3D original = _riderOriginalLocalTransform;
+        Basis newBasis = localRolled * original.Basis;
+        Vector3 newPosition = pivot + localRolled * (original.Origin - pivot);
+        model.Transform = new Transform3D(newBasis, newPosition);
+        material.BillboardMode = BaseMaterial3D.BillboardModeEnum.Disabled;
+        _riderTiltMaterial = material;
+        RiderVisualRollRadians = roll;
+        RiderVisualSlopeActive = true;
+    }
+
+    private void RestoreRiderSlopeVisual()
+    {
+        if (_riderTiltMaterial != null && GodotObject.IsInstanceValid(_riderTiltMaterial))
+        {
+            _riderTiltMaterial.BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY;
+        }
+        _riderTiltMaterial = null;
+        var model = Player?.PlayerModel;
+        if (model != null && GodotObject.IsInstanceValid(model) && _riderTiltModelId != 0 &&
+            _riderTiltModelId == model.GetInstanceId())
+        {
+            model.Transform = _riderOriginalLocalTransform;
+            _riderTiltModelId = 0;
+        }
+        RiderVisualRollRadians = 0f;
+        RiderVisualSlopeActive = false;
     }
 
     private static void RestoreCartBillboard(Hd2dSprite? cart)
@@ -1294,9 +1360,7 @@ public partial class SpecialEquipmentController : Node3D
         public int Axis; // 1 = X, 2 = Z
         public int LateralX;
         public int LateralZ;
-        public Vector3I CurrentCell;
-        public int CurrentActiveFrame = -1;
-        public bool UseBackLayer;
+        private readonly Dictionary<(Vector3I Cell, bool AlongZ), MinecartTrackTile> _synthesized = new();
 
         public bool TryGetTrackTile(int tileX, int tileY, out MinecartTrackTile tile)
         {
@@ -1306,28 +1370,46 @@ public partial class SpecialEquipmentController : Node3D
                 ? new Vector3I(along, cellY, LateralZ)
                 : new Vector3I(LateralX, cellY, along);
             int model = (int)Tool.GetVoxel(cell);
-            if (!Blocks.TryGetTrackFrameInfo(model, out _, out bool alongZ, out int front, out int back))
+            bool alongZRequested = Axis == 2;
+            if (Blocks.TryGetTrackFrameInfo(model, out _, out bool alongZ, out int front, out int back))
+            {
+                if (alongZ != alongZRequested || front < 0)
+                {
+                    tile = default;
+                    return false;
+                }
+                tile = new MinecartTrackTile(front, back);
+                return true;
+            }
+            if (Blocks.TryGetTrackCornerInfo(model, out _, out bool cornerAlongZ, out _,
+                out int cornerFront, out int cornerBack))
+            {
+                if (cornerAlongZ == alongZRequested)
+                {
+                    tile = new MinecartTrackTile(cornerFront, cornerBack);
+                    return true;
+                }
+            }
+            // Legacy 3D connectivity-mask models and corner-paired cells on the
+            // perpendicular axis carry no 36-frame ID. Synthesize the vanilla
+            // FrameTrack result from their axis neighbor mask for the requested axis.
+            string blockId = Blocks.Id(model);
+            int trackType = MinecartTrackRules.TrackTypeForBlockId(blockId);
+            if (trackType < 0)
             {
                 tile = default;
                 return false;
             }
-            if (alongZ != (Axis == 2) || front < 0)
-            {
-                tile = default;
-                return false;
-            }
-            if (cell == CurrentCell && CurrentActiveFrame >= 0)
-            {
-                tile = new MinecartTrackTile(CurrentActiveFrame, -1);
-                return true;
-            }
-            if (UseBackLayer && back >= 0)
-            {
-                tile = new MinecartTrackTile(back, -1);
-                return true;
-            }
-            tile = new MinecartTrackTile(front, -1);
-            return true;
+            var key = (cell, alongZRequested);
+            if (_synthesized.TryGetValue(key, out tile))
+                return tile.FrontFrame >= 0;
+            int mask = MinecartTrackSystem.BuildMaskAlongAxis(Tool, cell,
+                alongZRequested ? TrackAxis.Z : TrackAxis.X);
+            MinecartTrackRules.FrameTrack(mask, MinecartTrackRules.InitialFrameForTrackType(trackType),
+                -1, trackType, pound: false, out var result);
+            tile = new MinecartTrackTile(result.FrontFrame, result.BackFrame);
+            _synthesized[key] = tile;
+            return tile.FrontFrame >= 0 && tile.FrontFrame < MinecartTrackRules.FrameCount;
         }
     }
 
@@ -1379,23 +1461,6 @@ public partial class SpecialEquipmentController : Node3D
             }
         }
         return baseY;
-    }
-
-    private static bool TryTrackPairedHeights(VoxelTool tool, Vector3I cell,
-        float localX, float localZ, out bool alongZ, out float frontHeight, out float backHeight)
-    {
-        alongZ = false;
-        frontHeight = backHeight = 0f;
-        int model = (int)tool.GetVoxel(cell);
-        if (!Blocks.TryGetTrackFrameInfo(model, out _, out alongZ, out int front, out int back) || back < 0)
-            return false;
-        float s = alongZ ? localZ - cell.Z : localX - cell.X;
-        if (!MinecartTrackRules.TryFrameRailHeightAt(front, s, out float frontLocal) ||
-            !MinecartTrackRules.TryFrameRailHeightAt(back, s, out float backLocal))
-            return false;
-        frontHeight = cell.Y + frontLocal;
-        backHeight = cell.Y + backLocal;
-        return true;
     }
 
     /// <summary>
@@ -1569,17 +1634,8 @@ public partial class SpecialEquipmentController : Node3D
         bool modelHasFrame = Blocks.TryGetTrackFrameInfo((int)tool.GetVoxel(trackCell),
             out _, out _, out int frontFrame, out int backFrame);
         bool paired = modelHasFrame && backFrame >= 0;
-        if (paired && TryTrackPairedHeights(tool, trackCell, localCenter.X, localCenter.Z,
-                out _, out float frontHeight, out float backHeight))
-        {
-            if (followDown) _trackActiveBack = backHeight < frontHeight;
-            else if (followUp) _trackActiveBack = backHeight >= frontHeight;
-            else if (newlyAttached) _trackActiveBack = false;
-        }
-        else if (!paired)
-        {
+        if (!paired)
             _trackActiveBack = false;
-        }
         int activeFrame = modelHasFrame
             ? (_trackActiveBack && paired ? backFrame : frontFrame)
             : -1;
@@ -1746,17 +1802,19 @@ public partial class SpecialEquipmentController : Node3D
                 Axis = axis,
                 LateralX = trackCell.X,
                 LateralZ = trackCell.Z,
-                CurrentCell = trackCell,
-                CurrentActiveFrame = activeFrame,
-                UseBackLayer = _trackActiveBack,
             };
             float alongLocal = axis == 1 ? localCenter.X : localCenter.Z;
             int alongPx = Mathf.FloorToInt(alongLocal * 16f);
             int column = ((alongPx % 16) + 16) % 16 / 2;
-            int columnPixels = VanillaTrackFrames.TileHeight[activeFrame][column];
-            float inputFeetLocalY = columnPixels >= 0
-                ? trackCell.Y + MinecartTrackRules.RailHeightForPixels(columnPixels)
-                : feetY;
+            float inputFeetLocalY = feetY;
+            if (newlyAttached && frontFrame >= 0)
+            {
+                // Vanilla GetOnTrack snaps the magnet onto the front track frame's
+                // quantized TileHeight column when first mounting onto a rail.
+                int columnPixels = VanillaTrackFrames.TileHeight[frontFrame][column];
+                if (columnPixels >= 0)
+                    inputFeetLocalY = trackCell.Y + MinecartTrackRules.RailHeightForPixels(columnPixels);
+            }
             float inputMagnetX = alongLocal * 16f + TrackMagnetBiasTileX * 16f;
             float inputMagnetY = TrackMagnetScreenBasePixels - inputFeetLocalY * 16f +
                 TrackMagnetBiasTileY * 16f;
@@ -1826,6 +1884,16 @@ public partial class SpecialEquipmentController : Node3D
                     ? new Vector3(newAlong, 0f, velocity.Z)
                     : new Vector3(velocity.X, 0f, newAlong);
                 TrackSpeed = Mathf.Abs(newAlong);
+                if (paired)
+                {
+                    _trackActiveBack = magnetResult.FinalState switch
+                    {
+                        MinecartTrackState.OnBack => true,
+                        MinecartTrackState.OnFront => false,
+                        _ => _trackActiveBack,
+                    };
+                    activeFrame = _trackActiveBack ? backFrame : frontFrame;
+                }
                 magnetFeetLocalY =
                     (TrackMagnetScreenBasePixels - (magnetResult.MagnetPosition.Y -
                         TrackMagnetBiasTileY * 16f)) / 16f;

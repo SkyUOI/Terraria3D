@@ -84,7 +84,7 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 		"Companion should smoothly follow the player, before=%f after=%f" % [dist_before, dist_after]).is_true()
 	assert_bool(dist_after > 0.2).override_failure_message(
 		"Companion should trail behind, not overlap the player").is_true()
-	assert_float(float(pet.SpinRadians)).override_failure_message(
+	assert_float(absf(float(pet.SpinRadians))).override_failure_message(
 		"Rolling pet should accumulate spin while moving").is_greater(0.0)
 
 	# AI_067 terrain physics: a fast downward landing (> 5 px/tick) bounces upward
@@ -103,6 +103,101 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 			break
 	assert_bool(bounced).override_failure_message(
 		"Pet should bounce off voxel terrain after a fast fall").is_true()
+
+	# Deterministic AI_067 wall step test geometry on a flat stone platform.
+	var tool = world.Terrain.get_voxel_tool()
+	var origin: Vector3i = Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(0, 8, 6)
+	for dx in range(-5, 13):
+		for dy in range(-2, 11):
+			for dz in range(-3, 4):
+				tool.set_voxel(origin + Vector3i(dx, dy, dz), 0)
+	for dx in range(-4, 11):
+		for dz in range(-2, 3):
+			tool.set_voxel(origin + Vector3i(dx, 0, dz), int(world.GetBlockModel("Stone")))
+	var floor_start := Vector3(origin.x + 0.5, origin.y + 2.0, origin.z + 0.5)
+	var floor_global: Vector3 = world.Terrain.to_global(floor_start)
+
+	# Signed rolling direction follows velocity projected on player's right axis.
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(world.Terrain.to_global(Vector3(origin.x + 12.5, origin.y + 2.0, origin.z + 0.5)))
+	for _i in range(12):
+		pet.AdvanceForTest(1.0 / 60.0)
+	assert_int(int(pet.SpinDirection)).override_failure_message(
+		"Moving right should spin positive").is_equal(1)
+	var spin_after_right: float = float(pet.SpinRadians)
+	pet.global_position = world.Terrain.to_global(Vector3(origin.x + 9.5, origin.y + 2.0, origin.z + 0.5))
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(world.Terrain.to_global(Vector3(origin.x - 3.0, origin.y + 2.0, origin.z + 0.5)))
+	for _i in range(12):
+		pet.AdvanceForTest(1.0 / 60.0)
+	assert_int(int(pet.SpinDirection)).override_failure_message(
+		"Moving left should spin negative").is_equal(-1)
+	assert_bool(float(pet.SpinRadians) < spin_after_right).override_failure_message(
+		"Leftward motion should reduce rolling angle").is_true()
+
+	# Wall height tiers (vanilla AI_067 obstacle jump): 3-block wall -> 9.1 px/tick,
+	# 5-block wall -> 10.1 px/tick, 6-block wall -> 11.1 px/tick.
+	for dz in range(-1, 2):
+		for dy in range(1, 4):
+			tool.set_voxel(origin + Vector3i(4, dy, 0) + Vector3i(0, 0, dz), int(world.GetBlockModel("Stone")))
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(world.Terrain.to_global(Vector3(origin.x + 12.5, origin.y + 2.0, origin.z + 0.5)))
+	var wall_hits_before: int = int(pet.TerrainWallHits)
+	var jumped_low := false
+	var low_jump_px := 0.0
+	for _i in range(180):
+		pet.AdvanceForTest(1.0 / 60.0)
+		if int(pet.TerrainWallHits) > wall_hits_before:
+			jumped_low = true
+			low_jump_px = float(pet.LastWallJumpPx)
+			assert_bool(Vector3(pet.Velocity).y > 0.0).is_true()
+			assert_bool(bool(pet.Grounded)).is_false()
+			break
+	assert_bool(jumped_low).override_failure_message(
+		"Pet should hit and hop over a 3-block wall").is_true()
+	assert_float(low_jump_px).override_failure_message(
+		"3-block wall should use the 9.1 px/tick AI_067 jump tier").is_equal_approx(9.1, 0.01)
+
+	for dz in range(-1, 2):
+		for dy in range(1, 6):
+			tool.set_voxel(origin + Vector3i(4, dy, 0) + Vector3i(0, 0, dz), int(world.GetBlockModel("Stone")))
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	wall_hits_before = int(pet.TerrainWallHits)
+	var jumped_mid := false
+	var mid_jump_px := 0.0
+	for _i in range(180):
+		pet.AdvanceForTest(1.0 / 60.0)
+		if int(pet.TerrainWallHits) > wall_hits_before:
+			jumped_mid = true
+			mid_jump_px = float(pet.LastWallJumpPx)
+			break
+	assert_bool(jumped_mid).override_failure_message(
+		"Pet should hit and hop over a 5-block wall").is_true()
+	assert_float(mid_jump_px).override_failure_message(
+		"5-block wall should use the 10.1 px/tick AI_067 jump tier").is_equal_approx(10.1, 0.01)
+
+	for dz in range(-1, 2):
+		for dy in range(1, 7):
+			tool.set_voxel(origin + Vector3i(4, dy, 0) + Vector3i(0, 0, dz), int(world.GetBlockModel("Stone")))
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	wall_hits_before = int(pet.TerrainWallHits)
+	var jumped_high := false
+	var high_jump_px := 0.0
+	for _i in range(180):
+		pet.AdvanceForTest(1.0 / 60.0)
+		if int(pet.TerrainWallHits) > wall_hits_before:
+			jumped_high = true
+			high_jump_px = float(pet.LastWallJumpPx)
+			break
+	assert_bool(jumped_high).override_failure_message(
+		"Pet should hit and hop over a 6-block wall").is_true()
+	assert_float(high_jump_px).override_failure_message(
+		"6-block wall should use the 11.1 px/tick AI_067 jump tier").is_equal_approx(11.1, 0.01)
+	pet.ClearTargetOverrideForTest()
 
 	# Far beyond 2000 px (62.5 world units) snaps to the follow target.
 	var snaps_before: int = int(pet.SnapCount)

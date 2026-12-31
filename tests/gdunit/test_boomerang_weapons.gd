@@ -212,7 +212,8 @@ func test_boomerang_flight_return_and_enemy_hit() -> void:
 		"Boomerang should hit the dummy for 17 (or crit 34)").is_less(hp_before)
 	assert_int(int(player.CountInventoryItem("EnchantedBoomerang"))).is_equal(1)
 	await _clear_combat()
-	dummy.queue_free()
+	if is_instance_valid(dummy):
+		dummy.queue_free()
 	await Helper.dispose_world(self, world)
 
 func test_boomerang_terrain_reflection_and_wall_return() -> void:
@@ -299,5 +300,6 @@ func test_paladins_hammer_local_immunity_and_broken_armor() -> void:
 	assert_bool(taken >= 85).override_failure_message(
 		"Paladin's Hammer should deal at least 100 ±15%% damage, got %d" % taken).is_true()
 	await _clear_combat()
-	dummy.queue_free()
+	if is_instance_valid(dummy):
+		dummy.queue_free()
 	await Helper.dispose_world(self, world)

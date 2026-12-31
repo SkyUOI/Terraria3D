@@ -319,6 +319,9 @@ public partial class Player
         // Special ranged weapons: Shotguns, Minishark/Megashark, Sniper/Uzi, Pulse Bow.
         if (selected?.ItemId != null && TryUseVanillaSpecialRangedWeapon(selected.ItemId))
             return true;
+        // Phantasm (3540): channeled held Projectile 630 volleys + 631 echo arrows.
+        if (selected?.ItemId != null && TryUseVanillaPhantasm(selected.ItemId))
+            return true;
         // Generic bows: consume any Arrow ammo and spawn vanilla arrow projectiles
         // (Flaming/Unholy/Jesters/Hellfire/Holy/Cursed/Frostburn/Chlorophyte/Ichor/
         // Venom/Bone/Moonlord/Shimmer/Endless + WoodenArrow baseline).

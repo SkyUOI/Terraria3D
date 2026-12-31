@@ -86,6 +86,10 @@ public partial class SpecialArrowProjectile : Node3D
     public int ShadowFlameTicksMax { get; set; }
 
     public int MaxUpdates => Math.Max(1, ExtraUpdates + 1);
+    /// <summary>Vanilla Projectile.arrow flag: 92 HallowStar and 640 echo trail are not arrows.</summary>
+    public bool IsVanillaArrowProjectile =>
+        ProjectileId != SpecialArrowCatalog.HallowStarProjectileId &&
+        ProjectileId != SpecialArrowCatalog.MoonlordArrowEchoProjectileId;
     public float LifeSeconds => TimeLeftUpdates / (MaxUpdates * SpecialArrowCatalog.TicksPerSecond);
     public float RemainingLifeSeconds =>
         RemainingUpdates / (MaxUpdates * SpecialArrowCatalog.TicksPerSecond);
@@ -481,6 +485,9 @@ public partial class SpecialArrowProjectile : Node3D
         }
         _lastEntityHitId = target.GetInstanceId();
         ApplyOnHitBuffs(target);
+        if (IsVanillaArrowProjectile && OwnerPlayer != null &&
+            OwnerPlayer.IsPhantasmTimeActive)
+            OwnerPlayer.SpawnPhantasmEchoesForArrowHit(this, target);
         if (ProjectileId == SpecialArrowCatalog.HellfireArrowProjectileId)
         {
             // Projectile.Damage: if (type == 41 && timeLeft > 1) timeLeft = 1;

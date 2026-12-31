@@ -85,36 +85,48 @@ func test_paired_layers_end_markers_ramp_slope_and_wire_switch() -> void:
 	assert_bool(bool(spec.IsMounted)).is_true()
 	var feet_off: float = float(player.FeetOffsetY) / 0.5
 
-	# ── 1. Paired Track layer selection: S/down picks lower back layer, W/up picks front.
+	# ── 1. Paired Track layer selection follows vanilla TrackCollision: at
+	# shared columns 4/5 both frames have TileHeight 6 and state is OnTrack;
+	# moving left into column 3 with Down selects lower Back (frame 1 P6)
+	# while Up selects higher Front (frame 7 P4).
 	var paired := base
-	tool.set_voxel(paired, int(spec.TrackPairedFrameModelForTest("MinecartTrack", false, 1, 4)))
-	tool.set_voxel(paired + Vector3i.RIGHT, _model_x(spec, 1))
+	tool.set_voxel(paired + Vector3i.LEFT, _model_x(spec, 1))
+	tool.set_voxel(paired, int(spec.TrackPairedFrameModelForTest("MinecartTrack", false, 7, 1)))
 	await _teleport_to_track(world, player, paired, 0.14, feet_off)
 	assert_bool(bool(spec.IsOnMinecartTrack)).override_failure_message(
-		"Cart should snap onto paired track front layer").is_true()
+		"Cart should snap onto paired track shared column").is_true()
 	assert_bool(bool(spec.IsOnBackTrackLayer)).override_failure_message(
 		"Paired track should start on FrontTrack by default").is_false()
-	var front_y: float = world.Terrain.to_local(player.global_position).y
+	Input.action_press("move_left")
 	Input.action_press("move_back")
-	for _i in range(12):
+	for _i in range(40):
 		await get_tree().physics_frame
 		if bool(spec.IsOnBackTrackLayer):
 			break
 	Input.action_release("move_back")
+	Input.action_release("move_left")
 	assert_bool(bool(spec.IsOnBackTrackLayer)).override_failure_message(
-		"Holding Down on a paired branch track should select BackTrack").is_true()
-	var back_y: float = world.Terrain.to_local(player.global_position).y
-	assert_bool(front_y - back_y > 0.1).override_failure_message(
-		"BackTrack frame 4 at mid-cell should sit lower than FrontTrack frame 1 (front=%.3f back=%.3f)" % [
-			front_y, back_y]).is_true()
+		"Moving left into the branch column while holding Down should select BackTrack").is_true()
+	var down_feet: float = world.Terrain.to_local(player.global_position).y - feet_off
+	assert_float(down_feet).override_failure_message(
+		"BackTrack frame 1 at column 3 should sit at +0.14").is_equal_approx(float(base.y) + 0.14, 0.03)
+
+	await _teleport_to_track(world, player, paired, 0.14, feet_off)
+	Input.action_press("move_left")
 	Input.action_press("move_forward")
-	for _i in range(12):
+	for _i in range(40):
 		await get_tree().physics_frame
-		if not bool(spec.IsOnBackTrackLayer):
-			break
+		if bool(spec.IsOnMinecartTrack) and not bool(spec.IsOnBackTrackLayer):
+			var lf: Vector3 = world.Terrain.to_local(player.global_position)
+			if lf.y - feet_off > float(base.y) + 0.2:
+				break
 	Input.action_release("move_forward")
+	Input.action_release("move_left")
 	assert_bool(bool(spec.IsOnBackTrackLayer)).override_failure_message(
-		"Holding Up on a paired track should select the higher FrontTrack layer").is_false()
+		"Holding Up into the branch column should select the higher FrontTrack layer").is_false()
+	var up_feet: float = world.Terrain.to_local(player.global_position).y - feet_off
+	assert_float(up_feet).override_failure_message(
+		"FrontTrack frame 7 at column 3 (TileHeight P4) should sit at +0.265").is_equal_approx(float(base.y) + 0.265, 0.035)
 
 	# ── 2. Wheel-derived slope: frame 6 rises toward +X.
 	var slope_cell := base + Vector3i(0, 0, 6)

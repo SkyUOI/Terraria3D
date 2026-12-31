@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Update weapon/ammo/tool damage and crit in resources/data/vanilla/items.json.
+"""Update weapon/ammo/tool combat stats in resources/data/vanilla/items.json.
 
 Reads the local (gitignored) vanilla 1.4.6.2 ``Item.cs`` decompilation, simulates
 ``Item.SetDefaults`` with the shared statement interpreter, and writes each
-Weapon/Tool/Ammo entry's ``damage`` and ``critBonus`` fields from the authoritative
-source values. Numeric ItemIDs are mapped through each entry's ``Item_N`` icon ID.
+Weapon/Tool/Ammo entry's ``damage``, ``critBonus`` and ``knockBack`` fields from
+the authoritative source values. Numeric ItemIDs are mapped through each entry's
+``Item_N`` icon ID.
 
 Usage:
     python scripts/gen_vanilla_combat_stats.py
@@ -69,6 +70,12 @@ def main() -> int:
             continue
         vanilla_damage = round(damage)
         vanilla_crit = int(stats.get("crit", 0) or 0)
+        raw_knockback = float(stats.get("knockBack", 0.0) or 0.0)
+        vanilla_knockback = (
+            int(raw_knockback)
+            if raw_knockback.is_integer()
+            else round(raw_knockback, 4)
+        )
         before = dict(entry)
         if vanilla_damage > 0:
             entry["damage"] = vanilla_damage
@@ -78,6 +85,23 @@ def main() -> int:
             entry["critBonus"] = vanilla_crit
         else:
             entry.pop("critBonus", None)
+        if vanilla_knockback:
+            if "knockBack" not in entry:
+                rebuilt: dict[str, object] = {}
+                inserted = False
+                for key, value in entry.items():
+                    if key == "icon" and not inserted:
+                        rebuilt["knockBack"] = vanilla_knockback
+                        inserted = True
+                    rebuilt[key] = value
+                if not inserted:
+                    rebuilt["knockBack"] = vanilla_knockback
+                entry.clear()
+                entry.update(rebuilt)
+            else:
+                entry["knockBack"] = vanilla_knockback
+        else:
+            entry.pop("knockBack", None)
         if entry != before:
             changed_entries.append(name)
 
@@ -89,7 +113,7 @@ def main() -> int:
     if changed_entries:
         ITEMS_JSON.write_text(serialize_items_pack(data), encoding="utf-8")
         print(
-            f"Updated {ITEMS_JSON.relative_to(ITEMS_JSON.parents[2])}: "
+            f"Updated {ITEMS_JSON.relative_to(ITEMS_JSON.parents[3])}: "
             f"{len(changed_entries)} combat entries changed"
         )
         for name in changed_entries:

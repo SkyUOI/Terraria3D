@@ -1412,7 +1412,8 @@ public partial class Player : CharacterBody3D, IDamageable
                     bool crit = !isWhip && RollCritical(weaponCritBonus + MeleeCritChance);
                     int damage = isWhip ? ComputeSummonDamage(baseDamage) : ComputeMeleeDamage(baseDamage);
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
-                    float meleeKnockback = ApplySelectedPrefixKnockback(5f);
+                    float meleeKnockback = ApplySelectedPrefixKnockback(
+                        type.KnockBack ?? 5f);
                     DamageType dmgKind = isWhip ? DamageType.Summon : DamageType.Melee;
 
                     // Hook: allow mods to modify item damage
@@ -5609,23 +5610,30 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public bool IsLightPetVisible() => SpecialEquip?.GetNodeOrNull<Node3D>("ShadowOrbPet")?.Visible == true;
 
+    private float QuiverVelocityMultiplier => Equipment.HasMagicQuiver ? 1.1f : 1f;
+    private float QuiverKnockbackMultiplier => Equipment.HasMagicQuiver ? 1.1f : 1f;
+    private int ArrowAmmoFlatDamageBonus =>
+        (Equipment.HasMoltenQuiver ? 2 : 0) + (Equipment.HasSharpBarb ? 1 : 0);
+
     private bool ConsumeArrow()
     {
+        float saveChance = Equipment.GetAmmoSaveChanceForAmmo("arrow");
+        bool saved = saveChance > 0f && GD.Randf() < saveChance;
         for (int i = 0; i < Inventory.Ammo.Length; i++)
         {
             var stack = Inventory.Ammo[i];
             if (!stack.IsEmpty && stack.ItemId == "WoodenArrow")
             {
-                if (Equipment.TotalAmmoSaveChance > 0f && GD.Randf() < Equipment.TotalAmmoSaveChance)
-                    return true;
-                stack.Amount--;
-                if (stack.Amount <= 0) Inventory.Ammo[i] = ItemStack.Empty;
+                if (!saved)
+                {
+                    stack.Amount--;
+                    if (stack.Amount <= 0) Inventory.Ammo[i] = ItemStack.Empty;
+                }
                 return true;
             }
         }
         if (Inventory.CountItem("WoodenArrow") <= 0) return false;
-        if (Equipment.TotalAmmoSaveChance > 0f && GD.Randf() < Equipment.TotalAmmoSaveChance)
-            return true;
+        if (saved) return true;
         return Inventory.ConsumeItem("WoodenArrow", 1);
     }
 
@@ -5643,8 +5651,10 @@ public partial class Player : CharacterBody3D, IDamageable
             _ => null,
         };
         if (ammoId == null) return false;
-        // Independent vanilla no-consume rolls: armor/accessory ammo save + weapon-specific chance.
-        float saveChance = 1f - (1f - Mathf.Clamp(Equipment.TotalAmmoSaveChance, 0f, 1f)) *
+        // Independent vanilla no-consume rolls: armor/accessory (plus quiver for
+        // Arrow/Stake only) ammo save + weapon-specific chance.
+        float equipmentSave = Equipment.GetAmmoSaveChanceForAmmo(ammoKind);
+        float saveChance = 1f - (1f - Mathf.Clamp(equipmentSave, 0f, 1f)) *
             (1f - Mathf.Clamp(weaponSaveChance, 0f, 1f));
         bool saved = saveChance > 0f && GD.Randf() < saveChance;
         for (int i = 0; i < Inventory.Ammo.Length; i++)
@@ -5827,7 +5837,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_camera3D == null || _main == null) return false;
         if (!ConsumeArrow()) return false;
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
-        int damage = ComputeArrowDamage(bowDamage + 5);
+        int damage = ComputeArrowDamageFromParts(bowDamage, 5 + ArrowAmmoFlatDamageBonus);
         // 38 + 5 (Wooden Arrow) = 43; vanilla 3859 fires 6 Projectile 710 arrows.
         float[] angles = [-0.14f, -0.084f, -0.028f, 0.028f, 0.084f, 0.14f];
         for (int i = 0; i < angles.Length; i++)
@@ -5837,17 +5847,18 @@ public partial class Player : CharacterBody3D, IDamageable
             {
                 Name = "AerialBaneArrow",
                 Position = _camera3D.GlobalPosition + dir * 0.85f,
-                Velocity = dir * 16.5f * ArrowSpeedMultiplier,
+                Velocity = dir * 16.5f * ArrowSpeedMultiplier * QuiverVelocityMultiplier,
                 Damage = damage,
                 CritChance = RangedCritChance + critBonus,
                 ApplyDamageVariance = true,
                 ArmorPenetration = SelectedItemPrefixArmorPenetration,
-                Knockback = ApplySelectedPrefixKnockback(4.5f),
+                Knockback = ApplySelectedPrefixKnockback(4.5f) * QuiverKnockbackMultiplier,
                 PierceRemaining = 1,
                 GravityScale = 1.4f,
                 BoltColor = new Color(1.0f, 0.78f, 0.45f),
                 Kind = DamageType.Ranged,
                 OwnerPlayer = this,
+                TriggersPhantasmEcho = true,
                 SpriteName = "Projectile_710",
                 SpriteFrames = 1,
                 SpritePixelWorldSize = 0.03125f,
@@ -5978,11 +5989,12 @@ public partial class Player : CharacterBody3D, IDamageable
                 OwnerPlayer = this,
                 Position = _camera3D.GlobalPosition + forward * 0.9f,
                 Velocity = forward * 30f * ArrowSpeedMultiplier,
-                Damage = ComputeArrowDamage((bowDamage + 5) * 2),
+                Damage = ComputeArrowDamageFromParts(bowDamage * 2,
+                    (5 + ArrowAmmoFlatDamageBonus) * 2),
                 CritChance = RangedCritChance + critBonus,
                 ApplyDamageVariance = true,
                 ArmorPenetration = SelectedItemPrefixArmorPenetration,
-                Knockback = ApplySelectedPrefixKnockback(2f),
+                Knockback = ApplySelectedPrefixKnockback(2f) * QuiverKnockbackMultiplier,
                 PierceRemaining = 999,
                 RepeatHitCooldownSeconds = 10f / 60f,
                 BoltColor = new Color(1f, 0.55f, 0.18f),
@@ -5999,19 +6011,19 @@ public partial class Player : CharacterBody3D, IDamageable
         }
         else
         {
-            int damage = ComputeArrowDamage(bowDamage + 5);
+            int damage = ComputeArrowDamageFromParts(bowDamage, 5 + ArrowAmmoFlatDamageBonus);
             foreach (float spread in new[] { -0.025f, 0.025f })
             {
                 Vector3 dir = forward.Rotated(Vector3.Up, spread);
                 var arrow = new ArrowProjectile
                 {
                     Position = _camera3D.GlobalPosition + forward * 0.8f,
-                    Velocity = dir * 22.5f * ArrowSpeedMultiplier, // vanilla 12 px/tick
+                    Velocity = dir * 22.5f * ArrowSpeedMultiplier * QuiverVelocityMultiplier, // vanilla 12 px/tick
                     Damage = damage,
                     CritChance = RangedCritChance + critBonus,
                     ApplyDamageVariance = true,
                     ArmorPenetration = SelectedItemPrefixArmorPenetration,
-                    Knockback = ApplySelectedPrefixKnockback(2f),
+                    Knockback = ApplySelectedPrefixKnockback(2f) * QuiverKnockbackMultiplier,
                     OwnerPlayer = this,
                 };
                 _main.AddChild(arrow);
@@ -6317,7 +6329,7 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         Vector3 spreadAxis = _camera3D.GlobalBasis.Y.Normalized();
         if (spreadAxis.LengthSquared() < 0.001f) spreadAxis = Vector3.Up;
-        int arrowDamage = ComputeArrowDamage(bowDamage + 5);
+        int arrowDamage = ComputeArrowDamageFromParts(bowDamage, 5 + ArrowAmmoFlatDamageBonus);
         for (int i = 0; i < arrowCount; i++)
         {
             float offset = arrowCount <= 1 ? 0f : (i - (arrowCount - 1) * 0.5f) * 0.075f;
@@ -6325,12 +6337,12 @@ public partial class Player : CharacterBody3D, IDamageable
             var arrow = new ArrowProjectile
             {
                 Position = _camera3D.GlobalPosition + dir * 0.8f,
-                Velocity = dir * 26.0f * ArrowSpeedMultiplier,
+                Velocity = dir * 26.0f * ArrowSpeedMultiplier * QuiverVelocityMultiplier,
                 Damage = arrowDamage, // WoodenArrow adds +5 vanilla ranged damage
                 CritChance = RangedCritChance + SelectedItemCriticalBonus,
                 ApplyDamageVariance = true,
                 ArmorPenetration = SelectedItemPrefixArmorPenetration,
-                Knockback = ApplySelectedPrefixKnockback(3.5f),
+                Knockback = ApplySelectedPrefixKnockback(3.5f) * QuiverKnockbackMultiplier,
                 OwnerPlayer = this,
             };
             _main.AddChild(arrow);
@@ -6350,8 +6362,9 @@ public partial class Player : CharacterBody3D, IDamageable
         Vector3 spreadAxis = _camera3D.GlobalBasis.Y.Normalized();
         if (spreadAxis.LengthSquared() < 0.001f) spreadAxis = Vector3.Up;
         float[] angles = [-0.22f, -0.11f, 0f, 0.11f, 0.22f];
-        int normalDamage = ComputeArrowDamage(bowDamage + 5);
-        int middleDamage = ComputeArrowDamage((bowDamage + 5) * 2);
+        int normalDamage = ComputeArrowDamageFromParts(bowDamage, 5 + ArrowAmmoFlatDamageBonus);
+        int middleDamage = ComputeArrowDamageFromParts(bowDamage * 2,
+            (5 + ArrowAmmoFlatDamageBonus) * 2);
         for (int i = 0; i < angles.Length; i++)
         {
             Vector3 dir = forward.Rotated(spreadAxis, angles[i]).Normalized();
@@ -6360,17 +6373,18 @@ public partial class Player : CharacterBody3D, IDamageable
                 var special = new MagicProjectile
                 {
                     Position = _camera3D.GlobalPosition + dir * 0.8f,
-                    Velocity = dir * 30f * ArrowSpeedMultiplier,
+                    Velocity = dir * 30f * ArrowSpeedMultiplier * QuiverVelocityMultiplier,
                     Damage = middleDamage,
                     CritChance = RangedCritChance + SelectedItemCriticalBonus,
                     ApplyDamageVariance = true,
                     ArmorPenetration = SelectedItemPrefixArmorPenetration,
-                    Knockback = ApplySelectedPrefixKnockback(2f),
+                    Knockback = ApplySelectedPrefixKnockback(2f) * QuiverKnockbackMultiplier,
                     PierceRemaining = 5,
                     BoltColor = new Color(1f, 0.72f, 0.95f),
                     Kind = DamageType.Ranged,
                     OwnerPlayer = this,
                     SpriteName = "Projectile_932",
+                    TriggersPhantasmEcho = true,
                     SpriteFrames = 1,
                     SpritePixelWorldSize = 0.05f,
                     SpriteFps = 8f,
@@ -6382,12 +6396,12 @@ public partial class Player : CharacterBody3D, IDamageable
                 var arrow = new ArrowProjectile
                 {
                     Position = _camera3D.GlobalPosition + dir * 0.8f,
-                    Velocity = dir * 26f * ArrowSpeedMultiplier,
+                    Velocity = dir * 26f * ArrowSpeedMultiplier * QuiverVelocityMultiplier,
                     Damage = normalDamage,
                     CritChance = RangedCritChance + SelectedItemCriticalBonus,
                     ApplyDamageVariance = true,
                     ArmorPenetration = SelectedItemPrefixArmorPenetration,
-                    Knockback = ApplySelectedPrefixKnockback(2f),
+                    Knockback = ApplySelectedPrefixKnockback(2f) * QuiverKnockbackMultiplier,
                     OwnerPlayer = this,
                 };
                 _main.AddChild(arrow);
@@ -6832,6 +6846,15 @@ public partial class Player : CharacterBody3D, IDamageable
         _ => new(6, 0, 4f),
     };
     public float AmmoSaveChance => Equipment.TotalAmmoSaveChance;
+    public float ArrowDamageAdditiveStack => Equipment.ArrowDamageAdditiveStack;
+    public int EquippedQuiverCount => Equipment.EquippedQuiverCount;
+    public bool HasMagicQuiver => Equipment.HasMagicQuiver;
+    public bool HasMoltenQuiver => Equipment.HasMoltenQuiver;
+    public bool HasSharpBarb => Equipment.HasSharpBarb;
+    public float GetAmmoSaveChanceForAmmo(string ammoKind) =>
+        Equipment.GetAmmoSaveChanceForAmmo(ammoKind);
+    public void EquipAccessoryForTest(string itemId, int prefixId = 0) =>
+        Equipment.EquipAccessoryForTest(itemId, prefixId);
     public float DamageBonus => Equipment.TotalDamageBonus;
     public bool HasStardustGuardian =>
         _stardustGuardian != null && GodotObject.IsInstanceValid(_stardustGuardian) &&
@@ -6860,9 +6883,26 @@ public partial class Player : CharacterBody3D, IDamageable
     }
 
     /// <summary>Vanilla archery arrowDamage multiplier applied to bow arrows (1.1x with Archery buff 16).</summary>
-    public int ComputeArrowDamage(int baseDamage, bool forceCrit = false)
+    public int ComputeArrowDamage(int baseDamage, bool forceCrit = false) =>
+        ComputeArrowDamageFromParts(baseDamage, 0, forceCrit);
+
+    /// <summary>
+    /// Vanilla bowEffectiveDamage: (rangedDamage + arrowDamageAdditiveStack) * arrowDamage.
+    /// Player.GetWeaponDamage(fractionally) scales the weapon damage and PickAmmo scales the
+    /// ammo damage separately, so keep two integer floors like vanilla.
+    /// </summary>
+    public int ComputeArrowDamageFromParts(int weaponBaseDamage, int ammoBaseDamage,
+        bool forceCrit = false)
     {
-        int damage = Mathf.Max(1, (int)(baseDamage * RangedDamageMultiplier * ArrowDamageMultiplier + 5e-6f));
+        float bowMultiplier = (RangedDamageMultiplier + Equipment.ArrowDamageAdditiveStack) *
+            ArrowDamageMultiplier;
+        int weaponDamage = weaponBaseDamage > 0
+            ? (int)(weaponBaseDamage * bowMultiplier + 5e-6f)
+            : 0;
+        int ammoDamage = ammoBaseDamage > 0
+            ? (int)(ammoBaseDamage * bowMultiplier)
+            : 0;
+        int damage = Mathf.Max(1, weaponDamage + ammoDamage);
         return forceCrit ? damage * 2 : damage;
     }
 

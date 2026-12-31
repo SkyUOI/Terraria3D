@@ -709,13 +709,36 @@ public sealed class WorldPersistence
                 }
             }
         }
-        // Restore liquids only after all supporting voxel edits are back in place,
-        // otherwise a restored water cell could fall before its floor exists.
-        if (_pendingReapply.Count == 0 && _pendingFluidCells.Count > 0 && fluids != null)
+        // Restore each liquid cell once its local chunk is editable and any pending
+        // voxel edits around its support have been applied. Edits elsewhere in unloaded
+        // chunks must not block a local liquid from coming back (it would otherwise fall
+        // through terrain that has not been restored yet).
+        if (_pendingFluidCells.Count > 0 && fluids != null)
         {
-            foreach (var (cell, type, level) in _pendingFluidCells)
-                fluids.SetSimulationCell(cell, type, level);
-            _pendingFluidCells.Clear();
+            using var fluidTool = terrain.GetVoxelTool();
+            if (fluidTool != null)
+            {
+                for (int i = _pendingFluidCells.Count - 1; i >= 0; i--)
+                {
+                    var (cell, type, level) = _pendingFluidCells[i];
+                    var local = new Aabb((Vector3)(cell + Vector3I.Down), new Vector3(1, 2, 1));
+                    if (!fluidTool.IsAreaEditable(local)) continue;
+                    bool supportPending = false;
+                    foreach (var pending in _pendingReapply)
+                    {
+                        if (Math.Abs(pending.Pos.X - cell.X) <= 1 &&
+                            Math.Abs(pending.Pos.Z - cell.Z) <= 1 &&
+                            pending.Pos.Y >= cell.Y - 2 && pending.Pos.Y <= cell.Y + 1)
+                        {
+                            supportPending = true;
+                            break;
+                        }
+                    }
+                    if (supportPending) continue;
+                    fluids.SetSimulationCell(cell, type, level);
+                    _pendingFluidCells.RemoveAt(i);
+                }
+            }
         }
     }
 

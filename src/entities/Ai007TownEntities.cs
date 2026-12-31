@@ -13,10 +13,11 @@ namespace Terraria3D.entities;
 /// mouse, town slime, frog, friendly low-life/drowning boost), walk prediction
 /// fall/drown checks, home leash ±25/±50 + 1/80 random turn, 1/2/3-tile jump
 /// probes, door open/turn, stuck 30-tick recovery, gravity 0.3 max 10
-/// (wet 0.2 max 7), states 0/1/2/11/3/4/5/8/9/13/16/17/20-23/6/7/18/19/25 and
-/// town pet idle animations, shimmer send/charge and Nurse heal trigger.
-/// Not implemented here (documented deviations): combat attack states
-/// 10/12/14/15, combat danger scan flag16, town social random emotes,
+/// (wet 0.2 max 7), states 0/1/2/11/3/4/5/8/9/13/15/16/17/20-23/6/7/18/19/25
+/// and town pet idle animations, shimmer send/charge, Nurse heal trigger,
+/// danger scan flag16/PrettySafe/flee transitions and AttackType 3 melee
+/// state 15 with vanilla swing rectangles. Not implemented here (documented
+/// deviations): ranged attack states 10/12/14, town social random emotes,
 /// sitting furniture scan and town critter air state.
 /// </summary>
 public static class Ai007Town
@@ -70,6 +71,11 @@ public static class Ai007Town
         public bool IsTownCritter;
         public float WidthPx;
         public float HeightPx;
+        public int AttackType; // NPCID.Sets.AttackType, -1 = cannot attack
+        public int AttackTime; // NPCID.Sets.AttackTime, -1 = none
+        public int AttackAverageChance; // NPCID.Sets.AttackAverageChance
+        public float DangerDetectRange; // NPCID.Sets.DangerDetectRange
+        public float PrettySafe; // NPCID.Sets.PrettySafe, -1 = none
     }
 
     public struct State
@@ -106,6 +112,18 @@ public static class Ai007Town
         public int SocialPartnerDirection;
         public float SocialPartnerLocalAi2;
         public float SocialPartnerLocalAi3;
+        public bool AttackSwingActive;
+        public float AttackSwingRectXPx;
+        public float AttackSwingRectYPx;
+        public float AttackSwingRectWidthPx;
+        public float AttackSwingRectHeightPx;
+        public int AttackDamage;
+        public float AttackKnockback;
+        public int AttackDirection;
+        public bool ThreatPartnerWakeRequested;
+        public int ThreatPartnerWakeSlot;
+        public int ThreatPartnerWakeDirection;
+        public int ThreatPartnerWakeAi1;
     }
 
     public struct Context
@@ -175,6 +193,118 @@ public static class Ai007Town
         public bool NurseHealTargetAvailable;
         public int NurseHealTargetSlot;
         public int NurseHealTargetDirection;
+        public bool ThreatStinky;
+        public int ThreatDirection;
+        public int ThreatLeftSlot;
+        public int ThreatRightSlot;
+        public bool ThreatLeftReachable;
+        public bool ThreatRightReachable;
+        public float ThreatNearestAbsDxPx;
+        public bool ThreatAwayPathClear;
+        public float CombatDamageScale;
+        public float CombatAttackChanceScale;
+        public float TownNpcDifficultyMultiplier;
+        public bool GivenNameIsAndrew;
+    }
+
+    /// <summary>
+    /// One hostile NPC candidate for the AI_007 danger scan. Distances and
+    /// coordinates are vanilla screen pixels relative to the town NPC center.
+    /// </summary>
+    public struct ThreatCandidate
+    {
+        public int Slot;
+        public float CenterXPx;
+        public float CenterYPx;
+        public bool Active;
+        public bool IsCritterThatCanTurnOnPlayer;
+        public bool IsType690;
+        public bool Friendly;
+        public bool Stinky;
+        public float DistancePx;
+        public bool NoTileCollide;
+        public bool CanHitLine;
+        public bool IsSkeleton;
+        public bool Chaseable;
+    }
+
+    public struct StinkyPlayerCandidate
+    {
+        public int Slot;
+        public bool Active;
+        public bool Dead;
+        public bool Stinky;
+        public float CenterXPx;
+        public float DistancePx;
+    }
+
+    public struct DangerScanResult
+    {
+        public bool SeenThreat; // flag15
+        public bool ThreatNearby; // flag16
+        public bool ThreatStinky; // flag17
+        public int Direction; // num15
+        public int LeftSlot; // num16
+        public int RightSlot; // num17
+        public bool LeftReachable;
+        public bool RightReachable;
+        public float NearestAbsDxPx; // num20
+    }
+
+    /// <summary>
+    /// NPCID.Sets danger/attack tables (1.4.6.2 NPCID.cs 5342-5350).
+    /// </summary>
+    public static void ApplyCombatTables(ref Profile profile)
+    {
+        profile.AttackType = -1;
+        profile.AttackTime = -1;
+        profile.AttackAverageChance = 1;
+        profile.DangerDetectRange = 200f;
+        profile.PrettySafe = -1f;
+        switch (profile.NpcId)
+        {
+            case 38: SetCombat(ref profile, 300f, 0, 34, 40, -1f); break;
+            case 17: SetCombat(ref profile, 320f, 0, 34, 30, -1f); break;
+            case 107: SetCombat(ref profile, 300f, 0, 60, 60, -1f); break;
+            case 19: SetCombat(ref profile, 900f, 1, 40, 30, 300f); break;
+            case 22: SetCombat(ref profile, 700f, 1, 30, 30, 200f); break;
+            case 124: SetCombat(ref profile, 800f, 0, 34, 30, 200f); break;
+            case 228: SetCombat(ref profile, 800f, 1, 40, 50, 300f); break;
+            case 178: SetCombat(ref profile, 900f, 1, 24, 50, 300f); break;
+            case 18: SetCombat(ref profile, 300f, 0, 34, 60, -1f); break;
+            case 229: SetCombat(ref profile, 1000f, 1, 60, 40, 300f); break;
+            case 209: SetCombat(ref profile, 1000f, 1, 60, 30, 300f); break;
+            case 54: SetCombat(ref profile, 700f, 2, 60, 30, 100f); break;
+            case 108: SetCombat(ref profile, 700f, 2, 30, 30, 100f); break;
+            case 160: SetCombat(ref profile, 700f, 2, 60, 60, 100f); break;
+            case 20: SetCombat(ref profile, 1200f, 2, 600, 60, 200f); break;
+            case 369: SetCombat(ref profile, 300f, 0, 34, 50, -1f); break;
+            case 453: SetCombat(ref profile, 300f, 0, 34, 30, -1f); break;
+            case 368: SetCombat(ref profile, 900f, 1, 60, 40, 200f); break;
+            case 207: SetCombat(ref profile, 60f, 3, 15, 1, -1f); break;
+            case 227: SetCombat(ref profile, 800f, 1, 60, 30, 200f); break;
+            case 208: SetCombat(ref profile, 400f, 0, 34, 50, -1f); break;
+            case 142: SetCombat(ref profile, 500f, 0, 34, 50, -1f); break;
+            case 441: SetCombat(ref profile, 50f, 3, 15, 1, -1f); break;
+            case 353: SetCombat(ref profile, 60f, 3, 12, 1, -1f); break;
+            case 633: SetCombat(ref profile, 100f, 0, 12, 1, -1f); break;
+            case 550: SetCombat(ref profile, 120f, 0, 34, 40, -1f); break;
+            case 588: SetCombat(ref profile, 120f, 0, 20, 20, -1f); break;
+            case 663: SetCombat(ref profile, 700f, 2, 60, 1, -1f); break;
+            case 637 or 638 or 656 or 670 or 678 or 679 or 680 or 681 or 682 or 683 or 684:
+                profile.DangerDetectRange = 250f;
+                break;
+        }
+    }
+
+    private static void SetCombat(ref Profile profile, float dangerRange,
+        int attackType, int attackTime, int attackChance, float prettySafe)
+    {
+        profile.DangerDetectRange = dangerRange;
+        profile.AttackType = attackType;
+        profile.AttackTime = attackTime;
+        profile.AttackAverageChance = attackChance;
+        profile.PrettySafe = prettySafe;
     }
 
     public struct ShimmerContext
@@ -337,6 +467,7 @@ public static class Ai007Town
                 break;
         }
         if (profile.NpcId == 0) profile.Valid = false;
+        if (profile.Valid) ApplyCombatTables(ref profile);
         return profile;
     }
 
@@ -440,6 +571,7 @@ public static class Ai007Town
             p.CanTurnOnPlayer = true;
         }
         p.ShortNpc = p.HeightPx / 16f < 3f;
+        ApplyCombatTables(ref p);
         return p;
     }
 
@@ -460,6 +592,196 @@ public static class Ai007Town
             Direction = direction == 0 ? 1 : direction,
             SpriteDirection = direction == 0 ? 1 : direction,
         };
+
+    /// <summary>
+    /// Vanilla AI_007 danger scan loop (NPC.cs 45210-45295): filters hostile
+    /// NPC candidates and stinky players (only when no NPC threat exists) and
+    /// picks nearest left/right threats plus chaseable target slots.
+    /// </summary>
+    public static DangerScanResult ScanDanger(in Profile profile,
+        float selfCenterXPx, float selfCenterYPx, bool talking,
+        ReadOnlySpan<ThreatCandidate> candidates,
+        ReadOnlySpan<StinkyPlayerCandidate> stinkyPlayers)
+    {
+        float num11 = profile.DangerDetectRange > 0f
+            ? profile.DangerDetectRange : 200f;
+        float num12 = num11;
+        if (talking && profile.AttackType == 3 && num12 < 250f)
+            num12 = 250f;
+        bool flag15 = false;
+        bool flag16 = false;
+        bool flag17 = false;
+        float num13 = -1f;
+        float num14 = -1f;
+        int num16 = -1;
+        int num17 = -1;
+        bool leftReachable = false;
+        bool rightReachable = false;
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var c = candidates[i];
+            if (!c.Active || c.IsCritterThatCanTurnOnPlayer || c.IsType690)
+                continue;
+            if (c.Friendly && !c.Stinky) continue;
+            if (c.DistancePx >= num12) continue;
+            if (profile.NpcId == 453 && c.IsSkeleton) continue;
+            if (!c.NoTileCollide && !c.CanHitLine) continue;
+            flag15 = true;
+            if (c.DistancePx >= num11) continue;
+            flag16 = true;
+            if (c.Stinky) flag17 = true;
+            float num18 = c.CenterXPx - selfCenterXPx;
+            if (num18 < 0f && (num13 == -1f || num18 > num13))
+            {
+                num13 = num18;
+                if (c.Chaseable)
+                {
+                    num16 = c.Slot;
+                    leftReachable = c.CanHitLine;
+                }
+            }
+            else if (num18 > 0f &&
+                (num14 == -1f || num18 < num14))
+            {
+                num14 = num18;
+                if (c.Chaseable)
+                {
+                    num17 = c.Slot;
+                    rightReachable = c.CanHitLine;
+                }
+            }
+        }
+        if (!flag16 && !talking)
+        {
+            for (int i = 0; i < stinkyPlayers.Length; i++)
+            {
+                var p = stinkyPlayers[i];
+                if (!p.Active || p.Dead || !p.Stinky) continue;
+                if (p.DistancePx >= num11) continue;
+                flag16 = true;
+                flag17 = true;
+                float num19 = p.CenterXPx - selfCenterXPx;
+                if (num19 < 0f && (num13 == -1f || num19 > num13))
+                {
+                    num13 = num19;
+                    num16 = p.Slot;
+                    leftReachable = true;
+                }
+                else if (num19 > 0f &&
+                    (num14 == -1f || num19 < num14))
+                {
+                    num14 = num19;
+                    num17 = p.Slot;
+                    rightReachable = true;
+                }
+            }
+        }
+        var result = new DangerScanResult
+        {
+            SeenThreat = flag15,
+            ThreatNearby = flag16,
+            ThreatStinky = flag17,
+            LeftSlot = num16,
+            RightSlot = num17,
+            LeftReachable = num16 != -1 && leftReachable,
+            RightReachable = num17 != -1 && rightReachable,
+        };
+        if (flag16 && !talking)
+        {
+            int num15 = num13 == -1f ? 1 : (num14 != -1f
+                ? (num14 < -num13 ? 1 : -1) : -1);
+            float num20 = 0f;
+            if (num13 != -1f) num20 = -num13;
+            if (num20 == 0f || (num14 < num20 && num14 > 0f))
+                num20 = num14;
+            result.Direction = num15;
+            result.NearestAbsDxPx = num20;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Vanilla NPC.GetSwingStats + TweakSwingStats for AI_007 state 15
+    /// (NPC.cs 55993-56093). Returns the screen-pixel attack rectangle.
+    /// </summary>
+    public static void ComputeSwingRect(in Profile profile, in State state,
+        out float rectX, out float rectY, out float rectW, out float rectH)
+    {
+        int itemWidth = profile.NpcId == 441 ? 28 : 32;
+        int itemHeight = profile.NpcId == 441 ? 28 : 32;
+        int swingMax = profile.AttackTime * 2;
+        int swingCurrent = (int)state.Ai1;
+        int aimDir = state.Direction == 0 ? 1 : state.Direction;
+        float centerX = state.PositionXPx;
+        float positionY = state.PositionYPx - profile.HeightPx * 0.5f;
+        float x;
+        float y;
+        if (swingCurrent < swingMax * 0.333)
+        {
+            float num = 10f;
+            if (itemWidth > 32) num = 14f;
+            if (itemWidth >= 52) num = 24f;
+            if (itemWidth >= 64) num = 28f;
+            if (itemWidth >= 92) num = 38f;
+            x = centerX + (itemWidth * 0.5f - num) * aimDir;
+            y = positionY + 24f;
+        }
+        else if (swingCurrent < swingMax * 0.666)
+        {
+            float num2 = 10f;
+            if (itemWidth > 32) num2 = 18f;
+            if (itemWidth >= 52) num2 = 24f;
+            if (itemWidth >= 64) num2 = 28f;
+            if (itemWidth >= 92) num2 = 38f;
+            x = centerX + (itemWidth * 0.5f - num2) * aimDir;
+            num2 = 10f;
+            if (itemHeight > 32) num2 = 8f;
+            if (itemHeight > 52) num2 = 12f;
+            if (itemHeight > 64) num2 = 14f;
+            y = positionY + num2;
+        }
+        else
+        {
+            float num3 = 6f;
+            if (itemWidth > 32) num3 = 14f;
+            if (itemWidth >= 48) num3 = 18f;
+            if (itemWidth >= 52) num3 = 24f;
+            if (itemWidth >= 64) num3 = 28f;
+            if (itemWidth >= 92) num3 = 38f;
+            x = centerX - (itemWidth * 0.5f - num3) * aimDir;
+            num3 = 10f;
+            if (itemHeight > 32) num3 = 10f;
+            if (itemHeight > 52) num3 = 12f;
+            if (itemHeight > 64) num3 = 14f;
+            y = positionY + num3;
+        }
+        int rx = (int)x;
+        int ry = (int)y;
+        int rw = itemWidth;
+        int rh = itemHeight;
+        if (aimDir == -1) rx -= rw;
+        ry -= rh;
+        if (swingCurrent < swingMax * 0.333)
+        {
+            if (aimDir == -1)
+                rx -= (int)(rw * 1.4 - rw);
+            rw = (int)(rw * 1.4);
+            ry += (int)(rh * 0.5);
+            rh = (int)(rh * 1.1);
+        }
+        else if (!(swingCurrent < swingMax * 0.666))
+        {
+            if (aimDir == 1)
+                rx -= (int)(rw * 1.2);
+            rw *= 2;
+            ry -= (int)(rh * 1.4 - rh);
+            rh = (int)(rh * 1.4);
+        }
+        rectX = rx;
+        rectY = ry;
+        rectW = rw;
+        rectH = rh;
+    }
 
     /// <summary>
     /// Vanilla AI_007_TownEntities_IsInAGoodRestingSpot: at night sitting allows
@@ -550,6 +872,19 @@ public static class Ai007Town
         state.SocialPartnerDirection = 0;
         state.SocialPartnerLocalAi2 = 0f;
         state.SocialPartnerLocalAi3 = 0f;
+        state.AttackSwingActive = false;
+        state.AttackSwingRectXPx = 0f;
+        state.AttackSwingRectYPx = 0f;
+        state.AttackSwingRectWidthPx = 0f;
+        state.AttackSwingRectHeightPx = 0f;
+        state.AttackDamage = 0;
+        state.AttackKnockback = 0f;
+        state.AttackDirection = 0;
+        state.ThreatPartnerWakeRequested = false;
+        state.ThreatPartnerWakeSlot = 0;
+        state.ThreatPartnerWakeDirection = 0;
+        state.ThreatPartnerWakeAi1 = 0;
+        bool threatNearby = ctx.ThreatNearby;
 
         // ---- Setup: talk override (NPC.cs 45083-45100) ----
         if (ctx.Talking &&
@@ -559,7 +894,7 @@ public static class Ai007Town
             state.Ai0 = 0f;
             state.Ai1 = 300f;
             state.LocalAi3 = 100f;
-            if (!ctx.ThreatNearby && ctx.TalkingDirection != 0)
+            if (!threatNearby && ctx.TalkingDirection != 0)
                 state.Direction = ctx.TalkingDirection;
         }
 
@@ -585,10 +920,61 @@ public static class Ai007Town
         bool flag13 = flag10;
         bool flag14 = flag10;
 
+        // ---- Danger scan transitions (NPC.cs 45288-45345) ----
+        if (!flag8 && !profile.IsSeaTurtle && threatNearby && !flag5)
+        {
+            int threatDir = ctx.ThreatDirection == 0 ? 1 : ctx.ThreatDirection;
+            if (state.Ai0 == 8f)
+            {
+                if (state.Direction == -threatDir)
+                {
+                    state.Ai0 = 1f;
+                    state.Ai1 = 300f + nextInt(0, 300);
+                    state.Ai2 = 0f;
+                    state.LocalAi3 = 0f;
+                }
+            }
+            else if (state.Ai0 != 10f && state.Ai0 != 12f &&
+                state.Ai0 != 13f && state.Ai0 != 14f && state.Ai0 != 15f)
+            {
+                if (profile.PrettySafe != -1f &&
+                    profile.PrettySafe < ctx.ThreatNearestAbsDxPx)
+                {
+                    threatNearby = false;
+                }
+                else if (state.Ai0 != 1f)
+                {
+                    if (!ctx.AvoidFallingAhead)
+                    {
+                        if (state.Ai0 == 3f || state.Ai0 == 4f ||
+                            state.Ai0 == 16f || state.Ai0 == 17f)
+                        {
+                            state.ThreatPartnerWakeRequested = true;
+                            state.ThreatPartnerWakeSlot = (int)state.Ai2;
+                            state.ThreatPartnerWakeDirection = -threatDir;
+                            state.ThreatPartnerWakeAi1 =
+                                120 + nextInt(0, 120);
+                        }
+                        state.Ai0 = 1f;
+                        state.Ai1 = 120f + nextInt(0, 120);
+                        state.Ai2 = 0f;
+                        state.LocalAi3 = 0f;
+                        state.Direction = -threatDir;
+                        state.SpriteDirection = state.Direction;
+                    }
+                }
+                else if (state.Ai0 == 1f && state.Direction != -threatDir)
+                {
+                    state.Direction = -threatDir;
+                    state.SpriteDirection = state.Direction;
+                }
+            }
+        }
+
         if (state.Ai0 == 0f)
         {
             if (flag5 && ctx.TalkingDirection != 0 &&
-                !ctx.ThreatNearby)
+                !threatNearby)
                 state.Direction = ctx.TalkingDirection;
             if (ctx.Stinky)
                 state.Ai0 = 1f;
@@ -756,7 +1142,7 @@ public static class Ai007Town
 
                 float maxSpeed = DefaultMaxSpeed;
                 float accel = DefaultAccel;
-                if (profile.IsCritter614 && ctx.ThreatNearby)
+                if (profile.IsCritter614 && threatNearby)
                 {
                     maxSpeed = 1.5f;
                     accel = 0.1f;
@@ -794,7 +1180,7 @@ public static class Ai007Town
                     maxSpeed = 2f;
                     accel = 1f;
                 }
-                if (profile.IsTownNpc && (ctx.ThreatNearby || flag21))
+                if (profile.IsTownNpc && (threatNearby || flag21))
                 {
                     maxSpeed = 1.5f + (1f - ctx.LifeFraction) * 0.9f;
                     accel = 0.1f;
@@ -921,7 +1307,7 @@ public static class Ai007Town
                                 turn = true;
                                 state.VelocityXPx = 0f;
                             }
-                            else if (ctx.ThreatNearby)
+                            else if (threatNearby)
                             {
                                 turn = true;
                                 stopAndFight = true;
@@ -938,7 +1324,7 @@ public static class Ai007Town
                                 state.VelocityYPx = -JumpFiveVelocity;
                                 state.Jumped = true;
                             }
-                            else if (ctx.ThreatNearby)
+                            else if (threatNearby)
                             {
                                 turn = true;
                                 stopAndFight = true;
@@ -956,7 +1342,7 @@ public static class Ai007Town
                                 state.VelocityYPx = -JumpLowVelocity;
                                 state.Jumped = true;
                             }
-                            else if (ctx.ThreatNearby)
+                            else if (threatNearby)
                             {
                                 turn = true;
                                 stopAndFight = true;
@@ -970,7 +1356,7 @@ public static class Ai007Town
                         {
                             if (!flag24)
                                 turn = true;
-                            if (ctx.ThreatNearby)
+                            if (threatNearby)
                                 stopAndFight = true;
                         }
                         else if (flag14 && !state.Wet && ctx.JumpLowClear)
@@ -1015,7 +1401,7 @@ public static class Ai007Town
                     state.LocalAi3 = 40f;
                 }
 
-                if (ctx.StuckCondition && !ctx.ThreatNearby)
+                if (ctx.StuckCondition && !threatNearby)
                 {
                     state.LocalAi2 += 1f;
                     if (state.LocalAi2 >= StuckThreshold)
@@ -1056,7 +1442,7 @@ public static class Ai007Town
         {
             state.VelocityXPx *= StationaryDamp;
             state.Ai1 -= 1f;
-            if (state.Ai0 == 8f && state.Ai1 < 60f && ctx.ThreatNearby)
+            if (state.Ai0 == 8f && state.Ai1 < 60f && threatNearby)
                 state.Ai1 = 180f;
             if (state.Ai0 == 5f && !ctx.HasSitFurnitureAtHome &&
                 !ctx.SittingSpotAtFeet)
@@ -1108,12 +1494,116 @@ public static class Ai007Town
                 state.LocalAi3 = 5f + nextInt(0, 10);
             }
         }
+        else if (state.Ai0 == 15f)
+        {
+            // AI_007 melee attack state 15 (NPC.cs 46523-46636).
+            int baseDamage = 10;
+            int cooldownBase = 15;
+            int cooldownMax = 8;
+            float knockback = 3f;
+            switch (profile.NpcId)
+            {
+                case 207:
+                    baseDamage = 11;
+                    cooldownBase = 12;
+                    cooldownMax = 6;
+                    knockback = 4.25f;
+                    break;
+                case 441:
+                    baseDamage = 9;
+                    cooldownBase = 9;
+                    cooldownMax = 3;
+                    knockback = 3.5f;
+                    if (ctx.GivenNameIsAndrew)
+                    {
+                        baseDamage *= 2;
+                        knockback *= 2f;
+                    }
+                    break;
+                case 353:
+                    baseDamage = 10;
+                    cooldownBase = 15;
+                    cooldownMax = 8;
+                    knockback = 5f;
+                    break;
+            }
+            float damageScale = ctx.CombatDamageScale > 0f
+                ? ctx.CombatDamageScale : 1f;
+            float difficulty = ctx.TownNpcDifficultyMultiplier > 0f
+                ? ctx.TownNpcDifficultyMultiplier : 1f;
+            state.AttackDamage = (int)(baseDamage * damageScale * difficulty);
+            state.AttackKnockback = knockback;
+            state.AttackDirection = state.Direction == 0
+                ? 1 : state.Direction;
+            if (profile.AttackTime == state.Ai1)
+                state.LocalAi3 = 0f;
+            state.VelocityXPx *= StationaryDamp;
+            state.Ai1 -= 1f;
+            ComputeSwingRect(profile, state,
+                out state.AttackSwingRectXPx, out state.AttackSwingRectYPx,
+                out state.AttackSwingRectWidthPx,
+                out state.AttackSwingRectHeightPx);
+            state.AttackSwingActive = true;
+
+            if (state.Ai1 <= 0f)
+            {
+                int threatDir = ctx.ThreatDirection == 0
+                    ? 1 : ctx.ThreatDirection;
+                bool flag29 = false;
+                if (threatNearby)
+                {
+                    if (!ctx.ThreatAwayPathClear || state.LocalAi2 == 8f)
+                        flag29 = true;
+                    if (flag29)
+                    {
+                        int num88 = threatDir == 1
+                            ? ctx.ThreatRightSlot : ctx.ThreatLeftSlot;
+                        int num89 = threatDir == 1
+                            ? ctx.ThreatLeftSlot : ctx.ThreatRightSlot;
+                        bool reach88 = threatDir == 1
+                            ? ctx.ThreatRightReachable
+                            : ctx.ThreatLeftReachable;
+                        bool reach89 = threatDir == 1
+                            ? ctx.ThreatLeftReachable
+                            : ctx.ThreatRightReachable;
+                        if (num88 != -1 && !reach88)
+                            num88 = (num89 == -1 || !reach89) ? -1 : num89;
+                        if (num88 != -1)
+                        {
+                            state.Ai0 = 15f;
+                            state.Ai1 = profile.AttackTime;
+                            state.Ai2 = 0f;
+                            state.LocalAi3 = 0f;
+                            bool targetLeft = num88 == ctx.ThreatLeftSlot &&
+                                ctx.ThreatLeftSlot != ctx.ThreatRightSlot;
+                            state.Direction = targetLeft ? -1 : 1;
+                            state.SpriteDirection = state.Direction;
+                        }
+                        else
+                        {
+                            flag29 = false;
+                        }
+                    }
+                }
+                if (!flag29)
+                {
+                    state.Ai0 = state.LocalAi2 == 8f && threatNearby
+                        ? 8f : 0f;
+                    state.Ai1 = cooldownBase + nextInt(0, cooldownMax);
+                    state.Ai2 = 0f;
+                    float mid = cooldownBase / 2 +
+                        nextInt(0, cooldownMax);
+                    state.LocalAi1 = mid;
+                    state.LocalAi3 = mid;
+                }
+            }
+        }
 
         // ---- AI_007 town social branches (NPC.cs 46700-46910) ----
         if (ctx.SocialEnabled && profile.IsTownNpc &&
-            (!ctx.Talking || ctx.ThreatNearby))
+            (!ctx.Talking || threatNearby))
         {
-            bool flag30 = state.Ai0 < 2f && !ctx.ThreatNearby && !state.Wet;
+            bool flag30 = state.Ai0 < 2f && !threatNearby && !state.Wet;
             if (state.LocalAi1 > 0f)
                 state.LocalAi1 -= 1f;
             if (ctx.CanTalk && flag30 && state.Ai0 == 0f &&
@@ -1238,6 +1728,49 @@ public static class Ai007Town
                 state.Ai2 = ctx.NurseHealTargetSlot;
                 state.LocalAi3 = 0f;
                 state.Direction = ctx.NurseHealTargetDirection;
+            }
+
+            // Attack trigger (NPC.cs 46910-46998). AttackType 0/1/2
+            // states 10/12/14 are not ported yet; only AttackType 3 enters
+            // the implemented melee state 15.
+            bool flag31 = (state.Ai0 < 2f || state.Ai0 == 8f) &&
+                threatNearby && !ctx.ThreatStinky;
+            if (state.LocalAi1 > 0f)
+                flag31 = false;
+            float chanceScale = ctx.CombatAttackChanceScale > 0f
+                ? ctx.CombatAttackChanceScale : 2f;
+            int num122 = (int)(profile.AttackAverageChance * chanceScale);
+            if (num122 < 1) num122 = 1;
+            if (flag31 && state.VelocityYPx == 0f &&
+                profile.AttackType == 3 &&
+                profile.AttackAverageChance > 0 &&
+                nextInt(0, num122) == 0)
+            {
+                int threatDir = ctx.ThreatDirection;
+                int first = threatDir == 1
+                    ? ctx.ThreatRightSlot : ctx.ThreatLeftSlot;
+                int second = threatDir == 1
+                    ? ctx.ThreatLeftSlot : ctx.ThreatRightSlot;
+                bool secondReach = threatDir == 1
+                    ? ctx.ThreatLeftReachable
+                    : ctx.ThreatRightReachable;
+                if (first != -1 &&
+                    !(threatDir == 1
+                        ? ctx.ThreatRightReachable
+                        : ctx.ThreatLeftReachable))
+                    first = (second == -1 || !secondReach) ? -1 : second;
+                if (first != -1)
+                {
+                    bool targetLeft = first == ctx.ThreatLeftSlot &&
+                        ctx.ThreatLeftSlot != ctx.ThreatRightSlot;
+                    state.LocalAi2 = state.Ai0;
+                    state.Ai0 = 15f;
+                    state.Ai1 = profile.AttackTime;
+                    state.Ai2 = 0f;
+                    state.LocalAi3 = 0f;
+                    state.Direction = targetLeft ? -1 : 1;
+                    state.SpriteDirection = state.Direction;
+                }
             }
         }
 

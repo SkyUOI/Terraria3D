@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.entities.enemies;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.npcs;
@@ -31,6 +34,9 @@ public partial class Npc
     private Terraria3D.PlacedHouseItem? _ai007SittingChair;
     private Npc? _ai007HealTargetCandidate;
     private bool _ai007ShimmerImmuneActive;
+    private Ai007Town.DangerScanResult _ai007LastDangerScan;
+    private readonly List<Ai007Town.ThreatCandidate> _ai007ThreatCandidates = new();
+    private readonly List<Ai007Town.StinkyPlayerCandidate> _ai007StinkyPlayers = new();
 
     public bool IsAi007Active => _ai007Active;
     public float Ai007Ai0 => _ai007State.Ai0;
@@ -56,6 +62,12 @@ public partial class Npc
     public int Ai007HealProjectilesFired { get; private set; }
     public bool Ai007HealProjectileRequested =>
         _ai007State.HealProjectileRequested;
+    public bool Ai007ThreatNearby => _ai007LastDangerScan.ThreatNearby;
+    public int Ai007ThreatDirection => _ai007LastDangerScan.Direction;
+    public int Ai007MeleeSwings { get; private set; }
+    public int Ai007MeleeHits { get; private set; }
+    public int Ai007AttackStarts { get; private set; }
+    public bool Ai007AttackSwingActive => _ai007State.AttackSwingActive;
 
     private void ConfigureAi007()
     {
@@ -512,6 +524,36 @@ public partial class Npc
             ctx.TownSlimeInAirNoSupport = count <= 2;
         }
 
+        // Danger scan (NPC.cs 45210-45295) runs every tick before the main
+        // AI_007 state branches.
+        var dangerScan = ScanAi007Danger(main, cx, cy, talking);
+        _ai007LastDangerScan = dangerScan;
+        ctx.ThreatNearby = dangerScan.ThreatNearby;
+        ctx.ThreatStinky = dangerScan.ThreatStinky;
+        ctx.ThreatDirection = dangerScan.Direction;
+        ctx.ThreatLeftSlot = dangerScan.LeftSlot;
+        ctx.ThreatRightSlot = dangerScan.RightSlot;
+        ctx.ThreatLeftReachable = dangerScan.LeftReachable;
+        ctx.ThreatRightReachable = dangerScan.RightReachable;
+        ctx.ThreatNearestAbsDxPx = dangerScan.NearestAbsDxPx;
+        ctx.CombatDamageScale = 1f;
+        ctx.CombatAttackChanceScale = 2f;
+        Ai007ComputeCombatScales(main, out float damageScale,
+            out float chanceScale);
+        ctx.CombatDamageScale = damageScale;
+        ctx.CombatAttackChanceScale = chanceScale;
+        ctx.TownNpcDifficultyMultiplier =
+            Ai007TownNpcDifficultyMultiplier(main?.WorldDifficulty);
+        ctx.GivenNameIsAndrew = string.Equals(GivenName, "Andrew",
+            StringComparison.Ordinal);
+        ctx.ThreatAwayPathClear = true;
+        if (dangerScan.ThreatNearby && dangerScan.Direction != 0)
+        {
+            Vector3 awayTarget = GlobalPosition +
+                new Vector3(-dangerScan.Direction, 0f, 0f);
+            ctx.ThreatAwayPathClear = Ai007HasLineOfSight(main, awayTarget);
+        }
+
         float previousAi0 = _ai007State.Ai0;
         float previousAi1 = _ai007State.Ai1;
         _ai007State = Ai007Town.Step(_ai007State, _ai007Profile, ctx,
@@ -521,8 +563,29 @@ public partial class Npc
         Ai007TicksProcessed++;
         if (previousAi0 != 1f && _ai007State.Ai0 == 1f)
             Ai007WalkStarts++;
+        if (previousAi0 != 15f && _ai007State.Ai0 == 15f)
+            Ai007AttackStarts++;
         if (_ai007State.Jumped)
             Ai007Jumps++;
+        if (_ai007State.ThreatPartnerWakeRequested &&
+            _ai007SocialPartnerCandidate != null &&
+            GodotObject.IsInstanceValid(_ai007SocialPartnerCandidate))
+        {
+            var partner = _ai007SocialPartnerCandidate;
+            if (partner._ai007Active && !partner.IsDead)
+            {
+                partner._ai007State.Ai0 = 1f;
+                partner._ai007State.Ai1 = _ai007State.ThreatPartnerWakeAi1;
+                partner._ai007State.Ai2 = 0f;
+                partner._ai007State.LocalAi3 = 0f;
+                partner._ai007State.Direction =
+                    _ai007State.ThreatPartnerWakeDirection;
+                partner._ai007State.SpriteDirection =
+                    partner._ai007State.Direction;
+            }
+        }
+        if (_ai007State.AttackSwingActive)
+            ApplyAi007MeleeSwing(main);
         if (_ai007State.HealProjectileRequested &&
             _ai007HealTargetCandidate != null &&
             GodotObject.IsInstanceValid(_ai007HealTargetCandidate))
@@ -912,6 +975,192 @@ public partial class Npc
             vx, vy);
         if (projectile != null)
             Ai007HealProjectilesFired++;
+    }
+
+    private Ai007Town.DangerScanResult ScanAi007Danger(Main? main,
+        float selfCenterXPx, float selfCenterYPx, bool talking)
+    {
+        _ai007ThreatCandidates.Clear();
+        _ai007StinkyPlayers.Clear();
+        var tree = GetTree();
+        float px = Ai007Town.Pixel;
+        if (tree != null)
+        {
+            int slot = 1;
+            foreach (Node node in tree.GetNodesInGroup("enemy"))
+            {
+                if (node is not Enemy enemy ||
+                    !GodotObject.IsInstanceValid(enemy) ||
+                    enemy.IsQueuedForDeletion() || enemy.IsDead) continue;
+                float ex = enemy.GlobalPosition.X / px;
+                float ey = -enemy.GlobalPosition.Y / px;
+                float dx = ex - selfCenterXPx;
+                float dy = ey - selfCenterYPx;
+                float dist = MathF.Sqrt(dx * dx + dy * dy);
+                bool canHitLine = Ai007HasLineOfSight(main,
+                    enemy.GlobalPosition);
+                bool friendly = enemy.ContactDamage <= 0;
+                bool chaseable = enemy.ContactDamage > 0 &&
+                    enemy.Health != null && enemy.Health.MaxHealth > 5 &&
+                    !enemy.DamageImmune && !enemy.Immortal;
+                _ai007ThreatCandidates.Add(new Ai007Town.ThreatCandidate
+                {
+                    Slot = slot++,
+                    CenterXPx = ex,
+                    CenterYPx = ey,
+                    Active = true,
+                    IsCritterThatCanTurnOnPlayer = false,
+                    IsType690 = false,
+                    Friendly = friendly,
+                    Stinky = enemy.HasDebuff("Stinky"),
+                    DistancePx = dist,
+                    NoTileCollide = enemy.IsFlying,
+                    CanHitLine = canHitLine,
+                    IsSkeleton = IsAi007SkeletonType(enemy.TypeId),
+                    Chaseable = chaseable,
+                });
+            }
+            int playerSlot = 1000;
+            foreach (Node node in tree.GetNodesInGroup("player"))
+            {
+                if (node is not Player p || !GodotObject.IsInstanceValid(p))
+                    continue;
+                float pxX = p.GlobalPosition.X / px;
+                float pxY = -p.GlobalPosition.Y / px;
+                float dx = pxX - selfCenterXPx;
+                float dy = pxY - selfCenterYPx;
+                _ai007StinkyPlayers.Add(
+                    new Ai007Town.StinkyPlayerCandidate
+                    {
+                        Slot = playerSlot++,
+                        Active = !p.IsQueuedForDeletion(),
+                        Dead = p.IsDead,
+                        Stinky = p.HasBuff("Stinky"),
+                        CenterXPx = pxX,
+                        DistancePx = MathF.Sqrt(dx * dx + dy * dy),
+                    });
+            }
+        }
+        return Ai007Town.ScanDanger(_ai007Profile, selfCenterXPx,
+            selfCenterYPx, talking,
+            CollectionsMarshal.AsSpan(_ai007ThreatCandidates),
+            CollectionsMarshal.AsSpan(_ai007StinkyPlayers));
+    }
+
+    private static bool IsAi007SkeletonType(string typeId) =>
+        typeId.Contains("Skeleton", StringComparison.Ordinal) ||
+        typeId is "AngryBones" or "DarkCaster" or "BoneSerpent" or
+            "Skeletron" or "SkeletronHead" or "SkeletronHand" or
+            "SkeletronPrime";
+
+    private static void Ai007ComputeCombatScales(Main? main,
+        out float damageScale, out float chanceScale)
+    {
+        float ds = 1f;
+        float cs = 2f;
+        damageScale = ds;
+        chanceScale = cs;
+        if (main == null) return;
+        bool Down(string id) => main.IsBossDefeated(id);
+        void Add(float cp, float dp)
+        {
+            cs *= cp;
+            ds += dp;
+        }
+        // Combat books are not tracked in the current save schema yet.
+        if (Down("KingSlime")) Add(0.985f, 0.05f);
+        if (Down("EyeOfCthulhu")) Add(0.985f, 0.05f);
+        if (Down("Deerclops")) Add(0.985f, 0.1f);
+        if (Down("BrainOfCthulhu") || Down("EaterOfWorlds"))
+            Add(0.985f, 0.1f);
+        if (Down("Skeletron")) Add(0.985f, 0.1f);
+        if (Down("QueenBee")) Add(0.985f, 0.1f);
+        if (main.IsHardmode) Add(0.985f, 0.4f);
+        if (Down("QueenSlime")) Add(0.985f, 0.15f);
+        if (Down("TheDestroyer")) Add(0.985f, 0.15f);
+        if (Down("TheTwins")) Add(0.985f, 0.15f);
+        if (Down("SkeletronPrime")) Add(0.985f, 0.15f);
+        if (Down("Plantera")) Add(0.985f, 0.15f);
+        if (Down("EmpressOfLight")) Add(0.985f, 0.15f);
+        if (Down("DukeFishron")) Add(0.985f, 0.15f);
+        if (Down("Golem")) Add(0.985f, 0.15f);
+        if (Down("LunaticCultist")) Add(0.985f, 0.15f);
+        damageScale = ds;
+        chanceScale = cs;
+    }
+
+    private static float Ai007TownNpcDifficultyMultiplier(string? difficulty) =>
+        difficulty switch
+        {
+            "Journey" => 2f,
+            "Expert" => 1.5f,
+            "Master" => 1.75f,
+            "Legendary" => 2f,
+            _ => 1f,
+        };
+
+    private void ApplyAi007MeleeSwing(Main? main)
+    {
+        Ai007MeleeSwings++;
+        int damage = _ai007State.AttackDamage;
+        if (damage <= 0) return;
+        var tree = GetTree();
+        if (tree == null) return;
+        float px = Ai007Town.Pixel;
+        float rectX = _ai007State.AttackSwingRectXPx;
+        float rectY = _ai007State.AttackSwingRectYPx;
+        float rectW = _ai007State.AttackSwingRectWidthPx;
+        float rectH = _ai007State.AttackSwingRectHeightPx;
+        int dir = _ai007State.AttackDirection == 0
+            ? 1 : _ai007State.AttackDirection;
+        float immuneSeconds = (MathF.Max(0f, _ai007State.Ai1) + 2f) / 60f;
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+        {
+            if (node is not Enemy target ||
+                !GodotObject.IsInstanceValid(target) ||
+                target.IsQueuedForDeletion() || target.IsDead ||
+                target.DamageImmune || target.ContactDamage <= 0 ||
+                target.Health == null || target.Health.MaxHealth <= 5)
+                continue;
+            if (MathF.Abs(target.GlobalPosition.Z -
+                GlobalPosition.Z) > 1.5f) continue;
+            if (!target.IsFlying &&
+                !Ai007HasLineOfSight(main, target.GlobalPosition)) continue;
+            float halfW = 0.45f;
+            float halfH = 0.95f;
+            if (target.HitCollider?.Shape is CapsuleShape3D capsule)
+            {
+                halfW = capsule.Radius;
+                halfH = capsule.Height * 0.5f;
+            }
+            else if (target.HitCollider?.Shape is BoxShape3D box)
+            {
+                halfW = box.Size.X * 0.5f;
+                halfH = box.Size.Y * 0.5f;
+            }
+            else if (target.HitCollider?.Shape is SphereShape3D sphere)
+            {
+                halfW = sphere.Radius;
+                halfH = sphere.Radius;
+            }
+            float halfWpx = halfW / px;
+            float halfHpx = halfH / px;
+            float cx = target.GlobalPosition.X / px;
+            float cy = -target.GlobalPosition.Y / px;
+            if (rectX >= cx + halfWpx || rectX + rectW <= cx - halfWpx ||
+                rectY >= cy + halfHpx || rectY + rectH <= cy - halfHpx)
+                continue;
+            if (target.Health.IsInvincible) continue;
+            int hpBefore = target.Health.CurrentHealth;
+            target.ReceiveDamage(damage, new Vector3(dir, 0f, 0f),
+                _ai007State.AttackKnockback, DamageType.Melee,
+                playerAttack: false, respectInvincibility: true,
+                crit: false, rollDamageVariance: false,
+                armorPenetration: 0, attackerName: null,
+                invincibilitySeconds: immuneSeconds);
+            if (target.IsDead || target.Health.CurrentHealth < hpBefore)
+                Ai007MeleeHits++;
+        }
     }
 
     private void AdvanceAi007Runtime(float delta)

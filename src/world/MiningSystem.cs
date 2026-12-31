@@ -395,12 +395,43 @@ public partial class MiningSystem : Node3D
     public static bool CanPickBlockWithPower(string blockId, int pickPower, in MiningHitContext context) =>
         GetPickaxeDamageForBlock(blockId, pickPower, context) > 0;
 
+    /// <summary>
+    /// Vanilla TileID used for support checks. Blocks.TileId maps all 3D tree trunk
+    /// blocks to the texture placeholder 191, but vanilla distinguishes normal tree
+    /// species (TileID 5), palm (323), ash (634), gem trees (583..589), Sakura (596),
+    /// and Willow (616). Other blocks use Blocks.TileId unchanged.
+    /// </summary>
+    public static int VanillaTileIdForBlock(string? blockId)
+    {
+        if (string.IsNullOrEmpty(blockId)) return -1;
+        return blockId switch
+        {
+            "Trunk" or "BorealTrunk" or "MahoganyTrunk" or "EbonwoodTrunk" or
+                "ShadewoodTrunk" or "PearlwoodTrunk" => 5,
+            "PalmTrunk" => 323,
+            "AshTrunk" => 634,
+            "TopazGemTreeTrunk" => 583,
+            "AmethystGemTreeTrunk" => 584,
+            "SapphireGemTreeTrunk" => 585,
+            "EmeraldGemTreeTrunk" => 586,
+            "RubyGemTreeTrunk" => 587,
+            "DiamondGemTreeTrunk" => 588,
+            "AmberGemTreeTrunk" => 589,
+            "SakuraTrunk" => 596,
+            "WillowTrunk" => 616,
+            _ => Blocks.TileId(blockId),
+        };
+    }
+
     // Above tile types that make vanilla WorldGen.CanKillTile return false when they differ
     // from the target tile: chests/dressers, altars, hellforge, mushroom trees, fallen log.
     private static readonly HashSet<int> CanKillTileBlockingAboveTiles =
         [21, 26, 72, 77, 88, 467, 488];
 
     private static bool IsCanKillBlockingPlacedTile(int tileType) =>
+        CanKillTileBlockingAboveTiles.Contains(tileType);
+
+    public static bool IsCanKillTileBlockingAboveType(int tileType) =>
         CanKillTileBlockingAboveTiles.Contains(tileType);
 
     private static bool CellInFloorFootprint(Vector3I delta, Vector2I size)
@@ -605,7 +636,7 @@ public partial class MiningSystem : Node3D
     }
 
     private static bool CanKillTileSupportAt(Main? main, VoxelTool tool, Vector3I cell,
-        int targetTile, bool targetTrunk, bool targetCactus)
+        int targetTile, bool targetCactus)
     {
         if (main?.Walls?.HasUnbreakableWallAt(cell) == true) return false;
         Vector3I above = cell + Vector3I.Up;
@@ -615,14 +646,14 @@ public partial class MiningSystem : Node3D
             string aboveId = Blocks.Id(aboveModel);
             if (!string.IsNullOrEmpty(aboveId) && aboveId != "Air")
             {
-                int aboveTile = Blocks.TileId(aboveId);
+                int aboveTile = VanillaTileIdForBlock(aboveId);
                 bool aboveTrunk = Blocks.IsTreeTrunk(aboveId);
                 bool aboveCactus = Blocks.IsCactusBlock(aboveId);
                 TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
                 bool aboveTrunkBlocks = aboveTrunk && aboveFrame != TileFrameKind.TreeBranchOrRoot;
                 bool aboveCactusBlocks = aboveCactus && aboveFrame != TileFrameKind.CactusArm;
                 bool sameType = aboveTile >= 0 && aboveTile == targetTile ||
-                    (aboveTrunk && targetTrunk) || (aboveCactus && targetCactus);
+                    (aboveCactus && targetCactus);
                 if (!sameType && (aboveTrunkBlocks || aboveCactusBlocks ||
                     CanKillTileBlockingAboveTiles.Contains(aboveTile)))
                     return false;
@@ -655,8 +686,8 @@ public partial class MiningSystem : Node3D
         if (model <= 0) return false;
         if (string.IsNullOrEmpty(blockId)) blockId = Blocks.Id(model);
         if (string.IsNullOrEmpty(blockId) || blockId == "Air") return false;
-        return CanKillTileSupportAt(main, tool, cell, Blocks.TileId(blockId),
-            Blocks.IsTreeTrunk(blockId), Blocks.IsCactusBlock(blockId));
+        return CanKillTileSupportAt(main, tool, cell, VanillaTileIdForBlock(blockId),
+            Blocks.IsCactusBlock(blockId));
     }
 
     /// <summary>
@@ -671,7 +702,6 @@ public partial class MiningSystem : Node3D
         using var tool = terrain.GetVoxelTool();
         if (tool == null) return false;
         int targetTile;
-        bool targetTrunk = false;
         bool targetCactus = false;
         if (deviceType == "Actuator")
         {
@@ -679,8 +709,7 @@ public partial class MiningSystem : Node3D
             if (model > 0)
             {
                 string blockId = Blocks.Id(model);
-                targetTile = Blocks.TileId(blockId);
-                targetTrunk = Blocks.IsTreeTrunk(blockId);
+                targetTile = VanillaTileIdForBlock(blockId);
                 targetCactus = Blocks.IsCactusBlock(blockId);
             }
             else
@@ -694,7 +723,7 @@ public partial class MiningSystem : Node3D
                 ? 137
                 : TileIdForWiringDevice(deviceType);
         }
-        if (!CanKillTileSupportAt(main, tool, cell, targetTile, targetTrunk, targetCactus))
+        if (!CanKillTileSupportAt(main, tool, cell, targetTile, targetCactus))
             return false;
         if (targetTile == 235)
         {
@@ -754,7 +783,7 @@ public partial class MiningSystem : Node3D
                 if (main.Walls?.HasUnbreakableWallAt(door.VoxelPos + new Vector3I(x, y, 0)) == true)
                     return false;
             if (!CanKillTileSupportAt(main, tool,
-                door.VoxelPos + new Vector3I(x, 2, 0), 10, false, false))
+                door.VoxelPos + new Vector3I(x, 2, 0), 10, false))
                 return false;
         }
         return true;

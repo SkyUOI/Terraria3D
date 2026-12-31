@@ -146,22 +146,28 @@ public static class SeedFinalCleanup
     }
 
     /// <summary>
-    /// 3D approximation of WorldGen.CanKillTile for the plain terrain block registry:
-    /// every active block is killable unless it is a tree trunk/cactus protected by the
-    /// block above it (the common generated structures that guard their support cell).
+    /// 3D mapping of WorldGen.CanKillTile for the plain terrain block registry:
+    /// every active block is killable unless a different vanilla tile above blocks it
+    /// (tree trunks / cactus / blocking frame tiles), using per-species vanilla tree
+    /// TileIDs instead of the texture placeholder 191.
     /// </summary>
     private static bool IsKillable(ushort model, ushort aboveModel)
     {
         if (model == 0) return false;
         if (aboveModel == model) return true;
         string id = Blocks.Id(model);
+        if (aboveModel == 0) return true;
         string aboveId = Blocks.Id(aboveModel);
-        if (aboveModel != 0 && aboveId != id)
+        int targetTile = MiningSystem.VanillaTileIdForBlock(id);
+        int aboveTile = MiningSystem.VanillaTileIdForBlock(aboveId);
+        if (aboveTile != targetTile)
         {
             TileFrameKind aboveFrame = Blocks.FrameKindOf(aboveModel);
             if (Blocks.IsTreeTrunk(aboveId) && aboveFrame != TileFrameKind.TreeBranchOrRoot)
                 return false;
-            if (aboveId == "CactusBlock" && aboveFrame != TileFrameKind.CactusArm)
+            if (Blocks.IsCactusBlock(aboveId) && aboveFrame != TileFrameKind.CactusArm)
+                return false;
+            if (MiningSystem.IsCanKillTileBlockingAboveType(aboveTile))
                 return false;
         }
         return true;

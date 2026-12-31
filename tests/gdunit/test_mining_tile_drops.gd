@@ -1054,6 +1054,84 @@ func test_palm_trunk_base_and_upper_frames_match_vanilla_cankill() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_tree_species_vanilla_tile_ids_gate_axe_cankill() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var tool = world.Terrain.get_voxel_tool()
+	var base := _base(world, player)
+	var origin := base + Vector3i(-12, 16, 4)
+	_clear_box(tool, origin, 12, -3, 6, 4)
+	var mining = world.MiningSystem
+	var palm_base := int(world.GetBlockModel("PalmTrunk"))
+	var palm_upper := int(world.GetBlockFrameVariantModel("PalmTrunk", 1))
+	var boreal := int(world.GetBlockModel("BorealTrunk"))
+	var gem_trunk := int(world.GetBlockModel("TopazGemTreeTrunk"))
+	var ash_trunk := int(world.GetBlockModel("AshTrunk"))
+	var normal := int(world.GetBlockModel("Trunk"))
+	assert_int(palm_upper).is_greater(0)
+	assert_int(boreal).is_greater(0)
+	assert_int(gem_trunk).is_greater(0)
+	assert_int(ash_trunk).is_greater(0)
+	assert_int(normal).is_greater(0)
+
+	player.ClearMainInventory()
+	player.GiveItem("CopperAxe", 1)
+	assert_bool(player.SelectItemById("CopperAxe")).is_true()
+
+	# Normal tree (tile 5) under palm base (tile 323) is a different vanilla tile -> blocked.
+	var c1 := origin
+	_place(tool, world, c1, "Trunk")
+	tool.set_voxel(c1 + Vector3i.UP, palm_base)
+	assert_bool(player.HitVoxelWithTool(c1, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c1))).override_failure_message(
+		"tile 323 base above tile 5 trunk must block axe damage").is_equal(0)
+	# Palm upper frame alias is non-blocking -> same different tile still allowed.
+	var c2 := origin + Vector3i(2, 0, 0)
+	_place(tool, world, c2, "Trunk")
+	tool.set_voxel(c2 + Vector3i.UP, palm_upper)
+	assert_bool(player.HitVoxelWithTool(c2, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c2))).override_failure_message(
+		"non-blocking palm upper frame above tile 5 trunk must allow axe damage").is_greater(0)
+	# Different normal species share vanilla tile 5 -> same type, allowed.
+	var c3 := origin + Vector3i(4, 0, 0)
+	_place(tool, world, c3, "Trunk")
+	tool.set_voxel(c3 + Vector3i.UP, boreal)
+	assert_bool(player.HitVoxelWithTool(c3, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c3))).override_failure_message(
+		"BorealTrunk and Trunk share vanilla tile 5 and must allow axe damage").is_greater(0)
+	# Gem tree trunk (tile 583), ash trunk (tile 634) are distinct vanilla types -> blocked.
+	var c4 := origin + Vector3i(6, 0, 0)
+	_place(tool, world, c4, "Trunk")
+	tool.set_voxel(c4 + Vector3i.UP, gem_trunk)
+	assert_bool(player.HitVoxelWithTool(c4, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c4))).override_failure_message(
+		"gem tree tile 583 above tile 5 trunk must block axe damage").is_equal(0)
+	var c5 := origin + Vector3i(8, 0, 0)
+	_place(tool, world, c5, "Trunk")
+	tool.set_voxel(c5 + Vector3i.UP, ash_trunk)
+	assert_bool(player.HitVoxelWithTool(c5, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c5))).override_failure_message(
+		"ash tree tile 634 above tile 5 trunk must block axe damage").is_equal(0)
+	# Palm target (tile 323) under normal tree tile 5 base -> blocked.
+	var c6 := origin + Vector3i(0, 0, 2)
+	_place(tool, world, c6, "PalmTrunk")
+	tool.set_voxel(c6 + Vector3i.UP, normal)
+	assert_bool(player.HitVoxelWithTool(c6, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c6))).override_failure_message(
+		"normal tile 5 trunk above tile 323 palm target must block axe damage").is_equal(0)
+	# Palm target under same palm base tile 323 is same type -> allowed.
+	var c7 := origin + Vector3i(2, 0, 2)
+	_place(tool, world, c7, "PalmTrunk")
+	tool.set_voxel(c7 + Vector3i.UP, palm_base)
+	assert_bool(player.HitVoxelWithTool(c7, "CopperAxe")).is_false()
+	assert_int(int(mining.GetBlockDamage(c7))).override_failure_message(
+		"same palm tile 323 above palm target must allow axe damage").is_greater(0)
+
+	tool = null
+	await Helper.dispose_world(self, world)
+
+
 func test_natural_temple_locked_door_worldgen_source() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

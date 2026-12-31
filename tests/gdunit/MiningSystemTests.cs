@@ -236,4 +236,28 @@ public partial class MiningSystemTests
         AssertInt(MiningSystem.GetHammerWallDamage(80)).IsEqual(120);
         AssertInt(MiningSystem.GetHammerWallDamage(0)).IsEqual(0);
     }
+
+    [TestCase]
+    public void TreeSpeciesUseVanillaTileIdsForSupportChecks()
+    {
+        foreach (string id in new[]
+                 {
+                     "Trunk", "BorealTrunk", "MahoganyTrunk", "EbonwoodTrunk",
+                     "ShadewoodTrunk", "PearlwoodTrunk",
+                 })
+            AssertInt(MiningSystem.VanillaTileIdForBlock(id)).OverrideFailureMessage(id).IsEqual(5);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("PalmTrunk")).IsEqual(323);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("AshTrunk")).IsEqual(634);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("TopazGemTreeTrunk")).IsEqual(583);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("AmethystGemTreeTrunk")).IsEqual(584);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("SapphireGemTreeTrunk")).IsEqual(585);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("EmeraldGemTreeTrunk")).IsEqual(586);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("RubyGemTreeTrunk")).IsEqual(587);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("DiamondGemTreeTrunk")).IsEqual(588);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("AmberGemTreeTrunk")).IsEqual(589);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("SakuraTrunk")).IsEqual(596);
+        AssertInt(MiningSystem.VanillaTileIdForBlock("WillowTrunk")).IsEqual(616);
+        AssertBool(MiningSystem.IsCanKillTileBlockingAboveType(72)).IsTrue();
+        AssertBool(MiningSystem.IsCanKillTileBlockingAboveType(5)).IsFalse();
+    }
 }

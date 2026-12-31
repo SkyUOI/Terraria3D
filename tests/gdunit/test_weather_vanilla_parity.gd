@@ -1845,31 +1845,32 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.SetWindForTest(0.0, 0.0)
 	events.RainAnyDangerOverrideForTest = 0
 	events.RainViewportWidthOverrideForTest = 1920.0
+	events.RainGroundCollisionDisabledForTest = true
 	var viewport_width := get_viewport().get_visible_rect().size.x
 	var base_attempts := 25.0 * (0.25 + 1.0)
 	events.StartRain(true, 1.0)
-	# Vanilla Rain.MakeRain spawns ceil(num) drops per tick; deterministic 12 ticks
-	# fill the NewRain 160-drop cap (1920 viewport override for headless 64px viewport).
-	for _i in range(12):
+	# Vanilla Rain.MakeRain spawns ceil(num) drops per tick; deterministic 24 ticks
+	# fill the NewRain 750-drop cap (1920 viewport override for headless 64px viewport).
+	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_float(events.RainSpawnAttemptsPerTickForTest).override_failure_message(
 		"MakeRain spawn attempts = (screenW/1920)*25*(0.25+cloudAlpha)").is_equal_approx(
 			base_attempts, 0.001)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Snow coverage 0 must fill the full 160-drop rain pool").is_equal(160)
-	# Vanilla Rain.NewRain cap: count *= (1 - coverage^2); 0.5 -> 160 * 0.75 = 120.
+		"Snow coverage 0 must fill the full 750-drop rain pool").is_equal(750)
+	# Vanilla Rain.NewRain cap: count *= (1 - coverage^2); 0.5 -> int(750 * 0.75) = 562.
 	events.SnowCoverageOverrideForTest = 0.5
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Snow coverage 0.5 must cap rain drops to 120").is_equal(120)
+		"Snow coverage 0.5 must cap rain drops to 562").is_equal(562)
 	events.SnowCoverageOverrideForTest = 1.0
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Full snow coverage must hide all slanted rain drops").is_equal(0)
 	events.SnowCoverageOverrideForTest = 0.0
-	for _i in range(12):
+	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
-	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(750)
 
 	# Vanilla Rain.MakeRain returns while shimmerAlpha > 0 or ZoneRain is false
 	# (Main.raining && SurfaceAtmospherics); cloudAlpha fade-out must not respawn drops.
@@ -1878,9 +1879,9 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"ShimmerAlpha > 0 must suppress Rain.MakeRain").is_equal(0)
 	events.SetShimmerAlphaForTest(0.0)
-	for _i in range(12):
+	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
-	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(750)
 	events.StopRain(false)
 	assert_bool(bool(events.IsRaining)).is_false()
 	assert_float(float(events.CloudAlpha)).is_equal_approx(1.0, 0.0001)
@@ -1916,20 +1917,20 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Danger spawn throttle must add only per-tick attempts, not jump to 5% of cap").is_equal(
-			mini(160, danger_per_tick * 2))
+			mini(750, danger_per_tick * 2))
 	# Fill full pool without danger; verify per-drop scale/type and Rain.png frames.
 	events.StopRain(true)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.RainAnyDangerOverrideForTest = 0
 	events.StartRain(true, 1.0)
 	events.SetWindForTest(0.75, 0.75)
-	for _i in range(12):
+	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
-	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(160)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(750)
 	var min_scale := 2.0
 	var max_scale := 0.0
 	var type_seen := {}
-	for i in range(160):
+	for i in range(750):
 		var scale_i := float(events.RainDropScaleForTest(i))
 		min_scale = minf(min_scale, scale_i)
 		max_scale = maxf(max_scale, scale_i)
@@ -1968,11 +1969,11 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.StopRain(true)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.StartRain(true, 1.0)
-	for _i in range(12):
+	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(events.CurrentWaterStyleForTest).override_failure_message(
 		"Snow bgStyle 7 waterStyle must be 5").is_equal(5)
-	for i in range(160):
+	for i in range(750):
 		var snow_type := int(events.RainDropTypeForTest(i))
 		assert_bool(snow_type >= 15 and snow_type <= 17).override_failure_message(
 			"Snow waterStyle 5 frames must be 15..17, got %d" % snow_type).is_true()
@@ -2023,6 +2024,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 			int(ceil(num4_rain * 1.1)))
 	events.SnowTileBlockingOverrideForTest = -1
 	events.SnowTileCountOverrideForTest = -1
+	events.RainGroundCollisionDisabledForTest = false
 	events.StopRain(true)
 	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
@@ -2721,16 +2723,18 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 
 	events.RainViewportWidthOverrideForTest = 1920.0
 	events.RainAnyDangerOverrideForTest = 0
+	events.RainGroundCollisionDisabledForTest = true
 	events.SetBackgroundStyleForTest(0, 0.0)
 	events.StartRain(true, 1.0)
 	for _i in range(12):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(events.ActiveVisibleRainDropCount).override_failure_message(
-		"gfxQuality 0 Rain.NewRain cap factor (1+0)/2=0.5 -> 80 drops").is_equal(80)
+		"gfxQuality 0 Rain.NewRain cap factor (1+0)/2=0.5 -> 375 drops").is_equal(375)
 	events.StopRain(true)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.RainViewportWidthOverrideForTest = -1.0
 	events.RainAnyDangerOverrideForTest = -1
+	events.RainGroundCollisionDisabledForTest = false
 
 	events.SetSandstormZoneForTest(true)
 	events.StartSandstorm()
@@ -2986,6 +2990,120 @@ func test_rain_splash_dust_water_gfx_gate_and_billboard_lifecycle() -> void:
 	events.WaterStyleFountainOverrideForTest = -1
 	events.GfxQualityOverrideForTest = 1.0
 	events.RainSplashRollOverrideForTest = -1
+	await Helper.dispose_world(self, world)
+
+
+func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var cycle = world.DayCycleNode
+	var terrain = world.get_node("Terrarin")
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.SetShimmerAlphaForTest(0.0)
+	events.SnowCoverageOverrideForTest = 0.0
+	events.RainAnyDangerOverrideForTest = 0
+	events.RainViewportWidthOverrideForTest = 1920.0
+	events.RainGroundCollisionDisabledForTest = true
+	events.GfxQualityOverrideForTest = 1.0
+	cycle.CurrentDepth = 0
+	cycle.ForceVisualBiomeForTest("Forest")
+	events.SetBackgroundStyleForTest(0, 0.0)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+
+	# Vanilla Main.maxRain = 750; one MultiMesh draw call holds the whole pool.
+	assert_int(events.RainDropPoolCapacityForTest).is_equal(750)
+	var rain_mm: MultiMeshInstance3D = events.RainDropMultiMeshForTest
+	assert_object(rain_mm).is_not_null()
+	assert_int(rain_mm.multimesh.instance_count).is_equal(750)
+	assert_bool(rain_mm.multimesh.use_custom_data).is_true()
+	assert_bool(rain_mm.material_override is ShaderMaterial).is_true()
+
+	# Vanilla UpdateAtmosphereTransparencyToSkyColor row formula:
+	# atmo = clamp((tileRow - (65 + 10*num)) / (worldSurface/5), 0, 1).
+	var sky_y := float(events.SkyCeilingYForTest)
+	var base_row := 65.0 + 10.0 * pow(6400.0 / 4200.0, 2.0)
+	var saved_pos := player.global_position
+	var local_pos: Vector3 = terrain.to_local(saved_pos)
+	var surface := int(events.SurfaceHeightAtColumnForTest(
+		int(floor(local_pos.x)), int(floor(local_pos.z))))
+	var surface_row := sky_y - float(surface)
+	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
+		base_row, surface_row)).is_equal_approx(0.0, 0.0001)
+	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
+		base_row + surface_row / 10.0, surface_row)).is_equal_approx(0.5, 0.0001)
+	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
+		base_row + surface_row / 5.0, surface_row)).is_equal_approx(1.0, 0.0001)
+	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
+		base_row + surface_row, surface_row)).is_equal_approx(1.0, 0.0001)
+	# World row <-> local Y mapping is exact inverse around SkyCeilingY.
+	var probe_local_y := 123.25
+	var row_from_local := float(events.WorldRowAtLocalY(probe_local_y))
+	assert_float(row_from_local).is_equal_approx(sky_y - probe_local_y, 0.0001)
+	assert_float(float(events.LocalYAtWorldRow(row_from_local))).is_equal_approx(
+		probe_local_y, 0.0001)
+
+	# atmo = 0.9 at a 3D column row scales NewRain cap by 0.9^9:
+	# int(750 * 0.387420489) = 290.
+	var row_at_09 := base_row + 0.9 * surface_row / 5.0
+	var local_y_09 := float(events.LocalYAtWorldRow(row_at_09))
+	player.global_position = terrain.to_global(
+		Vector3(local_pos.x, local_y_09, local_pos.z))
+	var expected_atmo := clampf(
+		(row_at_09 - base_row) / (surface_row / 5.0), 0.0, 1.0)
+	assert_float(events.ComputeRainAtmoAtLocalForTest(
+		local_pos.x, local_pos.z, local_y_09)).is_equal_approx(expected_atmo, 0.0001)
+	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	events.StartRain(true, 1.0)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_float(events.CurrentRainAtmo).override_failure_message(
+		"CurrentRainAtmo must follow continuous world-row formula").is_equal_approx(
+		expected_atmo, 0.001)
+	assert_int(events.LastRainMaxActiveForTest).override_failure_message(
+		"atmo 0.9 cap = int(750 * 0.9^9) = 290").is_equal(290)
+	for _i in range(12):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(events.ActiveVisibleRainDropCount).is_equal(290)
+	assert_int(rain_mm.multimesh.visible_instance_count).is_equal(290)
+
+	# atmo < 0.4 forces NewRain num2 = 0 (no active rain streak cap).
+	var row_low := base_row + 0.39 * surface_row / 5.0
+	var local_y_low := float(events.LocalYAtWorldRow(row_low))
+	player.global_position = terrain.to_global(
+		Vector3(local_pos.x, local_y_low, local_pos.z))
+	events.AdvanceRainVisualsForTest(0.0)
+	assert_float(events.CurrentRainAtmo).is_equal_approx(0.39, 0.001)
+	assert_int(events.LastRainMaxActiveForTest).override_failure_message(
+		"atmo < 0.4 must zero Rain.NewRain active cap").is_equal(0)
+	assert_int(events.ActiveVisibleRainDropCount).is_equal(0)
+
+	# Back at the surface, atmo clamps to 1 and full 750 drops spawn into MultiMesh.
+	player.global_position = saved_pos
+	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	events.StartRain(true, 1.0)
+	for _i in range(24):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_float(events.CurrentRainAtmo).is_equal_approx(1.0, 0.001)
+	assert_int(events.LastRainMaxActiveForTest).is_equal(750)
+	assert_int(events.ActiveVisibleRainDropCount).is_equal(750)
+	assert_int(rain_mm.multimesh.visible_instance_count).is_equal(750)
+	assert_bool(events.RainDropMultiMeshActiveForTest).is_true()
+
+	events.GfxQualityOverrideForTest = 1.0
+	events.RainViewportWidthOverrideForTest = -1.0
+	events.RainAnyDangerOverrideForTest = -1
+	events.SnowCoverageOverrideForTest = -1.0
+	events.RainGroundCollisionDisabledForTest = false
+	events.StopRain(true)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	await Helper.dispose_world(self, world)
 
 

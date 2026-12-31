@@ -106,8 +106,8 @@ public partial class WorldEventManager
         get
         {
             int count = 0;
-            foreach (var drop in _rainDrops)
-                if (drop.Visible) count++;
+            for (int i = 0; i < RainDropPoolSize; i++)
+                if (_rainDropVisible[i]) count++;
             return count;
         }
     }
@@ -789,7 +789,20 @@ public partial class WorldEventManager
     }
     private readonly float[] _rainDropScale = new float[RainDropPoolSize];
     private readonly int[] _rainDropType = new int[RainDropPoolSize];
-    private StandardMaterial3D[] _rainDropMaterials = [];
+    private readonly bool[] _rainDropVisible = new bool[RainDropPoolSize];
+    private readonly Vector3[] _rainDropPosition = new Vector3[RainDropPoolSize];
+    private MultiMeshInstance3D? _rainDropMesh;
+    private MultiMesh? _rainDropMultiMesh;
+    private ShaderMaterial? _rainDropShaderMaterial;
+    private Texture2D? _rainDropTexture;
+    private string _rainDropTexturePath = string.Empty;
+    private bool _rainDropUsesAtlas;
+    public float CurrentRainAtmo { get; private set; } = 1f;
+    public int LastRainMaxActiveForTest { get; private set; }
+    public int RainDropPoolCapacityForTest => RainDropPoolSize;
+    /// <summary>Deterministic test hook: ignore terrain ground hits so the full
+    /// NewRain cap can be filled/asserted without terrain-column variance.</summary>
+    public bool RainGroundCollisionDisabledForTest { get; set; }
     // Vanilla Sandstorm.EmitDust palette tile groups:
     // 53/396/397, 112/400/398, 234/401/399, 116/403/402.
     public int SandstormDesertTileCountOverrideForTest { get; set; } = -1;
@@ -943,7 +956,7 @@ public partial class WorldEventManager
     private void BuildRainSplashPool()
     {
         const int splashPoolSize = 48;
-        _rainGroundY = new float[Math.Max(1, _rainDrops.Count)];
+        _rainGroundY = new float[RainDropPoolSize];
         for (int i = 0; i < _rainGroundY.Length; i++)
             _rainGroundY[i] = float.NaN;
         for (int i = 0; i < _rainDropScale.Length; i++)
@@ -1346,7 +1359,61 @@ public partial class WorldEventManager
         _weatherOverlay?.QueueRedraw();
     }
 
-    private const int RainDropPoolSize = 160;
+    private const int RainDropPoolSize = 750;
+
+    private void BuildRainStreakPool()
+    {
+        _rainDropTexture = LocalAssets.Image("weather/Rain");
+        _rainDropTexturePath = _rainDropTexture?.ResourcePath ?? string.Empty;
+        _rainDropMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseCustomData = true,
+            InstanceCount = RainDropPoolSize,
+            VisibleInstanceCount = 0,
+            Mesh = new QuadMesh { Size = new Vector2(0.03f, 0.60f) },
+        };
+        Material material;
+        var shader = ResourceLoader.Exists("res://src/world/rain_streak.gdshader")
+            ? GD.Load<Shader>("res://src/world/rain_streak.gdshader") : null;
+        if (_rainDropTexture != null && shader != null)
+        {
+            _rainDropShaderMaterial = new ShaderMaterial { Shader = shader };
+            _rainDropShaderMaterial.SetShaderParameter("rain_tex", _rainDropTexture);
+            _rainDropUsesAtlas = true;
+            material = _rainDropShaderMaterial;
+        }
+        else
+        {
+            _rainDropUsesAtlas = false;
+            material = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.68f, 0.84f, 1f, 0.55f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+        }
+        _rainDropMesh = new MultiMeshInstance3D
+        {
+            Name = "RainDropMultiMesh",
+            Multimesh = _rainDropMultiMesh,
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            CustomAabb = new Aabb(new Vector3(-30f, -10f, -30f), new Vector3(60f, 45f, 60f)),
+        };
+        _rainContainer.AddChild(_rainDropMesh);
+        for (int i = 0; i < RainDropPoolSize; i++)
+        {
+            _rainDropVisible[i] = false;
+            _rainDropPosition[i] = new Vector3(
+                (float)GD.RandRange(-14, 14), (float)GD.RandRange(0, 14),
+                (float)GD.RandRange(-14, 14));
+            _rainDropType[i] = 0;
+            _rainDropMultiMesh.SetInstanceTransform(i, Transform3D.Identity);
+            _rainDropMultiMesh.SetInstanceCustomData(i, new Color(0, 0, 0, 1));
+        }
+    }
 
     private float ComputeRainGroundLocalY(float localX, float localZ)
     {
@@ -1362,31 +1429,20 @@ public partial class WorldEventManager
         return Mathf.Clamp(localY, -6f, 9f);
     }
 
-    private void ResetRainDrop(int index, MeshInstance3D drop)
+    private void ResetRainDrop(int index)
     {
-        if (_rainGroundY.Length <= index)
-        {
-            var resized = new float[index + 1];
-            for (int i = 0; i < resized.Length; i++)
-                resized[i] = i < _rainGroundY.Length ? _rainGroundY[i] : float.NaN;
-            _rainGroundY = resized;
-        }
+        if (index < 0 || index >= RainDropPoolSize) return;
         float x = (float)GD.RandRange(-14, 14);
         float z = (float)GD.RandRange(-14, 14);
         float groundY = ComputeRainGroundLocalY(x, z);
         _rainGroundY[index] = groundY;
         float top = (float)GD.RandRange(12f, 18f);
         if (top < groundY + 8f) top = Mathf.Min(30f, groundY + 8f + (float)GD.RandRange(0f, 4f));
-        drop.Position = new Vector3(x, top, z);
+        _rainDropPosition[index] = new Vector3(x, top, z);
         // Vanilla Rain.NewRain/NewRainForced: per-drop scale 1 + rand(-20,21)*0.01
         // and type = Main.waterStyle * 3 + rand.Next(3) (Rain.png frames 0..41).
-        if (index >= 0 && index < _rainDropScale.Length)
-        {
-            _rainDropScale[index] = 1f + RollRange(-20, 21) * 0.01f;
-            _rainDropType[index] = Mathf.Clamp(CurrentWaterStyle, 0, 13) * 3 + RollRange(0, 3);
-            if (_rainDropType[index] < _rainDropMaterials.Length)
-                drop.MaterialOverride = _rainDropMaterials[_rainDropType[index]];
-        }
+        _rainDropScale[index] = 1f + RollRange(-20, 21) * 0.01f;
+        _rainDropType[index] = Mathf.Clamp(CurrentWaterStyle, 0, 13) * 3 + RollRange(0, 3);
     }
 
     /// <summary>Vanilla NPC.AnyDanger(quickBossNPCCheck: true) 3D subset.</summary>
@@ -1738,23 +1794,59 @@ public partial class WorldEventManager
 
     public string RainDropTexturePathForTest(int index)
     {
-        if (index < 0 || index >= _rainDrops.Count) return string.Empty;
-        return _rainDrops[index].MaterialOverride is StandardMaterial3D material
-            ? material.AlbedoTexture?.ResourcePath ?? string.Empty : string.Empty;
+        if (index < 0 || index >= RainDropPoolSize || !_rainDropUsesAtlas) return string.Empty;
+        return _rainDropTexturePath;
     }
 
     public Vector2 RainDropUvScaleForTest(int index)
     {
-        if (index < 0 || index >= _rainDrops.Count) return Vector2.Zero;
-        return _rainDrops[index].MaterialOverride is StandardMaterial3D material
-            ? new Vector2(material.Uv1Scale.X, material.Uv1Scale.Y) : Vector2.Zero;
+        if (index < 0 || index >= RainDropPoolSize || !_rainDropUsesAtlas) return Vector2.Zero;
+        return new Vector2(2f / 168f, 40f / 42f);
     }
 
     public Vector2 RainDropUvOffsetForTest(int index)
     {
-        if (index < 0 || index >= _rainDrops.Count) return Vector2.Zero;
-        return _rainDrops[index].MaterialOverride is StandardMaterial3D material
-            ? new Vector2(material.Uv1Offset.X, material.Uv1Offset.Y) : Vector2.Zero;
+        if (index < 0 || index >= RainDropPoolSize || !_rainDropUsesAtlas) return Vector2.Zero;
+        int type = Mathf.Clamp(_rainDropType[index], 0, 41);
+        return new Vector2(type * 4f / 168f, 0f);
+    }
+
+    public bool RainDropMultiMeshActiveForTest =>
+        _rainDropMultiMesh != null && _rainDropMesh != null && _rainDropMesh.Visible;
+    public MultiMeshInstance3D? RainDropMultiMeshForTest => _rainDropMesh;
+
+    /// <summary>Vanilla world tile row coordinate (top=0, increasing downward).</summary>
+    public float WorldRowAtLocalY(float localY) => WorldPlan.SkyCeilingY - localY;
+    public float LocalYAtWorldRow(float row) => WorldPlan.SkyCeilingY - row;
+
+    /// <summary>Vanilla Main.UpdateAtmosphereTransparencyToSkyColor formula:
+    /// atmo = clamp((tileRow - (65 + 10*num)) / (worldSurface/5), 0, 1),
+    /// num = (maxTilesX/4200)^2.</summary>
+    private static float AtmosphereTransparencyForRows(float tileRow, float worldSurfaceRow)
+    {
+        float num = VanillaAtmoNum();
+        float denominator = Mathf.Max(0.001f, worldSurfaceRow / 5f);
+        return Mathf.Clamp((tileRow - (65f + 10f * num)) / denominator, 0f, 1f);
+    }
+    public float ComputeAtmosphereTransparencyForRowsForTest(float tileRow, float worldSurfaceRow) =>
+        AtmosphereTransparencyForRows(tileRow, worldSurfaceRow);
+    private float ComputeRainAtmoAtLocal(float localX, float localZ, float localY)
+    {
+        int vx = Mathf.FloorToInt(localX);
+        int vz = Mathf.FloorToInt(localZ);
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+        float surfaceRow = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
+        float tileRow = WorldPlan.SkyCeilingY - localY;
+        return AtmosphereTransparencyForRows(tileRow, surfaceRow);
+    }
+    public float ComputeRainAtmoAtLocalForTest(float localX, float localZ, float localY) =>
+        ComputeRainAtmoAtLocal(localX, localZ, localY);
+    private float ComputeRainAtmoAt(Node3D player)
+    {
+        var terrain = MainScene?.Terrain;
+        if (terrain == null || !GodotObject.IsInstanceValid(player)) return 1f;
+        Vector3 local = terrain.ToLocal(player.GlobalPosition);
+        return ComputeRainAtmoAtLocal(local.X, local.Z, local.Y);
     }
 
     /// <summary>Deterministic rain visual step for tests (no real-time frame dependency).</summary>
@@ -1767,7 +1859,7 @@ public partial class WorldEventManager
 
     private void UpdateRainVisuals(float dt, Node3D player)
     {
-        if (_rainContainer == null) return;
+        if (_rainContainer == null || _rainDropMultiMesh == null) return;
         UpdateRainSplashes(dt);
         CurrentWaterStyle = Mathf.Clamp(CalculateWaterStyle(), 0, 13);
         // Vanilla SceneMetrics: ZoneRain = Main.raining && SurfaceAtmospherics;
@@ -1782,17 +1874,23 @@ public partial class WorldEventManager
             : _rainSnowCoverage;
         // SetBlizzardForTest forces a full snow-biome blizzard for showcases/tests.
         if (_blizzardForcedForTest) snowCoverage = 1f;
-        // Vanilla Rain.NewRain: num5 = clamp(SnowTileCount / SnowTileThreshold)^2;
-        // num2 *= (1 - num5). In 3D, sample snow-biome columns around the player.
         float snowFactor = snowCoverage * snowCoverage;
-        // Vanilla Rain.NewRain: int(maxRain*cloudAlpha), *(1-snow^2), then
-        // gfx factor (1+gfxQuality)/2 applied only when < 0.9.
+        float rainAtmo = ComputeRainAtmoAt(player);
+        CurrentRainAtmo = rainAtmo;
+
+        // Vanilla Rain.NewRain exact order/truncation:
+        // int(maxRain*cloudAlpha), gfx factor (1+gfx)/2 if <0.9,
+        // *(1 - snowCoverage^2), then *atmo^9; atmo < 0.4 => 0.
         int maxActive = (int)(RainDropPoolSize * cloudAlpha);
-        maxActive = (int)(maxActive * (1f - snowFactor));
+        if (maxActive > RainDropPoolSize) maxActive = RainDropPoolSize;
         float gfxFactor = (Mathf.Clamp(GfxQuality, 0f, 1f) + 1f) * 0.5f;
         if (gfxFactor < 0.9f)
             maxActive = (int)(maxActive * gfxFactor);
+        maxActive = (int)(maxActive * (1f - snowFactor));
+        maxActive = (int)((double)maxActive * Math.Pow(rainAtmo, 9.0));
+        if (rainAtmo < 0.4f) maxActive = 0;
         maxActive = Mathf.Clamp(maxActive, 0, RainDropPoolSize);
+        LastRainMaxActiveForTest = maxActive;
 
         // Vanilla Rain.MakeRain per-tick spawn attempt count:
         // num = (screenWidth/1920) * 25 * (0.25 + cloudAlpha); AnyDanger scales
@@ -1819,22 +1917,24 @@ public partial class WorldEventManager
 
         bool active = zoneRain && cloudAlpha > 0.001f && maxActive > 0;
         _rainContainer.Visible = active;
+        if (_rainDropMesh != null) _rainDropMesh.Visible = active;
         if (!active)
         {
-            foreach (var drop in _rainDrops)
-                drop.Visible = false;
+            for (int i = 0; i < RainDropPoolSize; i++)
+                _rainDropVisible[i] = false;
+            _rainDropMultiMesh.VisibleInstanceCount = 0;
             return;
         }
         // Vanilla NewRain cap: deactivate extra drops when snow coverage/cloud changes.
         int visibleCount = 0;
-        foreach (var drop in _rainDrops)
-            if (drop.Visible) visibleCount++;
+        for (int i = 0; i < RainDropPoolSize; i++)
+            if (_rainDropVisible[i]) visibleCount++;
         if (visibleCount > maxActive)
         {
-            for (int i = _rainDrops.Count - 1; i >= 0 && visibleCount > maxActive; i--)
+            for (int i = RainDropPoolSize - 1; i >= 0 && visibleCount > maxActive; i--)
             {
-                if (!_rainDrops[i].Visible) continue;
-                _rainDrops[i].Visible = false;
+                if (!_rainDropVisible[i]) continue;
+                _rainDropVisible[i] = false;
                 visibleCount--;
             }
         }
@@ -1849,14 +1949,13 @@ public partial class WorldEventManager
             for (int attempt = 0; attempt < attempts && visibleCount < maxActive; attempt++)
             {
                 int slot = -1;
-                for (int i = 0; i < _rainDrops.Count; i++)
+                for (int i = 0; i < RainDropPoolSize; i++)
                 {
-                    if (!_rainDrops[i].Visible) { slot = i; break; }
+                    if (!_rainDropVisible[i]) { slot = i; break; }
                 }
                 if (slot < 0) break;
-                var drop = _rainDrops[slot];
-                ResetRainDrop(slot, drop);
-                drop.Visible = true;
+                ResetRainDrop(slot);
+                _rainDropVisible[slot] = true;
                 visibleCount++;
             }
         }
@@ -1868,21 +1967,23 @@ public partial class WorldEventManager
         float horizontalSpeed =
             fallVelocityPx.X * PlayerMovementRules.PxPerTickToWorldPerSec;
         float tilt = Mathf.Atan2(horizontalSpeed, fallSpeed);
-        var camera = IsInsideTree() ? GetViewport().GetCamera3D() : null;
+        var camera = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
         Basis cameraBasis = camera != null && GodotObject.IsInstanceValid(camera)
             ? camera.GlobalBasis : Basis.Identity;
-        for (int i = 0; i < _rainDrops.Count; i++)
+        int renderIndex = 0;
+        for (int i = 0; i < RainDropPoolSize; i++)
         {
-            var drop = _rainDrops[i];
-            if (!drop.Visible) continue;
+            if (!_rainDropVisible[i]) continue;
             float dropScale = i < _rainDropScale.Length ? _rainDropScale[i] : 1f;
-            var p = drop.Position;
+            var p = _rainDropPosition[i];
             p.X += horizontalSpeed * dropScale * dt;
             p.Y -= fallSpeed * dropScale * dt;
             float groundY = _rainGroundY.Length > i && !float.IsNaN(_rainGroundY[i])
                 ? _rainGroundY[i] : -2f;
-            bool leftRange = Mathf.Abs(p.X) > 20f || p.Y < -8f;
-            bool hitGround = p.Y <= groundY;
+            // Vanilla Rain.Update has no horizontal screen-bound cull; drops stay
+            // active while slanted by wind until ground/offscreen-bottom removal.
+            bool leftRange = p.Y < -8f;
+            bool hitGround = !RainGroundCollisionDisabledForTest && p.Y <= groundY;
             if (hitGround && !leftRange)
             {
                 SpawnRainSplash(_rainContainer.GlobalPosition +
@@ -1891,17 +1992,22 @@ public partial class WorldEventManager
             }
             if (hitGround || leftRange)
             {
-                drop.Visible = false;
+                _rainDropVisible[i] = false;
                 continue;
             }
-            drop.Position = p;
+            _rainDropPosition[i] = p;
             // Camera-facing quad using Rain.png water-style frame; 0.55 base length
             // (40px sprite aspect with 0.03 width = 0.60 quad height).
             Basis spriteBasis = cameraBasis * Basis.FromEuler(new Vector3(0f, 0f, tilt));
             float lengthScale = (0.55f / 0.60f) * (0.65f + 0.75f * CloudAlpha) * dropScale;
             spriteBasis = spriteBasis.Scaled(new Vector3(dropScale, lengthScale, 1f));
-            drop.GlobalTransform = new Transform3D(spriteBasis, _rainContainer.ToGlobal(p));
+            _rainDropMultiMesh.SetInstanceTransform(renderIndex,
+                new Transform3D(spriteBasis, p));
+            int type = Mathf.Clamp(_rainDropType[i], 0, 41);
+            _rainDropMultiMesh.SetInstanceCustomData(renderIndex, new Color(type, 0, 0, 1));
+            renderIndex++;
         }
+        _rainDropMultiMesh.VisibleInstanceCount = renderIndex;
     }
 
     /// <summary>Network snapshot rain flag (vanilla Main.raining) without full weather payload.</summary>

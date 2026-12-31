@@ -102,6 +102,23 @@ public partial class MiningFeedbackTests
         AssertString(SoundManager.ResolveTileImpactSound(733, true, 0)).IsEqual("Tink_0");
         AssertString(SoundManager.ResolveTileImpactSound(138, false, 0)).IsEqual(string.Empty);
 
+        // KillTile_PlaySounds frameX conditions (1.4.6.2).
+        AssertString(SoundManager.ResolveTileImpactSound(530, false, 0, 269)).IsEqual("Grass");
+        AssertString(SoundManager.ResolveTileImpactSound(530, false, 0, 270)).IsEqual("Dig_0");
+        foreach (int tile in new[] { 26, 695 })
+        {
+            AssertString(SoundManager.ResolveTileImpactSound(tile, false, 0, 53))
+                .OverrideFailureMessage($"tile {tile} frameX<54").IsEqual("Dig_0");
+            AssertString(SoundManager.ResolveTileImpactSound(tile, false, 0, 54))
+                .OverrideFailureMessage($"tile {tile} frameX>=54").IsEqual("NPC_Killed_1");
+        }
+        AssertString(SoundManager.ResolveTileImpactSound(165, false, 0, 0)).IsEqual("Dig_0");
+        AssertString(SoundManager.ResolveTileImpactSound(165, true, 0, 53)).IsEqual("Item_27");
+        AssertString(SoundManager.ResolveTileImpactSound(165, true, 0, 54)).IsEqual("Dig_0");
+        foreach (int tile in new[] { 129, 162, 385 })
+            AssertString(SoundManager.ResolveTileImpactSound(tile, true, 0, 54))
+                .OverrideFailureMessage($"tile {tile} break Item27").IsEqual("Item_27");
+
         AssertString(SoundManager.ResolveTileImpactExtraSound(231, false)).IsEqual("Item_173");
         AssertString(SoundManager.ResolveTileImpactExtraSound(195, true)).IsEqual(string.Empty);
         foreach (int tile in new[] { 326, 327, 328, 329, 345, 458, 459, 748 })

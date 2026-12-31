@@ -235,7 +235,7 @@ public partial class PlacedHouseItem
             _hatRackNextSlot = (targetSlot + 1) % DisplayDollRules.HatRackItemCount;
         RefreshDisplayVisual();
         NotifyHostDisplayContentChanged();
-        SoundManager.Play("Grab");
+        SoundManager.PlayLegacyNamedCue("Grab");
         return true;
     }
 
@@ -257,7 +257,7 @@ public partial class PlacedHouseItem
         int prefixId = selected.PrefixId;
         if (!net.RequestDisplayContentPlace(this, targetSlot, itemId, prefixId)) return false;
         player.Inventory.RemoveItem(player.Inventory.SelectedIndex, 1);
-        SoundManager.Play("Grab");
+        SoundManager.PlayLegacyNamedCue("Grab");
         return true;
     }
 
@@ -332,7 +332,7 @@ public partial class PlacedHouseItem
         {
             RefreshDisplayVisual();
             NotifyHostDisplayContentChanged();
-            SoundManager.Play("Grab");
+            SoundManager.PlayLegacyNamedCue("Grab");
         }
         return moved;
     }

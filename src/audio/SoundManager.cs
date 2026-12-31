@@ -1646,7 +1646,7 @@ public partial class SoundManager : Node
 
     private static readonly HashSet<int> GrassSoundTiles =
     [
-        518, 519, 528, 529, 549, 637, 638, 636, 530, 705, 3, 110, 24, 254, 82, 83, 84,
+        518, 519, 528, 529, 549, 637, 638, 636, 705, 3, 110, 24, 254, 82, 83, 84,
         384, 227, 32, 51, 697, 52, 61, 703, 62, 69, 655, 71, 73, 74, 113, 115, 184, 192,
         205, 233, 352, 382, 624, 656, 700, 701, 201,
     ];
@@ -1682,7 +1682,8 @@ public partial class SoundManager : Node
         return VanillaLegacySoundCatalog.Resolve(cue.Type, style, RollNextInt(roll));
     }
 
-    private static bool TryResolveTileImpactCue(int tileId, bool broke, out LegacyImpactCue cue)
+    private static bool TryResolveTileImpactCue(int tileId, bool broke, int frameX,
+        out LegacyImpactCue cue)
     {
         if (tileId == 138)
         {
@@ -1695,6 +1696,8 @@ public partial class SoundManager : Node
             cue = new(2, 48, VariantCount: 2, PickStyle: true);
         else if (tileId is 161 or 163 or 164 or 200 or 541 or 736)
             cue = new(2, 50);
+        else if (tileId == 530)
+            cue = frameX < 270 ? new(6, 1) : new(0, 1);
         else if (GrassSoundTiles.Contains(tileId))
             cue = new(6, 1);
         else if (tileId is 481 or 482 or 483)
@@ -1709,12 +1712,16 @@ public partial class SoundManager : Node
             cue = new(3, 25);
         else if (tileId is 231 or 195 or 474)
             cue = new(4, 1);
+        else if (tileId is 26 or 695)
+            cue = frameX >= 54 ? new(4, 1) : new(0, 1);
         else if (tileId == 314)
             cue = new(2, 52);
         else if (CoinSoundTiles.Contains(tileId))
             cue = new(18, 1);
-        else if (tileId is 162 or 385 or 129 or 165)
+        else if (tileId is 162 or 385 or 129)
             cue = broke ? new(2, 27) : new(0, 1);
+        else if (tileId == 165)
+            cue = broke && frameX < 54 ? new(2, 27) : new(0, 1);
         else
             cue = new(0, 1);
         return true;
@@ -1747,12 +1754,13 @@ public partial class SoundManager : Node
     }
 
     /// <summary>
-    /// Vanilla WorldGen.KillTile_PlaySounds primary sound for a tile ID and hit/break state.
-    /// <paramref name="roll"/> makes random variant selection deterministic in tests.
+    /// Vanilla WorldGen.KillTile_PlaySounds primary sound for a tile ID, hit/break state and
+    /// Tile.frameX. <paramref name="roll"/> makes random variant selection deterministic in tests.
     /// </summary>
-    public static string ResolveTileImpactSound(int tileId, bool broke, int? roll = null)
+    public static string ResolveTileImpactSound(int tileId, bool broke, int? roll = null,
+        int frameX = 0)
     {
-        if (!TryResolveTileImpactCue(tileId, broke, out LegacyImpactCue cue))
+        if (!TryResolveTileImpactCue(tileId, broke, frameX, out LegacyImpactCue cue))
             return string.Empty;
         return ResolveImpactLegacy(cue, roll)?.Sound ?? string.Empty;
     }
@@ -1772,14 +1780,29 @@ public partial class SoundManager : Node
     /// semantics match 1.4.6.2 (unity 0 dB input; no arbitrary attenuation).
     /// </summary>
     public static void PlayTileImpact(int tileId, bool broke, Vector3 position) =>
-        PlayTileImpactCore(tileId, broke, position, null);
+        PlayTileImpactCore(tileId, broke, position, null, ResolveTileFrameX(position));
 
     public static void PlayTileImpact(int tileId, bool broke, Vector3 position, int roll) =>
-        PlayTileImpactCore(tileId, broke, position, roll);
+        PlayTileImpactCore(tileId, broke, position, roll, ResolveTileFrameX(position));
 
-    private static void PlayTileImpactCore(int tileId, bool broke, Vector3 position, int? roll)
+    public static void PlayTileImpact(int tileId, bool broke, Vector3 position, int roll,
+        int frameX) =>
+        PlayTileImpactCore(tileId, broke, position, roll, frameX);
+
+    private static int ResolveTileFrameX(Vector3 position)
     {
-        if (TryResolveTileImpactCue(tileId, broke, out LegacyImpactCue primary))
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return 0;
+        var main = inst.GetParent() as Main ?? inst.GetTree()?.CurrentScene as Main;
+        if (main?.Terrain == null || main.Persistence == null) return 0;
+        Vector3I cell = (Vector3I)main.Terrain.ToLocal(position).Floor();
+        return main.Persistence.TryGetVoxelFrame(cell, out int frameX, out _) ? frameX : 0;
+    }
+
+    private static void PlayTileImpactCore(int tileId, bool broke, Vector3 position, int? roll,
+        int frameX)
+    {
+        if (TryResolveTileImpactCue(tileId, broke, frameX, out LegacyImpactCue primary))
             PlayLegacyImpactCue(primary, roll, position);
         if (TryResolveTileImpactExtraCue(tileId, broke, out LegacyImpactCue extra))
             PlayLegacyImpactCue(extra, null, position);

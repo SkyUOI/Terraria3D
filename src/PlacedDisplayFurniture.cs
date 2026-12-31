@@ -72,14 +72,14 @@ public partial class PlacedHouseItem
             DisplayContent = new ItemStack(itemId, 1, prefixId);
             RefreshDisplayVisual();
             NotifyHostDisplayContentChanged();
-            SoundManager.Play("Grab");
+            SoundManager.PlayLegacyNamedCue("Grab");
             return true;
         }
         // Favorited or non-fitting selected item falls through to retrieve existing content
         // (vanilla OnPlayerInteraction KillTile(fail:true) branch).
         if (!HasDisplayContent) return false;
         if (!DropDisplayContent(player.MainScene)) return false;
-        SoundManager.Play("Grab");
+        SoundManager.PlayLegacyNamedCue("Grab");
         return true;
     }
 
@@ -98,7 +98,7 @@ public partial class PlacedHouseItem
             int prefixId = selected.PrefixId;
             if (!net.RequestDisplayContentPlace(this, -1, itemId, prefixId)) return false;
             player.Inventory.RemoveItem(player.Inventory.SelectedIndex, 1);
-            SoundManager.Play("Grab");
+            SoundManager.PlayLegacyNamedCue("Grab");
             return true;
         }
         if (!HasDisplayContent) return false;

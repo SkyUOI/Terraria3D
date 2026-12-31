@@ -71,7 +71,9 @@ public partial class MainGameUi
         string message = VanillaChat.Format("Main.Achievements.Completed", title);
         PushStatusMessage(message, Colors.White);
 
-        Terraria3D.audio.SoundManager.Play("achievement_complete", 0f, 0f);
+        if (Terraria3D.audio.SoundManager.Instance is { } soundManager &&
+            soundManager.GetActiveTrackedSoundCount("AchievementComplete") == 0)
+            Terraria3D.audio.SoundManager.PlayTrackedSoundIdStyle("AchievementComplete");
         AchievementPopupSoundCount++;
 
         if (_achievementPopupLayer != null)

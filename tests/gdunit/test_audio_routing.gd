@@ -196,8 +196,15 @@ func test_catalog_and_spatial_sfx():
 		# so measure the lethal hit's own SFX delta.
 		var spatial_before_kill := int(sm.SpatialPlayedCount)
 		enemy.TakeDamage(999, Vector3.ZERO, 0.0, 0)
-		assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Killed_1")
-		assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before_kill + 1)
+		var kill_delta := int(sm.SpatialPlayedCount) - spatial_before_kill
+		if kill_delta == 2:
+			# First kill also unlocks First Blood, whose tracked achievement_complete
+			# cue follows NPC_Killed_1 (vanilla SoundID.AchievementComplete).
+			assert_str(str(sm.PreviousSpatialSound)).is_equal("NPC_Killed_1")
+			assert_str(str(sm.LastSpatialSound)).is_equal("achievement_complete")
+		else:
+			assert_str(str(sm.LastSpatialSound)).is_equal("NPC_Killed_1")
+			assert_int(kill_delta).is_equal(1)
 
 	assert_bool(bool(sm.ContainsSound("__missing_audio__"))).is_false()
 	var missing_before := int(sm.SpatialMissingCount)

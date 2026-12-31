@@ -8,27 +8,20 @@ using Terraria3D.items;
 namespace Terraria3D.entities;
 
 /// <summary>
-/// Martian Probe (vanilla NPC 399, AI_080): flies across the sky after Golem is defeated,
-/// pauses to scan for 60 ticks when the player is below within 352 px, then ascends and
-/// triggers Martian Madness (Main.StartInvasion(4)).
+/// Martian Probe (vanilla NPC 399, AI_080, NPC.cs 30848-30924): 3 px/tick
+/// horizontal patrol with downward solid-tile clearance steering and wall
+/// direction flips, 60-tick scan when the closest player is below within
+/// 352 px, then no-tile-collide ascent (y up 0.1 px/tick^2 cap 10, away-from-
+/// player x 0.05 px/tick^2 up to 4) for up to 180 ticks or above the world top,
+/// triggering Main.StartInvasion(4).
 /// </summary>
 public partial class MartianProbe : Entity
 {
-    public int State { get; private set; }
-    public float StateTimer { get; private set; }
-    public float ScanTicks => _scanTicks;
-    public bool HasTriggeredInvasion { get; private set; }
     public int HurtSoundCount { get; private set; }
     public int DeathSoundCount { get; private set; }
     public int DustBurstsSpawned { get; private set; }
     public bool HasProbeAudio => HurtSoundCount > 0 || DeathSoundCount > 0;
 
-    private Vector3 _spawnPos;
-    private float _baseY;
-    private bool _started;
-    private float _patrolDir = 1f;
-    private float _patrolClock;
-    private float _scanTicks;
     private OmniLight3D? _light;
     private enemies.EnemyModel3D? _model3d;
 
@@ -76,7 +69,11 @@ public partial class MartianProbe : Entity
         probe.AddChild(new CollisionShape3D
         {
             Name = "HitCollider",
-            Shape = new CapsuleShape3D { Radius = 0.55f, Height = 2.25f },
+            Shape = new CapsuleShape3D
+            {
+                Radius = Ai080WidthPx * Ai080Pixel * 0.5f,
+                Height = Ai080HeightPx * Ai080Pixel,
+            },
         });
         var raw = LocalAssets.RawImage("NPC_399");
         float frameH = raw == null ? 80f : raw.GetHeight() / 8f;
@@ -98,7 +95,6 @@ public partial class MartianProbe : Entity
         var parent = main.SpawnManager?.EntitiesContainer ?? (Node)main;
         parent.AddChild(probe);
         probe.GlobalPosition = worldPos;
-        probe.CollisionMask = 0;
         main.Network?.TrackHostEntity(probe);
         return probe;
     }
@@ -108,14 +104,18 @@ public partial class MartianProbe : Entity
         base._Ready();
         AddToGroup("martian_probe");
         AddToGroup("enemy");
+        EnsureAi080Initialized();
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            AddCollisionExceptionWith(Player);
         _light = new OmniLight3D
         {
-            LightColor = new Color(0.53f, 0.81f, 0.92f) * 0.65f,
+            LightColor = new Color(135f / 255f, 206f / 255f, 235f / 255f) * 0.65f,
             LightEnergy = 1.4f,
             OmniRange = 5.5f,
             ShadowEnabled = false,
         };
         AddChild(_light);
+        UpdateLightColor();
         _model3d = enemies.EnemyModel3D.TryAttach(this, "MartianProbe");
     }
 
@@ -123,76 +123,12 @@ public partial class MartianProbe : Entity
     {
         if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
-        StepProbe(dt);
+        TickAi080Runtime(dt);
         _model3d?.Update(dt);
     }
 
     /// <summary>Deterministic test helper: advance probe AI by the given seconds at 60 Hz.</summary>
-    public void AdvanceProbeForTest(float seconds)
-    {
-        if (IsDead || HasTriggeredInvasion) return;
-        int steps = Mathf.Max(1, Mathf.CeilToInt(seconds * 60f));
-        for (int i = 0; i < steps; i++)
-        {
-            if (IsDead || HasTriggeredInvasion || IsQueuedForDeletion()) break;
-            StepProbe(1f / 60f);
-        }
-    }
-
-    private void StepProbe(float dt)
-    {
-        if (!_started)
-        {
-            _started = true;
-            _spawnPos = GlobalPosition;
-            _baseY = GlobalPosition.Y;
-        }
-        var player = Player;
-        bool playerValid = player != null && GodotObject.IsInstanceValid(player) && !player.IsDead;
-        if (State == 0)
-        {
-            _patrolClock += dt;
-            Vector3 pos = GlobalPosition;
-            pos.X += _patrolDir * 5.625f * dt; // vanilla 3 px/tick horizontal glide
-            if (Mathf.Abs(pos.X - _spawnPos.X) > 12f)
-                _patrolDir = -_patrolDir;
-            pos.Y = _baseY + Mathf.Sin(_patrolClock * 1.3f) * 0.35f;
-            GlobalPosition = pos;
-            if (playerValid && player!.GlobalPosition.Y < GlobalPosition.Y - 0.2f &&
-                player.GlobalPosition.DistanceTo(GlobalPosition) < 11.0f)
-            {
-                State = 1;
-                StateTimer = 0f;
-                _scanTicks = 0f;
-                UpdateLightColor();
-            }
-        }
-        else if (State == 1)
-        {
-            StateTimer += dt;
-            _scanTicks += dt * 60f;
-            GlobalPosition += new Vector3(0f, Mathf.Sin(_patrolClock + StateTimer * 5f) * 0.12f * dt, 0f);
-            if (StateTimer >= 1.0f)
-            {
-                State = 2;
-                StateTimer = 0f;
-                UpdateLightColor();
-            }
-        }
-        else if (State == 2)
-        {
-            StateTimer += dt;
-            _scanTicks += dt * 60f;
-            GlobalPosition += new Vector3(0f, 18.75f, 0f) * dt; // vanilla 10 px/tick ascent
-            if (StateTimer >= 3.0f || GlobalPosition.Y > _spawnPos.Y + 16f)
-            {
-                HasTriggeredInvasion = true;
-                var main = GetTree()?.CurrentScene as Main;
-                main?.WorldEvents?.NotifyMartianProbeAscended();
-                QueueFree();
-            }
-        }
-    }
+    public void AdvanceProbeForTest(float seconds) => AdvanceAi080ForTest(seconds);
 
     private void SpawnProbeDust(int count, float speed = 1.6f)
     {
@@ -231,7 +167,7 @@ public partial class MartianProbe : Entity
     {
         if (_light == null) return;
         _light.LightColor = State == 2
-            ? new Color(1f, 0.15f, 0.15f) * 0.65f
-            : new Color(0.53f, 0.81f, 0.92f) * 0.65f;
+            ? new Color(1f, 0f, 0f) * 0.65f
+            : new Color(135f / 255f, 206f / 255f, 235f / 255f) * 0.65f;
     }
 }

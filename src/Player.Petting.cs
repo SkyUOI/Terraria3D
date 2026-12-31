@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities.npcs;
 using Terraria3D.items;
 
@@ -111,6 +112,8 @@ public partial class Player
     public bool IsPettingAnimal => _petting.IsPetting;
     public bool IsPettingProjectile => _petting.IsPetting && _petting.Kind == PettingTargetKind.Projectile;
     public bool IsPettingTownPet => _petting.IsPetting && _petting.Kind == PettingTargetKind.Npc;
+    public bool IsPettingMount => _petting.IsPetting && _petting.Kind == PettingTargetKind.Mount;
+    public int PettingMountType => IsPettingMount ? _petting.Type : -1;
     public bool PettingTargetIsSmall => _petting.IsPetting && _petting.IsPetSmall;
     public string PettingTargetTypeId => _petting.IsPetting ? _petting.TypeId : string.Empty;
     public string PettingTargetKindName => _petting.IsPetting ? _petting.Kind.ToString() : nameof(PettingTargetKind.None);
@@ -164,29 +167,60 @@ public partial class Player
         return true;
     }
 
+    /// <summary>
+    /// Vanilla Player.PetMount: toggle off when already petting, otherwise enter
+    /// mount-petting state and play SoundID.PalChilletJoy for Chillet mount types
+    /// 62..65 at the player center.
+    /// </summary>
+    public void PetMount(PlayerPettingInfo info)
+    {
+        if (_petting.IsPetting)
+        {
+            StopPettingAnimal();
+            return;
+        }
+        info.IsPetting = true;
+        info.Mount = true;
+        _petting = info;
+        if (info.Type is >= 62 and <= 65)
+            SoundManager.PlayTrackedSoundIdStyle("PalChilletJoy", GlobalPosition);
+    }
+
+    /// <summary>GDScript-friendly PetMount wrapper for regression tests.</summary>
+    public void PetMountForTest(int mountType, bool isPetSmall) =>
+        PetMount(PlayerPettingInfo.ForMount(mountType, isPetSmall));
+
     public void StopPettingAnimal() => _petting.IsPetting = false;
 
     private static bool SamePettingTarget(PlayerPettingInfo a, PlayerPettingInfo b) =>
-        a.Kind == b.Kind && a.Mount == b.Mount &&
+        a.Kind == b.Kind && a.Mount == b.Mount && a.Type == b.Type &&
         ReferenceEquals(a.TargetNode, b.TargetNode) &&
         string.Equals(a.TypeId, b.TypeId, StringComparison.Ordinal);
 
     private void UpdatePettingAnimal()
     {
         if (!_petting.IsPetting) return;
-        if (IsDead || !_petting.TryGetTarget(out Node? target) || target is not Node3D target3D)
+        if (IsDead || !_petting.TryGetTarget(out Node? target))
         {
             StopPettingAnimal();
             return;
         }
-        Vector2 expected = new(
-            target3D.GlobalPosition.X + _petting.OffsetFromPet.X,
-            target3D.GlobalPosition.Z + _petting.OffsetFromPet.Z);
-        Vector2 actual = new(GlobalPosition.X, GlobalPosition.Z);
-        if (actual.DistanceTo(expected) > PettingAnchorErrorWorld)
+        if (_petting.Kind != PettingTargetKind.Mount)
         {
-            StopPettingAnimal();
-            return;
+            if (target is not Node3D target3D)
+            {
+                StopPettingAnimal();
+                return;
+            }
+            Vector2 expected = new(
+                target3D.GlobalPosition.X + _petting.OffsetFromPet.X,
+                target3D.GlobalPosition.Z + _petting.OffsetFromPet.Z);
+            Vector2 actual = new(GlobalPosition.X, GlobalPosition.Z);
+            if (actual.DistanceTo(expected) > PettingAnchorErrorWorld)
+            {
+                StopPettingAnimal();
+                return;
+            }
         }
         bool movementBlocked = _mainGameUi?.BlocksMovement == true || IsIncapacitated;
         if (!movementBlocked)

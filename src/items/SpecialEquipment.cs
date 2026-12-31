@@ -872,6 +872,8 @@ public partial class SpecialEquipmentController : Node3D
         if (Player == null) return false;
         if (IsMounted)
         {
+            if (Player?.IsPettingMount == true)
+                Player.StopPettingAnimal();
             IsMounted = false;
             ActiveMountKind = string.Empty;
             ActiveMountItemId = string.Empty;

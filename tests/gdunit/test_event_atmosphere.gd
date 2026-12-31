@@ -209,8 +209,9 @@ func test_blood_moon_fishing_polish_timings_and_eel_chain() -> void:
 	events.StartBloodMoon()
 	var base: Vector3 = player.global_position + Vector3(0.0, 1.5, 5.0)
 
-	# AI_117 Dreadnautilus: 90-tick windup then a 90-tick 16px/tick charge (180 total).
-	var dread = events.SpawnBloodMoonFishingEnemyForTest(618, base + Vector3(0.0, 2.0, 2.0))
+	# AI_117 Dreadnautilus: 90-tick windup then a 180-tick 16px/tick charge (270 total).
+	# Keep the boss >150 px from the target in the mapped X/Y plane.
+	var dread = events.SpawnBloodMoonFishingEnemyForTest(618, base + Vector3(5.0, 2.0, 2.0))
 	assert_object(dread).is_not_null()
 	if dread != null:
 		dread.ForceDreadnautilusAttackForTest("Charge")
@@ -219,10 +220,10 @@ func test_blood_moon_fishing_polish_timings_and_eel_chain() -> void:
 			await get_tree().physics_frame
 		assert_float(dread.velocity.length()).override_failure_message(
 			"Dreadnautilus should reach its 16 px/tick charge after the 90-tick windup").is_greater(20.0)
-		for _i in range(95):
+		for _i in range(180):
 			await get_tree().physics_frame
 		assert_int(int(dread.AIStateCode)).override_failure_message(
-			"Dreadnautilus charge should end after 180 ticks total").is_not_equal(1)
+			"Dreadnautilus charge should end after 270 ticks total").is_not_equal(1)
 		dread.set_physics_process(false)
 		dread.queue_free()
 	await get_tree().process_frame

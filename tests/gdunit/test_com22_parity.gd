@@ -303,7 +303,7 @@ func test_blood_moon_enemy_ai_audio_and_drops() -> void:
 		dread.set_physics_process(true)
 		dread.ForceDreadnautilusAttackForTest("Summon")
 		assert_int(int(dread.AIStateCode)).is_equal(3)
-		for _i in range(110):
+		for _i in range(150):
 			await get_tree().physics_frame
 			if int(dread.DreadnautilusSquidsSummoned) >= 3:
 				break
@@ -317,12 +317,15 @@ func test_blood_moon_enemy_ai_audio_and_drops() -> void:
 		assert_int(squid_count).is_equal(3)
 		await _clear_groups(["blood_moon_projectile"])
 
+		# Exact AI_117: 90-tick windup (Item172 cue at tick 90) then the
+		# 16 px/tick dash begins on tick 91; keep the target >150 px away.
+		dread.TeleportAi117ForTest(player.global_position + Vector3(0.0, 8.0, 0.0))
 		var sounds_before := int(dread.AttackSoundCount)
 		dread.ForceDreadnautilusAttackForTest("Charge")
 		assert_int(int(dread.AIStateCode)).is_equal(1)
 		for _i in range(130):
 			await get_tree().physics_frame
-			if int(dread.AttackSoundCount) > sounds_before:
+			if int(dread.AttackSoundCount) > sounds_before and dread.velocity.length() > 5.0:
 				break
 		assert_int(int(dread.AttackSoundCount)).override_failure_message(
 			"Dreadnautilus charge should play Item 172 cue").is_greater(sounds_before)

@@ -90,7 +90,7 @@ public partial class BloodMoonFishingEnemy : Entity
     public string LastAttackName { get; private set; } = string.Empty;
     public int BloodShotsFiredCount { get; private set; }
     public int DreadnautilusSquidsSummoned { get; private set; }
-    public int AIStateCode => _state;
+    public int AIStateCode => IsDreadnautilus ? (int)_ai117State.Ai0 : _state;
     public bool HasBloodMoonAudio => HurtSoundCount > 0 || DeathSoundCount > 0 || AttackSoundCount > 0;
     public bool IsDreadnautilus => NpcId == 618;
     public bool IsBloodEelHead => NpcId == 621;
@@ -110,17 +110,6 @@ public partial class BloodMoonFishingEnemy : Entity
     private float _trailTimer;
     private bool _shotPending;
     private int _state;
-
-    // Dreadnautilus AI_117 state.
-    private float _stateTicks;
-    private float _hoverAngle;
-    private int _attackCycle;
-    private float _nextBarrageTick = 90f;
-    private bool _chargeInitiated;
-    private bool _chargeCuePlayed;
-    private Vector3 _chargeDirection = Vector3.Forward;
-    private int _summonsDone;
-    private bool _emergenceDustSpawned;
 
     private static Color DustColor(int npcId) => npcId switch
     {
@@ -176,11 +165,6 @@ public partial class BloodMoonFishingEnemy : Entity
             AggroRange = npcId == 618 ? 150f : 120f,
             IsFlying = flying,
         };
-        if (npcId == 618)
-        {
-            enemy._state = -1;
-            enemy._stateTicks = 0f;
-        }
         var health = new HealthComponent
         {
             Name = "Health",
@@ -227,6 +211,8 @@ public partial class BloodMoonFishingEnemy : Entity
 
         parent.AddChild(enemy);
         enemy.GlobalPosition = worldPos;
+        if (npcId == 618)
+            enemy.InitializeAi117(worldPos);
         if (npcId == 621)
             enemy.InitializeBloodEelTrail(worldPos);
         if (flying)
@@ -611,216 +597,6 @@ public partial class BloodMoonFishingEnemy : Entity
         }
     }
 
-    // ── NPC 618 Dreadnautilus (AI_117) ───────────────────────────────
-    private void TickDreadnautilus(float dt, Vector3 targetCenter, Vector3 to, float dist)
-    {
-        _ = to;
-        _ = dist;
-        if (_state == -1)
-        {
-            if (!_emergenceDustSpawned)
-            {
-                _emergenceDustSpawned = true;
-                SpawnDust(10, DustColor(NpcId), 2.2f, 0.12f);
-            }
-            Velocity *= Mathf.Exp(-dt * 3f);
-            _stateTicks += dt * 60f;
-            if (_stateTicks >= 50f)
-                EnterDreadnautilusState(0);
-            MoveAndSlide();
-            return;
-        }
-
-        if (_state == 0)
-        {
-            _stateTicks += dt * 60f;
-            _hoverAngle += dt * 0.35f;
-            Vector3 hover = targetCenter + new Vector3(
-                Mathf.Cos(_hoverAngle) * 9.4f,
-                6.25f + Mathf.Sin(_animClock * 1.8f) * 0.35f,
-                Mathf.Sin(_hoverAngle) * 9.4f);
-            Vector3 toHover = hover - GlobalPosition;
-            Vector3 desired = toHover.LengthSquared() > 0.0004f
-                ? toHover.Normalized() * Mathf.Min(MoveSpeed * 1.4f, toHover.Length() * 2.2f)
-                : Vector3.Zero;
-            Velocity = Velocity.Lerp(desired, 1f - Mathf.Exp(-dt * 2.1f));
-            MoveAndSlide();
-            if (_stateTicks >= 60f)
-                ChooseNextDreadnautilusAttack(targetCenter);
-            return;
-        }
-
-        if (_state == 1)
-        {
-            _stateTicks += dt * 60f;
-            if (_stateTicks < 90f)
-            {
-                // AI_117 case 1: 90-tick charge windup, then 90-tick dash (Item 172 cue).
-                Velocity *= Mathf.Exp(-dt * 3f);
-                if (!_chargeInitiated)
-                {
-                    _chargeInitiated = true;
-                    _chargeCuePlayed = false;
-                    Vector3 aim = targetCenter - GlobalPosition;
-                    if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
-                    _chargeDirection = aim.Normalized();
-                }
-            }
-            else if (_stateTicks < 180f)
-            {
-                if (!_chargeCuePlayed)
-                {
-                    _chargeCuePlayed = true;
-                    PlaySoundVariant("Item_172", 1, -5f, 0.04f);
-                    AttackSoundCount++;
-                    SpawnDust(4, DustColor(NpcId), 1.9f, 0.10f);
-                }
-                Velocity = _chargeDirection * (16f * 0.03125f * 60f);
-                _trailTimer -= dt;
-                if (_trailTimer <= 0f)
-                {
-                    _trailTimer = 0.16f;
-                    SpawnDust(2, DustColor(NpcId), 1.4f, 0.08f);
-                }
-            }
-            else
-            {
-                EnterDreadnautilusState(0);
-            }
-            MoveAndSlide();
-            return;
-        }
-
-        if (_state == 2)
-        {
-            _stateTicks += dt * 60f;
-            Velocity *= Mathf.Exp(-dt * 2.5f);
-            while (_stateTicks >= _nextBarrageTick && _nextBarrageTick < 180f)
-            {
-                FireDreadnautilusBarrage(targetCenter);
-                _nextBarrageTick += 30f;
-            }
-            if (_stateTicks >= 180f)
-                EnterDreadnautilusState(0);
-            MoveAndSlide();
-            return;
-        }
-
-        if (_state == 3)
-        {
-            _stateTicks += dt * 60f;
-            Velocity *= Mathf.Exp(-dt * 2f);
-            while (_summonsDone < 3 && _stateTicks >= 10f * (_summonsDone + 1))
-            {
-                _summonsDone++;
-                CallBloodSquidForHelp();
-            }
-            if (_stateTicks >= 180f)
-                EnterDreadnautilusState(0);
-            MoveAndSlide();
-            return;
-        }
-
-        MoveAndSlide();
-    }
-
-    private void EnterDreadnautilusState(int state)
-    {
-        _state = state;
-        _stateTicks = 0f;
-        if (state == 0)
-        {
-            _chargeInitiated = false;
-            _hoverAngle += 0.8f;
-        }
-        else if (state == 1)
-        {
-            _chargeInitiated = false;
-            _chargeCuePlayed = false;
-        }
-        else if (state == 2)
-        {
-            _nextBarrageTick = 90f;
-        }
-        else if (state == 3)
-        {
-            _summonsDone = 0;
-        }
-    }
-
-    private void ChooseNextDreadnautilusAttack(Vector3 targetCenter)
-    {
-        _ = targetCenter;
-        int cycle = _attackCycle++;
-        int attack = cycle % 7 == 3 ? 3 : (cycle % 2 == 0 ? 2 : 1);
-        AttackCount++;
-        if (attack == 2)
-        {
-            LastAttackName = "BloodBarrage";
-            PlaySoundVariant("Item_170", 1, -5f, 0.04f);
-            AttackSoundCount++;
-        }
-        else if (attack == 1)
-        {
-            LastAttackName = "Charge";
-            PlaySoundVariant("Item_170", 1, -5f, 0.04f);
-            AttackSoundCount++;
-        }
-        else
-        {
-            LastAttackName = "CallForHelp";
-        }
-        EnterDreadnautilusState(attack);
-    }
-
-    private void FireDreadnautilusBarrage(Vector3 targetCenter)
-    {
-        var main = GetTree()?.CurrentScene as Main;
-        if (main == null || main.Network?.IsClient == true || ShotDamage <= 0) return;
-        Vector3 origin = GlobalPosition + Vector3.Up * 0.75f;
-        Vector3 aim = targetCenter - origin;
-        if (aim.LengthSquared() < 0.001f) aim = Vector3.Forward;
-        aim = aim.Normalized();
-        int count = GD.RandRange(5, 10);
-        for (int i = 0; i < count; i++)
-        {
-            Vector3 dir = aim
-                .Rotated(Vector3.Up, (float)GD.RandRange(-0.22, 0.22))
-                .Rotated(Vector3.Right, (float)GD.RandRange(-0.13, 0.13))
-                .Normalized();
-            var proj = SpawnBloodProjectile($"DreadBarrage_{i}", "Projectile_814",
-                origin + dir * 0.55f, dir * (10f * 0.03125f * 60f), ShotDamage,
-                0.38f, 4.5f, new Color(0.97f, 0.16f, 0.24f), 0.028f);
-            if (proj != null) BloodShotsFiredCount++;
-        }
-        SpawnDust(4, DustColor(NpcId), 1.6f, 0.09f);
-    }
-
-    private void CallBloodSquidForHelp()
-    {
-        var main = GetTree()?.CurrentScene as Main;
-        if (main == null || main.Network?.IsClient == true) return;
-        int existing = 0;
-        foreach (var node in GetTree().GetNodesInGroup("blood_moon_enemy"))
-        {
-            if (node is BloodMoonFishingEnemy enemy && GodotObject.IsInstanceValid(enemy) &&
-                !enemy.IsQueuedForDeletion() && !enemy.IsDead && enemy.NpcId == 619)
-                existing++;
-        }
-        if (existing >= 3) return;
-        float angle = (float)GD.RandRange(0.0, Mathf.Tau);
-        Vector3 pos = GlobalPosition + new Vector3(
-            Mathf.Cos(angle) * 6.5f,
-            (float)GD.RandRange(1.0, 3.5),
-            Mathf.Sin(angle) * 6.5f);
-        var squid = Spawn(main, 619, pos);
-        if (squid != null)
-        {
-            DreadnautilusSquidsSummoned++;
-            SpawnDust(5, DustColor(619), 1.9f, 0.1f);
-        }
-    }
-
     private BossHazardProjectile? SpawnBloodProjectile(string name, string sprite, Vector3 origin,
         Vector3 velocity, int damage, float radius, float lifeSeconds, Color color, float pixelSize)
     {
@@ -867,43 +643,6 @@ public partial class BloodMoonFishingEnemy : Entity
         {
             FireHemogoblinShot(targetCenter);
             _shotPending = false;
-        }
-    }
-
-    public void ForceDreadnautilusAttackForTest(string kind)
-    {
-        if (NpcId != 618) return;
-        switch (kind)
-        {
-            case "Hover":
-                _state = 0;
-                _stateTicks = 0f;
-                _attackCycle = 0;
-                return;
-            case "Charge":
-                _state = 1;
-                _stateTicks = 0f;
-                _chargeInitiated = false;
-                _chargeCuePlayed = false;
-                AttackCount++;
-                LastAttackName = "Charge";
-                return;
-            case "Barrage":
-                _state = 2;
-                _stateTicks = 0f;
-                _nextBarrageTick = 90f;
-                AttackCount++;
-                LastAttackName = "BloodBarrage";
-                PlaySoundVariant("Item_170", 1, -5f, 0.04f);
-                AttackSoundCount++;
-                return;
-            case "Summon":
-                _state = 3;
-                _stateTicks = 0f;
-                _summonsDone = 0;
-                AttackCount++;
-                LastAttackName = "CallForHelp";
-                return;
         }
     }
 

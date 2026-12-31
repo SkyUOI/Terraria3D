@@ -73,6 +73,16 @@ public partial class SoundManager : Node
     private Node3D _spatialRoot = null!;
     private readonly AudioStreamPlayer3D[] _pool3D = new AudioStreamPlayer3D[Pool3DSize];
     private int _cursor3D;
+    // Vanilla LegacySoundPlayer.SoundInstanceLiquid[0..1]: two persistent liquid
+    // ambience instances that update in place and stop on zero volume instead of
+    // consuming the pooled one-shot voices.
+    private readonly AudioStreamPlayer3D[] _liquidChannels = new AudioStreamPlayer3D[2];
+    private readonly bool[] _liquidActive = new bool[2];
+    private readonly float[] _liquidRemaining = new float[2];
+    private readonly float[] _liquidVolumeScale = new float[2];
+    private readonly float[] _liquidPitchOffset = new float[2];
+    private readonly Vector3[] _liquidPosition = new Vector3[2];
+    private readonly string[] _liquidSound = new string[2];
 
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
     private VanillaAmbientAudio? _ambientAudio;
@@ -132,6 +142,21 @@ public partial class SoundManager : Node
     public int PlayedCount { get; private set; }
     public int SingleInstanceSuppressedCount { get; private set; }
     public int RestartPreviousCount { get; private set; }
+    public int LiquidLoopStartCount { get; private set; }
+    public int LiquidLoopUpdateCount { get; private set; }
+    public int LiquidLoopStopCount { get; private set; }
+    public bool IsLiquidLoopActive(int channel) =>
+        channel is >= 0 and < 2 && _liquidActive[channel];
+    public float GetLiquidLoopVolumeScale(int channel) =>
+        channel is >= 0 and < 2 ? _liquidVolumeScale[channel] : 0f;
+    public float GetLiquidLoopPitchOffset(int channel) =>
+        channel is >= 0 and < 2 ? _liquidPitchOffset[channel] : 0f;
+    public Vector3 GetLiquidLoopPosition(int channel) =>
+        channel is >= 0 and < 2 ? _liquidPosition[channel] : Vector3.Zero;
+    public string GetLiquidLoopSound(int channel) =>
+        channel is >= 0 and < 2 ? _liquidSound[channel] : string.Empty;
+    public float GetLiquidLoopRemaining(int channel) =>
+        channel is >= 0 and < 2 ? _liquidRemaining[channel] : 0f;
 
     /// <summary>Advance logical single-instance lifetimes for deterministic tests.</summary>
     public void AdvanceSingleInstanceTimersForTest(float delta) => AdvanceSingleInstanceTimers(delta);
@@ -141,6 +166,15 @@ public partial class SoundManager : Node
     {
         AdvanceTimerMap(_singleInstanceRemaining, delta);
         AdvanceTimerMap(_restartRemaining, delta);
+        if (delta <= 0f) return;
+        for (int i = 0; i < _liquidActive.Length; i++)
+        {
+            if (!_liquidActive[i]) continue;
+            _liquidRemaining[i] -= delta;
+            if (_liquidRemaining[i] > 0f) continue;
+            _liquidRemaining[i] = 0f;
+            _liquidActive[i] = false;
+        }
     }
 
     private void AdvanceTimerMap(Dictionary<string, float> map, float delta)
@@ -262,7 +296,12 @@ public partial class SoundManager : Node
         if (what == NotificationApplicationFocusIn)
             AllowInputProcessing = true;
         else if (what == NotificationApplicationFocusOut)
+        {
             AllowInputProcessing = false;
+            // Vanilla Main.UpdateAudio calls SoundEngine.StopAmbientSounds when
+            // music/focus processing is disallowed, stopping SoundInstanceLiquid.
+            StopLegacyLiquidLoops();
+        }
     }
 
     public override void _Ready()
@@ -296,6 +335,22 @@ public partial class SoundManager : Node
             };
             _spatialRoot.AddChild(p);
             _pool3D[i] = p;
+        }
+        string ambientBus = AudioServer.GetBusIndex("Ambient") >= 0 ? "Ambient" : bus;
+        for (int i = 0; i < _liquidChannels.Length; i++)
+        {
+            var p = new AudioStreamPlayer3D
+            {
+                Name = $"LiquidLoopChannel_{i}",
+                Bus = ambientBus,
+                UnitSize = 4f,
+                MaxDistance = DefaultSpatialMaxDistance,
+                MaxDb = 3f,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance,
+                PanningStrength = 1f,
+            };
+            _spatialRoot.AddChild(p);
+            _liquidChannels[i] = p;
         }
 
         _musicVoices = new AudioStreamPlayer[2];
@@ -331,6 +386,14 @@ public partial class SoundManager : Node
             p.Stop();
             p.Stream = null;
         }
+        foreach (var p in _liquidChannels)
+        {
+            if (!GodotObject.IsInstanceValid(p)) continue;
+            p.Stop();
+            p.Stream = null;
+        }
+        Array.Clear(_liquidActive, 0, _liquidActive.Length);
+        Array.Clear(_liquidRemaining, 0, _liquidRemaining.Length);
         foreach (var p in _musicVoices)
         {
             if (!GodotObject.IsInstanceValid(p)) continue;
@@ -488,11 +551,10 @@ public partial class SoundManager : Node
         return AudioServer.GetBusIndex("Effects") >= 0 ? "Effects" : "Master";
     }
 
-    private void PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
-        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale,
-        bool ambient = false, string? restartKey = null)
+    private void RecordSpatialPlayTelemetry(string soundName, Vector3 worldPosition,
+        float volumeScale, float pitchOffset, float pitchJitter, float maxDistance,
+        bool ambient)
     {
-        if (string.IsNullOrEmpty(soundName)) return;
         PlayedCount++;
         SpatialPlayedCount++;
         LastPlayedSound = soundName;
@@ -505,6 +567,15 @@ public partial class SoundManager : Node
         LastSpatialPosition = worldPosition;
         LastSpatialMaxDistance = maxDistance > 0f ? maxDistance : DefaultSpatialMaxDistance;
         LastSpatialBus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
+    }
+
+    private void PlaySound3DInternal(string soundName, Vector3 worldPosition, float volumeDb,
+        float pitchJitter, float maxDistance, float pitchOffset, float volumeScale,
+        bool ambient = false, string? restartKey = null)
+    {
+        if (string.IsNullOrEmpty(soundName)) return;
+        RecordSpatialPlayTelemetry(soundName, worldPosition, volumeScale, pitchOffset,
+            pitchJitter, maxDistance, ambient);
         var stream = LocalAssets.Sound(soundName);
         if (stream == null)
         {
@@ -619,7 +690,11 @@ public partial class SoundManager : Node
             var main = GetParent() as Main ?? GetTree()?.CurrentScene as Main;
             float shimmerAlpha = Mathf.Clamp(main?.WorldEvents?.ShimmerAlpha ?? 0f, 0f, 1f);
             float effective = resolution.VolumeScale * (1f - shimmerAlpha);
-            if (effective <= 0f) return null;
+            if (effective <= 0f)
+            {
+                StopLiquidLoop(type - 34);
+                return null;
+            }
             resolution = resolution with { VolumeScale = effective };
         }
         if (type == 41)
@@ -676,6 +751,163 @@ public partial class SoundManager : Node
         return ComputeVanilla2DTopLeftDistancePixels(source, playerCenter);
     }
 
+    /// <summary>
+    /// Vanilla LegacySoundPlayer cases 34/35: dedicated Liquid_0/Liquid_1 loops.
+    /// Existing Playing instances receive in-place Volume/Pitch/Pan updates (no new
+    /// Play, no pooled voice); zero volume or missing coordinates stop the channel.
+    /// </summary>
+    private bool PlayLiquidLoop(
+        LegacySoundResolution resolution,
+        int channel,
+        Vector3? position,
+        float volumeScale,
+        float pitchOffset,
+        float volumeDb,
+        bool ambient)
+    {
+        if (channel < 0 || channel >= _liquidChannels.Length) return false;
+        if (position == null)
+        {
+            StopLiquidLoop(channel);
+            return false;
+        }
+        float totalScale = resolution.VolumeScale * volumeScale;
+        if (totalScale <= 0f)
+        {
+            StopLiquidLoop(channel);
+            return false;
+        }
+        float finalPitch = pitchOffset + resolution.PitchOffset;
+        Vector3 worldPos = position.Value;
+        var channelPlayer = _liquidChannels[channel];
+        bool aliveVoice = _audioEnabled && channelPlayer != null &&
+            GodotObject.IsInstanceValid(channelPlayer) && channelPlayer.Playing;
+        bool alreadyPlaying = _liquidActive[channel] && _liquidRemaining[channel] > 0f &&
+            (!_audioEnabled || aliveVoice);
+        if (alreadyPlaying)
+        {
+            ApplyLiquidLoopVoice(
+                channel,
+                channelPlayer,
+                resolution.Sound,
+                worldPos,
+                totalScale,
+                finalPitch,
+                resolution.PitchJitter,
+                volumeDb,
+                ambient,
+                restartStream: false);
+            _liquidVolumeScale[channel] = totalScale;
+            _liquidPitchOffset[channel] = finalPitch;
+            _liquidPosition[channel] = worldPos;
+            RecordSpatialLoopUpdate(resolution.Sound, worldPos, totalScale, finalPitch,
+                resolution.PitchJitter, ambient);
+            LiquidLoopUpdateCount++;
+            return true;
+        }
+
+        var stream = LocalAssets.Sound(resolution.Sound);
+        float length = stream != null && stream.GetLength() > 0.0
+            ? (float)stream.GetLength() : 0f;
+        RecordSpatialPlayTelemetry(resolution.Sound, worldPos, totalScale, finalPitch,
+            resolution.PitchJitter, 0f, ambient);
+        if (stream == null)
+            SpatialMissingCount++;
+        ApplyLiquidLoopVoice(
+            channel,
+            channelPlayer,
+            resolution.Sound,
+            worldPos,
+            totalScale,
+            finalPitch,
+            resolution.PitchJitter,
+            volumeDb,
+            ambient,
+            restartStream: true);
+        _liquidActive[channel] = length > 0f;
+        _liquidRemaining[channel] = length;
+        _liquidVolumeScale[channel] = totalScale;
+        _liquidPitchOffset[channel] = finalPitch;
+        _liquidPosition[channel] = worldPos;
+        _liquidSound[channel] = resolution.Sound;
+        LiquidLoopStartCount++;
+        return true;
+    }
+
+    private void ApplyLiquidLoopVoice(
+        int channel,
+        AudioStreamPlayer3D channelPlayer,
+        string soundName,
+        Vector3 worldPos,
+        float totalScale,
+        float finalPitch,
+        float pitchJitter,
+        float volumeDb,
+        bool ambient,
+        bool restartStream)
+    {
+        _liquidSound[channel] = soundName;
+        if (!_audioEnabled || channelPlayer == null ||
+            !GodotObject.IsInstanceValid(channelPlayer)) return;
+        var stream = LocalAssets.Sound(soundName);
+        if (stream == null) return;
+        channelPlayer.Bus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
+        if (restartStream)
+        {
+            channelPlayer.Stream = stream;
+            channelPlayer.PitchScale = 1f + finalPitch +
+                (float)GD.RandRange(-pitchJitter, pitchJitter);
+        }
+        else
+        {
+            channelPlayer.PitchScale = 1f + finalPitch;
+        }
+        channelPlayer.VolumeDb = volumeDb +
+            Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f));
+        channelPlayer.MaxDistance = DefaultSpatialMaxDistance;
+        channelPlayer.GlobalPosition = worldPos;
+        if (restartStream)
+            channelPlayer.Play();
+    }
+
+    private void RecordSpatialLoopUpdate(
+        string soundName, Vector3 worldPos, float volumeScale, float pitchOffset,
+        float pitchJitter, bool ambient)
+    {
+        LastPlayedSound = soundName;
+        LastPlayedVolumeScale = volumeScale;
+        LastPlayedPitchOffset = pitchOffset;
+        LastPlayedPitchJitter = pitchJitter;
+        LastSpatialSound = soundName;
+        LastSpatialPosition = worldPos;
+        LastSpatialMaxDistance = DefaultSpatialMaxDistance;
+        LastSpatialBus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
+    }
+
+    private void StopLiquidLoop(int channel)
+    {
+        if (channel < 0 || channel >= _liquidChannels.Length) return;
+        var channelPlayer = _liquidChannels[channel];
+        bool wasPlaying = _liquidActive[channel] ||
+            (channelPlayer != null && GodotObject.IsInstanceValid(channelPlayer) && channelPlayer.Playing);
+        _liquidActive[channel] = false;
+        _liquidRemaining[channel] = 0f;
+        if (channelPlayer != null && GodotObject.IsInstanceValid(channelPlayer))
+        {
+            channelPlayer.Stop();
+            channelPlayer.Stream = null;
+        }
+        if (wasPlaying)
+            LiquidLoopStopCount++;
+    }
+
+    /// <summary>Vanilla LegacySoundPlayer.StopAmbientSounds: stop Liquid_0/Liquid_1.</summary>
+    public void StopLegacyLiquidLoops()
+    {
+        for (int i = 0; i < _liquidChannels.Length; i++)
+            StopLiquidLoop(i);
+    }
+
     private bool PlayResolution(
         LegacySoundResolution resolution,
         Vector3? position,
@@ -684,6 +916,17 @@ public partial class SoundManager : Node
         float volumeDb,
         bool ambient = false)
     {
+        if (resolution.LiquidChannel >= 0)
+        {
+            return PlayLiquidLoop(
+                resolution,
+                resolution.LiquidChannel,
+                position,
+                volumeScale,
+                pitchOffset,
+                volumeDb,
+                ambient);
+        }
         string? restartKey = null;
         if (!string.IsNullOrEmpty(resolution.BlockedBySingleInstanceGroup) &&
             _singleInstanceRemaining.TryGetValue(

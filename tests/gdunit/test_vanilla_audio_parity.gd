@@ -372,24 +372,89 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	sm.SetSoundVolumeForTest(1.0)
 
 	# Legacy Liquid_0/Liquid_1 (types 34/35) scale by (1 - Main.shimmerAlpha)
-	# and drop entirely when the resulting volume reaches zero.
+	# and use vanilla's persistent SoundInstanceLiquid update semantics.
 	var events = world.WorldEvents
 	events.SetShimmerAlphaForTest(0.5)
+	var liquid_played_before := int(sm.PlayedCount)
+	var liquid_start_before := int(sm.LiquidLoopStartCount)
+	var liquid_cursor_before := int(sm.SpatialVoiceCursor)
 	sm.PlayLegacy(34, 50, pos)
 	assert_str(str(sm.LastSpatialSound)).is_equal("Liquid_0")
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.2 * 0.5, 0.0001)
 	assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(-0.2, 0.0001)
+	assert_bool(sm.IsLiquidLoopActive(0)).is_true()
+	assert_bool(sm.IsLiquidLoopActive(1)).is_false()
+	assert_str(str(sm.GetLiquidLoopSound(0))).is_equal("Liquid_0")
+	assert_float(float(sm.GetLiquidLoopVolumeScale(0))).is_equal_approx(0.1, 0.0001)
+	assert_float(float(sm.GetLiquidLoopPitchOffset(0))).is_equal_approx(-0.2, 0.0001)
+	assert_bool(sm.GetLiquidLoopPosition(0).is_equal_approx(pos)).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 1)
+	assert_int(int(sm.LiquidLoopStartCount)).is_equal(liquid_start_before + 1)
+	assert_int(int(sm.SpatialVoiceCursor)).is_equal(liquid_cursor_before)
+
+	# While playing, a repeated call updates volume/position/pitch in place:
+	# no new Play, no PlayedCount increment, and no pooled voice consumed.
+	events.SetShimmerAlphaForTest(0.0)
+	var liquid_update_before := int(sm.LiquidLoopUpdateCount)
+	var liquid_pos2 := pos + Vector3(1.0, 0.5, -0.25)
+	sm.PlayLegacy(34, 50, liquid_pos2)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.2, 0.0001)
+	assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(-0.2, 0.0001)
+	assert_float(float(sm.GetLiquidLoopVolumeScale(0))).is_equal_approx(0.2, 0.0001)
+	assert_bool(sm.GetLiquidLoopPosition(0).is_equal_approx(liquid_pos2)).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 1)
+	assert_int(int(sm.LiquidLoopUpdateCount)).is_equal(liquid_update_before + 1)
+	assert_int(int(sm.SpatialVoiceCursor)).is_equal(liquid_cursor_before)
+
+	# Liquid_1 is an independent persistent instance with pitch 0.
 	sm.PlayLegacy(35, 50, pos)
 	assert_str(str(sm.LastSpatialSound)).is_equal("Liquid_1")
-	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.65 * 0.5, 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.65, 0.0001)
 	assert_float(float(sm.LastPlayedPitchOffset)).is_zero()
+	assert_bool(sm.IsLiquidLoopActive(0)).is_true()
+	assert_bool(sm.IsLiquidLoopActive(1)).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 2)
+	assert_int(int(sm.SpatialVoiceCursor)).is_equal(liquid_cursor_before)
+
+	# Style 0 / zero volume stops only the addressed channel with no new play.
+	var liquid_stop_before := int(sm.LiquidLoopStopCount)
+	assert_bool(sm.PlayLegacy(34, 0, liquid_pos2) == null).is_true()
+	assert_bool(sm.IsLiquidLoopActive(0)).is_false()
+	assert_bool(sm.IsLiquidLoopActive(1)).is_true()
+	assert_int(int(sm.LiquidLoopStopCount)).is_equal(liquid_stop_before + 1)
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 2)
+	sm.PlayLegacy(34, 50, pos)
+	assert_bool(sm.IsLiquidLoopActive(0)).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 3)
+
+	# After the stream duration elapses the logical instance stops and a later
+	# call starts a fresh voice (vanilla non-looped SoundEffectInstance lifecycle).
+	sm.AdvanceSingleInstanceTimersForTest(60.0)
+	assert_bool(sm.IsLiquidLoopActive(0)).is_false()
+	assert_bool(sm.IsLiquidLoopActive(1)).is_false()
+	sm.PlayLegacy(35, 50, pos)
+	assert_bool(sm.IsLiquidLoopActive(1)).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 4)
+	sm.PlayLegacy(34, 50, pos)
+	assert_bool(sm.IsLiquidLoopActive(0)).is_true()
+	assert_int(int(sm.PlayedCount)).is_equal(liquid_played_before + 5)
+
+	# shimmerAlpha 1 stops active channels and drops the play call.
 	events.SetShimmerAlphaForTest(1.0)
 	var shimmer_played_before := int(sm.PlayedCount)
 	assert_bool(sm.PlayLegacy(34, 50, pos) == null).override_failure_message(
 		"Liquid_0 must drop at shimmerAlpha 1").is_true()
 	assert_bool(sm.PlayLegacy(35, 50, pos) == null).is_true()
 	assert_int(int(sm.PlayedCount)).is_equal(shimmer_played_before)
+	assert_bool(sm.IsLiquidLoopActive(0)).is_false()
+	assert_bool(sm.IsLiquidLoopActive(1)).is_false()
 	events.SetShimmerAlphaForTest(0.0)
+
+	# Vanilla StopAmbientSounds (focus loss / music disable) stops liquid loops.
+	sm.PlayLegacy(34, 50, pos)
+	assert_bool(sm.IsLiquidLoopActive(0)).is_true()
+	sm.StopLegacyLiquidLoops()
+	assert_bool(sm.IsLiquidLoopActive(0)).is_false()
 
 	assert_bool(sm.PlayLegacy(2, 999, pos) == null).is_true()
 	assert_bool(sm.PlayLegacy(999, 1, pos) == null).is_true()

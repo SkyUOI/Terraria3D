@@ -12,7 +12,8 @@ public readonly record struct LegacySoundResolution(
     string? SingleInstanceGroup = null,
     bool RestartPrevious = false,
     string? RestartGroup = null,
-    string? BlockedBySingleInstanceGroup = null);
+    string? BlockedBySingleInstanceGroup = null,
+    int LiquidChannel = -1);
 
 /// <summary>
 /// Pure port of vanilla <c>Terraria.Audio.LegacySoundPlayer.PlaySound</c> and
@@ -116,9 +117,10 @@ public static class VanillaLegacySoundCatalog
         string? singleInstanceGroup = null,
         bool restartPrevious = false,
         string? restartGroup = null,
-        string? blockedBySingleInstanceGroup = null) =>
+        string? blockedBySingleInstanceGroup = null,
+        int liquidChannel = -1) =>
         new(sound, volumeScale, pitchOffset, pitchJitter, singleInstance, singleInstanceGroup,
-            restartPrevious, restartGroup, blockedBySingleInstanceGroup);
+            restartPrevious, restartGroup, blockedBySingleInstanceGroup, liquidChannel);
 
     private static int Next(Func<int, int, int>? next, int minInclusive, int maxExclusive)
     {
@@ -214,9 +216,9 @@ public static class VanillaLegacySoundCatalog
             case 33:
                 return Make("Zombie_15", 0.2f, 0.10f, 0.20f, singleInstance: true);
             case 34:
-                return Make("Liquid_0", Math.Clamp(style / 50f, 0f, 1f) * 0.2f, pitchOffset: -0.2f, singleInstance: true);
+                return Make("Liquid_0", Math.Clamp(style / 50f, 0f, 1f) * 0.2f, pitchOffset: -0.2f, liquidChannel: 0);
             case 35:
-                return Make("Liquid_1", Math.Clamp(style / 50f, 0f, 1f) * 0.65f, singleInstance: true);
+                return Make("Liquid_1", Math.Clamp(style / 50f, 0f, 1f) * 0.65f, liquidChannel: 1);
             case 36:
                 if (style == -1) return Make("Roar_0", pitchOffset: 0.6f);
                 if (style < 0 || style > 2) return null;

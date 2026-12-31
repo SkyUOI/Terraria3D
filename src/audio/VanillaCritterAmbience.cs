@@ -8,8 +8,9 @@ namespace Terraria3D.audio;
 
 /// <summary>
 /// Runtime caller for vanilla <c>NPC.UpdateNPC_CritterSounds</c> (1.4.6.2).
-/// Scans active ambient/graveyard critters each 60 Hz tick and rolls the same
-/// per-NPC-type probabilities and legacy SoundIDs:
+/// Each active ambient/graveyard critter invokes <see cref="TryPlayForCritter"/>
+/// from its own 60 Hz physics update (matching NPC.UpdateNPC's per-NPC call
+/// site) and rolls the same per-NPC-type probabilities and legacy SoundIDs:
 /// - Owl 611/689 at night: type 46 (1/700)
 /// - Seagull 602/603 by day: type 44 (1/1200)
 /// - Duck 362..365 by day: type 30 (1/200)
@@ -22,19 +23,18 @@ namespace Terraria3D.audio;
 /// </summary>
 public partial class VanillaCritterAmbience : Node
 {
+    /// <summary>Vanilla frog sound gate: Math.Abs(NPC.velocity.X) &lt; 0.5 px/tick.</summary>
+    public const float FrogRestSpeedPxPerTick = 0.5f;
+    /// <summary>3D velocity is world units/s (32 px per world unit, 60 ticks/s).</summary>
+    public const float FrogRestSpeedWorld =
+        FrogRestSpeedPxPerTick * 60f * (Constants.BlockSize / 16f);
+
     public int CritterSoundRollOverrideForTest { get; set; } = -1;
     /// <summary>Test hook mirroring vanilla Main.netMode == 2 dedicated-server gate.</summary>
     public bool DedicatedServerModeForTest { get; set; }
     public int UpdateCount { get; private set; }
     public int PlayedCueCount { get; private set; }
     public string LastCueKey { get; private set; } = string.Empty;
-
-    public override void _Ready()
-    {
-        SetPhysicsProcess(true);
-    }
-
-    public override void _PhysicsProcess(double delta) => TickCritters();
 
     public void TickForTest() => TickCritters();
 
@@ -47,36 +47,62 @@ public partial class VanillaCritterAmbience : Node
         LastCueKey = string.Empty;
     }
 
-    private void TickCritters()
+    /// <summary>
+    /// Per-critter runtime hook called from AmbientCritter/GraveyardCritter
+    /// _PhysicsProcess, mirroring NPC.UpdateNPC_CritterSounds being invoked for
+    /// each active NPC during NPC.Update.
+    /// </summary>
+    public bool TryPlayForCritter(Entity entity)
     {
         var tree = GetTree();
-        if (tree == null) return;
+        if (tree == null || !GodotObject.IsInstanceValid(entity) || entity.IsDead)
+            return false;
         UpdateCount++;
         // Vanilla UpdateNPC_CritterSounds: if (Main.netMode == 2) return;
-        if (ServerRuntime.IsServerMode || DedicatedServerModeForTest) return;
-        var main = tree.CurrentScene as Main ?? GetParent()?.GetParent() as Main;
-        if (main == null) return;
+        if (ServerRuntime.IsServerMode || DedicatedServerModeForTest) return false;
+        var main = ResolveMain(tree);
+        if (main == null) return false;
         var cycle = main.DayCycleNode;
         bool dayTime = cycle == null || !cycle.IsNight;
         double minutes = cycle?.Minutes ?? 600.0;
         // Vanilla update branch: Main.dayTime && Main.time < 18000 (day starts 4:30 AM,
         // 54000 ticks = 15 h, so 18000 ticks = 5 h -> 9:30 AM / 570 minutes).
         bool morning = dayTime && minutes < 570.0;
-
-        foreach (Node node in tree.GetNodesInGroup("ambient_critters"))
-            TryProcessCritter(node, main, dayTime, morning);
-        foreach (Node node in tree.GetNodesInGroup("graveyard_critters"))
-            TryProcessCritter(node, main, dayTime, morning);
+        return TryProcessCritter(entity, main, dayTime, morning);
     }
 
-    private void TryProcessCritter(Node node, Main main, bool dayTime, bool morning)
+    /// <summary>Deterministic test/stress entry that scans all active critter groups.</summary>
+    private void TickCritters()
     {
-        if (node is not Entity entity || !GodotObject.IsInstanceValid(entity) || entity.IsDead)
-            return;
+        var tree = GetTree();
+        if (tree == null) return;
+        UpdateCount++;
+        if (ServerRuntime.IsServerMode || DedicatedServerModeForTest) return;
+        var main = ResolveMain(tree);
+        if (main == null) return;
+        var cycle = main.DayCycleNode;
+        bool dayTime = cycle == null || !cycle.IsNight;
+        double minutes = cycle?.Minutes ?? 600.0;
+        bool morning = dayTime && minutes < 570.0;
+
+        foreach (Node node in tree.GetNodesInGroup("ambient_critters"))
+            if (node is Entity entity)
+                TryProcessCritter(entity, main, dayTime, morning);
+        foreach (Node node in tree.GetNodesInGroup("graveyard_critters"))
+            if (node is Entity entity)
+                TryProcessCritter(entity, main, dayTime, morning);
+    }
+
+    private Main? ResolveMain(SceneTree tree) =>
+        tree.CurrentScene as Main ?? GetParent()?.GetParent() as Main;
+
+    private bool TryProcessCritter(Entity entity, Main main, bool dayTime, bool morning)
+    {
+        if (!GodotObject.IsInstanceValid(entity) || entity.IsDead) return false;
         int npcType = ResolveNpcType(entity.TypeId);
-        if (npcType == 0) return;
-        bool belowSurface = IsBelowSurface(entity.GlobalPosition, main);
-        PlayCritterCue(entity, npcType, dayTime, morning, belowSurface);
+        if (npcType == 0) return false;
+        bool belowSurface = IsBelowSurface(entity, main);
+        return PlayCritterCue(entity, npcType, dayTime, morning, belowSurface);
     }
 
     private static int ResolveNpcType(string typeId)
@@ -87,14 +113,23 @@ public partial class VanillaCritterAmbience : Node
         return 0;
     }
 
-    private static bool IsBelowSurface(Vector3 worldPosition, Main main)
+    /// <summary>
+    /// Vanilla frog gate: NPC.position.Y (top of hitbox) &gt; Main.worldSurface * 16.
+    /// 3D maps the per-column playable surface row through Terrain local voxel
+    /// coordinates: local Y rises upward, so the hitbox top is center + half height.
+    /// </summary>
+    private static bool IsBelowSurface(Entity entity, Main main)
     {
         if (main.Terrain == null) return false;
-        Vector3 local = main.Terrain.ToLocal(worldPosition);
+        Vector3 local = main.Terrain.ToLocal(entity.GlobalPosition);
         int x = Mathf.FloorToInt(local.X);
-        int y = Mathf.FloorToInt(local.Y);
         int z = Mathf.FloorToInt(local.Z);
-        return BiomeDetector.GetDepthLayerAt(x, y, z) != DepthLayer.Surface;
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
+        float halfHeightVoxels = 0.25f;
+        if (entity.HitCollider != null && entity.HitCollider.Shape is BoxShape3D box)
+            halfHeightVoxels = box.Size.Y * 0.5f / Constants.BlockSize;
+        float topLocalY = local.Y + halfHeightVoxels;
+        return topLocalY < surface;
     }
 
     private int NextRoll(int maxExclusive)
@@ -133,7 +168,10 @@ public partial class VanillaCritterAmbience : Node
         }
         else if (npcType is 361 or 445 or 687)
         {
-            if (Math.Abs(entity.Velocity.X) < 0.5f && (!dayTime || belowSurface) &&
+            // 3D maps vanilla |velocity.X| < 0.5 px/tick to horizontal X/Z speed
+            // in world units/s, so Z-axis wandering does not count as resting.
+            float horizontalSpeed = new Vector2(entity.Velocity.X, entity.Velocity.Z).Length();
+            if (horizontalSpeed < FrogRestSpeedWorld && (!dayTime || belowSurface) &&
                 NextRoll(200) == 0)
                 Play(31, 1, "Frog");
         }

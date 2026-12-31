@@ -67,6 +67,8 @@ func test_critter_ambient_sound_rules_and_probabilities() -> void:
 		await Helper.dispose_world(self, world)
 		return
 	amb.set_physics_process(false)
+	assert_bool(bool(amb.is_physics_processing())).override_failure_message(
+		"VanillaCritterAmbience must be driven per critter, not by a central physics scan").is_false()
 	sm.set_process(false)
 	amb.ResetForTest()
 	sm.SetSoundVolumeForTest(1.0)
@@ -143,12 +145,40 @@ func test_critter_ambient_sound_rules_and_probabilities() -> void:
 	assert_str(str(amb.LastCueKey)).is_equal("Frog")
 	assert_str(str(sm.LastSpatialSound)).is_equal("Zombie_13")
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.35, 0.0001)
-	# Daytime surface frog is silent; daytime subterranean depth is covered by the
-	# below-surface probe used by the runtime rule.
+	# Daytime surface frog is silent (top of hitbox is not below the surface row).
 	cycle.SetMinutes(600.0)
 	count_before = int(amb.PlayedCueCount)
 	amb.TickForTest()
 	assert_int(int(amb.PlayedCueCount)).is_equal(count_before)
+	await _clear_critters()
+
+	# Daytime frog below Main.worldSurface row (mapped per column via the
+	# playable surface height) still triggers, even just 3 blocks down.
+	var events = world.WorldEvents
+	var player_local: Vector3 = world.Terrain.to_local(player.global_position)
+	var col_x := int(floor(player_local.x))
+	var col_z := int(floor(player_local.z))
+	var surface := int(events.SurfaceHeightAtColumnForTest(col_x, col_z))
+	var below_pos: Vector3 = world.Terrain.to_global(
+		Vector3(player_local.x, float(surface - 3), player_local.z))
+	cycle.SetMinutes(600.0)
+	amb.CritterSoundRollOverrideForTest = 0
+	var below_frog = _spawn_critter(world, "Frog", below_pos)
+	var below_before := int(amb.PlayedCueCount)
+	amb.TickForTest()
+	assert_int(int(amb.PlayedCueCount)).is_equal(below_before + 1)
+	assert_str(str(amb.LastCueKey)).is_equal("Frog")
+	# Vanilla |velocity.X| < 0.5 px/tick maps to horizontal X/Z speed < 0.9375
+	# world/s: Z-axis motion below the threshold still counts as at rest.
+	sm.AdvanceSfxTimersForTest(100.0)
+	below_frog.velocity = Vector3(0.0, 0.0, 0.6)
+	below_before = int(amb.PlayedCueCount)
+	amb.TickForTest()
+	assert_int(int(amb.PlayedCueCount)).is_equal(below_before + 1)
+	below_frog.velocity = Vector3(0.0, 0.0, 1.1)
+	below_before = int(amb.PlayedCueCount)
+	amb.TickForTest()
+	assert_int(int(amb.PlayedCueCount)).is_equal(below_before)
 	await _clear_critters()
 
 	# Mouse (300): legacy 33 (Zombie_15, volume 0.2). Rat (610) shares it via graveyard group.
@@ -191,6 +221,34 @@ func test_critter_ambient_sound_rules_and_probabilities() -> void:
 	amb.TickForTest()
 	assert_int(int(amb.PlayedCueCount)).is_equal(gated_before + 1)
 	assert_str(str(amb.LastCueKey)).is_equal("Duck")
+	await _clear_critters()
 
+	# Runtime path: each critter calls TryPlayForCritter from its own physics
+	# update (vanilla per-NPC UpdateNPC_CritterSounds call site).
+	cycle.SetMinutes(600.0)
+	amb.CritterSoundRollOverrideForTest = 0
+	var runtime_duck = _spawn_critter(world, "Duck", pos)
+	var runtime_before := int(amb.PlayedCueCount)
+	runtime_duck.set_physics_process(true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	runtime_duck.set_physics_process(false)
+	assert_int(int(amb.PlayedCueCount)).override_failure_message(
+		"Critter _PhysicsProcess must roll its own ambient cue").is_greater(runtime_before)
+	assert_str(str(amb.LastCueKey)).is_equal("Duck")
+	await _clear_critters()
+
+	var runtime_rat = world.SpawnManager.SpawnGraveyardCritter("Rat", pos)
+	assert_object(runtime_rat).is_not_null()
+	if runtime_rat != null:
+		runtime_rat.velocity = Vector3.ZERO
+		var rat_before := int(amb.PlayedCueCount)
+		runtime_rat.set_physics_process(true)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		runtime_rat.set_physics_process(false)
+		assert_int(int(amb.PlayedCueCount)).override_failure_message(
+			"GraveyardCritter _PhysicsProcess must roll its own ambient cue").is_greater(rat_before)
+		assert_str(str(amb.LastCueKey)).is_equal("Critter33")
 	await _clear_critters()
 	await Helper.dispose_world(self, world)

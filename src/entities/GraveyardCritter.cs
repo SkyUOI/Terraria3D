@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.world;
 
 namespace Terraria3D.entities;
@@ -145,6 +146,8 @@ public partial class GraveyardCritter : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (IsDead) return;
+        // Vanilla NPC.UpdateNPC invokes UpdateNPC_CritterSounds per active NPC.
+        SoundManager.Instance?.CritterAmbience?.TryPlayForCritter(this);
         float dt = (float)delta;
         if (_isAi066)
         {

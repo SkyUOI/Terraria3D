@@ -171,6 +171,7 @@ func test_auxiliary_ai_behaviors_and_projectiles() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var events = world.WorldEvents
+	events.StartPumpkinMoon()
 	player.set_physics_process(false)
 	events.set_process(false)
 	var base: Vector3 = player.global_position

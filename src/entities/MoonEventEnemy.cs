@@ -296,7 +296,7 @@ public partial class MoonEventEnemy : Entity
 
         if (NpcId == 341)
         {
-            TickPresentMimic(dt, moveDir, flatDist);
+            TickPresentMimic(dt);
             return;
         }
 
@@ -342,63 +342,9 @@ public partial class MoonEventEnemy : Entity
         MoveAndSlide();
     }
 
-    private void TickPresentMimic(float dt, Vector3 moveDir, float flatDist)
+    private void TickPresentMimic(float dt)
     {
-        // AI_025: dormant until the player gets close (or damaged), then alternating
-        // short (-4 / 3.162 px/tick) and high (-8 / 2.5 px/tick) jumps after ground pauses.
-        if (!_hasAggro)
-        {
-            if (flatDist <= 9.0f || Health != null && Health.CurrentHealth < Health.MaxHealth)
-                _hasAggro = true;
-            else
-            {
-                Velocity = new Vector3(0f, Velocity.Y, 0f);
-                if (!IsOnFloor()) Velocity += GetGravity() * dt;
-                MoveAndSlide();
-                return;
-            }
-        }
-        if (IsOnFloor())
-        {
-            if (_state != 1)
-            {
-                _state = 1;
-                _stateTimer = _jumpCount == 0 ? 0.2f : (_jumpCount % 2 == 1 ? 0.34f : 0.67f);
-            }
-            Velocity = new Vector3(0f, 0f, 0f);
-            _stateTimer -= dt;
-            if (_stateTimer <= 0f)
-            {
-                bool highJump = _jumpCount % 2 == 0;
-                float dirX = moveDir.X;
-                float dirZ = moveDir.Z;
-                if (Mathf.Abs(dirX) + Mathf.Abs(dirZ) < 0.01f)
-                {
-                    Vector3 facing = _target != null ? _target.GlobalPosition - GlobalPosition : Vector3.Forward;
-                    facing.Y = 0f;
-                    if (facing.LengthSquared() > 0.001f) facing = facing.Normalized();
-                    dirX = facing.X; dirZ = facing.Z;
-                }
-                // World scale: 1 px/tick = 0.03125 m/tick = 1.875 m/s.
-                float speed = (highJump ? 2.5f : 3.162f) * 0.03125f * 60f;
-                float lift = (highJump ? 8f : 4f) * 0.03125f * 60f;
-                Velocity = new Vector3(dirX * speed, lift, dirZ * speed);
-                _jumpCount++;
-                _state = 2;
-                AttackCount++;
-                AttackSoundCount++;
-                LastAttackName = "PresentMimicJump";
-                PlayEnemySound("Item_1", -8f, 0.08f);
-                SpawnDust(4, FactionDustColor(NpcId), 1.2f, 0.08f);
-            }
-        }
-        else
-        {
-            if (_state == 2)
-                _state = 2;
-            Velocity += GetGravity() * dt;
-        }
-        MoveAndSlide();
+        TickVanillaPresentMimic(dt);
     }
 
     private void TickHellhound(float dt, Vector3 moveDir, float dist, Vector3 targetCenter)
@@ -480,29 +426,8 @@ public partial class MoonEventEnemy : Entity
 
     private void TickPoltergeist(float dt, Vector3 targetCenter)
     {
-        // AI_022 spectral float: drift in a slow orbit around the target, periodically
-        // reorienting and phasing through terrain with a ghostly dust cue.
-        _stateTimer += dt;
-        _orbitAngle += dt * 0.9f;
-        Vector3 orbitDir = new Vector3(Mathf.Cos(_orbitAngle), 0f, Mathf.Sin(_orbitAngle));
-        Vector3 desiredPos = targetCenter + orbitDir * 2.3f +
-            Vector3.Up * (1.0f + Mathf.Sin(_stateTimer * 2.2f) * 0.35f);
-        Vector3 toDesired = desiredPos - GlobalPosition;
-        Vector3 desiredVel = toDesired.LengthSquared() > 0.0004f
-            ? toDesired.Normalized() * Mathf.Min(MoveSpeed * 1.35f, toDesired.Length() * 2.4f)
-            : Vector3.Zero;
-        Velocity = Velocity.Lerp(desiredVel, 1f - Mathf.Exp(-dt * 4f));
-        MoveAndSlide();
-        _attackTimer -= dt;
-        if (_attackTimer <= 0f)
-        {
-            _attackTimer = 2.6f;
-            AttackCount++;
-            AttackSoundCount++;
-            LastAttackName = "SpectralShift";
-            PlayEnemySound("Roar_0", -16f, 0.08f);
-            SpawnDust(4, FactionDustColor(NpcId), 1.2f, 0.075f);
-        }
+        _ = targetCenter;
+        TickVanillaPoltergeist(dt);
     }
 
     private void TickHeadlessHorseman(float dt, Vector3 targetCenter, Vector3 to, float dist)
@@ -555,62 +480,18 @@ public partial class MoonEventEnemy : Entity
 
     private void TickElfCopter(float dt, Vector3 targetCenter, Vector3 to, float dist)
     {
-        // AI_062: keep distance / line of sight, slow-hover and fire Projectile 180
-        // every 15 ticks while aimed at the target.
-        Vector3 away = GlobalPosition - targetCenter;
-        away.Y = 0f;
-        if (away.LengthSquared() < 0.001f) away = Vector3.Back;
-        away = away.Normalized();
-        Vector3 hoverPos = targetCenter + away * 5.8f + Vector3.Up * 3.1f;
-        Vector3 toHover = hoverPos - GlobalPosition;
-        float speed = dist > 13f ? MoveSpeed * 1.35f : dist > 8f ? MoveSpeed : MoveSpeed * 0.45f;
-        Vector3 desired = toHover.LengthSquared() > 0.0004f
-            ? toHover.Normalized() * Mathf.Min(speed, toHover.Length() * 2.2f)
-            : Vector3.Zero;
-        Velocity = Velocity.Lerp(desired, 1f - Mathf.Exp(-dt * 3.2f));
-        MoveAndSlide();
-        if (dist > 20f) return;
-        _attackTimer -= dt;
-        if (_attackTimer <= 0f)
-        {
-            _attackTimer = 0.72f;
-            ShootArrow("ElfCopterArrow", targetCenter, 10f, 0.35f, 0.32f, 0.65f);
-        }
+        _ = targetCenter;
+        _ = to;
+        _ = dist;
+        TickVanillaElfCopter(dt);
     }
 
     private void TickFlocko(float dt, Vector3 targetCenter, Vector3 to, float dist)
     {
-        // AI_063: normal chase builds velocity toward the player; at close range starts a
-        // 20-tick spinning swoop where velocity damps and the sprite spins.
-        if (_state == 1)
-        {
-            _stateTimer -= dt;
-            Velocity *= Mathf.Exp(-dt * 4.5f);
-            var sprite = GetNodeOrNull<Hd2dSprite>("Hd2dSprite");
-            if (sprite != null)
-                sprite.RotateZ(dt * 14f);
-            if (_stateTimer <= 0f)
-            {
-                _state = 0;
-                _chargeCooldown = 0.6f;
-            }
-            MoveAndSlide();
-            return;
-        }
-        _chargeCooldown = Mathf.Max(0f, _chargeCooldown - dt);
-        Vector3 dir = dist > 0.01f ? to / dist : Vector3.Zero;
-        Velocity = Velocity.Lerp(dir * MoveSpeed, 1f - Mathf.Exp(-dt * 5f));
-        MoveAndSlide();
-        if (dist < 3.4f && _chargeCooldown <= 0f)
-        {
-            _state = 1;
-            _stateTimer = 20f / 60f;
-            AttackCount++;
-            AttackSoundCount++;
-            LastAttackName = "FlockoSpin";
-            PlayEnemySound("Roar_0", -14f, 0.07f);
-            SpawnDust(4, FactionDustColor(NpcId), 1.4f, 0.075f);
-        }
+        _ = targetCenter;
+        _ = to;
+        _ = dist;
+        TickVanillaFlocko(dt);
     }
 
     private void ShootArrow(string name, Vector3 targetCenter, float pxPerTick, float spreadRadians,

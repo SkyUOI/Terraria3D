@@ -38,6 +38,7 @@ public partial class Enemy
         public Vector3 VelocityPx;   // Godot axes, pixels per tick (Y up)
         public int FacingSign;       // vanilla direction (1 right, -1 left)
         public bool Grounded;
+        public bool JumpedThisTick;  // vanilla velocity assignment this tick
     }
 
     private bool _mimicActive;
@@ -69,14 +70,26 @@ public partial class Enemy
 
     /// <summary>One fixed 60 Hz AI_025 state tick (gravity/collision handled by runtime).</summary>
     public static MimicState StepMimicState(MimicState state, Vector3 toTargetPx, bool grounded,
-        bool damaged, bool playerInTriggerBox)
+        bool damaged, bool playerInTriggerBox, bool noTargetAcquire = false)
     {
-        Vector3 horizontal = new(toTargetPx.X, 0f, toTargetPx.Z);
-        float horizontalLength = horizontal.Length();
-        Vector3 towardDir = horizontalLength > 0.0001f
-            ? horizontal / horizontalLength
-            : new Vector3(state.FacingSign == 0 ? -1f : state.FacingSign, 0f, 0f);
-        state.FacingSign = toTargetPx.X >= 0f ? 1 : -1;
+        state.JumpedThisTick = false;
+        Vector3 towardDir;
+        if (noTargetAcquire)
+        {
+            if (state.FacingSign == 0)
+                state.FacingSign = -1;
+            towardDir = new Vector3(state.FacingSign, 0f, 0f);
+        }
+        else
+        {
+            Vector3 horizontal = new(toTargetPx.X, 0f, toTargetPx.Z);
+            float horizontalLength = horizontal.Length();
+            if (horizontalLength > 0.0001f)
+                towardDir = horizontal / horizontalLength;
+            else
+                towardDir = new Vector3(state.FacingSign == 0 ? -1f : state.FacingSign, 0f, 0f);
+            state.FacingSign = toTargetPx.X >= 0f ? 1 : -1;
+        }
         state.Grounded = grounded;
 
         if (state.Awake == 0f)
@@ -107,6 +120,7 @@ public partial class Enemy
             }
             state.GroundTimer = 0f;
             state.JumpCycle += 1;
+            state.JumpedThisTick = true;
             if (state.JumpCycle == 2)
             {
                 state.VelocityPx = new Vector3(towardDir.X * 2.5f, 8f, towardDir.Z * 2.5f);

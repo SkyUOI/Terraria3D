@@ -24,6 +24,7 @@ public partial class Enemy
         Gastropod,
         IceElemental,
         IchorSticker,
+        Poltergeist,
     }
 
     public const float Ai022Pixel = 0.03125f;
@@ -86,6 +87,11 @@ public partial class Enemy
     public const float Ai022IchorGravityPxPerTickSq = 0.075f;
     public const float Ai022IchorOriginOffsetXpx = -4f;
     public const float Ai022IchorOriginHeightFraction = 0.2f;
+    public const float Ai022PoltergeistHalfHeightPx = 22f;
+    public const float Ai022PoltergeistTargetHalfHeightPx = 21f;
+    public const float Ai022PoltergeistMaxHorizontalPx = 4f;
+    public const float Ai022PoltergeistCycleStep = 0.1f;
+    public const float Ai022PoltergeistIdleSpeedPx = 1.5f;
     public const float Ai022IchorLeadFactor = 0.1f;
     public const float Ai022IchorScaleShrinkPerUpdate = 0.002f;
     public const int Ai022MaxViewWidthPx = 1920;
@@ -282,7 +288,10 @@ public partial class Enemy
         state.ResetAnchorThisTick = false;
         state.FireProjectileThisTick = false;
         state.Flag30 = false;
-        state.IdleFlag31 = kind == Ai022Kind.Reaper && !eclipseActive;
+        // For Reaper this parameter is Main.eclipse; for Poltergeist it is
+        // Main.pumpkinMoon (both gate the AI_022 idle flag31 branch).
+        state.IdleFlag31 = (kind == Ai022Kind.Reaper || kind == Ai022Kind.Poltergeist) &&
+            !eclipseActive;
         if (justHit)
             state.Cycle = 0f;
         if (state.Heading.LengthSquared() > 0.0001f)
@@ -351,7 +360,9 @@ public partial class Enemy
         }
         else
         {
-            state.Cycle += 1f;
+            state.Cycle += kind == Ai022Kind.Poltergeist
+                ? Ai022PoltergeistCycleStep
+                : 1f;
             FaceAi022Away(ref state, toTargetPx);
         }
 
@@ -431,6 +442,15 @@ public partial class Enemy
             }
         }
 
+        if (kind == Ai022Kind.Poltergeist)
+        {
+            // Vanilla AI_022 type 330: when the ghost's bottom is below the player's
+            // top edge, flag34 is forced false (solid ground below) without tile scan.
+            // toTargetPx is Godot Y-up (target - self); screen self-target = +Y.
+            solidAheadInRange = toTargetPx.Y >
+                -(Ai022PoltergeistHalfHeightPx + Ai022PoltergeistTargetHalfHeightPx);
+            immediateSolidAhead = false;
+        }
         state.NoSolidAhead = !solidAheadInRange;
         state.ImmediateSolidAhead = immediateSolidAhead;
         if ((kind is Ai022Kind.IceElemental or Ai022Kind.IchorSticker) && overheadSolid)
@@ -515,10 +535,20 @@ public partial class Enemy
             state.VelocityPx.Y = newY;
         }
 
+        if (kind == Ai022Kind.Poltergeist)
+        {
+            // Vanilla type 330 facing-turn damping immediately before steering.
+            if (state.FacingSign < 0 && state.VelocityPx.X > 0f)
+                state.VelocityPx.X *= 0.9f;
+            if (state.FacingSign > 0 && state.VelocityPx.X < 0f)
+                state.VelocityPx.X *= 0.9f;
+        }
+
         float maxHorizontal = kind switch
         {
             Ai022Kind.Pixie => Ai022PixieMaxHorizontalPx,
             Ai022Kind.Reaper => Ai022ReaperMaxHorizontalPx,
+            Ai022Kind.Poltergeist => Ai022PoltergeistMaxHorizontalPx,
             _ => Ai022DefaultMaxHorizontalPx,
         };
         SteerAi022Horizontal(ref state, maxHorizontal);

@@ -73,23 +73,24 @@ public partial class Enemy
             return;
         var oldData = EntityRegistry.Get(TypeId);
         var newData = EntityRegistry.Get("LihzahrdCrawler");
+        var newStats = NpcDifficultyScaling.ApplyForEntity(this, "LihzahrdCrawler", newData);
         int oldMax = Health != null && Health.MaxHealth > 0
             ? Health.MaxHealth
-            : oldData.BaseHealth;
+            : NpcDifficultyScaling.ApplyForEntity(this, TypeId, oldData).LifeMax;
         int oldLife = Health?.CurrentHealth ?? oldMax;
         int newLife = Ai003LihzahrdTransformedLife(
-            oldLife, oldMax, newData.BaseHealth);
+            oldLife, oldMax, newStats.LifeMax);
         TypeId = "LihzahrdCrawler";
         MoveSpeed = newData.MoveSpeed;
-        ContactDamage = newData.ContactDamage;
+        ContactDamage = newStats.Damage;
         AggroRange = newData.AggroRange;
         IsFlying = newData.IsFlying;
         if (Health != null)
         {
-            Health.MaxHealth = newData.BaseHealth;
+            Health.MaxHealth = newStats.LifeMax;
             Health.CurrentHealth = newLife;
-            Health.Defense = newData.Defense;
-            Health.KnockbackResistance = newData.KnockbackResistance;
+            Health.Defense = newStats.Defense;
+            Health.KnockbackResistance = newStats.KnockbackResistance;
         }
         if (Ai != null)
             Ai.AggroRange = AggroRange;
@@ -122,24 +123,25 @@ public partial class Enemy
             return;
         var oldData = EntityRegistry.Get(TypeId);
         var newData = EntityRegistry.Get("VampireBat");
+        var newStats = NpcDifficultyScaling.ApplyForEntity(this, "VampireBat", newData);
         Vector3 preservedVelocity = _ai003FighterState.VelocityPx;
         int oldMax = Health != null && Health.MaxHealth > 0
             ? Health.MaxHealth
-            : oldData.BaseHealth;
+            : NpcDifficultyScaling.ApplyForEntity(this, TypeId, oldData).LifeMax;
         int oldLife = Health?.CurrentHealth ?? oldMax;
         int newLife = Ai003LihzahrdTransformedLife(
-            oldLife, oldMax, newData.BaseHealth);
+            oldLife, oldMax, newStats.LifeMax);
         TypeId = "VampireBat";
         MoveSpeed = newData.MoveSpeed;
-        ContactDamage = newData.ContactDamage;
+        ContactDamage = newStats.Damage;
         AggroRange = newData.AggroRange;
         IsFlying = newData.IsFlying;
         if (Health != null)
         {
-            Health.MaxHealth = newData.BaseHealth;
+            Health.MaxHealth = newStats.LifeMax;
             Health.CurrentHealth = newLife;
-            Health.Defense = newData.Defense;
-            Health.KnockbackResistance = newData.KnockbackResistance;
+            Health.Defense = newStats.Defense;
+            Health.KnockbackResistance = newStats.KnockbackResistance;
         }
         if (Ai != null)
             Ai.AggroRange = AggroRange;

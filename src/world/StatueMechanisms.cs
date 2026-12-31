@@ -272,10 +272,23 @@ internal sealed class StatueMechanisms
         mob.TypeId = spec.Id;
         mob.SpawnedFromStatue = true;
         mob.Player = world.Player;
-        mob.ContactDamage = spec.Damage;
         mob.IsFlying = spec.Flies;
+        int maxLife = spec.Life;
+        int defense = spec.Defense;
+        int contactDamage = spec.Damage;
+        float knockbackResistance = 1f - spec.Knockback;
+        if (spec.Damage > 0 && VanillaNpcIdMap.TryGet(spec.Id, out int npcId))
+        {
+            var stats = NpcDifficultyScaling.ApplyForMain(
+                world, npcId, spec.Life, spec.Defense, spec.Damage, knockbackResistance);
+            maxLife = stats.LifeMax;
+            defense = stats.Defense;
+            contactDamage = stats.Damage;
+            knockbackResistance = stats.KnockbackResistance;
+        }
+        mob.ContactDamage = contactDamage;
         if (spec.Damage == 0) mob.AggroRange = 0;
-        mob.Health = new HealthComponent { MaxHealth = spec.Life, Defense = spec.Defense, KnockbackResistance = 1 - spec.Knockback };
+        mob.Health = new HealthComponent { MaxHealth = maxLife, Defense = defense, KnockbackResistance = knockbackResistance };
         mob.AddChild(mob.Health);
         mob.Ai = new AiController();
         mob.AddChild(mob.Ai);

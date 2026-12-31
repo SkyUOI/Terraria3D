@@ -98,15 +98,16 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         if (!SkipRegistryDefaults && !SpawnedFromStatue && !string.IsNullOrEmpty(TypeId) && EntityRegistry.Exists(TypeId))
         {
             var data = EntityRegistry.Get(TypeId);
+            var scaled = enemies.NpcDifficultyScaling.ApplyForEntity(this, TypeId, data);
             if (Health != null)
             {
-                Health.MaxHealth = data.BaseHealth;
-                Health.Defense = data.Defense;
-                Health.KnockbackResistance = data.KnockbackResistance;
-                Health.CurrentHealth = data.BaseHealth;
+                Health.MaxHealth = scaled.LifeMax;
+                Health.Defense = scaled.Defense;
+                Health.KnockbackResistance = scaled.KnockbackResistance;
+                Health.CurrentHealth = scaled.LifeMax;
             }
             MoveSpeed = data.MoveSpeed;
-            ContactDamage = data.ContactDamage;
+            ContactDamage = scaled.Damage;
             AggroRange = data.AggroRange;
             IsFlying = data.IsFlying;
         }

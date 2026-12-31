@@ -21,7 +21,6 @@ public partial class ComBossMinion : Entity
     private float _orbitAngle;
     private float _clock;
     private bool _wasHit;
-    private bool _statsApplied;
 
     public override void _Ready()
     {
@@ -35,26 +34,7 @@ public partial class ComBossMinion : Entity
         CollisionMask = 0;
         base._Ready();
         AddToGroup("boss_minion");
-        ApplyCreeperDifficulty();
         _orbitAngle = (float)GD.RandRange(0.0, Mathf.Tau);
-    }
-
-    private void ApplyCreeperDifficulty()
-    {
-        if (_statsApplied || Health == null || !IsCreeper) return;
-        _statsApplied = true;
-        string diff = (GetTree()?.CurrentScene as Main)?.WorldDifficulty ?? "Classic";
-        float lifeMult = diff switch { "Expert" => 2f, "Master" or "Legendary" => 3f, "Journey" => 0.5f, _ => 1f };
-        float lifeTweak = diff switch { "Expert" => 0.85f, "Master" or "Legendary" => 0.85f * 0.85f, _ => 1f };
-        float dmgMult = diff switch { "Expert" => 2f, "Master" or "Legendary" => 3f, "Journey" => 0.5f, _ => 1f };
-        float dmgTweak = diff is "Expert" or "Master" or "Legendary" ? 0.9f : 1f;
-        int baseHp = Health.MaxHealth > 0 ? Health.MaxHealth : 100;
-        Health.MaxHealth = System.Math.Max(1, (int)System.Math.Round(baseHp * lifeMult * lifeTweak,
-            System.MidpointRounding.AwayFromZero));
-        Health.CurrentHealth = Health.MaxHealth;
-        int baseDamage = ContactDamage > 0 ? ContactDamage : 20;
-        ContactDamage = System.Math.Max(1, (int)System.Math.Round(baseDamage * dmgMult * dmgTweak,
-            System.MidpointRounding.AwayFromZero));
     }
 
     public override void _PhysicsProcess(double delta)

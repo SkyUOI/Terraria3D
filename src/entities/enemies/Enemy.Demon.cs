@@ -609,24 +609,25 @@ public partial class Enemy
             return;
         var oldData = EntityRegistry.Get(TypeId);
         var newData = EntityRegistry.Get("Vampire");
+        var newStats = NpcDifficultyScaling.ApplyForEntity(this, "Vampire", newData);
         Vector3 preservedVelocity = _demonState.VelocityPxPerTick;
         int oldMax = Health != null && Health.MaxHealth > 0
             ? Health.MaxHealth
-            : oldData.BaseHealth;
+            : NpcDifficultyScaling.ApplyForEntity(this, TypeId, oldData).LifeMax;
         int oldLife = Health?.CurrentHealth ?? oldMax;
         int newLife = Ai003LihzahrdTransformedLife(
-            oldLife, oldMax, newData.BaseHealth);
+            oldLife, oldMax, newStats.LifeMax);
         TypeId = "Vampire";
         MoveSpeed = newData.MoveSpeed;
-        ContactDamage = newData.ContactDamage;
+        ContactDamage = newStats.Damage;
         AggroRange = newData.AggroRange;
         IsFlying = newData.IsFlying;
         if (Health != null)
         {
-            Health.MaxHealth = newData.BaseHealth;
+            Health.MaxHealth = newStats.LifeMax;
             Health.CurrentHealth = newLife;
-            Health.Defense = newData.Defense;
-            Health.KnockbackResistance = newData.KnockbackResistance;
+            Health.Defense = newStats.Defense;
+            Health.KnockbackResistance = newStats.KnockbackResistance;
         }
         if (Ai != null)
             Ai.AggroRange = AggroRange;

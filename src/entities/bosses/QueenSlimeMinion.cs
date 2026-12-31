@@ -32,34 +32,9 @@ public partial class QueenSlimeMinion : Entity
         }
         base._Ready();
         AddToGroup("boss_minion");
-        ApplyDifficultyScaledStats();
         _clock = (float)GD.RandRange(0.0, Mathf.Tau);
         ShootCooldown = (float)GD.RandRange(0.35, 0.9);
         _model3d = enemies.EnemyModel3D.TryAttach(this);
-    }
-
-    private void ApplyDifficultyScaledStats()
-    {
-        if (Health == null) return;
-        string diff = (GetTree()?.CurrentScene as Main)?.WorldDifficulty ?? "Classic";
-        float lifeMult = diff switch
-        {
-            "Expert" => 2f * 0.75f,
-            "Master" or "Legendary" => 3f * 0.75f * 0.85f,
-            "Journey" => 0.5f,
-            _ => 1f,
-        };
-        float damageMult = diff switch
-        {
-            "Expert" => 2f,
-            "Master" or "Legendary" => 3f,
-            "Journey" => 0.5f,
-            _ => 1f,
-        };
-        int baseMax = Health.MaxHealth;
-        Health.MaxHealth = System.Math.Max(1, (int)System.Math.Round(baseMax * lifeMult));
-        Health.CurrentHealth = Health.MaxHealth;
-        ContactDamage = System.Math.Max(1, (int)System.Math.Round(ContactDamage * damageMult));
     }
 
     private bool IsExpertOrMaster()

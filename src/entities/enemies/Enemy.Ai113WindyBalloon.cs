@@ -368,15 +368,18 @@ public partial class Enemy
             _ => new Color(0.16f, 0.56f, 0.98f, 0.82f),
         };
         _slimeScaleOverride = Ai113SlaveScale(variant);
+        var stats = NpcDifficultyScaling.ApplyForMain(
+            Player?.MainScene, variant,
+            Ai113SlaveLifeMax(variant), Ai113SlaveDefense(variant),
+            Ai113SlaveContactDamage(variant), Ai113SlaveKnockbackResistance(variant));
         if (Health != null)
         {
-            int max = Ai113SlaveLifeMax(variant);
-            Health.MaxHealth = max;
-            Health.CurrentHealth = max;
-            Health.Defense = Ai113SlaveDefense(variant);
-            Health.KnockbackResistance = Ai113SlaveKnockbackResistance(variant);
+            Health.MaxHealth = stats.LifeMax;
+            Health.CurrentHealth = stats.LifeMax;
+            Health.Defense = stats.Defense;
+            Health.KnockbackResistance = stats.KnockbackResistance;
         }
-        ContactDamage = Ai113SlaveContactDamage(variant);
+        ContactDamage = stats.Damage;
         if (Ai != null)
         {
             Ai.SetPhysicsProcess(false);

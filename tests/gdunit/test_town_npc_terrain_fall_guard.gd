@@ -29,7 +29,9 @@ func test_town_npc_does_not_fall_when_player_is_far_below() -> void:
 	for _i in range(30):
 		await get_tree().physics_frame
 	var start_y: float = npc.global_position.y
-	assert_bool(npc.is_on_floor()).override_failure_message("Guide never settled on floor").is_true()
+	# Town NPCs move through AI_007's MoveAndCollide controller, which tracks floor
+	# contact in its own state (CharacterBody3D.is_on_floor stays false).
+	assert_bool(bool(npc.Ai007OnFloor)).override_failure_message("Guide never settled on floor").is_true()
 
 	# Move the player straight down at the same XZ so the Guide stays within the old
 	# 32 m horizontal guard while its surface collision box is streamed out.

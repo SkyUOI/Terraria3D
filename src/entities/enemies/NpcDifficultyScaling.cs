@@ -142,8 +142,9 @@ public static class NpcDifficultyScaling
         int type = EffectiveType(npcId);
         float difficulty = DifficultyLevel(worldDifficulty);
 
-        // EntityRegistry knockbackResistance is stored as 1 - vanilla knockBackResist.
-        float vanillaKnockbackResist = 1f - Math.Clamp(knockbackResistance, 0f, 1f);
+        // EntityRegistry knockbackResistance is stored as 1 - vanilla knockBackResist
+        // (round-tripping preserves values including vanilla knockBackResist > 1).
+        float vanillaKnockbackResist = 1f - knockbackResistance;
 
         if (!NeedsExpertScaling.Contains(type) &&
             !(lifeMax > 5 && damage != 0 && !friendly && !townNpc))
@@ -162,7 +163,7 @@ public static class NpcDifficultyScaling
         if (!ProjectileNpc.Contains(type) && lifeMax < 6)
             lifeMax = 6;
 
-        float scaledResistance = 1f - Math.Clamp(vanillaKnockbackResist, 0f, 1f);
+        float scaledResistance = 1f - vanillaKnockbackResist;
         return new ScaledNpcStats(lifeMax, defense, damage, scaledResistance);
     }
 

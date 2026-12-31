@@ -8,6 +8,15 @@ func _find_enemy(type_id: String) -> Node:
 			return node
 	return null
 
+func _spawn_balloon(world: Node, pos: Vector3) -> Node:
+	world.SpawnManager.SpawnMinion("WindyBalloon", pos)
+	# Freeze the 1-HP balloon synchronously before the next physics tick so a
+	# terrain/ceiling collision or ambient tick cannot pop it before assertions.
+	var spawned = _find_enemy("WindyBalloon")
+	if spawned != null:
+		spawned.set_physics_process(false)
+	return spawned
+
 func _free_combat() -> void:
 	for group in ["enemy", "boss_projectile"]:
 		for node in get_tree().get_nodes_in_group(group):
@@ -46,9 +55,10 @@ func test_ai113_windy_balloon_runtime_slave_variants_movement_and_release() -> v
 	await _free_combat()
 
 	var start_pos: Vector3 = ground_pos + Vector3(3.0, 6.0, 0.0)
-	world.SpawnManager.SpawnMinion("WindyBalloon", start_pos)
+	var balloon = _spawn_balloon(world, start_pos)
 	await get_tree().process_frame
-	var balloon = _find_enemy("WindyBalloon")
+	if balloon == null or not is_instance_valid(balloon):
+		balloon = _find_enemy("WindyBalloon")
 	assert_object(balloon).override_failure_message("Failed to spawn WindyBalloon").is_not_null()
 	if balloon == null:
 		await _free_combat()
@@ -121,9 +131,10 @@ func test_ai113_windy_balloon_runtime_slave_variants_movement_and_release() -> v
 	balloon.queue_free()
 	await get_tree().process_frame
 	await get_tree().physics_frame
-	world.SpawnManager.SpawnMinion("WindyBalloon", ground_pos + Vector3(4.0, 7.0, 0.0))
+	var balloon2 = _spawn_balloon(world, ground_pos + Vector3(4.0, 7.0, 0.0))
 	await get_tree().process_frame
-	var balloon2 = _find_enemy("WindyBalloon")
+	if balloon2 == null or not is_instance_valid(balloon2):
+		balloon2 = _find_enemy("WindyBalloon")
 	assert_object(balloon2).is_not_null()
 	if balloon2 != null:
 		balloon2.set_physics_process(false)

@@ -13,6 +13,10 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 #   stack count only when stack > 1: top-left mouse + (10,26)*cursorScale, scale cursorScale.
 
 func _spawn_world() -> Array:
+	# gdUnit headless defaults to a 64x64 root window, where bottom-center
+	# achievement popups (e.g. TIMBER from picking up Wood) cover the inventory.
+	if DisplayServer.get_name() == "headless":
+		get_tree().root.size = Vector2i(1536, 900)
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
 	if FileAccess.file_exists(state_path):
 		DirAccess.remove_absolute(state_path)

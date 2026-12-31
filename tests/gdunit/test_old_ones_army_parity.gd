@@ -323,8 +323,15 @@ func test_dd2_enemy_and_boss_ai_audio_dust_details() -> void:
 		assert_int(int(bomber.DeathSoundCount)).override_failure_message(
 			"Goblin Bomber death should play dd2_goblin_bomber_death").is_greater_equal(1)
 		# Custom DD2 death cue must not be followed by Entity's generic NPC_Killed_1.
-		assert_bool(str(world.SoundManagerNode.LastSpatialSound).begins_with(
-			"dd2_goblin_bomber_death_")).is_true()
+		# The first kill also unlocks First Blood, whose achievement_complete cue can
+		# follow the custom death cue in the same synchronous death handler.
+		var last_death_cue := str(world.SoundManagerNode.LastSpatialSound)
+		var prev_death_cue := str(world.SoundManagerNode.PreviousSpatialSound)
+		assert_bool(last_death_cue.begins_with("dd2_goblin_bomber_death_") or
+			(last_death_cue == "achievement_complete" and
+				prev_death_cue.begins_with("dd2_goblin_bomber_death_"))).override_failure_message(
+			"Expected custom DD2 bomber death cue, last=%s prev=%s" % [
+				last_death_cue, prev_death_cue]).is_true()
 		await get_tree().process_frame
 	for proj in get_tree().get_nodes_in_group("dd2_projectile"):
 		if is_instance_valid(proj):

@@ -1306,6 +1306,8 @@ public partial class PlacedHouseItem : Node3D
             if (IsPanel(id) || (PlacedChest.IsDresserItem(id)
                 ? MeshFor(id)!.HasMeta("explicit_item")
                 : PlacedChest.IsStorage(id))) continue;
+            // Pots are breakable world tiles (TileID.Pots), never inventory items.
+            if (Array.IndexOf(PlacedHouseItem.PotModelIds, id) >= 0) continue;
             if (!mod.Registry.ItemsMutable.ContainsKey(id))
                 mod.AddItem(id, IsMusicBox(id)
                     ? new ItemType(id, ItemCategory.Accessory, 1)

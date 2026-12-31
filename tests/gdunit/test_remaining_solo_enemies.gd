@@ -72,17 +72,20 @@ func _spawn_world() -> Array:
 
 func _spawn_enemy(world: Node, player: CharacterBody3D, type_id: String) -> Node:
 	world.SpawnManager.MaxSpawns = 200
-	# Spawn above the ground so 1-HP projectile NPCs (Vile Spit/Solar Goop/Windy Balloon)
-	# are still alive on the single scan frame before their AI is frozen by the test.
+	# Spawn above the ground and freeze AI before the next physics tick so 1-HP
+	# projectile NPCs (Vile Spit/Solar Goop/Windy Balloon) cannot pop/expire on
+	# collision or ambient behavior before their stats are inspected.
 	world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(8.0, 6.0, 8.0))
-	await get_tree().process_frame
+	var spawned: Node = null
 	for node in get_tree().get_nodes_in_group("enemy"):
 		if is_instance_valid(node) and str(node.TypeId) == type_id:
 			if node.has_node("Ai"):
 				node.get_node("Ai").set_physics_process(false)
 			node.set_physics_process(false)
-			return node
-	return null
+			spawned = node
+			break
+	await get_tree().process_frame
+	return spawned if is_instance_valid(spawned) else null
 
 
 func _pool_contains(ids: Array, expected: Array) -> void:

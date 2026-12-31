@@ -132,7 +132,8 @@ func test_man_eater_and_snatcher_ai013_anchored_pull() -> void:
 		assert_int(int(clinger.JunglePlantShotsFired)).override_failure_message(
 			"Clinger should fire Vile Spit on localAI[0] == 120").is_equal(1)
 		assert_float(float(clinger.JunglePlantShotCounter)).is_equal_approx(0.0, 0.001)
-		await get_tree().process_frame
+		# SpawnHostileProjectile adds the node synchronously; inspect before a delayed
+		# process frame can let physics ticks carry it to the nearby player.
 		var spice_projectiles := get_tree().get_nodes_in_group("boss_projectile")
 		assert_int(spice_projectiles.size()).is_equal(1)
 		if spice_projectiles.size() > 0:

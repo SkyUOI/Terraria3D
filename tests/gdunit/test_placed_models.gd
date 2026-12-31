@@ -25,6 +25,8 @@ func test_placed_models() -> void:
 		if not file.ends_with(".res"):
 			continue
 		var id := file.get_basename()
+		if id in ["Pot", "PotSnow", "PotJungle", "PotCorrupt", "PotCrimson", "PotDesert"]:
+			continue # Breakable world tiles, not inventory items; see PotLootTests.
 		if id.ends_with("Piano"):
 			continue # Covered by test_model_footprints.
 		if id.ends_with("Dresser"):

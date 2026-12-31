@@ -91,10 +91,13 @@ func test_chum_bucket_throw_float_and_fishing_bonus() -> void:
 	assert_bool(player.SelectItemById("ChumBucket")).is_true()
 	player.ResetUseCooldownForTest()
 	player.UseSelectedItem()
+	# Player._Process ticks the cooldown by the real frame delta; capture right after
+	# use so a slow loaded frame does not flake the 19-tick (0.3167s) assertion.
+	var cooldown_after_use: float = player.UseCooldownRemaining
 	await get_tree().process_frame
 	assert_int(int(player.CountInventoryItem("ChumBucket"))).override_failure_message(
 		"Chum Bucket should be consumed on throw").is_equal(1)
-	assert_float(player.UseCooldownRemaining).override_failure_message(
+	assert_float(cooldown_after_use).override_failure_message(
 		"Chum Bucket useTime 19 should arm use cooldown").is_greater(0.25)
 	var used_projectiles := _chums()
 	assert_int(used_projectiles.size()).override_failure_message(

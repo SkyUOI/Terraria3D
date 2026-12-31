@@ -194,11 +194,11 @@ func test_bell_harp_and_guitars_play_vanilla_notes_and_chords() -> void:
 	var player: CharacterBody3D = holder[1]
 	var sm = holder[2]
 
-	# Bell: Item26 with MusicPitch quantized to 1/6 across cursor range.
+	# Bell (Item 507 -> SoundID.Item35) with MusicPitch quantized to 1/6.
 	_select_item(player, "Bell")
 	player.InstrumentRangeOverrideForTest = 0.0
 	player.UseSelectedItem()
-	assert_str(str(sm.LastSpatialSound)).is_equal("Item_26")
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_35")
 	assert_float(float(sm.MusicPitch)).is_equal_approx(-1.0, 0.0001)
 	assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(-1.0, 0.0001)
 	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
@@ -209,14 +209,22 @@ func test_bell_harp_and_guitars_play_vanilla_notes_and_chords() -> void:
 	assert_float(float(sm.MusicPitch)).is_equal_approx(1.0 / 6.0, 0.0001)
 	assert_float(float(sm.LastPlayedPitchOffset)).is_equal_approx(1.0 / 6.0, 0.0001)
 
-	# Harp: Item35 shares the same Main.musicPitch rule.
+	# Harp (Item 508 -> default SoundID.Item26) shares the same Main.musicPitch rule.
 	_select_item(player, "Harp")
 	player.InstrumentRangeOverrideForTest = 1.0
 	player.UseSelectedItem()
-	assert_str(str(sm.LastSpatialSound)).is_equal("Item_35")
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_26")
 	assert_float(float(sm.MusicPitch)).is_equal_approx(1.0, 0.0001)
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.75, 0.0001)
 	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
+
+	# Midpoint pitch quantization uses vanilla Math.Round ToEven: -2.5 rounds to -2.
+	_select_item(player, "Harp")
+	player.InstrumentRangeOverrideForTest = 0.29166667
+	player.UseSelectedItem()
+	assert_float(float(sm.MusicPitch)).override_failure_message(
+		"musicPitch quantization must use banker's rounding at -2.5").is_equal_approx(
+		-2.0 / 6.0, 0.0001)
 
 	# Guitars: PlayGuitarChord range bands -> legacy 47..52 = Item_133..138.
 	player.InstrumentLuckRollOverrideForTest = 1
@@ -349,4 +357,35 @@ func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
 	assert_bool(player.ProcessHeldUseForTest()).is_true()
 	assert_int(int(player.InstrumentUseCount)).override_failure_message(
 		"Held autoReuse must not replay DrumStick PlayDrums").is_equal(before_held_drum)
+
+	# Vanilla TileID 486 Style3x2 center-tile mapping: all six footprint cells
+	# centered on the drum anchor trigger, and immediate X/Y/Z neighbor cells do not.
+	for dx in range(-1, 2):
+		for dy in range(0, 2):
+			player.global_position = world.Terrain.to_global(
+				Vector3(cell.x + dx + 0.5, cell.y + dy + 0.5, cell.z + 0.5))
+			_select_item(player, "DrumStick")
+			player.InstrumentRangeOverrideForTest = 0.95
+			var inside_before := int(player.InstrumentUseCount)
+			player.UseSelectedItem()
+			assert_int(int(player.InstrumentUseCount)).override_failure_message(
+				"DrumSet footprint cell (%d,%d,0) should trigger drums" % [dx, dy]).is_equal(
+				inside_before + 1)
+	var outside_offsets := [
+		Vector3i(-2, 0, 0), Vector3i(2, 0, 0),
+		Vector3i(-2, 1, 0), Vector3i(2, 1, 0),
+		Vector3i(0, -1, 0), Vector3i(0, 2, 0),
+		Vector3i(-1, -1, 0), Vector3i(1, 2, 0),
+		Vector3i(0, 1, -1), Vector3i(0, 1, 1),
+	]
+	for offset in outside_offsets:
+		var outside_cell: Vector3i = cell + offset
+		player.global_position = world.Terrain.to_global(
+			Vector3(outside_cell.x + 0.5, outside_cell.y + 0.5, outside_cell.z + 0.5))
+		_select_item(player, "DrumStick")
+		player.InstrumentRangeOverrideForTest = 0.95
+		var outside_before := int(player.InstrumentUseCount)
+		player.UseSelectedItem()
+		assert_int(int(player.InstrumentUseCount)).override_failure_message(
+			"DrumSet neighbor offset %s must stay silent" % str(offset)).is_equal(outside_before)
 	await Helper.dispose_world(self, world)

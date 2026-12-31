@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.audio;
 
@@ -5,7 +6,7 @@ namespace Terraria3D;
 
 /// <summary>
 /// Vanilla Player.ItemCheck_PlayInstruments paths that are not magic weapons:
-/// - Bell (Item 507) plays SoundID.Item26 and Harp (Item 508) plays Item35 with
+/// - Bell (Item 507) plays SoundID.Item35 and Harp (Item 508) plays Item26 with
 ///   Main.musicPitch quantized to 1/6 over the normalized cursor range [-1, 1].
 /// - Rain Song/CarbonGuitar (4057) and Ivy Guitar (4372) call PlayGuitarChord:
 ///   six range bands select legacy types 47..52 (Item_133..138) with 1/10 chance
@@ -29,7 +30,9 @@ public partial class Player
         if (itemId is "Bell" or "Harp")
         {
             float pitch = QuantizeInstrumentMusicPitch(ResolveInstrumentRangeNormalized());
-            int style = itemId == "Bell" ? 26 : 35;
+            // Vanilla Player.ItemCheck_PlayInstruments defaults to SoundID.Item26
+            // and overrides type 507 Bell to SoundID.Item35; Harp (508) stays 26.
+            int style = itemId == "Bell" ? 35 : 26;
             PlayInstrumentNote(style, pitch);
             _useCooldown = Mathf.Max(_useCooldown, InstrumentUseTimeSeconds);
             return true;
@@ -91,7 +94,10 @@ public partial class Player
     private static float QuantizeInstrumentMusicPitch(float range)
     {
         float pitch = Mathf.Clamp(range * 2f - 1f, -1f, 1f);
-        return Mathf.Round(pitch * InstrumentMusicNotes) / InstrumentMusicNotes;
+        // Vanilla: (float)Math.Round(num6 * (float)musicNotes) / musicNotes
+        // uses banker's rounding (MidpointRounding.ToEven), not Mathf.Round's
+        // away-from-zero midpoint behavior.
+        return (float)Math.Round(pitch * InstrumentMusicNotes) / InstrumentMusicNotes;
     }
 
     private void PlayInstrumentNote(int style, float musicPitch)
@@ -107,9 +113,10 @@ public partial class Player
     private bool IsPlayerCenterOnDrumSet()
     {
         if (_main?.Terrain == null || _main.SpatialIndex == null) return false;
-        // Vanilla uses (int)base.Center.X / 16, (int)base.Center.Y / 16 and checks
-        // tile 486 DrumSet; 3D maps that to the floor-model footprint cell containing
-        // the player capsule center.
+        // Vanilla checks Main.tile[(int)base.Center.X / 16, (int)base.Center.Y / 16]
+        // for TileID.DrumSet (486). Tile 486 uses TileObjectData.Style3x2
+        // (Width 3, Height 2, Origin (1,1) bottom-center), which matches the
+        // DrumSet floor-model footprint (3x2 centered on VoxelPos in the 3D slice).
         Vector3 local = _main.Terrain.ToLocal(GlobalPosition);
         var cell = new Vector3I(
             Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));

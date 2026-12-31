@@ -55,6 +55,8 @@ public partial class SpecialArrowProjectile : Node3D
     public int MaxTerrainBounces { get; set; }
     public float FirstBounceDamageDecay { get; set; } = 1f;
     public bool RetargetOnBounce { get; set; }
+    /// <summary>Projectile 469 Bee's Knees arrow: on death spawns 3-6 ranged bees.</summary>
+    public bool SpawnBeesOnDeath { get; set; }
 
     public bool ExplodeOnDeath { get; set; }
     public float ExplosionRadius { get; set; }
@@ -176,6 +178,7 @@ public partial class SpecialArrowProjectile : Node3D
             MaxTerrainBounces = spec.MaxTerrainBounces,
             FirstBounceDamageDecay = spec.FirstBounceDamageDecay,
             RetargetOnBounce = spec.RetargetOnBounce,
+            SpawnBeesOnDeath = spec.SpawnBeesOnDeath,
             ExplodeOnDeath = spec.ExplodeOnDeath,
             ExplosionRadius = spec.ExplosionRadiusWorld,
             SpawnHallowStarOnDeath = spec.SpawnHallowStarOnDeath,
@@ -745,6 +748,8 @@ public partial class SpecialArrowProjectile : Node3D
 
     private void SpawnDeathChildren(Vector3 position)
     {
+        if (SpawnBeesOnDeath && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.SpawnBeesKneesBees(position, Velocity, Damage, ArmorPenetration);
         if (SpawnMoonlordEchoOnDeath)
             SpawnMoonlordEcho(position);
         if (SpawnHallowStarOnDeath || (IsHallowStar && HallowStarSpawnsFollowup && Ai0Marker > 0f))

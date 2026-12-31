@@ -15,7 +15,7 @@ public enum SpecialBowKind
 
 /// <summary>
 /// Vanilla 1.4.6.2 bow definition from Item.SetDefaults (Item 39, 44, 99, 655,
-/// 658, 661, 725, 796, 923, 1229, 2515, 2747, 3019, 3029, 3052, 3480, 3486,
+/// 658, 661, 725, 796, 923, 1229, 2515, 2747, 2888, 3019, 3029, 3052, 3480, 3486,
 /// 3492, 3498, 3504, 3510, 3516, 4381, 5282). Phantasm 3540 is a channeled
 /// held-projectile (630) special bow handled separately.
 /// </summary>
@@ -125,6 +125,9 @@ public static class SpecialBowCatalog
         {
             // Item 39 WoodenBow: useTime/Animation 30, damage 4, shootSpeed 6.1.
             Bow("WoodenBow", 39, 4, 0f, 30, 6.1f),
+            // Item 2888 BeesKnees: useTime/Animation 23, damage 23, KB 3, speed 8;
+            // Wooden Arrow (Projectile 1) is replaced by Projectile 469 (bee arrow).
+            Bow("BeesKnees", 2888, 23, 3f, 23, 8f),
             // Item 5282 AshWoodBow: 25, damage 10, speed 6.6.
             Bow("AshWoodBow", 5282, 10, 0f, 25, 6.6f),
             // Item 2747 BorealWoodBow: 29, damage 6, speed 6.6.

@@ -140,6 +140,7 @@ public partial class Player
         string kind = staffId switch
         {
             "ImpStaff" => "Imp",
+            "HornetStaff" => "Hornet",
             "OpticStaff" => "MiniTwin",
             "PygmyStaff" => "Pygmy",
             "TempestStaff" => "Sharknado",

@@ -26,6 +26,7 @@ public partial class SummonMinion : Node3D
     public string AiProfile => MinionKind switch
     {
         "Imp" => "RangedFireball",
+        "Hornet" => "RangedStinger",
         "Pygmy" => "RangedSpear",
         "MiniTwin" => "RangedLaser",
         "Xeno" => "RangedHomingLaser",
@@ -36,6 +37,8 @@ public partial class SummonMinion : Node3D
         "Pirate" => "CutlassMelee",
         _ => "HopMelee",
     };
+    /// <summary>Last Hornet stinger interval in ticks: 90 normally, 70 with Hive Pack strongBees.</summary>
+    public int LastRangedCooldownTicks { get; private set; }
     public string CurrentTargetTypeId { get; private set; } = string.Empty;
     public int LastAttackDamage { get; private set; }
 
@@ -162,6 +165,32 @@ public partial class SummonMinion : Node3D
                 return;
             }
         }
+        if (MinionKind == "Hornet")
+        {
+            // Vanilla Hornet Staff (item 2364) summons Projectile 373 (44x114 sheet,
+            // 3 frames of 44x38) which fires Projectile 374 stingers via AI_062.
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_373", 3);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_373";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "HornetMinionSprite",
+                    SpriteName = "Projectile_373",
+                    TotalFrames = 3,
+                    SheetColumns = 1,
+                    SheetRows = 3,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 3,
+                    AnimationFps = 15f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
         if (MinionKind == "Pirate")
         {
             // Vanilla Pirate Staff (item 2584) spawns one of Projectile 393/394/395, each a
@@ -257,6 +286,9 @@ public partial class SummonMinion : Node3D
                 UpdateRangedMinion(dt, target, targetCenter, 4.2f, 1.8f, 0.75f, "ImpFireball",
                     new Color(1f, 0.42f, 0.12f), 14f, 0.45f, 7.5f);
                 break;
+            case "Hornet":
+                UpdateHornetMinion(dt, target, targetCenter);
+                break;
             case "Pygmy":
                 UpdateRangedMinion(dt, target, targetCenter, 5.0f, 1.4f, 0.90f, "PygmySpear",
                     new Color(0.55f, 0.95f, 0.35f), 16f, 0.40f, 5.20f);
@@ -285,11 +317,12 @@ public partial class SummonMinion : Node3D
         {
             "Sharknado" => 2.5f,
             "Raven" => 2.2f,
-            "Imp" or "Pygmy" => 2.0f,
+            "Imp" or "Hornet" or "Pygmy" => 2.0f,
             "Terraprisma" => 1.9f,
             _ => 1.6f,
         };
-        float speed = MinionKind == "Imp" || MinionKind == "Pygmy" || MinionKind == "MiniTwin" ? 1.2f : 1.8f;
+        float speed = MinionKind == "Imp" || MinionKind == "Hornet" ||
+            MinionKind == "Pygmy" || MinionKind == "MiniTwin" ? 1.2f : 1.8f;
         float angle = _orbitClock * speed + SlotIndex * 2.1f;
         Vector3 desired = OwnerPlayer.GlobalPosition + new Vector3(
             Mathf.Cos(angle) * radius,
@@ -439,6 +472,72 @@ public partial class SummonMinion : Node3D
         shot.GlobalPosition = origin;
         RangedShotsFired++;
         LastAiAction = action;
+    }
+
+    private void UpdateHornetMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla AI_062 Projectile 373: hovers near owner, fires Projectile 374 at the
+        // nearest target using damage/knockback, 10 px/tick speed, timeLeft 300, normal
+        // AI_001 gravity 0.1 after 15 updates, Poisoned 4-6s on hit. Firing interval is
+        // 90 ticks, reduced to 70 ticks by Hive Pack strongBees (Projectile.cs 56236).
+        Vector3 fromTarget = GlobalPosition - targetCenter;
+        fromTarget.Y = 0f;
+        if (fromTarget.LengthSquared() < 0.001f)
+            fromTarget = Vector3.Back;
+        Vector3 desired = target.GlobalPosition + fromTarget.Normalized() * 4.6f +
+            Vector3.Up * 1.8f;
+        GlobalPosition = GlobalPosition.Lerp(desired, Mathf.Clamp(dt * 5f, 0f, 1f));
+        if (_attackCooldown > 0f) return;
+        bool strongBees = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) &&
+            OwnerPlayer.StrongBeesActive;
+        int cooldownTicks = strongBees ? 70 : 90;
+        _attackCooldown = cooldownTicks / 60f;
+        LastRangedCooldownTicks = cooldownTicks;
+        if (GetTree()?.CurrentScene is not Main main) return;
+        Vector3 origin = GlobalPosition;
+        Vector3 dir = targetCenter - origin;
+        if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        float knockback = 2f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
+            ? OwnerPlayer.MinionKnockbackBonus : 0f);
+        CreateHornetStinger(main, OwnerPlayer, origin, dir, BaseDamage, knockback);
+        RangedShotsFired++;
+        LastAiAction = "HornetSting";
+    }
+
+    internal static MagicProjectile CreateHornetStinger(Main main, Player? owner,
+        Vector3 origin, Vector3 direction, int damage, float knockback)
+    {
+        const float pxWorld = 0.5f / 16f;
+        float poisonSeconds = GD.RandRange(4, 6); // vanilla 60 * Next(4,7) ticks
+        var shot = new MagicProjectile
+        {
+            Name = "HornetMinionShot",
+            OwnerPlayer = owner,
+            Velocity = direction.Normalized() * (10f * pxWorld * 60f),
+            Damage = damage,
+            ApplyDamageVariance = true,
+            PierceRemaining = 1,
+            Knockback = knockback,
+            BoltColor = new Color(1f, 0.85f, 0.25f),
+            Kind = DamageType.Summon,
+            SpriteName = "Projectile_374",
+            SpriteFrames = 1,
+            SpritePixelWorldSize = pxWorld,
+            SpriteFps = 8f,
+            LifeSeconds = 300f / 60f,
+            CollisionRadius = 0.35f,
+            GravityScale = 0.1f * pxWorld * 3600f / 9.8f,
+            GravityDelaySeconds = 15f / 60f,
+            MaxFallSpeed = 16f * pxWorld * 60f,
+            HitBuffId = "Poisoned",
+            HitBuffSeconds = poisonSeconds,
+            DieOnTerrain = true,
+            SourceItemId = "Minion_Hornet",
+        };
+        main.AddChild(shot);
+        shot.GlobalPosition = origin;
+        return shot;
     }
 
     private void UpdateOrbitLaserMinion(float dt, Entity target, Vector3 targetCenter)

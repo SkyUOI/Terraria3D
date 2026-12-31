@@ -290,11 +290,12 @@ public partial class Player
         int weaponCritBonus = SelectedItemCriticalBonus;
         int weaponArmorPenetration = SelectedItemPrefixArmorPenetration;
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff")
         {
-            // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 36 ticks for the rest.
+            // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 22 for
+            // Hornet Staff (Item 2364), 36 ticks for the rest.
             float summonUseTime = selected.ItemId is "SlimeStaff" or "PygmyStaff" or "RavenStaff"
-                ? 28f / 60f : 36f / 60f;
+                ? 28f / 60f : selected.ItemId == "HornetStaff" ? 22f / 60f : 36f / 60f;
             _useCooldown = Mathf.Max(_useCooldown, summonUseTime);
             SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), playSound: true);
             return;
@@ -357,6 +358,18 @@ public partial class Player
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
+            // Beenade (Item 1130): thrown consumable, useTime 15, shootSpeed 6,
+            // Projectile 183, ranged damage 12, knockback 1, no melee swing.
+            if (selected.ItemId == "Beenade")
+            {
+                if (TryThrowBeenade(baseDamage, weaponCritBonus))
+                {
+                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    _useCooldown = Mathf.Max(_useCooldown, 15f / 60f);
+                    PlayItemUseOrSound(selectedId, "Item_1", -4f, 0.06f);
+                }
+                return;
+            }
             // Vanilla ItemCheck_PayMana_GetManaCostToPay gates magic items before
             // ApplyItemTime/UseSound: insufficient mana does not swing, cast, or play sound.
             if (selected.ItemId != null)

@@ -1640,6 +1640,9 @@ public partial class MagicProjectile : Node3D
         }
         if (SourceItemId == "ToxicFlask" && !_toxicCloudsSpawned)
             SpawnToxicFlaskClouds();
+        if (SourceItemId == "Beenade" && OwnerPlayer != null &&
+            GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.SpawnBeenadeBees(GlobalPosition, Damage, ArmorPenetration);
         if (ExplodeOnDeath)
             TriggerExplosion();
         ApplyFinishEffects();

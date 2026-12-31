@@ -7,7 +7,7 @@ namespace Terraria3D.items;
 /// <summary>
 /// Vanilla 1.4.6.2 arrow projectile metadata extracted from Projectile.SetDefaults,
 /// StatusNPC, AI_001, Damage and Kill_Inner for arrow projectile IDs
-/// 1, 2, 4, 5, 41, 91, 92, 103, 172, 225, 278, 282, 474, 639, 640 and 1006.
+/// 1, 2, 4, 5, 41, 91, 92, 103, 172, 225, 278, 282, 469, 474, 639, 640 and 1006.
 /// </summary>
 public sealed class SpecialArrowProjectileSpec
 {
@@ -40,6 +40,8 @@ public sealed class SpecialArrowProjectileSpec
     public int MaxTerrainBounces { get; init; }
     public float FirstBounceDamageDecay { get; init; } = 1f;
     public bool RetargetOnBounce { get; init; }
+    /// <summary>Projectile 469 Bee's Knees arrow: on death spawns 3-6 ranged bees.</summary>
+    public bool SpawnBeesOnDeath { get; init; }
 
     public bool ExplodeOnDeath { get; init; }
     public float ExplosionWidthPx { get; init; }
@@ -89,6 +91,7 @@ public static class SpecialArrowCatalog
     public const int MoonlordArrowProjectileId = 639;
     public const int MoonlordArrowEchoProjectileId = 640;
     public const int ShimmerArrowProjectileId = 1006;
+    public const int BeesKneesProjectileId = 469;
 
     // Special bow projectiles (HellwingBow 3019, ShadowFlameBow 3052, BloodRainBow 4381).
     public const int HellwingProjectileId = 485;
@@ -400,6 +403,21 @@ public static class SpecialArrowCatalog
                 GravityDelayUpdates = ShimmerArrowGravityDelay,
                 Color = new Color(0.98f, 0.75f, 1f),
                 ExplosionColor = new Color(0.98f, 0.75f, 1f),
+            },
+            // Projectile 469 Bee's Knees arrow: width/height10, aiStyle1, arrow=true,
+            // timeLeft1200; generic AI_001 gravity +0.1 after ai[0]>=15; Kill_Inner
+            // spawns 3-6 Projectile 181/566 bees (ranged, penetrate 2).
+            new()
+            {
+                ProjectileId = BeesKneesProjectileId, SpriteName = "Projectile_469",
+                SpriteFrames = 5,
+                ExtraUpdates = 0, TimeLeftUpdates = 1200, Pierce = 1,
+                WidthPx = 10f, HeightPx = 10f, Scale = 1f, CollisionRadius = 0.38f,
+                GravityPxPerUpdateSquared = DefaultArrowGravityPx,
+                GravityDelayUpdates = DefaultArrowGravityDelay,
+                SpawnBeesOnDeath = true,
+                Color = new Color(1f, 0.82f, 0.35f),
+                ExplosionColor = new Color(1f, 0.82f, 0.35f),
             },
             // Projectile 485 Hellwing: arrow width/height 24, aiStyle1, penetrate -1,
             // timeLeft1200, 5-frame 24x150 sheet. AI blends velocity toward the stored

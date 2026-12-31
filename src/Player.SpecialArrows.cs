@@ -6,10 +6,10 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.6.2 bow batch: SpecialBowCatalog stats for 24 non-channel bows
-/// (WoodenBow 39, AshWoodBow 5282, BorealWoodBow 2747, CopperBow 3504,
-/// DemonBow 44, EbonwoodBow 655, GoldBow 3516, HellwingBow 3019, IceBow 725,
-/// IronBow 99, LeadBow 3492, PalmWoodBow 2515, PearlwoodBow 661,
+/// Vanilla 1.4.6.2 bow batch: SpecialBowCatalog stats for 25 non-channel bows
+/// (WoodenBow 39, AshWoodBow 5282, BeesKnees 2888, BorealWoodBow 2747,
+/// CopperBow 3504, DemonBow 44, EbonwoodBow 655, GoldBow 3516, HellwingBow 3019,
+/// IceBow 725, IronBow 99, LeadBow 3492, PalmWoodBow 2515, PearlwoodBow 661,
 /// PlatinumBow 3480, RichMahoganyBow 658, ShadewoodBow 923, ShadowFlameBow 3052,
 /// SilverBow 3510, TendonBow 796, TinBow 3498, TungstenBow 3486,
 /// DaedalusStormbow 3029, ChlorophyteShotbow 1229, BloodRainBow 4381).
@@ -246,6 +246,11 @@ public partial class Player
         if (def.Kind == SpecialBowKind.Hellwing &&
             ammoProjectileId == SpecialBowCatalog.WoodenArrowProjectileId)
             return SpecialBowCatalog.HellwingProjectileId;
+        // Player.cs PickAmmo line 44710: Bees Knees converts Wooden Arrow (Projectile 1)
+        // into Projectile 469; other arrow types keep their own projectile.
+        if (def.ItemId == "BeesKnees" &&
+            ammoProjectileId == SpecialBowCatalog.WoodenArrowProjectileId)
+            return SpecialArrowCatalog.BeesKneesProjectileId;
         return ammoProjectileId;
     }
 

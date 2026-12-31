@@ -13,9 +13,9 @@ namespace Terraria3D.entities;
 /// Martian Madness ground/sky enemies (vanilla NPC 381/382/383/385/386/387/388/389/390/391/520).
 /// Classic stats and frame grids come from NPC.SetDefaults / Main.npcFrameCount; Tesla Turret
 /// 387 uses pure AI_073, Martian Drone 388 uses pure AI_074, Scutlix Gunner 390 uses pure
-/// AI_075 over the Scutlix mount 391 AI_003 profile, and 381/382/383/385/386/389/391 use the
-/// shared pure AI_003 core with a fixed-60Hz Martian runtime. Martian Walker 520 still uses
-/// the compact 3D adaptation. Regular Martians scale by EnemyMaxLifeMultiplier and
+/// AI_075 over the Scutlix mount 391 AI_003 profile, and 381/382/383/385/386/389/391/520
+/// use the shared pure AI_003 core with a fixed-60Hz Martian runtime (520 takes the special
+/// ranged/flag17 branch). Regular Martians scale by EnemyMaxLifeMultiplier and
 /// EnemyDamageMultiplier with no life tweak.
 /// </summary>
 public partial class MartianEnemy : Entity
@@ -75,8 +75,9 @@ public partial class MartianEnemy : Entity
             "Projectile_438", "ScutlixRider", "NPC_390", 5),
         [391] = new("NPC_391", 6, 600, 30, 85, 0, 0, 4.2f, MartianBehavior.GroundMelee, 0.03125f, 60f, 40f,
             "", "Scutlix"),
-        // NPC 520 Martian Walker (100x114 per frame, fires Projectile 592, 35 -> 28 remap).
-        [520] = new("NPC_520", 8, 2000, 40, 60, 35, 28, 2.2f, MartianBehavior.GroundRanged, 0.03125f, 82f, 110f,
+        // NPC 520 Martian Walker (34x110 hitbox, 8 sprite frames, fires
+        // Projectile 592). Raw shot damage 35; outside 381..392 x0.8 remap.
+        [520] = new("NPC_520", 8, 2000, 40, 60, 35, 35, 2.2f, MartianBehavior.GroundRanged, 0.03125f, 34f, 110f,
             "Projectile_592", "MartianWalker"),
     };
 
@@ -167,7 +168,9 @@ public partial class MartianEnemy : Entity
             MaxHealth = maxLife,
             CurrentHealth = maxLife,
             Defense = data.Defense,
-            KnockbackResistance = flying ? 0.25f : 0.2f,
+            // Vanilla knockBackResist 0 (Martian Walker 520) maps to full
+            // resistance in this repo's inverted KnockbackResistance scale.
+            KnockbackResistance = npcId == 520 ? 1f : flying ? 0.25f : 0.2f,
         };
         enemy.AddChild(health);
         enemy.Health = health;

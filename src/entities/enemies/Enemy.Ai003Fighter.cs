@@ -110,7 +110,13 @@ public partial class Enemy
         public bool HasGigaZapper;
         public bool HasMartianBusyAction;
         public bool SkipStuckWhileAttacking;
+        public bool MartianRangedDoubleJitter;
+        public bool HasMartianWalkerAim;
         public float MartianRangedFireSpeedPx;
+        public float MartianRangedCycleTicks;
+        public float MartianRangedFireTick;
+        public float MartianRangedCloseRangePx;
+        public float MartianRangedMuzzleUpPx;
     }
 
     public struct Ai003FighterState
@@ -149,6 +155,8 @@ public partial class Enemy
         public bool GigaZapperShotTriggered;
         public Vector3 RangedShotVelocityPx;
         public Vector3 RangedShotOffsetPx;
+        public float WalkerAimTimer;
+        public float WalkerAimAngle;
     }
 
     public struct Ai003FighterContext
@@ -220,6 +228,10 @@ public partial class Enemy
         public int MartianAimFireJitterYPx;
         public int MartianAimFireScaleXPercent;
         public int MartianAimFireScaleYPercent;
+        public int MartianAimFireJitter2XPx;
+        public int MartianAimFireJitter2YPx;
+        public int MartianAimFireScale2XPercent;
+        public int MartianAimFireScale2YPercent;
         public int GigaZapperCooldownRoll;
     }
 
@@ -492,6 +504,15 @@ public partial class Enemy
     public const float Ai003FighterMartianRangedFireScaleMax = 115f;
     public const float Ai003FighterMartianRangedFireScaleFactor = 0.01f;
     public const float Ai003FighterMartianRangedMuzzleDownPx = 6f;
+    public const float Ai003FighterMartianRangedFireJitter2Scale = 0.6f;
+    public const float Ai003FighterMartianRangedFireScale2Min = 85f;
+    public const float Ai003FighterMartianRangedFireScale2Max = 115f;
+    public const float Ai003FighterMartianRangedFireScale2Factor = 0.015f;
+    public const float Ai003FighterMartianWalkerMuzzleUpPx = 35f;
+    public const float Ai003FighterMartianWalkerCycleTicks = 15f;
+    public const float Ai003FighterMartianWalkerFireTick = 7f;
+    public const float Ai003FighterMartianWalkerCloseRangePx = 400f;
+    public const float Ai003FighterMartianWalkerAimIntervalTicks = 6f;
     public const float Ai003FighterMartianGigaCycleTicks = 20f;
     public const float Ai003FighterMartianGigaJustHitTicks = -30f;
     public const float Ai003FighterMartianGigaBaseCooldownTicks = -10f;
@@ -669,7 +690,13 @@ public partial class Enemy
             bool gigaZapper = false,
             bool martianBusyAction = false,
             bool skipStuckWhileAttacking = false,
-            float martianRangedFireSpeed = 11f) =>
+            bool martianRangedDoubleJitter = false,
+            bool martianWalkerAim = false,
+            float martianRangedFireSpeed = 11f,
+            float martianRangedCycleTicks = Ai003FighterMartianRangedAttackCycleTicks,
+            float martianRangedFireTick = Ai003FighterMartianRangedFireTick,
+            float martianRangedCloseRangePx = Ai003FighterMartianRangedCloseRangePx,
+            float martianRangedMuzzleUpPx = -Ai003FighterMartianRangedMuzzleDownPx) =>
             new()
             {
                 Valid = true,
@@ -725,7 +752,13 @@ public partial class Enemy
                 HasGigaZapper = gigaZapper,
                 HasMartianBusyAction = martianBusyAction,
                 SkipStuckWhileAttacking = skipStuckWhileAttacking,
+                MartianRangedDoubleJitter = martianRangedDoubleJitter,
+                HasMartianWalkerAim = martianWalkerAim,
                 MartianRangedFireSpeedPx = martianRangedFireSpeed,
+                MartianRangedCycleTicks = martianRangedCycleTicks,
+                MartianRangedFireTick = martianRangedFireTick,
+                MartianRangedCloseRangePx = martianRangedCloseRangePx,
+                MartianRangedMuzzleUpPx = martianRangedMuzzleUpPx,
             };
         Ai003FighterProfile profile = typeId switch
         {
@@ -1071,6 +1104,21 @@ public partial class Enemy
             "MartianEnemy_391" or "Scutlix" => P(5f,
                 doorPushAllowed: false, accel: 0.25f, drag: 0.7f,
                 martianBusyAction: true),
+            // 520 Martian Walker: special AI_003 ranged branch, flag17
+            // 4/1/.7, cycle 15 / fire tick 7, speed 8, double jitter/scale,
+            // muzzle 35 px above center, 400 px close LOS, walker aim timer.
+            "MartianEnemy_520" or "MartianWalker" => P(4f,
+                doorPushAllowed: false, accel: 1f, drag: 0.7f,
+                martianRanged: true, martianBusyAction: true,
+                skipStuckWhileAttacking: true, martianRangedDoubleJitter: true,
+                martianWalkerAim: true, martianRangedFireSpeed: 8f,
+                martianRangedCycleTicks:
+                    Ai003FighterMartianWalkerCycleTicks,
+                martianRangedFireTick: Ai003FighterMartianWalkerFireTick,
+                martianRangedCloseRangePx:
+                    Ai003FighterMartianWalkerCloseRangePx,
+                martianRangedMuzzleUpPx:
+                    Ai003FighterMartianWalkerMuzzleUpPx),
 
             _ => default,
         };

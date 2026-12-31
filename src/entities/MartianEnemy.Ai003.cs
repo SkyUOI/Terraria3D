@@ -31,6 +31,7 @@ public partial class MartianEnemy
     private int _ai003MartianRangedShots;
     private int _ai003MartianLastRangedShotDamage;
     private Vector3 _ai003MartianLastRangedShotVelocityPx;
+    private Vector3 _ai003MartianLastRangedShotOrigin;
     private Vector3 _ai003MartianDisplayVelocity;
 
     public bool IsAi003Martian => _ai003MartianActive;
@@ -54,9 +55,13 @@ public partial class MartianEnemy
     public int Ai003MartianLastRangedShotDamage => _ai003MartianLastRangedShotDamage;
     public Vector3 Ai003MartianLastRangedShotVelocityPx =>
         _ai003MartianLastRangedShotVelocityPx;
+    public Vector3 Ai003MartianLastRangedShotOrigin =>
+        _ai003MartianLastRangedShotOrigin;
+    public float Ai003MartianWalkerAimTimer => _ai003MartianState.WalkerAimTimer;
+    public float Ai003MartianWalkerAimAngle => _ai003MartianState.WalkerAimAngle;
 
     public static bool IsAi003MartianNpc(int npcId) => npcId is
-        381 or 382 or 383 or 385 or 386 or 389 or 391;
+        381 or 382 or 383 or 385 or 386 or 389 or 391 or 520;
 
     private void EnsureAi003MartianConfigured()
     {
@@ -82,6 +87,7 @@ public partial class MartianEnemy
         _ai003MartianRangedShots = 0;
         _ai003MartianLastRangedShotDamage = 0;
         _ai003MartianLastRangedShotVelocityPx = Vector3.Zero;
+        _ai003MartianLastRangedShotOrigin = Vector3.Zero;
         _ai003MartianDisplayVelocity = Vector3.Zero;
     }
 
@@ -155,11 +161,12 @@ public partial class MartianEnemy
         return voxelY > surfaceHeight;
     }
 
-    private bool MartianAi003WorldCanHit(Player target)
+    private bool MartianAi003WorldCanHit(Player target,
+        float selfOffsetY = 0f)
     {
         var terrain = (GetTree()?.CurrentScene as Main)?.Terrain;
         if (terrain == null) return true;
-        Vector3 from = GlobalPosition;
+        Vector3 from = GlobalPosition + Vector3.Up * selfOffsetY;
         Vector3 to = target.GlobalPosition;
         Vector3 delta = to - from;
         float dist = delta.Length();
@@ -375,10 +382,21 @@ public partial class MartianEnemy
         bool closeLineOfSight = false;
         if (targetValid && target != null)
         {
-            attackLineOfSight = MartianAi003WorldCanHit(target);
-            closeLineOfSight = targetCenterDistancePx <
-                Enemy.Ai003FighterMartianRangedCloseRangePx &&
-                attackLineOfSight;
+            // NPC.cs 50297: Walker 520 start-attack LOS is from
+            // base.Top + (0,20), i.e. 35 px above center in Godot Y.
+            float attackLosOffsetY = NpcId == 520
+                ? Enemy.Ai003FighterMartianWalkerMuzzleUpPx *
+                    Enemy.Ai003FighterPixel
+                : 0f;
+            attackLineOfSight = MartianAi003WorldCanHit(
+                target, attackLosOffsetY);
+            float closeRangePx = _ai003MartianProfile
+                .MartianRangedCloseRangePx;
+            bool centerLineOfSight = attackLosOffsetY == 0f
+                ? attackLineOfSight
+                : MartianAi003WorldCanHit(target);
+            closeLineOfSight = targetCenterDistancePx < closeRangePx &&
+                centerLineOfSight;
         }
         bool engineerCapReached = false;
         if (_ai003MartianProfile.HasMartianEngineer)
@@ -428,6 +446,10 @@ public partial class MartianEnemy
             MartianAimFireJitterYPx = GD.RandRange(-100, 100),
             MartianAimFireScaleXPercent = GD.RandRange(85, 115),
             MartianAimFireScaleYPercent = GD.RandRange(85, 115),
+            MartianAimFireJitter2XPx = GD.RandRange(-100, 100),
+            MartianAimFireJitter2YPx = GD.RandRange(-100, 100),
+            MartianAimFireScale2XPercent = GD.RandRange(85, 115),
+            MartianAimFireScale2YPercent = GD.RandRange(85, 115),
             GigaZapperCooldownRoll = GD.RandRange(0, 2),
         };
 
@@ -512,7 +534,7 @@ public partial class MartianEnemy
     {
         if (main?.SpawnManager == null || main.Network?.IsClient == true) return;
         float px = Enemy.Ai003FighterPixel;
-        float extraUpdates = NpcId == 382 ? 4f : 1f;
+        float extraUpdates = NpcId is 382 or 520 ? 4f : 1f;
         Vector3 origin = GlobalPosition + state.RangedShotOffsetPx * px;
         Vector3 velocity = state.RangedShotVelocityPx *
             (px * 60f * extraUpdates);
@@ -538,6 +560,7 @@ public partial class MartianEnemy
         _ai003MartianRangedShots++;
         _ai003MartianLastRangedShotDamage = ShotDamage;
         _ai003MartianLastRangedShotVelocityPx = state.RangedShotVelocityPx;
+        _ai003MartianLastRangedShotOrigin = origin;
     }
 
     private void SpawnAi003GigaZapperProjectile(Main? main)

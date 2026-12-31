@@ -546,7 +546,9 @@ func test_martian_enemy_stats_scaling_turrets_and_bolts() -> void:
 	if expert_walker != null:
 		expert_walker.set_physics_process(false)
 		assert_int(int(expert_walker.Health.MaxHealth)).is_equal(4000)
-		assert_int(int(expert_walker.ShotDamage)).is_equal(56)
+		# NPC 520 is outside the 381..392 x0.8 damage remap; raw 35 * Expert 2 = 70.
+		assert_int(int(expert_walker.ShotDamage)).override_failure_message(
+			"Expert Martian Walker bolt should be 35*2=70").is_equal(70)
 	await _clear_groups(["martian_enemy"])
 
 	world.SetWorldDifficulty("Master")

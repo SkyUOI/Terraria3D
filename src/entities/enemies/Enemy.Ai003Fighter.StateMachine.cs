@@ -1254,9 +1254,10 @@ public partial class Enemy
 
         if (profile.HasMartianRanged)
         {
-            // NPC.cs 49828-50427 for Brain Scrambler 381 / Ray Gunner 382:
-            // 80-tick cycle, fire at ai[1] == 40, flag17 movement always runs
-            // at 2/.5/.8, close LOS <300 px resets stuck and forces drag.
+            // NPC.cs 49828-50427: Martian ranged branch. 381/382 use 80/40
+            // cycle, 2/.5/.8 and 300 px close LOS; 520 uses 15/7 cycle,
+            // 4/1/.7, 400 px close LOS, 8 px/tick, +35 px muzzle, double
+            // jitter/scale and localAI2/3 aim timer.
             if (state.Ai1 > 0f)
                 state.Ai1 -= 1f;
             if (justHit)
@@ -1273,6 +1274,10 @@ public partial class Enemy
                 Vector3.Up * ctx.VerticalCenterDeltaPx;
             float dx = toTargetPx.Dot(rangeAxis);
             float dyScreen = -toTargetPx.Y;
+            Vector3 muzzleTargetPx = toTargetPx -
+                Vector3.Up * profile.MartianRangedMuzzleUpPx;
+            float muzzleDx = muzzleTargetPx.Dot(rangeAxis);
+            float muzzleDyScreen = -muzzleTargetPx.Y;
             if (state.Ai2 > 0f)
             {
                 if (ctx.TargetValid &&
@@ -1281,20 +1286,33 @@ public partial class Enemy
                     SetAi003Heading(ref state, targetHeading);
                     heading = Normalize3Heading(state.Heading);
                 }
-                if (state.Ai1 == Ai003FighterMartianRangedFireTick)
+                if (state.Ai1 == profile.MartianRangedFireTick)
                 {
                     // NPC.cs 50048-50123: special jitter/scale replaces the
-                    // generic 10% lead for 381/382; 381 uses 11 px/tick and
-                    // 382 uses 7 px/tick; caster position is +6 px screen-down,
-                    // then advances one tick before spawn.
-                    float fx = dx + ctx.MartianAimFireJitterXPx *
+                    // generic 10% lead. 520 adds a second rand(-100,101)*0.6
+                    // and rand(85,116)*0.015 scale pass.
+                    // NPC.cs 49992-50043: fire aim starts at the caster
+                    // point (381/382 center +6 px screen-down; 520 base.Top
+                    // +20 px = center 35 px screen-up), not the center.
+                    float fx = muzzleDx + ctx.MartianAimFireJitterXPx *
                         Ai003FighterMartianRangedFireJitterScale;
-                    float fy = dyScreen + ctx.MartianAimFireJitterYPx *
+                    float fy = muzzleDyScreen + ctx.MartianAimFireJitterYPx *
                         Ai003FighterMartianRangedFireJitterScale;
                     fx *= ctx.MartianAimFireScaleXPercent *
                         Ai003FighterMartianRangedFireScaleFactor;
                     fy *= ctx.MartianAimFireScaleYPercent *
                         Ai003FighterMartianRangedFireScaleFactor;
+                    if (profile.MartianRangedDoubleJitter)
+                    {
+                        fx += ctx.MartianAimFireJitter2XPx *
+                            Ai003FighterMartianRangedFireJitter2Scale;
+                        fy += ctx.MartianAimFireJitter2YPx *
+                            Ai003FighterMartianRangedFireJitter2Scale;
+                        fx *= ctx.MartianAimFireScale2XPercent *
+                            Ai003FighterMartianRangedFireScale2Factor;
+                        fy *= ctx.MartianAimFireScale2YPercent *
+                            Ai003FighterMartianRangedFireScale2Factor;
+                    }
                     float length = Mathf.Sqrt(fx * fx + fy * fy);
                     float speed = profile.MartianRangedFireSpeedPx;
                     Vector3 velocityPx;
@@ -1310,8 +1328,8 @@ public partial class Enemy
                         velocityPx = rangeAxis * speed;
                     }
                     state.RangedShotVelocityPx = velocityPx;
-                    state.RangedShotOffsetPx = Vector3.Down *
-                        Ai003FighterMartianRangedMuzzleDownPx + velocityPx;
+                    state.RangedShotOffsetPx = Vector3.Up *
+                        profile.MartianRangedMuzzleUpPx + velocityPx;
                     state.ShotTriggered = true;
                     state.Ai2 = Ai003FighterMartianRangedDirectionCode(fx, fy);
                 }
@@ -1320,13 +1338,8 @@ public partial class Enemy
                     state.Ai2 = 0f;
                     state.Ai1 = 0f;
                 }
-                else
-                {
-                    Vector3 drawHorizontal =
-                        Horizontal3(state.VelocityPx) * 0.9f;
-                    state.VelocityPx.X = drawHorizontal.X;
-                    state.VelocityPx.Z = drawHorizontal.Z;
-                }
+                // NPC.cs 50286: flag17 (381/382/520, num160 == -1) skips the
+                // x0.9 attack draw-dampening branch entirely.
             }
             if (state.Ai2 <= 0f && state.VelocityPx.Y == 0f &&
                 state.Ai1 <= 0f && ctx.TargetValid &&
@@ -1344,13 +1357,13 @@ public partial class Enemy
                     state.VelocityPx.X = slowed.X;
                     state.VelocityPx.Z = slowed.Z;
                     state.Ai2 = Ai003FighterMartianRangedDirectionCode(ax, ay);
-                    state.Ai1 = Ai003FighterMartianRangedAttackCycleTicks;
+                    state.Ai1 = profile.MartianRangedCycleTicks;
                 }
             }
 
             bool closeLineOfSight =
                 ctx.TargetCenterDistancePx <
-                    Ai003FighterMartianRangedCloseRangePx &&
+                    profile.MartianRangedCloseRangePx &&
                 ctx.MartianCloseLineOfSight;
             if (closeLineOfSight)
                 state.Ai3 = 0f;
@@ -1361,29 +1374,42 @@ public partial class Enemy
             along = horizontal.Dot(heading);
             lateral = horizontal - heading * along;
             bool rangedOverspeed =
-                along > Ai003FighterMartianRangedMaxSpeedPx ||
-                along < -Ai003FighterMartianRangedMaxSpeedPx ||
+                along > maxSpeed || along < -maxSpeed ||
                 closeLineOfSight;
             if (rangedOverspeed)
             {
                 if (state.VelocityPx.Y == 0f)
                 {
-                    along *= Ai003FighterMartianRangedDrag;
-                    lateral *= Ai003FighterMartianRangedDrag;
+                    along *= drag;
+                    lateral *= drag;
                 }
             }
-            else if (along < Ai003FighterMartianRangedMaxSpeedPx)
+            else if (along < maxSpeed)
             {
-                along = Mathf.Min(Ai003FighterMartianRangedMaxSpeedPx,
-                    along + Ai003FighterMartianRangedAccelPx);
+                along = Mathf.Min(maxSpeed, along + accel);
             }
             if (state.VelocityPx.Y == 0f && !rangedOverspeed &&
                 lateral.LengthSquared() > 0.00000001f)
-                lateral *= Ai003FighterMartianRangedDrag;
+                lateral *= drag;
             horizontal = heading * along + lateral;
             state.VelocityPx.X = horizontal.X;
             state.VelocityPx.Z = horizontal.Z;
             along = horizontal.Dot(heading);
+
+            if (profile.HasMartianWalkerAim)
+            {
+                // NPC.cs 50420-50426: every 6 ticks store the angle from
+                // base.Top + (0,20) (self center +35 px Godot Y) to the player.
+                state.WalkerAimTimer += 1f;
+                if (state.WalkerAimTimer >=
+                    Ai003FighterMartianWalkerAimIntervalTicks)
+                {
+                    state.WalkerAimTimer = 0f;
+                    if (ctx.TargetValid)
+                        state.WalkerAimAngle = Mathf.Atan2(
+                            muzzleDyScreen, muzzleDx);
+                }
+            }
         }
 
         if (grounded)

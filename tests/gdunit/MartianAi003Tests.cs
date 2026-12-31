@@ -149,46 +149,59 @@ public partial class MartianAi003Tests
         AssertBool(s.ShotTriggered).IsFalse();
 
         // Fire tick after decrement 41 -> 40: 381 speed 11, no lead at fire,
-        // caster offset +6 px screen-down plus one tick velocity.
+        // aim from the caster point 6 px screen-down (Godot -Y), so a target
+        // at the same center height is 6 px above the muzzle.
         s = State(ai1: 41f, ai2: 3f);
         s = Enemy.StepAi003FighterState(s, scrambler,
             Ctx(horizDist: 300f, targetCenterDist: 300f,
                 martianAttackLos: true));
         AssertBool(s.ShotTriggered).IsTrue();
         AssertFloat(s.Ai1).IsEqual(40f);
-        AssertFloat(s.RangedShotVelocityPx.X).IsEqualApprox(11f, 0.001f);
-        AssertFloat(s.RangedShotVelocityPx.Y).IsEqualApprox(0f, 0.001f);
+        double len381 = System.Math.Sqrt(300.0 * 300.0 + 6.0 * 6.0);
+        float vx381 = (float)(300.0 / len381 * 11.0);
+        float vy381 = (float)(6.0 / len381 * 11.0);
+        AssertFloat(s.RangedShotVelocityPx.X).IsEqualApprox(vx381, 0.001f);
+        AssertFloat(s.RangedShotVelocityPx.Y).IsEqualApprox(vy381, 0.001f);
         AssertFloat(s.RangedShotVelocityPx.Length()).IsEqualApprox(11f, 0.001f);
-        AssertFloat(s.RangedShotOffsetPx.X).IsEqualApprox(11f, 0.001f);
-        AssertFloat(s.RangedShotOffsetPx.Y).IsEqualApprox(-6f, 0.001f);
+        // Shot origin is caster offset + one tick of velocity.
+        AssertFloat(s.RangedShotOffsetPx.X).IsEqualApprox(vx381, 0.001f);
+        AssertFloat(s.RangedShotOffsetPx.Y).IsEqualApprox(-6f + vy381, 0.001f);
         AssertFloat(s.Ai2).IsEqual(3f);
 
-        // 382 fire speed 7.
+        // 382 fire speed 7 from the same 6 px screen-down caster point.
         var g = State(ai1: 41f, ai2: 3f);
         g = Enemy.StepAi003FighterState(g, gunner,
             Ctx(horizDist: 300f, targetCenterDist: 300f));
         AssertBool(g.ShotTriggered).IsTrue();
+        double len382 = System.Math.Sqrt(300.0 * 300.0 + 6.0 * 6.0);
+        float vy382 = (float)(6.0 / len382 * 7.0);
         AssertFloat(g.RangedShotVelocityPx.Length()).IsEqualApprox(7f, 0.001f);
-        AssertFloat(g.RangedShotOffsetPx.Y).IsEqualApprox(-6f, 0.001f);
+        AssertFloat(g.RangedShotOffsetPx.Y).IsEqualApprox(-6f + vy382, 0.001f);
 
         // 381/382 fire jitter: (-100..100)*0.4 on X and screen-down Y, then
-        // x(85..115)*0.01. Here X=+50, screen-down=-50 -> Godot +Y.
+        // x(85..115)*0.01. Base screen-down is -6 (target above muzzle);
+        // X=+50, jitterY=-50*0.4=-20 -> -26 -> Godot +Y.
         s = State(ai1: 41f, ai2: 3f);
         s = Enemy.StepAi003FighterState(s, scrambler,
             Ctx(horizDist: 300f, targetCenterDist: 300f,
                 fireJitterX: 50, fireJitterY: -50));
-        double len = System.Math.Sqrt(320.0 * 320.0 + 20.0 * 20.0);
+        double len = System.Math.Sqrt(320.0 * 320.0 + 26.0 * 26.0);
         AssertFloat(s.RangedShotVelocityPx.X).IsEqualApprox(
             (float)(320.0 / len * 11.0), 0.001f);
         AssertFloat(s.RangedShotVelocityPx.Y).IsEqualApprox(
-            (float)(20.0 / len * 11.0), 0.001f);
+            (float)(26.0 / len * 11.0), 0.001f);
 
-        // Fire jitter scale applies independently after jitter.
+        // Fire jitter scale applies independently after jitter; direction
+        // still includes the 6 px caster offset.
         s = State(ai1: 41f, ai2: 3f);
         s = Enemy.StepAi003FighterState(s, scrambler,
             Ctx(horizDist: 300f, targetCenterDist: 300f,
                 fireScaleX: 50, fireScaleY: 50));
-        AssertFloat(s.RangedShotVelocityPx.X).IsEqualApprox(11f, 0.001f);
+        double scaledLen = System.Math.Sqrt(150.0 * 150.0 + 3.0 * 3.0);
+        AssertFloat(s.RangedShotVelocityPx.X).IsEqualApprox(
+            (float)(150.0 / scaledLen * 11.0), 0.001f);
+        AssertFloat(s.RangedShotVelocityPx.Y).IsEqualApprox(
+            (float)(3.0 / scaledLen * 11.0), 0.001f);
 
         // Start aim vertical below/above picks direction codes 1 and 5.
         var below = Enemy.StepAi003FighterState(State(), scrambler,

@@ -38,6 +38,8 @@ public partial class AmbientCritter : Entity
             InitializeAi065Runtime();
         else if (IsAi068Type(TypeId))
             InitializeAi068Runtime();
+        else if (Ai007Town.ResolveCritterProfile(TypeId).Valid)
+            InitializeAi007CritterRuntime();
         else if (IsAi066Type(TypeId))
             InitializeAi066Runtime();
         else if (IsAi115Type(TypeId))
@@ -178,6 +180,10 @@ public partial class AmbientCritter : Entity
             _isAi068 = false;
             _ai068Initialized = false;
         }
+        if (Ai007Town.ResolveCritterProfile(targetTypeId).Valid)
+            InitializeAi007CritterRuntime();
+        else if (_isAi007Critter)
+            DeactivateAi007CritterRuntime();
         Player?.MainScene?.WorldEvents?.RecordBestiarySight(targetTypeId);
     }
 
@@ -206,6 +212,22 @@ public partial class AmbientCritter : Entity
                 _wetProbeTimer = 0.15f;
                 if (TryTransformForWaterOrFall(IsWet(), falling))
                     Velocity = Vector3.Zero;
+            }
+        }
+        if (_isAi007Critter)
+        {
+            if (_ai007CritterType != TypeId)
+            {
+                if (Ai007Town.ResolveCritterProfile(TypeId).Valid)
+                    InitializeAi007CritterRuntime();
+                else
+                    DeactivateAi007CritterRuntime();
+            }
+            if (_isAi007Critter)
+            {
+                if (!TickEntityBaseStatus(dt)) return;
+                AdvanceAi007CritterRuntime(dt);
+                return;
             }
         }
         if (_isAi068)

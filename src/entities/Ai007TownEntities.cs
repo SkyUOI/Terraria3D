@@ -92,6 +92,7 @@ public static class Ai007Town
         public bool CollideY;
         public bool Wet;
         public bool NoGravity;
+        public float ShimmerTransparency;
         public bool TeleportHomeRequested;
         public bool DoorOpenRequested;
         public bool SittingForced;
@@ -169,6 +170,84 @@ public static class Ai007Town
         public int FacePlayerDirection;
         public bool SittingSpotAtFeet;
         public int SittingDirection;
+    }
+
+    public struct ShimmerContext
+    {
+        public bool WetCollision;
+        public bool LandingFound;
+        public float LandingDistancePx;
+    }
+
+    /// <summary>
+    /// Vanilla AI_007_TownEntities ai[0]==25 shimmer transform (NPC.cs
+    /// 44976-45052). The runtime performs the landing scan when ai1==0 and
+    /// ai2&lt;1 and reports LandingFound/LandingDistancePx; this pure step
+    /// handles ai2 countdown, transparency drain, ascend velocity, completion
+    /// reset and gravity. Completion resets ai[0..3], sets screen-up velocity
+    /// -4 (plus gravity below) and reports true so the runtime toggles the
+    /// shimmer variation and teleport visuals.
+    /// </summary>
+    public static bool StepShimmerState(ref State state,
+        in ShimmerContext ctx, out bool teleportLanded,
+        out bool completed)
+    {
+        teleportLanded = false;
+        completed = false;
+        if (state.Ai0 != 25f) return false;
+        if (state.Ai1 == 0f)
+            state.VelocityXPx = 0f;
+        state.Wet = false;
+        if (state.Ai1 == 0f && state.Ai2 < 1f && ctx.LandingFound)
+        {
+            teleportLanded = true;
+            if (ctx.LandingDistancePx >= 560f)
+                state.Ai2 = 30f;
+        }
+        if (state.Ai2 > 0f)
+        {
+            state.Ai2 -= 1f;
+            if (state.Ai2 <= 0f)
+                state.Ai1 = 1f;
+        }
+        else
+        {
+            state.Ai1 += 1f;
+            if (state.Ai1 >= 30f)
+            {
+                if (!ctx.WetCollision)
+                    state.ShimmerTransparency = Math.Clamp(
+                        state.ShimmerTransparency - 1f / 60f, 0f, 1f);
+                else
+                    state.Ai1 = 30f;
+                state.VelocityXPx = 0f;
+                state.VelocityYPx = -4f * state.ShimmerTransparency;
+            }
+            if (state.Ai1 >= 75f && state.ShimmerTransparency <= 0f)
+            {
+                state.Ai0 = 0f;
+                state.Ai1 = 0f;
+                state.Ai2 = 0f;
+                state.Ai3 = 0f;
+                state.VelocityXPx = 0f;
+                state.VelocityYPx = -4f;
+                state.LocalAi1 = 0f;
+                state.LocalAi2 = 0f;
+                state.LocalAi3 = 0f;
+                completed = true;
+            }
+        }
+        if (!state.NoGravity)
+        {
+            float gravity = Gravity;
+            float maxFall = MaxFall;
+            state.VelocityYPx += gravity;
+            if (state.VelocityYPx > maxFall)
+                state.VelocityYPx = maxFall;
+        }
+        if (MathF.Abs(state.VelocityXPx) < 0.005f)
+            state.VelocityXPx = 0f;
+        return true;
     }
 
     public static Profile ResolveProfile(string? typeId)

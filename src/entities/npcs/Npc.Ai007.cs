@@ -29,10 +29,12 @@ public partial class Npc
     private Terraria3D.PlacedHouseItem? _ai007DoorToClose;
     private Npc? _ai007SocialPartnerCandidate;
     private Terraria3D.PlacedHouseItem? _ai007SittingChair;
+    private bool _ai007ShimmerImmuneActive;
 
     public bool IsAi007Active => _ai007Active;
     public float Ai007Ai0 => _ai007State.Ai0;
     public float Ai007Ai1 => _ai007State.Ai1;
+    public float Ai007Ai2 => _ai007State.Ai2;
     public float Ai007LocalAi3 => _ai007State.LocalAi3;
     public int Ai007Direction => _ai007State.Direction;
     public float Ai007VelocityXPx => _ai007State.VelocityXPx;
@@ -47,6 +49,9 @@ public partial class Npc
     public int Ai007DoorInteractions { get; private set; }
     public int Ai007TicksProcessed { get; private set; }
     public int Ai007NextIntOverrideForTest { get; set; } = -1;
+    public int Ai007ShimmerTeleports { get; private set; }
+    public int Ai007ShimmerTransforms { get; private set; }
+    public float Ai007ShimmerTransparency => _ai007State.ShimmerTransparency;
 
     private void ConfigureAi007()
     {
@@ -202,9 +207,15 @@ public partial class Npc
         if (_ai007Profile.CanBreathUnderWater) return false;
         var fluids = Player?.MainScene?.FluidSystem;
         if (fluids == null) return false;
-        return fluids.GetFluidAt(GlobalPosition) != FluidType.None &&
-            fluids.GetFluidAt(GlobalPosition + Vector3.Up * _ai007HalfHeightWorld * 0.7f) !=
-                FluidType.None;
+        // Vanilla Collision.DrownCollision counts water/honey only; lava and
+        // shimmer never trigger the AI_007 drown branch.
+        bool Drownable(Vector3 pos)
+        {
+            FluidType fluid = fluids.GetFluidAt(pos);
+            return fluid == FluidType.Water || fluid == FluidType.Honey;
+        }
+        return Drownable(GlobalPosition) &&
+            Drownable(GlobalPosition + Vector3.Up * _ai007HalfHeightWorld * 0.7f);
     }
 
     private bool Ai007CanTeleportHome(Player? player)
@@ -232,7 +243,23 @@ public partial class Npc
     private void StepAi007RuntimeTick()
     {
         if (!_ai007Active || !_ai007Initialized || IsDead) return;
+        // External placement (Teleport APIs, rescue, tests) may move the NPC
+        // to a new Z plane; adopt it before locking the 2D X/Y plane.
+        if (Mathf.Abs(GlobalPosition.Z - _ai007ZLock) > 0.001f)
+            _ai007ZLock = GlobalPosition.Z;
         var main = Player?.MainScene;
+        if (ShimmerTownNpcIds.ContainsKey(TypeId))
+            _shimmerTransformCooldown = 2f;
+        if (_ai007State.Ai0 == 25f)
+        {
+            StepAi007ShimmerTick(main);
+            return;
+        }
+        if (_ai007ShimmerImmuneActive)
+        {
+            DamageImmune = false;
+            _ai007ShimmerImmuneActive = false;
+        }
         var player = Player;
         float px = Ai007Town.Pixel;
         Vector3 worldPos = GlobalPosition;
@@ -505,6 +532,7 @@ public partial class Npc
             _ai007PrevVelocityXPx = 0f;
             _ai007PrevVelocityYPx = 0f;
             _ai007HasPrevPosition = true;
+            UpdateAi007ShimmerCharge();
             return;
         }
 
@@ -610,6 +638,7 @@ public partial class Npc
                 Ai007DoorInteractions++;
             _ai007DoorToClose = null;
         }
+        UpdateAi007ShimmerCharge();
     }
 
     private static bool Ai007IsTalkState(float ai0) =>
@@ -799,6 +828,231 @@ public partial class Npc
             StepAi007RuntimeTick();
     }
 
+    private void UpdateAi007ShimmerCharge()
+    {
+        if (!_ai007Active || _ai007State.Ai0 == 25f ||
+            !ShimmerTownNpcIds.ContainsKey(TypeId))
+            return;
+        if (IsInShimmer())
+        {
+            _ai007State.ShimmerTransparency = Mathf.Min(1f,
+                _ai007State.ShimmerTransparency + 0.01f);
+            if (_ai007State.ShimmerTransparency > 0.9f)
+            {
+                _ai007State.Ai0 = 25f;
+                _ai007State.Ai1 = 0f;
+                _ai007State.Ai2 = 0f;
+                _ai007State.Ai3 = 0f;
+                _ai007State.ShimmerTransparency = 0.89f;
+                _ai007State.VelocityXPx = 0f;
+                _ai007ShimmerImmuneActive = true;
+                DamageImmune = true;
+            }
+        }
+        else if (_ai007State.ShimmerTransparency > 0f)
+        {
+            _ai007State.ShimmerTransparency = Mathf.Max(0f,
+                _ai007State.ShimmerTransparency - 0.001f);
+        }
+    }
+
+    private bool TryFindAi007ShimmerLandingSpot(Main? main, Vector3 anchor,
+        out Vector3 target)
+    {
+        target = anchor;
+        var terrain = main?.Terrain;
+        var fluids = main?.FluidSystem;
+        if (terrain == null || fluids == null) return false;
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return false;
+        float px = Ai007Town.Pixel;
+        float widthPx = _ai007WidthWorld / px;
+        float heightPx = _ai007HalfHeightWorld * 2f / px;
+        float widthLocal = _ai007WidthWorld / Constants.BlockSize;
+        float heightLocal = _ai007HalfHeightWorld * 2f / Constants.BlockSize;
+
+        bool BoxHasSolid(Vector3 worldCenter, float worldHeight)
+        {
+            Vector3 local = terrain.ToLocal(worldCenter);
+            float hw = widthLocal * 0.5f;
+            float hh = worldHeight / Constants.BlockSize * 0.5f;
+            int x0 = Mathf.FloorToInt(local.X - hw + 0.001f);
+            int x1 = Mathf.FloorToInt(local.X + hw - 0.001f);
+            int y0 = Mathf.FloorToInt(local.Y - hh + 0.001f);
+            int y1 = Mathf.FloorToInt(local.Y + hh - 0.001f);
+            int z0 = Mathf.FloorToInt(local.Z - hw + 0.001f);
+            int z1 = Mathf.FloorToInt(local.Z + hw - 0.001f);
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                    for (int z = z0; z <= z1; z++)
+                        if (Blocks.IsSolidModel((int)tool.GetVoxel(
+                            new Vector3I(x, y, z)))) return true;
+            return false;
+        }
+
+        bool BoxHasShimmer(Vector3 worldCenter, float worldHeight)
+        {
+            Vector3 local = terrain.ToLocal(worldCenter);
+            float hw = widthLocal * 0.5f;
+            float hh = worldHeight / Constants.BlockSize * 0.5f;
+            int x0 = Mathf.FloorToInt(local.X - hw);
+            int x1 = Mathf.FloorToInt(local.X + hw);
+            int y0 = Mathf.FloorToInt(local.Y - hh);
+            int y1 = Mathf.FloorToInt(local.Y + hh);
+            int z0 = Mathf.FloorToInt(local.Z);
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                    for (int z = z0; z <= z0; z++)
+                    {
+                        if (fluids.GetFluidAt(terrain.ToGlobal(
+                            new Vector3(x + 0.5f, y + 0.5f, z + 0.5f))) ==
+                            FluidType.Shimmer)
+                            return true;
+                    }
+            return false;
+        }
+
+        bool SpotFree(int tileX, int tileY, out Vector3 world)
+        {
+            float topScreenX = tileX * 16f - widthPx * 0.5f;
+            float topScreenY = tileY * 16f - heightPx;
+            float centerScreenX = topScreenX + widthPx * 0.5f;
+            float centerScreenY = topScreenY + heightPx * 0.5f;
+            world = new Vector3(centerScreenX * px, -centerScreenY * px,
+                _ai007ZLock);
+            if (BoxHasSolid(world, _ai007HalfHeightWorld * 2f)) return false;
+            // Landing spot must have solid support within 100px below feet.
+            Vector3 supportCenter = world - Vector3.Up *
+                (_ai007HalfHeightWorld * 0.5f + 50f * px);
+            if (!BoxHasSolid(supportCenter, 100f * px)) return false;
+            // Reject if any shimmer exists in the landing height + 100px below.
+            float totalHeight = _ai007HalfHeightWorld * 2f + 100f * px;
+            Vector3 wetCenter = world - Vector3.Up * (50f * px);
+            if (BoxHasShimmer(wetCenter, totalHeight)) return false;
+            return true;
+        }
+
+        bool FindSpotWithoutShimmer(int startX, int startY, int expand,
+            out Vector3 found)
+        {
+            found = default;
+            for (int i = 0; i < expand; i++)
+            {
+                if (SpotFree(startX - i, startY - expand, out found)) return true;
+                if (SpotFree(startX + i, startY - expand, out found)) return true;
+                if (SpotFree(startX - i, startY + expand, out found)) return true;
+                if (SpotFree(startX + i, startY + expand, out found)) return true;
+            }
+            for (int j = 0; j < expand; j++)
+            {
+                if (SpotFree(startX - expand, startY - j, out found)) return true;
+                if (SpotFree(startX + expand, startY - j, out found)) return true;
+                if (SpotFree(startX - expand, startY + j, out found)) return true;
+                if (SpotFree(startX + expand, startY + j, out found)) return true;
+            }
+            return false;
+        }
+
+        float centerScreenX = GlobalPosition.X / px;
+        float bottomScreenY = (-GlobalPosition.Y / px) + heightPx * 0.5f;
+        int curX = Mathf.FloorToInt(centerScreenX / 16f);
+        int curY = Mathf.FloorToInt(bottomScreenY / 16f);
+        bool bro = !HasMovedIn &&
+            (!_ai007HasHomeFloor || _ai007HomeFloorX < 0);
+
+        for (int i = 1; i < 30; i += 2)
+            if (FindSpotWithoutShimmer(curX, curY, i, out target))
+                return true;
+        if (_ai007HasHomeFloor)
+        {
+            for (int j = 1; j < 30; j += 2)
+                if (FindSpotWithoutShimmer(_ai007HomeFloorX,
+                    _ai007HomeFloorY, j, out target))
+                    return true;
+        }
+        int startExp = bro ? 30 : 0;
+        for (int k = startExp; k < 60; k += 2)
+            if (FindSpotWithoutShimmer(curX, curY, k, out target))
+                return true;
+        if (_ai007HasHomeFloor)
+        {
+            for (int l = 30; l < 60; l += 2)
+                if (FindSpotWithoutShimmer(_ai007HomeFloorX,
+                    _ai007HomeFloorY, l, out target))
+                    return true;
+        }
+        return false;
+    }
+
+    private void StepAi007ShimmerTick(Main? main)
+    {
+        float px = Ai007Town.Pixel;
+        DamageImmune = true;
+        _ai007ShimmerImmuneActive = true;
+        _ai007State.PositionXPx = GlobalPosition.X / px;
+        _ai007State.PositionYPx = -GlobalPosition.Y / px;
+        var ctx = new Ai007Town.ShimmerContext();
+        if (_ai007State.Ai1 == 0f && _ai007State.Ai2 < 1f)
+        {
+            Vector3 oldPos = GlobalPosition;
+            if (TryFindAi007ShimmerLandingSpot(main, oldPos,
+                out Vector3 landing))
+            {
+                GlobalPosition = new Vector3(landing.X, landing.Y,
+                    _ai007ZLock);
+                ctx.LandingFound = true;
+                ctx.LandingDistancePx = landing.DistanceTo(oldPos) / px;
+            }
+        }
+        ctx.WetCollision = Ai007IsWet();
+        Ai007Town.StepShimmerState(ref _ai007State, ctx,
+            out bool teleported, out bool completed);
+        if (teleported)
+            Ai007ShimmerTeleports++;
+        if (completed)
+        {
+            TransformWithShimmer();
+            Ai007ShimmerTransforms++;
+            DamageImmune = false;
+            _ai007ShimmerImmuneActive = false;
+        }
+        Ai007TicksProcessed++;
+        _ai007State.PositionXPx = GlobalPosition.X / px;
+        _ai007State.PositionYPx = -GlobalPosition.Y / px;
+
+        // Shimmer state 25 vertical motion (same capsule collision as normal).
+        Vector3 motion = new(_ai007State.VelocityXPx * px,
+            -_ai007State.VelocityYPx * px, 0f);
+        if (motion.LengthSquared() > 0.0000000001f)
+        {
+            var collision = MoveAndCollide(motion);
+            if (collision != null)
+            {
+                Vector3 normal = collision.GetNormal();
+                if (normal.Y > 0.5f && _ai007State.VelocityYPx >= 0f)
+                    _ai007State.VelocityYPx = 0f;
+                else if (normal.Y < -0.5f && _ai007State.VelocityYPx <= 0f)
+                    _ai007State.VelocityYPx = 0f;
+            }
+        }
+        bool floorProbe = TestMove(GlobalTransform, Vector3.Down * 0.05f);
+        if (floorProbe && _ai007State.VelocityYPx >= 0f)
+        {
+            _ai007State.OnFloor = true;
+            _ai007State.VelocityYPx = 0f;
+        }
+        else
+        {
+            _ai007State.OnFloor = false;
+        }
+        GlobalPosition = new Vector3(GlobalPosition.X, GlobalPosition.Y,
+            _ai007ZLock);
+        _ai007State.PositionXPx = GlobalPosition.X / px;
+        _ai007State.PositionYPx = -GlobalPosition.Y / px;
+        Velocity = new Vector3(_ai007State.VelocityXPx * px * 60f,
+            -_ai007State.VelocityYPx * px * 60f, 0f);
+    }
+
     public void ResetAi007ForTest(int direction)
     {
         if (!_ai007Active) return;
@@ -810,6 +1064,8 @@ public partial class Npc
         _ai007State.OnFloor = Ai007IsOnFloorProbe();
         _ai007HasPrevPosition = false;
         _ai007TickAccumulator = 0f;
+        _ai007ShimmerImmuneActive = false;
+        DamageImmune = false;
     }
 
     public void SetAi007StateForTest(float ai0, float ai1, float ai2,

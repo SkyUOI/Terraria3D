@@ -342,7 +342,9 @@ func test_player_phase_sink_and_town_npc_shimmer_variation() -> void:
 		guide.velocity = Vector3.ZERO
 		guide.set_physics_process(true)
 		var toggled := false
-		for _i in range(180):
+		# Vanilla AI_007: 91 ticks shimmerTransparency charge, then ai[0]=25
+		# landing scan + 30-tick send countdown + 75-tick transparency/ascend.
+		for _i in range(360):
 			await get_tree().physics_frame
 			if int(guide.ShimmerTransformCount) >= 1:
 				toggled = true

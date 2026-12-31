@@ -661,4 +661,91 @@ public partial class Ai007TownTests
         AssertBool(dogSit.SittingTriggered).IsFalse();
         AssertFloat(dogSit.Ai0).IsEqual(1f);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void Ai007ShimmerState25ScanCooldownTransparencyAndCompletionMatchVanilla()
+    {
+        // ai0=25: ai1==0 zeros vx, wet false, far landing sets ai2=30.
+        var state = State(ai0: 25f, ai1: 0f, direction: 1, vx: 2f);
+        state.ShimmerTransparency = 0.89f;
+        var farCtx = new Ai007Town.ShimmerContext
+        {
+            LandingFound = true,
+            LandingDistancePx = 600f,
+            WetCollision = false,
+        };
+        bool active = Ai007Town.StepShimmerState(ref state, farCtx,
+            out bool teleported, out bool completed);
+        AssertBool(active).IsTrue();
+        AssertBool(teleported).IsTrue();
+        AssertBool(completed).IsFalse();
+        AssertFloat(state.VelocityXPx).IsEqual(0f);
+        // Teleport sets ai2=30, then the same tick decrements it to 29.
+        AssertFloat(state.Ai2).IsEqual(29f);
+        AssertFloat(state.Ai1).IsEqual(0f);
+        AssertFloat(state.ShimmerTransparency).IsEqual(0.89f);
+        AssertFloat(state.VelocityYPx).IsEqual(0.3f); // gravity only this tick
+        // ai2 counts down without ai1 progress until it reaches 0 -> ai1=1.
+        for (int i = 0; i < 28; i++)
+            Ai007Town.StepShimmerState(ref state, farCtx, out _, out _);
+        AssertFloat(state.Ai2).IsEqual(1f);
+        AssertFloat(state.Ai1).IsEqual(0f);
+        Ai007Town.StepShimmerState(ref state, new Ai007Town.ShimmerContext(),
+            out _, out _);
+        AssertFloat(state.Ai2).IsEqual(0f);
+        AssertFloat(state.Ai1).IsEqual(1f);
+
+        // Near landing (<560) leaves ai2=0 and continues normal state 25 progress.
+        var near = State(ai0: 25f, ai1: 0f, direction: 1);
+        near.ShimmerTransparency = 0.89f;
+        var nearCtx = new Ai007Town.ShimmerContext
+        {
+            LandingFound = true,
+            LandingDistancePx = 100f,
+        };
+        Ai007Town.StepShimmerState(ref near, nearCtx, out bool nearTeleport,
+            out _);
+        AssertBool(nearTeleport).IsTrue();
+        AssertFloat(near.Ai2).IsEqual(0f);
+        AssertFloat(near.Ai1).IsEqual(1f);
+
+        // Wet collision holds ai1 at 30 and transparency; velocity = -4*transp + .3.
+        var wet = State(ai0: 25f, ai1: 29f, direction: 1);
+        wet.ShimmerTransparency = 0.89f;
+        var wetCtx = new Ai007Town.ShimmerContext { WetCollision = true };
+        Ai007Town.StepShimmerState(ref wet, wetCtx, out _, out _);
+        AssertFloat(wet.Ai1).IsEqual(30f);
+        AssertFloat(wet.ShimmerTransparency).IsEqual(0.89f);
+        AssertFloat(wet.VelocityYPx).IsEqualApprox(-4f * 0.89f + 0.3f, 0.0001f);
+
+        // Dry collision drains transparency 1/60 per tick after ai1>=30 and
+        // completes at ai1>=75 with transparency 0: reset ai, vy=-4 + gravity .3.
+        var dry = State(ai0: 25f, ai1: 29f, direction: 1);
+        dry.ShimmerTransparency = 0.89f;
+        bool done = false;
+        int steps = 0;
+        while (!done && steps < 120)
+        {
+            Ai007Town.StepShimmerState(ref dry,
+                new Ai007Town.ShimmerContext { WetCollision = false },
+                out _, out done);
+            steps++;
+        }
+        AssertBool(done).IsTrue();
+        AssertInt(steps).IsEqual(54);
+        AssertFloat(dry.Ai0).IsEqual(0f);
+        AssertFloat(dry.Ai1).IsEqual(0f);
+        AssertFloat(dry.Ai2).IsEqual(0f);
+        AssertFloat(dry.Ai3).IsEqual(0f);
+        AssertFloat(dry.ShimmerTransparency).IsEqual(0f);
+        AssertFloat(dry.VelocityXPx).IsEqual(0f);
+        AssertFloat(dry.VelocityYPx).IsEqualApprox(-3.7f, 0.0001f);
+
+        // Non-25 state is passed through unchanged.
+        var notShimmer = State(ai0: 0f, ai1: 500f);
+        AssertBool(Ai007Town.StepShimmerState(ref notShimmer,
+            new Ai007Town.ShimmerContext(), out _, out _)).IsFalse();
+        AssertFloat(notShimmer.Ai0).IsEqual(0f);
+    }
 }

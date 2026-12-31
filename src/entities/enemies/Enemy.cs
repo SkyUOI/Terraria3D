@@ -1299,6 +1299,12 @@ public partial class Enemy : Entity
             // Vanilla AI_008 caster teleport/summon loop (Dark Caster, Tim, Fire Imp).
             TickCaster((float)delta);
             _model3d?.Update((float)delta);
+            if (_casterSkipBasePhysicsThisTick)
+            {
+                TickEntityBaseStatus((float)delta);
+                Velocity = Vector3.Zero;
+                return;
+            }
             base._PhysicsProcess(delta);
             return;
         }

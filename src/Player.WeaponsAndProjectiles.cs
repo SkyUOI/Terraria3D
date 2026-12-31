@@ -161,7 +161,7 @@ public partial class Player
         };
         _main.AddChild(minion);
         _activeMinions.Add(minion);
-        if (playSound && !TryPlayItemUseSound(staffId, -5f))
+        if (playSound && !TryPlayItemUseSound(staffId))
             SoundManager.PlayMagic();
         return minion;
     }

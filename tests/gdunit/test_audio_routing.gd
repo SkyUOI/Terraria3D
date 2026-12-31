@@ -118,7 +118,8 @@ func test_catalog_and_spatial_sfx():
 	assert_float(float(sm.DefaultSpatialDistance)).is_equal(42.0)
 	var root_3d: Node = sm.get_node("SpatialSfxRoot")
 	assert_object(root_3d).is_not_null()
-	assert_int(root_3d.get_child_count()).is_equal(24)
+	# 24 pooled one-shot voices + 2 persistent Liquid_0/Liquid_1 loop channels.
+	assert_int(root_3d.get_child_count()).is_equal(26)
 	var probe_voice: AudioStreamPlayer3D = root_3d.get_child(0)
 	assert_str(str(probe_voice.bus)).is_equal("Effects")
 	assert_float(float(probe_voice.unit_size)).is_equal(4.0)

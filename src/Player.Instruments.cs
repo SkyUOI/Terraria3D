@@ -169,7 +169,7 @@ public partial class Player
             range > 1f / 6f ? 52 : 50;
         var sm = SoundManager.Instance;
         if (sm == null || !GodotObject.IsInstanceValid(sm)) return;
-        sm.PlayLegacy(legacyType, 1, GlobalPosition, 1f, pitchOffset, -4f);
+        sm.PlayLegacy(legacyType, 1, GlobalPosition, 1f, pitchOffset, 0f);
         LastInstrumentSoundName = $"Item_{legacyType + 86}";
         InstrumentUseCount++;
     }

@@ -25,16 +25,16 @@ public partial class Player
     /// pitch variance and random Item_1/18/19 or trackable variant roll).
     /// Returns false when the item has no UseSound or playback is unavailable.
     /// </summary>
-    private bool TryPlayItemUseSound(string? itemId, float volumeDb = -4f, float pitchOffset = 0f) =>
+    private bool TryPlayItemUseSound(string? itemId, float volumeDb = 0f, float pitchOffset = 0f) =>
         !string.IsNullOrEmpty(itemId) &&
         SoundManager.PlayItemUse(itemId!, GlobalPosition, 1f, pitchOffset, volumeDb);
 
     private void PlayItemUseOrSound(
         string? itemId,
         string fallbackSound,
-        float fallbackVolumeDb = -4f,
+        float fallbackVolumeDb = 0f,
         float fallbackPitchJitter = 0.08f,
-        float useVolumeDb = -4f)
+        float useVolumeDb = 0f)
     {
         if (TryPlayItemUseSound(itemId, useVolumeDb)) return;
         SoundManager.Play(fallbackSound, fallbackVolumeDb, fallbackPitchJitter);
@@ -46,14 +46,14 @@ public partial class Player
         Vector3 position,
         string fallbackSound,
         float fallbackPitchJitter = 0.08f,
-        float useVolumeDb = -4f)
+        float useVolumeDb = 0f)
     {
         if (!string.IsNullOrEmpty(itemId) &&
             SoundManager.PlayItemUse(itemId!, position, 1f, 0f, useVolumeDb)) return;
         SoundManager.PlayAt(fallbackSound, position, useVolumeDb, fallbackPitchJitter);
     }
 
-    private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = -6f, float pitchOffset = 0f)
+    private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
     {
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
         // TheAxe plays its Item47 instrument note in the side-effect hook below.
@@ -62,14 +62,14 @@ public partial class Player
         return false;
     }
 
-    private bool PlayItemUseOrBow(items.ItemStack selected, float useVolumeDb = -5f, float pitchOffset = 0f)
+    private bool PlayItemUseOrBow(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
     {
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
         SoundManager.PlayBow();
         return false;
     }
 
-    private bool PlayItemUseOrMagic(items.ItemStack selected, float useVolumeDb = -5f, float pitchOffset = 0f)
+    private bool PlayItemUseOrMagic(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
     {
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
         SoundManager.PlayMagic();

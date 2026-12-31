@@ -490,6 +490,8 @@ public partial class SoundManager : Node
     }
     public string LastPlayedSound { get; private set; } = string.Empty;
     public float LastPlayedVolumeScale { get; private set; } = 1f;
+    /// <summary>Final Godot volume dB written for the most recent sound (unity 0 dB at vanilla volume 1).</summary>
+    public float LastPlayedVolumeDb { get; private set; }
     public float LastPlayedPitchOffset { get; private set; }
     public float LastPlayedPitchJitter { get; private set; }
     /// <summary>Bus used by the most recent 2D sound (Effects or Ambient).</summary>
@@ -518,6 +520,8 @@ public partial class SoundManager : Node
     public string PreviousSpatialSound { get; private set; } = string.Empty;
     public Vector3 PreviousSpatialPosition { get; private set; }
     public float LastSpatialMaxDistance { get; private set; }
+    /// <summary>Final Godot volume dB written for the most recent spatial SFX.</summary>
+    public float LastSpatialVolumeDb { get; private set; }
     /// <summary>Bus used by the most recent spatial SFX (Effects or Ambient).</summary>
     public string LastSpatialBus { get; private set; } = "Effects";
     public int SpatialPoolSize => Pool3DSize;
@@ -809,7 +813,7 @@ public partial class SoundManager : Node
 
     // ── 2D pooled SFX ────────────────────────────────────────────────
 
-    public void PlaySound(string soundName, float volumeDb = -4f, float pitchJitter = 0.08f) =>
+    public void PlaySound(string soundName, float volumeDb = 0f, float pitchJitter = 0.08f) =>
         PlaySoundInternal(soundName, volumeDb, pitchJitter, 0f, 1f);
 
     private void PlaySoundInternal(string soundName, float volumeDb, float pitchJitter,
@@ -822,6 +826,7 @@ public partial class SoundManager : Node
         PlayedCount++;
         LastPlayedSound = soundName;
         LastPlayedVolumeScale = effectiveScale;
+        LastPlayedVolumeDb = effectiveDb;
         LastPlayedPitchOffset = pitchOffset;
         LastPlayedPitchJitter = pitchJitter;
         LastSoundBus = ResolveSfxBus(ambient);
@@ -842,7 +847,7 @@ public partial class SoundManager : Node
         ch.Play();
     }
 
-    public static void Play(string soundName, float volumeDb = -4f, float pitchJitter = 0.08f) =>
+    public static void Play(string soundName, float volumeDb = 0f, float pitchJitter = 0.08f) =>
         Instance?.PlaySound(soundName, volumeDb, pitchJitter);
 
     // ── 3D pooled SFX ────────────────────────────────────────────────
@@ -851,7 +856,7 @@ public partial class SoundManager : Node
     /// Positional pooled SFX. Works in headless tests for routing telemetry; playback is skipped
     /// without an audio display. Reuses the 24-voice ring buffer to avoid node churn during combat.
     /// </summary>
-    public void PlaySound3D(string soundName, Vector3 worldPosition, float volumeDb = -4f,
+    public void PlaySound3D(string soundName, Vector3 worldPosition, float volumeDb = 0f,
         float pitchJitter = 0.08f, float maxDistance = 0f)
     {
         bool ambient = IsAmbientSoundName(soundName);
@@ -869,12 +874,13 @@ public partial class SoundManager : Node
 
     private void RecordSpatialPlayTelemetry(string soundName, Vector3 worldPosition,
         float volumeScale, float pitchOffset, float pitchJitter, float maxDistance,
-        bool ambient)
+        bool ambient, float volumeDb)
     {
         PlayedCount++;
         SpatialPlayedCount++;
         LastPlayedSound = soundName;
         LastPlayedVolumeScale = volumeScale;
+        LastPlayedVolumeDb = volumeDb;
         LastPlayedPitchOffset = pitchOffset;
         LastPlayedPitchJitter = pitchJitter;
         PreviousSpatialSound = LastSpatialSound;
@@ -882,6 +888,7 @@ public partial class SoundManager : Node
         LastSpatialSound = soundName;
         LastSpatialPosition = worldPosition;
         LastSpatialMaxDistance = maxDistance > 0f ? maxDistance : DefaultSpatialMaxDistance;
+        LastSpatialVolumeDb = volumeDb;
         LastSpatialBus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
     }
 
@@ -891,7 +898,7 @@ public partial class SoundManager : Node
     {
         if (string.IsNullOrEmpty(soundName)) return -1;
         RecordSpatialPlayTelemetry(soundName, worldPosition, volumeScale, pitchOffset,
-            pitchJitter, maxDistance, ambient);
+            pitchJitter, maxDistance, ambient, volumeDb);
         var stream = LocalAssets.Sound(soundName);
         if (stream == null)
         {
@@ -918,7 +925,7 @@ public partial class SoundManager : Node
         return channelIndex;
     }
 
-    public static void PlayAt(string soundName, Vector3 worldPosition, float volumeDb = -4f,
+    public static void PlayAt(string soundName, Vector3 worldPosition, float volumeDb = 0f,
         float pitchJitter = 0.08f, float maxDistance = 0f) =>
         Instance?.PlaySound3D(soundName, worldPosition, volumeDb, pitchJitter, maxDistance);
 
@@ -952,7 +959,7 @@ public partial class SoundManager : Node
     /// pooled spatial bus, applying its source volume/pitch rules.
     /// </summary>
     public void PlayLegacy(int type, int style, Vector3 position) =>
-        PlayLegacyWithRoll(type, style, position, 1f, 0f, -4f, null);
+        PlayLegacyWithRoll(type, style, position, 1f, 0f, 0f, null);
 
     public void PlayLegacy(int type, int style, Vector3 position, float volumeScale, float pitchOffset, float volumeDb) =>
         PlayLegacyWithRoll(type, style, position, volumeScale, pitchOffset, volumeDb, null);
@@ -1119,7 +1126,8 @@ public partial class SoundManager : Node
             _liquidPitchOffset[channel] = finalPitch;
             _liquidPosition[channel] = worldPos;
             RecordSpatialLoopUpdate(resolution.Sound, worldPos, totalScale, finalPitch,
-                resolution.PitchJitter, ambient);
+                resolution.PitchJitter, ambient,
+                volumeDb + Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f)));
             LiquidLoopUpdateCount++;
             return true;
         }
@@ -1128,7 +1136,8 @@ public partial class SoundManager : Node
         float length = stream != null && stream.GetLength() > 0.0
             ? (float)stream.GetLength() : 0f;
         RecordSpatialPlayTelemetry(resolution.Sound, worldPos, totalScale, finalPitch,
-            resolution.PitchJitter, 0f, ambient);
+            resolution.PitchJitter, 0f, ambient,
+            volumeDb + Mathf.LinearToDb(Mathf.Max(totalScale, 0.0001f)));
         if (stream == null)
             SpatialMissingCount++;
         ApplyLiquidLoopVoice(
@@ -1190,15 +1199,17 @@ public partial class SoundManager : Node
 
     private void RecordSpatialLoopUpdate(
         string soundName, Vector3 worldPos, float volumeScale, float pitchOffset,
-        float pitchJitter, bool ambient)
+        float pitchJitter, bool ambient, float volumeDb)
     {
         LastPlayedSound = soundName;
         LastPlayedVolumeScale = volumeScale;
+        LastPlayedVolumeDb = volumeDb;
         LastPlayedPitchOffset = pitchOffset;
         LastPlayedPitchJitter = pitchJitter;
         LastSpatialSound = soundName;
         LastSpatialPosition = worldPos;
         LastSpatialMaxDistance = DefaultSpatialMaxDistance;
+        LastSpatialVolumeDb = volumeDb;
         LastSpatialBus = ResolveSfxBus(ambient || IsAmbientSoundName(soundName));
     }
 
@@ -1321,10 +1332,10 @@ public partial class SoundManager : Node
     /// metadata (Item style variations and trackable variation pools included).
     /// </summary>
     public static bool PlayItemUse(string itemId) =>
-        PlayItemUseWithRoll(itemId, null, 1f, 0f, -4f, null);
+        PlayItemUseWithRoll(itemId, null, 1f, 0f, 0f, null);
 
     public static bool PlayItemUse(string itemId, Vector3 position) =>
-        PlayItemUseWithRoll(itemId, position, 1f, 0f, -4f, null);
+        PlayItemUseWithRoll(itemId, position, 1f, 0f, 0f, null);
 
     public static bool PlayItemUse(string itemId, Vector3 position, float volumeScale, float pitchOffset, float volumeDb) =>
         PlayItemUseWithRoll(itemId, position, volumeScale, pitchOffset, volumeDb, null);
@@ -1354,16 +1365,23 @@ public partial class SoundManager : Node
         return true;
     }
 
-    private static string PickDigSound(string blockId) => blockId switch
+    private static LegacyImpactCue ResolveDigCue(string blockId) => blockId switch
     {
-        "Stone" or "CopperOre" or "IronOre" or "SilverOre" or "GoldOre" or "CobaltOre" or "PalladiumOre" or "MythrilOre" or "OrichalcumOre" or "AdamantiteOre" or "TitaniumOre" or "Meteorite" or "MeteoriteBrick" or "Hellstone" or "Obsidian" => $"Tink_{GD.RandRange(0, 2)}",
-        "Grass" or "Leaves" => "Grass",
-        _ => $"Dig_{GD.RandRange(0, 2)}",
+        "Stone" or "CopperOre" or "IronOre" or "SilverOre" or "GoldOre" or "CobaltOre" or "PalladiumOre" or "MythrilOre" or "OrichalcumOre" or "AdamantiteOre" or "TitaniumOre" or "Meteorite" or "MeteoriteBrick" or "Hellstone" or "Obsidian" => new(21, 1),
+        "Grass" or "Leaves" => new(6, 1),
+        _ => new(0, 1),
     };
 
-    public static void PlayDig(string blockId) => PlaySpatial(PickDigSound(blockId), null, -5f, 0.1f);
-    public static void PlayDig(string blockId, Vector3 position) =>
-        PlaySpatial(PickDigSound(blockId), position, -5f, 0.1f);
+    private static void PlayDigAt(string blockId, Vector3? position)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return;
+        Vector3 origin = position ?? inst.DefaultSpatialOrigin(preferBoss: false);
+        PlayLegacyImpactCue(ResolveDigCue(blockId), null, origin);
+    }
+
+    public static void PlayDig(string blockId) => PlayDigAt(blockId, null);
+    public static void PlayDig(string blockId, Vector3 position) => PlayDigAt(blockId, position);
 
     /// <summary>
     /// Vanilla <c>SoundEngine.PlaySound(LegacySoundStyle type, ...)</c>: looks up the
@@ -1608,7 +1626,7 @@ public partial class SoundManager : Node
         if (inst._audioEnabled) voice.Play();
         inst._trackedLoopedSounds.Add(entry);
         inst.RecordSpatialPlayTelemetry(sound, position, entry.EffectiveVolume, randomPitch,
-            0f, 0f, ambient);
+            0f, 0f, ambient, Mathf.LinearToDb(Mathf.Max(entry.EffectiveVolume, 0.0001f)));
         inst.TrackedSoundStartCount++;
         return handle;
     }
@@ -1638,51 +1656,133 @@ public partial class SoundManager : Node
 
     private static readonly HashSet<int> CoinSoundTiles = [330, 331, 332, 333];
 
+    private readonly record struct LegacyImpactCue(
+        int Type, int Style, int VariantCount = 0, bool PickStyle = false);
+
+    private static int NormalizeRoll(int count, int? roll) =>
+        ((roll ?? GD.RandRange(0, count - 1)) % count + count) % count;
+
+    private static Func<int, int, int>? RollNextInt(int? roll)
+    {
+        if (roll == null) return null;
+        int rollValue = roll.Value;
+        return (min, max) =>
+        {
+            int count = max - min;
+            if (count <= 0) return min;
+            return min + ((rollValue % count) + count) % count;
+        };
+    }
+
+    private static LegacySoundResolution? ResolveImpactLegacy(LegacyImpactCue cue, int? roll)
+    {
+        int style = cue.PickStyle
+            ? cue.Style + NormalizeRoll(cue.VariantCount, roll)
+            : cue.Style;
+        return VanillaLegacySoundCatalog.Resolve(cue.Type, style, RollNextInt(roll));
+    }
+
+    private static bool TryResolveTileImpactCue(int tileId, bool broke, out LegacyImpactCue cue)
+    {
+        if (tileId == 138)
+        {
+            cue = default;
+            return false;
+        }
+        if (tileId is 127 or 623)
+            cue = new(2, 27);
+        else if (tileId is 147 or 224)
+            cue = new(2, 48, VariantCount: 2, PickStyle: true);
+        else if (tileId is 161 or 163 or 164 or 200 or 541 or 736)
+            cue = new(2, 50);
+        else if (GrassSoundTiles.Contains(tileId))
+            cue = new(6, 1);
+        else if (tileId is 481 or 482 or 483)
+            cue = new(2, 127);
+        else if (tileId == 485)
+            cue = new(4, 11);
+        else if (TinkTiles.Contains(tileId))
+            cue = new(21, 1);
+        else if (tileId == 666)
+            cue = new(2, 177);
+        else if (tileId == 739)
+            cue = new(3, 25);
+        else if (tileId is 231 or 195 or 474)
+            cue = new(4, 1);
+        else if (tileId == 314)
+            cue = new(2, 52);
+        else if (CoinSoundTiles.Contains(tileId))
+            cue = new(18, 1);
+        else if (tileId is 162 or 385 or 129 or 165)
+            cue = broke ? new(2, 27) : new(0, 1);
+        else
+            cue = new(0, 1);
+        return true;
+    }
+
+    private static bool TryResolveTileImpactExtraCue(int tileId, bool broke, out LegacyImpactCue cue)
+    {
+        if (tileId == 231)
+        {
+            cue = new(2, 173);
+            return true;
+        }
+        if (broke && LiquidShatterTiles.Contains(tileId))
+        {
+            cue = new(13, 1);
+            return true;
+        }
+        cue = default;
+        return false;
+    }
+
+    private static void PlayLegacyImpactCue(LegacyImpactCue cue, int? roll, Vector3 position)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return;
+        int style = cue.PickStyle
+            ? cue.Style + NormalizeRoll(cue.VariantCount, roll)
+            : cue.Style;
+        inst.PlayLegacyWithRoll(cue.Type, style, position, 1f, 0f, 0f, RollNextInt(roll));
+    }
+
     /// <summary>
     /// Vanilla WorldGen.KillTile_PlaySounds primary sound for a tile ID and hit/break state.
     /// <paramref name="roll"/> makes random variant selection deterministic in tests.
     /// </summary>
     public static string ResolveTileImpactSound(int tileId, bool broke, int? roll = null)
     {
-        int Pick(int count) => ((roll ?? GD.RandRange(0, count - 1)) % count + count) % count;
-        if (tileId is 127 or 623) return "Item_27";
-        if (tileId is 147 or 224)
-            return Pick(2) == 0 ? "Item_48" : "Item_49";
-        if (tileId is 161 or 163 or 164 or 200 or 541 or 736) return "Item_50";
-        if (GrassSoundTiles.Contains(tileId)) return "Grass";
-        if (tileId is 481 or 482 or 483) return "Item_127";
-        if (TinkTiles.Contains(tileId)) return $"Tink_{Pick(3)}";
-        if (tileId == 666) return "Item_177";
-        if (tileId == 739) return "NPC_Hit_25";
-        if (tileId is 231 or 195 or 474) return "NPC_Killed_1";
-        if (tileId == 314) return "Item_52";
-        if (CoinSoundTiles.Contains(tileId)) return "Coins";
-        if (tileId is 162 or 385 or 129 or 165)
-            return broke ? "Item_27" : $"Dig_{Pick(3)}";
-        if (tileId == 138) return string.Empty;
-        return $"Dig_{Pick(3)}";
+        if (!TryResolveTileImpactCue(tileId, broke, out LegacyImpactCue cue))
+            return string.Empty;
+        return ResolveImpactLegacy(cue, roll)?.Sound ?? string.Empty;
     }
 
     /// <summary>Vanilla extra break-only sound(s) played after the primary tile sound.</summary>
     public static string ResolveTileImpactExtraSound(int tileId, bool broke)
     {
-        if (tileId == 231) return "Item_173";
-        if (broke && LiquidShatterTiles.Contains(tileId)) return "Shatter";
-        return string.Empty;
+        if (!TryResolveTileImpactExtraCue(tileId, broke, out LegacyImpactCue cue))
+            return string.Empty;
+        return ResolveImpactLegacy(cue, null)?.Sound ?? string.Empty;
     }
 
     /// <summary>
     /// 3D positional mining impact using vanilla KillTile_PlaySounds tile mapping for both
-    /// failed/cracking hits and the final break.
+    /// failed/cracking hits and the final break. Played through the LegacySoundPlayer
+    /// resolver so source volume multipliers, pitch jitter, random rolls and restart
+    /// semantics match 1.4.6.2 (unity 0 dB input; no arbitrary attenuation).
     /// </summary>
-    public static void PlayTileImpact(int tileId, bool broke, Vector3 position, int? roll = null)
+    public static void PlayTileImpact(int tileId, bool broke, Vector3 position) =>
+        PlayTileImpactCore(tileId, broke, position, null);
+
+    public static void PlayTileImpact(int tileId, bool broke, Vector3 position, int roll) =>
+        PlayTileImpactCore(tileId, broke, position, roll);
+
+    private static void PlayTileImpactCore(int tileId, bool broke, Vector3 position, int? roll)
     {
-        string primary = ResolveTileImpactSound(tileId, broke, roll);
-        if (!string.IsNullOrEmpty(primary))
-            PlayAt(primary, position, -5f, 0.1f);
-        string extra = ResolveTileImpactExtraSound(tileId, broke);
-        if (!string.IsNullOrEmpty(extra))
-            PlayAt(extra, position, -5f, 0.08f);
+        if (TryResolveTileImpactCue(tileId, broke, out LegacyImpactCue primary))
+            PlayLegacyImpactCue(primary, roll, position);
+        if (TryResolveTileImpactExtraCue(tileId, broke, out LegacyImpactCue extra))
+            PlayLegacyImpactCue(extra, null, position);
     }
 
     // Vanilla WorldGen.KillWall_PlaySounds wall classification (1.4.6.2).
@@ -1692,35 +1792,39 @@ public partial class SoundManager : Node
         242, 243, 347, 365,
     ];
 
+    private static LegacyImpactCue ResolveWallImpactCue(int wallType)
+    {
+        if (WallShatterTypes.Contains(wallType)) return new(13, 1);
+        if (wallType is >= 63 and <= 70 or 264 or 265 or 268) return new(6, 1);
+        if (wallType == 357) return new(3, 25);
+        return new(0, 1);
+    }
+
     /// <summary>Vanilla KillWall_PlaySounds sound name for a WallID.</summary>
-    public static string ResolveWallImpactSound(int wallType, int? roll = null)
-    {
-        int Pick(int count) => ((roll ?? GD.RandRange(0, count - 1)) % count + count) % count;
-        if (WallShatterTypes.Contains(wallType)) return "Shatter";
-        if (wallType is >= 63 and <= 70 or 264 or 265 or 268) return "Grass";
-        if (wallType == 357) return "NPC_Hit_25";
-        return $"Dig_{Pick(3)}";
-    }
+    public static string ResolveWallImpactSound(int wallType, int? roll = null) =>
+        ResolveImpactLegacy(ResolveWallImpactCue(wallType), roll)?.Sound ?? string.Empty;
 
-    /// <summary>3D positional wall hammer impact (KillWall_PlaySounds).</summary>
-    public static void PlayWallImpact(int wallType, bool broke, Vector3 position, int? roll = null)
-    {
-        string sound = ResolveWallImpactSound(wallType, roll);
-        if (!string.IsNullOrEmpty(sound))
-            PlayAt(sound, position, -5f, 0.1f);
-    }
+    /// <summary>3D positional wall hammer impact (KillWall_PlaySounds) through the legacy resolver.</summary>
+    public static void PlayWallImpact(int wallType, bool broke, Vector3 position) =>
+        PlayWallImpactCore(wallType, broke, position, null);
 
-    private static void PlayLegacySpatial(int type, int style, Vector3? position, float volumeDb)
+    public static void PlayWallImpact(int wallType, bool broke, Vector3 position, int roll) =>
+        PlayWallImpactCore(wallType, broke, position, roll);
+
+    private static void PlayWallImpactCore(int wallType, bool broke, Vector3 position, int? roll) =>
+        PlayLegacyImpactCue(ResolveWallImpactCue(wallType), roll, position);
+
+    private static void PlayLegacySpatial(int type, int style, Vector3? position)
     {
         var inst = Instance;
         if (inst == null || !GodotObject.IsInstanceValid(inst)) return;
-        inst.PlayLegacyWithRoll(type, style, position, 1f, 0f, volumeDb, null);
+        inst.PlayLegacyWithRoll(type, style, position, 1f, 0f, 0f, null);
     }
 
-    public static void PlaySwing() => PlayLegacySpatial(2, 1, null, -6f);
-    public static void PlaySwing(Vector3 position) => PlayLegacySpatial(2, 1, position, -6f);
-    public static void PlayBow() => PlayLegacySpatial(2, 5, null, -5f);
-    public static void PlayBow(Vector3 position) => PlayLegacySpatial(2, 5, position, -5f);
+    public static void PlaySwing() => PlayLegacySpatial(2, 1, null);
+    public static void PlaySwing(Vector3 position) => PlayLegacySpatial(2, 1, position);
+    public static void PlayBow() => PlayLegacySpatial(2, 5, null);
+    public static void PlayBow(Vector3 position) => PlayLegacySpatial(2, 5, position);
     public static void PlayMagic() => PlayMagicAt(null);
     public static void PlayMagic(Vector3 position) => PlayMagicAt(position);
 
@@ -1740,37 +1844,45 @@ public partial class SoundManager : Node
                 string? selectedId = player.Inventory.SelectedItem?.ItemId;
                 if (selectedId == "MagicalHarp")
                 {
-                    inst.PlayLegacyWithRoll(2, 26, position ?? player.GlobalPosition, 1f, 0f, -5f, null);
+                    inst.PlayLegacyWithRoll(2, 26, position ?? player.GlobalPosition, 1f, 0f, 0f, null);
                     return;
                 }
                 // SparkleGuitar plays its PlayGuitarChord sound in Player.Instruments.
                 if (selectedId == "SparkleGuitar") return;
             }
         }
-        PlayLegacySpatial(2, 8, position, -5f);
+        PlayLegacySpatial(2, 8, position);
     }
-    public static void PlayNpcHit() => PlayLegacySpatial(3, 1, null, -4f);
-    public static void PlayNpcHit(Vector3 position) => PlayLegacySpatial(3, 1, position, -4f);
-    public static void PlayNpcKill() => PlayLegacySpatial(4, 1, null, -3f);
-    public static void PlayNpcKill(Vector3 position) => PlayLegacySpatial(4, 1, position, -3f);
-    public static void PlayPlayerHit() => PlayLegacySpatial(1, 1, null, -3f);
-    public static void PlayPlayerHit(Vector3 position) => PlayLegacySpatial(1, 1, position, -3f);
-    public static void PlayBossRoar() =>
-        PlaySpatial("Roar_0", null, -1f, 0.04f, preferBoss: true);
-    public static void PlayBossRoar(Vector3 position) =>
-        PlaySpatial("Roar_0", position, -1f, 0.04f, preferBoss: true);
-    public static void PlayGrab() => PlayLegacySpatial(7, 1, null, -6f);
-    public static void PlayGrab(Vector3 position) => PlayLegacySpatial(7, 1, position, -6f);
-    public static void PlayCoins() => PlayLegacySpatial(18, 1, null, -5f);
-    public static void PlayCoins(Vector3 position) => PlayLegacySpatial(18, 1, position, -5f);
-    public static void PlayDoubleJump() => PlayLegacySpatial(16, 1, null, -5f);
-    public static void PlayDoubleJump(Vector3 position) => PlayLegacySpatial(16, 1, position, -5f);
-    public static void PlaySplash() => PlayLegacySpatial(19, 1, null, -5f);
-    public static void PlaySplash(Vector3 position) => PlayLegacySpatial(19, 1, position, -5f);
+    public static void PlayNpcHit() => PlayLegacySpatial(3, 1, null);
+    public static void PlayNpcHit(Vector3 position) => PlayLegacySpatial(3, 1, position);
+    public static void PlayNpcKill() => PlayLegacySpatial(4, 1, null);
+    public static void PlayNpcKill(Vector3 position) => PlayLegacySpatial(4, 1, position);
+    public static void PlayPlayerHit() => PlayLegacySpatial(1, 1, null);
+    public static void PlayPlayerHit(Vector3 position) => PlayLegacySpatial(1, 1, position);
+    public static void PlayBossRoar() => PlayBossRoarAt(null);
+    public static void PlayBossRoar(Vector3 position) => PlayBossRoarAt(position);
+
+    private static void PlayBossRoarAt(Vector3? position)
+    {
+        // Vanilla bosses use legacy type 15 style 0 (single-instance Roar_0 at
+        // unity volume, no pitch jitter); prefer the active boss origin.
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return;
+        Vector3 origin = position ?? inst.DefaultSpatialOrigin(preferBoss: true);
+        inst.PlayLegacyWithRoll(15, 0, origin, 1f, 0f, 0f, null);
+    }
+    public static void PlayGrab() => PlayLegacySpatial(7, 1, null);
+    public static void PlayGrab(Vector3 position) => PlayLegacySpatial(7, 1, position);
+    public static void PlayCoins() => PlayLegacySpatial(18, 1, null);
+    public static void PlayCoins(Vector3 position) => PlayLegacySpatial(18, 1, position);
+    public static void PlayDoubleJump() => PlayLegacySpatial(16, 1, null);
+    public static void PlayDoubleJump(Vector3 position) => PlayLegacySpatial(16, 1, position);
+    public static void PlaySplash() => PlayLegacySpatial(19, 1, null);
+    public static void PlaySplash(Vector3 position) => PlayLegacySpatial(19, 1, position);
     public static void PlayDoor(bool open) =>
-        PlayLegacySpatial(open ? 8 : 9, 1, null, -5f);
+        PlayLegacySpatial(open ? 8 : 9, 1, null);
     public static void PlayDoor(bool open, Vector3 position) =>
-        PlayLegacySpatial(open ? 8 : 9, 1, position, -5f);
+        PlayLegacySpatial(open ? 8 : 9, 1, position);
 
     // ── Vanilla music priority selection ─────────────────────────────
 

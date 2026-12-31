@@ -839,7 +839,7 @@ public partial class WorldEventManager
             float volumeScale = Mathf.Lerp(0.4f, 1f, OutsideWeatherEffectIntensity);
             StormLightningWindupSoundCount++;
             LastStormLightningWindupVolumeScale = volumeScale;
-            SoundManager.Instance?.PlayLegacyWithRoll(3, 34, strike.CenterWorld, volumeScale, 0f, -4f, null);
+            SoundManager.Instance?.PlayLegacyWithRoll(3, 34, strike.CenterWorld, volumeScale, 0f, 0f, null);
             for (int k = 0; k < 5; k++)
                 SpawnStormLightningWindupParticleBurst(strike, terrain);
         }

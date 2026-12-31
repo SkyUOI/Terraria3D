@@ -92,6 +92,7 @@ public partial class MiningFeedbackTests
             AssertString(SoundManager.ResolveTileImpactSound(tile, false, 0)).OverrideFailureMessage($"ice tile {tile}").IsEqual("Item_50");
         foreach (int tile in new[] { 481, 482, 483 })
             AssertString(SoundManager.ResolveTileImpactSound(tile, true, 0)).OverrideFailureMessage($"cracked tile {tile}").IsEqual("Item_127");
+        AssertString(SoundManager.ResolveTileImpactSound(485, false, 0)).IsEqual("NPC_Killed_11");
 
         AssertString(SoundManager.ResolveTileImpactSound(385, false, 0)).IsEqual("Dig_0");
         AssertString(SoundManager.ResolveTileImpactSound(385, true, 0)).IsEqual("Item_27");

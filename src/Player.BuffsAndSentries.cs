@@ -554,7 +554,7 @@ public partial class Player
         if (tower == null) return;
         if (defendingCrystal)
             Inventory.ConsumeItem("DD2EnergyCrystal", 10);
-        if (!TryPlayItemUseSound(itemId, -5f))
+        if (!TryPlayItemUseSound(itemId))
             SoundManager.PlayMagic();
     }
 

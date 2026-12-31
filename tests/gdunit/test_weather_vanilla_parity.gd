@@ -768,23 +768,17 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 
 
 func test_scene_metrics_volume_mapping_and_thresholds() -> void:
-	# Vanilla SceneMetrics.ZoneScanSize is 169x124 (20956 tiles); the 3D volume
-	# sampling box is 33x19x33 (20691 voxels), same sampled/tile budget within 1.3%.
+	# Vanilla SceneMetrics.ZoneScanSize 169x124 is scanned exactly on the player's local Z slice.
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var events = world.WorldEvents
 	var dims: Vector3i = events.SceneMetricsSampleDimensionsForTest
 	var vanilla: Vector2i = events.VanillaZoneScanSizeForTest
-	assert_int(dims.x).is_equal(33)
-	assert_int(dims.y).is_equal(19)
-	assert_int(dims.z).is_equal(33)
+	assert_int(dims.x).is_equal(169)
+	assert_int(dims.y).is_equal(124)
+	assert_int(dims.z).is_equal(1)
 	assert_int(vanilla.x).is_equal(169)
 	assert_int(vanilla.y).is_equal(124)
-	var volume := dims.x * dims.y * dims.z
-	var area := vanilla.x * vanilla.y
-	assert_bool(absf(float(volume - area)) / float(area) < 0.02).is_true()
-	assert_int(events.SceneMetricsSampleRadiusXZForTest).is_equal(16)
-	assert_int(events.SceneMetricsSampleRadiusYForTest).is_equal(9)
 	await Helper.dispose_world(self, world)
 
 
@@ -1952,25 +1946,25 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 	var events = world.WorldEvents
 	var terrain = world.get_node("Terrarin")
 	var local: Vector3 = terrain.to_local(player.global_position)
-	# Move the player into open sky so the 33x19x33 SceneMetrics scan contains only
-	# the test's four sand tone groups.
+	# Move the player into open sky so the 169x124 planar SceneMetrics scan contains only
+	# the test's four sand tone groups (all four in the player's local Z slice).
 	player.global_position = terrain.to_global(Vector3(local.x, local.y + 30.0, local.z))
 	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
 	# TileID groups from Sandstorm.EmitDust:
 	# 53/396/397 normal, 112/400/398 corrupt, 234/401/399 crimson, 116/403/402 hallow.
-	_fill_palette_box(tool, center + Vector3i(-15, 4, -15),
-		["Sand", "Sandstone", "HardenedSand"].map(func(id): return world.GetBlockModel(id)), 5, 4, 5)
-	_fill_palette_box(tool, center + Vector3i(10, 4, -15),
+	_fill_palette_box(tool, center + Vector3i(-60, 4, 0),
+		["Sand", "Sandstone", "HardenedSand"].map(func(id): return world.GetBlockModel(id)), 20, 5, 1)
+	_fill_palette_box(tool, center + Vector3i(-30, 4, 0),
 		["EbonsandBlock", "CorruptSandstone", "CorruptHardenedSand"].map(
-			func(id): return world.GetBlockModel(id)), 5, 4, 5)
-	_fill_palette_box(tool, center + Vector3i(-15, 4, 10),
+			func(id): return world.GetBlockModel(id)), 20, 5, 1)
+	_fill_palette_box(tool, center + Vector3i(0, 4, 0),
 		["CrimsandBlock", "CrimsonSandstone", "CrimsonHardenedSand"].map(
-			func(id): return world.GetBlockModel(id)), 5, 4, 5)
-	_fill_palette_box(tool, center + Vector3i(10, 4, 10),
+			func(id): return world.GetBlockModel(id)), 20, 5, 1)
+	_fill_palette_box(tool, center + Vector3i(30, 4, 0),
 		["Pearlsand", "HallowSandstone", "HallowHardenedSand"].map(
-			func(id): return world.GetBlockModel(id)), 5, 4, 5)
+			func(id): return world.GetBlockModel(id)), 20, 5, 1)
 	# SetBlizzardForTest(false) forces UpdateBlizzardState(0) -> SceneMetrics scan.
 	events.SetBlizzardForTest(false)
 	assert_int(int(events.PlayerSandstormYellowTileCount)).override_failure_message(
@@ -1992,7 +1986,7 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 	assert_int(int(events.PickSandstormPaletteIndexForTest(399))).is_equal(3)
 
 	# Empty sky scan: all palette counts zero -> WeightedRandom default/first normal sand.
-	player.global_position = terrain.to_global(Vector3(local.x, local.y + 70.0, local.z))
+	player.global_position = terrain.to_global(Vector3(local.x, local.y + 140.0, local.z))
 	events.SetBlizzardForTest(false)
 	assert_int(int(events.PlayerSandstormYellowTileCount)).is_equal(0)
 	assert_int(int(events.PlayerSandstormPurpleTileCount)).is_equal(0)

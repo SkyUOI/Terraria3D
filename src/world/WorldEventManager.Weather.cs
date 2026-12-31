@@ -712,18 +712,17 @@ public partial class WorldEventManager
     }
 
     /// <summary>
-    /// Vanilla SceneMetrics zone scan approximation: copies a 33x19x33 VoxelBuffer around
-    /// the player (20691 voxels matching ZoneScanSize 169x124=20956 area) and tallies
-    /// SceneMetrics-affiliated Snow/Ice and Desert sand tiles.
+    /// Vanilla SceneMetrics zone scan exact dimensions: copies the 169x124 ZoneScanSize
+    /// rectangle on the player's local Z slice (the 3D equivalent of Terraria's side-view
+    /// tile plane) and tallies SceneMetrics-affiliated Snow/Ice and Desert sand tiles.
     /// </summary>
-    /// <summary>Explicit 3D mapping of vanilla SceneMetrics.ZoneScanSize (169x124 tiles).</summary>
+    /// <summary>Vanilla SceneMetrics.ZoneScanSize (169x124 tiles) mapped to the player's local Z slice.</summary>
+    public const int SceneMetricsScanWidth = 169;
+    public const int SceneMetricsScanHeight = 124;
     public const int SceneMetricsSampleRadiusXZ = 16;
     public const int SceneMetricsSampleRadiusY = 9;
-    public Vector3I SceneMetricsSampleDimensionsForTest => new(
-        SceneMetricsSampleRadiusXZ * 2 + 1,
-        SceneMetricsSampleRadiusY * 2 + 1,
-        SceneMetricsSampleRadiusXZ * 2 + 1);
-    public Vector2I VanillaZoneScanSizeForTest => new(169, 124);
+    public Vector3I SceneMetricsSampleDimensionsForTest => new(SceneMetricsScanWidth, SceneMetricsScanHeight, 1);
+    public Vector2I VanillaZoneScanSizeForTest => new(SceneMetricsScanWidth, SceneMetricsScanHeight);
     public int SceneMetricsSampleRadiusXZForTest => SceneMetricsSampleRadiusXZ;
     public int SceneMetricsSampleRadiusYForTest => SceneMetricsSampleRadiusY;
 
@@ -740,14 +739,12 @@ public partial class WorldEventManager
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
         Vector3 local = terrain.ToLocal(player.GlobalPosition);
         var center = new Vector3I(
-            Mathf.RoundToInt(local.X), Mathf.RoundToInt(local.Y), Mathf.RoundToInt(local.Z));
-        const int radiusXZ = SceneMetricsSampleRadiusXZ;
-        const int radiusY = SceneMetricsSampleRadiusY;
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
         using var tool = terrain.GetVoxelTool();
         if (tool == null) return;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        var size = new Vector3I(radiusXZ * 2 + 1, radiusY * 2 + 1, radiusXZ * 2 + 1);
-        var origin = center - new Vector3I(radiusXZ, radiusY, radiusXZ);
+        var size = new Vector3I(SceneMetricsScanWidth, SceneMetricsScanHeight, 1);
+        var origin = center - new Vector3I(SceneMetricsScanWidth / 2, SceneMetricsScanHeight / 2, 0);
         using var buffer = new VoxelBuffer();
         buffer.Create(size.X, size.Y, size.Z);
         tool.Copy(origin, buffer, 1, withMetadata: false);

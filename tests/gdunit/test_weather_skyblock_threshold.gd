@@ -85,15 +85,15 @@ func test_skyblock_low_tiles_switches_scene_metrics_thresholds_to_300() -> void:
 	assert_int(int(events.DesertTileThreshold)).override_failure_message(
 		"Skyblock .wld load must select DesertTileThreshold 300").is_equal(300)
 
-	# Place exactly 300 Snow and 300 Sand voxels in the air inside the 33x19x33 scan
-	# window centered on the player (radiusXZ 16, radiusY 9) in the Forest spawn area.
+	# Place exactly 300 Snow and 300 Sand voxels inside the 169x124 planar ZoneScanSize
+	# slice on the player's local Z.
 	var terrain = world.Terrain
 	var tool = terrain.get_voxel_tool()
 	var center := Vector3i(terrain.to_local(player.global_position).floor())
-	var snow_origin := center + Vector3i(-15, 4, -15) # 5 x 4 x 15 = 300
-	var sand_origin := center + Vector3i(10, 4, 0) # 5 x 4 x 15 = 300
-	_fill_box(tool, snow_origin, int(world.GetBlockModel("Snow")), 5, 4, 15)
-	_fill_box(tool, sand_origin, int(world.GetBlockModel("Sand")), 5, 4, 15)
+	var snow_origin := center + Vector3i(-15, -30, 0) # 5 x 60 x 1 = 300
+	var sand_origin := center + Vector3i(10, -30, 0) # 5 x 60 x 1 = 300
+	_fill_box(tool, snow_origin, int(world.GetBlockModel("Snow")), 5, 60, 1)
+	_fill_box(tool, sand_origin, int(world.GetBlockModel("Sand")), 5, 60, 1)
 
 	# Skyblock lowTiles: thresholds drop to 300; SetSkyblockForTest(true) forces a scan.
 	events.SetSkyblockForTest(true, true)

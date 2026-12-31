@@ -116,13 +116,22 @@ def _assert_single_connected_solid(grid) -> None:
     seen.add(stack[0])
     while stack:
         vx, vy, vz = stack.pop()
-        for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+        for dx, dy, dz in (
+            (1, 0, 0),
+            (-1, 0, 0),
+            (0, 1, 0),
+            (0, -1, 0),
+            (0, 0, 1),
+            (0, 0, -1),
+        ):
             w = (vx + dx, vy + dy, vz + dz)
             if w in cells and w not in seen:
                 seen.add(w)
                 stack.append(w)
     if len(seen) != len(cells):
-        raise ValueError(f"Life Crystal grid has {len(cells) - len(seen)} disconnected voxels")
+        raise ValueError(
+            f"Life Crystal grid has {len(cells) - len(seen)} disconnected voxels"
+        )
 
 
 def _preview(grid) -> None:
@@ -157,7 +166,9 @@ def _preview(grid) -> None:
     src = sprite.resize((GRID_N * scale, GRID_N * scale), Image.Resampling.NEAREST)
     src_bg = Image.new("RGBA", src.size, (30, 26, 36, 255))
     src_bg.alpha_composite(src)
-    sheet = Image.new("RGBA", (GRID_N * scale * 3 + 16, GRID_N * scale), (20, 18, 24, 255))
+    sheet = Image.new(
+        "RGBA", (GRID_N * scale * 3 + 16, GRID_N * scale), (20, 18, 24, 255)
+    )
     sheet.paste(src_bg, (0, 0))
     sheet.paste(front, (GRID_N * scale + 8, 0))
     sheet.paste(side, (GRID_N * scale * 2 + 16, 0))

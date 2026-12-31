@@ -1,8 +1,8 @@
 extends SceneTree
 
 # Rendered acceptance showcase for the wild 2x2 LifeCrystalBlock 3D prop.
-# Places two natural LifeCrystalBlock cells on the existing flat spawn terrace beside
-# a placed RepairedLifeCrystal (item 5286, debug item) and captures day/night views.
+# Places three natural LifeCrystalBlock cells on the existing flat spawn terrace and
+# captures day/night views (night verifies the baked palette self-glow).
 
 var output := OS.get_environment("SCREENSHOT_DIR")
 
@@ -42,10 +42,15 @@ func run():
 	root.add_child(world)
 	current_scene = world
 	var player: CharacterBody3D = world.Player
-	for _i in range(900):
+	var on_floor := 0
+	for _i in range(1800):
 		await physics_frame
 		if player.is_on_floor():
-			break
+			on_floor += 1
+			if on_floor >= 15:
+				break
+		else:
+			on_floor = 0
 	world.SpawnManager.SpawnTimer.stop()
 	for npc in get_nodes_in_group("npc"):
 		if is_instance_valid(npc):
@@ -75,35 +80,21 @@ func run():
 	print("showcase spawn=", spawn, " ground_y=", ground_y)
 
 	var crystal = int(world.GetBlockModel("LifeCrystalBlock"))
-	var cells: Array[Vector3i] = [
-		Vector3i(spawn.x - 5, ground_y + 1, spawn.z),
-		Vector3i(spawn.x, ground_y + 1, spawn.z),
-	]
-	for cell in cells:
+	for offset in [-5, 0, 5]:
+		var cell := Vector3i(spawn.x + offset, ground_y + 1, spawn.z)
 		tool.set_voxel(cell, crystal)
 		assert(str(world.GetVoxelBlockId(cell)) == "LifeCrystalBlock")
 	tool = null
 
-	player.ClearMainInventory()
-	player.GiveItem("RepairedLifeCrystal", 1)
-	var placed_ref := false
-	if player.SelectItemById("RepairedLifeCrystal"):
-		for anchor in [
-			Vector3i(spawn.x + 5, ground_y + 1, spawn.z),
-			Vector3i(spawn.x + 4, ground_y + 1, spawn.z),
-		]:
-			if _column_top(world, terrain.get_voxel_tool(), Vector3i(anchor.x, ground_y + 2, anchor.z)) == ground_y and player.PlaceSelectedBlockAt(anchor):
-				placed_ref = true
-				break
-	player.ClearMainInventory()
-	print("showcase repaired reference placed=", placed_ref)
-
 	player.global_position = terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 2.2, spawn.z + 2.0))
+	var viewport_size: Vector2 = root.get_visible_rect().size
+	var aspect: float = viewport_size.x / max(1.0, viewport_size.y)
+	var camera_distance: float = 8.6 * max(1.0, (16.0 / 9.0) / aspect)
 	var cam := Camera3D.new()
 	cam.fov = 54.0
 	cam.near = 0.05
 	root.add_child(cam)
-	cam.global_position = terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 4.4, spawn.z + 8.6))
+	cam.global_position = terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 4.4, spawn.z + camera_distance))
 	cam.look_at(terrain.to_global(Vector3(spawn.x + 0.5, ground_y + 2.0, spawn.z + 0.5)), Vector3.UP)
 	cam.current = true
 

@@ -442,6 +442,13 @@ public partial class Player
                     Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId is "Arkhalis" or "Terragrim")
+            {
+                // Vanilla useAnimation 25 for both channeled held-flurry swords.
+                _swingDuration = 25f / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
             float baseCooldown = selected.ItemId switch
             {
                 "SDMG" => 0.085f,
@@ -456,6 +463,7 @@ public partial class Player
                 "TerraBlade" => 18f / 60f,
                 "Meowmere" => 14f / 60f,
                 "StarWrath" => 16f / 60f,
+                "Arkhalis" or "Terragrim" => 15f / 60f,
                 "BubbleGun" => 9f / 60f,
                 "RazorbladeTyphoon" => 40f / 60f,
                 "PiercingStarlight" => 0.12f,
@@ -532,7 +540,8 @@ public partial class Player
             // Vanilla fast melee weapons (useTime 8, or endgame swords down to 14 ticks):
             // with meleeSpeed up to 3x itemTime goes below the generic 0.12s/0.08s floors.
             bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
-                "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath";
+                "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
+                "Arkhalis" or "Terragrim";
             if (isMiningTool)
             {
                 // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
@@ -744,6 +753,14 @@ public partial class Player
             if (selected.ItemId != null &&
                 TryUseSpearWeapon(selected.ItemId, baseDamage, weaponCritBonus))
                 return;
+
+            // Arkhalis (3368) / Terragrim (4144): channeled held aiStyle 75 flurry
+            // Projectile 595 / 735 centered on the player.
+            if (selected.ItemId is "Arkhalis" or "Terragrim")
+            {
+                TryUseArkhalisHeld(selected.ItemId, baseDamage, weaponCritBonus);
+                return;
+            }
 
             // True Excalibur (674) and True Night's Edge (675): shoot-every-use
             // aiStyle 190 spinning sword cones + True Night's Edge Projectile 973 blade.

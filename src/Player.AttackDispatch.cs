@@ -449,6 +449,19 @@ public partial class Player
                     Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId is "NightsEdge" or "Excalibur")
+            {
+                float swingTicks = selected.ItemId == "NightsEdge" ? 25f : 20f;
+                _swingDuration = swingTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
+            else if (TryGetClassicSwordTiming(selected.ItemId, out _, out float classicAnimTicks))
+            {
+                _swingDuration = classicAnimTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
             float baseCooldown = selected.ItemId switch
             {
                 "SDMG" => 0.085f,
@@ -530,6 +543,8 @@ public partial class Player
                 "NebulaBlaze" => 12f / 60f,
                 _ => 0.28f,
             };
+            if (TryGetClassicSwordTiming(selected.ItemId, out float classicUseTicks, out _))
+                baseCooldown = classicUseTicks / 60f;
             if (MagicWeaponCatalog.TryGetUseTimeSeconds(selected.ItemId, out float catalogUseCooldown))
                 baseCooldown = catalogUseCooldown;
             // Vanilla whip refire follows itemAnimation (Projectile.MatchItemTimeToItemAnimation),
@@ -541,7 +556,8 @@ public partial class Player
             // with meleeSpeed up to 3x itemTime goes below the generic 0.12s/0.08s floors.
             bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
                 "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
-                "Arkhalis" or "Terragrim";
+                "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" ||
+                TryGetClassicSwordTiming(selected.ItemId, out _, out _);
             if (isMiningTool)
             {
                 // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
@@ -759,6 +775,15 @@ public partial class Player
             if (selected.ItemId is "Arkhalis" or "Terragrim")
             {
                 TryUseArkhalisHeld(selected.ItemId, baseDamage, weaponCritBonus);
+                return;
+            }
+
+            // Night's Edge (273) fires two Projectile 972 aiStyle190 slashes; Excalibur
+            // (368) fires Projectile 982 aiStyle190 gold slash.
+            if (selected.ItemId is "NightsEdge" or "Excalibur")
+            {
+                FireClassicSwordProjectile(selected.ItemId, baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
                 return;
             }
 

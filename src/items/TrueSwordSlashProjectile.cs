@@ -29,15 +29,21 @@ public partial class TrueSwordSlashProjectile : Node3D
     public int ArmorPenetration { get; set; }
     public bool IsTrueExcalibur { get; set; }
     public bool IsTerraBlade { get; set; }
+    public bool IsClassicExcalibur { get; set; }
     public int MaxTargets { get; set; } = 6;
     public float DurationSeconds { get; set; } = 18f / 60f;
     public int SpinDirection { get; set; } = 1;
+    public float SpinTurns { get; set; } = 1f;
+    public float StartAngleOffsetRadians { get; set; } = Mathf.Pi;
+    public float ForwardOffsetPx { get; set; }
+    public float ForwardOffsetScaleBonus { get; set; }
+    public float CurrentForwardOffset { get; private set; }
     public Vector3 AimDirection { get; set; } = Vector3.Forward;
     public float ItemScale { get; set; } = 1f;
     public int HitsRegistered { get; private set; }
     public string LastHitTypeId { get; private set; } = string.Empty;
     public bool Finished => _finished;
-    public int ProjectileId => IsTerraBlade ? 984 : IsTrueExcalibur ? 983 : 972;
+    public int ProjectileId => IsClassicExcalibur ? 982 : IsTerraBlade ? 984 : IsTrueExcalibur ? 983 : 972;
     public int RemainingTargets => Math.Max(0, MaxTargets - HitsRegistered);
     public float CurrentScale { get; private set; } = 1f;
     public float CurrentAngle { get; private set; }
@@ -79,7 +85,7 @@ public partial class TrueSwordSlashProjectile : Node3D
         Vector3 flat = new(AimDirection.X, 0f, AimDirection.Z);
         if (flat.LengthSquared() < 0.0001f) flat = Vector3.Forward;
         flat = flat.Normalized();
-        _startAngle = Mathf.Atan2(flat.X, flat.Z) + SpinDirection * Mathf.Pi;
+        _startAngle = Mathf.Atan2(flat.X, flat.Z) + SpinDirection * StartAngleOffsetRadians;
         CurrentAngle = _startAngle;
         BuildVisuals();
         UpdateVisuals(0f);
@@ -87,11 +93,23 @@ public partial class TrueSwordSlashProjectile : Node3D
 
     private void BuildVisuals()
     {
-        string spriteName = IsTerraBlade ? "Projectile_984" : IsTrueExcalibur ? "Projectile_983" : "Projectile_972";
+        string spriteName = IsClassicExcalibur ? "Projectile_982" : IsTerraBlade ? "Projectile_984" : IsTrueExcalibur ? "Projectile_983" : "Projectile_972";
         Texture2D? frame0 = TrueSwordSpriteCache.Frame(spriteName, 0);
         Texture2D? frame3 = TrueSwordSpriteCache.Frame(spriteName, 3);
         if (frame0 == null || frame3 == null) return;
-        if (IsTerraBlade)
+        if (IsClassicExcalibur)
+        {
+            // Vanilla DrawProj_Excalibur (Main.cs 23609): gold outer, pale/yellow
+            // inner copies, and three frame-3 white sparkle arcs.
+            AddLayer(frame0, 1f, true, 0f, 10, 1f);
+            AddLayer(frame0, 1f, false, 0.01f, 11, 0.15f);
+            AddLayer(frame0, 1f, false, 0f, 12, 0.3f);
+            AddLayer(frame0, 0.975f, false, 0f, 11, 0.5f);
+            AddLayer(frame3, 1f, false, 0.01f, 4, 0.6f);
+            AddLayer(frame3, 0.8f, false, -0.05f, 4, 0.5f);
+            AddLayer(frame3, 0.6f, false, -0.1f, 4, 0.4f);
+        }
+        else if (IsTerraBlade)
         {
             // Vanilla DrawProj_TerraBlade2 (Main.cs 23837): blue swept crescent,
             // green/chlorophyte core copies and three frame-3 white sparkle arcs.
@@ -160,13 +178,32 @@ public partial class TrueSwordSlashProjectile : Node3D
     }
 
     private float TerraBladeScaleFor(float num) =>
-        IsTerraBlade ? 1f + num * 0.6f :
+        IsClassicExcalibur || IsTerraBlade ? 1f + num * 0.6f :
         IsTrueExcalibur ? 1.2f + num * 1.0f : 1f + num * 0.2f;
 
-    private Vector3 ResolveCenter() =>
-        OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
-            ? OwnerPlayer.GlobalPosition + Vector3.Up * 0.95f
-            : GlobalPosition;
+    private Vector3 ResolveCenter()
+    {
+        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer))
+            return GlobalPosition;
+        Vector3 center = OwnerPlayer.GlobalPosition + Vector3.Up * 0.95f;
+        if (CurrentForwardOffset > 0.001f && AimDirection.LengthSquared() > 0.0001f)
+            center += AimDirection.Normalized() * CurrentForwardOffset;
+        return center;
+    }
+
+    private void ApplyProgress(float num)
+    {
+        float durationTicks = Mathf.Max(1f, DurationSeconds * 60f);
+        float num7 = ForwardOffsetPx > 0f || ForwardOffsetScaleBonus > 0f
+            ? RemapClamped(num * durationTicks, 10f, durationTicks - 5f, 0f, 1f)
+            : 0f;
+        CurrentForwardOffset = ForwardOffsetPx * PxWorld * num7;
+        CurrentAngle = _startAngle + SpinDirection * Mathf.Tau * SpinTurns * num;
+        CurrentScale = (TerraBladeScaleFor(num) + ForwardOffsetScaleBonus * num7) *
+            Mathf.Max(0.01f, ItemScale);
+        CurrentOpacity = RemapClamped(num, 0f, 0.6f, 0f, 1f) *
+            RemapClamped(num, 0.6f, 1f, 1f, 0f);
+    }
 
     public override void _PhysicsProcess(double delta)
     {
@@ -181,11 +218,7 @@ public partial class TrueSwordSlashProjectile : Node3D
         _elapsed += dt;
         Progress = Mathf.Clamp(_elapsed / Mathf.Max(0.001f, DurationSeconds), 0f, 1f);
         float num = Progress;
-        CurrentAngle = _startAngle + SpinDirection * Mathf.Tau * num;
-        float baseScale = TerraBladeScaleFor(num);
-        CurrentScale = baseScale * Mathf.Max(0.01f, ItemScale);
-        CurrentOpacity = RemapClamped(num, 0f, 0.6f, 0f, 1f) *
-            RemapClamped(num, 0.6f, 1f, 1f, 0f);
+        ApplyProgress(num);
         UpdateVisuals(num);
         HitTargets(num);
         if (_elapsed >= DurationSeconds)
@@ -232,6 +265,15 @@ public partial class TrueSwordSlashProjectile : Node3D
                 break;
             case 9: // Terra Blade light green core
                 color = new Color(181f / 255f, 230f / 255f, 29f / 255f);
+                break;
+            case 10: // Excalibur gold-brown outer
+                color = new Color(180f / 255f, 160f / 255f, 60f / 255f);
+                break;
+            case 11: // Excalibur pale gold inner
+                color = new Color(1f, 240f / 255f, 150f / 255f);
+                break;
+            case 12: // Excalibur yellow aura
+                color = new Color(1f, 1f, 80f / 255f);
                 break;
             default: // True Night's Edge inner blue-purple
                 color = new Color(80f / 255f, 40f / 255f, 180f / 255f);
@@ -334,11 +376,7 @@ public partial class TrueSwordSlashProjectile : Node3D
         _elapsed = progress * DurationSeconds;
         Progress = progress;
         float num = progress;
-        CurrentAngle = _startAngle + SpinDirection * Mathf.Tau * num;
-        float baseScale = TerraBladeScaleFor(num);
-        CurrentScale = baseScale * Mathf.Max(0.01f, ItemScale);
-        CurrentOpacity = RemapClamped(num, 0f, 0.6f, 0f, 1f) *
-            RemapClamped(num, 0.6f, 1f, 1f, 0f);
+        ApplyProgress(num);
         UpdateVisuals(num);
     }
 }

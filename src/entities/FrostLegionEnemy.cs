@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
-using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.items;
 
@@ -10,11 +9,28 @@ namespace Terraria3D.entities;
 
 /// <summary>
 /// Frost Legion enemies (vanilla NPC 143 Snowman Gangsta, 144 Mister Stabby,
-/// 145 Snow Balla). Classic stats come from NPC.SetDefaults; AI adapts vanilla
-/// AI_038 (hopping ground pursuit, 143 horizontal snowball every 120 ticks,
-/// 144 post-hop 200-tick pause, 145 16-tick pause with aimed snowball at tick 8).
-/// Projectile 109 values match NPC.AI_038 (143: damage 25, speed 12*dir;
-/// 145: damage 35, speed 10 aimed; timeLeft 300, ai[0] 2, hostile).
+/// 145 Snow Balla). Classic stats come from NPC.SetDefaults; the movement and
+/// firing state machine is a direct port of vanilla AI_038 (NPC.cs 24438-24576):
+/// - Speed cap 143/144/145 = 3/4/3.5 px/tick, acceleration = 0.7/1/0.8 px/tick.
+/// - Grounded hop cadence: three grounded ticks per hop; ai[0] 0->1->2 then
+///   ai[0]=0 and ai[1]++ on the third tick. Small hops set vy=+6 px/tick and
+///   vx += dir*accel*0.9; the third hop sets vy=+8.2 and vx += dir*accel*1.1.
+///   Airborne ticks only add dir*accel*0.01. Gravity 0.3 px/tick², max fall 10.
+/// - Standing at the same horizontal position as the previous grounded tick
+///   flips direction and sets ai[3]=60. ai[3] decrements every tick; when it
+///   reaches 0 at the start of a grounded tick TargetClosest aims at the player.
+/// - 143 Snowman Gangsta: ai[2]++ every tick; at 120 fires a horizontal
+///   Projectile 109 (25 damage, 12 px/tick, origin 12 px behind center) only
+///   while the target is alive inside the 910x550 px firing rectangle.
+/// - 144 Mister Stabby: with ai[1]>=3 while grounded skids vx*0.9 (stop under
+///   0.3), counts ai[2] to 200 then clears ai[1]/ai[2].
+/// - 145 Snow Balla: with ai[1]>=3 skids/counts ai[2] to 16; fires aimed
+///   Projectile 109 (35 damage, 10 px/tick) at ai[2]==8 from 12 px behind and
+///   25% below the top; if ai[2]==0 and the target is outside firing range it
+///   immediately ends the pause.
+/// 2D X maps to the 3D horizontal heading axis toward the last target; Z uses
+/// the same signed axis projection. Collision is resolved with MoveAndCollide
+/// on the 1.8 m capsule instead of 2D tile collision.
 /// </summary>
 public partial class FrostLegionEnemy : Entity
 {
@@ -34,7 +50,7 @@ public partial class FrostLegionEnemy : Entity
 
     public static readonly Dictionary<int, FrostEnemyInfo> Info = new()
     {
-        // NPC 143 Snowman Gangsta: 200 HP / 20 DEF / 50 DMG, 4 frames, hits with NPC_Hit_11.
+        // NPC 143 Snowman Gangsta: 200 HP / 20 DEF / 50 DMG, 4 frames.
         [143] = new(143, "SnowmanGangsta", "NPC_143", 4, 200, 20, 50, 3.0f, 0.038f, -0.80f, 26f, 40f),
         // NPC 144 Mister Stabby: 240 HP / 26 DEF / 65 DMG, 5 frames.
         [144] = new(144, "MisterStabby", "NPC_144", 5, 240, 26, 65, 4.0f, 0.038f, -0.80f, 26f, 40f),
@@ -42,13 +58,57 @@ public partial class FrostLegionEnemy : Entity
         [145] = new(145, "SnowBalla", "NPC_145", 7, 220, 22, 55, 3.5f, 0.038f, -0.80f, 26f, 40f),
     };
 
+    public const float FrostPixel = 0.03125f;
+    public const float FrostGravityPxPerTickSq = 0.3f;
+    public const float FrostMaxFallPxPerTick = 10f;
+    public const float SnowmanGangstaMaxSpeedPx = 3f;
+    public const float MisterStabbyMaxSpeedPx = 4f;
+    public const float SnowBallaMaxSpeedPx = 3.5f;
+    public const float SnowmanGangstaAccelPx = 0.7f;
+    public const float MisterStabbyAccelPx = 1f;
+    public const float SnowBallaAccelPx = 0.8f;
+    public const float SmallHopVelocityPx = 6f;
+    public const float BigHopVelocityPx = 8.2f;
+    public const float HopSmallAccelMultiplier = 0.9f;
+    public const float HopBigAccelMultiplier = 1.1f;
+    public const float AirAccelMultiplier = 0.01f;
+    public const float PauseSkidFactor = 0.9f;
+    public const float PauseStopThresholdPx = 0.3f;
+    public const int StuckFlipTicks = 60;
+    public const int SnowmanGangstaMaxSpeedRoll = 120;
+    public const int StabbyPauseTicks = 200;
+    public const int BallaPauseTicks = 16;
+    public const int BallaFireTick = 8;
     public const float HorizontalSnowballSpeed = 12f;
     public const float AimedSnowballSpeed = 10f;
-    public const float SnowballLifeSeconds = 5f; // Projectile.timeLeft = 300 ticks.
-    public const int ShotIntervalTicks = 120;    // NPC 143 ai[2] >= 120.
-    public const int StabbyPauseTicks = 200;     // NPC 144 ai[2] >= 200.
-    public const int BallaPauseTicks = 16;       // NPC 145 ai[2] >= 16.
-    public const int BallaFireTick = 8;          // NPC 145 ai[2] == 8.
+    public const float SnowballLifeSeconds = 300f / 60f;
+    public const float SnowballOriginBackPx = 12f;
+    public const float FiringHalfWidthPx = 910f;
+    public const float FiringHalfHeightPx = 550f;
+
+    public enum Ai038Shot
+    {
+        None,
+        Horizontal,
+        Aimed,
+    }
+
+    public struct Ai038State
+    {
+        public int Ai0;
+        public int Ai1;
+        public int Ai2;
+        public int Ai3;
+        public float LocalAi2X;
+        public float LocalAi2Z;
+        public bool HasLocalAi2;
+        public int Direction;
+        public int SpriteDirection;
+        public float VelocityXPx;
+        public float VelocityYPx;
+        public bool HoppedThisTick;
+        public Ai038Shot Shot;
+    }
 
     public int NpcId { get; set; }
     public FrostEnemyInfo Data { get; private set; }
@@ -63,19 +123,26 @@ public partial class FrostLegionEnemy : Entity
     public int DustBurstsSpawned { get; private set; }
     public int HopCount { get; private set; }
     public int PauseCount { get; private set; }
-    public int Ai0 => _ai0;
-    public int Ai1 => _ai1;
-    public int Ai2 => _ai2;
-    public bool IsInPauseState => _ai1 >= 3;
+    public int Ai0 => _state.Ai0;
+    public int Ai1 => _state.Ai1;
+    public int Ai2 => _state.Ai2;
+    public int Ai3 => _state.Ai3;
+    public int Direction => _state.Direction;
+    public int SpriteDirection => _state.SpriteDirection;
+    public float LocalAi2X => _state.LocalAi2X;
+    public float LocalAi2Z => _state.LocalAi2Z;
+    public float VelocityXPx => _state.VelocityXPx;
+    public float VelocityYPx => _state.VelocityYPx;
+    public bool IsInPauseState => _state.Ai1 >= 3;
+    public bool IsGroundedForTest => _grounded;
     public string LastProjectileSprite { get; private set; } = string.Empty;
 
     private Node3D? _target;
-    private float _retargetTimer;
-    private Vector3 _facing = Vector3.Forward;
-    private int _ai0;
-    private int _ai1;
-    private int _ai2;
-    private bool _jumpedThisFrame;
+    private Vector3 _axis = Vector3.Right;
+    private Ai038State _state;
+    private bool _grounded;
+    private bool _simInitialized;
+    private float _simGroundY;
     private float _aiTickAccumulator;
     private enemies.EnemyModel3D? _model3d;
 
@@ -86,6 +153,132 @@ public partial class FrostLegionEnemy : Entity
         "SnowBalla" => 145,
         _ => 0,
     };
+
+    public static float MaxSpeedPxFor(int npcId) => npcId switch
+    {
+        143 => SnowmanGangstaMaxSpeedPx,
+        145 => SnowBallaMaxSpeedPx,
+        _ => MisterStabbyMaxSpeedPx,
+    };
+
+    public static float AccelPxFor(int npcId) => npcId switch
+    {
+        143 => SnowmanGangstaAccelPx,
+        145 => SnowBallaAccelPx,
+        _ => MisterStabbyAccelPx,
+    };
+
+    /// <summary>One fixed 60 Hz AI_038 tick (pure; no gravity or collision).</summary>
+    public static Ai038State StepAi038State(Ai038State state, int npcId,
+        bool targetValid, bool targetInFiringBounds,
+        float positionX, float positionZ)
+    {
+        state.Shot = Ai038Shot.None;
+        state.HoppedThisTick = false;
+        float maxSpeed = MaxSpeedPxFor(npcId);
+        float accel = AccelPxFor(npcId);
+        if (state.Direction == 0) state.Direction = 1;
+        if (state.SpriteDirection == 0)
+            state.SpriteDirection = state.Direction;
+
+        if (npcId == 143)
+        {
+            state.Ai2++;
+            if (state.Ai2 >= SnowmanGangstaMaxSpeedRoll)
+            {
+                state.Ai2 = 0;
+                if (targetValid && targetInFiringBounds)
+                    state.Shot = Ai038Shot.Horizontal;
+            }
+        }
+
+        if (npcId == 144 && state.Ai1 >= 3)
+        {
+            if (targetValid) state.Direction = 1;
+            state.SpriteDirection = state.Direction;
+            if (state.VelocityYPx == 0f)
+            {
+                state.VelocityXPx *= PauseSkidFactor;
+                state.Ai2++;
+                if (Mathf.Abs(state.VelocityXPx) < PauseStopThresholdPx)
+                    state.VelocityXPx = 0f;
+                if (state.Ai2 >= StabbyPauseTicks)
+                {
+                    state.Ai2 = 0;
+                    state.Ai1 = 0;
+                }
+            }
+        }
+        else if (npcId == 145 && state.Ai1 >= 3)
+        {
+            if (targetValid) state.Direction = 1;
+            state.SpriteDirection = state.Direction;
+            if (state.VelocityYPx == 0f && state.Ai2 == 0 &&
+                !targetInFiringBounds)
+            {
+                state.Ai1 = 0;
+            }
+            else if (state.VelocityYPx == 0f)
+            {
+                state.Ai2++;
+                state.VelocityXPx *= PauseSkidFactor;
+                if (Mathf.Abs(state.VelocityXPx) < PauseStopThresholdPx)
+                    state.VelocityXPx = 0f;
+                if (state.Ai2 >= BallaPauseTicks)
+                {
+                    state.Ai2 = 0;
+                    state.Ai1 = 0;
+                }
+            }
+            if (state.Ai2 == BallaFireTick)
+                state.Shot = Ai038Shot.Aimed;
+        }
+        else
+        {
+            if (state.VelocityYPx == 0f)
+            {
+                if (state.HasLocalAi2 &&
+                    state.LocalAi2X == positionX &&
+                    state.LocalAi2Z == positionZ)
+                {
+                    state.Direction *= -1;
+                    state.Ai3 = StuckFlipTicks;
+                }
+                state.LocalAi2X = positionX;
+                state.LocalAi2Z = positionZ;
+                state.HasLocalAi2 = true;
+                if (state.Ai3 == 0 && targetValid)
+                    state.Direction = 1;
+                state.Ai0++;
+                if (state.Ai0 > 2)
+                {
+                    state.Ai0 = 0;
+                    state.Ai1++;
+                    state.VelocityYPx = BigHopVelocityPx;
+                    state.VelocityXPx += state.Direction * accel *
+                        HopBigAccelMultiplier;
+                }
+                else
+                {
+                    state.VelocityYPx = SmallHopVelocityPx;
+                    state.VelocityXPx += state.Direction * accel *
+                        HopSmallAccelMultiplier;
+                }
+                state.SpriteDirection = state.Direction;
+                state.HoppedThisTick = true;
+            }
+            state.VelocityXPx += state.Direction * accel *
+                AirAccelMultiplier;
+        }
+
+        if (state.Ai3 > 0)
+            state.Ai3--;
+        if (state.Direction > 0 && state.VelocityXPx > maxSpeed)
+            state.VelocityXPx = maxSpeed;
+        if (state.Direction < 0 && state.VelocityXPx < -maxSpeed)
+            state.VelocityXPx = -maxSpeed;
+        return state;
+    }
 
     public static FrostLegionEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
     {
@@ -136,6 +329,7 @@ public partial class FrostLegionEnemy : Entity
             Shot35Damage = shot35,
             AggroRange = 120f,
             IsFlying = false,
+            _state = new Ai038State { Direction = 1, SpriteDirection = 1 },
         };
         var health = new HealthComponent
         {
@@ -223,210 +417,153 @@ public partial class FrostLegionEnemy : Entity
         _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
     }
 
-    private void UpdateFacing()
+    private bool TargetValid =>
+        _target != null && GodotObject.IsInstanceValid(_target) &&
+        !(_target is Entity entity && entity.IsDead);
+
+    private bool UpdateAxis()
     {
-        if (_target == null || !GodotObject.IsInstanceValid(_target)) return;
-        Vector3 to = _target.GlobalPosition - GlobalPosition;
-        to.Y = 0f;
-        if (to.LengthSquared() > 0.0004f)
-            _facing = to.Normalized();
+        if (!TargetValid || _target == null) return false;
+        Vector3 delta = _target.GlobalPosition - GlobalPosition;
+        delta.Y = 0f;
+        if (delta.LengthSquared() < 0.000001f) return false;
+        _axis = delta.Normalized();
+        return true;
     }
 
-    private float HorizontalSpeed => new Vector2(Velocity.X, Velocity.Z).Length();
-
-    private void ClampHorizontalSpeed()
+    private void UpdateTargetAxisBeforeStep()
     {
-        float max = Data.Speed;
-        Vector2 h = new(Velocity.X, Velocity.Z);
-        if (h.LengthSquared() > max * max)
-        {
-            h = h.Normalized() * max;
-            Velocity = new Vector3(h.X, Velocity.Y, h.Y);
-        }
+        if (!TargetValid) return;
+        bool pauseBranch = NpcId is 144 or 145 && _state.Ai1 >= 3;
+        bool hopTarget = !pauseBranch && _state.VelocityYPx == 0f &&
+            _state.Ai3 == 0;
+        if (pauseBranch || hopTarget)
+            UpdateAxis();
     }
 
-    private void HopTick()
+    private bool TargetInFiringBounds()
     {
-        _ai0++;
-        if (_ai0 > 2)
-        {
-            _ai0 = 0;
-            _ai1++;
-            Velocity = new Vector3(Velocity.X + _facing.X * Data.Speed * 0.16f, -5.6f,
-                Velocity.Z + _facing.Z * Data.Speed * 0.16f);
-            _jumpedThisFrame = true;
+        if (!TargetValid || _target == null) return false;
+        Vector3 delta = _target.GlobalPosition - GlobalPosition;
+        float horizontal = new Vector2(delta.X, delta.Z).Length() / FrostPixel;
+        float vertical = Mathf.Abs(delta.Y) / FrostPixel;
+        return horizontal <= FiringHalfWidthPx &&
+            vertical <= FiringHalfHeightPx;
+    }
+
+    private float ColliderHalfHeight()
+    {
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return capsule.Height * 0.5f;
+        return 0.9f;
+    }
+
+    private void ApplyStepResult()
+    {
+        if (_state.HoppedThisTick)
             HopCount++;
-            if (_ai1 == 3)
-                PauseCount++;
-        }
-        else
-        {
-            Velocity = new Vector3(Velocity.X + _facing.X * Data.Speed * 0.12f, -4.2f,
-                Velocity.Z + _facing.Z * Data.Speed * 0.12f);
-            _jumpedThisFrame = true;
-            HopCount++;
-        }
-        ClampHorizontalSpeed();
+        if (_state.Shot == Ai038Shot.Horizontal)
+            FireHorizontalSnowball();
+        else if (_state.Shot == Ai038Shot.Aimed)
+            FireAimedSnowball();
     }
 
-    private void AirAccelerate()
+    private void StepAi038RuntimeTick()
     {
-        Vector3 v = Velocity;
-        v += new Vector3(_facing.X, 0f, _facing.Z) * Data.Speed * 1.6f * (1f / 60f);
-        Velocity = v;
-        ClampHorizontalSpeed();
-    }
+        RefreshTarget();
+        UpdateTargetAxisBeforeStep();
+        int previousAi1 = _state.Ai1;
+        _state = StepAi038State(_state, NpcId, TargetValid,
+            TargetInFiringBounds(), GlobalPosition.X, GlobalPosition.Z);
+        if (previousAi1 < 3 && _state.Ai1 >= 3)
+            PauseCount++;
+        ApplyStepResult();
 
-    private void TickAi60(bool grounded)
-    {
-        if (_target == null || !GodotObject.IsInstanceValid(_target)) return;
-        UpdateFacing();
-
-        // NPC 143 Snowman Gangsta: fires a horizontal Projectile 109 every 120 ticks.
-        if (NpcId == 143)
+        // NPC.Update gravity after AI (Godot Y-up: subtract 0.3 px/tick²).
+        _state.VelocityYPx = Mathf.Max(-FrostMaxFallPxPerTick,
+            _state.VelocityYPx - FrostGravityPxPerTickSq);
+        Vector3 motion = (_axis * _state.VelocityXPx +
+            Vector3.Up * _state.VelocityYPx) * FrostPixel;
+        _grounded = false;
+        if (motion.LengthSquared() > 0.00000001f)
         {
-            _ai2++;
-            if (_ai2 >= ShotIntervalTicks)
+            var collision = MoveAndCollide(motion);
+            if (collision != null)
             {
-                _ai2 = 0;
-                FireHorizontalSnowball();
-            }
-        }
-
-        if (NpcId == 144 && _ai1 >= 3)
-        {
-            // Mister Stabby skids to a stop for 200 ticks after hopping three times.
-            if (grounded)
-            {
-                Vector2 h = new(Velocity.X * 0.9f, Velocity.Z * 0.9f);
-                if (h.Length() < 0.3f) h = Vector2.Zero;
-                Velocity = new Vector3(h.X, Velocity.Y, h.Y);
-                _ai2++;
-                if (_ai2 >= StabbyPauseTicks)
+                Vector3 normal = collision.GetNormal();
+                if (normal.Y > 0.5f && _state.VelocityYPx <= 0f)
                 {
-                    _ai2 = 0;
-                    _ai1 = 0;
+                    _state.VelocityYPx = 0f;
+                    _grounded = true;
+                }
+                else if (normal.Y < -0.5f && _state.VelocityYPx > 0f)
+                {
+                    _state.VelocityYPx = 0f;
                 }
             }
-            return;
         }
-
-        if (NpcId == 145 && _ai1 >= 3)
-        {
-            // Snow Balla stops and winds up an aimed Projectile 109 at ai[2] == 8.
-            if (_target is Entity targetEntity && targetEntity.IsDead)
-            {
-                if (grounded && _ai2 == 0)
-                {
-                    _ai1 = 0;
-                }
-            }
-            else if (grounded)
-            {
-                Vector2 h = new(Velocity.X * 0.9f, Velocity.Z * 0.9f);
-                if (h.Length() < 0.3f) h = Vector2.Zero;
-                Velocity = new Vector3(h.X, Velocity.Y, h.Y);
-                _ai2++;
-                if (_ai2 == BallaFireTick)
-                    FireAimedSnowball();
-                if (_ai2 >= BallaPauseTicks)
-                {
-                    _ai2 = 0;
-                    _ai1 = 0;
-                }
-            }
-            return;
-        }
-
-        if (grounded)
-        {
-            HopTick();
-        }
-        else
-        {
-            AirAccelerate();
-        }
+        Velocity = Vector3.Zero;
     }
 
     public override void _PhysicsProcess(double delta)
     {
         if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
-        _retargetTimer -= dt;
-        if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))
-        {
-            _retargetTimer = 0.5f;
-            RefreshTarget();
-        }
-        if (_target == null) return;
-        UpdateFacing();
-        // Fixed 60 Hz AI tick while keeping the physics move on the engine delta.
         _aiTickAccumulator += dt * 60f;
         int ticks = Math.Min(4, (int)_aiTickAccumulator);
         _aiTickAccumulator -= ticks;
-        bool grounded = IsOnFloor();
         for (int i = 0; i < ticks; i++)
-            TickAi60(grounded);
-        FinishPhysicsStep(dt);
+        {
+            if (IsDead) break;
+            StepAi038RuntimeTick();
+        }
         _model3d?.Update(dt);
     }
 
-    private void FinishPhysicsStep(float dt)
-    {
-        if (!IsOnFloor())
-            Velocity += GetGravity() * dt;
-        else if (!_jumpedThisFrame && Velocity.Y < 0f)
-            Velocity = new Vector3(Velocity.X, 0f, Velocity.Z);
-        _jumpedThisFrame = false;
-        MoveAndSlide();
-    }
-
-    private BossHazardProjectile? FireSnowballProjectile(Vector3 origin, Vector3 velocity, int damage)
+    private void FireSnowballProjectile(Vector3 origin, Vector3 velocityPx,
+        int damage)
     {
         var main = GetTree()?.CurrentScene as Main;
-        if (main == null || main.Network?.IsClient == true || damage <= 0) return null;
-        var proj = new BossHazardProjectile
-        {
-            Name = "FrostSnowball",
-            Velocity = velocity,
-            Damage = damage,
-            Radius = 0.28f,
-            LifeSeconds = SnowballLifeSeconds,
-            TargetPlayer = Player,
-            BannerSource = TypeId,
-            BoltColor = new Color(0.82f, 0.93f, 1f),
-            SpriteName = "Projectile_109",
-            SpriteFrames = 1,
-            SpritePixelWorldSize = 0.04f,
-            SpriteFps = 12f,
-            DisableTerrainCollision = false,
-        };
-        proj.AddToGroup("frost_projectile");
-        main.AddChild(proj);
-        proj.GlobalPosition = origin;
-        main.Network?.TrackHostBossProjectile(proj);
+        if (main == null || main.Network?.IsClient == true || damage <= 0) return;
+        var proj = FrostSnowballProjectile.Spawn(main, Player, origin,
+            velocityPx, damage, TypeId);
+        if (proj == null) return;
         AttackCount++;
         LastProjectileSprite = "Projectile_109";
-        return proj;
     }
 
     private void FireHorizontalSnowball()
     {
         if (NpcId != 143 || Shot25Damage <= 0) return;
-        Vector3 origin = GlobalPosition + Vector3.Up * 0.85f;
-        FireSnowballProjectile(origin, _facing * HorizontalSnowballSpeed, Shot25Damage);
+        Vector3 origin = GlobalPosition - _axis *
+            (_state.Direction * SnowballOriginBackPx * FrostPixel);
+        Vector3 velocityPx = _axis *
+            (_state.SpriteDirection * HorizontalSnowballSpeed);
+        FireSnowballProjectile(origin, velocityPx, Shot25Damage);
     }
 
     private void FireAimedSnowball()
     {
         if (NpcId != 145 || Shot35Damage <= 0) return;
-        Vector3 origin = GlobalPosition + Vector3.Up * 0.85f;
-        Vector3 targetPoint = _target != null && GodotObject.IsInstanceValid(_target)
-            ? _target.GlobalPosition + Vector3.Up * 0.9f
-            : origin + _facing * 4f;
+        float halfHeight = ColliderHalfHeight();
+        Vector3 origin = GlobalPosition -
+            _axis * (_state.Direction * SnowballOriginBackPx * FrostPixel) +
+            Vector3.Up * (halfHeight - Data.HeightPx * 0.25f * FrostPixel);
+        Vector3 targetPoint;
+        if (_target != null && GodotObject.IsInstanceValid(_target))
+        {
+            targetPoint = _target.GlobalPosition;
+            if (_target is Player targetPlayer)
+                targetPoint.Y += targetPlayer.FeetOffsetY;
+        }
+        else
+        {
+            targetPoint = origin + _axis * 4f;
+        }
         Vector3 aim = targetPoint - origin;
-        if (aim.LengthSquared() < 0.0001f) aim = _facing;
-        FireSnowballProjectile(origin, aim.Normalized() * AimedSnowballSpeed, Shot35Damage);
+        if (aim.LengthSquared() < 0.000001f) aim = _axis;
+        Vector3 velocityPx = aim.Normalized() * AimedSnowballSpeed;
+        FireSnowballProjectile(origin, velocityPx, Shot35Damage);
     }
 
     /// <summary>Test/showcase helper: fire the normal ranged snowball immediately.</summary>
@@ -443,44 +580,67 @@ public partial class FrostLegionEnemy : Entity
 
     public void SetAiStateForTest(int ai0, int ai1, int ai2)
     {
-        _ai0 = ai0;
-        _ai1 = ai1;
-        _ai2 = ai2;
+        _state.Ai0 = ai0;
+        _state.Ai1 = ai1;
+        _state.Ai2 = ai2;
+        _state.Ai3 = 0;
+        _state.VelocityYPx = 0f;
+        _state.VelocityXPx = 0f;
+        _grounded = true;
     }
 
     /// <summary>
     /// Deterministic AI simulation for regression tests (physics process should be
-    /// disabled by the test before calling this). Assumes grounded hop state so the
-    /// vanilla 60 Hz tick counters and attack timings can be verified without physics.
+    /// disabled by the test before calling this). Runs fixed 60 Hz AI_038 ticks
+    /// with the vanilla 0.3 gravity against a flat ground at the spawn height.
     /// </summary>
     public void AdvanceForTest(float seconds)
     {
         if (seconds <= 0f) return;
+        if (!_simInitialized)
+        {
+            _simInitialized = true;
+            _simGroundY = GlobalPosition.Y;
+        }
         int steps = Math.Max(1, Mathf.RoundToInt(seconds * 60f));
-        int airTicks = 0;
         for (int i = 0; i < steps; i++)
         {
             if (IsDead) break;
             RefreshTarget();
-            if (_target == null) break;
-            _jumpedThisFrame = false;
-            bool grounded = airTicks <= 0;
-            TickAi60(grounded);
-            if (_jumpedThisFrame)
+            UpdateTargetAxisBeforeStep();
+            int previousAi1 = _state.Ai1;
+            _state = StepAi038State(_state, NpcId, TargetValid,
+                TargetInFiringBounds(), GlobalPosition.X, GlobalPosition.Z);
+            if (previousAi1 < 3 && _state.Ai1 >= 3)
+                PauseCount++;
+            ApplyStepResult();
+            _state.VelocityYPx = Mathf.Max(-FrostMaxFallPxPerTick,
+                _state.VelocityYPx - FrostGravityPxPerTickSq);
+            Vector3 next = GlobalPosition + (_axis * _state.VelocityXPx +
+                Vector3.Up * _state.VelocityYPx) * FrostPixel;
+            if (next.Y <= _simGroundY && _state.VelocityYPx <= 0f)
             {
-                float jumpSpeed = Math.Max(0.1f, -Velocity.Y);
-                airTicks = Math.Max(1, (int)MathF.Ceiling(2f * jumpSpeed / (9.8f / 60f)));
-                _jumpedThisFrame = false;
+                next.Y = _simGroundY;
+                _state.VelocityYPx = 0f;
+                _grounded = true;
             }
-            else if (airTicks > 0)
+            else
             {
-                airTicks--;
+                _grounded = false;
             }
+            GlobalPosition = next;
         }
     }
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
+        // Fold engine knockback into the vanilla px/tick state velocities.
+        Vector3 knock = Velocity;
+        Vector2 flat = new(knock.X, knock.Z);
+        _state.VelocityXPx += flat.Dot(new Vector2(_axis.X, _axis.Z)) /
+            (FrostPixel * 60f);
+        _state.VelocityYPx += knock.Y / (FrostPixel * 60f);
+        Velocity = Vector3.Zero;
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
         PlayEnemySound("NPC_Hit_11", -8f);

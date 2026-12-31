@@ -312,15 +312,18 @@ func test_frost_enemy_real_physics_lands_and_hops_toward_player() -> void:
 		await Helper.dispose_world(self, world)
 		return
 	enemy.set_physics_process(true)
-	var start_dist: float = enemy.global_position.distance_to(player.global_position)
-	for _i in range(120):
+	var start_x: float = enemy.global_position.x
+	for _i in range(30):
 		await get_tree().physics_frame
 	assert_bool(enemy.global_position.y > player.global_position.y - 1.5).override_failure_message(
 		"Frost Legion enemy fell through the terrain (y=%.2f playerY=%.2f)" % [
 			enemy.global_position.y, player.global_position.y]).is_true()
-	var end_dist: float = enemy.global_position.distance_to(player.global_position)
-	assert_float(end_dist).override_failure_message(
-		"Frost Legion enemy should hop toward the player (start=%.2f end=%.2f)" % [start_dist, end_dist]).is_less(start_dist)
+	# Vanilla AI_038 hops toward the player with 6/8.2 px/tick vertical jumps;
+	# after three hops it can overshoot the player, so check the initial
+	# approach direction instead of the final distance.
+	assert_float(enemy.global_position.x).override_failure_message(
+		"Frost Legion enemy should hop toward the player (startX=%.2f endX=%.2f)" % [
+			start_x, enemy.global_position.x]).is_less(start_x - 0.05)
 	await _clear_combat()
 	await Helper.dispose_world(self, world)
 
@@ -348,7 +351,7 @@ func test_frost_enemy_ai_projectiles_sounds_drops_and_difficulty() -> void:
 			assert_str(str(snowball.SpriteName)).is_equal("Projectile_109")
 			assert_int(int(snowball.Damage)).is_equal(25)
 			assert_float(float(snowball.Velocity.y)).is_equal_approx(0.0, 0.001)
-			assert_float(float(snowball.Velocity.length())).is_equal_approx(12.0, 0.15)
+			assert_float(float(snowball.Velocity.length())).is_equal_approx(12.0 * 0.03125 * 60.0, 0.15)
 			assert_float(float(snowball.LifeSeconds)).is_equal_approx(5.0, 0.01)
 		gangsta.queue_free()
 	await _clear_groups(["frost_enemy", "frost_projectile", "boss_projectile"])
@@ -369,7 +372,7 @@ func test_frost_enemy_ai_projectiles_sounds_drops_and_difficulty() -> void:
 			var snowball = projectiles[0]
 			assert_str(str(snowball.SpriteName)).is_equal("Projectile_109")
 			assert_int(int(snowball.Damage)).is_equal(35)
-			assert_float(float(snowball.Velocity.length())).is_equal_approx(10.0, 0.15)
+			assert_float(float(snowball.Velocity.length())).is_equal_approx(10.0 * 0.03125 * 60.0, 0.15)
 			var to_target: Vector3 = (player.global_position + Vector3.UP * 0.9) - snowball.global_position
 			assert_bool(snowball.Velocity.normalized().dot(to_target.normalized()) > 0.9).override_failure_message(
 				"Snow Balla snowball should be aimed at the player").is_true()

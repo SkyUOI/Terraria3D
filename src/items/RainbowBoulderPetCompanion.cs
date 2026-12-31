@@ -145,8 +145,6 @@ public partial class RainbowBoulderPetCompanion : Node3D
 
     private void StepPhysics(Main? main, Vector3 target, float dt)
     {
-        float preStepSpeedPx = Velocity.Length() / PxTickToWorld;
-        bool fastBeforeMove = preStepSpeedPx > FastImpactPxTick;
         float accel = AccelerationPxTick2 * PixelWorldSize * 3600f;
         float maxSpeed = MaxHorizontalSpeedPxTick * PxTickToWorld;
 
@@ -174,6 +172,11 @@ public partial class RainbowBoulderPetCompanion : Node3D
 
         // Gravity (vanilla projectile gravity ~0.4 px/tick²).
         float verticalVelocity = Velocity.Y - GravityPxTick2 * PixelWorldSize * 3600f * dt;
+        // Vanilla sets AI_067 flag19 when the post-acceleration velocity exceeds
+        // 5 px/tick (for type 1090) before collision/step-up: fast landings bounce
+        // at 5.1 px/tick and fast horizontal chases enter the jump tiers.
+        float currentSpeedPx = new Vector3(horizontal.X, verticalVelocity, horizontal.Z).Length() / PxTickToWorld;
+        bool fastVelocity = currentSpeedPx > FastImpactPxTick;
 
         // Horizontal move with solid wall detection (AI_067 flag19 hop on obstacle).
         Vector3 horizontalStep = horizontal * dt;
@@ -185,18 +188,23 @@ public partial class RainbowBoulderPetCompanion : Node3D
             if (tool != null && horizontalDistance > 0.0001f)
             {
                 Vector3 dir = horizontalStep / horizontalDistance;
-                using var hit = tool.Raycast(GlobalPosition, dir, horizontalDistance + BodyRadius);
-                if (hit != null)
+                // Sample lower/center/upper body heights so a pet hopping at its
+                // 5.1 px/tick floor-hop apex still collides with full-height walls.
+                float offset = BodyRadius - 0.05f;
+                ReadOnlySpan<float> heightOffsets = [0f, offset, -offset];
+                foreach (float heightOffset in heightOffsets)
                 {
+                    using var hit = tool.Raycast(
+                        GlobalPosition + Vector3.Up * heightOffset, dir, horizontalDistance + BodyRadius);
+                    if (hit == null) continue;
                     Vector3 normal = hit.Normal.LengthSquared() > 0.0001f
                         ? hit.Normal.Normalized() : -dir;
-                    if (Mathf.Abs(normal.Y) < 0.5f)
-                    {
-                        hitWall = true;
-                        wallHitCell = hit.Position;
-                        TerrainWallHits++;
-                        horizontal = Vector3.Zero;
-                    }
+                    if (Mathf.Abs(normal.Y) >= 0.5f) continue;
+                    hitWall = true;
+                    wallHitCell = hit.Position;
+                    TerrainWallHits++;
+                    horizontal = Vector3.Zero;
+                    break;
                 }
             }
         }
@@ -232,30 +240,39 @@ public partial class RainbowBoulderPetCompanion : Node3D
 
         if (landed)
         {
-            // Vanilla AI_067: flag19 (fast velocity > 5 px/tick or obstacle) launches
-            // the grounded pet upward; wall height selects a 5.1/7.1/9.1/10.1/11.1
-            // px/tick step-up jump tier.
-            bool launch = fastBeforeMove || hitWall || verticalVelocity < -FastImpactPxTick * PxTickToWorld;
+            // Vanilla AI_067 flag21 gates the ahead-column scan:
+            // |target.X - Center.X| >= 64 px or (target >= 48 px above && dx >= 8 px).
+            float targetHorizPx = distance / PixelWorldSize;
+            float targetAbovePx = (target.Y - GlobalPosition.Y) / PixelWorldSize;
+            bool flag21 = targetHorizPx >= 64f ||
+                (targetAbovePx >= VerticalTargetJumpMinPx && targetHorizPx >= 8f);
+            bool aheadObstacle = false;
+            float aheadJumpPx = JumpSpeedPxTick;
+            if (!hitWall && flag21 && distance > NearTargetPx * PixelWorldSize)
+            {
+                aheadObstacle = TryEvaluateThreeColumnAhead(
+                    main, steerDir, horizontal, groundHitCell, out aheadJumpPx);
+            }
+            // Vanilla AI_067: flag19 (fast velocity > 5 px/tick, obstacle, or the
+            // 3-row top/body/floor ahead scan) launches the grounded pet upward.
+            bool launch = fastVelocity || hitWall || aheadObstacle;
             if (launch)
             {
                 float jumpPx = JumpSpeedPxTick;
                 if (hitWall)
                 {
                     if (TryComputeThreeColumnJumpPx(
-                        main, steerDir, groundHitCell, wallHitCell, out float wallJumpPx))
+                        main, steerDir, horizontal, groundHitCell, wallHitCell, out float wallJumpPx))
                         jumpPx = wallJumpPx;
                 }
-                else if (fastBeforeMove || verticalVelocity < -FastImpactPxTick * PxTickToWorld)
+                else if (aheadObstacle)
                 {
-                    if (TryComputeThreeColumnJumpPx(
-                        main, steerDir, groundHitCell, null, out float obstacleJumpPx))
-                        jumpPx = obstacleJumpPx;
+                    jumpPx = aheadJumpPx;
                 }
                 // Vanilla AI_067 override: when the target is far above the pet,
                 // replace the jump speed with the 6..16 px/tick vertical table.
-                float abovePx = (target.Y - GlobalPosition.Y) / PixelWorldSize;
-                if (abovePx >= VerticalTargetJumpMinPx)
-                    jumpPx = ComputeVerticalTargetJumpSpeedPx(abovePx);
+                if (targetAbovePx > VerticalTargetJumpMinPx)
+                    jumpPx = ComputeVerticalTargetJumpSpeedPx(targetAbovePx);
                 LastLaunchSpeedPx = jumpPx;
                 if (hitWall) LastWallJumpPx = jumpPx;
                 Velocity = new Vector3(horizontal.X, jumpPx * PxTickToWorld, horizontal.Z);
@@ -313,7 +330,7 @@ public partial class RainbowBoulderPetCompanion : Node3D
     /// </summary>
     public static float ComputeVerticalTargetJumpSpeedPx(float targetAbovePx)
     {
-        if (targetAbovePx < VerticalTargetJumpMinPx) return JumpSpeedPxTick;
+        if (targetAbovePx <= VerticalTargetJumpMinPx) return JumpSpeedPxTick;
         if (targetAbovePx < 60f) return 6f;
         if (targetAbovePx < 80f) return 7f;
         if (targetAbovePx < 100f) return 8f;
@@ -334,8 +351,66 @@ public partial class RainbowBoulderPetCompanion : Node3D
     /// centerTileY-1/-2/-4/-5 to choose 5.1/7.1/9.1/10.1/11.1 px/tick.
     /// Returns false when no ahead obstacle/column applies.
     /// </summary>
+    /// <summary>
+    /// Vanilla AI_067 flag19 ahead-column scan: center tile + direction + (int)velocity.X,
+    /// rows from top (F+2) through body (F+1) to floor (F). On flat ground the floor
+    /// tile ahead keeps flag19 set so the pet hops at 5.1 px/tick while chasing far targets.
+    /// </summary>
+    private bool TryEvaluateThreeColumnAhead(
+        Main? main, Vector3 steerDirection, Vector3 horizontalVelocity, Vector3I groundCell, out float jumpPx)
+    {
+        jumpPx = JumpSpeedPxTick;
+        if (main?.Terrain == null) return false;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        Vector3 localCenter = main.Terrain.ToLocal(GlobalPosition);
+        int centerX = Mathf.FloorToInt(localCenter.X);
+        int centerZ = Mathf.FloorToInt(localCenter.Z);
+        Vector3 flatDir = new(steerDirection.X, 0f, steerDirection.Z);
+        if (flatDir.LengthSquared() < 0.0001f)
+            flatDir = new Vector3(Velocity.X, 0f, Velocity.Z);
+        bool alongX = Mathf.Abs(flatDir.X) >= Mathf.Abs(flatDir.Z);
+        int dirX = alongX ? Math.Sign(flatDir.X) : 0;
+        int dirZ = alongX ? 0 : Math.Sign(flatDir.Z);
+        if (dirX == 0 && dirZ == 0) return false;
+
+        bool anySupport = false;
+        int lateralX = alongX ? 0 : 1;
+        int lateralZ = alongX ? 1 : 0;
+        for (int offset = -1; offset <= 1; offset++)
+        {
+            if (tool.GetVoxel(new Vector3I(
+                centerX + lateralX * offset, groundCell.Y, centerZ + lateralZ * offset)) != 0)
+            {
+                anySupport = true;
+                break;
+            }
+        }
+        if (!anySupport) return false;
+
+        float velocityAlong = alongX
+            ? horizontalVelocity.X * dirX
+            : horizontalVelocity.Z * dirZ;
+        int velocityTiles = (int)(velocityAlong / PxTickToWorld);
+        int aheadOffset = 1 + velocityTiles;
+        int aheadX = centerX + dirX * aheadOffset;
+        int aheadZ = centerZ + dirZ * aheadOffset;
+        bool solid = false;
+        for (int row = 0; row <= 2; row++)
+        {
+            if (tool.GetVoxel(new Vector3I(aheadX, groundCell.Y + row, aheadZ)) != 0)
+            {
+                solid = true;
+                break;
+            }
+        }
+        if (!solid) return false;
+        jumpPx = ComputeThreeColumnJumpSpeed(tool, aheadX, aheadZ, groundCell.Y);
+        return true;
+    }
+
     private bool TryComputeThreeColumnJumpPx(
-        Main? main, Vector3 steerDirection, Vector3I groundCell, Vector3I? wallCell, out float jumpPx)
+        Main? main, Vector3 steerDirection, Vector3 horizontalVelocity, Vector3I groundCell, Vector3I? wallCell, out float jumpPx)
     {
         jumpPx = JumpSpeedPxTick;
         if (main?.Terrain == null) return false;
@@ -378,10 +453,10 @@ public partial class RainbowBoulderPetCompanion : Node3D
             int dirZ = alongX ? 0 : Math.Sign(flatDir.Z);
             if (dirX == 0 && dirZ == 0) return false;
             float velocityAlong = alongX
-                ? Velocity.X * Math.Sign(flatDir.X)
-                : Velocity.Z * Math.Sign(flatDir.Z);
+                ? horizontalVelocity.X * Math.Sign(flatDir.X)
+                : horizontalVelocity.Z * Math.Sign(flatDir.Z);
             int velocityTiles = (int)(velocityAlong / PxTickToWorld);
-            int aheadOffset = 1 + Math.Max(0, velocityTiles);
+            int aheadOffset = 1 + velocityTiles;
             aheadX = centerX + dirX * aheadOffset;
             aheadZ = centerZ + dirZ * aheadOffset;
             // Ignore flat floor beneath the feet; only a body-height obstacle is a wall.
@@ -424,20 +499,9 @@ public partial class RainbowBoulderPetCompanion : Node3D
         if (forward.LengthSquared() < 0.0001f) forward = Vector3.Forward;
         forward = forward.Normalized();
         Vector3 flatTarget = player.GlobalPosition - forward * FollowDistance;
-        float groundY = ResolveGroundY(main, flatTarget, player.GlobalPosition.Y);
-        return new Vector3(flatTarget.X, groundY + BodyRadius, flatTarget.Z);
-    }
-
-    private static float ResolveGroundY(Main? main, Vector3 position, float fallbackY)
-    {
-        if (main?.Terrain == null) return fallbackY;
-        using var tool = main.Terrain.GetVoxelTool();
-        if (tool == null) return fallbackY;
-        Vector3 origin = new(position.X, fallbackY + 1.0f, position.Z);
-        using var hit = tool.Raycast(origin, Vector3.Down, 3.0f);
-        if (hit == null) return fallbackY;
-        Vector3I cell = hit.Position;
-        return main.Terrain.ToGlobal(new Vector3(cell.X + 0.5f, cell.Y + 1f, cell.Z + 0.5f)).Y;
+        // Vanilla AI_067 vector starts at player.Center (no ground raycast): vertical
+        // target distance then feeds the 6..16 px/tick jump tier table.
+        return new Vector3(flatTarget.X, player.GlobalPosition.Y, flatTarget.Z);
     }
 
     private static bool HasEquippedOrCarriedPet(Player player)

@@ -149,10 +149,9 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 	var low_jump_px := 0.0
 	for _i in range(180):
 		pet.AdvanceForTest(1.0 / 60.0)
-		if int(pet.TerrainWallHits) > wall_hits_before:
+		if int(pet.TerrainWallHits) > wall_hits_before and Vector3(pet.Velocity).y > 0.0:
 			jumped_low = true
 			low_jump_px = float(pet.LastWallJumpPx)
-			assert_bool(Vector3(pet.Velocity).y > 0.0).is_true()
 			assert_bool(bool(pet.Grounded)).is_false()
 			break
 	assert_bool(jumped_low).override_failure_message(
@@ -170,7 +169,7 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 	var mid_jump_px := 0.0
 	for _i in range(180):
 		pet.AdvanceForTest(1.0 / 60.0)
-		if int(pet.TerrainWallHits) > wall_hits_before:
+		if int(pet.TerrainWallHits) > wall_hits_before and Vector3(pet.Velocity).y > 0.0:
 			jumped_mid = true
 			mid_jump_px = float(pet.LastWallJumpPx)
 			break
@@ -189,7 +188,7 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 	var high_jump_px := 0.0
 	for _i in range(180):
 		pet.AdvanceForTest(1.0 / 60.0)
-		if int(pet.TerrainWallHits) > wall_hits_before:
+		if int(pet.TerrainWallHits) > wall_hits_before and Vector3(pet.Velocity).y > 0.0:
 			jumped_high = true
 			high_jump_px = float(pet.LastWallJumpPx)
 			break
@@ -234,6 +233,34 @@ func test_rainbow_boulder_pet_companion_follows_and_hides() -> void:
 		assert_float(Vector3(pet.Velocity).y / 1.875).override_failure_message(
 			"Vertical target launch velocity should match %f px/tick" % expected_jump_px).is_equal_approx(expected_jump_px, 0.01)
 		assert_bool(bool(pet.Grounded)).is_false()
+	# Vanilla floor-inclusive flag19 scan: chasing a target >=64 px away on
+	# flat ground launches a 5.1 px/tick hop even with zero initial speed.
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(floor_global + Vector3(3.0, 0.0, 0.0))
+	var floor_hop_bounces_before: int = int(pet.BounceCount)
+	pet.AdvanceForTest(1.0 / 60.0)
+	assert_int(int(pet.BounceCount)).override_failure_message(
+		"Flat-ground chase beyond 64 px should trigger AI_067 floor-hop").is_equal(floor_hop_bounces_before + 1)
+	assert_float(float(pet.LastLaunchSpeedPx)).is_equal_approx(5.1, 0.01)
+	assert_bool(bool(pet.Grounded)).is_false()
+	# flag21 gate: flat-ground chase below 64 px stays grounded.
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(floor_global + Vector3(60.0 * 0.03125, 0.0, 0.0))
+	var gated_bounces_before: int = int(pet.BounceCount)
+	pet.AdvanceForTest(1.0 / 60.0)
+	assert_int(int(pet.BounceCount)).is_equal(gated_bounces_before)
+	assert_bool(bool(pet.Grounded)).is_true()
+	# flag21 vertical arm (target >=48 px above, horizontal >=8 px, >50 px away)
+	# scans ahead and then applies the vertical target jump table (55 px -> 6.0).
+	pet.global_position = floor_global
+	pet.Velocity = Vector3.ZERO
+	pet.SetTargetOverrideForTest(floor_global + Vector3(52.0 * 0.03125, 55.0 * 0.03125, 0.0))
+	pet.AdvanceForTest(1.0 / 60.0)
+	assert_float(float(pet.LastLaunchSpeedPx)).override_failure_message(
+		"flag21 vertical arm should apply the 55 px target jump tier").is_equal_approx(6.0, 0.01)
+	assert_bool(bool(pet.Grounded)).is_false()
 	pet.ClearTargetOverrideForTest()
 
 	# Far beyond 2000 px (62.5 world units) snaps to the follow target.

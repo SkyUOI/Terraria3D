@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 12:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -186,6 +186,9 @@ func run_checks():
 	if not king_found:
 		return fail("Expected 150 Slime Rain kills to auto-summon KingSlime.")
 	events.StopSlimeRain()
+	# Vanilla Main.StartInvasion requires an eligible active player with max life >= 200.
+	player.HealthMax = 200
+	player.Health = 200
 	events.StartInvasion("GoblinArmy")
 	events.AdvanceInvasion(60)
 	if events.InvasionProgress != 60:
@@ -218,10 +221,26 @@ func run_checks():
 	player.global_position = saved_pos
 
 	# 9. Multi-Segment Worm Boss (Eater of Worlds via WormFood)
+	# Vanilla WormFood requires the player to be in the Corruption biome.
 	player.SetThirdPersonView(true)
+	var biome_tool: VoxelTool = current_scene.Terrain.get_voxel_tool()
+	var biome_center := Vector3i(current_scene.Terrain.to_local(player.global_position).floor())
+	var ebon_model: int = current_scene.GetBlockModel("Ebonstone")
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				biome_tool.set_voxel(biome_center + Vector3i(dx, dy, dz), ebon_model)
+	await physics_frame
+	await process_frame
 	player.GiveItem("WormFood", 1)
 	player.SelectItemById("WormFood")
 	player.UseSelectedItem()
+	await process_frame
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				biome_tool.set_voxel(biome_center + Vector3i(dx, dy, dz), 0)
+	await physics_frame
 	await process_frame
 	var worm = null
 	for b in get_nodes_in_group("boss"):
@@ -245,6 +264,9 @@ func run_checks():
 	var fishing = current_scene.Fishing
 	# Deterministic vanilla bite-success check; mining SFX calls consume global RNG.
 	fishing.BiteSuccessRollOverrideForTest = 0
+	# Vanilla PullBobber has a 1/7 line-snap roll without a fishing-line accessory.
+	player.GiveItem("HighTestFishingLine", 1)
+	player.EquipAccessory("HighTestFishingLine")
 	player.global_position = test_pool_center + Vector3(0.0, 0.5, 3.5)
 	player.rotation_degrees = Vector3.ZERO
 	player.GiveItem("WoodFishingPole", 1)

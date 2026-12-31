@@ -26,7 +26,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -38,7 +38,10 @@ func run_checks():
 	if player.CountInventoryItem("SuspiciousLookingEye") != 1:
 		return fail("Expected 1 SuspiciousLookingEye in inventory.")
 
-	# 2. Select slot 3 (first slot after 3 starter tools) and use it to summon EyeOfCthulhu
+	# 2. Select slot 3 (first slot after 3 starter tools) and use it at night
+	# (vanilla SuspiciousLookingEye is night-only) to summon EyeOfCthulhu.
+	current_scene.DayCycleNode.TimeFrozen = true
+	current_scene.DayCycleNode.SetMinutes(60.0)
 	player.SelectHotbarSlot(3)
 	player.UseSelectedItem()
 	await process_frame

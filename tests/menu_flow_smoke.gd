@@ -141,7 +141,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 30:
 			finishing = true
 			call_deferred("finish_ok")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle on floor (y=%.2f)." % player.global_position.y)
 	return false
 

@@ -116,11 +116,11 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	# Attacking with Smart Cursor mines that exact voxel. Dirt (soft tile 0) takes two
 	# CopperPickaxe hits under vanilla 100-point accumulation (70 damage per hit).
 	player.ResetUseCooldownForTest()
-	player.PerformAttack()
+	player.UseSelectedItem()
 	assert_int(int(tool.get_voxel(mined_target))).override_failure_message(
 		"First Smart Cursor pickaxe hit should crack (not break) the dirt block").is_not_equal(0)
 	player.ResetUseCooldownForTest()
-	player.PerformAttack()
+	player.UseSelectedItem()
 	assert_int(int(tool.get_voxel(mined_target))).override_failure_message(
 		"Second Smart Cursor pickaxe attack should break the highlighted dirt block").is_equal(0)
 
@@ -274,7 +274,7 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 		"EmptyBucket Smart Cursor should target scoopable Water cell").is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_EmptyBuckets")
 	assert_bool(player.SmartCursorTargetVoxel == pool_cell).is_true()
-	player.PerformAttack()
+	player.UseSelectedItem()
 	assert_str(player.SelectedItemIdForTest).override_failure_message(
 		"Using EmptyBucket with Smart Cursor should scoop Water into WaterBucket").is_equal("WaterBucket")
 	world.FluidSystem.ClearSimulation()
@@ -309,7 +309,7 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	# WoodenHammer PickWall damage 37: three Smart Cursor strikes break the house wall.
 	for _hammer_hit in range(3):
 		player.ResetUseCooldownForTest()
-		player.PerformAttack()
+		player.UseSelectedItem()
 	assert_bool(world.Walls.HasWall(placed_wall_cell, placed_wall_norm)).override_failure_message(
 		"Smart Cursor hammer attacks should remove the highlighted wall after accumulation").is_false()
 
@@ -329,7 +329,7 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 		"Step_BlocksLines should lock onto visible cell adjacent to solid block when enabled").is_true()
 	assert_str(player.SmartCursorStepName).is_equal("Step_BlocksLines")
 	var placed_block_pos: Vector3i = player.SmartCursorTargetVoxel
-	player.PerformAttack()
+	player.UseSelectedItem()
 	assert_int(int(tool.get_voxel(placed_block_pos))).override_failure_message(
 		"Smart Cursor block placement should place DirtBlock at highlighted cell").is_greater(0)
 

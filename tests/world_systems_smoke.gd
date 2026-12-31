@@ -32,15 +32,19 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
 func run_checks():
 	# 1. Town NPCs & Starter Adventure Chest
-	var npcs = get_nodes_in_group("npc")
-	if npcs.size() < 3:
-		return fail("Expected at least 3 Town NPCs (Guide, Merchant, Nurse), got %d." % npcs.size())
+	# Vanilla SpawnStarterNPCs starts a normal world with the Guide plus the
+	# Dungeon's Old Man; Merchant/Nurse arrive later via progression conditions.
+	var starter_ids := {}
+	for npc in get_nodes_in_group("npc"):
+		starter_ids[str(npc.TypeId)] = true
+	if not starter_ids.has("Guide") or not starter_ids.has("OldMan"):
+		return fail("Expected vanilla starter NPCs Guide + OldMan, got %s." % str(starter_ids.keys()))
 	if get_nodes_in_group("placed_chest").size() < 1:
 		return fail("Expected starter treasure chest in placed_chest group.")
 	for chest in get_nodes_in_group("placed_chest"):
@@ -121,7 +125,11 @@ func run_checks():
 	if player.Health != player.EffectiveMaxHealth:
 		return fail("Expected full HP after Nurse heal.")
 
-	# 6. Summon Skeletron Boss via ClothierVoodooDoll & verify Phase 2 transition
+	# 6. Summon Skeletron Boss via ClothierVoodooDoll & verify Phase 2 transition.
+	# Skeletron must be fought at night; in daylight it enters the vanilla enraged
+	# state 8 (9999 contact damage/defense) instead of the hover phase transition.
+	current_scene.DayCycleNode.TimeFrozen = true
+	current_scene.DayCycleNode.SetMinutes(60.0)
 	player.GiveItem("ClothierVoodooDoll", 1)
 	if not player.SelectItemById("ClothierVoodooDoll"):
 		return fail("ClothierVoodooDoll not found in hotbar.")

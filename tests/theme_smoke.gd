@@ -43,8 +43,12 @@ func run() -> void:
 	var theme := ThemeDB.get_project_theme()
 	var single: Button = menu.get_node("MainButtons/SinglePlayer")
 	check(single.theme_type_variation == &"MenuAction", "Menu theme missing")
-	check(not single.has_theme_font_size_override("font_size"), "Scene font override still active")
-	check(single.get_theme_font_size("font_size") == theme.get_font_size("font_size", "MenuAction"), "Menu size")
+	# ButtonBase.ApplyVanillaStyling applies the vanilla 40 * UIScale menu glyph
+	# size as a runtime override (replacing the legacy scene override of 30).
+	var expected_menu_font := int(round(40.0 * float(menu.UiScale)))
+	check(single.has_theme_font_size_override("font_size"), "Runtime menu font size override missing")
+	check(single.get_theme_font_size("font_size") == expected_menu_font,
+		"Menu size %d != expected %d" % [single.get_theme_font_size("font_size"), expected_menu_font])
 	check(single.get_theme_stylebox("hover") is StyleBoxEmpty, "Hover inherits generic button panel")
 	check(single.get_theme_font("font").has_char(0x73a9), "Missing Chinese glyph")
 	for entry in [["GameInput", "normal"], ["GameInput", "focus"], ["GameStat", "panel"],

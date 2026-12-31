@@ -10,6 +10,7 @@ func test_event_aliases_projectile_and_claim():
 	world.SetWorldDifficulty("Classic")
 	player.InvincibilityTime = 0.0
 	player.Godmode = false
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	var top := Vector3i(world.Terrain.to_local(player.global_position).floor())+Vector3i(4,10,0)
 	world.Terrain.get_voxel_tool().set_voxel(top+Vector3i.UP,world.GetBlockModel("Stone"))
 	player.GiveItem("ElfArcherBanner",1)

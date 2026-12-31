@@ -180,10 +180,12 @@ func test_target_dummy_place_immortal_hits_recoil_dps_and_break_drop() -> void:
 		"Immortal dummy hits must not drop loot").is_equal(0)
 
 	# Breaking the placed tile removes the live dummy and drops Item 3202 TargetDummy.
+	# Vanilla furniture HitTile accumulation needs 100 damage: CopperPickaxe (35) x 3 hits.
 	var drops_before := _dummy_drop_count()
-	assert_bool(player.HitVoxelWithTool(cell + Vector3i(1, 2, 0), "CopperPickaxe")).override_failure_message(
-		"Pickaxe should mine TargetDummy furniture").is_true()
-	await get_tree().process_frame
+	for _strike in range(3):
+		assert_bool(player.HitVoxelWithTool(cell + Vector3i(1, 2, 0), "CopperPickaxe")).override_failure_message(
+			"Pickaxe should mine TargetDummy furniture").is_true()
+		await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(not is_instance_valid(dummy) or dummy.is_queued_for_deletion()).override_failure_message(
 		"Mined dummy must despawn its live enemy").is_true()

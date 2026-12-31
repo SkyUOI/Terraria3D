@@ -30,9 +30,9 @@ public partial class JsonDataModdingTests
         ModLoader.Initialize();
         var content = ModLoader.Content;
 
-        AssertInt(content.Items.Count).IsEqual(6162);
+        AssertInt(content.Items.Count).IsEqual(6168);
         AssertInt(content.Recipes.Count).IsEqual(3133);
-        AssertInt(content.Buffs.Count).IsEqual(101);
+        AssertInt(content.Buffs.Count).IsEqual(110);
         AssertBool(content.Buffs.ContainsKey("Stoned")).IsTrue();
         AssertInt(content.LootTables.Count).IsEqual(344);
         AssertInt(Trade.KnownPriceCount).IsEqual(5309);

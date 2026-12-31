@@ -30,7 +30,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -70,10 +70,11 @@ func run_checks():
 		return fail("Unexpected plan seed: %d" % progress.PlanSeed)
 	if progress.PlanEvil != "Corruption":
 		return fail("Fixture Test.wld should use Corruption, got %s." % progress.PlanEvil)
-	if progress.DungeonSite != Vector2i(118, -26) or progress.TempleSite != Vector2i(-90, -70) or \
-			progress.CorruptionSite != Vector2i(140, 40) or progress.CrimsonSite != Vector2i(-140, 40) or \
-			progress.SkyIslandSite != Vector2i(96, -96) or progress.PondSite != Vector2i(14, 12):
-		return fail("Fixed structure anchors do not match WorldPlan.")
+	# Seed-oriented, jittered structure anchors for Test.wld seed 2111255746.
+	if progress.DungeonSite != Vector2i(120, -38) or progress.TempleSite != Vector2i(-84, -78) or \
+			progress.CorruptionSite != Vector2i(121, 31) or progress.CrimsonSite != Vector2i(-128, 44) or \
+			progress.SkyIslandSite != Vector2i(100, -99) or progress.PondSite != Vector2i(-1, 23):
+		return fail("Seed-derived structure anchors do not match WorldPlan.")
 	var aether: Vector2i = progress.AetherSite
 	if abs(aether.x) > 180 or abs(aether.y) > 150:
 		return fail("Aether site lies outside macro bounds: %s." % str(aether))

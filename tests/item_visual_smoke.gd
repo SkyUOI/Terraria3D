@@ -58,6 +58,16 @@ func run() -> void:
 	check(player.is_on_floor(), "Spawn failed")
 	player.SetThirdPersonView(true)
 	await create_timer(0.25).timeout
+	# Vanilla starter NPCs are Guide (+ Dungeon Old Man); spawn the Merchant
+	# explicitly for this isolated click-to-talk and shop regression.
+	var has_merchant := false
+	for npc in get_nodes_in_group("npc"):
+		if npc.TypeId == "Merchant":
+			has_merchant = true
+			break
+	if not has_merchant:
+		scene.SpawnTownNpcInstanceForTest("Merchant", player.global_position + Vector3(-2, 0, 0))
+		await process_frame
 	# Keep other wandering characters away from the line of sight under test.
 	for npc in get_nodes_in_group("npc"):
 		npc.get_node("Ai").set_physics_process(false)

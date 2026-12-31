@@ -39,6 +39,7 @@ func test_frostburn_ichor_hud_effects_and_ai022_projectile_hits() -> void:
 	var arena: Vector3 = ground_pos + Vector3(0.0, 30.0, 0.0)
 	player.Health = 100000
 	player.HealthMax = 100000
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	player.set_physics_process(false)
 	world.SetWorldDifficulty("Classic")
 	world.DayCycleNode.TimeFrozen = true

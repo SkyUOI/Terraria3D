@@ -47,13 +47,20 @@ func test_goblin_summoner_ai_states_summons_and_air_defense() -> void:
 	world.SpawnManager.MaxSpawns = 200
 	world.SpawnManager.SpawnMinion("GoblinSummoner",
 		player.global_position + Vector3(5.0, 0.1, 0.0))
-	for _i in range(8):
+	var summoner: Node = null
+	# Terrain near x+5 can slope below the player spawn; let the summoner actually
+	# land so IsOnFloor() (required by the vanilla 180-tick summon windup) is true.
+	for _i in range(180):
 		await get_tree().physics_frame
-	var summoner: Node = _find_enemy(world, "GoblinSummoner")
+		summoner = _find_enemy(world, "GoblinSummoner")
+		if summoner != null and is_instance_valid(summoner) and summoner.is_on_floor():
+			break
 	assert_object(summoner).is_not_null()
 	if summoner == null:
 		await Helper.dispose_world(self, world)
 		return
+	assert_bool(bool(summoner.is_on_floor())).override_failure_message(
+		"Goblin Summoner did not land before the state-machine test").is_true()
 	summoner.set_physics_process(false)
 	assert_bool(bool(summoner.IsGoblinSummoner)).is_true()
 	assert_int(int(summoner.GoblinSummonerState)).is_equal(0)

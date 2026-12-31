@@ -4,6 +4,14 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 func place(world, id, cell):
 	var player = world.Player
+	# Statue/vase floor models are 2x3 (2-wide support row); build the supporting
+	# shelf beneath the target cell so placement is validated like real gameplay.
+	var tool = world.Terrain.get_voxel_tool()
+	var stone: int = world.GetBlockModel("Stone")
+	for dx in range(0, 2):
+		tool.set_voxel(cell + Vector3i(dx, -1, 0), stone)
+		for dy in range(0, 3):
+			tool.set_voxel(cell + Vector3i(dx, dy, 0), 0)
 	player.ClearMainInventory()
 	player.GiveItem(id,1)
 	assert_bool(player.SelectItemById(id)).override_failure_message(id).is_true()

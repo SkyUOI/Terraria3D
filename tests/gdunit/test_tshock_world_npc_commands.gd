@@ -45,6 +45,9 @@ func test_time_weather_events_and_modes() -> void:
 	assert_bool(bool(_world.WorldEvents.IsSolarEclipse)).is_true()
 	assert_bool(bool(_ui.ExecuteCommand("/eclipse off"))).is_true()
 
+	# Vanilla Main.StartInvasion requires an active player with at least 200 max life.
+	_world.Player.HealthMax = 400
+	_world.Player.Health = 400
 	assert_bool(bool(_ui.ExecuteCommand("/invade goblin"))).is_true()
 	assert_str(str(_world.WorldEvents.ActiveInvasion)).is_equal("GoblinArmy")
 	assert_bool(bool(_ui.ExecuteCommand("/invade stop"))).is_true()

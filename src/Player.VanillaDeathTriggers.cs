@@ -254,7 +254,7 @@ public partial class Player
 
     private Boss? FindActiveWallOfFlesh()
     {
-        if (GetTree() is not { } tree) return null;
+        if (!IsInsideTree() || GetTree() is not { } tree) return null;
         foreach (Node node in tree.GetNodesInGroup("boss"))
         {
             if (node is Boss boss && boss.TypeId == "WallOfFlesh" &&
@@ -350,7 +350,8 @@ public partial class Player
 
     private int ShareDamageWithPaladinShield(int netDamage)
     {
-        if (_inPaladinShieldTransfer || netDamage <= 0 || GetTree() is not { } tree) return netDamage;
+        if (_inPaladinShieldTransfer || netDamage <= 0 || !IsInsideTree() || GetTree() is not { } tree)
+            return netDamage;
         Player? defender = null;
         float bestDistance = float.MaxValue;
         foreach (Node node in tree.GetNodesInGroup("player"))

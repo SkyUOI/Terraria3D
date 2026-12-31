@@ -67,6 +67,9 @@ func test_golden_furniture_placement_golden_chest_and_door() -> void:
 			var tool = world.Terrain.get_voxel_tool()
 			tool.set_voxel(cell + Vector3i.DOWN, world.GetBlockModel("Stone"))
 			tool.set_voxel(cell + 3 * Vector3i.UP, world.GetBlockModel("Stone"))
+		elif item_id in ["GoldenChandelier", "GoldenLantern"]:
+			# Hanging fixtures require a solid ceiling directly above their anchor cell.
+			world.Terrain.get_voxel_tool().set_voxel(cell + Vector3i.UP, world.GetBlockModel("Stone"))
 		player.ClearMainInventory()
 		player.GiveItem(str(item_id), 1)
 		assert_bool(player.SelectItemById(str(item_id))).override_failure_message(

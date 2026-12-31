@@ -279,6 +279,8 @@ func test_torch_god_attacks_projectile_damage_scaling_and_favor_drop() -> void:
 		assert_bool(bool(proj.HasImpacted)).is_false()
 
 	# The flame flies to the player and deals 40 contact damage (defense 0).
+	# Neutralize incoming Main.DamageVar so the exact 40 Classic damage is observable.
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	var hp_before: int = int(player.Health)
 	var deadline := Engine.get_physics_frames() + 180
 	while Engine.get_physics_frames() < deadline and int(player.Health) >= hp_before:

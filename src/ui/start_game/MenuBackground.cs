@@ -460,6 +460,10 @@ public partial class MenuBackground : Control
         if (mainButtons != null)
         {
             mainButtons.SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
+            // Vanilla PreDrawMenu anchors the menu block at (0, 220*UIScale) and lets
+            // the rows grow downward/right; never let minimum-size growth shift it up.
+            mainButtons.GrowHorizontal = GrowDirection.End;
+            mainButtons.GrowVertical = GrowDirection.End;
             mainButtons.Position = Vector2.Zero;
             mainButtons.AddThemeConstantOverride("separation", 0);
             mainButtons.Alignment = BoxContainer.AlignmentMode.Begin;

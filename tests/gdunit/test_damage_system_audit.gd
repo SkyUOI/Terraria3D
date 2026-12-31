@@ -49,7 +49,7 @@ func _spawn_dummy(world: Node, pos: Vector3) -> Node:
 
 func _hit(dummy: Node, amount: int, crit: bool = false, armor_pen: int = 0) -> int:
 	var hp := int(dummy.Health.CurrentHealth)
-	dummy.TakeDamage(amount, Vector3.ZERO, 0.0, 0, crit, false, armor_pen)
+	dummy.TakeDamage(amount, Vector3.ZERO, 0.0, 0, crit, false, armor_pen, -1.0)
 	return hp - int(dummy.Health.CurrentHealth)
 
 func test_enemy_defense_crit_order_armor_pen_and_debuffs() -> void:

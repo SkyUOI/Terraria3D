@@ -38,6 +38,7 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 	var arena: Vector3 = ground_pos + Vector3(0.0, 30.0, 0.0)
 	player.Health = 100000
 	player.HealthMax = 100000
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	player.set_physics_process(false)
 	world.SetWorldDifficulty("Classic")
 	world.DayCycleNode.TimeFrozen = true
@@ -58,6 +59,13 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 		await Helper.dispose_world(self, world)
 		return
 	cloud.set_physics_process(false)
+	# The cloud may already have fired while settling above the player before the
+	# test froze its physics process; clear those projectiles and measure deltas.
+	for projectile in get_tree().get_nodes_in_group("boss_projectile"):
+		if is_instance_valid(projectile):
+			projectile.queue_free()
+	var shots_before := int(cloud.AngryNimbusShotsFired)
+	await get_tree().process_frame
 	assert_bool(bool(cloud.IsAngryNimbus)).is_true()
 	assert_bool(bool(cloud.IsFlying)).is_true()
 	assert_int(int(cloud.Health.MaxHealth)).is_equal(300)
@@ -84,7 +92,7 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 	assert_float(v.y).override_failure_message(
 		"Angry Nimbus Y accel should be 0.25 toward point above player, got %f" % v.y).is_equal_approx(0.25, 0.002)
 	assert_float(absf(v.z)).is_less(0.001)
-	assert_int(int(cloud.AngryNimbusShotsFired)).is_equal(0)
+	assert_int(int(cloud.AngryNimbusShotsFired) - shots_before).is_equal(0)
 	cloud.AdvanceAngryNimbusForTest(18)
 	assert_float(cloud.AngryNimbusVelocityPx.length()).is_between(1.0, 4.2)
 
@@ -93,11 +101,11 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 	cloud.ResetAngryNimbusStateForTest()
 	cloud.SetAngryNimbusVelocityForTest(Vector3.ZERO)
 	cloud.AdvanceAngryNimbusForTest(8)
-	assert_int(int(cloud.AngryNimbusShotsFired)).override_failure_message(
+	assert_int(int(cloud.AngryNimbusShotsFired) - shots_before).override_failure_message(
 		"Angry Nimbus must not fire before ai[0] > 8").is_equal(0)
 	assert_float(float(cloud.AngryNimbusAttackCounter)).is_equal(8.0)
 	cloud.AdvanceAngryNimbusForTest(1)
-	assert_int(int(cloud.AngryNimbusShotsFired)).override_failure_message(
+	assert_int(int(cloud.AngryNimbusShotsFired) - shots_before).override_failure_message(
 		"Angry Nimbus must fire at ai[0] > 8").is_equal(1)
 	assert_float(float(cloud.AngryNimbusAttackCounter)).is_equal(0.0)
 	var shot: Node = null
@@ -131,6 +139,6 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 	cloud.SetAngryNimbusVelocityForTest(Vector3.ZERO)
 	cloud.AdvanceAngryNimbusForTest(10)
 	assert_float(float(cloud.AngryNimbusAttackCounter)).is_equal(0.0)
-	assert_int(int(cloud.AngryNimbusShotsFired)).is_equal(1)
+	assert_int(int(cloud.AngryNimbusShotsFired) - shots_before).is_equal(1)
 
 	await Helper.dispose_world(self, world)

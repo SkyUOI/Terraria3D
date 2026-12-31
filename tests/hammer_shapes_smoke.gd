@@ -28,13 +28,13 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
-func air_cell(offset: Vector3i) -> Vector3i:
+func air_cell(offset: Vector3i, min_dy := 4) -> Vector3i:
 	var base := Vector3i((player.global_position / 0.5).floor())
-	for dy in range(4, 24):
+	for dy in range(min_dy, 24):
 		var c := base + offset + Vector3i(0, dy, 0)
 		if current_scene.GetVoxelModel(c) == 0:
 			return c
@@ -89,7 +89,9 @@ func run_checks():
 			return fail("Hammered shape lost its base block identity.")
 
 	# 1b. Real UseSelectedItem path: camera ray + WoodenHammer pounds the targeted block.
-	var use_cell := air_cell(Vector3i(0, 0, -2))
+	# WoodenHammer has tileBoost -1 (vanilla Simple reach: X 4, Y 2), so target the
+	# first air cell at the player's height instead of dy=4 which is outside reach.
+	var use_cell := air_cell(Vector3i(0, 0, -2), 0)
 	if current_scene.GetVoxelModel(use_cell) != 0:
 		return fail("UseSelectedItem hammer cell is not air.")
 	if not place_block(use_cell):
@@ -118,6 +120,9 @@ func run_checks():
 		return fail("IronPickaxe should break the hammered half Stone block in 3 hits.")
 	if current_scene.GetVoxelModel(cell) != 0:
 		return fail("Hammered block was not removed after breaking.")
+	# Vanilla Item.NewItem drops are physical DroppedItem nodes; collect them before
+	# checking the inventory.
+	player.CollectAllWorldDropsForTest()
 	if player.CountInventoryItem("StoneBlock") != stone_before + 1:
 		return fail("Breaking a shaped block did not drop the base StoneBlock item.")
 

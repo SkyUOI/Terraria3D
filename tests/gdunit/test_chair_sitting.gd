@@ -283,7 +283,14 @@ func test_chair_sitting_fishing_bonus_and_standup_rules() -> void:
 	# Removing the chair while seated stands the player up on the next sitting tick.
 	player.global_position = chair.global_position + Vector3(0.7, float(player.FeetOffsetY), 0.0)
 	assert_bool(player.TrySitOnChair(chair)).is_true()
-	assert_bool(chair.TakeFloorModel(world)).is_true()
+	# Mine the chair through the real pickaxe route (small furniture accumulates 100 HitTile damage).
+	for _strike in range(4):
+		if not is_instance_valid(chair) or chair.is_queued_for_deletion():
+			break
+		assert_bool(player.HitVoxelWithTool(chair_cell, "CopperPickaxe")).is_true()
+		await get_tree().process_frame
+	assert_bool(not is_instance_valid(chair) or chair.is_queued_for_deletion()).override_failure_message(
+		"Mined WoodenChair should be removed").is_true()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	player.UpdateSittingForTest()

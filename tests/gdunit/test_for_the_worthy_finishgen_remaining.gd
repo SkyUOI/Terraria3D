@@ -166,12 +166,19 @@ func test_get_good_ash_lava_pockets_seeded_persisted_and_reloaded() -> void:
 
 	var reloaded: Array = await _spawn_world(false)
 	var world2: Node = reloaded[0]
+	var player2: CharacterBody3D = reloaded[1]
 	assert_bool(bool(world2.GetGoodLavaPocketsSeededForTest)).override_failure_message(
 		"Reload must keep the persisted lava-pocket seeded flag").is_true()
-	for _i in range(4):
-		await get_tree().process_frame
 	var terrain2: Node = world2.Terrain
 	var fluids2: Node = world2.FluidSystem
+	# Saved liquids restore lazily once their chunk becomes editable, matching streamed
+	# world loading. Teleport the observer to the Hell Fortress region and wait for the
+	# pending FluidCells to apply there.
+	player2.global_position = _cell_world_pos(terrain2, kept)
+	for _i in range(600):
+		await get_tree().process_frame
+		if int(fluids2.GetSimulationLevelAt(_cell_world_pos(terrain2, kept))) == 8:
+			break
 	var region_buf2 := _gen(world2, region_origin, region_size)
 	var consumed_local := consumed - region_origin
 	assert_int(int(region_buf2.get_voxel(consumed_local.x, consumed_local.y, consumed_local.z, 0))).override_failure_message(

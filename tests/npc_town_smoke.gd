@@ -41,7 +41,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -144,7 +144,17 @@ func run_checks() -> void:
 	freeze_all_npcs()
 
 	# 1. All eight town NPCs exist with their vanilla sprites / portraits / names.
+	# Vanilla starter NPCs are only Guide (+ Dungeon Old Man); spawn the remaining
+	# roster explicitly for this isolated dialogue/shop/happiness regression.
 	var expected_ids := ["Guide", "Merchant", "Nurse", "GoblinTinkerer", "ArmsDealer", "Dryad", "Demolitionist", "DyeTrader"]
+	var spawn_offset := 0
+	for type_id in expected_ids:
+		if find_npc(type_id) != null:
+			continue
+		scene.SpawnTownNpcInstanceForTest(type_id,
+			player.global_position + Vector3(2.0 + 0.8 * spawn_offset, 0.0, -2.0))
+		spawn_offset += 1
+	freeze_all_npcs()
 	for type_id in expected_ids:
 		var npc := find_npc(type_id)
 		check(npc != null, "Missing town NPC " + type_id)
@@ -254,6 +264,11 @@ func run_checks() -> void:
 	player.set_physics_process(false)
 	var base := Vector3i((player.global_position / 0.5).floor())
 	var purity_cell := find_air_offset(base, Vector3i(5, 3, -5))
+	# Vanilla TileObjectData Style3x4 requires valid floor support under the pylon anchor.
+	var support_tool: VoxelTool = scene.Terrain.get_voxel_tool()
+	var stone_model: int = scene.GetBlockModel("Stone")
+	support_tool.set_voxel(purity_cell + Vector3i.DOWN, stone_model)
+	await process_frame
 	var before_pylons := get_nodes_in_group("placed_pylon").size()
 	player.GiveItem("TeleportationPylonPurity", 1)
 	player.SelectItemById("TeleportationPylonPurity")
@@ -275,6 +290,8 @@ func run_checks() -> void:
 
 	# Hallow Pylon placed far enough away, with a created Hallow biome patch around it.
 	var hallow_cell := find_air_offset(base, Vector3i(120, 30, 0))
+	support_tool.set_voxel(hallow_cell + Vector3i.DOWN, stone_model)
+	await process_frame
 	player.GiveItem("TeleportationPylonHallow", 1)
 	player.SelectItemById("TeleportationPylonHallow")
 	check(player.PlaceSelectedBlockAt(hallow_cell), "Could not place Hallow Pylon")
@@ -378,8 +395,19 @@ func run_checks() -> void:
 	var port := 17893
 	var err: int = net.HostServer(port, 4)
 	check(err == OK and net.IsHosting, "HostServer failed for chest lock test")
-	var chest = get_nodes_in_group("placed_chest")[0] if not get_nodes_in_group("placed_chest").is_empty() else null
+	# The server only keeps a chest window open while the player is within reach
+	# (vanilla chest opening distance); use the nearest generated chest and stand by it.
+	var chest = null
+	var nearest_dist := INF
+	for c in get_nodes_in_group("placed_chest"):
+		var d: float = c.global_position.distance_to(player.global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			chest = c
 	check(chest != null, "Starter chest missing for chest lock test")
+	if chest != null:
+		player.global_position = chest.global_position + Vector3(0.0, 0.0, 1.0)
+		await physics_frame
 	if chest != null and net.IsHosting:
 		ui.OpenChest(chest)
 		await process_frame

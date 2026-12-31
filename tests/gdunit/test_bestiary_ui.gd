@@ -150,8 +150,14 @@ func test_bestiary_vanilla_layout_assets_and_pagination() -> void:
 	var range_label: Label = ui.find_child("BestiaryRange", true, false)
 	assert_str(range_label.text).override_failure_message(
 		"Vanilla-style range text should show 1-30 (total)").is_equal("1-30 (%d)" % all_entries.size())
-	var guide_selection: TextureRect = guide.get_node_or_null("SlotSelection")
-	assert_bool(guide_selection.visible).is_true()
+	# Exactly one entry on the current page carries the selection frame (the first
+	# entry of the active sort, which is data-order dependent among town NPCs).
+	var selected_visible := 0
+	for entry_node in all_entries:
+		var selection := entry_node.get_node_or_null("SlotSelection") as TextureRect
+		if entry_node.is_visible_in_tree() and selection != null and selection.visible:
+			selected_visible += 1
+	assert_int(selected_visible).is_equal(1)
 	assert_str(str(guide.get_parent().get_node("Entry_Guide").name)).is_equal("Entry_Guide")
 	# Next/previous pagination arrows.
 	var next_page: TextureButton = ui.find_child("BestiaryPageForward", true, false)
@@ -278,6 +284,15 @@ func test_bestiary_filter_sort_and_localization() -> void:
 	boss_btn.emit_signal("pressed")
 	await get_tree().process_frame
 	assert_str(filter_label.text).is_equal(filters_template.replace("{Count}", "1"))
+	# With only the Enemy filter active, GreenSlime is in the sorted enemy pages
+	# (alphabetical entity order), so page forward until its slot is visible.
+	var enemy_page_forward := ui.find_child("BestiaryPageForward", true, false) as TextureButton
+	var enemy_page_guard := 0
+	while not (ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree() \
+			and not enemy_page_forward.disabled and enemy_page_guard < 30:
+		enemy_page_forward.emit_signal("pressed")
+		await get_tree().process_frame
+		enemy_page_guard += 1
 	assert_bool((ui.find_child("Entry_GreenSlime", true, false) as Control).is_visible_in_tree()).is_true()
 	enemy_btn.emit_signal("pressed")
 	town_btn.emit_signal("pressed")
@@ -450,7 +465,7 @@ func test_bestiary_unlock_tracking_progress_and_locked_details() -> void:
 		world.WorldEvents.RecordBestiaryKill("GreenSlime")
 	await _set_search(ui, "GreenSlime")
 	assert_str(stat_hp.text).override_failure_message(
-		"Stage 2 (10 kills = 50/5) should reveal stats").is_equal("50")
+		"Stage 2 (10 kills = 10/5) should reveal vanilla GreenSlime stats (14 HP)").is_equal("14")
 	assert_str(kill_count.text).is_equal("10")
 	# Stage 2 reveals the drop lines with locked icons and no visible rates + flavor text.
 	assert_bool(bool(flavor_panel.visible)).override_failure_message(

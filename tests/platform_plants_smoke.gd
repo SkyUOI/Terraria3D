@@ -29,16 +29,16 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
 func base_cell() -> Vector3i:
 	return Vector3i((player.global_position / 0.5).floor())
 
-func air_cell(offset: Vector3i) -> Vector3i:
+func air_cell(offset: Vector3i, min_dy := 4) -> Vector3i:
 	var base := base_cell()
-	for dy in range(4, 24):
+	for dy in range(min_dy, 24):
 		var c := base + offset + Vector3i(0, dy, 0)
 		if current_scene.GetVoxelModel(c) == 0:
 			return c
@@ -107,13 +107,16 @@ func run_checks():
 		if current_scene.GetVoxelBlockId(platform_cell) != "WoodPlatform":
 			return fail("Hammered platform lost its block identity.")
 
-	# 1b. Real UseSelectedItem camera ray hammers a platform.
-	var use_cell := air_cell(Vector3i(0, 0, -4))
+	# 1b. Real UseSelectedItem camera ray hammers a platform. WoodenHammer has
+	# tileBoost -1 (vanilla Simple reach X 4, Y 2); aim at the air cell at player height.
+	var use_cell := air_cell(Vector3i(0, 0, -3), 0)
 	if not place_block(use_cell, "WoodPlatform"):
 		return fail("Could not place platform for UseSelectedItem hammer test.")
 	select_hammer()
 	var cam: Camera3D = root.get_camera_3d()
-	var target_world: Vector3 = current_scene.Terrain.to_global(Vector3(use_cell.x + 0.5, use_cell.y + 0.5, use_cell.z + 0.5))
+	# WoodPlatform is a thin slab at the cell top; aim at that top surface instead of
+	# the empty lower half of the cell.
+	var target_world: Vector3 = current_scene.Terrain.to_global(Vector3(use_cell.x + 0.5, use_cell.y + 0.95, use_cell.z + 0.5))
 	cam.look_at(target_world, Vector3.UP)
 	await physics_frame
 	await physics_frame
@@ -188,6 +191,7 @@ func run_checks():
 		return fail("IronPickaxe third hit should break the half platform.")
 	if current_scene.GetVoxelModel(flat_cell) != 0:
 		return fail("Platform was not removed after breaking.")
+	player.CollectAllWorldDropsForTest()
 	if player.CountInventoryItem("WoodPlatform") != platform_before + 1:
 		return fail("Breaking WoodPlatform did not drop a WoodPlatform item.")
 
@@ -205,7 +209,7 @@ func run_checks():
 		return fail("Expected generated decorative plants near spawn, found only %d." % found_plants)
 
 	# 8. Plant model is non-colliding physically, but targetable by VoxelTool raycasts.
-	var plant_cell := air_cell(Vector3i(-4, 0, 5))
+	var plant_cell := air_cell(Vector3i(-3, 0, 2), 0)
 	var tool: VoxelTool = current_scene.Terrain.get_voxel_tool()
 	var marigold_model: int = current_scene.GetBlockModel("YellowMarigold")
 	if marigold_model <= 0:

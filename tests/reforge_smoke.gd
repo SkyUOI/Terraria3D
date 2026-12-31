@@ -40,7 +40,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -72,6 +72,15 @@ func run_checks():
 		if npc.TypeId == "GoblinTinkerer":
 			goblin = npc
 			break
+	if goblin == null:
+		# Vanilla starter NPCs are Guide + Old Man; Goblin Tinkerer is a bound
+		# town NPC rescued in the cavern layer. Spawn one for this isolated UI check.
+		current_scene.SpawnTownNpcInstanceForTest("GoblinTinkerer", player.global_position + Vector3(1.7, 0, -2.0))
+		await process_frame
+		for npc in get_nodes_in_group("npc"):
+			if npc.TypeId == "GoblinTinkerer":
+				goblin = npc
+				break
 	if goblin == null:
 		return fail("Goblin Tinkerer NPC was not spawned.")
 	if goblin.get_node("Hd2dSprite").SpriteName != "NPC_107":

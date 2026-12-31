@@ -129,7 +129,12 @@ func test_placed_models() -> void:
 			# wooden furniture, ...) use the small-decor pickaxe accumulation path.
 			assert_bool(node.is_in_group("floor_models")).is_false()
 			assert_bool(player.HitVoxelWithTool(cell, "Picksaw")).override_failure_message(id).is_true()
-			assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
+			if id in ["Pot", "PotSnow", "PotJungle", "PotCorrupt", "PotCrimson", "PotDesert"]:
+				# Vanilla CheckPot shatters pots and rolls SpawnThingsFromPot loot;
+				# pots never drop themselves (covered by PotLootTests/test_pot_system).
+				assert_bool(node.is_queued_for_deletion()).override_failure_message(id).is_true()
+			else:
+				assert_str(get_tree().get_nodes_in_group("dropped_item").back().ItemId).override_failure_message(id).is_equal(id)
 		node.free()
 		if hanging:
 			tool.set_voxel(cell + Vector3i.UP, 0)

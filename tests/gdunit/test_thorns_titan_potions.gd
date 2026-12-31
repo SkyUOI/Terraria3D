@@ -134,9 +134,10 @@ func test_thorns_and_titan_potions_in_combat() -> void:
 	assert_object(base_enemy).is_not_null()
 	var base_kb := 0.0
 	if base_enemy != null:
-		base_enemy.velocity = Vector3.ZERO
+		# Slime AI folds incoming knockback into Ai001VelocityPx (pixels/tick).
+		var kb_before := float(base_enemy.Ai001VelocityPx.x)
 		base_enemy.TakeDamage(1, Vector3.RIGHT, 4.0, 0)
-		base_kb = float(base_enemy.velocity.x)
+		base_kb = float(base_enemy.Ai001VelocityPx.x) - kb_before
 		assert_bool(base_kb > 0.0).override_failure_message("Baseline knockback should be positive").is_true()
 		base_enemy.queue_free()
 		await get_tree().process_frame
@@ -151,9 +152,9 @@ func test_thorns_and_titan_potions_in_combat() -> void:
 	var titan_enemy: Node = await _spawn_enemy(world, player, "GreenSlime")
 	assert_object(titan_enemy).is_not_null()
 	if titan_enemy != null and base_kb > 0.0:
-		titan_enemy.velocity = Vector3.ZERO
+		var titan_before := float(titan_enemy.Ai001VelocityPx.x)
 		titan_enemy.TakeDamage(1, Vector3.RIGHT, 4.0, 0)
-		var titan_kb := float(titan_enemy.velocity.x)
+		var titan_kb := float(titan_enemy.Ai001VelocityPx.x) - titan_before
 		assert_bool(absf(titan_kb - base_kb * 1.5) < 0.01).override_failure_message(
 			"Titan knockback expected %.3f, got %.3f" % [base_kb * 1.5, titan_kb]).is_true()
 		titan_enemy.queue_free()

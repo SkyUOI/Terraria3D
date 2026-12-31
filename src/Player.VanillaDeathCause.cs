@@ -268,7 +268,10 @@ public partial class Player
         _lastDeathCause = cause;
         _hasExplicitDeathSource = false;
         _fatalCauseCommitted = true;
-        OnPlayerDeath();
+        // Detached unit-test Players have no MainScene/world spawn to respawn into;
+        // still clamp Health to 0 without walking the full world respawn flow.
+        if (_main != null && IsInsideTree())
+            OnPlayerDeath();
     }
 
     /// <summary>Test hook: simulate the landing fall state used by fall-death classification.</summary>

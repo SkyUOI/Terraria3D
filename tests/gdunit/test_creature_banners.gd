@@ -72,6 +72,7 @@ func test_actual_damage_and_non_stacking():
 	var world = Helper.spawn_world(self)
 	var player = world.Player
 	await Helper.wait_for_player_floor(self,player)
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	var top := Vector3i(world.Terrain.to_local(player.global_position).floor())+Vector3i(4,10,0)
 	var tool = world.Terrain.get_voxel_tool()
 	player.ClearMainInventory()
@@ -130,6 +131,7 @@ func test_old_ones_army_reduced_banner_strength():
 	var world = Helper.spawn_world(self)
 	var player = world.Player
 	await Helper.wait_for_player_floor(self,player)
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	var top := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(4,10,0)
 	world.Terrain.get_voxel_tool().set_voxel(top+Vector3i.UP,world.GetBlockModel("Stone"))
 	player.ClearMainInventory()
@@ -166,6 +168,7 @@ func test_projectile_parent_chain_and_untagged_trap():
 	var world = Helper.spawn_world(self)
 	var player = world.Player
 	await Helper.wait_for_player_floor(self,player)
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	world.SetWorldDifficulty("Classic")
 	player.InvincibilityTime = 0.0
 	player.Godmode = false

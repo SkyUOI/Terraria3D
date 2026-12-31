@@ -1644,6 +1644,13 @@ public partial class PlacedHouseItem : Node3D
                     SetupEchoMonolith(visual, mesh);
                     return;
                 }
+                // Statues are 2x3 floor models but still participate in the wiring
+                // matrix (wired_statues group + 2x3 TouchesWire footprint).
+                if (world.StatueMechanisms.IsWired(FurnitureId))
+                {
+                    _tiles = new Vector2I(2, 3);
+                    AddToGroup("wired_statues");
+                }
                 if (!mesh.HasMeta("off_mesh")) return;
             }
             if (mesh.HasMeta("hanging_banner")) HangBanner(visual);

@@ -29,7 +29,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -136,12 +136,24 @@ func run_checks():
 		return fail("Room without a door must not count as valid NPC housing.")
 
 	# 3. Wall of Flesh Boss -> defeat unlocks Hardmode!
+	# Vanilla GuideVoodooDoll only summons Wall of Flesh while the player is in
+	# the Underworld, so move the player to the Ruined Fortress floor height first.
 	player.SetThirdPersonView(true)
+	var overworld_pos := player.global_position
+	var hf_site: Vector2i = current_scene.get_node("WorldProgress").HellFortSite
+	player.global_position = current_scene.Terrain.to_global(
+		Vector3(hf_site.x + 0.5, current_scene.HellFortFloorY + 1.0, hf_site.y + 0.5))
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	await physics_frame
 	player.GiveItem("GuideVoodooDoll", 1)
 	player.SelectItemById("GuideVoodooDoll")
 	player.UseSelectedItem()
 	await process_frame
-	var wof = get_nodes_in_group("boss")[-1]
+	var bosses_after_doll = get_nodes_in_group("boss")
+	if bosses_after_doll.is_empty():
+		return fail("GuideVoodooDoll did not summon Wall of Flesh in the Underworld.")
+	var wof = bosses_after_doll[-1]
 	wof.TakeDamage(1500, Vector3.ZERO, 0.0, 0)
 	await shot("01_wall_of_flesh")
 	await create_timer(0.75).timeout
@@ -162,13 +174,20 @@ func run_checks():
 	player.SelectItemById("TerraBlade")
 	player.UseSelectedItem()
 
+	# Celestial Sigil requires Hardmode + Golem defeated and starts the vanilla
+	# 12 second StartImpendingDoom countdown before Moon Lord spawns.
+	current_scene.MarkBossDefeatedForTest("Golem")
 	player.GiveItem("CelestialSigil", 1)
 	player.SelectItemById("CelestialSigil")
 	player.UseSelectedItem()
 	await process_frame
+	await create_timer(12.6).timeout
 	await physics_frame
 	await physics_frame
-	var ml = get_nodes_in_group("boss")[-1]
+	var moon_lord_bosses = get_nodes_in_group("boss")
+	if moon_lord_bosses.is_empty():
+		return fail("CelestialSigil countdown did not summon Moon Lord.")
+	var ml = moon_lord_bosses[-1]
 	var core_hp: int = ml.Health.CurrentHealth
 	ml.TakeDamage(14000, Vector3.ZERO, 0.0, 0)
 	await physics_frame

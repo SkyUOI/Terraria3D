@@ -37,6 +37,7 @@ func test_chilled_icon_and_icy_merman_cold_breath() -> void:
 	await _clear_entities()
 	player.Health = 100000
 	player.HealthMax = 100000
+	player.IncomingDamageVarianceRollOverrideForTest = 0
 	player.set_physics_process(false)
 	world.SetWorldDifficulty("Classic")
 	world.DayCycleNode.TimeFrozen = true

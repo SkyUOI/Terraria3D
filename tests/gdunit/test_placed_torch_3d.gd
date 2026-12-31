@@ -296,6 +296,9 @@ func test_water_rules_wiring_toggle_lighting_and_persistence() -> void:
 	# 4. Persistence round-trip via world.SaveAllState() -> fresh world reload preserves
 	#    TorchStyle, IsLit=false and MountNormal.
 	wired_torch.SetLit(false)
+	# The carved floor/water test fixtures are not persisted voxel edits; clear the
+	# remaining simulation water so reload does not wash away the normal BlueTorch.
+	world.FluidSystem.ClearSimulation()
 	world.SaveAllState()
 	await get_tree().process_frame
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")

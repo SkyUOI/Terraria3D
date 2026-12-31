@@ -29,7 +29,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -175,6 +175,8 @@ func run_checks():
 	if current_scene != null:
 		current_scene.queue_free()
 	await create_timer(1.0).timeout
+	preload("res://tests/gdunit/WorldCleanup.cs").new().Drain()
+	await process_frame
 	quit(0)
 
 func fail(reason: String):

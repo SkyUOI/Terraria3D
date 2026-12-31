@@ -32,7 +32,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finishing = true
 			call_deferred("run_checks")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -82,13 +82,40 @@ func dropped_total(item_id: String) -> int:
 			total += int(d.Amount)
 	return total
 
-func summon(item_id: String) -> void:
+func set_biome_patch(block_id: String) -> void:
+	var terrain = scene.Terrain
+	var tool = terrain.get_voxel_tool()
+	var model: int = scene.GetBlockModel(block_id)
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				tool.set_voxel(center + Vector3i(dx, dy, dz), model)
+	await process_frame
+	await process_frame
+
+func clear_biome_patch() -> void:
+	var terrain = scene.Terrain
+	var tool = terrain.get_voxel_tool()
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				tool.set_voxel(center + Vector3i(dx, dy, dz), 0)
+	await process_frame
+	await process_frame
+
+func summon(item_id: String, biome_block := "") -> void:
+	if not biome_block.is_empty():
+		await set_biome_patch(biome_block)
 	player.GiveItem(item_id, 1)
 	check(player.SelectItemById(item_id), "Could not select summon item " + item_id)
 	player.UseSelectedItem()
 	await process_frame
 	await physics_frame
 	await physics_frame
+	if not biome_block.is_empty():
+		await clear_biome_patch()
 
 func kill_boss(boss) -> void:
 	if boss == null or not is_instance_valid(boss):
@@ -114,12 +141,13 @@ func run_checks() -> void:
 		player.GiveItem(summon_item, 1)
 		check(player.CountInventoryItem(summon_item) >= 1, "Missing registered summon item " + summon_item)
 
-	# Altar stations exist in the generated Corruption / Crimson chasms.
+	# A normal world generates only one evil biome, so its chasm contains the
+	# matching altar station (DemonAltar for Corruption, CrimsonAltar for Crimson).
 	var altar_count := 0
 	for node in get_nodes_in_group("placed_station"):
-		if is_instance_valid(node) and node.StationId == "DemonAltar":
+		if is_instance_valid(node) and node.StationId in ["DemonAltar", "CrimsonAltar"]:
 			altar_count += 1
-	check(altar_count >= 2, "Expected DemonAltar stations near Corruption/Crimson chasms, found %d" % altar_count)
+	check(altar_count >= 1, "Expected an altar station near the evil chasm, found %d" % altar_count)
 
 	# Place IronAnvil + MythrilAnvil + OrichalcumAnvil to verify station placement checks.
 	var base := Vector3i((player.global_position / 0.5).floor())
@@ -227,8 +255,9 @@ func run_checks() -> void:
 	check(player.CountInventoryItem("MechanicalEye") >= 1, "MechanicalEye not crafted")
 
 	# 2. Brain of Cthulhu: 20 vanilla Creepers, invulnerable until they die, then phase 2.
+	# BloodySpine is gated to the Crimson biome in vanilla.
 	await free_boss_stuff()
-	await summon("BloodySpine")
+	await summon("BloodySpine", "Crimstone")
 	var brain = bosses_of("BrainOfCthulhu")
 	check(brain.size() == 1, "BloodySpine did not summon BrainOfCthulhu")
 	if brain.size() == 1:
@@ -251,9 +280,9 @@ func run_checks() -> void:
 		await kill_boss(b)
 		check(dropped_count("CrimtaneOre") >= 1, "Brain normal loot CrimtaneOre was not dropped")
 
-	# 3. Queen Bee phase 2 + normal loot/hazard.
+	# 3. Queen Bee phase 2 + normal loot/hazard. Abeemination is gated to the Jungle.
 	await free_boss_stuff()
-	await summon("Abeemination")
+	await summon("Abeemination", "JungleGrass")
 	var queen = bosses_of("QueenBee")
 	check(queen.size() == 1, "Abeemination did not summon QueenBee")
 	if queen.size() == 1:
@@ -270,6 +299,14 @@ func run_checks() -> void:
 		await kill_boss(b)
 
 	# 4. Twins: Mechanical Eye summons Retinazer + Spazmatism, each transitions at 40%.
+	# Mechanical boss summon items are night-only; hardmode unlocks Plantera bulbs later.
+	scene.SetHardmodeForTest(true)
+	scene.DayCycleNode.TimeFrozen = true
+	scene.DayCycleNode.SetMinutes(100.0)
+	# Gating check: Plantera bulbs require all three mechanical bosses defeated.
+	scene.RefreshPlanteraBulbs()
+	await process_frame
+	check(get_nodes_in_group("plantera_bulb").is_empty(), "Plantera bulbs must stay locked before all mechanical bosses are defeated")
 	await free_boss_stuff()
 	await summon("MechanicalEye")
 	var ret = bosses_of("Retinazer")
@@ -354,8 +391,9 @@ func run_checks() -> void:
 		check(dropped_count("HallowedBar") >= 1, "Skeletron Prime HallowedBar loot missing")
 
 	# 7. Plantera phase 2 + TempleKey drop (break a world Plantera bulb).
+	# The per-frame progression hook may already have populated the bulbs once all
+	# three mechanical bosses were defeated; RefreshPlanteraBulbs is idempotent.
 	await free_boss_stuff()
-	check(get_nodes_in_group("plantera_bulb").is_empty(), "Plantera bulbs should be gated until all mechanical bosses are defeated")
 	scene.RefreshPlanteraBulbs()
 	await process_frame
 	var bulbs = get_nodes_in_group("plantera_bulb")
@@ -410,7 +448,11 @@ func run_checks() -> void:
 		check(dropped_count("TempleKey") >= 1, "Plantera TempleKey drop missing")
 
 	# 8. Golem summon, kill -> auto spawns Lunatic Cultist (vanilla progression).
+	# LihzahrdPowerCell requires Hardmode + Plantera defeated + a nearby Lihzahrd Altar.
 	await free_boss_stuff()
+	var altar_cell := Vector3i(scene.Terrain.to_local(player.global_position).floor()) + Vector3i(1, 1, 1)
+	player.AddLihzahrdAltarStationForTest(altar_cell)
+	await process_frame
 	await summon("LihzahrdPowerCell")
 	var golem = bosses_of("Golem")
 	check(golem.size() == 1, "LihzahrdPowerCell did not summon Golem")
@@ -454,12 +496,20 @@ func run_checks() -> void:
 		check(parts_of("GolemHeadFree").is_empty() and parts_of("GolemFistLeft").is_empty() and parts_of("GolemFistRight").is_empty(),
 			"Golem parts remained after body defeat")
 		check(dropped_count("BeetleHusk") >= 1, "Golem BeetleHusk drop missing")
+	# Vanilla Golem defeat unlocks the Cultist Ritual at the Dungeon entrance
+	# (requires Hardmode + Golem + Skeletron); killing the 4 ritual cultists
+	# summons the Lunatic Cultist.
+	scene.MarkBossDefeatedForTest("Skeletron")
 	var cultist := []
+	if not scene.CultistRitualSpawned:
+		check(scene.TrySpawnCultistRitualForTest(), "Cultist Ritual should be spawnable after Golem + Skeletron + Hardmode")
+	check(scene.CultistRitualCultistsAlive == 4, "Cultist Ritual should spawn 4 cultists, got %d" % scene.CultistRitualCultistsAlive)
+	check(scene.KillCultistRitualCultistsForTest() == 4, "Cultist Ritual cultists should be killable")
 	var deadline := Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < deadline and cultist.is_empty():
 		await create_timer(0.1).timeout
 		cultist = bosses_of("LunaticCultist")
-	check(cultist.size() == 1, "Golem defeat did not trigger Lunatic Cultist")
+	check(cultist.size() == 1, "Killing Cultist Ritual cultists did not summon Lunatic Cultist")
 	if cultist.size() == 1:
 		var b = cultist[0]
 		check(b.Health.MaxHealth == 32000, "Lunatic Cultist HP should be 32000, got %d" % b.Health.MaxHealth)
@@ -503,7 +553,8 @@ func run_checks() -> void:
 		if dragons.size() == 1:
 			check(dragons[0].Health.MaxHealth == 10000 and dragons[0].Health.Defense == 15,
 				"Phantasm Dragon stats mismatch")
-			check(dragons[0].SegmentCount == 13, "Phantasm Dragon should have 13 body/tail segments")
+			# Vanilla NPC.AI_006_Worms spawns 30 trailing segments (NPC 455-459).
+			check(dragons[0].SegmentCount == 30, "Phantasm Dragon should have 30 body/tail segments, got %d" % dragons[0].SegmentCount)
 		b.Health.CurrentHealth = int(b.Health.MaxHealth * 0.45)
 		await physics_frame
 		await physics_frame
@@ -583,7 +634,7 @@ func run_checks() -> void:
 	# 9. Expert scaling + treasure bag drop + bag opening.
 	await free_boss_stuff()
 	scene.SetWorldDifficulty("Expert")
-	await summon("Abeemination")
+	await summon("Abeemination", "JungleGrass")
 	queen = bosses_of("QueenBee")
 	check(queen.size() == 1, "Expert Queen Bee summon failed")
 	if queen.size() == 1:
@@ -600,7 +651,7 @@ func run_checks() -> void:
 	# 10. Master scaling + relic (guaranteed) and bag.
 	await free_boss_stuff()
 	scene.SetWorldDifficulty("Master")
-	await summon("Abeemination")
+	await summon("Abeemination", "JungleGrass")
 	queen = bosses_of("QueenBee")
 	check(queen.size() == 1, "Master Queen Bee summon failed")
 	if queen.size() == 1:

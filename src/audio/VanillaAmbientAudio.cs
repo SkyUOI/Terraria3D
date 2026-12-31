@@ -31,13 +31,15 @@ public sealed class AmbientLayerContext
 /// AudioStreamPlayers live on the "Ambient" routing bus (unity gain) and apply
 /// GameSettings.AmbientVolume (Main.ambientVolume) per voice, matching vanilla
 /// SceneState.UpdateAudio's ambientVolume argument.
+/// - atmo uses Main.UpdateAtmosphereTransparencyToSkyColor with the per-column
+///   3D row mapping: tileY = SkyCeilingY - localY, surfaceRow = max(1, SkyCeilingY -
+///   GetPlayableSurfaceHeight(x,z)), num = (vanillaMaxTilesX(worldSize)/4200)^2.
 /// </summary>
 public partial class VanillaAmbientAudio : Node
 {
     public const float FadeStepPerTick = 0.005f;
     public const float WindActivationThreshold = 20f / 50f;
     private const float EnvironmentRefreshSeconds = 1f;
-    private const float SpaceAltitudeVoxels = 140f;
 
     private AudioStreamPlayer? _rainVoice;
     private AudioStreamPlayer? _windVoice;
@@ -61,6 +63,7 @@ public partial class VanillaAmbientAudio : Node
     private bool _windActive;
 
     public AmbientLayerContext LastContext { get; private set; } = new();
+    public float LastAtmoForTest => LastContext.Atmo;
     public bool VoicesConfigured => _rainVoice != null && _windVoice != null;
     public string BusName => ResolveBusName();
     public bool RainAmbienceActive => _rainActive;
@@ -176,6 +179,33 @@ public partial class VanillaAmbientAudio : Node
     public float AmbientVolume => Mathf.Clamp(GameSettings.AmbientVolume, 0f, 1f);
 
     // ── Pure vanilla weight / gating formulas ────────────────────────
+
+    /// <summary>Vanilla Main.UpdateAtmosphereTransparencyToSkyColor scale factor num^2.</summary>
+    public static float VanillaAtmoNum(string worldSize)
+    {
+        float vanillaMaxTilesX = worldSize switch
+        {
+            "Small" => 4200f,
+            "Large" => 8400f,
+            _ => 6400f,
+        };
+        float num = vanillaMaxTilesX / 4200f;
+        return num * num;
+    }
+
+    /// <summary>
+    /// Vanilla atmo = clamp((tileY - (65 + 10*num)) / (worldSurface/5), 0, 1)
+    /// mapped with 3D per-column rows (see Weather round52).
+    /// </summary>
+    public static float ComputeAtmoFromRow(float tileY, float surfaceRow, string worldSize)
+    {
+        float denom = Mathf.Max(1f, surfaceRow) / 5f;
+        return Mathf.Clamp(
+            (tileY - (65f + 10f * VanillaAtmoNum(worldSize))) / denom, 0f, 1f);
+    }
+
+    public float ComputeAtmoForTest(float tileY, float surfaceRow, string worldSize) =>
+        ComputeAtmoFromRow(tileY, surfaceRow, worldSize);
 
     /// <summary>Main.UpdateAudio case 28 base volume (ambientVolume applied separately).</summary>
     public static float ComputeRainWeight(AmbientLayerContext c)
@@ -307,17 +337,13 @@ public partial class VanillaAmbientAudio : Node
             _inSnowZone = Array.IndexOf(biomes, "Snow") >= 0;
             _inShimmerZone = Array.IndexOf(biomes, "Aether") >= 0 ||
                 Array.IndexOf(biomes, "Shimmer") >= 0;
-            Vector3I voxel = (Vector3I)main.Terrain.ToLocal(main.Player.GlobalPosition).Floor();
-            int surface = BiomeDetector.GetSurfaceHeight(voxel.X, voxel.Z);
-            float altitude = voxel.Y - surface;
-            // Vanilla atmo = clamp((y - (65+10*scale)) / (worldSurface/5), 0..1),
-            // which stays saturated at 1 over most of the airspace above the surface
-            // and only reaches 0 near the top of the world. In 3D, keep normal
-            // standing/jumping height saturated (8-voxel margin) and map the remaining
-            // 8..140 voxels above the surface (existing Space threshold) from 1 to 0.
-            const float margin = 8f;
-            float fadeAltitude = Mathf.Max(0f, altitude - margin) / (SpaceAltitudeVoxels - margin);
-            _atmo = Mathf.Clamp(1f - fadeAltitude, 0f, 1f);
+            Vector3 local = main.Terrain.ToLocal(main.Player.GlobalPosition);
+            int vx = Mathf.FloorToInt(local.X);
+            int vz = Mathf.FloorToInt(local.Z);
+            int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+            float surfaceRow = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
+            float tileY = WorldPlan.SkyCeilingY - local.Y;
+            _atmo = ComputeAtmoFromRow(tileY, surfaceRow, WorldPlan.WorldSize);
         }
         catch
         {

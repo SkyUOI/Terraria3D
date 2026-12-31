@@ -171,4 +171,28 @@ func test_rain_and_wind_ambient_layers_follow_vanilla_weights_and_fades() -> voi
 	ambient.TickForTest(1.0)
 	assert_bool(bool(ambient.RainAmbienceActive)).is_false()
 	assert_bool(bool(ambient.WindAmbienceActive)).is_false()
+
+	# Vanilla UpdateAtmosphereTransparencyToSkyColor row mapping: atmo 1 at surface,
+	# drops one row above the per-column atmo==1 boundary, and reaches 0 near sky top.
+	var player: CharacterBody3D = world.get_node("Player")
+	var terrain = world.Terrain
+	var player_local: Vector3 = terrain.to_local(player.global_position)
+	var column_x := int(floor(player_local.x))
+	var column_z := int(floor(player_local.z))
+	var surface := int(events.SurfaceHeightAtColumnForTest(column_x, column_z))
+	var sky_ceiling := float(events.SkyCeilingYForTest)
+	var surface_row := maxf(1.0, sky_ceiling - float(surface))
+	ambient.ResetStateForTest()
+	ambient.TickForTest(0.0)
+	assert_float(float(ambient.LastAtmoForTest)).is_equal_approx(1.0, 0.001)
+	var atmo_boundary_y := float(events.BackgroundLightningMaxLocalYAtColumnForTest(column_x, column_z))
+	player.global_position = terrain.to_global(Vector3(player_local.x, atmo_boundary_y + 1.0, player_local.z))
+	ambient.ResetStateForTest()
+	ambient.TickForTest(0.0)
+	assert_float(float(ambient.LastAtmoForTest)).is_equal_approx(1.0 - 5.0 / surface_row, 0.002)
+	player.global_position = terrain.to_global(Vector3(player_local.x, sky_ceiling - 5.0, player_local.z))
+	ambient.ResetStateForTest()
+	ambient.TickForTest(0.0)
+	assert_float(float(ambient.LastAtmoForTest)).is_zero()
+	player.global_position = terrain.to_global(player_local)
 	await Helper.dispose_world(self, world)

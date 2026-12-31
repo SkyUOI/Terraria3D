@@ -195,6 +195,11 @@ public static class Ai007Town
         public bool NearbyTownPartnerIsPet;
         public int NearbyTownPartnerSlot;
         public int NearbyTownPartnerDirection;
+        public bool NearbyTownPartnerNonPetAvailable;
+        public int NearbyTownPartnerNonPetSlot;
+        public int NearbyTownPartnerNonPetDirection;
+        public bool InteractableAheadAvailable;
+        public bool InteractableAheadClear;
         public bool PartyActive;
         public bool PartyRoleAllowed;
         public bool PartyPlayerAvailable;
@@ -2097,20 +2102,29 @@ public static class Ai007Town
                     num101 *= nextInt(1, 3);
                 else
                     num101 *= nextInt(1, 4);
-                if (ctx.NearbyTownPartnerAvailable &&
-                    !ctx.NearbyTownPartnerIsPet)
+                bool emotePartnerAvailable =
+                    ctx.NearbyTownPartnerNonPetAvailable ||
+                    (ctx.NearbyTownPartnerAvailable &&
+                     !ctx.NearbyTownPartnerIsPet);
+                if (emotePartnerAvailable)
                 {
+                    int emoteSlot = ctx.NearbyTownPartnerNonPetAvailable
+                        ? ctx.NearbyTownPartnerNonPetSlot
+                        : ctx.NearbyTownPartnerSlot;
+                    int emoteDir = ctx.NearbyTownPartnerNonPetAvailable
+                        ? ctx.NearbyTownPartnerNonPetDirection
+                        : ctx.NearbyTownPartnerDirection;
                     state.Ai0 = 16f;
                     state.Ai1 = num101;
-                    state.Ai2 = ctx.NearbyTownPartnerSlot;
+                    state.Ai2 = emoteSlot;
                     state.LocalAi2 = nextInt(0, 4);
                     state.LocalAi3 = nextInt(0, 3 - (int)state.LocalAi2);
-                    state.Direction = ctx.NearbyTownPartnerDirection;
+                    state.Direction = emoteDir;
                     state.SocialPartnerSignalRequested = true;
-                    state.SocialPartnerSlot = ctx.NearbyTownPartnerSlot;
+                    state.SocialPartnerSlot = emoteSlot;
                     state.SocialPartnerSignalAi0 = 17;
                     state.SocialPartnerTimer = num101;
-                    state.SocialPartnerDirection = -ctx.NearbyTownPartnerDirection;
+                    state.SocialPartnerDirection = -emoteDir;
                     state.SocialPartnerLocalAi2 = 0f;
                     state.SocialPartnerLocalAi3 = 0f;
                 }
@@ -2175,6 +2189,19 @@ public static class Ai007Town
                     state.VelocityYPx = 0f;
                     state.LocalAi3 = 0f;
                     state.SittingTriggered = true;
+                }
+            }
+            else if (flag30 && state.Ai0 == 1f &&
+                state.VelocityYPx == 0f && ctx.InteractableAheadClear &&
+                nextInt(0, 600) == 0)
+            {
+                if (ctx.InteractableAheadAvailable)
+                {
+                    state.Ai0 = 9f;
+                    state.Ai1 = 40f + nextInt(0, 90);
+                    state.VelocityXPx = 0f;
+                    state.VelocityYPx = 0f;
+                    state.LocalAi3 = 0f;
                 }
             }
 

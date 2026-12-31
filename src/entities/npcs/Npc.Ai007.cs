@@ -31,7 +31,13 @@ public partial class Npc
     private float _ai007PrevVelocityYPx;
     private Terraria3D.PlacedHouseItem? _ai007DoorToClose;
     private Npc? _ai007SocialPartnerCandidate;
+    private Npc? _ai007SocialPartnerNonPetCandidate;
+    private Terraria3D.PlacedHouseItem? _ai007HomeChair;
     private Terraria3D.PlacedHouseItem? _ai007SittingChair;
+    private bool _ai007StatsBaseCaptured;
+    private int _ai007BaseMaxHealth;
+    private int _ai007BaseDefense;
+    private int _ai007AppliedCombatBooks;
     private Npc? _ai007HealTargetCandidate;
     private bool _ai007ShimmerImmuneActive;
     private Ai007Town.DangerScanResult _ai007LastDangerScan;
@@ -68,7 +74,14 @@ public partial class Npc
     public int Ai007MeleeHits { get; private set; }
     public int Ai007AttackStarts { get; private set; }
     public int Ai007RangedShots { get; private set; }
+    public int Ai007LastSpawnedDamage { get; private set; }
+    public int Ai007CombatBooksApplied => _ai007AppliedCombatBooks;
+    public float Ai007CombatDamageScale { get; private set; } = 1f;
+    public float Ai007CombatChanceScale { get; private set; } = 2f;
     public bool Ai007AttackSwingActive => _ai007State.AttackSwingActive;
+    public Npc? Ai007SocialPartnerCandidate => _ai007SocialPartnerCandidate;
+    public Npc? Ai007SocialPartnerNonPetCandidate =>
+        _ai007SocialPartnerNonPetCandidate;
 
     private void ConfigureAi007()
     {
@@ -80,6 +93,13 @@ public partial class Npc
         _ai007HasPrevPosition = false;
         _ai007DoorToClose = null;
         if (!_ai007Active) return;
+        if (!_ai007StatsBaseCaptured && Health != null)
+        {
+            _ai007StatsBaseCaptured = true;
+            _ai007BaseMaxHealth = Health.MaxHealth;
+            _ai007BaseDefense = Health.Defense;
+            _ai007AppliedCombatBooks = 0;
+        }
 
         if (Ai != null)
         {
@@ -265,6 +285,7 @@ public partial class Npc
         if (Mathf.Abs(GlobalPosition.Z - _ai007ZLock) > 0.001f)
             _ai007ZLock = GlobalPosition.Z;
         var main = Player?.MainScene;
+        ApplyAi007CombatBookStats(main);
         if (ShimmerTownNpcIds.ContainsKey(TypeId))
             _shimmerTransformCooldown = 2f;
         if (_ai007State.Ai0 == 25f)
@@ -305,6 +326,8 @@ public partial class Npc
         bool drowning = Ai007Drowning();
 
         _ai007SocialPartnerCandidate = null;
+        _ai007SocialPartnerNonPetCandidate = null;
+        _ai007HomeChair = null;
         _ai007SittingChair = null;
         _ai007HealTargetCandidate = null;
         var ctx = new Ai007Town.Context
@@ -339,6 +362,7 @@ public partial class Npc
         {
             var homeChair = FindAi007Chair(main, _ai007HomeStandWorld,
                 out int homeChairDir);
+            _ai007HomeChair = homeChair;
             if (homeChair != null && !_ai007Profile.IsTownPet &&
                 !_ai007Profile.IsTownSlime)
             {
@@ -359,8 +383,8 @@ public partial class Npc
         }
 
         // Nearby town NPC candidate for ai0=3/4 chatter and ai0=16/17 emote.
-        var socialPartner = FindAi007SocialPartner(main, out bool partnerIsPet,
-            out int partnerDir);
+        var socialPartner = FindAi007SocialPartner(main, false,
+            out bool partnerIsPet, out int partnerDir);
         if (socialPartner != null)
         {
             _ai007SocialPartnerCandidate = socialPartner;
@@ -368,6 +392,15 @@ public partial class Npc
             ctx.NearbyTownPartnerIsPet = partnerIsPet;
             ctx.NearbyTownPartnerSlot = 0;
             ctx.NearbyTownPartnerDirection = partnerDir;
+        }
+        var nonPetPartner = FindAi007SocialPartner(main, true,
+            out _, out int nonPetDir);
+        if (nonPetPartner != null)
+        {
+            _ai007SocialPartnerNonPetCandidate = nonPetPartner;
+            ctx.NearbyTownPartnerNonPetAvailable = true;
+            ctx.NearbyTownPartnerNonPetSlot = 1;
+            ctx.NearbyTownPartnerNonPetDirection = nonPetDir;
         }
         if (playerAlive && player != null)
         {
@@ -468,6 +501,9 @@ public partial class Npc
             tileX, tileZ, aheadTileX, feetCellY, dir, ctx.HomeFloorX,
             profile: _ai007Profile);
         ctx.KeepWalkingAhead = false;
+        ctx.InteractableAheadAvailable =
+            FindAi007InteractableAhead(main, dir);
+        ctx.InteractableAheadClear = true;
 
         if (Ai007IsTalkState(_ai007State.Ai0))
         {
@@ -543,6 +579,8 @@ public partial class Npc
             out float chanceScale);
         ctx.CombatDamageScale = damageScale;
         ctx.CombatAttackChanceScale = chanceScale;
+        Ai007CombatDamageScale = damageScale;
+        Ai007CombatChanceScale = chanceScale;
         ctx.TownNpcDifficultyMultiplier =
             Ai007TownNpcDifficultyMultiplier(main?.WorldDifficulty);
         ctx.GivenNameIsAndrew = string.Equals(GivenName, "Andrew",
@@ -583,21 +621,23 @@ public partial class Npc
             Ai007AttackStarts++;
         if (_ai007State.Jumped)
             Ai007Jumps++;
-        if (_ai007State.ThreatPartnerWakeRequested &&
-            _ai007SocialPartnerCandidate != null &&
-            GodotObject.IsInstanceValid(_ai007SocialPartnerCandidate))
+        if (_ai007State.ThreatPartnerWakeRequested)
         {
-            var partner = _ai007SocialPartnerCandidate;
-            if (partner._ai007Active && !partner.IsDead)
+            var wakePartner = _ai007State.ThreatPartnerWakeSlot == 1
+                ? _ai007SocialPartnerNonPetCandidate
+                : _ai007SocialPartnerCandidate;
+            if (wakePartner != null &&
+                GodotObject.IsInstanceValid(wakePartner))
             {
-                partner._ai007State.Ai0 = 1f;
-                partner._ai007State.Ai1 = _ai007State.ThreatPartnerWakeAi1;
-                partner._ai007State.Ai2 = 0f;
-                partner._ai007State.LocalAi3 = 0f;
-                partner._ai007State.Direction =
+                wakePartner._ai007State.Ai0 = 1f;
+                wakePartner._ai007State.Ai1 =
+                    _ai007State.ThreatPartnerWakeAi1;
+                wakePartner._ai007State.Ai2 = 0f;
+                wakePartner._ai007State.LocalAi3 = 0f;
+                wakePartner._ai007State.Direction =
                     _ai007State.ThreatPartnerWakeDirection;
-                partner._ai007State.SpriteDirection =
-                    partner._ai007State.Direction;
+                wakePartner._ai007State.SpriteDirection =
+                    wakePartner._ai007State.Direction;
             }
         }
         if (_ai007State.AttackSwingActive)
@@ -608,16 +648,21 @@ public partial class Npc
             _ai007HealTargetCandidate != null &&
             GodotObject.IsInstanceValid(_ai007HealTargetCandidate))
             SpawnAi007HealProjectile(main, _ai007HealTargetCandidate);
-        if (_ai007State.SocialPartnerSignalRequested &&
-            _ai007SocialPartnerCandidate != null &&
-            GodotObject.IsInstanceValid(_ai007SocialPartnerCandidate))
+        if (_ai007State.SocialPartnerSignalRequested)
         {
-            ApplyAi007SocialPartnerSignal(_ai007SocialPartnerCandidate,
-                _ai007State.SocialPartnerSignalAi0,
-                _ai007State.SocialPartnerTimer,
-                _ai007State.SocialPartnerDirection,
-                _ai007State.SocialPartnerLocalAi2,
-                _ai007State.SocialPartnerLocalAi3);
+            var signalPartner = _ai007State.SocialPartnerSlot == 1
+                ? _ai007SocialPartnerNonPetCandidate
+                : _ai007SocialPartnerCandidate;
+            if (signalPartner != null &&
+                GodotObject.IsInstanceValid(signalPartner))
+            {
+                ApplyAi007SocialPartnerSignal(signalPartner,
+                    _ai007State.SocialPartnerSignalAi0,
+                    _ai007State.SocialPartnerTimer,
+                    _ai007State.SocialPartnerDirection,
+                    _ai007State.SocialPartnerLocalAi2,
+                    _ai007State.SocialPartnerLocalAi3);
+            }
         }
 
         if (_ai007State.TeleportHomeRequested && _ai007HasHomeFloor)
@@ -639,6 +684,35 @@ public partial class Npc
             _ai007HasPrevPosition = true;
             UpdateAi007ShimmerCharge();
             return;
+        }
+
+        // Sitting visual snap: vanilla AI_007_TryForcingSitting/IsInAGoodRestingSpot
+        // seats the NPC at chair center + 2px in facing direction.
+        if (_ai007State.SittingTriggered || _ai007State.SittingForced)
+        {
+            var sitChair = _ai007State.SittingTriggered
+                ? _ai007SittingChair : _ai007HomeChair;
+            if (sitChair != null && GodotObject.IsInstanceValid(sitChair) &&
+                sitChair.GetParent() == main)
+            {
+                int sitDir = _ai007State.Direction == 0
+                    ? 1 : _ai007State.Direction;
+                float snapX = sitChair.GlobalPosition.X +
+                    sitDir * 2f * px;
+                GlobalPosition = new Vector3(snapX, GlobalPosition.Y,
+                    GlobalPosition.Z);
+                _ai007State.VelocityXPx = 0f;
+                _ai007State.VelocityYPx = 0f;
+                _ai007State.PositionXPx = snapX / px;
+                _ai007State.PositionYPx = -GlobalPosition.Y / px;
+                Velocity = Vector3.Zero;
+                if (_ai007HasPrevPosition)
+                {
+                    _ai007PrevPosition = GlobalPosition;
+                    _ai007PrevVelocityXPx = 0f;
+                    _ai007PrevVelocityYPx = 0f;
+                }
+            }
         }
 
         // ---- Move one fixed 60 Hz tick with the 3D capsule ----
@@ -841,21 +915,22 @@ public partial class Npc
         partner._ai007State.LocalAi3 = localAi3;
     }
 
-    private Npc? FindAi007SocialPartner(Main? main, out bool isPet,
-        out int direction)
+    private Npc? FindAi007SocialPartner(Main? main, bool requireNonPet,
+        out bool isPet, out int direction)
     {
         isPet = false;
         direction = 1;
         var tree = GetTree();
         if (main == null || tree == null) return null;
         Npc? best = null;
-        float bestDist = float.MaxValue;
+        int bestOrder = int.MaxValue;
         float px = Ai007Town.Pixel;
         foreach (Node node in tree.GetNodesInGroup("npc"))
         {
             if (node is not Npc other || ReferenceEquals(other, this) ||
                 !GodotObject.IsInstanceValid(other) || other.IsQueuedForDeletion() ||
                 other.IsDead || !other._ai007Active) continue;
+            if (requireNonPet && other._ai007Profile.IsTownPet) continue;
             if (other.Talking) continue;
             if (other._ai007State.Ai0 > 1.5f ||
                 other._ai007State.Ai0 >= 0.5f &&
@@ -864,9 +939,10 @@ public partial class Npc
             float distPx = other.GlobalPosition.DistanceTo(GlobalPosition) / px;
             if (distPx <= 20f || distPx >= 100f) continue;
             if (!Ai007HasLineOfSight(main, other.GlobalPosition)) continue;
-            if (distPx < bestDist)
+            int order = other.GetIndex();
+            if (order < bestOrder)
             {
-                bestDist = distPx;
+                bestOrder = order;
                 best = other;
             }
         }
@@ -876,6 +952,62 @@ public partial class Npc
             direction = best.GlobalPosition.X > GlobalPosition.X ? 1 : -1;
         }
         return best;
+    }
+
+    private bool FindAi007InteractableAhead(Main? main, int direction)
+    {
+        var tree = GetTree();
+        if (main == null || tree == null) return false;
+        float floorWorldY = GlobalPosition.Y - _ai007HalfHeightWorld;
+        foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not Terraria3D.PlacedHouseItem item ||
+                item.IsQueuedForDeletion() || item.GetParent() != main ||
+                !IsAi007InteractableFurniture(item.FurnitureId)) continue;
+            Vector3 delta = item.GlobalPosition - GlobalPosition;
+            float ahead = delta.X * direction;
+            if (ahead < 0.05f || ahead > 0.9f) continue;
+            if (Mathf.Abs(delta.Z) > 0.85f) continue;
+            if (Mathf.Abs(item.GlobalPosition.Y - floorWorldY) > 0.95f)
+                continue;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsAi007InteractableFurniture(string id) =>
+        Terraria3D.PlacedHouseItem.IsTableSurfaceFurniture(id) ||
+        Terraria3D.PlacedHouseItem.IsChairFurniture(id) ||
+        Terraria3D.PlacedHouseItem.IsLightSourceFurniture(id) ||
+        Terraria3D.PlacedHouseItem.IsSignFurniture(id) ||
+        id.Contains("Chest", StringComparison.Ordinal) ||
+        id.Contains("Dresser", StringComparison.Ordinal) ||
+        id.Contains("Bookcase", StringComparison.Ordinal) ||
+        id.Contains("Workbench", StringComparison.OrdinalIgnoreCase) ||
+        id.Contains("Furnace", StringComparison.Ordinal) ||
+        id.Contains("Anvil", StringComparison.Ordinal) ||
+        id.Contains("Sink", StringComparison.Ordinal) ||
+        id.Contains("Bathtub", StringComparison.Ordinal) ||
+        id.Contains("Toilet", StringComparison.Ordinal) ||
+        id.Contains("Statue", StringComparison.Ordinal) ||
+        id.Contains("Fountain", StringComparison.Ordinal) ||
+        id is "Barrel" or "TrashCan" or "Book" or "Telescope" or
+            "PicnicTable" or "PicnicBlanket" or "TrainingDummy" or
+            "TargetDummy";
+
+    private void ApplyAi007CombatBookStats(Main? main)
+    {
+        if (Health == null || !_ai007StatsBaseCaptured) return;
+        int books = (main?.CombatBookUsed == true ? 1 : 0) +
+            (main?.CombatBookVolumeTwoUsed == true ? 1 : 0);
+        if (books == _ai007AppliedCombatBooks) return;
+        bool wasFull = Health.CurrentHealth >= Health.MaxHealth;
+        Health.MaxHealth = _ai007BaseMaxHealth + 250 * books;
+        Health.Defense = _ai007BaseDefense + 8 * books;
+        if (wasFull) Health.CurrentHealth = Health.MaxHealth;
+        else if (Health.CurrentHealth > Health.MaxHealth)
+            Health.CurrentHealth = Health.MaxHealth;
+        _ai007AppliedCombatBooks = books;
     }
 
     private Terraria3D.PlacedHouseItem? FindAi007Chair(Main main,
@@ -1090,7 +1222,8 @@ public partial class Npc
             cs *= cp;
             ds += dp;
         }
-        // Combat books are not tracked in the current save schema yet.
+        if (main.CombatBookUsed) Add(0.8f, 0.25f);
+        if (main.CombatBookVolumeTwoUsed) Add(0.8f, 0.25f);
         if (Down("KingSlime")) Add(0.985f, 0.05f);
         if (Down("EyeOfCthulhu")) Add(0.985f, 0.05f);
         if (Down("Deerclops")) Add(0.985f, 0.1f);
@@ -1153,6 +1286,7 @@ public partial class Npc
         if (main == null || !GodotObject.IsInstanceValid(main)) return;
         float px = Ai007Town.Pixel;
         int count = Math.Max(1, _ai007State.AttackProjectileCount);
+        Ai007LastSpawnedDamage = _ai007State.AttackProjectileDamage;
         float baseVx = _ai007State.AttackProjectileVelocityXPx;
         float baseVy = _ai007State.AttackProjectileVelocityYPx;
         float jitter = _ai007State.AttackProjectileRandomSpreadPx;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.entities;
 
@@ -25,6 +26,23 @@ public partial class SummonMinion : Node3D
     public int WhipTagBonusApplied { get; private set; }
     public int WhipTagCritProcs { get; private set; }
     public string LastAiAction { get; private set; } = string.Empty;
+    public int StardustCellCounterShotsFired { get; private set; }
+    public float StardustCellCounterCooldown => _stardustCounterCooldown;
+    /// <summary>Test hook for the vanilla 1/2 Player.OnHit counter-shot roll: 0 procs, 1 fails, -1 random.</summary>
+    public int StardustCellCounterRollForTest { get; set; } = -1;
+    public void ResetStardustCooldownsForTest()
+    {
+        _stardustCounterCooldown = 0f;
+        _stardustDashCooldown = 0f;
+        _attackCooldown = 0f;
+    }
+    public Vector3 GetStardustDragonSegmentPositionForTest(int index) =>
+        index >= 0 && index < _dragonSegments.Count ? _dragonSegments[index].Position : Vector3.Zero;
+    public int StardustDragonSegmentCount => _dragonSegments.Count;
+    public float StardustDragonScale =>
+        1f + Mathf.Min(50f, Mathf.Max(0, _dragonSegments.Count - 1)) * 0.01f;
+    public int StardustDragonScaledDamage => Mathf.Max(1, (int)(BaseDamage *
+        (1f + Mathf.Min(50f, (StardustDragonScale - 1f) * 100f) * 0.23f)));
     public string AiProfile => MinionKind switch
     {
         "Imp" => "RangedFireball",
@@ -40,6 +58,8 @@ public partial class SummonMinion : Node3D
         "Spider" => "VenomChase",
         "Flinx" => "BounceMelee",
         "DeadlySphere" => "ChargeMelee",
+        "StardustCell" => "RangedDashCell",
+        "StardustDragon" => "ChainDragon",
         _ => "HopMelee",
     };
     /// <summary>Last Hornet stinger interval in ticks: 90 normally, 70 with Hive Pack strongBees.</summary>
@@ -50,6 +70,21 @@ public partial class SummonMinion : Node3D
     private float _attackCooldown;
     private float _orbitClock;
     private float _xenoFireCooldown;
+    private float _stardustCounterCooldown;
+    private float _stardustDashCooldown;
+    private float _stardustDashTimer;
+    private float _stardustDashDuration;
+    private Vector3 _stardustDashFrom;
+    private Vector3 _stardustDashTarget;
+    private sealed class DragonSegment
+    {
+        public Hd2dSprite? Sprite;
+        public Vector3 Position;
+    }
+    private readonly List<DragonSegment> _dragonSegments = new();
+    private Vector3 _dragonVelocity;
+    private int _dragonSpriteSerial;
+    private const int MaxStardustDragonSegments = 100;
 
     public override void _Ready()
     {
@@ -273,6 +308,37 @@ public partial class SummonMinion : Node3D
                 return;
             }
         }
+        if (MinionKind == "StardustCell")
+        {
+            // Vanilla Stardust Cell Staff (item 3474) summons Projectile 613
+            // (projFrames 4, 24x26 per frame vertical sheet).
+            var frames = Hd2dSprite.GetOrBuildSheet("Projectile_613", 4);
+            if (frames.Length > 0)
+            {
+                ActiveSpriteName = "Projectile_613";
+                AddChild(new Hd2dSprite
+                {
+                    Name = "StardustCellMinionSprite",
+                    SpriteName = "Projectile_613",
+                    TotalFrames = 4,
+                    SheetColumns = 1,
+                    SheetRows = 4,
+                    IdleFrame = 0,
+                    WalkStartFrame = 0,
+                    WalkFrameCount = 4,
+                    AnimationFps = 10f,
+                    PixelWorldSize = 0.035f,
+                    BottomOffsetY = -frames[0].Height * 0.035f * 0.5f,
+                    AlwaysAnimate = true,
+                });
+                return;
+            }
+        }
+        if (MinionKind == "StardustDragon")
+        {
+            BuildStardustDragon();
+            return;
+        }
         if (MinionKind == "Pirate")
         {
             // Vanilla Pirate Staff (item 2584) spawns one of Projectile 393/394/395, each a
@@ -336,14 +402,22 @@ public partial class SummonMinion : Node3D
         float dt = (float)delta;
         _orbitClock += dt;
         if (_attackCooldown > 0f) _attackCooldown -= dt;
+        if (_stardustCounterCooldown > 0f) _stardustCounterCooldown -= dt;
+        if (_stardustDashCooldown > 0f) _stardustDashCooldown -= dt;
 
+        if (MinionKind == "StardustDragon")
+        {
+            UpdateStardustDragon(dt);
+            return;
+        }
         if (MinionKind == "Xeno")
         {
             UpdateXenoMinion(dt);
             return;
         }
         // Avoid getting left behind after teleports / long falls (vanilla minion catch-up).
-        if (OwnerPlayer.GlobalPosition.DistanceTo(GlobalPosition) > 24f)
+        float catchupRange = MinionKind == "StardustCell" ? 62.5f : 24f;
+        if (OwnerPlayer.GlobalPosition.DistanceTo(GlobalPosition) > catchupRange)
         {
             Vector3 catchup = OwnerPlayer.GlobalPosition + Vector3.Up * 1.4f;
             catchup.X += Mathf.Cos(SlotIndex * 2.1f) * 1.8f;
@@ -361,6 +435,8 @@ public partial class SummonMinion : Node3D
             "Spider" => (800f + 40f * Mathf.Max(0, SlotIndex)) * 0.03125f,
             // Flinx (951 AI_067): num2 = 800 px.
             "Flinx" => 800f * 0.03125f,
+            // Stardust Cell (613 AI_062): 2000 px scan measured from the owner.
+            "StardustCell" => 2000f * 0.03125f,
             _ => 16f,
         };
         Entity? target = FindNearestHostile(searchRange);
@@ -406,9 +482,337 @@ public partial class SummonMinion : Node3D
             case "DeadlySphere":
                 UpdateDeadlySphereMinion(dt, target, targetCenter);
                 break;
+            case "StardustCell":
+                UpdateStardustCellMinion(dt, target, targetCenter);
+                break;
             default:
                 UpdateMeleeMinion(dt, target, targetCenter);
                 break;
+        }
+    }
+
+    private void UpdateStardustCellMinion(float dt, Entity target, Vector3 targetCenter)
+    {
+        // Vanilla AI_062 Projectile 613:
+        // - 2000 px owner-centred target scan, 1350 px recall when hostile present.
+        // - 400-800 px dash toward a point 60 px in front of the target (localAI cooldown 60).
+        // - Hover/approach around 70-130 px, fire Projectile 614 (14 px/tick) at <=500 px,
+        //   then run the ai[1] firing animation timer (~60 ticks at +1..+2 per tick).
+        if (_stardustDashTimer > 0f)
+        {
+            _stardustDashTimer -= dt;
+            float t = _stardustDashDuration > 0f
+                ? Mathf.Clamp(1f - _stardustDashTimer / _stardustDashDuration, 0f, 1f)
+                : 1f;
+            GlobalPosition = _stardustDashFrom.Lerp(_stardustDashTarget, t);
+            if (_stardustDashTimer <= 0f)
+                GlobalPosition = _stardustDashTarget;
+            return;
+        }
+
+        Vector3 toTarget = targetCenter - GlobalPosition;
+        float dist = toTarget.Length();
+        Vector3 dir = dist > 0.0001f ? toTarget / dist : Vector3.Forward;
+        const float pxWorld = 0.5f / 16f;
+        Vector3 attackPoint = targetCenter - dir * (60f * pxWorld);
+        float attackDist = GlobalPosition.DistanceTo(attackPoint);
+        if (_stardustDashCooldown <= 0f && attackDist > 400f * pxWorld &&
+            attackDist <= 800f * pxWorld)
+        {
+            _stardustDashCooldown = 60f / 60f;
+            _stardustDashFrom = GlobalPosition;
+            _stardustDashTarget = attackPoint;
+            _stardustDashDuration = 0.12f;
+            _stardustDashTimer = _stardustDashDuration;
+            DashCount++;
+            LastAiAction = "StardustCellDash";
+            return;
+        }
+
+        if (dist > 5.0f)
+            GlobalPosition += dir * Mathf.Min(dist - 4.0f, 6f * pxWorld * 60f * dt);
+        else if (dist < 3.0f)
+            GlobalPosition -= dir * Mathf.Min(3.0f - dist, 3f * pxWorld * 60f * dt);
+        if (dist > 500f * pxWorld || _attackCooldown > 0f) return;
+        if (GetTree()?.CurrentScene is not Main main) return;
+        _attackCooldown = 36f / 60f;
+        int tagBonus = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
+            ? OwnerPlayer.ReadWhipTagBonusForMinion(target, out _)
+            : 0;
+        int shotDamage = Mathf.Max(1, BaseDamage + tagBonus);
+        float knockback = 2f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
+            ? OwnerPlayer.MinionKnockbackBonus : 0f);
+        CreateStardustCellShot(main, OwnerPlayer, GlobalPosition, dir, shotDamage, 14f,
+            knockback, "StardustCellShot");
+        RangedShotsFired++;
+        LastAiAction = "StardustCellShot";
+    }
+
+    public bool TryStardustCellCounterShot(Entity victim)
+    {
+        if (MinionKind != "StardustCell" || victim == null ||
+            !GodotObject.IsInstanceValid(victim) || victim.IsDead ||
+            _stardustCounterCooldown > 0f)
+            return false;
+        bool proc = StardustCellCounterRollForTest >= 0
+            ? StardustCellCounterRollForTest % 2 == 0
+            : GD.RandRange(0, 1) == 0;
+        if (!proc) return false;
+        if (GetTree()?.CurrentScene is not Main main) return false;
+        _stardustCounterCooldown = (30 + GD.RandRange(0, 3) * 10) / 60f;
+        Vector3 targetPos = victim.GlobalPosition + Vector3.Up * 0.7f;
+        Vector3 dir = targetPos - GlobalPosition;
+        if (dir.LengthSquared() < 0.0001f) dir = Vector3.Forward;
+        dir = dir.Normalized();
+        // Vanilla Player.OnHit: Projectile.NewProjectile(614, projectile.damage / 3,
+        // knockBack 0f, speed 20 px/tick).
+        int counterDamage = Mathf.Max(1, BaseDamage / 3);
+        CreateStardustCellShot(main, OwnerPlayer, GlobalPosition, dir, counterDamage, 20f,
+            0f, "StardustCellCounterShot");
+        StardustCellCounterShotsFired++;
+        RangedShotsFired++;
+        LastAiAction = "StardustCellCounterShot";
+        return true;
+    }
+
+    private static MagicProjectile CreateStardustCellShot(Main main, Player? owner,
+        Vector3 origin, Vector3 direction, int damage, float speedPx, float knockback, string name)
+    {
+        const float pxWorld = 0.5f / 16f;
+        float speed = speedPx * pxWorld * 60f;
+        var shot = new MagicProjectile
+        {
+            Name = name,
+            OwnerPlayer = owner,
+            Velocity = direction.Normalized() * speed,
+            Damage = damage,
+            ApplyDamageVariance = true,
+            PierceRemaining = 1,
+            Knockback = knockback,
+            Kind = DamageType.Summon,
+            SpriteName = "Projectile_614",
+            SpriteFrames = 4,
+            SpriteColumns = 1,
+            SpriteRows = 4,
+            SpritePixelWorldSize = pxWorld,
+            SpriteFps = 12f,
+            LifeSeconds = 300f / 60f,
+            CollisionRadius = 0.32f,
+            HomingRange = 62.5f,
+            HomingSpeed = 14f * pxWorld * 60f,
+            HomingTurn = 0.2f,
+            DieOnTerrain = true,
+            HitBuffId = "StardustCellBleed",
+            HitBuffSeconds = 15f,
+            SourceItemId = "StardustCellShot",
+            SkipLegacySpecDefaults = true,
+        };
+        main.AddChild(shot);
+        shot.GlobalPosition = origin;
+        return shot;
+    }
+
+    private void BuildStardustDragon()
+    {
+        _dragonSegments.Clear();
+        ActiveSpriteName = "Projectile_625";
+        Vector3 head = GlobalPosition;
+        float spacing = 16f * 0.03125f * StardustDragonScale;
+        Vector3[] initialPositions =
+        [
+            head,
+            head + Vector3.Back * spacing,
+            head + Vector3.Back * spacing * 2f,
+            head + Vector3.Back * spacing * 3f,
+        ];
+        int[] initialSprites = [625, 626, 627, 628];
+        for (int i = 0; i < initialSprites.Length; i++)
+            AddDragonSegment(initialSprites[i], initialPositions[i]);
+        UpdateDragonSegmentSprites();
+    }
+
+    private void AddDragonSegment(int spriteId, Vector3 position)
+    {
+        var frames = Hd2dSprite.GetOrBuildSheet($"Projectile_{spriteId}", 1);
+        Hd2dSprite? sprite = null;
+        if (frames.Length > 0)
+        {
+            const float pixelWorld = 0.024f;
+            sprite = new Hd2dSprite
+            {
+                Name = $"DragonSegment_{_dragonSpriteSerial++}",
+                SpriteName = $"Projectile_{spriteId}",
+                TotalFrames = 1,
+                SheetColumns = 1,
+                SheetRows = 1,
+                IdleFrame = 0,
+                WalkFrameCount = 0,
+                PixelWorldSize = pixelWorld,
+                BottomOffsetY = -frames[0].Height * pixelWorld * 0.5f,
+                AlwaysAnimate = false,
+            };
+            AddChild(sprite);
+            sprite.GlobalPosition = position;
+        }
+        _dragonSegments.Add(new DragonSegment { Sprite = sprite, Position = position });
+    }
+
+    public void StageStardustDragonForShowcase(Vector3 head, Vector3 backDirection)
+    {
+        if (MinionKind != "StardustDragon" || _dragonSegments.Count == 0) return;
+        if (backDirection.LengthSquared() < 0.0001f) backDirection = Vector3.Back;
+        backDirection = backDirection.Normalized();
+        float spacing = 16f * 0.03125f * StardustDragonScale;
+        GlobalPosition = head;
+        _dragonSegments[0].Position = head;
+        for (int i = 1; i < _dragonSegments.Count; i++)
+            _dragonSegments[i].Position = head + backDirection * spacing * i;
+        _dragonVelocity = Vector3.Zero;
+        UpdateDragonSegmentSprites();
+    }
+
+    public void ExtendStardustDragon(int newCastDamage)
+    {
+        if (MinionKind != "StardustDragon" || _dragonSegments.Count == 0) return;
+        if (_dragonSegments.Count + 2 > MaxStardustDragonSegments) return;
+        BaseDamage = Mathf.Max(1, newCastDamage);
+        // Vanilla Player.cs 40369-40385 inserts one 626 + one 627 before the 628 tail.
+        int tailIndex = _dragonSegments.Count - 1;
+        Vector3 tailPos = _dragonSegments[tailIndex].Position;
+        Vector3 prevPos = _dragonSegments[tailIndex - 1].Position;
+        Vector3 backDir = tailPos - prevPos;
+        if (backDir.LengthSquared() < 0.0001f) backDir = Vector3.Back;
+        backDir = backDir.Normalized();
+        float spacing = 16f * 0.03125f * StardustDragonScale;
+        Vector3 bodyPos = tailPos + backDir * spacing * 0.5f;
+        Vector3 midPos = tailPos + backDir * spacing * 1.1f;
+        AddDragonSegmentAt(tailIndex, 626, bodyPos);
+        AddDragonSegmentAt(tailIndex + 1, 627, midPos);
+        UpdateDragonSegmentSprites();
+    }
+
+    private void AddDragonSegmentAt(int index, int spriteId, Vector3 position)
+    {
+        var frames = Hd2dSprite.GetOrBuildSheet($"Projectile_{spriteId}", 1);
+        Hd2dSprite? sprite = null;
+        if (frames.Length > 0)
+        {
+            const float pixelWorld = 0.024f;
+            sprite = new Hd2dSprite
+            {
+                Name = $"DragonSegment_{_dragonSpriteSerial++}",
+                SpriteName = $"Projectile_{spriteId}",
+                TotalFrames = 1,
+                SheetColumns = 1,
+                SheetRows = 1,
+                IdleFrame = 0,
+                WalkFrameCount = 0,
+                PixelWorldSize = pixelWorld,
+                BottomOffsetY = -frames[0].Height * pixelWorld * 0.5f,
+                AlwaysAnimate = false,
+            };
+            AddChild(sprite);
+            sprite.GlobalPosition = position;
+        }
+        _dragonSegments.Insert(index, new DragonSegment { Sprite = sprite, Position = position });
+    }
+
+    private void UpdateStardustDragon(float dt)
+    {
+        if (_dragonSegments.Count == 0) return;
+        // Vanilla AI_121 Stardust Dragon:
+        // - Head scans targets within 1000 px of the owner (700 px of head unless ordered).
+        // - Head chase acceleration 0.4..0.8 px/tick^2, max 30 px/tick; idle max 15 px/tick.
+        // - Every segment trails the previous by 16 * scale px.
+        // - Scale grows 1% per segment up to +50%; damage scales 1 + clamp*0.23.
+        // - All segments share 7-tick local NPC immunity.
+        const float pxWorld = 0.5f / 16f;
+        Entity? target = FindNearestHostile(1000f * pxWorld);
+        CurrentTargetTypeId = target?.TypeId ?? string.Empty;
+        Vector3 headPos = _dragonSegments[0].Position;
+        Vector3 desiredVel;
+        if (target != null)
+        {
+            Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.7f;
+            Vector3 toTarget = targetCenter - headPos;
+            float dist = toTarget.Length();
+            float maxSpeed = 30f * pxWorld * 60f;
+            desiredVel = dist > 0.25f
+                ? toTarget / dist * Mathf.Min(maxSpeed, dist / Mathf.Max(dt, 0.0001f))
+                : Vector3.Zero;
+            _dragonVelocity = _dragonVelocity.Lerp(desiredVel, Mathf.Clamp(dt * 10f, 0f, 1f));
+            LastAiAction = "StardustDragonChase";
+        }
+        else
+        {
+            float angle = _orbitClock * 1.6f + SlotIndex * 2.1f;
+            Vector3 desired = OwnerPlayer.GlobalPosition + new Vector3(
+                Mathf.Cos(angle) * 1.8f,
+                1.25f + Mathf.Sin(_orbitClock * 2f) * 0.18f,
+                Mathf.Sin(angle) * 1.8f);
+            Vector3 toDesired = desired - headPos;
+            float dist = toDesired.Length();
+            float maxSpeed = 15f * pxWorld * 60f;
+            desiredVel = dist > 0.25f
+                ? toDesired / dist * Mathf.Min(maxSpeed, dist / Mathf.Max(dt, 0.0001f))
+                : Vector3.Zero;
+            _dragonVelocity = _dragonVelocity.Lerp(desiredVel, Mathf.Clamp(dt * 8f, 0f, 1f));
+        }
+        headPos += _dragonVelocity * dt;
+        if (headPos.DistanceTo(OwnerPlayer.GlobalPosition) > 2000f * pxWorld)
+        {
+            headPos = OwnerPlayer.GlobalPosition + Vector3.Up * 1.2f;
+            _dragonVelocity = Vector3.Zero;
+            TeleportToOwnerCount++;
+            LastAiAction = "TeleportToOwner";
+        }
+        GlobalPosition = headPos;
+        _dragonSegments[0].Position = headPos;
+
+        float scale = StardustDragonScale;
+        float spacing = 16f * pxWorld * scale;
+        for (int i = 1; i < _dragonSegments.Count; i++)
+        {
+            Vector3 prev = _dragonSegments[i - 1].Position;
+            Vector3 cur = _dragonSegments[i].Position;
+            Vector3 delta = cur - prev;
+            float len = delta.Length();
+            Vector3 back = len > 0.0001f ? delta / len : Vector3.Back;
+            _dragonSegments[i].Position = prev + back * spacing;
+        }
+        UpdateDragonSegmentSprites();
+
+        int scaledDamage = StardustDragonScaledDamage;
+        foreach (Entity hostile in PlayerSentry.EnumerateHostiles(OwnerPlayer, OwnerPlayer))
+        {
+            if (hostile == null || hostile.IsDead || hostile.IsQueuedForDeletion()) continue;
+            Vector3 targetCenter = hostile.GlobalPosition + Vector3.Up * 0.6f;
+            for (int i = 0; i < _dragonSegments.Count; i++)
+            {
+                Vector3 segmentPos = _dragonSegments[i].Position;
+                Vector3 delta = targetCenter - segmentPos;
+                float dist = delta.Length();
+                if (dist > 0.75f * scale) continue;
+                Vector3 dir = dist > 0.0001f ? delta / dist : Vector3.Forward;
+                if (DealMinionHit(hostile, dir, scaledDamage, 7f / 60f, out _))
+                {
+                    LastAiAction = "StardustDragonHit";
+                    break;
+                }
+            }
+        }
+    }
+
+    private void UpdateDragonSegmentSprites()
+    {
+        float scale = StardustDragonScale;
+        for (int i = 0; i < _dragonSegments.Count; i++)
+        {
+            var segment = _dragonSegments[i];
+            if (segment.Sprite == null || !GodotObject.IsInstanceValid(segment.Sprite))
+                continue;
+            segment.Sprite.GlobalPosition = segment.Position;
+            segment.Sprite.Scale = Vector3.One * scale;
         }
     }
 

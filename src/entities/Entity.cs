@@ -181,6 +181,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         "CursedInferno" => 24f,  // AddFlamable(48, 10): 10 damage / 25 ticks
         "Venom" => 30f,          // AddPoison(60, 15): 15 damage / 30 ticks
         "PotentAcid" => 90f,     // AddPoison(180, 60): 60 damage / 40 ticks
+        "StardustCellBleed" => 20f, // Buff 183 celled: AddStackedProjectile(614, 20, 1)
         _ => 0f,
     };
 
@@ -389,6 +390,10 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) &&
                 type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
                 Player.RecordInfoDamage(actualDmg);
+            if (actualDmg > 0 && !IsDead && playerAttack && Player != null &&
+                GodotObject.IsInstanceValid(Player) &&
+                type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
+                Player.NotifyStardustCellOnPlayerHit(this, actualDmg);
             if (actualDmg > 0)
             {
                 entities.bosses.BossDamageTracker.RecordDamage(

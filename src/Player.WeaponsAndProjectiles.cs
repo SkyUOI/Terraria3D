@@ -131,6 +131,19 @@ public partial class Player
     {
         if (_main == null) return null;
         _activeMinions.RemoveAll(m => !GodotObject.IsInstanceValid(m));
+        if (staffId == "StardustDragonStaff")
+        {
+            foreach (var existing in _activeMinions)
+            {
+                if (existing == null || !GodotObject.IsInstanceValid(existing) ||
+                    existing.IsQueuedForDeletion() || existing.MinionKind != "StardustDragon")
+                    continue;
+                existing.ExtendStardustDragon(baseDamage);
+                if (playSound && !TryPlayItemUseSound(staffId))
+                    SoundManager.PlayMagic();
+                return existing;
+            }
+        }
         int maxMinions = Math.Max(1, MaxMinionCount);
         while (_activeMinions.Count >= maxMinions && _activeMinions.Count > 0)
         {
@@ -152,6 +165,8 @@ public partial class Player
             "SpiderStaff" => "Spider",
             "FlinxStaff" => "Flinx",
             "DeadlySphereStaff" => "DeadlySphere",
+            "StardustCellStaff" => "StardustCell",
+            "StardustDragonStaff" => "StardustDragon",
             _ => "BabySlime",
         };
         int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;

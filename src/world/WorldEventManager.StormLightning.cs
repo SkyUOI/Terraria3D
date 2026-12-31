@@ -1248,34 +1248,80 @@ public partial class WorldEventManager
     }
 
     private bool StormLightningTouchesNode(StormLightningStrike strike, Node3D terrain,
-        Node3D node, Vector3 centerWorld) =>
-        StormLightningTouchesCenter(strike, terrain, centerWorld, StormLightningBodyRadiusWorld(node));
+        Node3D node, Vector3 centerWorld)
+    {
+        var (halfWidth, halfHeight) = StormLightningBodyHalfExtentsWorld(node);
+        return StormLightningTouchesRect(strike, terrain, centerWorld, halfWidth, halfHeight);
+    }
 
     private bool StormLightningTouchesCenter(StormLightningStrike strike, Node3D terrain,
-        Vector3 centerWorld, float bodyRadius)
+        Vector3 centerWorld, float bodyRadius) =>
+        StormLightningTouchesRect(strike, terrain, centerWorld, bodyRadius, bodyRadius);
+
+    /// <summary>
+    /// Vanilla Projectile.MultiPointHitbox(new Point(16,16), bolt.positions).Intersects:
+    /// inflate target rect by (8,8) pixels, then any bolt position point inside the rect.
+    /// 3D mapping uses local X/Y pixels around the target center plus a Z slab tolerance.
+    /// </summary>
+    private bool StormLightningTouchesRect(StormLightningStrike strike, Node3D terrain,
+        Vector3 centerWorld, float halfWidthWorld, float halfHeightWorld)
     {
-        float pathRadius = bodyRadius + StormLightningHitInflatePixels * StormLightningPixelWorldSize;
+        Vector3 targetLocal = terrain.ToLocal(centerWorld);
+        Vector2 targetPixel = new(targetLocal.X * 16f, -targetLocal.Y * 16f);
+        float halfWpx = halfWidthWorld / StormLightningPixelWorldSize +
+            StormLightningHitInflatePixels;
+        float halfHpx = halfHeightWorld / StormLightningPixelWorldSize +
+            StormLightningHitInflatePixels;
+        bool zClose = Mathf.Abs(targetLocal.Z - (strike.Z + 0.5f)) <=
+            halfWidthWorld / Constants.BlockSize + 0.5f;
+        if (!zClose) return false;
         foreach (var point in strike.WorldPath)
         {
-            if (point.DistanceTo(centerWorld) <= pathRadius) return true;
+            Vector3 local = terrain.ToLocal(point);
+            Vector2 px = new(local.X * 16f, -local.Y * 16f);
+            if (Mathf.Abs(px.X - targetPixel.X) <= halfWpx &&
+                Mathf.Abs(px.Y - targetPixel.Y) <= halfHpx)
+                return true;
         }
         if (strike.LocalAI0 == 1)
         {
-            float explosionRadius = StormLightningExplosionHalfSizePixels * StormLightningPixelWorldSize;
-            if (strike.CenterWorld.DistanceTo(centerWorld) <= explosionRadius + bodyRadius) return true;
+            Vector2 centerPixel = strike.CenterPixel;
+            if (Mathf.Abs(targetPixel.X - centerPixel.X) <=
+                    StormLightningExplosionHalfSizePixels + halfWidthWorld / StormLightningPixelWorldSize &&
+                Mathf.Abs(targetPixel.Y - centerPixel.Y) <=
+                    StormLightningExplosionHalfSizePixels + halfHeightWorld / StormLightningPixelWorldSize)
+                return true;
         }
         if (strike.LocalAI0 == 3)
         {
-            float liquidRange = StormLightningLiquidRangePixels * StormLightningPixelWorldSize;
-            if (strike.CenterWorld.DistanceTo(centerWorld) < liquidRange)
+            float dx = targetPixel.X - strike.CenterPixel.X;
+            float dy = targetPixel.Y - strike.CenterPixel.Y;
+            if (dx * dx + dy * dy < StormLightningLiquidRangePixels * StormLightningLiquidRangePixels)
             {
                 Vector2I startCell = StormPixelToCell(strike.CenterPixel);
-                Vector2I endCell = StormPixelToCell(StormLightningPixelFromWorld(terrain, centerWorld));
+                Vector2I endCell = StormPixelToCell(targetPixel);
                 if (StormLightningLineHitsLiquid(startCell.X, startCell.Y, endCell.X, endCell.Y, strike.Z))
                     return true;
             }
         }
         return false;
+    }
+
+    private static (float HalfWidth, float HalfHeight) StormLightningBodyHalfExtentsWorld(Node3D node)
+    {
+        CollisionShape3D? collider = node switch
+        {
+            Player player => player.BodyShape,
+            Entity entity => entity.HitCollider,
+            _ => null,
+        };
+        return collider?.Shape switch
+        {
+            CapsuleShape3D capsule => (capsule.Radius, capsule.Height * 0.5f),
+            SphereShape3D sphere => (sphere.Radius, sphere.Radius),
+            BoxShape3D box => (Mathf.Max(box.Size.X, box.Size.Z) * 0.5f, box.Size.Y * 0.5f),
+            _ => (0.35f, 0.35f),
+        };
     }
 
     private bool StormLightningLineHitsLiquid(int x0, int y0, int x1, int y1, int z)

@@ -712,7 +712,7 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 		if is_instance_valid(leaf):
 			dust_trail += int(leaf.Dust6TrailSpawned)
 			onfire_hits += int(leaf.OnFireAppliedCount)
-	assert_int(dust_trail).is_greater(0)
+	assert_int(dust_trail).is_greater_equal(6)
 	assert_int(onfire_hits).is_greater(0)
 	if slime != null:
 		assert_bool(bool(slime.HasDebuff("OnFire"))).is_true()

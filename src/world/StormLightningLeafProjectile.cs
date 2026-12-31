@@ -19,8 +19,6 @@ public partial class StormLightningLeafProjectile : MagicProjectile
     public int Dust6TrailSpawned { get; private set; }
     public int OnFireAppliedCount { get; private set; }
     public float LastOnFireSeconds { get; private set; }
-    private float _trailAccumulatorTicks;
-
     public override void _Ready()
     {
         base._Ready();
@@ -32,16 +30,10 @@ public partial class StormLightningLeafProjectile : MagicProjectile
         base._PhysicsProcess(delta);
         if (!IsInsideTree() || IsQueuedForDeletion()) return;
         Velocity += Vector3.Up * UpwardAccelerationWorld * (float)delta;
-        // Vanilla AI_014 Dust 6 trail (Dust.NewDust each tick); batched every 6 ticks
-        // to avoid one VanillaDustBurst node per 60Hz frame in 3D.
-        _trailAccumulatorTicks += (float)delta * 60f;
-        if (_trailAccumulatorTicks >= 6f)
-        {
-            _trailAccumulatorTicks -= 6f;
-            VanillaDustBurst.Spawn(GetParent(), GlobalPosition, 6, 1, 0.6f, 0.25f, 0.35f, 0.8f,
-                "storm_lightning_leaf_dust", noGravity: true);
-            Dust6TrailSpawned++;
-        }
+        // Vanilla AI_014 spawns one Dust 6 every 60Hz projectile update.
+        VanillaDustBurst.Spawn(GetParent(), GlobalPosition, 6, 1, 0.6f, 0.25f, 0.35f, 0.8f,
+            "storm_lightning_leaf_dust", noGravity: true);
+        Dust6TrailSpawned++;
         foreach (var entity in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
         {
             if (entity == null || entity.IsDead || entity.IsQueuedForDeletion()) continue;

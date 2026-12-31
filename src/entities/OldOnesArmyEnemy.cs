@@ -167,6 +167,8 @@ public partial class OldOnesArmyEnemy : Entity
         enemy.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
         parent.AddChild(enemy);
         enemy.GlobalPosition = worldPos;
+        if (npcId == 578)
+            enemy.ConfigureAi111LightningBug(worldPos);
         if (data.Flying)
             enemy.CollisionMask = 0;
         main.Network?.TrackHostEntity(enemy);
@@ -176,7 +178,7 @@ public partial class OldOnesArmyEnemy : Entity
 
     private void PlaySpawnEffect(Main? main)
     {
-        if (main == null) return;
+        if (main == null || NpcId == 578) return;
         PlayProfileSound("spawn", -12f);
         if (main.Network?.IsClient == true) return;
         DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, 6, FactionDustColor,
@@ -238,6 +240,16 @@ public partial class OldOnesArmyEnemy : Entity
     {
         if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
+        if (IsLightningBug)
+        {
+            if (!_ai111Active)
+                ConfigureAi111LightningBug(GlobalPosition);
+            TickAi111LightningBug(dt);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update(dt);
+            Velocity = Vector3.Zero;
+            return;
+        }
         _retargetTimer -= dt;
         if (_retargetTimer <= 0f || _target == null || !GodotObject.IsInstanceValid(_target))
         {
@@ -368,11 +380,6 @@ public partial class OldOnesArmyEnemy : Entity
 
     private void TickFlying(float dt, Vector3 targetCenter, Vector3 to, float dist)
     {
-        if (IsLightningBug)
-        {
-            TickLightningBug(dt, targetCenter, to, dist);
-            return;
-        }
         if (!IsDivingFlyer)
         {
             Vector3 dir = dist > 0.01f ? to / dist : Vector3.Zero;
@@ -443,34 +450,6 @@ public partial class OldOnesArmyEnemy : Entity
             ? move.Normalized() * Mathf.Min(speed, move.Length() * 5f)
             : Vector3.Zero;
         MoveAndSlide();
-    }
-
-    private void TickLightningBug(float dt, Vector3 targetCenter, Vector3 to, float dist)
-    {
-        // AI_111 DD2 Lightning Bug: keep range and zap Projectile 682 with DD2_LightningBugZap.
-        Vector3 toward = dist > 0.01f ? to / dist : Vector3.Zero;
-        Vector3 flat = new(toward.X, 0f, toward.Z);
-        if (flat.LengthSquared() > 0.001f) flat = flat.Normalized();
-        if (dist > 9f)
-            Velocity = toward * MoveSpeed;
-        else if (dist < 5f)
-            Velocity = -toward * MoveSpeed * 0.9f;
-        else
-            Velocity = new Vector3(-flat.Z, Mathf.Sin(_attackTimer * 1.8f) * 0.8f, flat.X) * MoveSpeed * 0.5f;
-        MoveAndSlide();
-        _attackTimer -= dt;
-        if (_attackTimer <= 0f && dist < 17f)
-        {
-            _attackTimer = 1.55f;
-            LastAttackName = "LightningZap";
-            AttackSoundCount++;
-            AttacksPerformed++;
-            PlayProfileSound("attack", -5f);
-            Vector3 origin = GlobalPosition + Vector3.Up * 0.2f;
-            Vector3 aim = targetCenter - origin;
-            if (aim.LengthSquared() > 0.001f) aim = aim.Normalized();
-            SpawnBolt(aim * 16f, false, 0f, 1);
-        }
     }
 
     private void TickRangedAttack(Vector3 targetCenter)

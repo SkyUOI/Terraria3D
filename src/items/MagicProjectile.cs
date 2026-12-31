@@ -185,6 +185,14 @@ public partial class MagicProjectile : Node3D
     public bool BounceOnTerrain { get; set; }
     /// <summary>Kill (or explode) on solid voxel terrain when no bounce remains.</summary>
     public bool DieOnTerrain { get; set; }
+    /// <summary>Sticky Grenade (Projectile 397): stop on terrain contact and keep the fuse burning.</summary>
+    public bool StickOnTerrain { get; set; }
+    public bool StuckOnTerrain => _stuckOnTerrain;
+    private bool _stuckOnTerrain;
+    /// <summary>Horizontal drag per 60 Hz tick while resting on terrain during a bounce contact.</summary>
+    public float TerrainGroundFrictionPerTick { get; set; } = 1f;
+    /// <summary>Bombs/grenades only damage via their fuse explosion, not entity contact.</summary>
+    public bool IgnoreEntityHits { get; set; }
     /// <summary>Maximum successful terrain bounces; -1 is unlimited (legacy Weather Pain behavior).</summary>
     public int MaxTerrainBounces { get; set; } = -1;
     public float TerrainBounceDamping { get; set; } = 0.75f;
@@ -250,6 +258,7 @@ public partial class MagicProjectile : Node3D
 
     public bool ExplodeOnDeath { get; set; }
     public float ExplosionRadius { get; set; }
+    public float ExplosionKnockback { get; set; } = 4.5f;
     public int ExplosionDamage { get; set; }
     public Color ExplosionColor { get; set; } = new(1f, 0.55f, 0.2f);
     public string ExplosionBuffId { get; set; } = "";
@@ -634,6 +643,10 @@ public partial class MagicProjectile : Node3D
             FinishProjectile();
             return;
         }
+        // Sticky Grenade (Projectile 397): after sticking to a wall/floor, the fuse
+        // continues to tick while gravity/movement are frozen until the explosion.
+        if (_stuckOnTerrain)
+            return;
         if (NetworkVisualOnly)
         {
             if (_age >= GravityDelaySeconds && GravityScale > 0f)
@@ -838,6 +851,14 @@ public partial class MagicProjectile : Node3D
                     float advance = Mathf.Max(0f, hit.Distance - 0.04f);
                     Vector3 hitWorld = GlobalPosition + rayDir * hit.Distance;
                     GlobalPosition += rayDir * advance;
+                    if (StickOnTerrain)
+                    {
+                        // Projectile 397 AI_016: stop on solid tiles and stay pinned until fuse.
+                        Velocity = Vector3.Zero;
+                        _stuckOnTerrain = true;
+                        GlobalPosition = hitWorld - rayDir * 0.05f;
+                        return;
+                    }
                     if (!canBounce)
                     {
                         FinishProjectile();
@@ -874,6 +895,12 @@ public partial class MagicProjectile : Node3D
                     }
                     LastTerrainBounceNormal = normal;
                     Velocity = bounced;
+                    if (yFace && TerrainGroundFrictionPerTick < 1f)
+                    {
+                        // AI_016 / AI_014 ground drag: velocity.X *= 0.97 while resting.
+                        float drag = Mathf.Pow(Mathf.Max(0f, TerrainGroundFrictionPerTick), dt * 60f);
+                        Velocity = new Vector3(Velocity.X * drag, Velocity.Y, Velocity.Z * drag);
+                    }
                     if (!TerrainBounceStrictThreshold || didRebound)
                     {
                         TerrainBounceCount++;
@@ -916,6 +943,11 @@ public partial class MagicProjectile : Node3D
             }
         }
         Vector3 nextPos = boulderMoved ? GlobalPosition : GlobalPosition + Velocity * dt;
+        if (IgnoreEntityHits)
+        {
+            GlobalPosition = nextPos;
+            return;
+        }
         var space = GetWorld3D()?.DirectSpaceState;
         if (space != null)
         {
@@ -1773,10 +1805,10 @@ public partial class MagicProjectile : Node3D
             {
                 int before = victim.Health?.CurrentHealth ?? 0;
                 if (OwnerPlayer == null)
-                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: false, respectInvincibility: true,
+                    victim.ReceiveDamage(dmg, kb, ExplosionKnockback, Kind, playerAttack: false, respectInvincibility: true,
                         crit: DamageCalculator.RollHitCrit(Crit, CritChance), rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                 else
-                    victim.ReceiveDamage(dmg, kb, 4.5f, Kind, playerAttack: true, respectInvincibility: true,
+                    victim.ReceiveDamage(dmg, kb, ExplosionKnockback, Kind, playerAttack: true, respectInvincibility: true,
                         crit: DamageCalculator.RollHitCrit(Crit, CritChance), rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                 hitSomething = (victim.Health?.CurrentHealth ?? 0) != before;
                 if (hitSomething && !string.IsNullOrEmpty(ExplosionBuffId) && ExplosionBuffSeconds > 0f)
@@ -1789,12 +1821,12 @@ public partial class MagicProjectile : Node3D
             else if (target is Player playerTarget)
             {
                 bool playerHitCrit = DamageCalculator.RollHitCrit(Crit, CritChance);
-                playerTarget.TakeDamage(playerHitCrit ? dmg * 2 : dmg, kb, 4.5f, Kind, ResolvePlayerDeathSource());
+                playerTarget.TakeDamage(playerHitCrit ? dmg * 2 : dmg, kb, ExplosionKnockback, Kind, ResolvePlayerDeathSource());
                 hitSomething = true;
             }
             else
             {
-                target.TakeDamage(dmg, kb, 4.5f, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
+                target.TakeDamage(dmg, kb, ExplosionKnockback, Kind, DamageCalculator.RollHitCrit(Crit, CritChance), ApplyDamageVariance, ArmorPenetration);
                 hitSomething = true;
             }
             if (hitSomething) ExplosionHits++;

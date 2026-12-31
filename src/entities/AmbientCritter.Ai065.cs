@@ -95,14 +95,14 @@ public partial class AmbientCritter
 
     public static Ai065State InitialAi065State(float centerXPx = 0f,
         float centerYPx = 0f, int initialStyle = 0, int direction = 1) => new()
-    {
-        PositionXPx = centerXPx,
-        PositionYPx = centerYPx,
-        Ai2 = initialStyle,
-        Ai3 = 0f,
-        Direction = direction == 0 ? 1 : direction,
-        Opacity = 1f,
-    };
+        {
+            PositionXPx = centerXPx,
+            PositionYPx = centerYPx,
+            Ai2 = initialStyle,
+            Ai3 = 0f,
+            Direction = direction == 0 ? 1 : direction,
+            Opacity = 1f,
+        };
 
     /// <summary>
     /// Vanilla Main.hslToRgb with saturation 1, luminosity .5: bytes are

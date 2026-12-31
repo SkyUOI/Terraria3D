@@ -44,7 +44,6 @@ public partial class FluidSystem : Node3D
     private const double SimTickSeconds = 0.12;
 
     private readonly List<FluidVolume> _volumes = new();
-    private float _lavaContactCooldown;
     private float _honeyTickTimer;
     private double _breathTickAccumulator;
     private FluidType _lastPlayerFluid = FluidType.None;
@@ -1293,8 +1292,14 @@ public partial class FluidSystem : Node3D
     /// Highest liquid top surface overlapping the player's footprint that the feet cross this tick.
     /// Mirrors vanilla Collision.WaterCollision with waterWalk=true (top-of-liquid snap, no fallThrough).
     /// </summary>
+    /// <summary>Test helper returning fluid type (1 Water/2 Lava/3 Honey/4 Shimmer) or 0.</summary>
+    public int WaterWalkingSurfaceTypeForTest(Vector3 worldCenter, float feetY, float nextFeetY,
+        float footprintRadius, bool allowLava = true) =>
+        TryGetWaterWalkingSurface(worldCenter, feetY, nextFeetY, footprintRadius,
+            out _, out FluidType type, allowLava) ? (int)type : 0;
+
     public bool TryGetWaterWalkingSurface(Vector3 worldCenter, float feetY, float nextFeetY, float footprintRadius,
-        out float surfaceY, out FluidType type)
+        out float surfaceY, out FluidType type, bool allowLava = true)
     {
         float maxTop = feetY + 0.08f;
         float minTop = nextFeetY - 0.04f;
@@ -1303,7 +1308,8 @@ public partial class FluidSystem : Node3D
 
         void Consider(float top, FluidType fluid)
         {
-            if (fluid == FluidType.None || top > maxTop || top < minTop || top <= bestY) return;
+            if (fluid == FluidType.None || (fluid == FluidType.Lava && !allowLava) ||
+                top > maxTop || top < minTop || top <= bestY) return;
             bestY = top;
             bestType = fluid;
         }
@@ -1448,29 +1454,15 @@ public partial class FluidSystem : Node3D
             player.Breath = Math.Min(Player.MaxBreath, player.Breath + delta * 180f);
         }
 
-        // Lava contact (vanilla Player.Update / lavaTime): first contact deals 80 damage
-        // (Obsidian Skin grants lavaImmune), applies On Fire! for 7 seconds, then cannot
-        // damage again for 420 ticks while continuously submerged. Entering water/honey/
-        // shimmer extinguishes On Fire!.
+        // Lava contact (vanilla Player.Update lavaTime/lavaMax + Lava immunity cooldown):
+        // Lava Charm/Waders/Terraspark/Skull/Rose accessories supply 420-tick charge each;
+        // Obsidian Rose reduces damage 80->35 and On Fire! 420->210 ticks; Lava Waders /
+        // Terraspark / Water Walking surface support avoids lavaWet while standing on top.
+        // Entering water/honey/shimmer extinguishes On Fire!.
         bool onLavaSurface = player.OnLiquidSurface && player.SurfaceLiquidType == FluidType.Lava;
-        bool inLava = bodyFluid == FluidType.Lava || onLavaSurface;
-        if (inLava && !player.IsLavaImmune)
-        {
-            if (_lavaContactCooldown > 0f)
-                _lavaContactCooldown = Math.Max(0f, _lavaContactCooldown - delta);
-            if (_lavaContactCooldown <= 0f)
-            {
-                _lavaContactCooldown = 7f;
-                player.TakeDamage(80, Vector3.Up, 3f, DamageType.Lava);
-                player.ApplyBuff("OnFire", 7f);
-                LavaDamageEvents++;
-            }
-        }
-        else
-        {
-            _lavaContactCooldown = Math.Max(0f, _lavaContactCooldown - delta);
-            if (player.IsLavaImmune) _lavaContactCooldown = 0f;
-        }
+        bool inLava = bodyFluid == FluidType.Lava ||
+            (onLavaSurface && !player.SupportsLavaWalkingSurface);
+        LavaDamageEvents += player.ProcessLavaContact(inLava, delta);
 
         if (bodyFluid is FluidType.Water or FluidType.Honey or FluidType.Shimmer &&
             !player.IsLavaImmune && player.HasBuff("OnFire"))

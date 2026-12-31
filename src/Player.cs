@@ -188,7 +188,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public float InvincibilityTimeRemaining => _invincibilityTimer;
     public int TorchesConvertedByBlessing { get; private set; }
     public bool HasFeatherfallBuff => Buffs.HasBuff("Featherfall");
-    public bool WaterWalkingActive => Buffs.HasBuff("WaterWalking") && !_gravityFlipped;
+    public bool WaterWalkingActive => SupportsWaterWalkingSurface;
     public bool GravitationActive => Buffs.HasBuff("Gravitation");
     public bool GravityFlipped => _gravityFlipped;
     public int GravityDirection => _gravityFlipped ? -1 : 1;
@@ -793,6 +793,7 @@ public partial class Player : CharacterBody3D, IDamageable
         SetGravityFlipped(false);
         ResetRopeClimbState();
         ClearPotionOfReturnPortals();
+        ResetLavaProtectionState();
         OnLiquidSurface = false;
         SurfaceLiquidType = FluidType.None;
         Enable = false;
@@ -1099,6 +1100,7 @@ public partial class Player : CharacterBody3D, IDamageable
         using var physicsVoxelTool = _main?.Terrain?.GetVoxelTool();
         UpdateTileSuffocation(physicsVoxelTool);
         UpdateThornContact(physicsVoxelTool);
+        UpdateHotTileContact(physicsVoxelTool);
         // GD.Print(Utils.GetChunk(Position));
     }
 

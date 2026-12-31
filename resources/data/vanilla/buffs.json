@@ -552,6 +552,15 @@
       "defaultDuration": 5.5,
       "cancelable": false
     },
+    "Burning": {
+      "name": "Burning",
+      "category": "Debuff",
+      "defaultDuration": 0.33333334,
+      "cancelable": false,
+      "effects": {
+        "damagePerSec": 30
+      }
+    },
     "Suffocation": {
       "name": "Suffocation",
       "category": "Debuff",

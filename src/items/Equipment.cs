@@ -202,7 +202,8 @@ public class Equipment
     /// <summary>Cumulative speed bonus from equipment (including Quick-style prefixes).</summary>
     public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus) +
         SumAccessoryPrefix(info => info.MoveSpeedBonus) + (HasNinjaSet ? 0.20f : 0f) +
-        (_werewolfTransform ? 0.05f : 0f);
+        (_werewolfTransform ? 0.05f : 0f) +
+        (HasAccessory("TerrasparkBoots") ? 0.08f : 0f);
 
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);

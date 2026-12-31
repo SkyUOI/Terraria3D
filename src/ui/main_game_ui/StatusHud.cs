@@ -100,6 +100,7 @@ public partial class MainGameUi
         ["MonsterBanner"] = (147, "MonsterBanner"),
         ["WarTable"] = (348, "WarTable"),
         ["Poisoned"] = (20, "Poisoned"),
+        ["Burning"] = (67, "Burning"),
         ["Panic"] = (63, "Panic"),
         ["PotionSickness"] = (21, "PotionSickness"),
         ["ManaSickness"] = (94, "ManaSickness"),

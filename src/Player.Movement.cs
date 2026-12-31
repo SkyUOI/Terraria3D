@@ -144,18 +144,19 @@ public partial class Player
         else if (!movementBlocked && Input.IsActionJustPressed("reverse_gravity"))
             ToggleGravityFlip();
 
-        // Water Walking buff (buff 15): stand on the top surface of water/honey/lava (vanilla
-        // Collision.WaterCollision with waterWalk=true) unless holding DOWN (move_back) to enter.
+        // Water Walking buff (buff 15) / Water Walking Boots / Lava Waders / Terraspark Boots:
+        // stand on the top surface of liquids (vanilla Collision.WaterCollision with waterWalk or
+        // waterWalk2; waterWalk2 boots exclude lava) unless holding DOWN (move_back) to enter.
         bool onLiquidSurface = false;
         FluidType surfaceFluid = FluidType.None;
-        bool waterWalking = Buffs.HasBuff("WaterWalking") && !_gravityFlipped && !specialFlight && !trackRiding;
+        bool waterWalking = WaterWalkingActive && !specialFlight && !trackRiding;
         if (waterWalking && !holdingDown && !inFluid && _main?.FluidSystem != null)
         {
             float feetOffset = GetFeetOffsetY();
             float feetY = GlobalPosition.Y - feetOffset;
             float nextFeetY = feetY + velocity.Y * dt;
             if (_main.FluidSystem.TryGetWaterWalkingSurface(GlobalPosition, feetY, nextFeetY, 0.4f,
-                out float surfaceY, out FluidType surfaceType))
+                out float surfaceY, out FluidType surfaceType, SupportsLavaWalkingSurface))
             {
                 onLiquidSurface = true;
                 surfaceFluid = surfaceType;

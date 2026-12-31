@@ -268,30 +268,35 @@ func test_player_breath_drowning_lava_and_bucket_logic() -> void:
 	assert_int(int(fluids.GetFluidTypeAt(shimmer_center))).is_equal(4)
 	assert_bool(float(player.Breath) > 150.0).is_true()
 
-	# Lava: 80 contact damage, On Fire! 7s, 420-tick cooldown, Obsidian Skin immunity.
+	# Lava: vanilla lavaTime/lavaMax (no charm lavaMax 0), 80 contact damage, On Fire! 7s,
+	# Lava immunity cooldown 40 ticks (0.667s), Obsidian Skin immunity.
 	player.global_position = lava_center
 	player.Health = 1000
 	player.Breath = 200.0
 	player.RemoveBuff("OnFire")
+	player.ResetDamageInvincibilityForTest()
+	player.ResetLavaProtectionForTest()
 	var lava_before := int(fluids.LavaDamageEvents)
 	fluids.ProcessPlayerFluid(player, 0.1)
 	assert_int(int(fluids.LavaDamageEvents)).is_equal(lava_before + 1)
 	assert_int(int(player.Health)).override_failure_message(
 		"First lava contact should deal 80 vanilla damage").is_equal(920)
 	assert_bool(player.HasBuff("OnFire")).is_true()
-	fluids.ProcessPlayerFluid(player, 1.0)
+	fluids.ProcessPlayerFluid(player, 0.1)
 	assert_int(int(player.Health)).override_failure_message(
-		"Lava should not damage again during its 7s lavaTime cooldown").is_equal(920)
+		"Lava should not damage again inside the 40-tick Lava immunity cooldown").is_equal(920)
 	assert_int(int(fluids.LavaDamageEvents)).is_equal(lava_before + 1)
-	fluids.ProcessPlayerFluid(player, 7.0)
+	fluids.ProcessPlayerFluid(player, 0.7)
 	assert_int(int(fluids.LavaDamageEvents)).is_equal(lava_before + 2)
-	assert_int(int(player.Health)).is_equal(840)
+	assert_int(int(player.Health)).override_failure_message(
+		"Second lava damage after 40-tick cooldown should leave 840 HP").is_equal(840)
 	player.ApplyBuff("ObsidianSkin", 60.0)
 	player.Health = 1000
 	fluids.ProcessPlayerFluid(player, 1.0)
 	assert_int(int(player.Health)).is_equal(1000)
 	player.RemoveBuff("ObsidianSkin")
 	player.RemoveBuff("OnFire")
+	player.ResetLavaProtectionForTest()
 	fluids.ProcessPlayerFluid(player, 0.1)
 	assert_int(int(player.Health)).is_equal(920)
 

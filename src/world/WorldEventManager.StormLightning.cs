@@ -959,6 +959,13 @@ public partial class WorldEventManager
     public bool IsStormLightningLeafyTreeTopForTest(int x, int y, int z) =>
         IsStormLightningLeafyTreeTop(x, y, z);
 
+    public bool IsStormLightningFoliageCellForTest(int x, int y, int z) =>
+        IsStormLightningFoliageCell(x, y, z);
+
+    public float StormLightningExplosionHalfSizePixelsForTest => StormLightningExplosionHalfSizePixels;
+    public float StormLightningLiquidRangePixelsForTest => StormLightningLiquidRangePixels;
+    public float StormLightningHitInflatePixelsForTest => StormLightningHitInflatePixels;
+
     private bool IsStormLightningLeafyTreeTop(int x, int y, int z)
     {
         if (!IsStormLightningFoliageCell(x, y, z)) return false;

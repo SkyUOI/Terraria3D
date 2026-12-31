@@ -188,13 +188,22 @@ public partial class Player
         float maxFallWorld = fluidJump.MaxFall;
         float jumpSpeedWorld = fluidJump.JumpSpeed;
         int jumpHeightTicks = fluidJump.JumpHeightTicks;
+        // Vanilla UpdateJumpHeight starts with jumpBoost (Shiny Red Balloon / Balloon Pufferfish)
+        // before Werewolf and jumpSpeedBoost additions.
+        if (BootJumpBoostActive)
+        {
+            jumpHeightTicks = Math.Max(jumpHeightTicks, PlayerMovementRules.JumpBoostMinHeightTicks);
+            jumpSpeedWorld = Math.Max(jumpSpeedWorld,
+                PlayerMovementRules.PxPerTickToWorld(
+                    PlayerMovementRules.JumpBoostMinJumpSpeedPxPerTick) * fluidMoveScale);
+        }
         if (WerewolfActive)
         {
             jumpHeightTicks += PlayerMovementRules.WerewolfJumpHeightBonusTicks;
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(
                 PlayerMovementRules.WerewolfJumpSpeedBonusPxPerTick) * fluidMoveScale;
         }
-        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots +1.6).
+        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots/FrogLeg +1.6).
         float bootJumpBoostPx = BootJumpSpeedBoostPx;
         if (bootJumpBoostPx > 0f)
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(bootJumpBoostPx) * fluidMoveScale;

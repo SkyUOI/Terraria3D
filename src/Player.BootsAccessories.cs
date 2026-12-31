@@ -13,6 +13,10 @@ namespace Terraria3D;
 ///   HellfireTreads=5. Fuel 7 bursts, 10-tick burst delay, 30/15-tick particle delay,
 ///   Item_13 (RocketBoots/HellfireTreads) or Item_24 (other boots) sound.
 /// - AmphibianBoots: accRunSpeed 6, autoJump, jumpSpeedBoost +1.6 px/tick, extraFall +10.
+/// - FrogLeg (2423) / FrogFlipper (3994): autoJump, jumpSpeedBoost +1.6, extraFall +10;
+///   FrogFlipper also grants accFlipper via Player.HasFlipperSwim.
+/// - ShinyRedBalloon (159) / BalloonPufferfish (3225): jumpBoost (height max 20 ticks,
+///   jumpSpeed max 6.51 px/tick in UpdateJumpHeight).
 /// - IceSkates/FrostsparkBoots/TerrasparkBoots/ArcticDivingGear: iceSkate.
 /// - SandBoots (Dunerider Boots): desertBoots; 1.75x sand max/acc/slowdown.
 /// - Ice floor (TileID.Sets.IceSkateSlippery): 0.7 accel, 0.1 slowdown; iceSkate gives
@@ -39,7 +43,8 @@ public partial class Player
         int ExtraFallBlocks,
         bool IceSkate,
         bool DesertBoots,
-        BootRunVisual Visual);
+        BootRunVisual Visual,
+        bool JumpBoost);
 
     public const int RocketBootsMaxFuel = 7;
     public const int RocketBootsBurstDelayTicks = 10;
@@ -73,6 +78,7 @@ public partial class Player
         int extraFall = 0;
         bool iceSkate = false;
         bool desertBoots = false;
+        bool jumpBoostFlag = false;
         BootRunVisual visual = BootRunVisual.None;
         foreach (var stack in Equipment.Accessories)
         {
@@ -128,11 +134,22 @@ public partial class Player
                     visual = BootRunVisual.Fairy;
                     break;
                 case "AmphibianBoots":
-                    accRun = BootRunSpeedPxPerTick;
+                case "FrogLeg":
+                case "FrogFlipper":
+                    // Vanilla UpdateEquips case 3990/2423/3994: autoJump, +1.6 jumpSpeed,
+                    // +10 extraFall. FrogFlipper's accFlipper is in Player.HasFlipperSwim.
+                    if (stack.ItemId == "AmphibianBoots")
+                    {
+                        accRun = BootRunSpeedPxPerTick;
+                        visual = BootRunVisual.Sail;
+                    }
                     autoJump = true;
                     jumpBoost += AmphibianJumpSpeedBoostPx;
                     extraFall += AmphibianExtraFallBlocks;
-                    visual = BootRunVisual.Sail;
+                    break;
+                case "ShinyRedBalloon":
+                case "BalloonPufferfish":
+                    jumpBoostFlag = true;
                     break;
                 case "SandBoots":
                     accRun = BootRunSpeedPxPerTick;
@@ -146,7 +163,7 @@ public partial class Player
             }
         }
         return new BootLoadout(accRun, rocketType, autoJump, jumpBoost, extraFall,
-            iceSkate, desertBoots, visual);
+            iceSkate, desertBoots, visual, jumpBoostFlag);
     }
 
     public float BootAccRunSpeedPx => ResolveBootLoadout().AccRunSpeedPx;
@@ -157,6 +174,8 @@ public partial class Player
     public bool IceSkateActive => ResolveBootLoadout().IceSkate;
     public bool DesertBootsActive => ResolveBootLoadout().DesertBoots;
     public int BootRunVisualKind => (int)ResolveBootLoadout().Visual;
+    /// <summary>Vanilla jumpBoost (Shiny Red Balloon 159 / Balloon Pufferfish 3225).</summary>
+    public bool BootJumpBoostActive => ResolveBootLoadout().JumpBoost;
 
     /// <summary>
     /// Vanilla accRunSpeed after strongestMoveSpeedDebuff, Vortex stealth 0.3x and

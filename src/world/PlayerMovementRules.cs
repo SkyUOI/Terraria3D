@@ -26,6 +26,9 @@ public static class PlayerMovementRules
     public const float AboveMaxRunAccelerationFactor = 0.2f;
     public const float DefaultRunSlowdownPxPerTick2 = 0.2f;
     public const float CloudDoubleJumpHeightFactor = 0.75f;
+    // Vanilla UpdateJumpHeight jumpBoost: jumpHeight = max(jumpHeight, 20), jumpSpeed = max(jumpSpeed, 6.51).
+    public const int JumpBoostMinHeightTicks = 20;
+    public const float JumpBoostMinJumpSpeedPxPerTick = 6.51f;
     // Vanilla Player.UpdateJumpHeight wereWolf branch: jumpHeight += 2; jumpSpeed += 0.2f.
     public const float WerewolfJumpSpeedBonusPxPerTick = 0.2f;
     public const int WerewolfJumpHeightBonusTicks = 2;

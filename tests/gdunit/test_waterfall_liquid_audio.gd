@@ -129,21 +129,25 @@ func test_waterfall_and_lavafall_ambience_follow_stream_lifecycle() -> void:
 	assert_bool(bool(sm.IsLiquidLoopActive(0))).is_false()
 	assert_bool(bool(amb.WaterfallLoopRequested)).is_false()
 
-	# Lava falling run -> Liquid_1; supported floor removed first.
+	# Lava falling run -> Liquid_1; supported floor removed first. Vanilla adds
+	# ambientLavaStrength (visible lava cells) to ambientLavafallStrength for Style.
 	tool.set_voxel(pool_cell + Vector3i.DOWN, 0)
 	fluids.ClearSimulation()
 	for i in range(3):
 		fluids.SetSimulationCell(top + Vector3i(0, -i, 0), 2, 8)
 	amb.EvaluateNowForTest(listener)
 	assert_float(float(amb.LastLavafallStrength)).is_greater(0.0)
+	assert_float(float(amb.LastAmbientLavaStrength)).is_greater(0.0)
 	assert_int(int(amb.LastLavafallStreams)).is_equal(1)
 	assert_int(int(amb.LastLavafallCells)).is_equal(3)
+	assert_int(int(amb.LastAmbientLavaCells)).is_equal(3)
 	assert_str(str(sm.LastSpatialSound)).is_equal("Liquid_1")
 	assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
 	assert_bool(bool(sm.IsLiquidLoopActive(1))).is_true()
 	assert_bool(bool(amb.LavafallLoopRequested)).is_true()
 	assert_float(float(sm.GetLiquidLoopPitchOffset(1))).is_zero()
-	var style1 := int(floor(float(amb.LastLavafallStrength)))
+	var combined1 := float(amb.LastLavafallStrength) + float(amb.LastAmbientLavaStrength)
+	var style1 := int(floor(combined1))
 	var expected_volume1 := clampf(style1 / 50.0, 0.0, 1.0) * 0.65
 	assert_float(float(sm.GetLiquidLoopVolumeScale(1))).is_equal_approx(expected_volume1, 0.0001)
 
@@ -152,8 +156,36 @@ func test_waterfall_and_lavafall_ambience_follow_stream_lifecycle() -> void:
 	var played_stop_before := int(sm.PlayedCount)
 	amb.EvaluateNowForTest(listener)
 	assert_float(float(amb.LastLavafallStrength)).is_zero()
+	assert_float(float(amb.LastAmbientLavaStrength)).is_zero()
 	assert_bool(bool(sm.IsLiquidLoopActive(1))).is_false()
 	assert_bool(bool(amb.LavafallLoopRequested)).is_false()
 	assert_int(int(sm.PlayedCount)).is_equal(played_stop_before)
+
+	# Supported lava pool alone contributes ambientLavaStrength but does not start
+	# a type 35 loop (vanilla requires ambientLavafallStrength > 0).
+	var pool_only := top + Vector3i(1, 0, 0)
+	tool.set_voxel(pool_only + Vector3i.DOWN, world.GetBlockModel("Stone"))
+	fluids.SetSimulationCell(pool_only, 2, 8)
+	amb.EvaluateNowForTest(_cell_world(world, pool_only))
+	assert_float(float(amb.LastLavafallStrength)).is_zero()
+	assert_float(float(amb.LastAmbientLavaStrength)).is_greater(0.0)
+	assert_int(int(amb.LastAmbientLavaCells)).is_equal(1)
+	assert_bool(bool(sm.IsLiquidLoopActive(1))).is_false()
+	assert_bool(bool(amb.LavafallLoopRequested)).is_false()
+
+	# With both a lava pool and a lavafall, combined strength is used for Style and
+	# the loop position prefers the lava pool when it is closer to the listener.
+	for i in range(3):
+		fluids.SetSimulationCell(top + Vector3i(0, -i, 0), 2, 8)
+	var pool_listener := _cell_world(world, pool_only)
+	amb.EvaluateNowForTest(pool_listener)
+	assert_float(float(amb.LastLavafallStrength)).is_greater(0.0)
+	assert_float(float(amb.LastAmbientLavaStrength)).is_greater(0.0)
+	assert_int(int(amb.LastAmbientLavaCells)).is_equal(4)
+	var combined2 := float(amb.LastLavafallStrength) + float(amb.LastAmbientLavaStrength)
+	var style2 := int(floor(combined2))
+	var expected_volume2 := clampf(style2 / 50.0, 0.0, 1.0) * 0.65
+	assert_float(float(sm.GetLiquidLoopVolumeScale(1))).is_equal_approx(expected_volume2, 0.0001)
+	assert_bool(sm.GetLiquidLoopPosition(1).is_equal_approx(amb.LastAmbientLavaPosition)).is_true()
 
 	await Helper.dispose_world(self, world)

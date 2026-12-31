@@ -12,6 +12,10 @@ public sealed class LiquidAmbienceSample
     public float LavafallStrength { get; init; }
     public Vector3 WaterfallPosition { get; init; }
     public Vector3 LavafallPosition { get; init; }
+    /// <summary>Vanilla Main.ambientLavaStrength: visible lava body contribution added to type 35 Style.</summary>
+    public float AmbientLavaStrength { get; init; }
+    public Vector3 AmbientLavaPosition { get; init; }
+    public int AmbientLavaCells { get; init; }
     public int WaterfallStreams { get; init; }
     public int LavafallStreams { get; init; }
     public int WaterfallCells { get; init; }
@@ -26,8 +30,10 @@ public sealed class LiquidAmbienceSample
 /// are replaced with a 3D distance falloff from the listener using the same
 /// vanilla MaxWorldViewSize (1920x1200 at 32 px/world unit) and 0.75*width radius.
 /// Only unsupported vertical liquid runs (no solid block below their bottom cell)
-/// are waterfalls; supported pools are ignored. Honey/Shimmer waterfall styles are
-/// not part of legacy ambient types 34/35 and are intentionally excluded.
+/// are waterfalls; supported pools are ignored for waterfall strength but still
+/// contribute to vanilla ambientLavaStrength (combined into type 35 style and
+/// considered for its position preference when a lavafall exists). Honey/Shimmer
+/// waterfall styles are not part of legacy ambient types 34/35 and are excluded.
 /// </summary>
 public partial class VanillaLiquidAmbience : Node
 {
@@ -52,6 +58,9 @@ public partial class VanillaLiquidAmbience : Node
     public float LastLavafallStrength => LastSample.LavafallStrength;
     public Vector3 LastWaterfallPosition => LastSample.WaterfallPosition;
     public Vector3 LastLavafallPosition => LastSample.LavafallPosition;
+    public float LastAmbientLavaStrength => LastSample.AmbientLavaStrength;
+    public Vector3 LastAmbientLavaPosition => LastSample.AmbientLavaPosition;
+    public int LastAmbientLavaCells => LastSample.AmbientLavaCells;
     public int LastWaterfallStreams => LastSample.WaterfallStreams;
     public int LastLavafallStreams => LastSample.LavafallStreams;
     public int LastWaterfallCells => LastSample.WaterfallCells;
@@ -176,6 +185,11 @@ public partial class VanillaLiquidAmbience : Node
         float lavaStrength = 0f;
         Vector3 waterPos = Vector3.Zero;
         Vector3 lavaPos = Vector3.Zero;
+        float lavaAmbientStrength = 0f;
+        Vector3 lavaAmbientPos = Vector3.Zero;
+        float lavaAmbientBestDistance = float.MaxValue;
+        bool hasLavaAmbient = false;
+        int lavaAmbientCells = 0;
         float waterBestDistance = float.MaxValue;
         float lavaBestDistance = float.MaxValue;
         bool hasWater = false;
@@ -188,6 +202,25 @@ public partial class VanillaLiquidAmbience : Node
         foreach (var (top, type) in cells)
         {
             if (type is not (FluidType.Water or FluidType.Lava)) continue;
+            // Vanilla DrawLiquid sums every visible lava tile into ambientLavaStrength
+            // independently of the WaterfallManager lavafall strength.
+            if (type == FluidType.Lava)
+            {
+                Vector3 topWorld = cellToWorld(top);
+                float topDistance = topWorld.DistanceTo(listenerWorld);
+                float lavaFactor = 1f - topDistance / StrengthFalloffRadius;
+                if (lavaFactor > 0f)
+                {
+                    lavaAmbientStrength += lavaFactor;
+                    lavaAmbientCells++;
+                    if (!hasLavaAmbient || topDistance < lavaAmbientBestDistance)
+                    {
+                        lavaAmbientBestDistance = topDistance;
+                        lavaAmbientPos = topWorld;
+                        hasLavaAmbient = true;
+                    }
+                }
+            }
             if (cells.TryGetValue(top + Vector3I.Up, out var above) && above == type)
                 continue;
 
@@ -247,6 +280,9 @@ public partial class VanillaLiquidAmbience : Node
             LavafallStrength = lavaStrength,
             WaterfallPosition = waterPos,
             LavafallPosition = lavaPos,
+            AmbientLavaStrength = lavaAmbientStrength,
+            AmbientLavaPosition = lavaAmbientPos,
+            AmbientLavaCells = lavaAmbientCells,
             WaterfallStreams = waterStreams,
             LavafallStreams = lavaStreams,
             WaterfallCells = waterCells,
@@ -275,8 +311,16 @@ public partial class VanillaLiquidAmbience : Node
 
         if (sample.LavafallStrength > 0f)
         {
-            int style = (int)sample.LavafallStrength;
-            sm.PlayLegacy(35, style, sample.LavafallPosition);
+            // Vanilla Main.Ambience: Style = (int)(ambientLavafallStrength + ambientLavaStrength);
+            // position prefers ambientLava when it is closer to the screen center than the lavafall.
+            float combinedStrength = sample.LavafallStrength + sample.AmbientLavaStrength;
+            Vector3 position = sample.LavafallPosition;
+            if (sample.AmbientLavaCells > 0 &&
+                sample.AmbientLavaPosition.DistanceSquaredTo(listenerWorld) <
+                sample.LavafallPosition.DistanceSquaredTo(listenerWorld))
+                position = sample.AmbientLavaPosition;
+            int style = (int)combinedStrength;
+            sm.PlayLegacy(35, style, position);
             _lavafallLoopRequested = true;
         }
         else

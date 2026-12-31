@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.enemies;
@@ -680,7 +681,20 @@ public partial class Enemy
             _fish016CollideVertical, flopImpulse, justHit, hasWaterLine,
             waterLinePx, centerYpx, topYpx, canReachUp, Fish016NextInt);
         if (_fish016State.NetUpdate) Fish016NetUpdates++;
-        if (_fish016State.PlaySpoutSound) Fish016SpoutSounds++;
+        if (_fish016State.PlaySpoutSound)
+        {
+            Fish016SpoutSounds++;
+            EmitFish016SpoutSound();
+        }
+    }
+
+    private void EmitFish016SpoutSound()
+    {
+        // Vanilla NPC.AI_016 Dolphin: SoundEngine.PlaySound(45, position) on ai[3] == 60
+        // when Main.rand.Next(2) == 0.
+        var sm = SoundManager.Instance;
+        if (sm != null && GodotObject.IsInstanceValid(sm))
+            sm.PlayLegacy(45, 1, GlobalPosition);
     }
 
     public void ResetFish016StateForTest(Vector3 velocityPx) =>
@@ -745,7 +759,11 @@ public partial class Enemy
                 flop, hitThisTick, hasWaterLine, waterLineYpx, centerYpx, topYpx,
                 canReachUp, null);
             if (_fish016State.NetUpdate) Fish016NetUpdates++;
-            if (_fish016State.PlaySpoutSound) Fish016SpoutSounds++;
+            if (_fish016State.PlaySpoutSound)
+            {
+                Fish016SpoutSounds++;
+                EmitFish016SpoutSound();
+            }
         }
     }
 }

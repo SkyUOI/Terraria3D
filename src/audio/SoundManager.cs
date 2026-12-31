@@ -125,6 +125,7 @@ public partial class SoundManager : Node
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
     private VanillaAmbientAudio? _ambientAudio;
     private VanillaLiquidAmbience? _liquidAmbience;
+    private VanillaCritterAmbience? _critterAmbience;
     private int _musicActiveIndex;
     private int _musicOutgoingIndex = -1;
     private int _activeMusicCue;
@@ -588,6 +589,9 @@ public partial class SoundManager : Node
     /// <summary>Runtime waterfall/lavafall caller feeding legacy types 34/35.</summary>
     public VanillaLiquidAmbience? LiquidAmbience => _liquidAmbience;
     public VanillaLiquidAmbience? LiquidAmbienceForTest => _liquidAmbience;
+    /// <summary>Runtime critter ambient sound caller (NPC.UpdateNPC_CritterSounds).</summary>
+    public VanillaCritterAmbience? CritterAmbience => _critterAmbience;
+    public VanillaCritterAmbience? CritterAmbienceForTest => _critterAmbience;
 
     public override void _Notification(int what)
     {
@@ -671,6 +675,8 @@ public partial class SoundManager : Node
         AddChild(_ambientAudio);
         _liquidAmbience = new VanillaLiquidAmbience { Name = "VanillaLiquidAmbience" };
         AddChild(_liquidAmbience);
+        _critterAmbience = new VanillaCritterAmbience { Name = "VanillaCritterAmbience" };
+        AddChild(_critterAmbience);
     }
 
     public override void _ExitTree()

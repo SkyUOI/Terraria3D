@@ -139,6 +139,11 @@ func test_ai016_special_fish_variants_runtime() -> void:
 		true, 200.0, 141.0, 150.0, false)
 	assert_float(dolphin.Fish016Ai3).is_equal(60.0)
 	assert_int(int(dolphin.Fish016SpoutSounds)).is_greater_equal(1)
+	# Vanilla SoundEngine.PlaySound(45): Dolphin spout Zombie_109 at volume 0.3 on Ambient bus.
+	var sm = world.SoundManagerNode
+	assert_str(str(sm.LastSpatialSound)).is_equal("Zombie_109")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.3, 0.0001)
+	assert_str(str(sm.LastSpatialBus)).is_equal("Ambient")
 
 	# Dolphin spout exit at 300 ticks: ai2=0, ai3=0, downward push velY=-4.
 	dolphin.SetFish016SpecialStateForTest(Vector3.ZERO, 1, 0.0, 2.0, 299.0, 0.0)

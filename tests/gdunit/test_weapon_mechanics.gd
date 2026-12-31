@@ -518,10 +518,10 @@ func test_summon_minion_independent_ai_profiles() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 
-	# Ranged minions: Imp, Pygmy and MiniTwin keep distance and fire their own projectiles.
+	# Ranged minions: Imp, Pygmy and Retinazer (Optic Staff pair) keep distance and fire.
 	for entry in [["ImpStaff", "ImpFireball", "RangedFireball"],
 			["PygmyStaff", "PygmySpear", "RangedSpear"],
-			["OpticStaff", "MiniTwinLaser", "RangedLaser"]]:
+			["OpticStaff", "RetinaLaser", "RetinaLaser"]]:
 		var minion = player.SpawnPlayerMinion(str(entry[0]), 30)
 		assert_object(minion).override_failure_message("Failed to summon %s" % str(entry[0])).is_not_null()
 		if minion == null:

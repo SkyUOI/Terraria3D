@@ -186,14 +186,54 @@ public partial class Player
         }
         while (TotalMinionSlotCost() + 1 > maxMinions && _activeMinions.Count > 0)
         {
-            _activeMinions[0].QueueFree();
-            _activeMinions.RemoveAt(0);
+            // Vanilla DespawnMinionsOverCap sorts ascending by minionSlots, so the 0-slot
+            // Spazmamini is evicted before any 1-slot minion (then all ties keep oldest).
+            if (!TryEvictWeakestMinionForSlot()) break;
+        }
+        if (staffId == "OpticStaff")
+        {
+            // Vanilla Player.cs 40302-40311: Optic Staff spawns Projectile 387 Retanimini
+            // (minionSlots 1) and Projectile 388 Spazmamini (minionSlots 0) together;
+            // the Spazmamini keeps a link to its Retanimini and dies when it is gone.
+            int pairId = AllocateTwinPairId();
+            int primarySlot = _activeMinions.Count;
+            Vector3 spawn = GlobalPosition + new Vector3(0f, 1.0f, 0f);
+            var primary = new SummonMinion
+            {
+                Name = $"Minion_Retanimini_{primarySlot}",
+                OwnerPlayer = this,
+                MinionKind = "Retanimini",
+                BaseDamage = baseDamage,
+                SlotIndex = primarySlot,
+                MinionSlotCost = 1,
+                TwinPairId = pairId,
+                Position = spawn + new Vector3(0.8f, 0f, 0f),
+            };
+            _main.AddChild(primary);
+            _activeMinions.Add(primary);
+            int secondarySlot = _activeMinions.Count;
+            var secondary = new SummonMinion
+            {
+                Name = $"Minion_Spazmamini_{secondarySlot}",
+                OwnerPlayer = this,
+                MinionKind = "Spazmamini",
+                BaseDamage = baseDamage,
+                SlotIndex = secondarySlot,
+                MinionSlotCost = 0,
+                TwinPairId = pairId,
+                Position = spawn - new Vector3(0.8f, 0f, 0f),
+            };
+            _main.AddChild(secondary);
+            _activeMinions.Add(secondary);
+            ClassicSummonPairSpawnsForTest++;
+            if (playSound && !TryPlayItemUseSound(staffId))
+                SoundManager.PlayMagic();
+            return primary;
         }
         string kind = staffId switch
         {
             "ImpStaff" => "Imp",
             "HornetStaff" => "Hornet",
-            "OpticStaff" => "MiniTwin",
             "PygmyStaff" => "Pygmy",
             "TempestStaff" => "Sharknado",
             "EmpressBlade" => "Terraprisma",
@@ -238,7 +278,7 @@ public partial class Player
             SummonMinion? minion = _activeMinions[i];
             if (minion == null || !GodotObject.IsInstanceValid(minion) || minion.IsQueuedForDeletion())
                 continue;
-            total += Math.Max(1, minion.MinionSlotCost);
+            total += Math.Max(0, minion.MinionSlotCost);
         }
         return total;
     }

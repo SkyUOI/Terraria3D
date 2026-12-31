@@ -90,6 +90,8 @@ public partial class SummonMinion : Node3D
         "Hornet" => "RangedStinger",
         "Pygmy" => "RangedSpear",
         "MiniTwin" => "RangedLaser",
+        "Retanimini" => "RetinaLaser",
+        "Spazmamini" => "SpazmaCharge",
         "Xeno" => "RangedHomingLaser",
         "Raven" => "SwoopMelee",
         "Terraprisma" => "DashMelee",
@@ -138,6 +140,12 @@ public partial class SummonMinion : Node3D
     {
         base._Ready();
         AddToGroup("summon_minion");
+
+        if (IsClassicStaffMinion)
+        {
+            BuildClassicStaffVisual();
+            return;
+        }
 
         if (MinionKind == "EnchantedDagger")
         {
@@ -532,6 +540,11 @@ public partial class SummonMinion : Node3D
         }
 
         float dt = (float)delta;
+        if (IsClassicStaffMinion)
+        {
+            AdvanceClassicStaffPhysics(delta);
+            return;
+        }
         _orbitClock += dt;
         if (_attackCooldown > 0f) _attackCooldown -= dt;
         if (_stardustCounterCooldown > 0f) _stardustCounterCooldown -= dt;
@@ -1497,7 +1510,8 @@ public partial class SummonMinion : Node3D
             GetInstanceId(), armorPenetration);
 
     private bool DealMinionHitCore(Entity target, Vector3 direction, int baseDamage, float localCooldown,
-        out int tagBonus, ulong immunitySourceId, int armorPenetration = 0)
+        out int tagBonus, ulong immunitySourceId, int armorPenetration = 0,
+        bool checkImmunity = true, float baseKnockback = 3.5f)
     {
         tagBonus = 0;
         bool hitLanded = false;
@@ -1512,11 +1526,13 @@ public partial class SummonMinion : Node3D
         int damage = baseDamage + tagBonus;
         WhipTagBonusApplied = tagBonus;
         LastAttackDamage = damage;
-        if (WeaponHitImmunity.AllowLocal(target.GetInstanceId(), immunitySourceId, localCooldown))
+        bool immunityAllowed = !checkImmunity ||
+            WeaponHitImmunity.AllowLocal(target.GetInstanceId(), immunitySourceId, localCooldown);
+        if (immunityAllowed)
         {
             if (crit) WhipTagCritProcs++;
             target.ReceiveDamage(damage, direction.LengthSquared() > 0.001f ? direction.Normalized() : Vector3.Forward,
-                3.5f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) ? OwnerPlayer.MinionKnockbackBonus : 0f),
+                baseKnockback + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) ? OwnerPlayer.MinionKnockbackBonus : 0f),
                 DamageType.Summon, playerAttack: true, respectInvincibility: false, crit: crit,
                 rollDamageVariance: true, armorPenetration: armorPenetration);
             HitsDealt++;

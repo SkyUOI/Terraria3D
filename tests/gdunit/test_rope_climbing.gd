@@ -265,7 +265,9 @@ func test_rope_climbing_up_down_idle_strafe_and_jump() -> void:
 	for _i in range(30):
 		await get_tree().physics_frame
 	assert_bool(player.IsClimbingRope).is_true()
-	assert_bool(absf(float(player.global_position.y) - climbed_y) < 0.2).override_failure_message(
+	# Vanilla pulley idle branch decays the retained climb velocity by 0.7/tick (momentum
+	# briefly carries upward before hanging still; no gravity fall).
+	assert_bool(absf(float(player.global_position.y) - climbed_y) < 0.6).override_failure_message(
 		"Idle rope hang drifted (y %.3f -> %.3f)" % [climbed_y, float(player.global_position.y)]).is_true()
 
 	# S descends while still latched.

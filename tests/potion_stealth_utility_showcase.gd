@@ -128,8 +128,8 @@ func run() -> void:
 		str(bool(player.BuffLightActive)), float(player.BuffLightRange), float(player.LuckPotionBonus)])
 	var ok2 := bool(player.HasBuff("Featherfall")) and bool(player.HasBuff("Shine")) \
 		and bool(player.HasBuff("GreaterLucky")) and bool(player.HasFeatherfallBuff) \
-		and absf(float(player.FeatherfallVelocityCap(false)) + 3.0) < 0.001 \
-		and absf(float(player.FeatherfallVelocityCap(true)) + 1.8) < 0.001 \
+		and absf(float(player.FeatherfallVelocityCap(false)) + 6.25625) < 0.001 \
+		and absf(float(player.FeatherfallVelocityCap(true)) + 1.876875) < 0.001 \
 		and bool(player.BuffLightActive) and absf(float(player.BuffLightRange) - 9.0) < 0.001 \
 		and absf(float(player.LuckPotionBonus) - 0.3) < 0.001 \
 		and int(ui.VisibleBuffSlotCount) == 3 \

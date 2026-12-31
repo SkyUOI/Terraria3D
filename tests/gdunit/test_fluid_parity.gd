@@ -394,14 +394,15 @@ func test_player_water_jump_vanilla_grounded_and_no_hold_float() -> void:
 	await get_tree().physics_frame
 	assert_int(int(fluids.GetFluidTypeAt(player.global_position))).is_equal(1)
 
-	# Vanilla wet jump arc (jumpSpeed 6.01, jumpHeight 30, gravity 0.2) scales the
-	# single-impulse 3D jump to ~1.148x base launch (~9.19 m/s).
+	# Vanilla wet jump (jumpSpeed 6.01, jumpHeight 30, gravity 0.2) folded with
+	# WetCollision 0.5 displacement: first held tick velocity is
+	# 6.01 * 1.875 * 0.5 - 0.2 * 112.5 * 0.5 / 60 = 5.447 m/s.
 	Input.action_press("jump")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var takeoff_vy := float(player.velocity.y)
 	Input.action_release("jump")
-	assert_bool(takeoff_vy > 8.5 and takeoff_vy < 10.5).override_failure_message(
+	assert_bool(takeoff_vy > 5.2 and takeoff_vy < 5.8).override_failure_message(
 		"Grounded water jump should use the vanilla wet jump arc (vy=%.2f)" % takeoff_vy).is_true()
 
 	for _i in range(240):
@@ -514,8 +515,8 @@ func test_player_water_midwater_requires_flipper_and_no_hold_float() -> void:
 	player.GiveItem("Flipper", 1)
 	assert_bool(player.EquipAccessory("Flipper")).override_failure_message("Flipper accessory equip").is_true()
 	assert_bool(bool(player.HasFlipperSwim)).is_true()
-	assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 0.68) < 0.0001).override_failure_message(
-		"Flipper accessory only sets accFlipper, not ignoreWater speed").is_true()
+	assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 0.5) < 0.0001).override_failure_message(
+		"Flipper accessory only sets accFlipper, not ignoreWater speed (vanilla water 0.5)").is_true()
 	player.global_position = pool_center
 	player.velocity = Vector3.ZERO
 	await get_tree().physics_frame
@@ -525,7 +526,7 @@ func test_player_water_midwater_requires_flipper_and_no_hold_float() -> void:
 	await get_tree().physics_frame
 	var accessory_kick_vy := float(player.velocity.y)
 	Input.action_release("jump")
-	assert_bool(accessory_kick_vy > 8.5).override_failure_message(
+	assert_bool(accessory_kick_vy > 5.2 and accessory_kick_vy < 5.8).override_failure_message(
 		"Flipper accessory mid-water kick should use the vanilla wet jump arc (vy=%.2f)" % accessory_kick_vy).is_true()
 
 	await Helper.dispose_world(self, world)

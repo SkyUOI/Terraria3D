@@ -240,7 +240,7 @@ func test_remaining_weapon_special_moves() -> void:
 	player.TryTogglingShield(true)
 	assert_bool(player.ShieldRaised).is_true()
 	assert_int(int(player.EffectiveDefense)).is_equal(def_before + 20)
-	assert_bool(absf(float(player.EffectiveSpeed) - speed_before * 2.0 / 3.0) < 0.01).is_true()
+	assert_bool(absf(float(player.EffectiveSpeed) - speed_before / 3.0) < 0.01).is_true()
 	player.TryTogglingShield(false)
 	assert_bool(player.ShieldRaised).is_false()
 

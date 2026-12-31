@@ -149,8 +149,8 @@ func test_utility_buff_potions_and_systems() -> void:
 			"Heartreach":
 				assert_bool(absf(float(player.HeartPickupRangeBonus)) < 0.0001).is_true()
 			"Flipper":
-				assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 0.68) < 0.0001).is_true()
-				assert_bool(absf(float(player.HoneyMovementSpeedMultiplier) - 0.45) < 0.0001).is_true()
+				assert_bool(absf(float(player.WaterMovementSpeedMultiplier) - 0.5) < 0.0001).is_true()
+				assert_bool(absf(float(player.HoneyMovementSpeedMultiplier) - 0.25) < 0.0001).is_true()
 				assert_bool(bool(player.HasFlipperSwim)).override_failure_message(
 					"Flipper buff expiry should clear accFlipper swim kicks").is_false()
 

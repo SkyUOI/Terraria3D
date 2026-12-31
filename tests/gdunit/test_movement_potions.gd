@@ -135,7 +135,8 @@ func test_water_walking_surface_movement_down_key_and_buff_loss() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	player.ClearMainInventory()
-	var water_center := Vector3(200.0, 100.0, 200.0)
+	# Inside the bounded world horizontally (world units = voxel coordinates * 0.5).
+	var water_center := Vector3(40.0, 100.0, 40.0)
 	# Large pool so holding move_back (which also walks backward in 3D) stays over water while sinking.
 	world.FluidSystem.AddFluidBox("WaterWalkTest", 1, water_center, Vector3(12.0, 4.0, 12.0))
 	var surface_y := water_center.y + 2.0

@@ -118,8 +118,8 @@ func test_stealth_light_luck_torch_blessing_and_strange_brew() -> void:
 		match buff_id:
 			"Featherfall":
 				assert_bool(bool(player.HasFeatherfallBuff)).is_true()
-				assert_bool(absf(float(player.FeatherfallVelocityCap(false)) + 3.0) < 0.001).is_true()
-				assert_bool(absf(float(player.FeatherfallVelocityCap(true)) + 1.8) < 0.001).is_true()
+				assert_bool(absf(float(player.FeatherfallVelocityCap(false)) + 6.25625) < 0.001).is_true()
+				assert_bool(absf(float(player.FeatherfallVelocityCap(true)) + 1.876875) < 0.001).is_true()
 			"Invisibility":
 				assert_bool(bool(player.IsInvisible)).is_true()
 				assert_bool(bool(player.PlayerModelVisible)).is_false()

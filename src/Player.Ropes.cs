@@ -284,10 +284,11 @@ public partial class Player
                     _ropeClimbing = false;
                     _ropeRegrabCooldown = RopeRegrabLockAfterLeave;
                     _ropePrevStrafeSign = 0;
+                    float strafeSpeed = PlayerMovementRules.PxPerTickToWorld(EffectiveSpeed);
                     Velocity = new Vector3(
-                        strafeWorld.X * EffectiveSpeed,
+                        strafeWorld.X * strafeSpeed,
                         0f,
-                        strafeWorld.Z * EffectiveSpeed);
+                        strafeWorld.Z * strafeSpeed);
                     _wasAirborne = false;
                     _fallStartY = GlobalPosition.Y;
                     return true;
@@ -304,8 +305,9 @@ public partial class Player
             _ropePrevStrafeSign = 0;
             Vector3 strafeWorld = Transform.Basis * new Vector3(strafeInput, 0f, 0f);
             strafeWorld.Y = 0f;
+            float jumpStrafeSpeed = PlayerMovementRules.PxPerTickToWorld(EffectiveSpeed);
             strafeWorld = strafeWorld.LengthSquared() > 0.0001f
-                ? strafeWorld.Normalized() * EffectiveSpeed : Vector3.Zero;
+                ? strafeWorld.Normalized() * jumpStrafeSpeed : Vector3.Zero;
             Velocity = new Vector3(strafeWorld.X, JumpVelocity * GravityDirection, strafeWorld.Z);
             _wasAirborne = false;
             _fallStartY = GlobalPosition.Y;
@@ -321,7 +323,7 @@ public partial class Player
         float maxUpStep = topWorldY - feetWorldY;
         bool canClimbUp = maxUpStep > 0.001f;
         bool canClimbDown = feetWorldY > bottomWorldY + 0.001f;
-        float gravityAbs = Mathf.Abs(GetGravity().Y);
+        float gravityAbs = PlayerMovementRules.DefaultGravityWorldPerSec2;
         float vY = Velocity.Y;
 
         if (up && !down && canClimbUp)

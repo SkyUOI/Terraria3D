@@ -1,0 +1,434 @@
+using System;
+using Godot;
+using Terraria3D.audio;
+using Terraria3D.entities;
+using Terraria3D.world;
+
+namespace Terraria3D;
+
+/// <summary>
+/// Vanilla Terraria 1.4.6.2 player locomotion: Player.Update / Player.HorizontalMovement /
+/// Player.JumpMovement with 16 px = 0.5 world units and 60 fixed physics ticks.
+/// Jumping is a held-tick counter (jumpHeight 15 ticks, jumpSpeed 5.01 px/tick) that resets
+/// vertical velocity each held tick, plus one gravity step, matching vanilla per-tick arcs.
+/// </summary>
+public partial class Player
+{
+    private int _jumpTicksRemaining;
+
+    /// <summary>Sum of positive buff SpeedMultiplier values (Swiftness/WellFed; vanilla moveSpeed).</summary>
+    public float PositiveBuffSpeedBonus
+    {
+        get
+        {
+            float bonus = 0f;
+            foreach (var buff in Buffs.ActiveBuffs)
+            {
+                var effects = buff.Data.Effects;
+                if (effects != null && effects.SpeedMultiplier > 0f)
+                    bonus += effects.SpeedMultiplier;
+            }
+            return bonus;
+        }
+    }
+
+    /// <summary>Vanilla Player.moveSpeed positive portion: 1 + equipment% + buff%.</summary>
+    public float PositiveMoveSpeedBonus => Equipment.TotalSpeedBonus + PositiveBuffSpeedBonus;
+
+    /// <summary>
+    /// Vanilla Player.strongestMoveSpeedDebuff: Slow 0.5, Chilled 0.75, Burning 0.5,
+    /// Dazed 1/3, Brand guard (shieldRaised) 1/3; the strongest debuff wins instead of
+    /// stacking additively with buffs.
+    /// </summary>
+    public float StrongestMoveSpeedDebuff
+    {
+        get
+        {
+            float debuff = 1f;
+            if (HasBuff("Slow")) debuff = Mathf.Min(debuff, 0.5f);
+            if (HasBuff("Chilled")) debuff = Mathf.Min(debuff, 0.75f);
+            if (HasBuff("Burning")) debuff = Mathf.Min(debuff, 0.5f);
+            if (HasBuff("Dazed")) debuff = Mathf.Min(debuff, 1f / 3f);
+            if (ShieldRaised) debuff = Mathf.Min(debuff, 1f / 3f);
+            return debuff;
+        }
+    }
+
+    /// <summary>Vanilla moveSpeed multiplier applied to runAcceleration and maxRunSpeed.</summary>
+    public float MoveSpeedMultiplier => (1f + PositiveMoveSpeedBonus) * StrongestMoveSpeedDebuff;
+
+    /// <summary>Vanilla Player.CCed: Stoned, Frozen or Webbed disables movement input and jumping.</summary>
+    public bool IsIncapacitated => HasBuff("Stoned") || HasBuff("Frozen") || HasBuff("Webbed");
+
+    /// <summary>Horizontal move intent sampled at the start of the last Move tick (auto-door direction).</summary>
+    public Vector3 LastMoveDirection { get; private set; }
+
+    private void Move(double delta)
+    {
+        float dt = (float)delta;
+        bool movementBlocked = _mainGameUi.BlocksMovement || IsIncapacitated;
+        if (IsSitting)
+        {
+            _ropeClimbing = false;
+            UpdateSitting(dt);
+            if (IsSitting) return;
+        }
+        var fluid = _main?.FluidSystem?.ProcessPlayerFluid(this, dt) ?? FluidType.None;
+        bool inFluid = fluid != FluidType.None;
+        OnLiquidSurface = false;
+        SurfaceLiquidType = FluidType.None;
+
+        // Read movement intent early (needed by grapple, minecart rails and mount physics).
+        Vector2 inputDir = movementBlocked ? Vector2.Zero : Input.GetVector("move_left", "move_right", "move_forward", "move_back");
+        Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
+        if (Buffs.HasBuff("Confused")) direction = -direction;
+        LastMoveDirection = new Vector3(direction.X, 0f, direction.Z);
+        bool jumpHeld = !movementBlocked && Input.IsActionPressed("jump");
+        bool jumpPressed = !movementBlocked && Input.IsActionJustPressed("jump");
+        bool holdingDown = !movementBlocked && Input.IsActionPressed("move_back");
+        bool holdingUp = !movementBlocked && Input.IsActionPressed("move_forward");
+
+        // While latched to one or more grappling hooks, Space releases them; otherwise the
+        // averaged anchor pull (vanilla Player.GetGrapplingForces + GrappleMovement) moves us.
+        if (SpecialEquip?.IsGrappling == true)
+        {
+            _jumpTicksRemaining = 0;
+            if (jumpPressed)
+            {
+                SpecialEquip.ReleaseHook();
+                Velocity = new Vector3(Velocity.X, JumpVelocity * 0.85f, Velocity.Z);
+            }
+            else
+            {
+                SpecialEquip.ApplyGrappleVelocity(this, direction, dt);
+            }
+            _ropeClimbing = false;
+            MoveAndSlide();
+            ClampToWorldBounds();
+            return;
+        }
+
+        Vector3 velocity = Velocity;
+        bool hoverMount = SpecialEquip?.IsHoverMount == true;
+        bool flightMount = SpecialEquip?.IsPoweredFlightMount == true;
+        bool specialFlight = hoverMount || flightMount;
+        bool ufoMount = SpecialEquip?.IsUfoMount == true;
+        bool shipMount = specialFlight;
+
+        // Minecart rails auto-magnet snap, centerline alignment, acceleration and boosters.
+        bool wasOnTrack = SpecialEquip?.IsOnMinecartTrack == true;
+        bool trackRiding = false;
+        bool trackHandled = false;
+        if (SpecialEquip != null && SpecialEquip.IsMounted)
+        {
+            bool followUp = !movementBlocked && Input.IsActionPressed("move_forward");
+            if (SpecialEquip.UpdateMinecartTrackPhysics(this, dt, direction, jumpPressed,
+                    ref velocity, holdingDown, followUp))
+            {
+                trackRiding = true;
+                trackHandled = true;
+            }
+            else if (wasOnTrack && (SpecialEquip.TrackJumpedOffThisTick ||
+                SpecialEquip.TrackRampLaunchedThisTick))
+            {
+                trackHandled = true;
+            }
+        }
+
+        // Gravitation buff (buff 18): fresh Up key press (reverse_gravity, arrow Up) flips gravity;
+        // buff expiry / mounting resets gravDir to +1 like vanilla gravControl / flag18 handling.
+        if (!Buffs.HasBuff("Gravitation") || ufoMount || shipMount || trackRiding)
+            ResetGravityFlipIfNeeded();
+        else if (!movementBlocked && Input.IsActionJustPressed("reverse_gravity"))
+            ToggleGravityFlip();
+
+        // Water Walking buff (buff 15): stand on the top surface of water/honey/lava (vanilla
+        // Collision.WaterCollision with waterWalk=true) unless holding DOWN (move_back) to enter.
+        bool onLiquidSurface = false;
+        FluidType surfaceFluid = FluidType.None;
+        bool waterWalking = Buffs.HasBuff("WaterWalking") && !_gravityFlipped && !specialFlight && !trackRiding;
+        if (waterWalking && !holdingDown && !inFluid && _main?.FluidSystem != null)
+        {
+            float feetOffset = GetFeetOffsetY();
+            float feetY = GlobalPosition.Y - feetOffset;
+            float nextFeetY = feetY + velocity.Y * dt;
+            if (_main.FluidSystem.TryGetWaterWalkingSurface(GlobalPosition, feetY, nextFeetY, 0.4f,
+                out float surfaceY, out FluidType surfaceType))
+            {
+                onLiquidSurface = true;
+                surfaceFluid = surfaceType;
+                GlobalPosition = new Vector3(GlobalPosition.X, surfaceY + feetOffset, GlobalPosition.Z);
+                if (velocity.Y < 0f) velocity.Y = 0f;
+            }
+        }
+        OnLiquidSurface = onLiquidSurface;
+        SurfaceLiquidType = surfaceFluid;
+        bool onFloor = IsOnFloor() || onLiquidSurface || trackRiding;
+        float gravitySign = GravityDirection;
+
+        bool specialRopeMovement = trackHandled || specialFlight || SpecialEquip?.IsMounted == true;
+        if (UpdateRopeClimbing(dt, inputDir, jumpHeld, jumpPressed,
+                _mainGameUi.BlocksMovement, specialRopeMovement))
+        {
+            _jumpTicksRemaining = 0;
+            MoveAndSlide();
+            ClampToWorldBounds();
+            return;
+        }
+
+        // Vanilla Player.Update liquid gravity/jump setup and WetCollision movement multiplier.
+        bool ignoreWater = Buffs.HasBuff("Flipper");
+        var fluidJump = PlayerMovementRules.ToWorld(PlayerMovementRules.ForFluid(fluid, ignoreWater));
+        float fluidMoveScale = fluidJump.MoveScale;
+        float gravityWorld = fluidJump.Gravity;
+        float maxFallWorld = fluidJump.MaxFall;
+        float jumpSpeedWorld = fluidJump.JumpSpeed;
+        int jumpHeightTicks = fluidJump.JumpHeightTicks;
+        float mountJumpScale = SpecialEquip?.IsMounted == true ? SpecialEquip.MountJumpScale : 1f;
+        float currentJumpSpeed = jumpSpeedWorld * mountJumpScale;
+
+        if (trackHandled)
+        {
+            // Rail physics owns vertical position; jumping off keeps the launch velocity.
+            _wasAirborne = false;
+            _canDoubleJump = false;
+            _jumpTicksRemaining = 0;
+            _fallStartY = GlobalPosition.Y;
+            if (trackRiding) velocity.Y = 0f;
+        }
+        else if (hoverMount)
+        {
+            // Bee / UFO / Witch Broom hover flight (vanilla Mount.Hover).
+            _wasAirborne = false;
+            _canDoubleJump = false;
+            _jumpTicksRemaining = 0;
+            _fallStartY = GlobalPosition.Y;
+            ApplyHoverControlForMount(onFloor, jumpHeld, holdingDown, velocity, out bool hoverUp, out bool hoverDown);
+            SpecialEquip!.UpdateMountHover(dt, onFloor, hoverUp, hoverDown, ref velocity);
+        }
+        else if (flightMount)
+        {
+            // The Black Spot / Reindeer flight: finite fuel refilled on ground; holding jump
+            // thrusts upward while fuel remains, otherwise the mount gently descends/falls.
+            _wasAirborne = false;
+            _canDoubleJump = false;
+            _jumpTicksRemaining = 0;
+            _fallStartY = GlobalPosition.Y;
+            bool thrust = SpecialEquip!.UpdatePirateShipFlight(dt, onFloor, jumpHeld);
+            if (thrust)
+                velocity.Y = Mathf.MoveToward(velocity.Y, 5.2f, 32f * dt);
+            else if (SpecialEquip.PirateShipFlightTicks > 0f)
+            {
+                if (!onFloor)
+                    velocity.Y = Mathf.MoveToward(velocity.Y, -1.4f, 20f * dt);
+                else if (velocity.Y > 0f)
+                    velocity.Y = 0f;
+            }
+            else if (!onFloor)
+            {
+                velocity.Y -= PlayerMovementRules.DefaultGravityWorldPerSec2 * dt;
+            }
+        }
+        else
+        {
+            // ── Vanilla Player.Update normal ground/air/liquid locomotion ──
+            // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance; water/liquid
+            // surface negates fall damage). Mounts scale damage and add safe fall distance.
+            if (_wasAirborne && (onFloor || onLiquidSurface) && !inFluid)
+            {
+                float fallBlocks = (_fallStartY - GlobalPosition.Y) * gravitySign / Constants.BlockSize;
+                if (HasBuff("Stoned"))
+                {
+                    int dropBlocks = (int)MathF.Floor(MathF.Max(0f, fallBlocks));
+                    int stonedFall = StonedFallDamage(dropBlocks);
+                    if (stonedFall > 0)
+                    {
+                        // Vanilla Player fall check: stoned falls use PlayerDeathReason.ByOther(5).
+                        TakeDamage(stonedFall, Vector3.Zero, 0f, DamageType.Fall,
+                            PlayerDeathSource.ByOther(VanillaDeathOtherPetrified));
+                        _invincibilityTimer = 0f; // vanilla immune=false after stoned fall Hurt
+                    }
+                }
+                else
+                {
+                    float safeBlocks = 25f + (SpecialEquip?.MountExtraFallBlocks ?? 0);
+                    if (fallBlocks > safeBlocks)
+                    {
+                        float fallScale = SpecialEquip?.MountFallDamageMultiplier ?? 1f;
+                        int fallDmg = Mathf.RoundToInt((fallBlocks - safeBlocks) * 10f * fallScale);
+                        if (fallDmg > 0)
+                            TakeDamage(fallDmg, Vector3.Zero, 0f, DamageType.Fall);
+                    }
+                }
+            }
+
+            // Handle Jump, Swimming & Cloud in a Bottle Double-Jump (vanilla controlJump).
+            // Holding jump keeps resetting upward velocity for jumpHeight ticks; releasing
+            // clears the counter so jump height is variable (tap ~1.8 tiles, hold ~6.1).
+            bool jumpStarted = false;
+            bool holdJumpApplied = false;
+            if (jumpHeld)
+            {
+                if (_jumpTicksRemaining > 0)
+                {
+                    if (Mathf.Abs(velocity.Y) <= 0.0001f && onFloor)
+                    {
+                        _jumpTicksRemaining = 0;
+                    }
+                    else
+                    {
+                        velocity.Y = currentJumpSpeed * gravitySign;
+                        _jumpTicksRemaining--;
+                        holdJumpApplied = true;
+                    }
+                }
+                if (_jumpTicksRemaining == 0 && !holdJumpApplied)
+                {
+                    bool constantMountHeld = onFloor && SpecialEquip?.MountConstantJump == true;
+                    bool accFlipper = HasFlipperSwim || (CanFloatInWater && inFluid && !holdingDown);
+                    bool flipperKick = inFluid && accFlipper && SpecialEquip?.IsMinecartMount != true;
+                    if (inFluid && (jumpPressed || constantMountHeld) && (onFloor || flipperKick))
+                    {
+                        _jumpTicksRemaining = jumpHeightTicks;
+                        velocity.Y = currentJumpSpeed * gravitySign;
+                        jumpStarted = true;
+                    }
+                    else if (!inFluid && onFloor && (jumpPressed || constantMountHeld))
+                    {
+                        _jumpTicksRemaining = jumpHeightTicks;
+                        velocity.Y = currentJumpSpeed * gravitySign;
+                        jumpStarted = true;
+                    }
+                    else if (jumpPressed && _canDoubleJump &&
+                        SpecialEquip?.MountBlocksExtraJumps != true &&
+                        Equipment.HasAccessory("CloudInABottle"))
+                    {
+                        _canDoubleJump = false;
+                        _jumpTicksRemaining = Mathf.Max(1,
+                            (int)(jumpHeightTicks * PlayerMovementRules.CloudDoubleJumpHeightFactor));
+                        velocity.Y = currentJumpSpeed * gravitySign;
+                        jumpStarted = true;
+                        _fallStartY = GlobalPosition.Y;
+                        SoundManager.PlayDoubleJump();
+                    }
+                }
+            }
+            else
+            {
+                _jumpTicksRemaining = 0;
+            }
+
+            // Vanilla gravity + maxFallSpeed (Featherfall slowFall divides gravity by 3, or
+            // by 10 while holding Up, capping fall speed at maxFall/3 or maxFall/10).
+            bool slowFallActive = Buffs.HasBuff("Featherfall") && !inFluid && !specialFlight && !trackRiding;
+            float activeGravity = gravityWorld;
+            if (slowFallActive && !holdingDown)
+                activeGravity *= holdingUp ? 0.1f : 1f / 3f;
+            velocity.Y -= activeGravity * gravitySign * dt;
+            if (velocity.Y * gravitySign < -maxFallWorld)
+                velocity.Y = -maxFallWorld * gravitySign;
+            if (slowFallActive)
+            {
+                if (!holdingDown)
+                {
+                    float cap = maxFallWorld * (holdingUp ? 0.1f : 1f / 3f);
+                    if (velocity.Y * gravitySign < -cap)
+                        velocity.Y = -cap * gravitySign;
+                }
+                // slowFall resets fallStart every tick (vanilla no fall damage).
+                _fallStartY = GlobalPosition.Y;
+            }
+
+            // Vanilla collision zeroes downward velocity when resting on the ground; skips
+            // gravity accumulation while standing still so floor contact stays stable.
+            if (onFloor && !jumpStarted && !holdJumpApplied && velocity.Y * gravitySign < 0f)
+                velocity.Y = 0f;
+
+            if (jumpStarted)
+            {
+                _wasAirborne = true;
+                _fallStartY = GlobalPosition.Y;
+            }
+            else if (onFloor || onLiquidSurface || inFluid)
+            {
+                _wasAirborne = false;
+                _fallStartY = GlobalPosition.Y;
+                // Vanilla RefreshDoubleJumps only fires when resting/grounded (velocity.Y == 0).
+                if (onFloor)
+                    _canDoubleJump = Equipment.HasAccessory("CloudInABottle") && !(SpecialEquip?.MountBlocksExtraJumps == true);
+            }
+            else
+            {
+                if (!_wasAirborne)
+                {
+                    _wasAirborne = true;
+                    _fallStartY = GlobalPosition.Y;
+                }
+                else if ((GlobalPosition.Y - _fallStartY) * gravitySign > 0f)
+                {
+                    _fallStartY = GlobalPosition.Y;
+                }
+            }
+
+        }
+
+        if (!trackHandled)
+            ApplyHorizontalMovement(ref velocity, direction, dt, onFloor, onLiquidSurface, fluidMoveScale);
+
+        Velocity = velocity;
+        MoveAndSlide();
+        ClampToWorldBounds();
+    }
+
+    /// <summary>Vanilla Player.HorizontalMovement() mapped to 3D horizontal X/Z velocity.</summary>
+    private void ApplyHorizontalMovement(ref Vector3 velocity, Vector3 direction, float dt,
+        bool onFloor, bool onLiquidSurface, float fluidMoveScale)
+    {
+        if (SpecialEquip?.IsMounted == true)
+        {
+            // Vanilla mount movement: RunSpeed caps normal acceleration, DashSpeed is
+            // reached via the slow secondary acceleration branch (Unicorn, Goat, Horses).
+            float trueScale = PlayerMovementRules.PxPerTickToWorldPerSec;
+            float mountAccel = SpecialEquip.MountAccelerationMetersPerSecond2 * trueScale *
+                Mathf.Max(0.5f, fluidMoveScale);
+            bool airborne = !onFloor;
+            float runSpeed = SpecialEquip.MountRunSpeedMeters(airborne) * trueScale * fluidMoveScale;
+            float dashSpeed = Mathf.Max(runSpeed,
+                SpecialEquip.MountDashSpeedMeters(airborne) * trueScale * fluidMoveScale);
+            if (direction != Vector3.Zero)
+            {
+                Vector3 d = new Vector3(direction.X, 0f, direction.Z);
+                if (d.LengthSquared() > 0.0001f) d = d.Normalized();
+                Vector3 horiz = new Vector3(velocity.X, 0f, velocity.Z);
+                float parallel = horiz.Dot(d);
+                bool aboveRun = parallel >= runSpeed - 0.12f;
+                float targetSpeed = aboveRun ? dashSpeed : runSpeed;
+                float rate = aboveRun ? mountAccel * 0.2f : mountAccel;
+                if (parallel < 0f && targetSpeed > 0f) rate = Mathf.Max(rate, mountAccel);
+                float newParallel = Mathf.MoveToward(parallel, targetSpeed, rate * dt);
+                Vector3 perp = horiz - d * parallel;
+                perp = perp.MoveToward(Vector3.Zero, mountAccel * dt);
+                velocity.X = d.X * newParallel + perp.X;
+                velocity.Z = d.Z * newParallel + perp.Z;
+            }
+            else
+            {
+                float decel = onFloor
+                    ? Mathf.Max(mountAccel * 2f, 8f * trueScale)
+                    : Mathf.Max(mountAccel, 2.4f * trueScale);
+                velocity.X = Mathf.MoveToward(velocity.X, 0f, decel * dt);
+                velocity.Z = Mathf.MoveToward(velocity.Z, 0f, decel * dt);
+            }
+            return;
+        }
+
+        float scale = PlayerMovementRules.PxPerTickToWorldPerSec;
+        float maxSpeed = EffectiveSpeed * scale * fluidMoveScale;
+        float accelMultiplier = (1f + PositiveMoveSpeedBonus) * StrongestMoveSpeedDebuff;
+        float accel = PlayerMovementRules.DefaultRunAccelerationWorld * accelMultiplier * fluidMoveScale;
+        float slowdown = PlayerMovementRules.DefaultRunSlowdownWorld * fluidMoveScale;
+        bool grounded = onFloor || onLiquidSurface || Mathf.Abs(velocity.Y) <= 0.0001f;
+        velocity = PlayerMovementRules.StepHorizontal(
+            velocity, direction, maxSpeed, accel, slowdown, grounded, dt);
+    }
+}

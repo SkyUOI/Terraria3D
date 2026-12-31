@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using GdUnit4;
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.entities.enemies;
 using static GdUnit4.Assertions;
 
 namespace Terraria3D.Tests;
@@ -60,7 +61,8 @@ public partial class Ai007CrittersTests
         bool avoidFalling = false, bool headSolid = false,
         bool midSolid = false, bool feetSolid = false, bool jumpSix = false,
         bool jumpLow = false, bool aboveTile20 = false, bool drowning = false,
-        int liquidAboveFeet = 0, int myTileX = 10, int homeX = 10)
+        int liquidAboveFeet = 0, int myTileX = 10, int homeX = 10,
+        bool critterCanHitPlayer = false, bool critterBadLuck = false)
     {
         return new Ai007Town.Context
         {
@@ -86,6 +88,8 @@ public partial class Ai007CrittersTests
             JumpLowClear = jumpLow,
             BottomAboveTileTopOver20 = aboveTile20,
             LifeFraction = 1f,
+            CritterCanHitPlayer = critterCanHitPlayer,
+            CritterBadLuckSuccess = critterBadLuck,
         };
     }
 
@@ -295,5 +299,75 @@ public partial class Ai007CrittersTests
             Ctx(drowning: false, liquidAboveFeet: 3),
             new Rng(fallback: 1).NextInt);
         AssertBool(frogDrown.Jumped).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void Ai007SquirrelCritterTurnOnPlayerAndFighterProfileMatchVanilla()
+    {
+        foreach (string type in new[]
+        {
+            "Squirrel", "SquirrelRed", "SquirrelGold",
+            "GemSquirrelAmethyst", "GemSquirrelTopaz", "GemSquirrelSapphire",
+            "GemSquirrelEmerald", "GemSquirrelRuby", "GemSquirrelDiamond",
+            "GemSquirrelAmber",
+        })
+        {
+            var p = Ai007Town.ResolveCritterProfile(type);
+            AssertBool(p.CanTurnOnPlayer).OverrideFailureMessage(type).IsTrue();
+            var fighter = Enemy.ResolveAi003FighterProfile(type);
+            AssertBool(fighter.Valid).OverrideFailureMessage(type).IsTrue();
+            AssertFloat(fighter.BaseMaxSpeedPx).IsEqual(1f);
+            AssertFloat(fighter.AccelPx).IsEqual(0.07f);
+            AssertFloat(fighter.Drag).IsEqual(0.8f);
+            AssertBool(fighter.DayDiscouragedImmune).IsTrue();
+            AssertBool(fighter.DoorPushAllowed).IsFalse();
+            AssertBool(fighter.CanLunge).IsFalse();
+            AssertBool(fighter.HasSwipeAttack).IsFalse();
+        }
+        AssertBool(Ai007Town.ResolveCritterProfile("Bunny").CanTurnOnPlayer).IsFalse();
+        AssertBool(Ai007Town.ResolveCritterProfile("Mouse").CanTurnOnPlayer).IsFalse();
+        AssertBool(Enemy.ResolveAi003FighterProfile("Bunny").Valid).IsFalse();
+
+        var squirrel = Ai007Town.ResolveCritterProfile("Squirrel");
+        // Hit + bad luck roll sets ai[3] = 2 while continuing the AI_007 tick.
+        var triggered = Ai007Town.Step(State(ai0: 0, ai1: 0, direction: 1),
+            squirrel, Ctx(critterCanHitPlayer: true, critterBadLuck: true),
+            new Rng(fallback: 1).NextInt);
+        AssertFloat(triggered.Ai3).IsEqual(2f);
+        AssertFloat(triggered.Ai0).IsEqual(1f);
+        // Missing LOS or roll leaves ai[3] untouched.
+        var noHit = Ai007Town.Step(State(ai0: 0, ai1: 0, direction: 1),
+            squirrel, Ctx(critterCanHitPlayer: false, critterBadLuck: true),
+            new Rng(fallback: 1).NextInt);
+        AssertFloat(noHit.Ai3).IsEqual(0f);
+        var noLuck = Ai007Town.Step(State(ai0: 0, ai1: 0, direction: 1),
+            squirrel, Ctx(critterCanHitPlayer: true, critterBadLuck: false),
+            new Rng(fallback: 1).NextInt);
+        AssertFloat(noLuck.Ai3).IsEqual(0f);
+
+        // Generic converted squirrel AI_003 pure step accelerates along target X.
+        var profile = Enemy.ResolveAi003FighterProfile("Squirrel");
+        var fighterState = new Enemy.Ai003FighterState
+        {
+            Heading = Vector3.Right,
+            FacingSign = 1,
+        };
+        var fighterCtx = new Enemy.Ai003FighterContext
+        {
+            TargetHeading = Vector3.Right,
+            TargetValid = true,
+            OnFloor = true,
+            TargetAtOrAboveBottom = true,
+            HorizontalDistanceToTargetPx = 120f,
+            VerticalCenterDeltaPx = 0f,
+            TargetCenterDistancePx = 120f,
+            LifeFraction = 1f,
+        };
+        var stepped = Enemy.StepAi003FighterState(fighterState, profile, fighterCtx);
+        AssertFloat(stepped.VelocityPx.X).IsEqualApprox(0.07f, 0.0001f);
+        // Generic AI_003 rest-hop from zero entry velocity: 5 - 0.3 gravity.
+        AssertFloat(stepped.VelocityPx.Y).IsEqualApprox(4.7f, 0.0001f);
+        AssertBool(stepped.JumpedThisTick).IsTrue();
     }
 }

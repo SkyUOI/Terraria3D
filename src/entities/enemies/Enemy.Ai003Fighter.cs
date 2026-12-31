@@ -918,6 +918,17 @@ public partial class Enemy
             "Mummy" or "LightMummy" => P(1f, mummy: true, dayImmune: true),
             "DarkMummy" or "BloodMummy" =>
                 P(1f, mummy: true, darkMummy: true, dayImmune: true),
+
+            // Squirrels converted by AI_007 CritterThatCanTurnOnPlayers
+            // (NPC.cs 45147-45170 / 50823-50835): generic 1/.07/.8 fighter,
+            // flag8=false (no door pushing), non-discouraged in daylight via
+            // the DespawnEncouragement default CritterThatCanTurnOnPlayers branch.
+            "Squirrel" or "SquirrelRed" or "SquirrelGold" or
+                "GemSquirrelAmethyst" or "GemSquirrelTopaz" or
+                "GemSquirrelSapphire" or "GemSquirrelEmerald" or
+                "GemSquirrelRuby" or "GemSquirrelDiamond" or
+                "GemSquirrelAmber" =>
+                P(1f, dayImmune: true, doorPushAllowed: false),
             _ => default,
         };
         if (profile.Valid)

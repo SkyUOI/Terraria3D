@@ -66,6 +66,7 @@ public static class Ai007Town
         public bool IsFrogFlag9; // 361/445/687
         public bool CanBreathUnderWater; // flag11 = turtle || frog || town slime
         public bool IsCritter614; // ExplosiveBunny
+        public bool CanTurnOnPlayer; // CritterThatCanTurnOnPlayers squirrels
         public bool IsTownCritter;
         public float WidthPx;
         public float HeightPx;
@@ -136,6 +137,8 @@ public static class Ai007Town
         public bool TalkTargetValid;
         public int TalkTargetDirection;
         public bool StuckCondition;
+        public bool CritterCanHitPlayer;
+        public bool CritterBadLuckSuccess;
         public float LifeFraction;
         public bool TownSlimeInAirNoSupport;
     }
@@ -320,7 +323,10 @@ public static class Ai007Town
             typeId is "GemSquirrelAmethyst" or "GemSquirrelTopaz" or
             "GemSquirrelSapphire" or "GemSquirrelEmerald" or "GemSquirrelRuby" or
             "GemSquirrelDiamond" or "GemSquirrelAmber")
+        {
             p.Rodent15 = true;
+            p.CanTurnOnPlayer = true;
+        }
         p.ShortNpc = p.HeightPx / 16f < 3f;
         return p;
     }
@@ -439,6 +445,11 @@ public static class Ai007Town
         {
             state.TeleportHomeRequested = true;
         }
+
+        // ---- CritterThatCanTurnOnPlayers (NPC.cs 45147-45170) ----
+        if (profile.CanTurnOnPlayer && ctx.CritterCanHitPlayer &&
+            ctx.CritterBadLuckSuccess)
+            state.Ai3 = 2f;
 
         bool flag5 = ctx.Talking;
         bool flag7 = profile.IsMouseFlag7;

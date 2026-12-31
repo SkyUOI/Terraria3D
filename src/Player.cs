@@ -589,7 +589,8 @@ public partial class Player : CharacterBody3D, IDamageable
         DamageTakenSerial++;
         if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
         if (setInvincibility)
-            _invincibilityTimer = InvincibilityTime;
+            _invincibilityTimer = EffectiveInvincibilityTimeForDamage(netDamage);
+        TriggerDamageRetaliationAccessories(netDamage);
         if (applyKnockback)
             Velocity += knockbackDir * knockbackForce;
         SoundManager.PlayPlayerHit(GlobalPosition);

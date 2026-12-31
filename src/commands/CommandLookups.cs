@@ -53,6 +53,8 @@ public static class CommandLookups
         [38] = "TheTongue",
         [43] = "PaladinsShield",
         [47] = "Frozen",
+        [48] = "Honey",
+        [63] = "Panic",
         [68] = "Suffocation",
         [71] = "WeaponImbueVenom",
         [73] = "WeaponImbueCursedFlames",

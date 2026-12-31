@@ -233,6 +233,49 @@ public class Equipment
     public int AggroReduction => (HasAccessory("ScoutSling") ? 400 : 0) +
         (HasAccessory("StalkersQuiver") ? 400 : 0);
 
+    /// <summary>
+    /// Vanilla Player.UpdateEquips longInvince accessory flags: Cross Necklace (554),
+    /// Star Veil (862), Seraph Necklace (6180), Crossed Heart Necklace (6187).
+    /// </summary>
+    public bool HasLongInvince => HasAccessory("CrossNecklace") || HasAccessory("StarVeil") ||
+        HasAccessory("SeraphNecklace") || HasAccessory("CrossedHeartNecklace");
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips panic flags: Panic Necklace (1290),
+    /// Sweetheart Necklace (1578), Crossed Heart Necklace (6187).
+    /// </summary>
+    public bool HasPanicAccessory => HasAccessory("PanicNecklace") ||
+        HasAccessory("SweetheartNecklace") || HasAccessory("CrossedHeartNecklace");
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips honeyCombItem flags: Honey Comb (1132),
+    /// Sweetheart Necklace (1578), Bee Cloak (1247), Stinger Necklace (4007),
+    /// Sweet Barb (6184).
+    /// </summary>
+    public bool HasHoneyCombRetaliation => HasAccessory("HoneyComb") ||
+        HasAccessory("SweetheartNecklace") || HasAccessory("BeeCloak") ||
+        HasAccessory("StingerNecklace") || HasAccessory("SweetBarb");
+
+    /// <summary>Vanilla Hive Backpack (3333) strongBees flag.</summary>
+    public bool HasHiveBackpack => HasAccessory("HiveBackpack");
+
+    /// <summary>
+    /// Vanilla Player.Hurt starCloakItem override order: Star Veil 725, Bee Cloak 724,
+    /// Mana Cloak 723, Druidic Serpent Cloak 1133; the last matching override wins.
+    /// Default Star Cloak projectile is 726.
+    /// </summary>
+    public string? StarCloakRetaliationSprite => HasAccessory("DruidicSerpentCloak") ? "Projectile_1133" :
+        HasAccessory("ManaCloak") ? "Projectile_723" :
+        HasAccessory("BeeCloak") ? "Projectile_724" :
+        HasAccessory("StarVeil") ? "Projectile_725" :
+        HasAccessory("StarCloak") ? "Projectile_726" : null;
+
+    public string? StarCloakRetaliationItemId => HasAccessory("DruidicSerpentCloak") ? "DruidicSerpentCloak" :
+        HasAccessory("ManaCloak") ? "ManaCloak" :
+        HasAccessory("BeeCloak") ? "BeeCloak" :
+        HasAccessory("StarVeil") ? "StarVeil" :
+        HasAccessory("StarCloak") ? "StarCloak" : null;
+
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
         (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier;
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus) + _buffEffects.MaxMinionsBonus;

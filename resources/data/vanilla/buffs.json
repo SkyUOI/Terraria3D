@@ -195,6 +195,14 @@
       "defaultDuration": 0.1667,
       "cancelable": false
     },
+    "Honey": {
+      "name": "Honey",
+      "category": "Buff",
+      "defaultDuration": 5,
+      "effects": {
+        "healthRegenPerSec": 2
+      }
+    },
     "Hunger": {
       "name": "Hungry",
       "category": "Debuff",
@@ -402,6 +410,14 @@
       "category": "Buff",
       "defaultDuration": 0.3333,
       "cancelable": false
+    },
+    "Panic": {
+      "name": "Panic!",
+      "category": "Buff",
+      "defaultDuration": 8,
+      "effects": {
+        "speedMultiplier": 1.0
+      }
     },
     "Poisoned": {
       "name": "Poisoned",

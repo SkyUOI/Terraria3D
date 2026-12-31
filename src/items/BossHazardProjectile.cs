@@ -69,6 +69,10 @@ public partial class BossHazardProjectile : Node3D
     public string SpawnSoundName { get; set; } = "";
     public bool SpawnSoundPlayed { get; private set; }
     public Vector3 SpawnSoundPosition { get; private set; }
+    /// <summary>Vanilla Projectile.Kill_Inner cue resolved from SpriteName.</summary>
+    public string KillCueName { get; set; } = "";
+    public bool KillCuePlayed { get; private set; }
+    public Vector3 KillCuePosition { get; private set; }
 
     // Optional custom motion / collision controls used by Phantasmal Spheres and Moon Leech Clot.
     public float DragPerSecond { get; set; }
@@ -361,11 +365,25 @@ public partial class BossHazardProjectile : Node3D
         _ => string.Empty,
     };
 
+    /// <summary>
+    /// Vanilla Projectile.Kill_Inner cues for hostile projectiles: 82 Dig_0..2,
+    /// 180 Item_10, 346/349 Item_27. Other Moon Event projectiles kill silently.
+    /// </summary>
+    public static string ResolveKillCue(string spriteName) => spriteName switch
+    {
+        "Projectile_82" => "Dig_0",
+        "Projectile_180" => "Item_10",
+        "Projectile_346" or "Projectile_349" => "Item_27",
+        _ => string.Empty,
+    };
+
     public override void _Ready()
     {
         AddToGroup("boss_projectile");
         if (string.IsNullOrEmpty(SpawnSoundName))
             SpawnSoundName = ResolveFirstTickSpawnSound(SpriteName);
+        if (string.IsNullOrEmpty(KillCueName))
+            KillCueName = ResolveKillCue(SpriteName);
         if (!string.IsNullOrEmpty(SpriteName))
         {
             var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
@@ -774,6 +792,14 @@ public partial class BossHazardProjectile : Node3D
             main.Network?.NotifyBossProjectileRemoved(this);
     }
 
+    private void PlayKillCueOnce()
+    {
+        if (KillCuePlayed || string.IsNullOrEmpty(KillCueName)) return;
+        KillCuePlayed = true;
+        KillCuePosition = GlobalPosition;
+        SoundManager.PlayLegacyNamedCue(KillCueName, KillCuePosition);
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
@@ -810,6 +836,7 @@ public partial class BossHazardProjectile : Node3D
         if (_age >= LifeSeconds)
         {
             RecordImpact(GlobalPosition, false);
+            PlayKillCueOnce();
             QueueFree();
             return;
         }
@@ -865,6 +892,7 @@ public partial class BossHazardProjectile : Node3D
                 if (hit.Count > 0 && hit["collider"].AsGodotObject() is not Entity)
                 {
                     RecordImpact(next, false);
+                    PlayKillCueOnce();
                     QueueFree();
                     return;
                 }
@@ -886,6 +914,7 @@ public partial class BossHazardProjectile : Node3D
                 if (!TargetPlayer.IsDead)
                     ApplyHitBuffs(TargetPlayer);
                 RecordImpact(GlobalPosition, true);
+                PlayKillCueOnce();
                 QueueFree();
             }
         }

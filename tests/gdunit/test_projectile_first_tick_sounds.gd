@@ -113,4 +113,55 @@ func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
 		silent.queue_free()
 		await get_tree().process_frame
 
+	# Vanilla Projectile.Kill_Inner cues: 82 Dig_0..2, 180 Item_10, 346/349 Item_27.
+	var kill_cases := [
+		["Projectile_82", "Dig_0", ["Dig_0", "Dig_1", "Dig_2"], 0.10, 1],
+		["Projectile_180", "Item_10", ["Item_10"], 0.06, 1],
+		["Projectile_346", "Item_27", ["Item_27"], 0.06, 1],
+		["Projectile_349", "Item_27", ["Item_27"], 0.06, 0],
+	]
+	for row in kill_cases:
+		var sprite := str(row[0])
+		var kill_name := str(row[1])
+		var allowed: Array = row[2]
+		var jitter := float(row[3])
+		var spawn_plays := int(row[4])
+		var expected_increment := spawn_plays + 1
+		var before := int(sm.SpatialPlayedCount)
+		var hazard = _spawn_hazard(world, sprite, pos)
+		assert_str(str(hazard.KillCueName)).override_failure_message(
+			sprite + " should resolve vanilla Kill_Inner cue").is_equal(kill_name)
+		hazard.LifeSeconds = 0.03
+		var kill_played := false
+		for _i in range(12):
+			await get_tree().physics_frame
+			if int(sm.SpatialPlayedCount) >= before + expected_increment:
+				kill_played = true
+				break
+		assert_bool(kill_played).override_failure_message(
+			sprite + " should play its kill sound on expiry").is_true()
+		assert_bool(str(sm.LastSpatialSound) in allowed).override_failure_message(
+			"Unexpected kill cue %s for %s (expected %s)" % [
+				str(sm.LastSpatialSound), sprite, str(allowed)]).is_true()
+		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+		assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(jitter, 0.0001)
+		assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(pos))).override_failure_message(
+			sprite + " kill cue should use expiry position").is_true()
+		await get_tree().process_frame
+
+	# Projectile 325 has only a spawn sound and must stay silent on kill.
+	var spawn_only_before := int(sm.SpatialPlayedCount)
+	var spawn_only = _spawn_hazard(world, "Projectile_325", pos)
+	assert_str(str(spawn_only.KillCueName)).is_equal("")
+	spawn_only.LifeSeconds = 0.03
+	for _i in range(12):
+		await get_tree().physics_frame
+		if int(sm.SpatialPlayedCount) >= spawn_only_before + 1:
+			break
+	for _i in range(4):
+		await get_tree().physics_frame
+	assert_int(int(sm.SpatialPlayedCount)).override_failure_message(
+		"Projectile_325 should play only its spawn sound").is_equal(spawn_only_before + 1)
+
 	await Helper.dispose_world(self, world)

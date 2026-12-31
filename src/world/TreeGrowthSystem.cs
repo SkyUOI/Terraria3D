@@ -388,6 +388,8 @@ public partial class TreeGrowthSystem : Node
         SaplingProfile profile, int leavesModel)
     {
         int radius = 2;
+        int leafFrameX = Blocks.TileId(Blocks.Id(leavesModel)) == 323 ? 88 : 22;
+        int leafFrameY = leafFrameX == 22 ? 200 : 0;
         // Crown occupies topY-2..topY+2 with x/z radius 2 matching vanilla EmptyTileCheck width.
         for (int dy = -2; dy <= 2; dy++)
         {
@@ -405,7 +407,8 @@ public partial class TreeGrowthSystem : Node
                     if (dy == 2 && (dx * dx + dz * dz) > 1) continue;
                     var pos = new Vector3I(baseCell.X + dx, topY + dy, baseCell.Z + dz);
                     if (pos.X == baseCell.X && pos.Z == baseCell.Z && pos.Y <= topY) continue;
-                    SetTreeVoxel(main, tool, pos, leavesModel, overwriteAirOnly: true);
+                    SetTreeVoxel(main, tool, pos, leavesModel, overwriteAirOnly: true,
+                        frameX: leafFrameX, frameY: leafFrameY);
                 }
         }
     }
@@ -413,6 +416,8 @@ public partial class TreeGrowthSystem : Node
     private static void StampPineCanopy(Main main, VoxelTool tool, Vector3I baseCell, int topY,
         SaplingProfile profile, int leavesModel)
     {
+        int leafFrameX = Blocks.TileId(Blocks.Id(leavesModel)) == 323 ? 88 : 22;
+        int leafFrameY = leafFrameX == 22 ? 200 : 0;
         for (int dy = -3; dy <= 1; dy++)
         {
             int fromTop = 1 - dy;
@@ -429,7 +434,7 @@ public partial class TreeGrowthSystem : Node
                     if (dx == 0 && dz == 0 && dy < 1) continue;
                     if (dx * dx + dz * dz > r * r + 1) continue;
                     SetTreeVoxel(main, tool, new Vector3I(baseCell.X + dx, topY + dy, baseCell.Z + dz),
-                        leavesModel, overwriteAirOnly: true);
+                        leavesModel, overwriteAirOnly: true, frameX: leafFrameX, frameY: leafFrameY);
                 }
         }
     }
@@ -437,6 +442,8 @@ public partial class TreeGrowthSystem : Node
     private static void StampPalmCanopy(Main main, VoxelTool tool, Vector3I baseCell, int topY,
         SaplingProfile profile, int leavesModel)
     {
+        int leafFrameX = Blocks.TileId(Blocks.Id(leavesModel)) == 323 ? 88 : 22;
+        int leafFrameY = leafFrameX == 22 ? 200 : 0;
         for (int dy = 0; dy >= -2; dy--)
         {
             int r = dy == 0 ? 2 : (dy == -1 ? 3 : 1);
@@ -450,13 +457,13 @@ public partial class TreeGrowthSystem : Node
                     if (dy == -1 && dist > 3) continue;
                     SetTreeVoxel(main, tool,
                         new Vector3I(baseCell.X + dx, topY + dy, baseCell.Z + dz),
-                        leavesModel, overwriteAirOnly: true);
+                        leavesModel, overwriteAirOnly: true, frameX: leafFrameX, frameY: leafFrameY);
                 }
         }
     }
 
     private static bool SetTreeVoxel(Main main, VoxelTool tool, Vector3I cell, int model,
-        bool overwriteAirOnly = false)
+        bool overwriteAirOnly = false, int frameX = -1, int frameY = 0)
     {
         int existing = (int)tool.GetVoxel(cell);
         if (existing == model) return true;
@@ -469,6 +476,8 @@ public partial class TreeGrowthSystem : Node
         main.Wiring?.ClearInactiveBlock(cell);
         tool.SetVoxel(cell, (ulong)model);
         main.Persistence?.RecordVoxelEdit(cell, model);
+        if (frameX >= 0) main.Persistence?.SetVoxelFrame(cell, frameX, frameY);
+        else main.Persistence?.RemoveVoxelFrame(cell);
         main.Network?.NotifyLocalVoxelEdit(cell, model);
         main.MossSystem?.NotifyBlockChanged(cell, model);
         main.Trees?.NotifyBlockChanged(cell, model);

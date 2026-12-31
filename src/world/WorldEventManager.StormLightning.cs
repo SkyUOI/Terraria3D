@@ -1326,15 +1326,18 @@ public partial class WorldEventManager
                 Mathf.Abs(targetLocal.Z - (strike.Z + 0.5f)) <= explosionDepthCells + targetDepthCells)
                 return true;
         }
-        if (strike.LocalAI0 == 3 && zClose)
+        if (strike.LocalAI0 == 3)
         {
-            float dx = targetPixel.X - strike.CenterPixel.X;
-            float dy = targetPixel.Y - strike.CenterPixel.Y;
-            if (dx * dx + dy * dy < StormLightningLiquidRangePixels * StormLightningLiquidRangePixels)
+            Vector3 centerLocal = terrain.ToLocal(strike.CenterWorld);
+            float distPx = (targetLocal - centerLocal).Length() * 16f;
+            if (distPx < StormLightningLiquidRangePixels)
             {
-                Vector2I startCell = StormPixelToCell(strike.CenterPixel);
-                Vector2I endCell = StormPixelToCell(targetPixel);
-                if (StormLightningLineHitsLiquid(startCell.X, startCell.Y, endCell.X, endCell.Y, strike.Z))
+                var startCell = new Vector3I(
+                    Mathf.FloorToInt(centerLocal.X), Mathf.FloorToInt(centerLocal.Y), strike.Z);
+                var endCell = new Vector3I(
+                    Mathf.FloorToInt(targetLocal.X), Mathf.FloorToInt(targetLocal.Y),
+                    Mathf.FloorToInt(targetLocal.Z));
+                if (StormLightningLineHitsLiquid3D(startCell, endCell))
                     return true;
             }
         }
@@ -1357,6 +1360,26 @@ public partial class WorldEventManager
             _ => (0.35f, 0.35f),
         };
     }
+
+    /// <summary>True 3D voxel line liquid probe between strike center and target center.</summary>
+    private bool StormLightningLineHitsLiquid3D(Vector3I a, Vector3I b)
+    {
+        int dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
+        int steps = Math.Max(Math.Abs(dx), Math.Max(Math.Abs(dy), Math.Abs(dz)));
+        if (steps == 0) return GetStormLightningLiquidLevel(a.X, a.Y, a.Z) > 0;
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            int x = (int)MathF.Round(a.X + dx * t);
+            int y = (int)MathF.Round(a.Y + dy * t);
+            int z = (int)MathF.Round(a.Z + dz * t);
+            if (GetStormLightningLiquidLevel(x, y, z) > 0) return true;
+        }
+        return false;
+    }
+
+    public bool StormLightningLineHitsLiquid3DForTest(int ax, int ay, int az, int bx, int by, int bz) =>
+        StormLightningLineHitsLiquid3D(new Vector3I(ax, ay, az), new Vector3I(bx, by, bz));
 
     private bool StormLightningLineHitsLiquid(int x0, int y0, int x1, int y1, int z)
     {

@@ -65,7 +65,17 @@ func _wait_attack(enemy, max_frames: int) -> bool:
 			return true
 	return false
 
-func _assert_legacy_cue(sm, enemy, allowed: Array, jitter: float) -> void:
+func _hazard_with_sprite(sprite: String) -> Node:
+	for proj in get_tree().get_nodes_in_group("moon_projectile"):
+		if is_instance_valid(proj) and not proj.is_queued_for_deletion() and str(proj.SpriteName) == sprite:
+			return proj
+	return null
+
+func _assert_projectile_spawn_cue(sm, hazard, allowed: Array, jitter: float) -> void:
+	assert_bool(bool(hazard.SpawnSoundPlayed)).override_failure_message(
+		"Projectile first-tick spawn sound should play").is_true()
+	assert_bool(str(hazard.SpawnSoundName) in allowed).override_failure_message(
+		"Unexpected projectile spawn sound name %s" % str(hazard.SpawnSoundName)).is_true()
 	assert_bool(str(sm.LastSpatialSound) in allowed).override_failure_message(
 		"Unexpected cue %s (expected one of %s)" % [
 			str(sm.LastSpatialSound), str(allowed)]).is_true()
@@ -73,8 +83,8 @@ func _assert_legacy_cue(sm, enemy, allowed: Array, jitter: float) -> void:
 		"Cue %s should use 0 dB source volume" % str(sm.LastSpatialSound)).is_equal_approx(0.0, 0.0001)
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
 	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(jitter, 0.0001)
-	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(enemy.LastVanillaAiCuePosition))).override_failure_message(
-		"Cue %s spatial position should match resolved origin" % str(sm.LastSpatialSound)).is_true()
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(hazard.SpawnSoundPosition))).override_failure_message(
+		"Cue %s spatial position should match projectile first-tick origin" % str(sm.LastSpatialSound)).is_true()
 
 func _assert_silent_attack(sm, enemy, spatial_before: int, label: String) -> void:
 	assert_int(int(enemy.AttackSoundCount)).override_failure_message(
@@ -110,14 +120,12 @@ func test_vanilla_ai_aux_cues_match_vanilla_sound_and_silence() -> void:
 		assert_bool(await _wait_attack(copter, 240)).override_failure_message(
 			"Elf Copter did not fire its arrow").is_true()
 		assert_str(str(copter.LastAttackName)).is_equal("Arrow")
-		_assert_legacy_cue(sm, copter, ["Item_11"], 0.06)
-		var arrow_found := false
-		for proj in get_tree().get_nodes_in_group("moon_projectile"):
-			if is_instance_valid(proj) and str(proj.SpriteName) == "Projectile_180":
-				arrow_found = true
-				break
-		assert_bool(arrow_found).override_failure_message(
-			"Elf Copter should spawn Projectile_180").is_true()
+		await get_tree().physics_frame
+		var arrow = _hazard_with_sprite("Projectile_180")
+		assert_object(arrow).override_failure_message(
+			"Elf Copter should spawn Projectile_180").is_not_null()
+		if arrow != null:
+			_assert_projectile_spawn_cue(sm, arrow, ["Item_11"], 0.06)
 		await _clear_moon_enemies()
 
 	var flocko = events.SpawnMoonEventEnemyForTest(352, base + Vector3(1.3, 1.2, 0.0))
@@ -136,14 +144,12 @@ func test_vanilla_ai_aux_cues_match_vanilla_sound_and_silence() -> void:
 		assert_bool(await _wait_attack(archer, 240)).override_failure_message(
 			"Elf Archer did not fire Projectile_82").is_true()
 		assert_str(str(archer.LastAttackName)).is_equal("Arrow")
-		_assert_legacy_cue(sm, archer, ["Item_5"], 0.06)
-		var arrow_found := false
-		for proj in get_tree().get_nodes_in_group("moon_projectile"):
-			if is_instance_valid(proj) and str(proj.SpriteName) == "Projectile_82":
-				arrow_found = true
-				break
-		assert_bool(arrow_found).override_failure_message(
-			"Elf Archer should spawn Projectile_82").is_true()
+		await get_tree().physics_frame
+		var arrow = _hazard_with_sprite("Projectile_82")
+		assert_object(arrow).override_failure_message(
+			"Elf Archer should spawn Projectile_82").is_not_null()
+		if arrow != null:
+			_assert_projectile_spawn_cue(sm, arrow, ["Item_5"], 0.06)
 		await _clear_moon_enemies()
 
 	var nut = events.SpawnMoonEventEnemyForTest(348, base + Vector3(2.0, 0.1, 0.0))

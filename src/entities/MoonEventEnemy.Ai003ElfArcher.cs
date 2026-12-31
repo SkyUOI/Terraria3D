@@ -392,7 +392,7 @@ public partial class MoonEventEnemy
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "Arrow";
-        PlayLegacyMoonEventCue("Item_5", origin);
+        // Vanilla Projectile 82 plays Item_5 on its first AI tick at this origin.
         SpawnDust(2, FactionDustColor(NpcId), 1.1f, 0.07f);
     }
 }

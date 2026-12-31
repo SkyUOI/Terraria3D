@@ -448,7 +448,7 @@ public partial class MoonEventEnemy : Entity
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = string.IsNullOrEmpty(Data.Projectile) ? name : "Arrow";
-        PlayLegacyMoonEventCue("Item_5", origin);
+        // The spawned projectile plays its vanilla first-tick spawn cue at this origin.
         SpawnDust(2, FactionDustColor(NpcId), 1.1f, 0.07f);
     }
 

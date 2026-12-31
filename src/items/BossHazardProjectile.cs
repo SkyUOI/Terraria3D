@@ -65,6 +65,10 @@ public partial class BossHazardProjectile : Node3D
     public int SpriteFrames { get; set; } = 1;
     public float SpritePixelWorldSize { get; set; } = 0.03f;
     public float SpriteFps { get; set; } = 8f;
+    /// <summary>Vanilla first-tick projectile spawn cue resolved from SpriteName.</summary>
+    public string SpawnSoundName { get; set; } = "";
+    public bool SpawnSoundPlayed { get; private set; }
+    public Vector3 SpawnSoundPosition { get; private set; }
 
     // Optional custom motion / collision controls used by Phantasmal Spheres and Moon Leech Clot.
     public float DragPerSecond { get; set; }
@@ -343,9 +347,25 @@ public partial class BossHazardProjectile : Node3D
     private Hd2dSprite? _sprite;
     private Node3D? _model3d;
 
+    /// <summary>
+    /// Vanilla Projectile.AI first-tick spawn cues for hostile projectiles:
+    /// 82 Item5, 180 Item11, 325/350 Item42, 345/346 Item1, 348 Item8.
+    /// </summary>
+    public static string ResolveFirstTickSpawnSound(string spriteName) => spriteName switch
+    {
+        "Projectile_82" => "Item_5",
+        "Projectile_180" => "Item_11",
+        "Projectile_325" or "Projectile_350" => "Item_42",
+        "Projectile_345" or "Projectile_346" => "Item_1",
+        "Projectile_348" => "Item_8",
+        _ => string.Empty,
+    };
+
     public override void _Ready()
     {
         AddToGroup("boss_projectile");
+        if (string.IsNullOrEmpty(SpawnSoundName))
+            SpawnSoundName = ResolveFirstTickSpawnSound(SpriteName);
         if (!string.IsNullOrEmpty(SpriteName))
         {
             var frames = Hd2dSprite.GetOrBuildSheet(SpriteName, Mathf.Max(1, SpriteFrames));
@@ -757,6 +777,12 @@ public partial class BossHazardProjectile : Node3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        if (!SpawnSoundPlayed && !string.IsNullOrEmpty(SpawnSoundName))
+        {
+            SpawnSoundPlayed = true;
+            SpawnSoundPosition = GlobalPosition;
+            SoundManager.PlayLegacyNamedCue(SpawnSoundName, SpawnSoundPosition);
+        }
         if (TreeShakeProjectileId != 0)
         {
             StepTreeShakePhysics(dt);

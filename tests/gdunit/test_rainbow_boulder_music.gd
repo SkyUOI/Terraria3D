@@ -405,3 +405,61 @@ func test_rainbow_boulder_smart_bounce_prefers_enemy_then_treasure_then_player()
 	periodic_chest.free()
 	projectile.FinishProjectile()
 	await Helper.dispose_world(self, world)
+
+func test_altar_and_meteor_direct_edits_notify_ore_cache_block_changes() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var projectile: Node = await _place_and_break_rainbow_boulder(world, player)
+	projectile.set_physics_process(false)
+	projectile.Velocity = Vector3.ZERO
+	projectile.SmartBounceOreScanRadiusXZ = 60
+	projectile.SmartBounceOreScanRadiusY = 34
+	projectile.TreasureOreScanCacheSeconds = 5.0
+	var moss = world.MossSystem
+	assert_object(moss).is_not_null()
+	# Baseline full scan populates the resident ore index and cache stamp.
+	projectile.PerformSmartBounceForTest(world)
+	var full_scans_before: int = int(projectile.TreasureOreScanCount)
+	assert_int(full_scans_before).is_equal(1)
+
+	# Vanilla SmashAltar hardmode ore vein placement writes VoxelTool directly;
+	# each ore block must notify MossSystem so BlockChangeVersion / ring advance
+	# and the Rainbow Boulder ore cache updates incrementally.
+	var version_before_altar: int = int(moss.BlockChangeVersion)
+	var veins: int = int(world.GenerateHardmodeOreVeins(
+		"MythrilOre", player.global_position, 12, 3))
+	assert_int(veins).is_greater(0)
+	var altar_cells: int = int(world.LastAltarOreBlocks)
+	assert_int(altar_cells).is_greater(0)
+	assert_int(int(moss.BlockChangeVersion) - version_before_altar).override_failure_message(
+		"Altar ore direct voxel edits should notify MossSystem block changes").is_greater(
+		altar_cells - 1)
+	var incremental_before_altar: int = int(projectile.TreasureOreIncrementalUpdateCount)
+	projectile.PerformSmartBounceForTest(world)
+	assert_int(int(projectile.TreasureOreScanCount)).override_failure_message(
+		"Altar ore notification should not force a full ore rescan").is_equal(full_scans_before)
+	assert_int(int(projectile.TreasureOreIncrementalUpdateCount)).override_failure_message(
+		"Altar ore notification should apply incremental ore changes").is_equal(
+		incremental_before_altar + 1)
+
+	# Vanilla meteor crater carve/fill also writes VoxelTool directly; it must
+	# advance BlockChangeVersion (and invalidate the ore cache).
+	var version_before_meteor: int = int(moss.BlockChangeVersion)
+	assert_bool(world.WorldEvents.DropMeteor()).override_failure_message(
+		"DropMeteor should succeed").is_true()
+	assert_int(int(world.WorldEvents.LastMeteorBlockCount)).is_greater(10)
+	assert_int(int(moss.BlockChangeVersion)).override_failure_message(
+		"Meteor direct voxel edits should notify MossSystem block changes").is_greater(
+		version_before_meteor)
+	var scans_after_meteor: int = int(projectile.TreasureOreScanCount)
+	var incremental_after_meteor: int = int(projectile.TreasureOreIncrementalUpdateCount)
+	projectile.PerformSmartBounceForTest(world)
+	assert_bool(
+		int(projectile.TreasureOreScanCount) > scans_after_meteor or
+		int(projectile.TreasureOreIncrementalUpdateCount) > incremental_after_meteor
+	).override_failure_message(
+		"Meteor notification should invalidate the ore cache").is_true()
+	projectile.FinishProjectile()
+	await Helper.dispose_world(self, world)
+

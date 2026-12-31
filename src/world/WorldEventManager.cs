@@ -606,6 +606,8 @@ public partial class WorldEventManager : Node3D
         {
             if (!tool.IsAreaEditable(new Aabb((Vector3)cell, Vector3.One))) return;
             tool.SetVoxel(cell, (ulong)model);
+            main.MossSystem?.NotifyBlockChanged(cell, model);
+            main.Trees?.NotifyBlockChanged(cell, model);
             main.Persistence?.RecordVoxelEdit(cell, model);
             main.Network?.NotifyLocalVoxelEdit(cell, model);
         }

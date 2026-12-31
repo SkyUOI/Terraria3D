@@ -1063,6 +1063,7 @@ public partial class Main
         foreach (var cell in cells)
         {
             tool.SetVoxel(cell, (ulong)oreModel);
+            MossSystem?.NotifyBlockChanged(cell, oreModel);
             Persistence.RecordVoxelEdit(cell, oreModel);
             Network?.NotifyLocalVoxelEdit(cell, oreModel);
             _lastAltarOreCells.Add(cell);

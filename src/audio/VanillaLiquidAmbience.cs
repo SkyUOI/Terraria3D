@@ -20,15 +20,21 @@ public sealed class LiquidAmbienceSample
     public int LavafallStreams { get; init; }
     public int WaterfallCells { get; init; }
     public int LavafallCells { get; init; }
+    public Vector2 WaterfallScreenPosition { get; init; }
+    public Vector2 LavafallScreenPosition { get; init; }
+    public Vector2 AmbientLavaScreenPosition { get; init; }
+    public Vector2 ViewportSize { get; init; }
 }
 
 /// <summary>
 /// Runtime caller for vanilla <c>Main.Ambience()</c> legacy liquid ambience:
 /// every 15 frames, converts nearby falling simulated Water/Lava columns into
 /// <c>ambientWaterfallStrength/LavafallStrength</c> and plays legacy SoundID
-/// 34/35. 3D mapping: WaterfallManager's 2D tile walk and screen-space falloff
-/// are replaced with a 3D distance falloff from the listener using the same
-/// vanilla MaxWorldViewSize (1920x1200 at 32 px/world unit) and 0.75*width radius.
+/// 34/35. The 3D runtime projects each liquid cell through the active Camera3D
+/// (<c>UnprojectPosition</c>, excluding cells behind the camera) and applies the
+/// vanilla WaterfallManager / oldDrawWater screen-space falloff:
+/// <c>1 - sqrt(dx^2 + dy^2) / (viewportWidth * 0.75)</c> with
+/// <c>|dx| &lt; 2*width</c> and <c>|dy| &lt; 2*height</c>.
 /// Only unsupported vertical liquid runs (no solid block below their bottom cell)
 /// are waterfalls; supported pools are ignored for waterfall strength but still
 /// contribute to vanilla ambientLavaStrength (combined into type 35 style and
@@ -42,9 +48,12 @@ public partial class VanillaLiquidAmbience : Node
     public const float MaxWorldViewWidthPixels = 1920f;
     public const float MaxWorldViewHeightPixels = 1200f;
     public const float PixelsPerWorldUnit = 32f;
-    public const float ViewWidthWorld = MaxWorldViewWidthPixels / PixelsPerWorldUnit;
-    public const float ViewHeightWorld = MaxWorldViewHeightPixels / PixelsPerWorldUnit;
-    public const float StrengthFalloffRadius = ViewWidthWorld * 0.75f;
+    public const float ScreenFalloffWidthFraction = 0.75f;
+    public const float ScreenInfluenceWidthMultiplier = 2f;
+    public const float ScreenInfluenceHeightMultiplier = 2f;
+
+    private readonly record struct ScreenView(
+        Vector2 ViewportSize, Func<Vector3, Vector2?> ProjectToScreen);
 
     private float _frameCounter;
     private bool _waterfallLoopRequested;
@@ -81,7 +90,7 @@ public partial class VanillaLiquidAmbience : Node
         _frameCounter += delta * AmbientFramesPerSecond;
         if (_frameCounter < AmbientIntervalFrames) return;
         _frameCounter = 0f;
-        EvaluateAndApply(ResolveListenerPosition(), emitAudio: true);
+        EvaluateAndApply(ResolveListenerPosition(), emitAudio: true, useActiveCamera: true);
     }
 
     public void TickFramesForTest(int frames)
@@ -90,7 +99,7 @@ public partial class VanillaLiquidAmbience : Node
         _frameCounter += frames;
         if (_frameCounter < AmbientIntervalFrames) return;
         _frameCounter = 0f;
-        EvaluateAndApply(ResolveListenerPosition(), emitAudio: true);
+        EvaluateAndApply(ResolveListenerPosition(), emitAudio: true, useActiveCamera: true);
     }
 
     public void EvaluateNowForTest(Vector3 listenerWorld) =>
@@ -99,7 +108,7 @@ public partial class VanillaLiquidAmbience : Node
     public void EvaluateNowForTest(Vector3 listenerWorld, bool emitAudio)
     {
         _frameCounter = 0f;
-        EvaluateAndApply(listenerWorld, emitAudio);
+        EvaluateAndApply(listenerWorld, emitAudio, useActiveCamera: false);
     }
 
     public void ResetForTest()
@@ -124,7 +133,78 @@ public partial class VanillaLiquidAmbience : Node
         return Vector3.Zero;
     }
 
-    private LiquidAmbienceSample EvaluateAndApply(Vector3 listenerWorld, bool emitAudio)
+    /// <summary>Vanilla WaterfallManager screen-space factor for one projected tile center.</summary>
+    public static float ComputeScreenFalloff(Vector2 screenPosition, Vector2 viewportSize)
+    {
+        if (viewportSize.X <= 0f || viewportSize.Y <= 0f) return 0f;
+        float dx = screenPosition.X - viewportSize.X * 0.5f;
+        float dy = screenPosition.Y - viewportSize.Y * 0.5f;
+        if (Mathf.Abs(dx) >= viewportSize.X * ScreenInfluenceWidthMultiplier ||
+            Mathf.Abs(dy) >= viewportSize.Y * ScreenInfluenceHeightMultiplier)
+            return 0f;
+        float distance = Mathf.Sqrt(dx * dx + dy * dy);
+        float factor = 1f - distance / (viewportSize.X * ScreenFalloffWidthFraction);
+        return factor > 0f ? factor : 0f;
+    }
+
+    public static float ComputeScreenDistance(Vector2 screenPosition, Vector2 viewportSize)
+    {
+        float dx = screenPosition.X - viewportSize.X * 0.5f;
+        float dy = screenPosition.Y - viewportSize.Y * 0.5f;
+        return Mathf.Sqrt(dx * dx + dy * dy);
+    }
+
+    /// <summary>Vanilla Main.Ambience lavafall/lava position preference metric.</summary>
+    public static float ComputeScreenManhattanDistance(Vector2 screenPosition, Vector2 viewportSize)
+    {
+        return Mathf.Abs(screenPosition.X - viewportSize.X * 0.5f) +
+            Mathf.Abs(screenPosition.Y - viewportSize.Y * 0.5f);
+    }
+
+    private static ScreenView BuildFallbackScreenView(Vector3 listenerWorld, Vector2 viewportSize)
+    {
+        Vector2 center = viewportSize * 0.5f;
+        return new ScreenView(viewportSize, world =>
+        {
+            // 2D vanilla plane mapping when no rendering camera exists (headless/tests):
+            // 32 px per world unit, 16 px per voxel, X right and world +Y up -> screen -Y.
+            float dx = (world.X - listenerWorld.X) * PixelsPerWorldUnit;
+            float dy = (listenerWorld.Y - world.Y) * PixelsPerWorldUnit;
+            return center + new Vector2(dx, dy);
+        });
+    }
+
+    private Vector2 ResolveViewportSize()
+    {
+        Vector2 size = IsInsideTree()
+            ? GetViewport()?.GetVisibleRect().Size ?? Vector2.Zero
+            : Vector2.Zero;
+        if (size.X < 1f || size.Y < 1f)
+            return new Vector2(MaxWorldViewWidthPixels, MaxWorldViewHeightPixels);
+        return size;
+    }
+
+    private ScreenView ResolveScreenView(Vector3 listenerWorld, bool useActiveCamera)
+    {
+        var camera = useActiveCamera && IsInsideTree()
+            ? GetViewport()?.GetCamera3D()
+            : null;
+        if (camera != null && GodotObject.IsInstanceValid(camera))
+        {
+            Vector2 viewportSize = ResolveViewportSize();
+            return new ScreenView(viewportSize, world =>
+                !GodotObject.IsInstanceValid(camera) || camera.IsPositionBehind(world)
+                    ? null
+                    : camera.UnprojectPosition(world));
+        }
+        // Headless/minimal test viewports can be tiny; without a rendering camera
+        // use the deterministic vanilla max-view pixel canvas.
+        return BuildFallbackScreenView(listenerWorld,
+            new Vector2(MaxWorldViewWidthPixels, MaxWorldViewHeightPixels));
+    }
+
+    private LiquidAmbienceSample EvaluateAndApply(Vector3 listenerWorld, bool emitAudio,
+        bool useActiveCamera)
     {
         var main = ResolveMain();
         var fluids = main?.FluidSystem;
@@ -141,13 +221,15 @@ public partial class VanillaLiquidAmbience : Node
                 if (level > 0)
                     cells[cell] = (FluidType)type;
             }
+            ScreenView view = ResolveScreenView(listenerWorld, useActiveCamera);
             VoxelTool? tool = main?.Terrain?.GetVoxelTool();
             try
             {
                 sample = EvaluateCellStreams(
                     cells,
                     cell => tool != null && tool.GetVoxel(cell) != 0,
-                    listenerWorld,
+                    view.ProjectToScreen,
+                    view.ViewportSize,
                     cell => CellToWorld(main, cell));
             }
             finally
@@ -170,10 +252,8 @@ public partial class VanillaLiquidAmbience : Node
     }
 
     /// <summary>
-    /// Pure stream detector for deterministic tests. Groups contiguous same-type
-    /// cells down each voxel column; a group whose bottom has no solid support is
-    /// a falling stream. Each covered cell contributes the WaterfallManager-style
-    /// 1 - distance/(0.75*screenWidth) factor to its liquid's ambient strength.
+    /// Pure stream detector for deterministic tests using the listener-centered
+    /// 2D fallback screen view. Prefer the projection overload for camera tests.
     /// </summary>
     public static LiquidAmbienceSample EvaluateCellStreams(
         IReadOnlyDictionary<Vector3I, FluidType> cells,
@@ -181,12 +261,35 @@ public partial class VanillaLiquidAmbience : Node
         Vector3 listenerWorld,
         Func<Vector3I, Vector3> cellToWorld)
     {
+        Vector2 viewportSize = new(MaxWorldViewWidthPixels, MaxWorldViewHeightPixels);
+        ScreenView view = BuildFallbackScreenView(listenerWorld, viewportSize);
+        return EvaluateCellStreams(cells, isSolid, view.ProjectToScreen, viewportSize, cellToWorld);
+    }
+
+    /// <summary>
+    /// Pure screen-space stream detector. Groups contiguous same-type cells down
+    /// each voxel column; a group whose bottom has no solid support is a falling
+    /// stream. Each cell is projected to viewport pixels; its WaterfallManager /
+    /// oldDrawWater factor is 1 - radialDistance/(0.75*viewportWidth) within the
+    /// vanilla 2*width / 2*height influence box. Null projections (behind camera)
+    /// contribute nothing. Positions select the lowest radial screen distance.
+    /// </summary>
+    public static LiquidAmbienceSample EvaluateCellStreams(
+        IReadOnlyDictionary<Vector3I, FluidType> cells,
+        Func<Vector3I, bool> isSolid,
+        Func<Vector3, Vector2?> projectToScreen,
+        Vector2 viewportSize,
+        Func<Vector3I, Vector3> cellToWorld)
+    {
         float waterStrength = 0f;
         float lavaStrength = 0f;
         Vector3 waterPos = Vector3.Zero;
         Vector3 lavaPos = Vector3.Zero;
+        Vector2 waterScreenPos = Vector2.Zero;
+        Vector2 lavaScreenPos = Vector2.Zero;
         float lavaAmbientStrength = 0f;
         Vector3 lavaAmbientPos = Vector3.Zero;
+        Vector2 lavaAmbientScreenPos = Vector2.Zero;
         float lavaAmbientBestDistance = float.MaxValue;
         bool hasLavaAmbient = false;
         int lavaAmbientCells = 0;
@@ -202,22 +305,26 @@ public partial class VanillaLiquidAmbience : Node
         foreach (var (top, type) in cells)
         {
             if (type is not (FluidType.Water or FluidType.Lava)) continue;
-            // Vanilla DrawLiquid sums every visible lava tile into ambientLavaStrength
+            // Vanilla oldDrawWater sums every visible lava tile into ambientLavaStrength
             // independently of the WaterfallManager lavafall strength.
             if (type == FluidType.Lava)
             {
                 Vector3 topWorld = cellToWorld(top);
-                float topDistance = topWorld.DistanceTo(listenerWorld);
-                float lavaFactor = 1f - topDistance / StrengthFalloffRadius;
-                if (lavaFactor > 0f)
+                if (projectToScreen(topWorld) is Vector2 topScreen)
                 {
-                    lavaAmbientStrength += lavaFactor;
-                    lavaAmbientCells++;
-                    if (!hasLavaAmbient || topDistance < lavaAmbientBestDistance)
+                    float lavaFactor = ComputeScreenFalloff(topScreen, viewportSize);
+                    if (lavaFactor > 0f)
                     {
-                        lavaAmbientBestDistance = topDistance;
-                        lavaAmbientPos = topWorld;
-                        hasLavaAmbient = true;
+                        lavaAmbientStrength += lavaFactor;
+                        lavaAmbientCells++;
+                        float topDistance = ComputeScreenDistance(topScreen, viewportSize);
+                        if (!hasLavaAmbient || topDistance < lavaAmbientBestDistance)
+                        {
+                            lavaAmbientBestDistance = topDistance;
+                            lavaAmbientPos = topWorld;
+                            lavaAmbientScreenPos = topScreen;
+                            hasLavaAmbient = true;
+                        }
                     }
                 }
             }
@@ -242,30 +349,35 @@ public partial class VanillaLiquidAmbience : Node
             for (int step = 0; step < length; step++)
             {
                 Vector3 world = cellToWorld(cursor);
-                float distance = world.DistanceTo(listenerWorld);
-                float factor = 1f - distance / StrengthFalloffRadius;
-                if (factor > 0f)
+                if (projectToScreen(world) is Vector2 screen)
                 {
-                    if (type == FluidType.Water)
+                    float factor = ComputeScreenFalloff(screen, viewportSize);
+                    if (factor > 0f)
                     {
-                        waterStrength += factor;
-                        waterCells++;
-                        if (!hasWater || distance < waterBestDistance)
+                        float distance = ComputeScreenDistance(screen, viewportSize);
+                        if (type == FluidType.Water)
                         {
-                            waterBestDistance = distance;
-                            waterPos = world;
-                            hasWater = true;
+                            waterStrength += factor;
+                            waterCells++;
+                            if (!hasWater || distance < waterBestDistance)
+                            {
+                                waterBestDistance = distance;
+                                waterPos = world;
+                                waterScreenPos = screen;
+                                hasWater = true;
+                            }
                         }
-                    }
-                    else
-                    {
-                        lavaStrength += factor;
-                        lavaCells++;
-                        if (!hasLava || distance < lavaBestDistance)
+                        else
                         {
-                            lavaBestDistance = distance;
-                            lavaPos = world;
-                            hasLava = true;
+                            lavaStrength += factor;
+                            lavaCells++;
+                            if (!hasLava || distance < lavaBestDistance)
+                            {
+                                lavaBestDistance = distance;
+                                lavaPos = world;
+                                lavaScreenPos = screen;
+                                hasLava = true;
+                            }
                         }
                     }
                 }
@@ -287,6 +399,10 @@ public partial class VanillaLiquidAmbience : Node
             LavafallStreams = lavaStreams,
             WaterfallCells = waterCells,
             LavafallCells = lavaCells,
+            WaterfallScreenPosition = waterScreenPos,
+            LavafallScreenPosition = lavaScreenPos,
+            AmbientLavaScreenPosition = lavaAmbientScreenPos,
+            ViewportSize = viewportSize,
         };
     }
 
@@ -312,13 +428,30 @@ public partial class VanillaLiquidAmbience : Node
         if (sample.LavafallStrength > 0f)
         {
             // Vanilla Main.Ambience: Style = (int)(ambientLavafallStrength + ambientLavaStrength);
-            // position prefers ambientLava when it is closer to the screen center than the lavafall.
+            // position uses ambientLava when its Manhattan screen distance to center is
+            // smaller than the lavafall's.
             float combinedStrength = sample.LavafallStrength + sample.AmbientLavaStrength;
             Vector3 position = sample.LavafallPosition;
-            if (sample.AmbientLavaCells > 0 &&
-                sample.AmbientLavaPosition.DistanceSquaredTo(listenerWorld) <
-                sample.LavafallPosition.DistanceSquaredTo(listenerWorld))
-                position = sample.AmbientLavaPosition;
+            if (sample.AmbientLavaCells > 0)
+            {
+                bool useAmbientLava;
+                if (sample.ViewportSize.X > 0f && sample.ViewportSize.Y > 0f)
+                {
+                    useAmbientLava =
+                        ComputeScreenManhattanDistance(sample.AmbientLavaScreenPosition,
+                            sample.ViewportSize) <
+                        ComputeScreenManhattanDistance(sample.LavafallScreenPosition,
+                            sample.ViewportSize);
+                }
+                else
+                {
+                    useAmbientLava =
+                        sample.AmbientLavaPosition.DistanceSquaredTo(listenerWorld) <
+                        sample.LavafallPosition.DistanceSquaredTo(listenerWorld);
+                }
+                if (useAmbientLava)
+                    position = sample.AmbientLavaPosition;
+            }
             int style = (int)combinedStrength;
             sm.PlayLegacy(35, style, position);
             _lavafallLoopRequested = true;

@@ -64,8 +64,8 @@ Status values:
 | `Sandstorm.WorldClear`, start/stop duration 28800..86400, hardmode 2x vs 3x start chance | `Sandstorm.UpdateTime` | Ported | `UpdateSandstorm`. |
 | `Sandstorm` wind drain 15x, zero wind clears, 0.003/tick severity smoothing and sign snap | `Sandstorm.UpdateTime/UpdateSeverity` | Ported | `UpdateSandstorm`. |
 | `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
-| `Sandstorm.EmitDust` wind gate (`|wind| < 0.01`), palette weights, density target `1100 * screenWidth/1920` | `Sandstorm.EmitDust` | Mapped | `WeatherOverlay` screen-space particles; palette from 169x124 scan counts, target at gfxQuality=1; wall check not modeled. |
-| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, Y sine `0.004398` | `Dust.cs` | Mapped | Overlay applies vanilla per-tick constants scaled by 60Hz dt. |
+| `Sandstorm.EmitDust` wind/desert gates, `20*Severity` attempts, `rand.Next(num5/4)`, `num9` budget, palette weights, inner `maxValue2` repeat, InWorld/wall rejection | `Sandstorm.EmitDust` | Mapped | Round 53; `WeatherOverlay` runs per-tick attempt loop with exact `num4=2000/desertCount`, divisor `(int)num4/4`, `value=clamp(3/num4,0.77,1)`, `maxValue2=Lerp(1,10,amount)`, `num9=1100*screenWidth/1920-currentDust`, and fixed local X/Y tile projection for `InWorld(...,10)` / `tile.wall != 0` rejection (active tiles allowed). Palette and spawn geometry/velocity multipliers follow vanilla. |
+| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, falling drag, solid collision `scale*=0.9 velocity*=0.25`, Y sine `0.004398` | `Dust.cs` | Mapped | Round 53; overlay applies per-tick constants, falling-player lerp 0.04 / position shift 0.2*velocity.Y, exact 10x10 px solid collision via the local X/Y voxel plane, and else-branch Y sine fall. |
 | `Dust 76` scale `+0.009`, player falling drag, velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-52; overlay applies `scale += 0.009/tick`, falling-player velocity lerp (0.04) and position shift (0.2*velocity.Y), solid collision damping (`scale*=0.9`, `velocity*=0.25`), per-tick velocity integration and bottom removal. Round 52 converts the exact 10x10 px box `position-(5,5)` at 16 px = 1 voxel to the overlapping local X/Y voxel cells. |
 
 ## Player / Storm Lightning
@@ -91,6 +91,11 @@ Status values:
 3. Background lightning `atmo == 1` maps each column's `SkyCeilingY - surface` as its world
    surface row and uses WorldSize's vanilla maxTilesX for `num`; this is not the exact 2D
    worldSurface/maxTilesY row coordinate system.
-4. `Sandstorm.EmitDust` still runs as a screen-space target-count spawner; its per-pixel
-   wall/InWorld rejection and 20*Severity attempt probability are approximated, and Dust
-   268 solid-collision bounce scale/velocity reduction is not modeled.
+4. `Sandstorm.EmitDust`/Dust 268 use the same fixed local X/Y 16px=voxel plane mapping as
+   snowing for `tile.wall`/InWorld and 10x10 px collision; damage/camera-screen-space
+   details (dust.fadeIn accumulation, exact 2D screenPosition/background-style check,
+   gfxQuality below 1) are mapped or fixed at gfxQuality=1.
+5. Remaining weather paths not fully audited after Round 53: Sandstorm
+   `ShowSandstormVisuals` background-style desert variant/bgDelay transition, other
+   SceneMetrics biome/background-style combinations, and non-rain/Blizzard weather
+   effects (Aurora/HeatDistortion) are still only partially covered by existing suites.

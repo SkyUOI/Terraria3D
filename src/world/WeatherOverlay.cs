@@ -24,6 +24,42 @@ public partial class WeatherOverlay : Control
     public float SandstormSkyOpacity { get; private set; }
     public float SandstormOverlayStrength { get; private set; }
     public int SandstormDustTargetCount { get; private set; }
+    public int SandstormEmitAttemptCount { get; private set; }
+    public int SandstormPassDivisor { get; private set; }
+    public int SandstormMaxExtraDust { get; private set; }
+    public int SandDustCount { get; private set; }
+    public float FirstSandDustScaleForTest
+    {
+        get
+        {
+            foreach (var p in _particles)
+                if (p.Kind == 0) return p.Scale;
+            return 0f;
+        }
+    }
+    public Vector2 FirstSandDustVelocityForTest
+    {
+        get
+        {
+            foreach (var p in _particles)
+                if (p.Kind == 0) return p.Velocity;
+            return Vector2.Zero;
+        }
+    }
+    public void AddSandParticleForTest(Vector2 position, float scale, Vector2 velocity)
+    {
+        _particles.Add(new WeatherParticle
+        {
+            DustId = 268,
+            Sub = 0,
+            Kind = 0,
+            Position = position,
+            Velocity = velocity,
+            Scale = scale,
+            Alpha = 1f,
+            Tint = SandstormPalette[0],
+        });
+    }
     /// <summary>Vanilla Main.snowing density gate and formulas for tests.</summary>
     public bool SnowingActive { get; private set; }
     public int SnowDustTargetCount { get; private set; }
@@ -407,13 +443,6 @@ public partial class WeatherOverlay : Control
         float windAbs = Math.Max(0.15f, Math.Abs(Manager.WindSpeedCurrent));
         UpdateSkySlimes(dt, viewport, slimeRain, windSign, windAbs);
         UpdatePartyBalloons(dt, viewport, party, windSign, windAbs);
-        if (currentSand < targetSand)
-        {
-            _spawnAccumulator += dt * 180f;
-            int toSpawn = Math.Min(26, targetSand - currentSand);
-            for (int i = 0; i < toSpawn; i++)
-                SpawnSandParticle(viewport, windSign, windAbs);
-        }
         if (currentWind < targetWind)
         {
             _spawnAccumulator += dt * 36f;
@@ -425,12 +454,61 @@ public partial class WeatherOverlay : Control
         using var snowTool = snowTerrain?.GetVoxelTool();
         if (snowTool != null)
             snowTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+
+        float ticks = Mathf.Max(0f, dt * 60f);
+        bool sandstormVisuals = Manager.SandstormHappening && Manager.SandstormZoneVisible;
+        int sandAttempts = 0;
+        int sandPassDivisor = 0;
+        int sandMaxExtra = 0;
+        if (sandstormVisuals && windCurrentAbs >= 0.01f)
+        {
+            int desertCount = Manager.EffectiveDesertSandTileCount;
+            if (desertCount >= 100)
+            {
+                float num4 = 2000f / desertCount;
+                float value = Mathf.Clamp(3f / num4, 0.77f, 1f);
+                sandPassDivisor = Mathf.Max(0, (int)num4 / 4);
+                float amount = (value - 0.77f) / 0.23000002f;
+                sandMaxExtra = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(1f, 10f, amount)));
+                float num7 = 1000f * (viewport.X / 1920f);
+                float num9 = num7 * 1.1f - currentSand;
+                if (num9 > 0f)
+                {
+                    float severity = Mathf.Clamp(Manager.SandstormSeverity, 0f, 1f);
+                    sandAttempts = Mathf.Max(0, Mathf.CeilToInt(20f * severity * ticks));
+                    for (int attempt = 0; attempt < sandAttempts && currentSand < targetSand; attempt++)
+                    {
+                        // Vanilla: if (Main.rand.Next(num5 / 4) != 0) continue.
+                        if (RandomSandNext(sandPassDivisor) != 0) continue;
+                        Vector2 position = RollSandSpawnPosition(viewport, windSign);
+                        // Vanilla EmitDust tile lookup: InWorld(..., 10) && wall == 0.
+                        if (IsSandstormSpawnBlockedAtScreen(position)) continue;
+                        for (int j = 0; j < 1; j++)
+                        {
+                            if (currentSand >= targetSand) break;
+                            SpawnSandParticleAt(position, windSign, windAbs,
+                                desertCount, value, severity, out Vector2 velocityPx);
+                            currentSand++;
+                            if (currentSand >= targetSand) break;
+                            // Vanilla: if (rand.Next(maxValue2) != 0) { j--; reposition; }
+                            if (RandomSandNext(sandMaxExtra) == 0) break;
+                            position += new Vector2(
+                                (float)GD.RandRange(-10.0, 10.0),
+                                (float)GD.RandRange(-10.0, 10.0)) + velocityPx * -1.1f;
+                        }
+                    }
+                }
+            }
+        }
+        SandstormEmitAttemptCount = sandAttempts;
+        SandstormPassDivisor = sandPassDivisor;
+        SandstormMaxExtraDust = sandMaxExtra;
+
         if (SnowingActive && snowChance > 0f && currentSnow < snowCap)
         {
             // Vanilla Main.snowing loop: num5 = 1 + 50*cloudAlpha attempts per tick;
             // each attempt spawns with probability pow(SnowTileCount/SnowTileMax, 4-3*cloudAlpha)
             // while snowDust stays below num4*(gfxQuality*0.5+0.5)+num4*0.1.
-            float ticks = Mathf.Max(0f, dt * 60f);
             int attempts = Mathf.Clamp(
                 Mathf.CeilToInt((1f + 50f * cloudAlpha) * ticks), 0, 6000);
             for (int i = 0; i < attempts && currentSnow < snowCap; i++)
@@ -444,14 +522,33 @@ public partial class WeatherOverlay : Control
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
-            float ticks = dt * 60f;
             if (p.Kind == 0)
             {
-                // Vanilla Dust.cs type 268: velocity *= 1.0050251, scale += 0.01 per tick
-                // (and -0.05 while Sandstorm.ShowSandstormVisuals is false), Y = sin(X*0.004398)*2+3.
+                // Vanilla Dust.cs type 268: velocity *= 1.0050251; scale += 0.01
+                // (and -0.05 when !ShowSandstormVisuals); falling player drag;
+                // solid collision scale *= 0.9 / velocity *= 0.25, else Y sine fall.
                 p.Velocity *= Mathf.Pow(1.0050251f, ticks);
-                p.Scale += sandstorm ? 0.01f * ticks : -0.05f * ticks;
-                p.Velocity.Y = (Mathf.Sin(p.Position.X * 0.004398f) * 2f + 3f) * 60f;
+                p.Scale += sandstormVisuals ? 0.01f * ticks : -0.05f * ticks;
+                if (snowFallPx > 0f)
+                {
+                    float vyPx = p.Velocity.Y / 60f;
+                    if (vyPx < snowFallPx)
+                    {
+                        vyPx = Mathf.Lerp(vyPx, snowFallPx, 1f - Mathf.Pow(0.96f, ticks));
+                        p.Velocity = new Vector2(p.Velocity.X, vyPx * 60f);
+                    }
+                    p.Position.Y += snowFallPx * 0.2f * ticks;
+                }
+                if (IsSolidCollisionAtScreen(p.Position, snowTool,
+                        Manager.SandstormTileBlockingOverrideForTest))
+                {
+                    p.Scale *= Mathf.Pow(0.9f, ticks);
+                    p.Velocity *= Mathf.Pow(0.25f, ticks);
+                }
+                else
+                {
+                    p.Velocity.Y = (Mathf.Sin(p.Position.X * 0.004398f) * 2f + 3f) * 60f;
+                }
             }
             else if (p.Kind == 2)
             {
@@ -469,7 +566,8 @@ public partial class WeatherOverlay : Control
                     }
                     p.Position.Y += snowFallPx * 0.2f * ticks;
                 }
-                if (IsSnowSolidCollisionAtScreen(p.Position, snowTool))
+                if (IsSolidCollisionAtScreen(p.Position, snowTool,
+                        Manager.SnowTileBlockingOverrideForTest))
                 {
                     p.Scale *= Mathf.Pow(0.9f, ticks);
                     p.Velocity *= Mathf.Pow(0.25f, ticks);
@@ -487,9 +585,14 @@ public partial class WeatherOverlay : Control
             if (remove) _particles.RemoveAt(i);
         }
         int snowCountAfter = 0;
+        int sandCountAfter = 0;
         foreach (var p in _particles)
+        {
             if (p.Kind == 2) snowCountAfter++;
+            else if (p.Kind == 0) sandCountAfter++;
+        }
         SnowDustCount = snowCountAfter;
+        SandDustCount = sandCountAfter;
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
             BlizzardSkyOpacity > 0.001f || SandstormSkyOpacity > 0.001f ||
             StormNoiseFilterVisible ||
@@ -767,44 +870,76 @@ public partial class WeatherOverlay : Control
         return 3;
     }
 
-    private void SpawnSandParticle(Vector2 viewport, float windSign, float windAbs)
+    /// <summary>Uniform integer Next(maxValue) matching Terraria UnifiedRandom.Next(0) == 0.</summary>
+    private static int RandomSandNext(int maxExclusive)
     {
-        // Vanilla Sandstorm.EmitDust Dust 268 spawn geometry, velocity and weighted palette.
-        float severity = Mathf.Clamp(Manager?.SandstormSeverity ?? 0f, 0f, 1f);
-        float num3 = windSign * Mathf.Lerp(0.9f, 1f, Mathf.Clamp(windAbs, 0f, 1f));
-        float desertCount = Mathf.Max(100, Manager?.PlayerDesertSandTileCount ?? 0);
-        float num4 = 2000f / desertCount;
-        float value = Mathf.Clamp(3f / num4, 0.77f, 1f);
-        float num12 = Mathf.Lerp(0.2f, 0.35f, severity);
-        float num13 = Mathf.Lerp(0.5f, 0.7f, severity);
-        float speedX = (num3 * 5f + (float)GD.RandRange(0.0, 1.0) + num3 * num13 * 20f) *
-            (1f + num12 * 0.5f) * (1f + num12) * value * 60f;
-        float screenWidth = viewport.X;
-        float x = (float)GD.RandRange(0.0, screenWidth + 1000f) - 500f;
+        if (maxExclusive <= 0) return 0;
+        return GD.RandRange(0, maxExclusive - 1);
+    }
+
+    private static Vector2 RollSandSpawnPosition(Vector2 viewport, float windSign)
+    {
+        float x = (float)GD.RandRange(0.0, viewport.X + 1000f) - 500f;
         float y = (float)GD.RandRange(-50.0, 0.0);
         if (GD.RandRange(0, 2) == 0 && windSign > 0f)
-            x = (float)GD.RandRange(-500.0, 0.0);
+            x = (float)GD.RandRange(0.0, 500.0) - 500f;
         else if (GD.RandRange(0, 2) == 0 && windSign < 0f)
-            x = screenWidth + (float)GD.RandRange(0.0, 500.0);
-        if (x < 0f || x > screenWidth)
+            x = (float)GD.RandRange(0.0, 500.0) + viewport.X;
+        if (x < 0f || x > viewport.X)
             y += (float)GD.RandRange(0.0, viewport.Y * 0.9f);
-        // Vanilla WeightedRandom<Color> palette weighted by nearby SceneMetrics tile counts
-        // for normal / corrupt / crimson / hallow sand variants.
+        return new Vector2(x, y);
+    }
+
+    private void SpawnSandParticleAt(Vector2 position, float windSign, float windAbs,
+        int desertCount, float value, float severity, out Vector2 velocityPx)
+    {
+        // Vanilla Sandstorm.EmitDust Dust 268 spawn geometry, velocity and weighted palette.
+        float num3 = windSign * Mathf.Lerp(0.9f, 1f, Mathf.Clamp(windAbs, 0f, 1f));
+        float num12 = Mathf.Lerp(0.2f, 0.35f, severity);
+        float num13 = Mathf.Lerp(0.5f, 0.7f, severity);
+        // Dust.NewDust(position, 10, 10, 268): +rand.Next(6)+4 px position jitter and
+        // base scale 1 + rand(-20,21)*0.01 before snowing/sandstorm scaling.
+        float baseScale = 1f + GD.RandRange(-20, 20) * 0.01f;
+        float velocityY = (2f + (float)GD.RandRange(0.0, 0.2f)) * baseScale * 0.35f;
+        float velocityX = (num3 * 5f + (float)GD.RandRange(0.0, 1.0) +
+            num3 * num13 * 20f) * (1f + num12 * 0.5f) * (1f + num12) * value;
+        velocityY *= (1f + num12 * 0.5f) * (1f + num12) * value;
+        velocityPx = new Vector2(velocityX, velocityY);
+        Vector2 dustPos = position + new Vector2(
+            GD.RandRange(0, 5) + 4, GD.RandRange(0, 5) + 4);
         int paletteIndex = PickSandstormPaletteIndex();
         Color baseColor = SandstormPalette[paletteIndex];
-        float initialY = (2f + (float)GD.RandRange(0.0, 0.2f)) * 0.35f * 60f;
         _particles.Add(new WeatherParticle
         {
             DustId = 268,
             Sub = GD.RandRange(0, 2),
             Kind = 0,
-            Position = new Vector2(x, y),
-            Velocity = new Vector2(speedX, initialY),
+            Position = dustPos,
+            Velocity = velocityPx * 60f,
             Scale = 0.9f,
             Alpha = 1f,
             Tint = new Color(baseColor.R, baseColor.G, baseColor.B, baseColor.A),
         });
     }
+
+    private static bool IsInWorldWithMargin(Vector3I cell, int margin) =>
+        cell.X >= WorldPlan.MinWorldX + margin && cell.X <= WorldPlan.MaxWorldX - margin &&
+        cell.Y >= WorldPlan.MinWorldY + margin && cell.Y <= WorldPlan.SkyCeilingY - margin &&
+        cell.Z >= WorldPlan.MinWorldZ + margin && cell.Z <= WorldPlan.MaxWorldZ - margin;
+
+    private bool IsSandstormSpawnBlockedAtScreen(Vector2 screenPoint)
+    {
+        int overrideValue = Manager?.SandstormTileBlockingOverrideForTest ?? -1;
+        if (overrideValue == 1) return true;
+        if (overrideValue == 0) return false;
+        if (!TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell))
+            return false;
+        if (!IsInWorldWithMargin(cell, 10)) return true;
+        return Manager?.HasAnyWallAtCell(cell) == true;
+    }
+
+    public bool IsSandstormSpawnBlockedForTest(Vector2 screenPoint) =>
+        IsSandstormSpawnBlockedAtScreen(screenPoint);
 
     private void SpawnWindParticle(Vector2 viewport, float windSign, float windAbs)
     {
@@ -893,9 +1028,9 @@ public partial class WeatherOverlay : Control
         return Manager?.HasAnyWallAtCell(cell) == true;
     }
 
-    private bool IsSnowSolidCollisionAtScreen(Vector2 screenPoint, VoxelTool? tool)
+    private bool IsSolidCollisionAtScreen(Vector2 screenPoint, VoxelTool? tool,
+        int overrideValue)
     {
-        int overrideValue = Manager?.SnowTileBlockingOverrideForTest ?? -1;
         if (overrideValue == 0) return false;
         if (overrideValue == 1) return true;
         if (tool == null) return false;
@@ -919,6 +1054,10 @@ public partial class WeatherOverlay : Control
         }
         return false;
     }
+
+    private bool IsSnowSolidCollisionAtScreen(Vector2 screenPoint, VoxelTool? tool) =>
+        IsSolidCollisionAtScreen(screenPoint, tool,
+            Manager?.SnowTileBlockingOverrideForTest ?? -1);
 
     public Vector3I ProjectSnowScreenPointVoxelForTest(Vector2 screenPoint) =>
         TryProjectSnowScreenPoint(SnowTileCellCenter(screenPoint), out Vector3I cell)

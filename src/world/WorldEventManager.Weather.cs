@@ -381,6 +381,22 @@ public partial class WorldEventManager
     private StandardMaterial3D[] _rainDropMaterials = [];
     // Vanilla Sandstorm.EmitDust palette tile groups:
     // 53/396/397, 112/400/398, 234/401/399, 116/403/402.
+    public int SandstormDesertTileCountOverrideForTest { get; set; } = -1;
+    public int SandstormTileBlockingOverrideForTest { get; set; } = -1;
+    public int EffectiveDesertSandTileCount => SandstormDesertTileCountOverrideForTest >= 0
+        ? SandstormDesertTileCountOverrideForTest : _playerDesertSandTileCount;
+    public int SandstormEmitAttemptCountForTest =>
+        _weatherOverlay?.SandstormEmitAttemptCount ?? 0;
+    public int SandstormPassDivisorForTest => _weatherOverlay?.SandstormPassDivisor ?? 0;
+    public int SandstormMaxExtraDustForTest => _weatherOverlay?.SandstormMaxExtraDust ?? 0;
+    public bool IsSandstormSpawnBlockedForTest(Vector2 screenPoint) =>
+        _weatherOverlay?.IsSandstormSpawnBlockedForTest(screenPoint) ?? false;
+    public void AddSandParticleForTest(Vector2 position, float scale, Vector2 velocity) =>
+        _weatherOverlay?.AddSandParticleForTest(position, scale, velocity);
+    public float FirstSandDustScaleForTest => _weatherOverlay?.FirstSandDustScaleForTest ?? 0f;
+    public Vector2 FirstSandDustVelocityForTest =>
+        _weatherOverlay?.FirstSandDustVelocityForTest ?? Vector2.Zero;
+    public int SandDustCountForTest => _weatherOverlay?.SandDustCount ?? 0;
     public int PlayerSandstormYellowTileCount => _playerSandstormYellowTileCount;
     public int PlayerSandstormPurpleTileCount => _playerSandstormPurpleTileCount;
     public int PlayerSandstormCrimsonTileCount => _playerSandstormCrimsonTileCount;

@@ -61,6 +61,9 @@ func _spawn_world() -> Array:
 	world.WorldEvents.DeerclopsSnowOverrideForTest = -1
 	world.WorldEvents.SnowTileBlockingOverrideForTest = -1
 	world.WorldEvents.SnowTileCountOverrideForTest = -1
+	world.WorldEvents.SandstormDesertTileCountOverrideForTest = -1
+	world.WorldEvents.SandstormTileBlockingOverrideForTest = -1
+	world.WorldEvents.WaterStyleFountainOverrideForTest = -1
 	await get_tree().process_frame
 	await get_tree().process_frame
 	return [world, player]
@@ -1242,6 +1245,7 @@ func test_blizzard_audio_lightning_and_cloud_alpha_sky_darkening() -> void:
 	assert_bool(bool(events.SandstormZoneVisible)).is_false()
 	assert_int(int(events.WeatherParticleCount)).override_failure_message(
 		"Sandstorm dust must be zone-limited outside the desert").is_equal(0)
+	events.SandstormDesertTileCountOverrideForTest = 1500
 	events.SetSandstormZoneForTest(true)
 	await get_tree().create_timer(0.15).timeout
 	assert_int(int(events.WeatherParticleCount)).override_failure_message(
@@ -1249,6 +1253,7 @@ func test_blizzard_audio_lightning_and_cloud_alpha_sky_darkening() -> void:
 	events.StopSandstorm()
 	events.SetSandstormZoneForTest(false)
 	events.SetWindForTest(0.0, 0.0)
+	events.SandstormDesertTileCountOverrideForTest = -1
 	await Helper.dispose_world(self, world)
 
 
@@ -2368,6 +2373,7 @@ func test_sandstorm_emit_dust_target_wind_gate_and_lifetime() -> void:
 			intent_changes + 1)
 	events.SandstormSeverityRollOverrideForTest = 1.0
 
+	events.SandstormDesertTileCountOverrideForTest = 1500
 	events.SetWindForTest(0.7, 0.7)
 	events.SetSandstormZoneForTest(true)
 	events.StartSandstorm()
@@ -2397,6 +2403,106 @@ func test_sandstorm_emit_dust_target_wind_gate_and_lifetime() -> void:
 	events.AdvanceWeatherOverlayForTest(1.0)
 	assert_int(int(events.SandstormDustTargetCount)).is_equal(0)
 	assert_int(int(events.WeatherParticleCount)).is_equal(0)
+	events.SandstormDesertTileCountOverrideForTest = -1
+	await Helper.dispose_world(self, world)
+
+
+func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.ClearWeatherParticlesForTest()
+
+	# 1. EmitDust attempt counts and probability divisors from vanilla formulas.
+	events.SandstormDesertTileCountOverrideForTest = 1500
+	events.SetWindForTest(0.7, 0.7)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(2.0)
+	var severity := float(events.SandstormSeverity)
+	assert_float(severity).is_greater(0.0)
+	events.SandstormTileBlockingOverrideForTest = 1
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(events.SandstormPassDivisorForTest).override_failure_message(
+		"desert count 1500 -> int(2000/1500)=1 -> rand.Next(1) always 0").is_equal(0)
+	assert_int(events.SandstormMaxExtraDustForTest).override_failure_message(
+		"value=1 -> amount=1 -> maxValue2=10").is_equal(10)
+	assert_int(events.SandstormEmitAttemptCountForTest).override_failure_message(
+		"EmitDust attempts per tick = ceil(20*Severity)").is_equal(int(ceil(20.0 * severity)))
+	assert_int(events.SandDustCountForTest).override_failure_message(
+		"Blocking override must reject all dust spawns").is_equal(0)
+	events.SandstormTileBlockingOverrideForTest = 0
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(events.SandDustCountForTest).override_failure_message(
+		"Unblocked EmitDust must spawn Dust 268 within the num9 budget").is_greater(0)
+	# desert count 200 -> int(2000/200)=10 -> divisor 10/4=2, value .77 -> maxValue2=1.
+	events.ClearWeatherParticlesForTest()
+	events.SandstormDesertTileCountOverrideForTest = 200
+	events.SandstormTileBlockingOverrideForTest = 1
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(events.SandstormPassDivisorForTest).is_equal(2)
+	assert_int(events.SandstormMaxExtraDustForTest).is_equal(1)
+
+	# 2. Per-pixel tile lookup: InWorld margin, wall blocks, active block does not.
+	events.SandstormTileBlockingOverrideForTest = -1
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var probe := Vector2(
+		floor(viewport_size.x / 32.0) * 16.0 + 8.0,
+		floor(viewport_size.y / 32.0) * 16.0 + 8.0)
+	var cell: Vector3i = events.SnowScreenPointCellForTest(probe)
+	var tool = terrain.get_voxel_tool()
+	tool.channel = VoxelBuffer.CHANNEL_TYPE
+	tool.set_voxel(cell, 0)
+	assert_bool(events.IsSandstormSpawnBlockedForTest(probe)).is_false()
+	tool.set_voxel(cell, int(world.GetBlockModel("Stone")))
+	assert_bool(events.IsSandstormSpawnBlockedForTest(probe)).override_failure_message(
+		"EmitDust only checks tile.wall; an active solid tile does not block").is_false()
+	assert_bool(world.Walls.PlaceWall(cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0), "WoodWall")).is_true()
+	assert_bool(events.IsSandstormSpawnBlockedForTest(probe)).override_failure_message(
+		"tile.wall != 0 must reject EmitDust spawn").is_true()
+	world.Walls.RemoveWall(cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0))
+	assert_bool(events.IsSandstormSpawnBlockedForTest(probe + Vector2(100000.0, 100000.0))).override_failure_message(
+		"WorldGen.InWorld(x,y,10) must reject far out-of-world spawn points").is_true()
+	tool.set_voxel(cell, 0)
+
+	# 3. Dust 268 update: solid collision scale*0.9 velocity*0.25, else sine Y.
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.SetWindForTest(0.0, 0.0)
+	events.ClearWeatherParticlesForTest()
+	var collision_cell: Vector3i = events.SnowRawScreenPointCellForTest(probe)
+	tool.set_voxel(collision_cell, int(world.GetBlockModel("Stone")))
+	events.AddSandParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(events.FirstSandDustScaleForTest).override_failure_message(
+		"Dust 268 collision: (1.0 + 0.01) * 0.9 = 0.909").is_equal_approx(0.909, 0.0005)
+	assert_float(events.FirstSandDustVelocityForTest.y).override_failure_message(
+		"Dust 268 collision: 600 * 1.0050251 * 0.25 = 150.75").is_equal_approx(150.7538, 0.05)
+	tool.set_voxel(collision_cell, 0)
+	events.ClearWeatherParticlesForTest()
+	events.AddSandParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(events.FirstSandDustScaleForTest).override_failure_message(
+		"Open air Dust 268 scale += 0.01/tick while ShowSandstormVisuals").is_equal_approx(1.01, 0.0005)
+	var expected_sine_y := (sin(probe.x * 0.004398) * 2.0 + 3.0) * 60.0
+	assert_float(events.FirstSandDustVelocityForTest.y).override_failure_message(
+		"Open air Dust 268 velocity.Y = (sin(X*0.004398)*2+3) px/tick").is_equal_approx(
+			expected_sine_y, 0.1)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SandstormDesertTileCountOverrideForTest = -1
+	events.SandstormTileBlockingOverrideForTest = -1
+	events.ClearWeatherParticlesForTest()
 	await Helper.dispose_world(self, world)
 
 

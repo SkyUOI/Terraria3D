@@ -10,7 +10,7 @@ namespace Terraria3D.entities.enemies;
 /// Vanilla AI_008 casters (NPC.cs 17741-18380 with AI_AttemptToFindTeleportSpot
 /// 16191-16252): NPC 24 Fire Imp, 29 Goblin Sorcerer, 32 Dark Caster, 45 Tim,
 /// 172 Rune Wizard, 281/282 Ragged Caster, 283/284 Necromancer, 285/286
-/// Diabolist and 533 Desert Djinn.
+/// Diabolist, 533 Desert Djinn and 693 Librarian Skeleton.
 /// The 2D screen pixel state (X right, Y down) maps to world +X / -Y with a
 /// fixed spawn Z plane; gravity/tile collision remain on the engine body.
 /// Per tick: TargetClosest direction, velocity.X *= 0.93 (stop dead-zone
@@ -26,15 +26,20 @@ namespace Terraria3D.entities.enemies;
 /// spawns NPC 25 Burning Sphere; 29/32/45 at 25 spawn NPC 30 Chaos Ball /
 /// 33 Water Sphere / 665 Chaos Ball Tim; 172 fires Projectile 129; 281-286
 /// fire Projectiles 293/290/291; 533 fires Projectile 596 waves every 30
-/// ticks while ai1/30 < 5.
+/// ticks while ai1/30 < 5; 693 teleports near Books tiles (TileID 50) via
+/// AI_AttemptToFindTeleportSpotNearBooks or falls back to the normal search,
+/// and fires Projectile 1092 at a nearby book tile center or a 30x15 px
+/// random ellipse offset.
 /// 3D mapping/deviation notes: the 2D tile above the floor maps to the same
 /// voxel column; the dungeon-wall test uses the player's active Dungeon biome
 /// while inside the 3D wall-face world; teleport dust uses 50-puff
 /// VanillaDustBurst approximations (ids 6/27/172/106/173/174/175) and ambient
 /// dust/lighting is omitted; hostile projectiles use BossHazardProjectile with
 /// vanilla spawn position/velocity/damage/lifetime while projectile-specific
-/// AIs (290 extraUpdates beam, 291 stop-at-target, 596 end-of-life burst/alpha)
-/// are approximated; type 693 LibrarianSkeleton is not ported yet.
+/// AIs (290 extraUpdates beam, 291 stop-at-target, 596 end-of-life burst/alpha,
+/// 1092 visuals/book sprite) are approximated; tile 50 Books is not present in
+/// the 3D voxel layer so runtime 693 runs use the random-offset fallback while
+/// pure tests cover book-tile selection.
 /// </summary>
 public partial class Enemy
 {
@@ -53,6 +58,7 @@ public partial class Enemy
         DiabolistRed,
         DiabolistWhite,
         DesertDjinn,
+        LibrarianSkeleton,
     }
 
     public const float CasterPixel = 0.03125f;
@@ -120,6 +126,32 @@ public partial class Enemy
     public const float DiabolistProjectileSpeedPxPerTick = 8f;
     public const int NecromancerAimJitterPx = 30;
     public const float NecromancerPlayerVelocityLeadTicks = 10f;
+    public const int LibrarianBookScanWidth = 20;
+    public const int LibrarianBookScanHeight = 30;
+    public const int LibrarianBookScanXOffset = 10;
+    public const int LibrarianBookScanYOffset = 20;
+    public const int LibrarianBookMaxNearby = 20;
+    public const int LibrarianTeleportBookRange = 30;
+    public const int LibrarianTeleportBookAttempts = 100;
+    public const int LibrarianTeleportMaxDistanceTiles = 125;
+    public const int LibrarianBookHitboxInflatePx = 80;
+    public const int LibrarianLocalAi1OnSpawn = 150;
+    public const int LibrarianLocalAi1OnTeleport = 650;
+    public const int LibrarianLocalAi2OnHit = 10;
+    public const int LibrarianBookProjectileId = 1092;
+    public const int LibrarianBookProjectileDamage = 13;
+    public const int LibrarianBookProjectileLifeTicks = 420;
+    public const float LibrarianBookProjectileAi1 = 45f;
+    public const int LibrarianProjectileHoverTicks = 45;
+    public const float LibrarianProjectileLaunchSpeedPxPerTick = 9f;
+    public const float LibrarianProjectileInitialUpPxPerTick = 3f;
+    public const float LibrarianFallbackRadiusXPx = 30f;
+    public const float LibrarianFallbackRadiusYPx = 15f;
+    public const float LibrarianFallbackAngleSteps = 360f;
+    public const float LibrarianFallbackMagnitudeSteps = 1000f;
+    public const int LibrarianDustId = 269;
+    public const int DefaultWorldMaxTilesX = 8400;
+    public const int DefaultWorldMaxTilesY = 2400;
 
     public struct CasterAi008State
     {
@@ -165,6 +197,10 @@ public partial class Enemy
         public Func<int, int, bool>? IsSolidTile;
         public Func<int, int, bool>? IsLavaTile;
         public Func<int, int, bool>? IsDungeonWallTile;
+        public Func<int, int, bool>? IsBookTile;
+        public Func<int, int, bool>? InWorldTile;
+        public int WorldMaxTilesX;
+        public int WorldMaxTilesY;
         public IReadOnlyList<CasterAi008PlayerRect>? TeleportPlayers;
     }
 
@@ -250,6 +286,8 @@ public partial class Enemy
     public float CasterLastProjectileYPx { get; private set; }
     public float CasterAlpha => _casterState.Alpha;
     public float CasterLocalAi0 => _casterState.LocalAi0;
+    public float CasterLocalAi1 => _casterState.LocalAi1;
+    public float CasterLocalAi2 => _casterState.LocalAi2;
     public float CasterLocalAi3 => _casterState.LocalAi3;
 
     public static int GetAi008HeightPx(CasterAiKind kind) => kind switch
@@ -266,7 +304,7 @@ public partial class Enemy
         kind is CasterAiKind.DarkCaster or CasterAiKind.RaggedCaster or
             CasterAiKind.RaggedCasterOpenCoat or CasterAiKind.Necromancer or
             CasterAiKind.NecromancerArmored or CasterAiKind.DiabolistRed or
-            CasterAiKind.DiabolistWhite;
+            CasterAiKind.DiabolistWhite or CasterAiKind.LibrarianSkeleton;
 
     public static int CasterTeleportDustId(CasterAiKind kind) => kind switch
     {
@@ -277,6 +315,7 @@ public partial class Enemy
         CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat => 175,
         CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored => 173,
         CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite => 174,
+        CasterAiKind.LibrarianSkeleton => LibrarianDustId,
         _ => 6,
     };
 
@@ -286,6 +325,7 @@ public partial class Enemy
         CasterAiKind.Necromancer or CasterAiKind.NecromancerArmored => 1.4f,
         CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite => 1.5f,
         CasterAiKind.RaggedCaster or CasterAiKind.RaggedCasterOpenCoat => 1.5f,
+        CasterAiKind.LibrarianSkeleton => 1.5f,
         _ => 2.5f,
     };
 
@@ -324,6 +364,11 @@ public partial class Enemy
             default:
                 state.Ai0 = 400f;
                 break;
+        }
+        if (kind == CasterAiKind.LibrarianSkeleton)
+        {
+            state.LocalAi1 = state.LocalAi0 + 250f;
+            state.LocalAi2 = LibrarianLocalAi2OnHit;
         }
     }
 
@@ -457,6 +502,201 @@ public partial class Enemy
         return found;
     }
 
+    private static bool PlayerRectHitsBox(float boxLeft, float boxTop,
+        float boxRight, float boxBottom,
+        IReadOnlyList<CasterAi008PlayerRect>? players)
+    {
+        if (players == null) return false;
+        foreach (CasterAi008PlayerRect player in players)
+        {
+            float pLeft = player.Left;
+            float pTop = player.Top;
+            float pRight = pLeft + player.Width;
+            float pBottom = pTop + player.Height;
+            int modX = (int)(player.VelocityXPx * 20f);
+            int modY = (int)(player.VelocityYPx * 20f);
+            float uLeft = MathF.Min(pLeft, pLeft + modX);
+            float uTop = MathF.Min(pTop, pTop + modY);
+            float uRight = MathF.Max(pRight, pRight + modX);
+            float uBottom = MathF.Max(pBottom, pBottom + modY);
+            if (uLeft < boxRight && uRight > boxLeft &&
+                uTop < boxBottom && uBottom > boxTop)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Vanilla AI_FindNearbyBook (NPC.cs 52511-52560): row-major scan
+    /// clamped to world bounds; collects active Books tiles (TileID 50) and
+    /// returns one chosen by Main.rand.Next(count).</summary>
+    public static bool TryFindAi008NearbyBook(int searchTileX, int searchTileY,
+        int searchWidth, int searchHeight, int worldMaxTilesX,
+        int worldMaxTilesY, Func<int, int, bool> isBookTile,
+        CasterAi008NextInt nextInt, out int bookTileX, out int bookTileY)
+    {
+        bookTileX = 0;
+        bookTileY = 0;
+        int maxX = worldMaxTilesX > 0 ? worldMaxTilesX : DefaultWorldMaxTilesX;
+        int maxY = worldMaxTilesY > 0 ? worldMaxTilesY : DefaultWorldMaxTilesY;
+        int minX = Math.Max(0, searchTileX);
+        int endX = Math.Min(searchTileX + searchWidth, maxX);
+        int minY = Math.Max(0, searchTileY);
+        int endY = Math.Min(searchTileY + searchHeight, maxY);
+        Span<(int X, int Y)> books = stackalloc (int, int)[LibrarianBookMaxNearby];
+        int count = 0;
+        for (int y = minY; y < endY && count < LibrarianBookMaxNearby; y++)
+        {
+            for (int x = minX; x < endX; x++)
+            {
+                if (!isBookTile(x, y)) continue;
+                books[count++] = (x, y);
+                if (count >= LibrarianBookMaxNearby) break;
+            }
+        }
+        if (count == 0) return false;
+        int pick = nextInt(0, count);
+        if (pick < 0 || pick >= count) pick = 0;
+        bookTileX = books[pick].X;
+        bookTileY = books[pick].Y;
+        return true;
+    }
+
+    private static bool TrySearchWallForBook(int x, int startY, bool downwards,
+        int worldMaxTilesY, Func<int, int, bool> isActiveTile,
+        Func<int, int, bool> isSolidTile, Func<int, int, bool> isBookTile,
+        IReadOnlyList<CasterAi008PlayerRect>? players, out int bookX,
+        out int bookY, out bool outOfBounds)
+    {
+        bookX = 0;
+        bookY = 0;
+        outOfBounds = false;
+        int maxY = worldMaxTilesY > 0 ? worldMaxTilesY : DefaultWorldMaxTilesY;
+        int step = downwards ? 1 : -1;
+        int y = startY;
+        while (true)
+        {
+            y += step;
+            if (y < 0 || y >= maxY)
+            {
+                outOfBounds = true;
+                return false;
+            }
+            bool active = isActiveTile(x, y);
+            if (!active || !isBookTile(x, y))
+            {
+                // do/while condition: loop while tile is inactive or non-solid
+                if (!active || !isSolidTile(x, y)) continue;
+                return false;
+            }
+            float left = x * 16f - LibrarianBookHitboxInflatePx;
+            float top = y * 16f - LibrarianBookHitboxInflatePx;
+            float right = x * 16f + 16f + LibrarianBookHitboxInflatePx;
+            float bottom = y * 16f + 16f + LibrarianBookHitboxInflatePx;
+            if (PlayerRectHitsBox(left, top, right, bottom, players))
+                return false;
+            bookX = x;
+            bookY = y;
+            return true;
+        }
+    }
+
+    /// <summary>Vanilla AI_AttemptToFindTeleportSpotNearBooks (NPC.cs
+    /// 16254-16420). Returns the final teleport tile (book tile shifted by
+    /// -stepX on X and +1 on Y) after walking along dungeon walls to find an
+    /// active Books tile whose ±80 px box does not intersect any player.</summary>
+    public static bool TryFindAi008TeleportSpotNearBooks(
+        float selfCenterXPx, float selfCenterYPx, float targetCenterXPx,
+        float targetCenterYPx, int maxRangeInTiles, int worldMaxTilesX,
+        int worldMaxTilesY, IReadOnlyList<CasterAi008PlayerRect>? players,
+        Func<int, int, bool> isActiveTile, Func<int, int, bool> isSolidTile,
+        Func<int, int, bool> isDungeonWallTile, Func<int, int, bool> isBookTile,
+        Func<int, int, bool> inWorldTile, CasterAi008NextInt nextInt,
+        out int destinationTileX, out int destinationTileY)
+    {
+        destinationTileX = 0;
+        destinationTileY = 0;
+        int selfTileX = (int)selfCenterXPx / 16;
+        int selfTileY = (int)selfCenterYPx / 16;
+        int targetTileX = (int)targetCenterXPx / 16;
+        int targetTileY = (int)targetCenterYPx / 16;
+        int ddx = selfTileX - targetTileX;
+        int ddy = selfTileY - targetTileY;
+        if (Math.Sqrt(ddx * ddx + ddy * ddy) >
+            LibrarianTeleportMaxDistanceTiles)
+            return false;
+        int maxXWorld = worldMaxTilesX > 0 ? worldMaxTilesX : DefaultWorldMaxTilesX;
+        int maxYWorld = worldMaxTilesY > 0 ? worldMaxTilesY : DefaultWorldMaxTilesY;
+        int stepX = nextInt(0, 2) * 2 - 1;
+        for (int attempt = 0; attempt < LibrarianTeleportBookAttempts; attempt++)
+        {
+            int tileX = nextInt(targetTileX - maxRangeInTiles,
+                targetTileX + maxRangeInTiles + 1);
+            int tileY = nextInt(targetTileY - maxRangeInTiles,
+                targetTileY + maxRangeInTiles + 1);
+            if (!inWorldTile(tileX, tileY))
+                return false;
+            if (!isDungeonWallTile(tileX, tileY) ||
+                isActiveTile(tileX, tileY))
+                continue;
+
+            stepX *= -1;
+            bool outOfBounds = false;
+            int minX = Math.Max(0, targetTileX - maxRangeInTiles);
+            int maxX = Math.Min(maxXWorld - 1, targetTileX + maxRangeInTiles);
+            bool foundWall = false;
+            while (true)
+            {
+                tileX += stepX;
+                if (tileX < minX || tileX > maxX)
+                {
+                    outOfBounds = true;
+                    break;
+                }
+                if (isActiveTile(tileX, tileY) && isSolidTile(tileX, tileY))
+                {
+                    foundWall = true;
+                    break;
+                }
+            }
+            if (outOfBounds || !foundWall)
+                continue;
+            tileX -= stepX;
+            int searchY = tileY;
+            while (TrySearchWallForBook(tileX, searchY, true, maxYWorld,
+                isActiveTile, isSolidTile, isBookTile, players,
+                out int bookX, out int bookY, out outOfBounds))
+            {
+                if (Math.Abs(bookX - selfTileX) <= 1 &&
+                    Math.Abs(bookY - selfTileY) <= 1)
+                {
+                    searchY = bookY;
+                    continue;
+                }
+                destinationTileX = bookX - stepX;
+                destinationTileY = bookY + 1;
+                return true;
+            }
+            if (outOfBounds)
+                continue;
+            searchY = tileY;
+            while (TrySearchWallForBook(tileX, searchY, false, maxYWorld,
+                isActiveTile, isSolidTile, isBookTile, players,
+                out int bookX, out int bookY, out outOfBounds))
+            {
+                if (Math.Abs(bookX - selfTileX) <= 1 &&
+                    Math.Abs(bookY - selfTileY) <= 1)
+                {
+                    searchY = bookY;
+                    continue;
+                }
+                destinationTileX = bookX - stepX;
+                destinationTileY = bookY + 1;
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>One fixed 60 Hz AI_008 caster tick (pure).</summary>
     public static CasterAi008State StepAi008State(CasterAi008State state,
         CasterAiKind kind, in CasterAi008Context ctx,
@@ -479,7 +719,11 @@ public partial class Enemy
             state.VelocityXPx = 0f;
 
         if (state.Ai0 == 0f)
+        {
             state.Ai0 = CasterDefaultTicket;
+            if (kind == CasterAiKind.LibrarianSkeleton)
+                state.LocalAi1 = LibrarianLocalAi1OnSpawn;
+        }
 
         if (kind == CasterAiKind.RuneWizard)
         {
@@ -504,6 +748,14 @@ public partial class Enemy
         }
 
         state.Ai0 += 1f;
+        if (kind == CasterAiKind.LibrarianSkeleton)
+        {
+            state.LocalAi0 += 1f;
+            if (state.LocalAi2 > 0f)
+                state.LocalAi2 -= 1f;
+            if (state.LocalAi3 == 0f && state.LocalAi0 > 1f)
+                state.LocalAi3 = state.Direction;
+        }
 
         bool flag5 = Ai008InFiringDistance(state.CenterXPx, state.CenterYPx,
             ctx.PlayerCenterXPx, ctx.PlayerCenterYPx);
@@ -590,7 +842,22 @@ public partial class Enemy
             bool found = false;
             int destX = 0;
             int destY = 0;
-            if (ctx.IsActiveTile != null && ctx.IsSolidTile != null &&
+            if (kind == CasterAiKind.LibrarianSkeleton &&
+                ctx.IsActiveTile != null && ctx.IsSolidTile != null &&
+                ctx.IsDungeonWallTile != null && ctx.IsBookTile != null &&
+                ctx.InWorldTile != null)
+            {
+                found = TryFindAi008TeleportSpotNearBooks(
+                    state.CenterXPx, state.CenterYPx,
+                    ctx.PlayerCenterXPx, ctx.PlayerCenterYPx,
+                    LibrarianTeleportBookRange,
+                    ctx.WorldMaxTilesX > 0 ? ctx.WorldMaxTilesX : DefaultWorldMaxTilesX,
+                    ctx.WorldMaxTilesY > 0 ? ctx.WorldMaxTilesY : DefaultWorldMaxTilesY,
+                    ctx.TeleportPlayers, ctx.IsActiveTile, ctx.IsSolidTile,
+                    ctx.IsDungeonWallTile, ctx.IsBookTile, ctx.InWorldTile,
+                    nextInt, out destX, out destY);
+            }
+            if (!found && ctx.IsActiveTile != null && ctx.IsSolidTile != null &&
                 ctx.IsLavaTile != null && ctx.IsDungeonWallTile != null)
             {
                 found = TryFindAi008TeleportSpot(
@@ -608,6 +875,12 @@ public partial class Enemy
                 state.Ai3 = destY;
             }
             events.NetUpdate = true;
+            if (kind == CasterAiKind.LibrarianSkeleton)
+            {
+                state.LocalAi0 = 0f;
+                state.LocalAi1 = LibrarianLocalAi1OnTeleport;
+                state.LocalAi3 = 0f;
+            }
         }
 
         if (state.Ai1 > 0f)
@@ -660,6 +933,10 @@ public partial class Enemy
                             CasterAiKind.DiabolistRed or CasterAiKind.DiabolistWhite)
                         {
                             PlanDungeonCasterBolt(ref state, kind, in ctx, nextInt, events);
+                        }
+                        else if (kind == CasterAiKind.LibrarianSkeleton)
+                        {
+                            PlanLibrarianBook(ref state, in ctx, nextInt, events);
                         }
                         else if (kind == CasterAiKind.GoblinSorcerer)
                         {
@@ -827,6 +1104,60 @@ public partial class Enemy
         }
     }
 
+    private static void PlanLibrarianBook(ref CasterAi008State state,
+        in CasterAi008Context ctx, CasterAi008NextInt nextInt,
+        CasterAi008Events events)
+    {
+        // Vanilla type 693: search (centerTileX-10, centerTileY-20) 20x30 for
+        // an active Books tile (TileID 50), spawn at its tile center; otherwise
+        // spawn at center + Main.rand.NextVector2Circular(30, 15).
+        int searchX = (int)state.CenterXPx / 16 - LibrarianBookScanXOffset;
+        int searchY = (int)state.CenterYPx / 16 - LibrarianBookScanYOffset;
+        bool foundBook = false;
+        int bookX = 0;
+        int bookY = 0;
+        if (ctx.IsBookTile != null)
+        {
+            int maxX = ctx.WorldMaxTilesX > 0
+                ? ctx.WorldMaxTilesX : DefaultWorldMaxTilesX;
+            int maxY = ctx.WorldMaxTilesY > 0
+                ? ctx.WorldMaxTilesY : DefaultWorldMaxTilesY;
+            foundBook = TryFindAi008NearbyBook(searchX, searchY,
+                LibrarianBookScanWidth, LibrarianBookScanHeight, maxX, maxY,
+                ctx.IsBookTile, nextInt, out bookX, out bookY);
+        }
+        float spawnX;
+        float spawnY;
+        if (foundBook)
+        {
+            spawnX = bookX * 16f + 8f;
+            spawnY = bookY * 16f + 8f;
+        }
+        else
+        {
+            // Deterministic stand-in for Main.rand.NextVector2Circular using
+            // nextInt steps: uniform angle in [0,360) and radius fraction in
+            // [0,1] on an ellipse 30x15 px.
+            int angleSteps = nextInt(0, (int)LibrarianFallbackAngleSteps);
+            int magnitudeSteps = nextInt(0,
+                (int)LibrarianFallbackMagnitudeSteps + 1);
+            float angle = angleSteps * (MathF.PI / 180f);
+            float magnitude = magnitudeSteps / LibrarianFallbackMagnitudeSteps;
+            spawnX = state.CenterXPx +
+                MathF.Cos(angle) * LibrarianFallbackRadiusXPx * magnitude;
+            spawnY = state.CenterYPx +
+                MathF.Sin(angle) * LibrarianFallbackRadiusYPx * magnitude;
+        }
+        events.SpawnProjectile = true;
+        events.SpawnProjectileId = LibrarianBookProjectileId;
+        events.SpawnProjectileXPx = spawnX;
+        events.SpawnProjectileYPx = spawnY;
+        events.SpawnProjectileVelocityXPxPerTick = 0f;
+        events.SpawnProjectileVelocityYPxPerTick = 0f;
+        events.SpawnProjectileDamage = LibrarianBookProjectileDamage;
+        events.SpawnProjectileLifeTicks = LibrarianBookProjectileLifeTicks;
+    }
+
     private void ConfigureCaster()
     {
         _casterActive = true;
@@ -844,6 +1175,7 @@ public partial class Enemy
             "DiabolistRed" => CasterAiKind.DiabolistRed,
             "DiabolistWhite" => CasterAiKind.DiabolistWhite,
             "DesertDjinn" => CasterAiKind.DesertDjinn,
+            "LibrarianSkeleton" => CasterAiKind.LibrarianSkeleton,
             _ => CasterAiKind.None,
         };
         _casterState = default;
@@ -999,6 +1331,13 @@ public partial class Enemy
             return main.FluidSystem.GetFluidAt(world) == FluidType.Lava;
         }
         bool dungeonWallCell(int tileX, int tileY) => dungeonWall;
+        // TileID.Books (50) is a dungeon decoration tile with no voxel-layer
+        // representation in Terraria3D; the book search falls back to the
+        // vanilla random-offset spawn, while pure C# tests cover book hits.
+        bool bookCell(int tileX, int tileY) => false;
+        bool inWorldCell(int tileX, int tileY) =>
+            tileX >= 0 && tileY >= 0 &&
+            tileX < DefaultWorldMaxTilesX && tileY < DefaultWorldMaxTilesY;
 
         if (_casterHitResetPending)
         {
@@ -1024,6 +1363,10 @@ public partial class Enemy
             IsSolidTile = solidCell,
             IsLavaTile = lavaCell,
             IsDungeonWallTile = dungeonWallCell,
+            IsBookTile = bookCell,
+            InWorldTile = inWorldCell,
+            WorldMaxTilesX = DefaultWorldMaxTilesX,
+            WorldMaxTilesY = DefaultWorldMaxTilesY,
             TeleportPlayers = teleportPlayers,
         };
         _casterState = StepAi008State(_casterState, _casterKind, ctx,
@@ -1129,6 +1472,16 @@ public partial class Enemy
                 radius = 0.25f;
                 disableTerrain = true;
                 break;
+            case 1092:
+                // Vanilla type 1092: initial upward -3 px/tick, 45-tick hover,
+                // then 9 px/tick straight at the target with tile collision.
+                color = new Color(0.85f, 0.35f, 0.75f);
+                radius = 0.22f;
+                disableTerrain = false;
+                velocity = new Vector3(0f,
+                    LibrarianProjectileInitialUpPxPerTick * CasterPixel * 60f,
+                    0f);
+                break;
             default:
                 color = new Color(0.8f, 0.4f, 0.8f);
                 radius = 0.2f;
@@ -1147,6 +1500,16 @@ public partial class Enemy
             proj.HomingDelaySeconds = 0f;
             proj.HomingTurnRatePerSecond = 60f / 101f;
             proj.HomingTargetSpeed = 3f * CasterPixel * 60f;
+        }
+        else if (_casterEvents.SpawnProjectileId == LibrarianBookProjectileId)
+        {
+            // Vanilla AI_18 type 1092: hover for ai1=45 ticks then snap to
+            // 9 px/tick toward the player after the hover expires.
+            proj.HomingDelaySeconds = LibrarianProjectileHoverTicks / 60f;
+            proj.HomingTurnRatePerSecond = 60f;
+            proj.HomingTargetSpeed =
+                LibrarianProjectileLaunchSpeedPxPerTick * CasterPixel * 60f;
+            proj.HomingMinDistance = 0f;
         }
     }
 

@@ -224,7 +224,7 @@ public partial class Enemy : Entity
         if (TypeId is "DarkCaster" or "Tim" or "FireImp" or "GoblinSorcerer" or
             "RuneWizard" or "RaggedCaster" or "RaggedCasterOpenCoat" or
             "Necromancer" or "NecromancerArmored" or "DiabolistRed" or
-            "DiabolistWhite" or "DesertDjinn")
+            "DiabolistWhite" or "DesertDjinn" or "LibrarianSkeleton")
             ConfigureCaster();
         if (TypeId is "BurningSphere" or "WaterSphere" or "ChaosBall" or "ChaosBallTim")
             ConfigureHomingShot();

@@ -696,6 +696,51 @@ public partial class MultiplayerManager
         StormLightningVisualPacketsReceived++;
     }
 
+    public int StormLightningRemoteHitsSent { get; private set; }
+    public int StormLightningRemoteHitsReceived { get; private set; }
+
+    public List<(long PeerId, Vector3 Position)> GetRemotePlayerAvatarPositions()
+    {
+        var result = new List<(long, Vector3)>();
+        foreach (var (peerId, avatar) in _remotes)
+            if (avatar != null && GodotObject.IsInstanceValid(avatar))
+                result.Add((peerId, avatar.GlobalPosition));
+        return result;
+    }
+
+    public void RegisterRemoteAvatarPositionForTest(long peerId, Vector3 position)
+    {
+        EnsureRemote(peerId, $"Remote{peerId}");
+        if (_remotes.TryGetValue(peerId, out var avatar) && GodotObject.IsInstanceValid(avatar))
+            avatar.GlobalPosition = position;
+    }
+
+    public void SendStormLightningRemoteHit(long peerId, float rawDamage, Vector3 knockbackDir, bool greenHeal)
+    {
+        if (!IsHosting || peerId <= 1) return;
+        RpcId(peerId, nameof(ClientStormLightningRemoteHit), rawDamage, knockbackDir, greenHeal);
+        StormLightningRemoteHitsSent++;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientStormLightningRemoteHit(float rawDamage, Vector3 knockbackDir, bool greenHeal)
+    {
+        if (IsHosting) return;
+        var main = MainScene;
+        var player = main?.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead) return;
+        if (greenHeal)
+        {
+            int heal = Math.Min(80, Math.Max(0, player.EffectiveMaxHealth - player.Health));
+            if (heal > 0) player.Health += heal;
+        }
+        else
+        {
+            player.TakeDamage(Math.Max(1, (int)rawDamage), knockbackDir, 0f, entities.DamageType.Contact);
+        }
+        StormLightningRemoteHitsReceived++;
+    }
+
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     public void ClientWeatherSnapshot(bool raining, float maxRaining, float cloudAlpha, float rainTime,
         float windCurrent, float windTarget, bool sandstormHappening, int sandstormTimeLeft,

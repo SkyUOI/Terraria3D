@@ -430,14 +430,16 @@ public partial class WeatherOverlay : Control
         if (texture == null) return;
         float frameHeight = texture.GetHeight() / 6f;
         Rect2 frameRect = new(0f, 0f, texture.GetWidth(), frameHeight);
-        float referenceScale = GetViewport().GetVisibleRect().Size.Y / 900f;
+        const float pixelWorldSize = 0.03125f;
+        Vector3 cameraRight = camera.GlobalTransform.Basis.X;
+        Vector3 cameraUp = camera.GlobalTransform.Basis.Y;
         foreach (var particle in manager.ActiveStormLightningWindupParticles)
         {
             if (camera.IsPositionBehind(particle.WorldPosition)) continue;
             Vector2 screen = camera.UnprojectPosition(particle.WorldPosition);
             float t = particle.NormalizedAge;
             float alpha = Mathf.Clamp(t, 0f, 1f) * Mathf.Clamp((1f - t) / 0.1f, 0f, 1f);
-            if (alpha <= 0.001f) continue;
+            if (alpha <= 0.0001f) continue;
             float angle = 0f;
             if (particle.WorldVelocityPerSecond.LengthSquared() > 0.0001f)
             {
@@ -445,11 +447,18 @@ public partial class WeatherOverlay : Control
                 if (!camera.IsPositionBehind(ahead))
                     angle = (camera.UnprojectPosition(ahead) - screen).Angle();
             }
+            // World-anchored vanilla sprite size: 22px * (1.5, 0.75) at 16 px = 1 voxel.
+            Vector3 edgeX = particle.WorldPosition +
+                cameraRight * (frameRect.Size.X * 1.5f * pixelWorldSize * particle.Scale);
+            Vector3 edgeY = particle.WorldPosition +
+                cameraUp * (frameRect.Size.Y * 0.75f * pixelWorldSize * particle.Scale);
+            if (camera.IsPositionBehind(edgeX) || camera.IsPositionBehind(edgeY)) continue;
+            Vector2 size = new(
+                (camera.UnprojectPosition(edgeX) - screen).Length(),
+                (camera.UnprojectPosition(edgeY) - screen).Length());
             Color color = particle.Tint;
             color.A = alpha;
             var region = new Rect2(0f, particle.Frame * frameHeight, texture.GetWidth(), frameHeight);
-            Vector2 size = new Vector2(frameRect.Size.X * 1.5f, frameRect.Size.Y * 0.75f) *
-                particle.Scale * referenceScale;
             DrawSetTransform(screen, angle, Vector2.One);
             DrawTextureRectRegion(texture, new Rect2(-size * 0.5f, size), region, color);
             DrawSetTransform(Vector2.Zero, 0f, Vector2.One);

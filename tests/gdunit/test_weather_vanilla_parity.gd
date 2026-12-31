@@ -673,6 +673,63 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 		assert_int(int(leaf.PierceRemaining)).is_equal(3)
 		assert_float(float(leaf.LifeSeconds)).is_equal_approx(2.0, 0.001)
 		assert_bool(str(leaf.SpriteName).begins_with("Projectile_40")).is_true()
+	# Leaf Dust 6 trail + OnFire 3-6s on nearby hostile.
+	events.set_process(false)
+	world.SpawnManager.MaxSpawns = 50
+	world.SpawnManager.SpawnMinion("GreenSlime", terrain.to_global(
+		Vector3(target.x + 0.5, target.y + 0.5, target.z + 0.5)))
+	await get_tree().process_frame
+	var slime: Node = null
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(node) and str(node.TypeId) == "GreenSlime":
+			slime = node
+			break
+	if slime != null:
+		if slime.has_node("Ai"):
+			slime.get_node("Ai").set_physics_process(false)
+		slime.set_physics_process(false)
+		slime.Health.MaxHealth = 100000
+		slime.Health.CurrentHealth = 100000
+	for _i in range(6):
+		await get_tree().physics_frame
+	var leaf_nodes := get_tree().get_nodes_in_group("storm_lightning_leaf")
+	if slime != null and leaf_nodes.size() > 0 and is_instance_valid(leaf_nodes[0]):
+		slime.global_position = leaf_nodes[0].global_position - Vector3.UP * 0.7
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var dust_trail := 0
+	var onfire_hits := 0
+	for leaf in get_tree().get_nodes_in_group("storm_lightning_leaf"):
+		if is_instance_valid(leaf):
+			dust_trail += int(leaf.Dust6TrailSpawned)
+			onfire_hits += int(leaf.OnFireAppliedCount)
+	assert_int(dust_trail).is_greater(0)
+	assert_int(onfire_hits).is_greater(0)
+	if slime != null:
+		assert_bool(bool(slime.HasDebuff("OnFire"))).is_true()
+		slime.queue_free()
+	events.ClearStormLightningForTest()
+	events.set_process(true)
+
+	# Remote player lightning RPC: host-authoritative hit applies on local client player.
+	player.IncomingDamageVarianceRollOverrideForTest = 0
+	player.ResetDamageInvincibilityForTest()
+	var remote_hp := int(player.Health)
+	world.Network.ClientStormLightningRemoteHit(80.0, Vector3.RIGHT, false)
+	assert_int(remote_hp - int(player.Health)).is_equal(80)
+	assert_int(int(world.Network.StormLightningRemoteHitsReceived)).is_equal(1)
+	player.ResetDamageInvincibilityForTest()
+	player.Health = 90000
+	world.Network.ClientStormLightningRemoteHit(0.0, Vector3.ZERO, true)
+	assert_int(int(player.Health)).is_equal(90080)
+	assert_int(int(world.Network.StormLightningRemoteHitsReceived)).is_equal(2)
+	events.ClearStormLightningForTest()
+	assert_bool(events.SpawnStormLightningStrikeAtForTest(target.x, target.y, target.z)).is_true()
+	var remote_pos: Vector3 = terrain.to_global(Vector3(target.x + 0.5, target.y + 0.5, target.z + 0.5))
+	world.Network.RegisterRemoteAvatarPositionForTest(2, remote_pos)
+	assert_int(int(world.Network.RemotePlayerCount)).is_greater_equal(1)
+	assert_bool(world.Network.GetRemotePosition(2).distance_to(remote_pos) < 0.01).is_true()
+	assert_bool(events.StormLightningTouchesWorldPointForTest(remote_pos)).is_true()
 	events.ClearStormLightningForTest()
 
 	# Cleanup.
@@ -680,6 +737,8 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 	events.StormLightningEffectRollOverrideForTest = -1
 	events.StopRain(true)
 	events.SetWindForTest(0.0, 0.0)
+	player.IncomingDamageVarianceRollOverrideForTest = -2147483648
+	player.ResetDamageInvincibilityForTest()
 	await Helper.dispose_world(self, world)
 
 

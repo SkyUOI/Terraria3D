@@ -867,7 +867,9 @@ public partial class WorldEventManager
     private void SpawnStormLightningDust226(StormLightningStrike strike)
     {
         StormLightningDust226Spawned++;
-        VanillaDustBurst.Spawn(this, strike.CenterWorld, 226, 1, 1f, 0.5f, 0.5f, 0.9f,
+        // Vanilla DustID 226 + HackFrame(278): HackFrame(278) resolves to the Dust
+        // atlas band/column of DustID 278 (column 78, band 2 with three subframes).
+        VanillaDustBurst.Spawn(this, strike.CenterWorld, 278, 1, 1f, 0.5f, 0.5f, 0.9f,
             "storm_lightning_dust", noGravity: true);
     }
 
@@ -1172,6 +1174,8 @@ public partial class WorldEventManager
             if (after < before || entity.Immortal) StormLightningDamageEvents++;
         }
 
+        ApplyStormLightningRemotePlayerHits(strike, terrain, main, greenHeal);
+
         var player = main.Player;
         if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead) return;
         if (!StormLightningTouchesNode(strike, terrain, player, player.GlobalPosition)) return;
@@ -1198,10 +1202,41 @@ public partial class WorldEventManager
         LastStormLightningDamageToPlayer = dealt;
     }
 
-    private bool StormLightningTouchesNode(StormLightningStrike strike, Node3D terrain,
-        Node3D node, Vector3 centerWorld)
+    private void ApplyStormLightningRemotePlayerHits(StormLightningStrike strike, Node3D terrain,
+        Main main, bool greenHeal)
     {
-        float bodyRadius = StormLightningBodyRadiusWorld(node);
+        var network = main.Network;
+        if (network == null || network.IsClient || main.Player == null) return;
+        var avatars = network.GetRemotePlayerAvatarPositions();
+        if (avatars.Count == 0) return;
+        float scaling = StormLightningPlayerDamageScaling(main.WorldDifficulty);
+        float raw = Math.Max(1, (int)(StormLightningBaseDamage * scaling * 2f));
+        foreach (var (peerId, position) in avatars)
+        {
+            if (!StormLightningTouchesCenter(strike, terrain, position, 0.45f)) continue;
+            Vector3 knockback = position.X >= strike.CenterWorld.X ? Vector3.Right : Vector3.Left;
+            network.SendStormLightningRemoteHit(peerId, raw, knockback, greenHeal);
+        }
+    }
+
+    /// <summary>Test hook: whether the active strike volume touches a world-space player center.</summary>
+    public bool StormLightningTouchesWorldPointForTest(Vector3 worldCenter)
+    {
+        if (_stormLightningStrikes.Count == 0) return false;
+        var terrain = MainScene?.Terrain;
+        if (terrain == null) return false;
+        foreach (var strike in _stormLightningStrikes)
+            if (StormLightningTouchesCenter(strike, terrain, worldCenter, 0.45f)) return true;
+        return false;
+    }
+
+    private bool StormLightningTouchesNode(StormLightningStrike strike, Node3D terrain,
+        Node3D node, Vector3 centerWorld) =>
+        StormLightningTouchesCenter(strike, terrain, centerWorld, StormLightningBodyRadiusWorld(node));
+
+    private bool StormLightningTouchesCenter(StormLightningStrike strike, Node3D terrain,
+        Vector3 centerWorld, float bodyRadius)
+    {
         float pathRadius = bodyRadius + StormLightningHitInflatePixels * StormLightningPixelWorldSize;
         foreach (var point in strike.WorldPath)
         {

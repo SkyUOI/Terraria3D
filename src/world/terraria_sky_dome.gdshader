@@ -11,15 +11,22 @@ uniform sampler2D sun_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D moon_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D pano_primary : source_color, filter_nearest, repeat_enable;
 uniform sampler2D pano_secondary : source_color, filter_nearest, repeat_enable;
-// Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch.
+// Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch
+// (exact ScreenShader.fx pass FilterSandstormBackground / FilterBlizzardBackground).
 uniform sampler2D storm_noise_tex : filter_linear, repeat_enable;
 uniform float storm_overlay_opacity = 0.0;
-uniform float storm_overlay_intensity = 0.0;
 uniform vec3 storm_overlay_primary = vec3(1.0);
 uniform vec3 storm_overlay_secondary = vec3(0.7, 0.7, 1.0);
-uniform vec2 storm_overlay_image_scale = vec2(1.0);
+// uImageSize1 = noise texture size * imageScale (256,256 sandstorm / 768,192 blizzard).
+uniform vec2 storm_overlay_image_size = vec2(256.0, 256.0);
+uniform vec2 storm_overlay_screen_resolution = vec2(1920.0, 1200.0);
+uniform vec2 storm_overlay_screen_position = vec2(0.0);
 uniform vec2 storm_overlay_target_position = vec2(0.0);
-uniform vec2 storm_overlay_screen_size = vec2(1920.0, 1200.0);
+uniform float storm_overlay_direction_x = 0.0;
+uniform float storm_overlay_swirl_frequency = 0.407436669;
+uniform float storm_overlay_direction_scale = 0.01;
+uniform float storm_overlay_color_boost = 1.4;
+uniform float storm_overlay_opacity_scale = 0.2;
 uniform vec3 storm_overlay_sky_tint = vec3(1.0);
 
 uniform float pano_blend = 0.0;
@@ -55,6 +62,17 @@ float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
 	return fract(p.x * p.y);
+}
+
+// Vanilla ScreenShader.fx swirl wave: minimax/Taylor cosine polynomial evaluated on
+// squared angle (a = angle^2), identical constants to the Dex ps_2_0 preshader.
+float storm_swirl_cos_poly(float a2) {
+	float r = a2 * -2.52398507e-7 + 2.47609005e-5;
+	r = a2 * r - 0.00138883968;
+	r = a2 * r + 0.0416666418;
+	r = a2 * r - 0.5;
+	r = a2 * r + 1.0;
+	return r;
 }
 
 vec3 sample_stars(vec3 dir, float az) {
@@ -173,21 +191,37 @@ void fragment() {
 		col = mix(col, vec3(0.015, 0.014, 0.020), underground_dim);
 	}
 
-	// 7. Vanilla SimpleOverlay Landscape noise branch (indoor/behind-backwall storm).
-	// Drawn after backgrounds and before world/terrain in vanilla; on this dome it is
-	// naturally occluded by 3D terrain, walls and entities in front of the sky.
+	// 7. Vanilla SimpleOverlay Landscape noise branch (indoor/behind-backwall storm):
+	// exact FilterSandstormBackground / FilterBlizzardBackground math from the
+	// ScreenShader.fx ps_2_0 assembly. Vanilla texel math runs in gamma space, so
+	// sample noise raw and convert the final overlay color to linear before blending.
 	if (storm_overlay_opacity > 0.001 && !is_underworld) {
-		vec2 pixels = SCREEN_UV * storm_overlay_screen_size;
-		vec2 noise_uv = pixels / 256.0 * storm_overlay_image_scale +
-			storm_overlay_target_position * 0.1;
-		vec3 n = texture(storm_noise_tex, noise_uv).rgb;
-		float grain = dot(n, vec3(0.299, 0.587, 0.114));
-		float streak = smoothstep(0.08, 0.55, grain);
-		vec3 tint = mix(storm_overlay_secondary, storm_overlay_primary,
-			0.25 + 0.75 * streak) * storm_overlay_sky_tint;
-		float alpha = clamp(storm_overlay_opacity * storm_overlay_intensity *
-			(0.15 + 0.55 * streak), 0.0, 0.35);
-		col = mix(col, tint, alpha);
+		vec2 image_size = max(storm_overlay_image_size, vec2(1.0));
+		vec2 p = (SCREEN_UV * storm_overlay_screen_resolution + storm_overlay_screen_position) / image_size;
+		vec2 swirl_angle = (fract(p * storm_overlay_swirl_frequency + 0.25) * 6.28318548 - 3.14159274);
+		vec2 swirl_sq = swirl_angle * swirl_angle;
+		float cos_x = storm_swirl_cos_poly(swirl_sq.x);
+		float cos_y = storm_swirl_cos_poly(swirl_sq.y);
+		p += vec2(cos_y, cos_x) * (storm_overlay_direction_x * storm_overlay_direction_scale);
+		vec4 n_u = texture(storm_noise_tex, p + vec2(1.2) / image_size);
+		vec4 n_v = texture(storm_noise_tex, p + vec2(1.4) / image_size);
+		vec4 n_w = texture(storm_noise_tex, p + storm_overlay_target_position);
+		float a = clamp((n_u.g * 0.3 + 0.085) * 2.5, 0.0, 1.0);
+		float r_a = a * a * (3.0 - 2.0 * a);
+		float c = clamp((n_v.b - 0.52) * 10.0, 0.0, 1.0);
+		float r_b = c * c * (3.0 - 2.0 * c);
+		vec4 mixed_col = vec4(
+			mix(storm_overlay_secondary * n_w.r, storm_overlay_primary, r_a),
+			mix(n_w.r, 1.0, r_a));
+		vec4 boosted = mix(mixed_col, vec4(storm_overlay_color_boost), r_b);
+		vec4 src = boosted * storm_overlay_opacity * storm_overlay_opacity_scale;
+		vec3 sky_keep = mix(vec3(0.05), vec3(1.0), storm_overlay_sky_tint);
+		src.rgb *= sky_keep;
+		// XNA BlendState.AlphaBlend (One, InverseSourceAlpha) with 8-bit clamped output.
+		vec3 src_rgb_clamped = clamp(src.rgb, 0.0, 1.0);
+		float src_a_clamped = clamp(src.a, 0.0, 1.0);
+		vec3 src_linear = pow(src_rgb_clamped, vec3(2.2));
+		col = src_linear + col * (1.0 - src_a_clamped);
 	}
 
 	ALBEDO = col;

@@ -101,6 +101,15 @@ public partial class TerrariaSkyBackdrop : Node3D
     /// <summary>Actual rendered SimpleOverlay Landscape branch opacities on the sky backdrop.</summary>
     public float StormBackgroundOverlayOpacity { get; private set; }
     public float StormBackgroundOverlayIntensity { get; private set; }
+    /// <summary>Exact vanilla ScreenShader.fx Filter*Background shader uniforms.</summary>
+    public Vector2 StormBackgroundOverlayImageSize { get; private set; } = new(256f, 256f);
+    public Vector2 StormBackgroundOverlayScreenPosition { get; private set; }
+    public Vector2 StormBackgroundOverlayTargetPosition { get; private set; }
+    public Vector2 StormBackgroundOverlayDirection { get; private set; }
+    public float StormBackgroundOverlaySwirlFrequency { get; private set; } = 0.407436669f;
+    public float StormBackgroundOverlayDirectionScale { get; private set; } = 0.01f;
+    public float StormBackgroundOverlayColorBoost { get; private set; } = 1.4f;
+    public float StormBackgroundOverlayOpacityScale { get; private set; } = 0.2f;
     public bool HasOvercastTextures { get; private set; }
     public bool OvercastLayer2DReady => _overcastLayer != null;
     public bool OvercastLayerVisible => _overcastLayer?.Visible == true;
@@ -531,26 +540,47 @@ public partial class TerrariaSkyBackdrop : Node3D
     /// <summary>
     /// Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch rendered
     /// on the sky backdrop behind all 3D terrain/walls/entities. Values come from
-    /// WeatherOverlay's SceneState inside/outside filter/overlay split.
+    /// WeatherOverlay's SceneState inside/outside filter/overlay split plus the exact
+    /// ScreenShader.fx FilterSandstormBackground/FilterBlizzardBackground uniforms.
     /// </summary>
     public void SetStormBackgroundOverlay(
         float opacity, float intensity, Color primary, Color secondary,
-        Vector2 imageScale, Vector2 position, Color skyTint)
+        Vector2 imageSize, Vector2 screenResolution, Vector2 screenPosition,
+        Vector2 targetPosition, Vector2 direction, bool blizzard, Color skyTint)
     {
         StormBackgroundOverlayOpacity = Mathf.Clamp(opacity, 0f, 1f);
         StormBackgroundOverlayIntensity = Mathf.Max(0f, intensity);
+        StormBackgroundOverlayImageSize = imageSize;
+        StormBackgroundOverlayScreenPosition = screenPosition;
+        StormBackgroundOverlayTargetPosition = targetPosition;
+        StormBackgroundOverlayDirection = direction;
+        StormBackgroundOverlaySwirlFrequency = blizzard
+            ? WeatherOverlay.BlizzardSwirlFrequency
+            : WeatherOverlay.SandstormSwirlFrequency;
+        StormBackgroundOverlayDirectionScale = blizzard
+            ? WeatherOverlay.BlizzardDirectionScale
+            : WeatherOverlay.SandstormDirectionScale;
+        StormBackgroundOverlayColorBoost = blizzard
+            ? WeatherOverlay.BlizzardBackgroundColorBoost
+            : WeatherOverlay.SandstormBackgroundColorBoost;
+        StormBackgroundOverlayOpacityScale = blizzard
+            ? WeatherOverlay.BlizzardBackgroundOpacityScale
+            : WeatherOverlay.SandstormBackgroundOpacityScale;
         if (_material == null) return;
         _material.SetShaderParameter("storm_overlay_opacity", StormBackgroundOverlayOpacity);
-        _material.SetShaderParameter("storm_overlay_intensity", StormBackgroundOverlayIntensity);
         _material.SetShaderParameter("storm_overlay_primary",
             new Vector3(primary.R, primary.G, primary.B));
         _material.SetShaderParameter("storm_overlay_secondary",
             new Vector3(secondary.R, secondary.G, secondary.B));
-        _material.SetShaderParameter("storm_overlay_image_scale", imageScale);
-        _material.SetShaderParameter("storm_overlay_target_position", position);
-        Vector2 viewportSize = IsInsideTree() ? GetViewport().GetVisibleRect().Size : new Vector2(1920f, 1200f);
-        if (viewportSize.X < 1f || viewportSize.Y < 1f) viewportSize = new Vector2(1920f, 1200f);
-        _material.SetShaderParameter("storm_overlay_screen_size", viewportSize);
+        _material.SetShaderParameter("storm_overlay_image_size", imageSize);
+        _material.SetShaderParameter("storm_overlay_screen_resolution", screenResolution);
+        _material.SetShaderParameter("storm_overlay_screen_position", screenPosition);
+        _material.SetShaderParameter("storm_overlay_target_position", targetPosition);
+        _material.SetShaderParameter("storm_overlay_direction_x", direction.X);
+        _material.SetShaderParameter("storm_overlay_swirl_frequency", StormBackgroundOverlaySwirlFrequency);
+        _material.SetShaderParameter("storm_overlay_direction_scale", StormBackgroundOverlayDirectionScale);
+        _material.SetShaderParameter("storm_overlay_color_boost", StormBackgroundOverlayColorBoost);
+        _material.SetShaderParameter("storm_overlay_opacity_scale", StormBackgroundOverlayOpacityScale);
         _material.SetShaderParameter("storm_overlay_sky_tint",
             new Vector3(skyTint.R, skyTint.G, skyTint.B));
     }

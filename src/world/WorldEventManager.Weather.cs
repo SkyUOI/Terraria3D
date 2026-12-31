@@ -124,6 +124,16 @@ public partial class WorldEventManager
     public float StormNoiseOverlayOpacity => _weatherOverlay?.StormNoiseOverlayOpacity ?? 0f;
     public float StormNoiseFilterIntensity => _weatherOverlay?.StormNoiseFilterIntensity ?? 0f;
     public Vector2 StormNoiseFilterPosition => _weatherOverlay?.StormNoiseFilterPosition ?? Vector2.Zero;
+    /// <summary>Exact ScreenShader.fx Filter*Foreground uniforms derived from vanilla shader data.</summary>
+    public Vector2 StormNoiseFilterDirection => _weatherOverlay?.StormNoiseFilterDirection ?? Vector2.Zero;
+    public Vector2 StormNoiseFilterImageSize => _weatherOverlay?.StormNoiseFilterImageSize ?? Vector2.Zero;
+    public Vector2 StormNoiseFilterTargetPosition => _weatherOverlay?.StormNoiseFilterTargetPosition ?? Vector2.Zero;
+    public Vector2 StormNoiseFilterScreenPosition => _weatherOverlay?.StormNoiseFilterScreenPosition ?? Vector2.Zero;
+    public float StormNoiseFilterSwirlFrequency => _weatherOverlay?.StormNoiseFilterSwirlFrequency ?? 0f;
+    public float StormNoiseFilterDirectionScale => _weatherOverlay?.StormNoiseFilterDirectionScale ?? 0f;
+    public float StormNoiseFilterColorBoost => _weatherOverlay?.StormNoiseFilterColorBoost ?? 0f;
+    public float StormNoiseFilterFeather => _weatherOverlay?.StormNoiseFilterFeather ?? 0f;
+    public float StormNoiseFilterVignetteOffset => _weatherOverlay?.StormNoiseFilterVignetteOffset ?? 0f;
     /// <summary>Vanilla SceneState.outsideWeatherEffectIntensity (0 inside backwall .. 1 outside).</summary>
     public float OutsideWeatherEffectIntensity { get; private set; } = 1f;
     public bool PlayerBehindBackwall => _playerBehindBackwall;
@@ -1746,7 +1756,36 @@ public partial class WeatherOverlay : Control
     public float StormNoiseOverlayOpacity { get; private set; }
     public float StormNoiseFilterIntensity { get; private set; }
     public Vector2 StormNoiseFilterPosition { get; private set; }
+    public Vector2 StormNoiseFilterDirection { get; private set; }
+    public Vector2 StormNoiseFilterImageSize { get; private set; } = new(256f, 256f);
+    /// <summary>uTargetPosition after ScreenShaderData.Apply subtracts offScreenRange 192.</summary>
+    public Vector2 StormNoiseFilterTargetPosition { get; private set; }
+    /// <summary>uScreenPosition after ScreenShaderData.Apply subtracts offScreenRange 192.</summary>
+    public Vector2 StormNoiseFilterScreenPosition { get; private set; }
+    public float StormNoiseFilterSwirlFrequency { get; private set; } = SandstormSwirlFrequency;
+    public float StormNoiseFilterDirectionScale { get; private set; } = SandstormDirectionScale;
+    public float StormNoiseFilterColorBoost { get; private set; } = SandstormForegroundColorBoost;
+    public float StormNoiseFilterFeather { get; private set; } = SandstormForegroundFeather;
+    public float StormNoiseFilterVignetteOffset { get; private set; } = SandstormVignetteRadiusOffset;
     public bool HasBlackoutPostProcess => BlackoutOverlayAlpha > 0.001f;
+
+    // Exact ScreenShader.fx ps_2_0 preshader + def constants for vanilla
+    // FilterSandstormForeground/Background and FilterBlizzardForeground/Background.
+    public const float VanillaOffScreenRange = 192f;
+    public const float SandstormSwirlFrequency = 0.407436669f;
+    public const float BlizzardSwirlFrequency = 0.814873338f;
+    public const float SandstormDirectionScale = 0.01f;
+    public const float BlizzardDirectionScale = 0.06f;
+    public const float SandstormForegroundColorBoost = 1.2f;
+    public const float BlizzardForegroundColorBoost = 1.2f;
+    public const float SandstormForegroundFeather = 0.4f;
+    public const float BlizzardForegroundFeather = 0.6f;
+    public const float SandstormVignetteRadiusOffset = 0f;
+    public const float BlizzardVignetteRadiusOffset = 0f;
+    public const float SandstormBackgroundColorBoost = 1.4f;
+    public const float BlizzardBackgroundColorBoost = 1.2f;
+    public const float SandstormBackgroundOpacityScale = 0.2f;
+    public const float BlizzardBackgroundOpacityScale = 0.6f;
 
     private sealed class WeatherParticle
     {
@@ -1791,6 +1830,8 @@ public partial class WeatherOverlay : Control
     private Vector2 _sandstormNoisePosition;
     private Vector2 _blizzardNoisePosition;
     private float _blizzardNoiseWindSpeed = 0.1f;
+    private int _stormNoiseTextureWidth = 256;
+    private int _stormNoiseTextureHeight = 256;
     private GradientTexture2D? _blackoutVignette;
     private float _mistPhase;
     private float _spawnAccumulator;
@@ -1818,6 +1859,9 @@ public partial class WeatherOverlay : Control
         var stormShader = GD.Load<Shader>("res://src/world/weather_noise_filter.gdshader");
         if (stormNoise != null && stormShader != null)
         {
+            _stormNoiseTextureWidth = Mathf.Max(1, stormNoise.GetWidth());
+            _stormNoiseTextureHeight = Mathf.Max(1, stormNoise.GetHeight());
+            StormNoiseFilterImageSize = new Vector2(_stormNoiseTextureWidth, _stormNoiseTextureHeight);
             _stormNoiseMaterial = new ShaderMaterial { Shader = stormShader };
             _stormNoiseMaterial.SetShaderParameter("noise_tex", stormNoise);
             _stormNoiseRect = new ColorRect
@@ -2087,8 +2131,7 @@ public partial class WeatherOverlay : Control
             else if (wind <= 0f && wind >= -0.1f) wind = -0.1f;
             float frameWeight = 1f - Mathf.Pow(0.95f, Mathf.Max(0f, dt) * 60f);
             _blizzardNoiseWindSpeed = Mathf.Lerp(_blizzardNoiseWindSpeed, wind, frameWeight);
-            Vector2 direction = new Vector2(-_blizzardNoiseWindSpeed, -1f) * new Vector2(10f, 2f);
-            direction = direction.Normalized() * new Vector2(0.8f, 0.6f);
+            Vector2 direction = ComputeBlizzardNoiseDirection(_blizzardNoiseWindSpeed);
             _blizzardNoisePosition += direction * dt;
             _blizzardNoisePosition = new Vector2(
                 Mathf.PosMod(_blizzardNoisePosition.X, 10f),
@@ -2096,7 +2139,7 @@ public partial class WeatherOverlay : Control
             ApplyStormNoiseFilter(
                 new Color(1f, 1f, 1f), new Color(0.7f, 0.7f, 1f),
                 new Vector2(3f, 0.75f), _blizzardNoisePosition, intensity, filterOpacity,
-                overlayOpacity, skies);
+                overlayOpacity, skies, direction, blizzard: true);
         }
         else if (sandstorm || SandstormSkyOpacity > 0.001f)
         {
@@ -2110,8 +2153,7 @@ public partial class WeatherOverlay : Control
             float overlayOpacity = SandstormSkyOpacity * strength * (1f - outside);
             float intensity = outside * 0.4f * Mathf.Min(1f, severity);
             // SandstormShaderData.Update panned noise target.
-            Vector2 direction = new Vector2(-(Manager?.WindSpeedCurrent ?? 0f), -1f) * new Vector2(20f, 0.1f);
-            direction = direction.Normalized() * new Vector2(2f, 0.2f);
+            Vector2 direction = ComputeSandstormNoiseDirection(Manager?.WindSpeedCurrent ?? 0f);
             _sandstormNoisePosition += direction * dt;
             _sandstormNoisePosition = new Vector2(
                 Mathf.PosMod(_sandstormNoisePosition.X, 10f),
@@ -2119,7 +2161,7 @@ public partial class WeatherOverlay : Control
             ApplyStormNoiseFilter(
                 new Color(1.1f, 1f, 0.5f), new Color(0.7f, 0.5f, 0.3f),
                 Vector2.One, _sandstormNoisePosition, intensity, filterOpacity,
-                overlayOpacity, skies);
+                overlayOpacity, skies, direction, blizzard: false);
         }
         else
         {
@@ -2128,34 +2170,95 @@ public partial class WeatherOverlay : Control
             StormNoiseFilterIntensity = 0f;
             if (_stormNoiseRect != null) _stormNoiseRect.Visible = false;
             Manager?.MainScene?.DayCycleNode?.SkyBackdrop?.SetStormBackgroundOverlay(
-                0f, 0f, Colors.White, Colors.White, Vector2.One, Vector2.Zero, Colors.White);
+                0f, 0f, Colors.White, Colors.White,
+                new Vector2(256f, 256f), new Vector2(1920f, 1200f),
+                Vector2.Zero, Vector2.Zero, Vector2.Zero, false, Colors.White);
         }
+    }
+
+    /// <summary>Vanilla SandstormShaderData.Update direction vector.</summary>
+    public static Vector2 ComputeSandstormNoiseDirection(float windSpeedCurrent)
+    {
+        Vector2 vector = new Vector2(-windSpeedCurrent, -1f) * new Vector2(20f, 0.1f);
+        if (vector.LengthSquared() > 0.000001f) vector = vector.Normalized();
+        return vector * new Vector2(2f, 0.2f);
+    }
+
+    /// <summary>Vanilla BlizzardShaderData.Update direction vector from smoothed windSpeed.</summary>
+    public static Vector2 ComputeBlizzardNoiseDirection(float smoothedWindSpeed)
+    {
+        Vector2 vector = new Vector2(-smoothedWindSpeed, -1f) * new Vector2(10f, 2f);
+        if (vector.LengthSquared() > 0.000001f) vector = vector.Normalized();
+        return vector * new Vector2(0.8f, 0.6f);
+    }
+
+    /// <summary>
+    /// Map the active 3D camera into the side-view screenPosition pixel space vanilla
+    /// ScreenShaderData derives from Main.screenPosition (16 px per tile, Y downward).
+    /// </summary>
+    private Vector2 ResolveStormNoiseRawScreenPosition(Vector2 viewport)
+    {
+        var main = Manager?.MainScene;
+        var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (main != null && main.Terrain != null && cam != null && GodotObject.IsInstanceValid(cam))
+        {
+            Vector3 local = main.Terrain.ToLocal(cam.GlobalPosition);
+            return new Vector2(
+                local.X * 16f - viewport.X * 0.5f,
+                -local.Y * 16f - viewport.Y * 0.5f);
+        }
+        return new Vector2(-viewport.X * 0.5f, -viewport.Y * 0.5f);
     }
 
     private void ApplyStormNoiseFilter(
         Color primary, Color secondary, Vector2 imageScale, Vector2 position,
-        float intensity, float opacity, float overlayOpacity, Color skies)
+        float intensity, float opacity, float overlayOpacity, Color skies,
+        Vector2 direction, bool blizzard)
     {
         StormNoiseFilterOpacity = Mathf.Clamp(opacity, 0f, 1f);
         StormNoiseOverlayOpacity = Mathf.Clamp(overlayOpacity, 0f, 1f);
         StormNoiseFilterIntensity = intensity;
         StormNoiseFilterPosition = position;
+        StormNoiseFilterDirection = direction;
+        StormNoiseFilterImageSize = new Vector2(
+            Mathf.Max(1f, _stormNoiseTextureWidth * imageScale.X),
+            Mathf.Max(1f, _stormNoiseTextureHeight * imageScale.Y));
+        Vector2 offscreen = new(VanillaOffScreenRange, VanillaOffScreenRange);
+        StormNoiseFilterTargetPosition = position - offscreen;
+        Vector2 viewport = Size;
+        if (viewport.X < 1f || viewport.Y < 1f) viewport = new Vector2(1920f, 1200f);
+        StormNoiseFilterScreenPosition = ResolveStormNoiseRawScreenPosition(viewport) - offscreen;
+        StormNoiseFilterSwirlFrequency = blizzard ? BlizzardSwirlFrequency : SandstormSwirlFrequency;
+        StormNoiseFilterDirectionScale = blizzard ? BlizzardDirectionScale : SandstormDirectionScale;
+        StormNoiseFilterColorBoost = blizzard ? BlizzardForegroundColorBoost : SandstormForegroundColorBoost;
+        StormNoiseFilterFeather = blizzard ? BlizzardForegroundFeather : SandstormForegroundFeather;
+        StormNoiseFilterVignetteOffset = blizzard ? BlizzardVignetteRadiusOffset : SandstormVignetteRadiusOffset;
         // SimpleOverlay Landscape branch: actually rendered on the sky backdrop behind terrain.
         Manager?.MainScene?.DayCycleNode?.SkyBackdrop?.SetStormBackgroundOverlay(
-            StormNoiseOverlayOpacity, intensity, primary, secondary, imageScale, position, skies);
+            StormNoiseOverlayOpacity, intensity, primary, secondary,
+            StormNoiseFilterImageSize, viewport, StormNoiseFilterScreenPosition,
+            StormNoiseFilterTargetPosition, direction, blizzard, skies);
         if (_stormNoiseRect == null || _stormNoiseMaterial == null) return;
         _stormNoiseRect.Position = Vector2.Zero;
-        _stormNoiseRect.Size = Size;
+        _stormNoiseRect.Size = viewport;
         _stormNoiseRect.Visible = StormNoiseFilterOpacity > 0.001f;
         _stormNoiseMaterial.SetShaderParameter("primary_color",
             new Vector3(primary.R, primary.G, primary.B));
         _stormNoiseMaterial.SetShaderParameter("secondary_color",
             new Vector3(secondary.R, secondary.G, secondary.B));
-        _stormNoiseMaterial.SetShaderParameter("image_scale", imageScale);
-        _stormNoiseMaterial.SetShaderParameter("target_position", position);
+        _stormNoiseMaterial.SetShaderParameter("image_size", StormNoiseFilterImageSize);
+        _stormNoiseMaterial.SetShaderParameter("screen_resolution", viewport);
+        _stormNoiseMaterial.SetShaderParameter("screen_position", StormNoiseFilterScreenPosition);
+        _stormNoiseMaterial.SetShaderParameter("target_position", StormNoiseFilterTargetPosition);
+        _stormNoiseMaterial.SetShaderParameter("direction_x", direction.X);
         _stormNoiseMaterial.SetShaderParameter("intensity", intensity);
         _stormNoiseMaterial.SetShaderParameter("opacity", StormNoiseFilterOpacity);
         _stormNoiseMaterial.SetShaderParameter("sky_tint", new Vector3(skies.R, skies.G, skies.B));
+        _stormNoiseMaterial.SetShaderParameter("swirl_frequency", StormNoiseFilterSwirlFrequency);
+        _stormNoiseMaterial.SetShaderParameter("direction_scale", StormNoiseFilterDirectionScale);
+        _stormNoiseMaterial.SetShaderParameter("color_boost", StormNoiseFilterColorBoost);
+        _stormNoiseMaterial.SetShaderParameter("feather", StormNoiseFilterFeather);
+        _stormNoiseMaterial.SetShaderParameter("vignette_radius_offset", StormNoiseFilterVignetteOffset);
     }
 
     /// <summary>

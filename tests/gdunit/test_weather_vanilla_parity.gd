@@ -1384,6 +1384,121 @@ func test_overcast_dynamic_num3_and_camera_parallax() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_storm_noise_shaders_match_vanilla_screen_shader_fx() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var events = world.WorldEvents
+	var backdrop = world.DayCycleNode.SkyBackdrop
+	assert_object(backdrop).is_not_null()
+	if backdrop == null:
+		await Helper.dispose_world(self, world)
+		return
+	events.set_process(false)
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = 1
+	events.SetWindForTest(0.6, 0.6)
+
+	# Blizzard FilterBlizzardForeground / FilterBlizzardBackground preshader + defs.
+	events.StartRain(true, 0.5)
+	events.SetBlizzardForTest(true)
+	events.AdvanceWeatherOverlayForTest(0.5)
+	assert_bool(bool(events.StormNoiseFilterVisible)).override_failure_message(
+		"Blizzard foreground filter must be visible outside").is_true()
+	assert_bool(bool(events.StormNoiseFilterImageSize.is_equal_approx(Vector2(768, 192)))).override_failure_message(
+		"Blizzard uImageSize1 = noise(256x256) * imageScale(3,0.75), got %s" %
+		str(events.StormNoiseFilterImageSize)).is_true()
+	assert_float(float(events.StormNoiseFilterSwirlFrequency)).override_failure_message(
+		"Blizzard preshader swirl frequency").is_equal_approx(0.814873338, 0.00001)
+	assert_float(float(events.StormNoiseFilterDirectionScale)).override_failure_message(
+		"Blizzard preshader direction scale 0.06").is_equal_approx(0.06, 0.00001)
+	assert_float(float(events.StormNoiseFilterColorBoost)).override_failure_message(
+		"Blizzard foreground color boost 1.2").is_equal_approx(1.2, 0.0001)
+	assert_float(float(events.StormNoiseFilterFeather)).override_failure_message(
+		"Blizzard foreground feather 0.6").is_equal_approx(0.6, 0.0001)
+	assert_float(float(events.StormNoiseFilterVignetteOffset)).override_failure_message(
+		"Blizzard dp2add c17.y bias is 0").is_equal_approx(0.0, 0.0001)
+	var blizzard_dir: Vector2 = events.StormNoiseFilterDirection
+	assert_bool(blizzard_dir.x < 0.0 and blizzard_dir.y < 0.0).override_failure_message(
+		"Blizzard direction (-wind,-1) normalized*(0.8,0.6), got %s" % str(blizzard_dir)).is_true()
+	var blizzard_pos: Vector2 = events.StormNoiseFilterPosition
+	var blizzard_target: Vector2 = events.StormNoiseFilterTargetPosition
+	assert_bool(blizzard_target.is_equal_approx(blizzard_pos - Vector2(192, 192))).override_failure_message(
+		"uTargetPosition must subtract Main.offScreenRange 192").is_true()
+	assert_bool(bool(backdrop.StormBackgroundOverlayImageSize.is_equal_approx(Vector2(768, 192)))).is_true()
+	assert_float(float(backdrop.StormBackgroundOverlaySwirlFrequency)).is_equal_approx(0.814873338, 0.00001)
+	assert_float(float(backdrop.StormBackgroundOverlayDirectionScale)).is_equal_approx(0.06, 0.00001)
+	assert_float(float(backdrop.StormBackgroundOverlayColorBoost)).override_failure_message(
+		"FilterBlizzardBackground c14.y = 1.2").is_equal_approx(1.2, 0.0001)
+	assert_float(float(backdrop.StormBackgroundOverlayOpacityScale)).override_failure_message(
+		"FilterBlizzardBackground c14.z = 0.6").is_equal_approx(0.6, 0.0001)
+	assert_bool(bool(backdrop.StormBackgroundOverlayTargetPosition.is_equal_approx(blizzard_target))).is_true()
+	assert_bool(bool(backdrop.StormBackgroundOverlayDirection.is_equal_approx(blizzard_dir))).is_true()
+
+	# Sandstorm FilterSandstormForeground / FilterSandstormBackground preshader + defs.
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.AdvanceWeatherOverlayForTest(1.1)
+	events.SetWindForTest(0.7, 0.7)
+	events.SetSandstormZoneForTest(true)
+	events.StartSandstorm()
+	events.AdvanceWeatherAtmosphere(2.0)
+	events.SetWindForTest(0.7, 0.7)
+	events.AdvanceWeatherOverlayForTest(0.5)
+	assert_bool(bool(events.StormNoiseFilterVisible)).override_failure_message(
+		"Sandstorm foreground filter must be visible outside").is_true()
+	assert_bool(bool(events.StormNoiseFilterImageSize.is_equal_approx(Vector2(256, 256)))).override_failure_message(
+		"Sandstorm uImageSize1 = noise size * 1, got %s" % str(events.StormNoiseFilterImageSize)).is_true()
+	assert_float(float(events.StormNoiseFilterSwirlFrequency)).override_failure_message(
+		"Sandstorm preshader swirl frequency").is_equal_approx(0.407436669, 0.00001)
+	assert_float(float(events.StormNoiseFilterDirectionScale)).override_failure_message(
+		"Sandstorm preshader direction scale 0.01").is_equal_approx(0.01, 0.00001)
+	assert_float(float(events.StormNoiseFilterColorBoost)).override_failure_message(
+		"Sandstorm foreground color boost 1.2").is_equal_approx(1.2, 0.0001)
+	assert_float(float(events.StormNoiseFilterFeather)).override_failure_message(
+		"Sandstorm foreground feather 0.4").is_equal_approx(0.4, 0.0001)
+	assert_float(float(events.StormNoiseFilterVignetteOffset)).is_equal_approx(0.0, 0.0001)
+	var sand_dir: Vector2 = events.StormNoiseFilterDirection
+	assert_bool(sand_dir.x < 0.0 and sand_dir.y < 0.0).override_failure_message(
+		"Sandstorm direction (-wind,-1)*(20,0.1) normalized*(2,0.2), got %s" % str(sand_dir)).is_true()
+	assert_bool(bool(backdrop.StormBackgroundOverlayImageSize.is_equal_approx(Vector2(256, 256)))).is_true()
+	assert_float(float(backdrop.StormBackgroundOverlaySwirlFrequency)).is_equal_approx(0.407436669, 0.00001)
+	assert_float(float(backdrop.StormBackgroundOverlayDirectionScale)).is_equal_approx(0.01, 0.00001)
+	assert_float(float(backdrop.StormBackgroundOverlayColorBoost)).override_failure_message(
+		"FilterSandstormBackground c14.y = 1.4").is_equal_approx(1.4, 0.0001)
+	assert_float(float(backdrop.StormBackgroundOverlayOpacityScale)).override_failure_message(
+		"FilterSandstormBackground c14.z = 0.2").is_equal_approx(0.2, 0.0001)
+	assert_bool(bool(backdrop.StormBackgroundOverlayTargetPosition.is_equal_approx(
+		events.StormNoiseFilterTargetPosition))).is_true()
+	assert_bool(bool(backdrop.StormBackgroundOverlayDirection.is_equal_approx(sand_dir))).is_true()
+
+	# Exact ps_2_0 minimax cosine polynomial constants ported in both shaders.
+	var filter_code := FileAccess.get_file_as_string("res://src/world/weather_noise_filter.gdshader")
+	var dome_code := FileAccess.get_file_as_string("res://src/world/terraria_sky_dome.gdshader")
+	var weather_code := FileAccess.get_file_as_string("res://src/world/WorldEventManager.Weather.cs")
+	for key in ["-2.52398507e-7", "2.47609005e-5", "- 0.00138883968", "0.0416666418",
+			"vignette_radius_offset", "feather"]:
+		assert_bool(filter_code.contains(key)).override_failure_message(
+			"Filter shader missing ScreenShader.fx definition %s" % key).is_true()
+	for key in ["-2.52398507e-7", "2.47609005e-5", "- 0.00138883968", "0.0416666418",
+			"storm_overlay_opacity_scale", "storm_overlay_color_boost"]:
+		assert_bool(dome_code.contains(key)).override_failure_message(
+			"Dome shader missing Filter*Background definition %s" % key).is_true()
+	for key in ["SandstormSwirlFrequency = 0.407436669f", "BlizzardSwirlFrequency = 0.814873338f",
+			"SandstormDirectionScale = 0.01f", "BlizzardDirectionScale = 0.06f",
+			"SandstormForegroundFeather = 0.4f", "BlizzardForegroundFeather = 0.6f",
+			"SandstormBackgroundColorBoost = 1.4f", "BlizzardBackgroundColorBoost = 1.2f",
+			"SandstormBackgroundOpacityScale = 0.2f", "BlizzardBackgroundOpacityScale = 0.6f"]:
+		assert_bool(weather_code.contains(key)).override_failure_message(
+			"Missing ScreenShader.fx preshader/def constant %s" % key).is_true()
+
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.StopRain(true)
+	events.CoinRainLuckRollOverrideForTest = -1
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
 func test_outside_weather_effect_intensity_wall_and_filter_overlay_branch() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

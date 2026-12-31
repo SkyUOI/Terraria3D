@@ -1047,26 +1047,27 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 	player.global_position = terrain.to_global(local_pos + Vector3(0.0, -100.0, 0.0))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
 		"Below rockLayer must not schedule background lightning").is_false()
-	# Per-column atmo==1 boundary: vanilla row threshold
-	# 65 + 10*num + worldSurface/5 uses each column's actual 3D surface row
-	# (SkyCeilingY - local surface height).
+	# Unified global worldSurface row (TerrainPass max surface row + 25):
+	# vanilla atmo==1 threshold is 65 + 10*num + worldSurface/5 for rain and
+	# background lightning alike.
 	var atmo_num := float(events.BackgroundLightningAtmoNumForTest())
 	assert_bool(atmo_num > 0.0).is_true()
 	var sky_ceiling := int(events.SkyCeilingYForTest)
-	var cur_surface := int(events.SurfaceHeightAtColumnForTest(
-		int(floor(local_pos.x)), int(floor(local_pos.z))))
-	var threshold_row := float(events.BackgroundLightningThresholdRowForTest(cur_surface))
+	var world_surface_row := float(events.GlobalWorldSurfaceRowForTest)
+	var threshold_row := float(events.BackgroundLightningThresholdRowForTest())
 	assert_float(threshold_row).is_equal_approx(
-		65.0 + 10.0 * atmo_num + maxf(1.0, float(sky_ceiling - cur_surface)) / 5.0, 0.001)
-	var col_max_y := float(events.BackgroundLightningMaxLocalYForTest())
-	assert_float(col_max_y).override_failure_message(
-		"Per-column atmo max localY = SkyCeilingY - (65+10*num+surfaceRow/5)").is_equal_approx(
+		65.0 + 10.0 * atmo_num + world_surface_row / 5.0, 0.001)
+	var global_max_y := float(events.BackgroundLightningMaxLocalYForTest())
+	assert_float(global_max_y).override_failure_message(
+		"Global atmo max localY = SkyCeilingY - (65+10*num+worldSurface/5)").is_equal_approx(
 			float(sky_ceiling) - threshold_row, 0.001)
-	player.global_position = terrain.to_global(Vector3(local_pos.x, col_max_y - 1.0, local_pos.z))
+	player.global_position = terrain.to_global(Vector3(local_pos.x, global_max_y - 1.0, local_pos.z))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).is_true()
-	player.global_position = terrain.to_global(Vector3(local_pos.x, col_max_y + 1.0, local_pos.z))
+	player.global_position = terrain.to_global(Vector3(local_pos.x, global_max_y + 1.0, local_pos.z))
 	assert_bool(events.CanScheduleBackgroundLightningForTest()).override_failure_message(
-		"One block above per-column atmo max localY must reject background lightning").is_false()
+		"One block above global atmo max localY must reject background lightning").is_false()
+	# Regression: columns with different local terrain heights share the same
+	# global worldSurface threshold (no per-column surface-row drift).
 	var base_x := int(floor(local_pos.x))
 	var base_z := int(floor(local_pos.z))
 	var surface0 := int(events.SurfaceHeightAtColumnForTest(base_x, base_z))
@@ -1075,11 +1076,14 @@ func test_lightning_schedule_uses_vanilla_max_raining() -> void:
 		var surface1 := int(events.SurfaceHeightAtColumnForTest(base_x + dx, base_z))
 		if surface1 == surface0:
 			continue
-		var max0 := float(events.BackgroundLightningMaxLocalYAtColumnForTest(base_x, base_z))
-		var max1 := float(events.BackgroundLightningMaxLocalYAtColumnForTest(base_x + dx, base_z))
-		assert_float(max1 - max0).override_failure_message(
-			"Per-column atmo max localY = ... + surface/5; delta must be (surface1-surface0)/5").is_equal_approx(
-			(surface1 - surface0) / 5.0, 0.001)
+		player.global_position = terrain.to_global(
+			Vector3(local_pos.x + dx, local_pos.y, local_pos.z))
+		assert_float(float(events.BackgroundLightningMaxLocalYForTest())).override_failure_message(
+			"Background lightning atmo threshold must not drift per terrain column").is_equal_approx(
+			global_max_y, 0.0001)
+		assert_float(float(events.ComputeRainAtmoAtLocalForTest(
+			base_x + dx, base_z, local_pos.y))).is_equal_approx(
+			float(events.ComputeRainAtmoAtLocalForTest(base_x, base_z, local_pos.y)), 0.0001)
 		found_varied_column = true
 		break
 	assert_bool(found_varied_column).override_failure_message(
@@ -1647,7 +1651,8 @@ func test_rain_ground_splashes_and_overcast_background_layers() -> void:
 	assert_int(int(events.RainSplashSpawnCount)).override_failure_message(
 		"Rain drops must collide with the surface and spawn splashes").is_greater(0)
 	events.SetRain(false)
-	await get_tree().create_timer(0.6).timeout
+	# Existing drops keep falling (vanilla Rain.Update) before the splash pool drains.
+	await get_tree().create_timer(2.0).timeout
 	assert_int(int(events.ActiveRainSplashCount)).is_equal(0)
 
 	# cloudBG overcast layers Background_112/113 exist and drive sky backdrop parallax.
@@ -1815,17 +1820,22 @@ func test_blizzard_hides_slanted_rain_streaks_while_snow_overlay_shows() -> void
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Clear rain should show slanted rain drops").is_greater(0)
 
-	# Vanilla Rain.NewRain scales rain drops down by snow coverage^2 while the blizzard
-	# overlay draws snow; our snow-biome blizzard must not render slanted rain streaks.
+	# Vanilla Rain.NewRain scales new rain drops by (1 - snowCoverage^2) while the
+	# blizzard overlay draws snow; existing drops keep falling until they finish.
 	events.SetBlizzardForTest(true)
 	await get_tree().create_timer(0.2).timeout
 	assert_bool(bool(events.BlizzardActive)).override_failure_message(
 		"Forced blizzard during rain should activate BlizzardActive").is_true()
+	assert_int(int(events.LastRainMaxActiveForTest)).override_failure_message(
+		"Full snow coverage must zero the NewRain spawn cap").is_equal(0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Blizzard must hide rain streak pool in favor of snow").is_equal(0)
+		"Existing rain drops must finish falling instead of vanishing on blizzard start").is_greater(0)
+	await get_tree().create_timer(1.6).timeout
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Blizzard must have no slanted rain drops once the old drops finish falling").is_equal(0)
 
 	events.SetBlizzardForTest(false)
-	await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(0.25).timeout
 	assert_bool(bool(events.BlizzardActive)).is_false()
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Rain streaks should return after blizzard ends").is_greater(0)
@@ -1859,26 +1869,46 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
 		"Snow coverage 0 must fill the full 750-drop rain pool").is_equal(750)
 	# Vanilla Rain.NewRain cap: count *= (1 - coverage^2); 0.5 -> int(750 * 0.75) = 562.
+	# Existing active drops are NOT trimmed when the cap lowers; they finish falling.
 	events.SnowCoverageOverrideForTest = 0.5
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.LastRainMaxActiveForTest)).override_failure_message(
+		"Snow coverage 0.5 must compute NewRain cap 562").is_equal(562)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Snow coverage 0.5 must cap rain drops to 562").is_equal(562)
+		"Cap drop must retain existing drops until they finish falling").is_equal(750)
+	# After clearing, new spawns are limited to the lowered 562 cap.
+	events.ClearRainDropsForTest()
+	for _i in range(24):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Snow coverage 0.5 new spawns must cap at 562").is_equal(562)
+	# Full snow coverage cap becomes 0: existing 562 survive the cap tick, then drain.
 	events.SnowCoverageOverrideForTest = 1.0
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.LastRainMaxActiveForTest)).is_equal(0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Full snow coverage must hide all slanted rain drops").is_equal(0)
+		"Cap 0 must not immediately delete active drops").is_greater(0)
+	for _i in range(120):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
+		"Existing drops must finish falling after MakeRain/cap stops spawns").is_equal(0)
 	events.SnowCoverageOverrideForTest = 0.0
+	events.ClearRainDropsForTest()
 	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(750)
 
 	# Vanilla Rain.MakeRain returns while shimmerAlpha > 0 or ZoneRain is false
-	# (Main.raining && SurfaceAtmospherics); cloudAlpha fade-out must not respawn drops.
+	# (Main.raining && SurfaceAtmospherics); existing drops still finish falling.
 	events.SetShimmerAlphaForTest(1.0)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"ShimmerAlpha > 0 must suppress Rain.MakeRain").is_equal(0)
+		"ShimmerAlpha > 0 must suppress new Rain.MakeRain spawns but retain existing drops").is_equal(750)
+	for _i in range(120):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(0)
 	events.SetShimmerAlphaForTest(0.0)
+	events.ClearRainDropsForTest()
 	for _i in range(24):
 		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(750)
@@ -1887,7 +1917,10 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	assert_float(float(events.CloudAlpha)).is_equal_approx(1.0, 0.0001)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(int(events.ActiveVisibleRainDropCount)).override_failure_message(
-		"Rain.MakeRain must not spawn drops when Main.raining is false").is_equal(0)
+		"Rain.MakeRain must not spawn drops when Main.raining is false; active drops remain").is_equal(750)
+	for _i in range(120):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(int(events.ActiveVisibleRainDropCount)).is_equal(0)
 	# Vanilla Rain.GetRainFallVelocity() = (windSpeedCurrent * 18, 14) px/tick.
 	events.CoinRainLuckRollOverrideForTest = 1
 	events.SetRain(true)
@@ -1898,6 +1931,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	# Vanilla Rain.MakeRain NPC.AnyDanger 5% reduction applies to per-tick spawn
 	# attempts (not the NewRain cap): floor 1 when original > 1 && scaled < 1.
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.SetShimmerAlphaForTest(0.0)
 	events.SnowCoverageOverrideForTest = 0.0
@@ -1920,6 +1954,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 			mini(750, danger_per_tick * 2))
 	# Fill full pool without danger; verify per-drop scale/type and Rain.png frames.
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.RainAnyDangerOverrideForTest = 0
 	events.StartRain(true, 1.0)
@@ -1967,6 +2002,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	world.DayCycleNode.ForceVisualBiomeForTest("Snow")
 	events.SetBackgroundStyleForTest(7, 0.0)
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.StartRain(true, 1.0)
 	for _i in range(24):
@@ -2026,6 +2062,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.SnowTileCountOverrideForTest = -1
 	events.RainGroundCollisionDisabledForTest = false
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.SetWindForTest(0.0, 0.0)
 	await Helper.dispose_world(self, world)
 
@@ -2115,6 +2152,7 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 
 	# Spawn override 1 blocks all attempts; override 0 allows deterministic spawns.
 	events.SnowTileCountOverrideForTest = 6000
+	events.SnowSpawnHorizontalOverrideForTest = viewport_size.x * 0.5
 	events.SnowTileBlockingOverrideForTest = 1
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_int(int(events.SnowDustCountForTest)).override_failure_message(
@@ -2122,6 +2160,7 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	events.SnowTileBlockingOverrideForTest = 0
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_int(int(events.SnowDustCountForTest)).is_equal(1)
+	events.SnowSpawnHorizontalOverrideForTest = -1.0
 
 	# 2. Dust 76 collision damping: scale += 0.009 then *0.9, velocity *= 0.25.
 	events.SnowTileBlockingOverrideForTest = -1
@@ -2731,6 +2770,7 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	assert_int(events.ActiveVisibleRainDropCount).override_failure_message(
 		"gfxQuality 0 Rain.NewRain cap factor (1+0)/2=0.5 -> 375 drops").is_equal(375)
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.RainViewportWidthOverrideForTest = -1.0
 	events.RainAnyDangerOverrideForTest = -1
@@ -3025,23 +3065,30 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	assert_bool(rain_mm.multimesh.use_custom_data).is_true()
 	assert_bool(rain_mm.material_override is ShaderMaterial).is_true()
 
-	# Vanilla UpdateAtmosphereTransparencyToSkyColor row formula:
+	# Vanilla UpdateAtmosphereTransparencyToSkyColor row formula uses the global
+	# TerrainPass worldSurface = max column surface row + 25:
 	# atmo = clamp((tileRow - (65 + 10*num)) / (worldSurface/5), 0, 1).
 	var sky_y := float(events.SkyCeilingYForTest)
 	var base_row := 65.0 + 10.0 * pow(6400.0 / 4200.0, 2.0)
 	var saved_pos := player.global_position
 	var local_pos: Vector3 = terrain.to_local(saved_pos)
-	var surface := int(events.SurfaceHeightAtColumnForTest(
+	var world_surface_row := float(events.GlobalWorldSurfaceRowForTest)
+	var column_surface := int(events.SurfaceHeightAtColumnForTest(
 		int(floor(local_pos.x)), int(floor(local_pos.z))))
-	var surface_row := sky_y - float(surface)
+	assert_bool(world_surface_row > sky_y - float(column_surface)).override_failure_message(
+		"Global worldSurface row must exceed the local column surface row (+25 buffer)").is_true()
+	var background_threshold := float(events.BackgroundLightningThresholdRowForTest())
+	assert_float(background_threshold).is_equal_approx(
+		65.0 + 10.0 * float(events.BackgroundLightningAtmoNumForTest()) +
+		world_surface_row / 5.0, 0.0001)
 	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
-		base_row, surface_row)).is_equal_approx(0.0, 0.0001)
+		base_row, world_surface_row)).is_equal_approx(0.0, 0.0001)
 	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
-		base_row + surface_row / 10.0, surface_row)).is_equal_approx(0.5, 0.0001)
+		base_row + world_surface_row / 10.0, world_surface_row)).is_equal_approx(0.5, 0.0001)
 	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
-		base_row + surface_row / 5.0, surface_row)).is_equal_approx(1.0, 0.0001)
+		base_row + world_surface_row / 5.0, world_surface_row)).is_equal_approx(1.0, 0.0001)
 	assert_float(events.ComputeAtmosphereTransparencyForRowsForTest(
-		base_row + surface_row, surface_row)).is_equal_approx(1.0, 0.0001)
+		base_row + world_surface_row, world_surface_row)).is_equal_approx(1.0, 0.0001)
 	# World row <-> local Y mapping is exact inverse around SkyCeilingY.
 	var probe_local_y := 123.25
 	var row_from_local := float(events.WorldRowAtLocalY(probe_local_y))
@@ -3049,17 +3096,18 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	assert_float(float(events.LocalYAtWorldRow(row_from_local))).is_equal_approx(
 		probe_local_y, 0.0001)
 
-	# atmo = 0.9 at a 3D column row scales NewRain cap by 0.9^9:
+	# atmo = 0.9 at a global world row scales NewRain cap by 0.9^9:
 	# int(750 * 0.387420489) = 290.
-	var row_at_09 := base_row + 0.9 * surface_row / 5.0
+	var row_at_09 := base_row + 0.9 * world_surface_row / 5.0
 	var local_y_09 := float(events.LocalYAtWorldRow(row_at_09))
 	player.global_position = terrain.to_global(
 		Vector3(local_pos.x, local_y_09, local_pos.z))
 	var expected_atmo := clampf(
-		(row_at_09 - base_row) / (surface_row / 5.0), 0.0, 1.0)
+		(row_at_09 - base_row) / (world_surface_row / 5.0), 0.0, 1.0)
 	assert_float(events.ComputeRainAtmoAtLocalForTest(
 		local_pos.x, local_pos.z, local_y_09)).is_equal_approx(expected_atmo, 0.0001)
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.StartRain(true, 1.0)
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
@@ -3073,8 +3121,8 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	assert_int(events.ActiveVisibleRainDropCount).is_equal(290)
 	assert_int(rain_mm.multimesh.visible_instance_count).is_equal(290)
 
-	# atmo < 0.4 forces NewRain num2 = 0 (no active rain streak cap).
-	var row_low := base_row + 0.39 * surface_row / 5.0
+	# atmo < 0.4 forces NewRain num2 = 0; existing drops remain active and fall out.
+	var row_low := base_row + 0.39 * world_surface_row / 5.0
 	var local_y_low := float(events.LocalYAtWorldRow(row_low))
 	player.global_position = terrain.to_global(
 		Vector3(local_pos.x, local_y_low, local_pos.z))
@@ -3082,11 +3130,16 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	assert_float(events.CurrentRainAtmo).is_equal_approx(0.39, 0.001)
 	assert_int(events.LastRainMaxActiveForTest).override_failure_message(
 		"atmo < 0.4 must zero Rain.NewRain active cap").is_equal(0)
+	assert_int(events.ActiveVisibleRainDropCount).override_failure_message(
+		"atmo cutoff must retain existing drops until they finish falling").is_equal(290)
+	for _i in range(120):
+		events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(events.ActiveVisibleRainDropCount).is_equal(0)
 
 	# Back at the surface, atmo clamps to 1 and full 750 drops spawn into MultiMesh.
 	player.global_position = saved_pos
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	events.StartRain(true, 1.0)
 	for _i in range(24):
@@ -3096,6 +3149,28 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	assert_int(events.ActiveVisibleRainDropCount).is_equal(750)
 	assert_int(rain_mm.multimesh.visible_instance_count).is_equal(750)
 	assert_bool(events.RainDropMultiMeshActiveForTest).is_true()
+	# Regression: global worldSurface row makes both rain atmo and background
+	# lightning threshold identical across columns with different local terrain.
+	var base_x := int(floor(local_pos.x))
+	var base_z := int(floor(local_pos.z))
+	var surface0 := int(events.SurfaceHeightAtColumnForTest(base_x, base_z))
+	var varied_dx := -1
+	for dx in range(1, 120):
+		if int(events.SurfaceHeightAtColumnForTest(base_x + dx, base_z)) != surface0:
+			varied_dx = dx
+			break
+	assert_bool(varied_dx > 0).override_failure_message(
+		"Expected terrain surface variation across columns").is_true()
+	if varied_dx > 0:
+		var probe_y := 150.0
+		var atmo0 := float(events.ComputeRainAtmoAtLocalForTest(base_x, base_z, probe_y))
+		var atmo1 := float(events.ComputeRainAtmoAtLocalForTest(
+			base_x + varied_dx, base_z, probe_y))
+		assert_float(atmo0).override_failure_message(
+			"Rain atmo must use global worldSurface row, not per-column surface").is_equal_approx(
+			atmo1, 0.0001)
+		assert_float(float(events.BackgroundLightningMaxLocalYForTest())).is_equal_approx(
+			sky_y - background_threshold, 0.0001)
 
 	events.GfxQualityOverrideForTest = 1.0
 	events.RainViewportWidthOverrideForTest = -1.0
@@ -3103,6 +3178,7 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	events.SnowCoverageOverrideForTest = -1.0
 	events.RainGroundCollisionDisabledForTest = false
 	events.StopRain(true)
+	events.ClearRainDropsForTest()
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	await Helper.dispose_world(self, world)
 

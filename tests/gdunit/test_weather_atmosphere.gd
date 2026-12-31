@@ -137,9 +137,12 @@ func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	var player_local := terrain_node.to_local(player.global_position)
 	assert_float(absf(cue_local.x - player_local.x)).is_less(0.05)
 	assert_float(absf(cue_local.z - player_local.z)).is_less(0.05)
-	assert_bool(cue_local.y > player_local.y + 20.0 and cue_local.y < player_local.y + 40.0).override_failure_message(
-		"Thunder cue Y must clamp to sky level ~31 tiles above surface, got cue %.2f player %.2f" % [
-			cue_local.y, player_local.y]).is_true()
+	var sky_y := float(events.SkyCeilingYForTest)
+	var global_world_surface_local_y := sky_y - float(events.GlobalWorldSurfaceRowForTest)
+	var expected_cue_y := maxf(player_local.y, global_world_surface_local_y + 500.0 / 16.0)
+	assert_float(cue_local.y).override_failure_message(
+		"Thunder cue Y must clamp to global worldSurface*16-500; expected %.2f got %.2f" % [
+			expected_cue_y, cue_local.y]).is_equal_approx(expected_cue_y, 0.05)
 	# High in the sky above the clamp, the cue remains at the player position.
 	var saved_player_position := player.global_position
 	player.global_position = saved_player_position + Vector3.UP * 60.0

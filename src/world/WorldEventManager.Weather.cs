@@ -800,6 +800,7 @@ public partial class WorldEventManager
     public float CurrentRainAtmo { get; private set; } = 1f;
     public int LastRainMaxActiveForTest { get; private set; }
     public int RainDropPoolCapacityForTest => RainDropPoolSize;
+    private float _globalWorldSurfaceRow = float.NaN;
     /// <summary>Deterministic test hook: ignore terrain ground hits so the full
     /// NewRain cap can be filled/asserted without terrain-column variance.</summary>
     public bool RainGroundCollisionDisabledForTest { get; set; }
@@ -1814,6 +1815,13 @@ public partial class WorldEventManager
     public bool RainDropMultiMeshActiveForTest =>
         _rainDropMultiMesh != null && _rainDropMesh != null && _rainDropMesh.Visible;
     public MultiMeshInstance3D? RainDropMultiMeshForTest => _rainDropMesh;
+    /// <summary>Test-only hard clear of active rain drops (vanilla StopRain/ClearRain
+    /// does not trim existing Rain.Update drops).</summary>
+    public void ClearRainDropsForTest()
+    {
+        for (int i = 0; i < RainDropPoolSize; i++) _rainDropVisible[i] = false;
+        if (_rainDropMultiMesh != null) _rainDropMultiMesh.VisibleInstanceCount = 0;
+    }
 
     /// <summary>Vanilla world tile row coordinate (top=0, increasing downward).</summary>
     public float WorldRowAtLocalY(float localY) => WorldPlan.SkyCeilingY - localY;
@@ -1830,14 +1838,37 @@ public partial class WorldEventManager
     }
     public float ComputeAtmosphereTransparencyForRowsForTest(float tileRow, float worldSurfaceRow) =>
         AtmosphereTransparencyForRows(tileRow, worldSurfaceRow);
+    /// <summary>Vanilla TerrainPass worldSurface: max column surface row + 25 tiles.
+    /// Sampled once from the 3D terrain height field and shared by rain atmo,
+    /// background lightning and thunder cue clamping.</summary>
+    public float GlobalWorldSurfaceRow
+    {
+        get
+        {
+            if (!float.IsNaN(_globalWorldSurfaceRow)) return _globalWorldSurfaceRow;
+            float halfX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
+            float halfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : WorldPlan.MacroHalfZ * 3f;
+            float maxSurfaceRow = 1f;
+            const float step = 12f;
+            for (float x = -halfX; x <= halfX + 0.001f; x += step)
+            {
+                for (float z = -halfZ; z <= halfZ + 0.001f; z += step)
+                {
+                    int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
+                    float row = WorldPlan.SkyCeilingY - surface;
+                    if (row > maxSurfaceRow) maxSurfaceRow = row;
+                }
+            }
+            _globalWorldSurfaceRow = maxSurfaceRow + 25f;
+            return _globalWorldSurfaceRow;
+        }
+    }
+    public float GlobalWorldSurfaceRowForTest => GlobalWorldSurfaceRow;
+
     private float ComputeRainAtmoAtLocal(float localX, float localZ, float localY)
     {
-        int vx = Mathf.FloorToInt(localX);
-        int vz = Mathf.FloorToInt(localZ);
-        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-        float surfaceRow = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
         float tileRow = WorldPlan.SkyCeilingY - localY;
-        return AtmosphereTransparencyForRows(tileRow, surfaceRow);
+        return AtmosphereTransparencyForRows(tileRow, GlobalWorldSurfaceRow);
     }
     public float ComputeRainAtmoAtLocalForTest(float localX, float localZ, float localY) =>
         ComputeRainAtmoAtLocal(localX, localZ, localY);
@@ -1915,33 +1946,24 @@ public partial class WorldEventManager
         }
         RainSpawnAttemptsPerTickForTest = spawnNum;
 
-        bool active = zoneRain && cloudAlpha > 0.001f && maxActive > 0;
+        int visibleCount = 0;
+        for (int i = 0; i < RainDropPoolSize; i++)
+            if (_rainDropVisible[i]) visibleCount++;
+        bool canSpawn = zoneRain && cloudAlpha > 0.001f && maxActive > 0;
+        bool active = visibleCount > 0 || canSpawn;
         _rainContainer.Visible = active;
         if (_rainDropMesh != null) _rainDropMesh.Visible = active;
         if (!active)
         {
-            for (int i = 0; i < RainDropPoolSize; i++)
-                _rainDropVisible[i] = false;
             _rainDropMultiMesh.VisibleInstanceCount = 0;
             return;
-        }
-        // Vanilla NewRain cap: deactivate extra drops when snow coverage/cloud changes.
-        int visibleCount = 0;
-        for (int i = 0; i < RainDropPoolSize; i++)
-            if (_rainDropVisible[i]) visibleCount++;
-        if (visibleCount > maxActive)
-        {
-            for (int i = RainDropPoolSize - 1; i >= 0 && visibleCount > maxActive; i--)
-            {
-                if (!_rainDropVisible[i]) continue;
-                _rainDropVisible[i] = false;
-                visibleCount--;
-            }
         }
         _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
 
         // Vanilla MakeRain spawn attempts (ceil of float loop count per tick).
-        if (spawnNum > 0f && visibleCount < maxActive)
+        // Existing drops are never trimmed when NewRain cap lowers: they keep
+        // falling (Rain.Update) and only new spawns are gated by the cap.
+        if (canSpawn && spawnNum > 0f && visibleCount < maxActive)
         {
             float ticks = Mathf.Max(0f, dt * 60f);
             int attempts = Mathf.Clamp(
@@ -2814,12 +2836,10 @@ public partial class WorldEventManager
         return num * num;
     }
 
-    private static float BackgroundLightningMaxLocalYForSurface(int surface)
-    {
-        float surfaceRow = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
-        float thresholdRow = 65f + 10f * VanillaAtmoNum() + surfaceRow / 5f;
-        return WorldPlan.SkyCeilingY - thresholdRow;
-    }
+    private float BackgroundLightningThresholdRow =>
+        65f + 10f * VanillaAtmoNum() + GlobalWorldSurfaceRow / 5f;
+    private float BackgroundLightningMaxLocalY =>
+        WorldPlan.SkyCeilingY - BackgroundLightningThresholdRow;
 
     public bool CanScheduleBackgroundLightningAtPlayer()
     {
@@ -2836,30 +2856,20 @@ public partial class WorldEventManager
         // TileCenter.Y < rockLayer -> localY above the rock-layer boundary.
         int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
         if (local.Y <= surface - rockDepth) return false;
-        // atmo == 1f mapped per column via actual 3D surface row from SkyCeilingY.
-        return local.Y <= BackgroundLightningMaxLocalYForSurface(surface);
+        // atmo == 1f uses global TerrainPass worldSurface row shared with rain.
+        return local.Y <= BackgroundLightningMaxLocalY;
     }
 
     public bool CanScheduleBackgroundLightningForTest() =>
         CanScheduleBackgroundLightningAtPlayer();
     public int SkyCeilingYForTest => WorldPlan.SkyCeilingY;
     public float BackgroundLightningAtmoNumForTest() => VanillaAtmoNum();
-    public float BackgroundLightningThresholdRowForTest(int surface) =>
-        65f + 10f * VanillaAtmoNum() +
-        Mathf.Max(1f, WorldPlan.SkyCeilingY - surface) / 5f;
+    public float BackgroundLightningThresholdRowForTest() =>
+        BackgroundLightningThresholdRow;
     public int SurfaceHeightAtColumnForTest(int x, int z) =>
         BiomeDetector.GetPlayableSurfaceHeight(x, z);
-    public float BackgroundLightningMaxLocalYAtColumnForTest(int x, int z) =>
-        BackgroundLightningMaxLocalYForSurface(BiomeDetector.GetPlayableSurfaceHeight(x, z));
-    public float BackgroundLightningMaxLocalYForTest()
-    {
-        var main = MainScene; var terrain = main?.Terrain; var player = main?.Player;
-        if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return 0f;
-        Vector3 local = terrain.ToLocal(player.GlobalPosition);
-        int surface = BiomeDetector.GetPlayableSurfaceHeight(
-            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Z));
-        return BackgroundLightningMaxLocalYForSurface(surface);
-    }
+    public float BackgroundLightningMaxLocalYForTest() =>
+        BackgroundLightningMaxLocalY;
 
     private void TryScheduleLightning(float ticks)
     {
@@ -2962,10 +2972,10 @@ public partial class WorldEventManager
                             (RollInt(2) == 0 ? -1f : 1f);
                         // Vanilla: int num2 = (int)(worldSurface * 16.0) - 500;
                         // if (center.Y > num2) center.Y = num2; (500 px = 31.25 tiles
-                        // above the world surface; 3D local Y grows upward).
-                        int surface = BiomeDetector.GetPlayableSurfaceHeight(
-                            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Z));
-                        float cueY = Mathf.Max(local.Y, surface + 500f / 16f);
+                        // above global worldSurface; 3D local Y grows upward).
+                        float worldSurfaceLocalY =
+                            WorldPlan.SkyCeilingY - GlobalWorldSurfaceRow;
+                        float cueY = Mathf.Max(local.Y, worldSurfaceLocalY + 500f / 16f);
                         cueWorld = terrain.ToGlobal(new Vector3(
                             local.X + offsetCells, cueY, local.Z));
                     }

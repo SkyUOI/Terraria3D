@@ -184,6 +184,8 @@ public partial class Enemy : Entity
             ConfigureAntlion();
         if (TypeId == "WaterBoltMimic")
             ConfigureWaterBoltMimic();
+        if (TypeId == "StatueMimic")
+            ConfigureAi126StatueMimic();
         if (TypeId is "Piranha" or "CorruptGoldfish" or "CrimsonGoldfish" or "BloodFeeder" or
             "Shark" or "AnglerFish" or "Arapaima")
             ConfigureFishAi016();
@@ -1495,6 +1497,16 @@ public partial class Enemy : Entity
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
             Velocity = Vector3.Zero;
             _model3d?.Update((float)delta);
+            TickEntityBaseStatus((float)delta);
+            return;
+        }
+        if (_ai126Active && !IsDead)
+        {
+            // Vanilla AI_126 Statue Mimic disguise, statue-spot teleport and hopping.
+            TickAi126StatueMimic((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
             TickEntityBaseStatus((float)delta);
             return;
         }

@@ -80,13 +80,15 @@ public partial class MainGameUi
         bool surfaceDay = cycle != null && cycle.CurrentDepth == DepthLayer.Surface && !cycle.IsNight;
         _sunlightOverlay.Visible = GameSettings.ForegroundSunlightEffects && surfaceDay;
 
-        // Vanilla SceneState HeatDistortion: UseHeatDistortion && (bottom 320 rows
-        // || surface desert without rain/sandstorm || player sunScorchCounter > 0).
+        // Vanilla SceneState HeatDistortion: UseHeatDistortion gates intensity num8
+        // (sunScorch, bottom 320-row ramp, or desert surface cloud/outside decay) and
+        // Filter.IsHidden = num8 <= 0.
         var events = Player?.MainScene?.WorldEvents;
-        bool heat = events?.HeatDistortionActive == true;
-        _heatOverlay.Visible = heat;
+        float heatIntensity = events?.HeatDistortionIntensity ?? 0f;
+        _heatOverlay.Visible = heatIntensity > 0.0001f;
         if (_heatMaterial != null)
-            _heatMaterial.SetShaderParameter("heat_strength", heat ? 1f : 0f);
+            _heatMaterial.SetShaderParameter("heat_strength",
+                Mathf.Clamp(heatIntensity / 4f, 0f, 1f));
     }
 }
 

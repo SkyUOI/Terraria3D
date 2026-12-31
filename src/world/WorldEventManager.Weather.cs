@@ -302,46 +302,83 @@ public partial class WorldEventManager
         }
     }
 
+    private static float HeatDistortionVanillaMaxTilesY() => WorldPlan.WorldSize switch
+    {
+        "Small" => 1200f,
+        "Large" => 2400f,
+        _ => 1800f,
+    };
+
     private static float HeatDistortionBottomThresholdLocalY()
     {
-        float vanillaMaxTilesY = WorldPlan.WorldSize switch
-        {
-            "Small" => 1200f,
-            "Large" => 2400f,
-            _ => 1800f,
-        };
+        float vanillaMaxTilesY = HeatDistortionVanillaMaxTilesY();
         float span = Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
         return WorldPlan.MinWorldY + span * (320f / vanillaMaxTilesY);
     }
     public float HeatDistortionBottomThresholdLocalYForTest =>
         HeatDistortionBottomThresholdLocalY();
+    private static float SunScorchHeatIntensity(float sunScorchCounter) =>
+        Mathf.Clamp(sunScorchCounter / 300f, 0f, 1f) * 4f;
+    public float SunScorchHeatIntensityForTest(float sunScorchCounter) =>
+        SunScorchHeatIntensity(sunScorchCounter);
 
-    public bool HeatDistortionActive
+    /// <summary>Vanilla SceneState.ApplyVisuals HeatDistortion filter intensity num8.</summary>
+    public float HeatDistortionIntensity
     {
         get
         {
-            if (!GameSettings.HeatDistortion) return false;
+            if (!GameSettings.HeatDistortion) return 0f;
             var main = MainScene;
             var terrain = main?.Terrain;
             var player = main?.Player;
-            if (player == null || !GodotObject.IsInstanceValid(player)) return false;
-            bool sunScorch = player.SunScorchCounter > 0f;
-            if (terrain == null) return sunScorch;
+            if (player == null || !GodotObject.IsInstanceValid(player)) return 0f;
+            float intensity = 0f;
+            if (player.SunScorchCounter > 0f)
+            {
+                // GetLerpValue(0, 300, sunScorchCounter, clamped: true) * 4.
+                intensity = Mathf.Max(intensity,
+                    SunScorchHeatIntensity(player.SunScorchCounter));
+            }
+            if (terrain == null) return intensity;
             Vector3 local = terrain.ToLocal(player.GlobalPosition);
-            int vx = Mathf.FloorToInt(local.X);
-            int vz = Mathf.FloorToInt(local.Z);
-            int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-            // Vanilla TileCenter.Y > maxTilesY - 320 mapped by vertical world span.
-            bool nearBottom = local.Y < HeatDistortionBottomThresholdLocalY();
-            bool desertZone = _playerInDesertBiome ||
-                (Cycle?.ActiveVisualBiome ?? string.Empty) == "Desert";
-            bool zoneRain = IsRaining && SurfaceAtmospherics;
-            bool zoneSandstorm = SandstormHappening && SandstormZoneVisible;
-            bool surfaceDesert = local.Y >= surface && desertZone &&
-                !zoneRain && !zoneSandstorm;
-            return nearBottom || surfaceDesert || sunScorch;
+            float threshold = HeatDistortionBottomThresholdLocalY();
+            if (local.Y < threshold)
+            {
+                // flag2: (TileCenter.Y - (maxTilesY - 320)) / 120, min(1) * 2.
+                float vanillaMaxTilesY = HeatDistortionVanillaMaxTilesY();
+                float span = Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+                float rows = (threshold - local.Y) * vanillaMaxTilesY / span;
+                float val2 = Mathf.Min(1f, rows / 120f) * 2f;
+                intensity = Mathf.Max(intensity, val2);
+            }
+            else
+            {
+                int vx = Mathf.FloorToInt(local.X);
+                int vz = Mathf.FloorToInt(local.Z);
+                int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+                bool desertZone = _playerInDesertBiome ||
+                    (Cycle?.ActiveVisualBiome ?? string.Empty) == "Desert";
+                bool surfaceDesert = local.Y >= surface && desertZone &&
+                    !ZoneRain && !SandstormZoneVisible;
+                if (surfaceDesert)
+                {
+                    // Vanilla tileColor = ApplyColorOfTheSkiesToTiles(ColorOfTheSkies)
+                    // then SkyManager.ProcessTileColor; default average simplifies to
+                    // mean(ColorOfTheSkies). Intensity = outside*4*max(0,.5-cloudAlpha)*num9.
+                    Color skies = Cycle?.ColorOfTheSkies ?? Colors.White;
+                    float num9 = (skies.R + skies.G + skies.B) / 3f;
+                    float outside = Mathf.Clamp(OutsideWeatherEffectIntensity, 0f, 1f);
+                    float cloudAlpha = Mathf.Clamp(CloudAlpha, 0f, 1f);
+                    float val3 = outside * 4f * Mathf.Max(0f, 0.5f - cloudAlpha) * num9;
+                    intensity = Mathf.Max(intensity, val3);
+                }
+            }
+            return intensity;
         }
     }
+
+    /// <summary>Vanilla filter IsHidden = intensity &lt;= 0; UseHeatDistortion gates it.</summary>
+    public bool HeatDistortionActive => HeatDistortionIntensity > 0f;
 
     public void SetAutoGfxQualityForTest(float quality, float rate = 0.01f)
     {

@@ -2811,10 +2811,27 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	events.SetSandstormZoneForTest(false)
 	assert_bool(events.HeatDistortionActive).override_failure_message(
 		"Surface desert without rain/sandstorm must enable HeatDistortion").is_true()
+	# SceneState HeatDistortion desert intensity = outside*4*max(0,.5-cloudAlpha)*avg(skies).
+	var skies_at_desert: Color = cycle.ColorOfTheSkies
+	var outside_at_desert := clampf(float(events.OutsideWeatherEffectIntensity), 0.0, 1.0)
+	var expected_desert_intensity := (
+		outside_at_desert * 4.0 * maxf(0.0, 0.5 - float(events.CloudAlpha)) *
+		(float(skies_at_desert.r) + float(skies_at_desert.g) + float(skies_at_desert.b)) / 3.0)
+	assert_float(events.HeatDistortionIntensity).override_failure_message(
+		"Desert HeatDistortion intensity must follow outside*4*max(0,.5-cloudAlpha)*num9").is_equal_approx(
+		expected_desert_intensity, 0.002)
 	events.StartRain(true, 0.5)
 	assert_bool(events.HeatDistortionActive).is_false()
 	events.StopRain(true)
 	assert_bool(events.HeatDistortionActive).is_true()
+	# cloudAlpha >= 0.5 zeroes the desert intensity branch and hides the filter.
+	events.StartRain(true, 0.6)
+	events.StopRain(false)
+	assert_float(events.CloudAlpha).is_equal_approx(0.6, 0.001)
+	assert_float(events.HeatDistortionIntensity).override_failure_message(
+		"cloudAlpha >= 0.5 must zero desert HeatDistortion intensity").is_equal_approx(0.0, 0.0001)
+	assert_bool(events.HeatDistortionActive).is_false()
+	events.StopRain(true)
 	events.SetSandstormZoneForTest(true)
 	events.StartSandstorm()
 	assert_bool(events.HeatDistortionActive).override_failure_message(
@@ -2825,10 +2842,27 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	cycle.ForceVisualBiomeForTest("Snow")
 	assert_bool(events.HeatDistortionActive).is_false()
 	cycle.ForceVisualBiomeForTest("Forest")
+	# Sun scorch branch: GetLerpValue(0,300, counter, clamped)*4.
+	assert_float(events.SunScorchHeatIntensityForTest(0.0)).is_equal_approx(0.0, 0.0001)
+	assert_float(events.SunScorchHeatIntensityForTest(75.0)).is_equal_approx(1.0, 0.0001)
+	assert_float(events.SunScorchHeatIntensityForTest(150.0)).is_equal_approx(2.0, 0.0001)
+	assert_float(events.SunScorchHeatIntensityForTest(300.0)).is_equal_approx(4.0, 0.0001)
+	assert_float(events.SunScorchHeatIntensityForTest(600.0)).is_equal_approx(4.0, 0.0001)
 	var bottom_threshold := float(events.HeatDistortionBottomThresholdLocalYForTest)
+	# Derive the vertical world span from threshold = MinY + span*320/maxTilesY
+	# and SkyCeilingY = MinY + span (Medium maxTilesY 1800).
+	var sky_ceiling_y := float(events.SkyCeilingYForTest)
+	var local_span := (sky_ceiling_y - bottom_threshold) * 1800.0 / (1800.0 - 320.0)
+	var local_per_row := local_span / 1800.0
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 1.0, local_pos.z))
 	assert_bool(events.HeatDistortionActive).override_failure_message(
 		"Bottom 320-row band must enable HeatDistortion regardless of biome").is_true()
+	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 60.0 * local_per_row, local_pos.z))
+	assert_float(events.HeatDistortionIntensity).override_failure_message(
+		"60 rows into bottom band: min(1,60/120)*2 = 1").is_equal_approx(1.0, 0.01)
+	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))
+	assert_float(events.HeatDistortionIntensity).override_failure_message(
+		">=120 rows into bottom band must clamp to intensity 2").is_equal_approx(2.0, 0.01)
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold + 1.0, local_pos.z))
 	assert_bool(events.HeatDistortionActive).is_false()
 	player.global_position = saved_pos

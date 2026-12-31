@@ -371,11 +371,19 @@ public partial class Player
                 return;
             }
             // Vanilla thrown Weapon-category consumables: Shuriken (42), Throwing Knife
-            // (279), Spiky Ball (161), Grenade (168), Sticky Grenade (2586) and Bouncy
-            // Grenade (3116); one item is consumed per throw, never a melee swing.
+            // (279), Poisoned Knife (287), Bone Throwing Knife (3379), Spiky Ball (161),
+            // Grenade (168), Sticky Grenade (2586), Bouncy Grenade (3116), Molotov
+            // Cocktail (2590), Javelin (3094), Bone Javelin (3378) and water flasks;
+            // one item is consumed per throw, never a melee swing.
             if (selected.ItemId != null &&
                 TryUseThrownConsumableWeapon(selected.ItemId, baseDamage, weaponCritBonus))
                 return;
+            // Shadowflame Knife (3054) is a reusable thrown melee weapon (Projectile 497).
+            if (selected.ItemId == "ShadowFlameKnife")
+            {
+                TryUseShadowFlameKnife(baseDamage, weaponCritBonus);
+                return;
+            }
             // Vanilla ItemCheck_PayMana_GetManaCostToPay gates magic items before
             // ApplyItemTime/UseSound: insufficient mana does not swing, cast, or play sound.
             if (selected.ItemId != null)

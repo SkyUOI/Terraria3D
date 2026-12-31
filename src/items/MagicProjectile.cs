@@ -195,6 +195,13 @@ public partial class MagicProjectile : Node3D
     public bool IgnoreEntityHits { get; set; }
     /// <summary>Queen Spider egg (Projectile 378): dies on hostile contact without dealing damage.</summary>
     public bool KillOnEntityContact { get; set; }
+    /// <summary>Shadowflame Knife (Projectile 497): reflect velocity * -0.9 on entity hit.</summary>
+    public bool ReflectOnEntityHit { get; set; }
+    public float EntityHitVelocityScale { get; set; } = 0.9f;
+    /// <summary>Reset the gravity delay ramp on entity hit (vanilla ai[0] = 25).</summary>
+    public bool ResetGravityDelayOnEntityHit { get; set; }
+    public float EntityHitGravityDelayTicks { get; set; } = 25f;
+    private float _gravityDelayStartAge;
     /// <summary>Bone Javelin (Projectile 598 AI_113): stick into a struck entity for a duration.</summary>
     public bool AttachOnHit { get; set; }
     public float AttachDurationSeconds { get; set; } = 15f;
@@ -674,7 +681,7 @@ public partial class MagicProjectile : Node3D
             return;
         if (NetworkVisualOnly)
         {
-            if (_age >= GravityDelaySeconds && GravityScale > 0f)
+            if (_age - _gravityDelayStartAge >= GravityDelaySeconds && GravityScale > 0f)
                 Velocity += Vector3.Down * (9.8f * GravityScale * dt);
             GlobalPosition += Velocity * dt;
             return;
@@ -745,7 +752,7 @@ public partial class MagicProjectile : Node3D
             Velocity = _swirlBaseVelocity + _swirlPerp * (SwirlAmplitude * Mathf.Cos(_swirlClock) * omega);
         }
 
-        if (_age >= GravityDelaySeconds)
+        if (_age - _gravityDelayStartAge >= GravityDelaySeconds)
         {
             if (GravityScale > 0f)
                 Velocity += Vector3.Down * (9.8f * GravityScale * dt);
@@ -1118,6 +1125,14 @@ public partial class MagicProjectile : Node3D
                         SoundManager.PlayLegacyNamedCue(ImpactSoundName, nextPos);
                         ImpactSoundCount++;
                     }
+                }
+                if (ReflectOnEntityHit && PierceRemaining > 1)
+                {
+                    Vector3 incoming = Velocity.LengthSquared() > 0.0001f
+                        ? Velocity.Normalized() : kb;
+                    Velocity = -incoming * (Velocity.Length() * EntityHitVelocityScale);
+                    if (ResetGravityDelayOnEntityHit)
+                        _gravityDelayStartAge = _age - EntityHitGravityDelayTicks / 60f;
                 }
                 PierceRemaining--;
                 if (PierceRemaining <= 0)

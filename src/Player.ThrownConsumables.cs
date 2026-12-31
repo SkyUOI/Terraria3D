@@ -32,6 +32,7 @@ public partial class Player
     public int MolotovFireSpawnedForTest { get; private set; }
     public int WaterFlaskConversionsForTest { get; private set; }
     public int LastWaterFlaskConvertedCells { get; private set; }
+    public int ShadowFlameKnivesThrownForTest { get; private set; }
 
     public void ResetThrownConsumablesForTest()
     {
@@ -40,6 +41,7 @@ public partial class Player
         MolotovFireSpawnedForTest = 0;
         WaterFlaskConversionsForTest = 0;
         LastWaterFlaskConvertedCells = 0;
+        ShadowFlameKnivesThrownForTest = 0;
     }
 
     private sealed class ThrownConsumableSpec
@@ -72,6 +74,7 @@ public partial class Player
         public string HitBuffId = "";
         public float HitBuffSecondsMin;
         public float HitBuffSecondsMax;
+        public float HitBuffChance = 1f;
         public bool AttachOnHit;
         public float AttachDurationSeconds = 15f;
         public float AttachDamagePerSecond;
@@ -117,6 +120,46 @@ public partial class Player
             FinishDustCount = 10,
             FinishSoundName = "Dig_0",
             Color = new Color(0.86f, 0.88f, 0.92f),
+        },
+        ["PoisonedKnife"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_54",
+            SpeedPxPerTick = 12f,
+            UseTimeTicks = 15f,
+            Pierce = 2,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.4f,
+            GravityDelayTicks = 20f,
+            AirDragPerTick = 0.97f,
+            MaxFallSpeedPx = 32f,
+            DieOnTerrain = true,
+            CollisionRadius = 0.36f,
+            FinishDustId = 1,
+            FinishDustCount = 10,
+            FinishSoundName = "Dig_0",
+            Color = new Color(0.62f, 0.88f, 0.55f),
+            HitBuffId = "Poisoned",
+            HitBuffSecondsMin = 10f,
+            HitBuffSecondsMax = 10f,
+            HitBuffChance = 0.5f,
+        },
+        ["BoneDagger"] = new ThrownConsumableSpec
+        {
+            SpriteName = "Projectile_599",
+            SpeedPxPerTick = 10f,
+            UseTimeTicks = 14f,
+            Pierce = 6,
+            LifeSeconds = 60f,
+            GravityPxPerTickSquared = 0.4f,
+            GravityDelayTicks = 20f,
+            AirDragPerTick = 0.97f,
+            MaxFallSpeedPx = 32f,
+            DieOnTerrain = true,
+            CollisionRadius = 0.42f,
+            FinishDustId = 1,
+            FinishDustCount = 10,
+            FinishSoundName = "Dig_0",
+            Color = new Color(0.90f, 0.88f, 0.80f),
         },
         ["SpikyBall"] = new ThrownConsumableSpec
         {
@@ -404,6 +447,7 @@ public partial class Player
             FinishSoundName = spec.FinishSoundName,
             HitBuffId = spec.HitBuffId,
             HitBuffSeconds = hitBuffSeconds,
+            HitBuffChance = spec.HitBuffChance,
             AttachOnHit = spec.AttachOnHit,
             AttachDurationSeconds = spec.AttachDurationSeconds,
             AttachDamagePerSecond = spec.AttachDamagePerSecond,
@@ -511,6 +555,72 @@ public partial class Player
         LastWaterFlaskConvertedCells = converted;
         WaterFlaskConversionsForTest++;
         return converted;
+    }
+
+    /// <summary>
+    /// Vanilla Shadowflame Knife (Item 3054 / Projectile 497): reusable thrown melee
+    /// weapon, useTime 12, shootSpeed 13, damage 43, crit +3, KB 5.75; aiStyle2 knife
+    /// with +0.5 gravity / 0.99 drag after 30 ticks, reflects *-0.9 on entity hit while
+    /// penetrate != 1, resets ai[0]=25 and applies ShadowFlame 60-180 ticks (1-3s).
+    /// </summary>
+    private bool TryUseShadowFlameKnife(int baseDamage, int weaponCritBonus)
+    {
+        var selected = Inventory.SelectedItem;
+        if (selected == null || selected.Type == null) return false;
+        var prefix = ItemPrefix.Get(selected.PrefixId);
+        float useSpeedMult = prefix?.UseSpeedMult ?? 1f;
+        _useCooldown = Mathf.Max(_useCooldown, 12f / 60f * useSpeedMult);
+        _swingDuration = 12f / 60f * useSpeedMult;
+        _swingTimer = _swingDuration;
+        if (_camera3D == null || _main == null) return true;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        if (forward.LengthSquared() < 0.001f) forward = Vector3.Forward;
+        forward = forward.Normalized();
+        Vector3 origin = _camera3D.GlobalPosition + forward * 0.8f;
+        int damage = ComputeMeleeDamage(baseDamage);
+        int crit = MeleeCritChance + SelectedItemCriticalBonus + weaponCritBonus;
+        float knockback = ApplySelectedPrefixKnockback(selected.Type.KnockBack ?? 5.75f);
+        var knife = new MagicProjectile
+        {
+            Name = "ShadowFlameKnifeProjectile",
+            Position = origin,
+            Velocity = forward * (13f * ThrownPxPerTickToWorldPerSec),
+            Damage = damage,
+            CritChance = crit,
+            ApplyDamageVariance = true,
+            OwnerPlayer = this,
+            Kind = DamageType.Melee,
+            SpriteName = "Projectile_497",
+            SpriteFrames = 1,
+            SpriteColumns = 1,
+            SpriteRows = 1,
+            SpritePixelWorldSize = ThrownPxWorld,
+            SpriteFps = 8f,
+            LifeSeconds = 60f,
+            CollisionRadius = 0.45f,
+            Knockback = knockback,
+            BoltColor = new Color(0.62f, 0.30f, 0.85f),
+            PierceRemaining = 3,
+            GravityScale = 0.5f * ThrownPxWorld * 3600f / 9.8f,
+            GravityDelaySeconds = 30f / 60f,
+            AirDragPerTick = 0.99f,
+            MaxFallSpeed = 32f * ThrownPxWorld * 60f,
+            DieOnTerrain = true,
+            ReflectOnEntityHit = true,
+            EntityHitVelocityScale = 0.9f,
+            ResetGravityDelayOnEntityHit = true,
+            EntityHitGravityDelayTicks = 25f,
+            HitBuffId = "ShadowFlame",
+            HitBuffSeconds = 1f,
+            HitBuffSecondsMax = 3f,
+            SourceItemId = "ShadowFlameKnife",
+            SkipLegacySpecDefaults = true,
+        };
+        _main.AddChild(knife);
+        knife.GlobalPosition = origin;
+        ShadowFlameKnivesThrownForTest++;
+        PlayItemUseOrSound("ShadowFlameKnife", "Item_1");
+        return true;
     }
 
     /// <summary>Deterministic test/showcase hook: spawn a configured thrown consumable projectile.</summary>

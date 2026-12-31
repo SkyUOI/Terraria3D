@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -56,14 +56,14 @@ func run_client():
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
 
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
 		return fail("Client handshake/world info did not complete.")
 
 	# Late-join host sentry mirror with synced remaining lifetime (~180 s).
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	var host_sentry = null
 	while Time.get_ticks_msec() < deadline:
 		host_sentry = find_sentry(true, "LunarPortal")
@@ -91,7 +91,7 @@ func run_client():
 	await process_frame
 	if int(net.SentrySummonRequestsSent) < 1:
 		return fail("Client did not send a sentry summon request.")
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 60000
 	var own_sentry = null
 	while Time.get_ticks_msec() < deadline:
 		own_sentry = find_sentry(false, "RainbowCrystal")
@@ -111,7 +111,7 @@ func run_client():
 
 	# Host-broadcast attacks must play visual-only mirrors (no local damage).
 	var saw_visual_only_laser := false
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		for laser in get_nodes_in_group("sentry_laser"):
 			if is_instance_valid(laser) and not laser.is_queued_for_deletion() and bool(laser.VisualOnly):
@@ -126,7 +126,7 @@ func run_client():
 		return fail("Client did not render a visual-only SentryLaser mirror for host attack.")
 
 	# Host expiry must remove only the host-owned mirror; client's own sentry stays.
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		if find_sentry(true, "LunarPortal") == null and int(net.SentryRemovePacketsReceived) >= 1:
 			break

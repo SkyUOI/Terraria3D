@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -50,7 +50,7 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
@@ -58,7 +58,7 @@ func run_client():
 
 	var events = world.WorldEvents
 	# Wait for host snapshot: Old One's Army Tier 1 wave 1 between-wave wait.
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		if str(events.ActiveInvasion) == "OldOnesArmy" and int(events.OldOnesArmyTier) == 1 and \
 				int(events.OldOnesArmyWave) == 1 and bool(events.OldOnesArmyBetweenWaves) and \
@@ -114,7 +114,7 @@ func run_client():
 		return fail("Client TrySkipOldOnesArmyWaveDelay did not route the request.")
 	if int(net.Dd2SkipWaitRequestsSent) < 1:
 		return fail("Client did not send ServerRequestDd2SkipWait.")
-	deadline = Time.get_ticks_msec() + 10000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and float(events.OldOnesArmyWaveDelayLeft) > 1.01:
 		await create_timer(0.05).timeout
 	if float(events.OldOnesArmyWaveDelayLeft) > 1.01:

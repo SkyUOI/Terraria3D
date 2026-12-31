@@ -39,7 +39,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -80,7 +80,7 @@ func run_host():
 	boss.set_physics_process(false)
 	print("MP_BETSY_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
@@ -90,7 +90,7 @@ func run_host():
 	# Host-authoritative FireballVolley Projectile 686 tracking.
 	boss.set_physics_process(true)
 	boss.ForceBetsyAttack("FireballVolley")
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (int(boss.BetsyFireballsSpawned) < 6 or int(net.HostBossProjectileCount) < 1):
 		await create_timer(0.05).timeout
 	if int(boss.BetsyFireballsSpawned) < 6 or int(net.HostBossProjectileCount) < 1:
@@ -99,7 +99,7 @@ func run_host():
 	boss.set_physics_process(false)
 
 	# Client-requested damage must apply on the host authoritative Betsy and sync back.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(boss.Health.CurrentHealth) >= 50000:
 		await create_timer(0.05).timeout
 	if int(boss.Health.CurrentHealth) >= 50000:

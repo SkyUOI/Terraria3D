@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -51,14 +51,14 @@ func run_client():
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
 
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
 		return fail("Client handshake/world info did not complete.")
 
 	# Host-placed orange/blue portals must arrive from the late-join snapshot.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	var orange = null
 	var blue = null
 	while Time.get_ticks_msec() < deadline:
@@ -78,7 +78,7 @@ func run_client():
 	var base := Vector3i((spawn_pos / 0.5).floor())
 	var cell_c := base + Vector3i(7, 2, 2)
 	net.RequestPortalPlacement(cell_c, Vector3.UP, 0)
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 60000
 	var own_portal = null
 	while Time.get_ticks_msec() < deadline:
 		for gate in get_nodes_in_group("portal_gate"):

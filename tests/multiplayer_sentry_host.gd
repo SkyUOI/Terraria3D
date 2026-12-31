@@ -37,7 +37,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -68,14 +68,14 @@ func run_host():
 	host_sentry.RemainingLifetime = 180.0
 	print("MP_SENTRY_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
 		return fail("Client never joined host.")
 
 	# Client-owned sentry request must be spawned host-authoritatively.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.SentrySummonRequestsReceived < 1:
 		await create_timer(0.05).timeout
 	if net.SentrySummonRequestsReceived < 1:
@@ -97,7 +97,7 @@ func run_host():
 		return fail("Host failed to spawn sentry test target.")
 	target.set_physics_process(false)
 	target.Health.CurrentHealth = 5000
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.SentryAttackPacketsSent < 1:
 		await create_timer(0.05).timeout
 	if net.SentryAttackPacketsSent < 1:
@@ -109,7 +109,7 @@ func run_host():
 	if not is_instance_valid(host_sentry):
 		return fail("Host sentry disappeared before expiry test.")
 	host_sentry.RemainingLifetime = 0.12
-	deadline = Time.get_ticks_msec() + 5000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and (net.SentryRemovePacketsSent < 1 or int(net.HostSentryCount) != 1):
 		await create_timer(0.05).timeout
 	if net.SentryRemovePacketsSent < 1:

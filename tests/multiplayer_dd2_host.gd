@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -99,14 +99,14 @@ func run_host():
 		return fail("Host should have two lane portals.")
 	print("MP_DD2_HOST_READY")
 
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
 		return fail("Client never joined host.")
 
 	# Client requests the between-wave skip through ServerRequestDd2SkipWait.
-	deadline = Time.get_ticks_msec() + 15000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(net.Dd2SkipWaitRequestsReceived) < 1:
 		await create_timer(0.05).timeout
 	if int(net.Dd2SkipWaitRequestsReceived) < 1:

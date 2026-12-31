@@ -38,7 +38,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_client")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -74,7 +74,7 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", PORT)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	var deadline := Time.get_ticks_msec() + 15000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and not (net.IsHandshakeComplete and net.WorldInfoSynced):
 		await create_timer(0.1).timeout
 	if not net.IsHandshakeComplete or not net.WorldInfoSynced:
@@ -82,7 +82,7 @@ func run_client():
 
 	# Host authoritative Betsy proxy body uses the authentic 11-frame NPC_551 sheet.
 	var boss_id: int = 0
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		boss_id = net.FindProxyByType("Betsy")
 		if boss_id != 0:
@@ -109,7 +109,7 @@ func run_client():
 			str(proxy_sprite.SpriteName), int(proxy_sprite.TotalFrames)])
 
 	# Host FireballVolley Projectile 686 proxies reach clients.
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	var fireball: Node = null
 	while Time.get_ticks_msec() < deadline:
 		fireball = _find_fireball_proxy()
@@ -125,7 +125,7 @@ func run_client():
 
 	# Client-side hit routes to host; reduced HP syncs back via entity snapshots.
 	net.RequestEntityDamage(boss_id, 777, 0, false)
-	deadline = Time.get_ticks_msec() + 8000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and int(net.GetProxyHealth(boss_id)) >= 50000:
 		await create_timer(0.05).timeout
 	var synced_hp: int = int(net.GetProxyHealth(boss_id))

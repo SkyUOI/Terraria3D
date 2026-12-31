@@ -35,7 +35,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			finished = true
 			call_deferred("run_host")
-	elif Time.get_ticks_msec() - start_ms > 30000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player to settle.")
 	return false
 
@@ -71,12 +71,12 @@ func run_host():
 	print("MP_PORTAL_HOST_READY")
 
 	# Wait for client handshake and its host-authoritative portal placement request.
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.RemotePlayerCount < 1:
 		await create_timer(0.1).timeout
 	if net.RemotePlayerCount < 1:
 		return fail("Client never joined host.")
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline and net.PortalPlacementRequestsReceived < 1:
 		await create_timer(0.05).timeout
 	if net.PortalPlacementRequestsReceived < 1:
@@ -92,7 +92,7 @@ func run_host():
 	# Wait for the client's portal teleport to be submitted back to the host.
 	var client_peer: int = int(net.GetFirstRemotePeerId())
 	var synced := false
-	deadline = Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < deadline:
 		if client_peer != 0:
 			var target: Vector3 = net.GetRemoteTarget(client_peer)

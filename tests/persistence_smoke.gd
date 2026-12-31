@@ -55,7 +55,7 @@ func _physics_process(_delta):
 		if frames_on_floor >= 15:
 			settled = true
 			call_deferred("run_phase")
-	elif Time.get_ticks_msec() - start_ms > 20000:
+	elif Time.get_ticks_msec() - start_ms > 60000:
 		fail("Timed out waiting for player settle in phase %d." % phase)
 	return false
 

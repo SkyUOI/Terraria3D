@@ -954,7 +954,7 @@ public partial class Enemy
                 if (child is not MeshInstance3D mesh ||
                     mesh.MaterialOverride is not StandardMaterial3D mat)
                     continue;
-                mat.AlbedoColor = _slimeTintOverride.Value;
+                SetMaterialBaseAlbedo(mat, _slimeTintOverride.Value);
                 BodyMesh ??= mesh;
                 updated = true;
             }

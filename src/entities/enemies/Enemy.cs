@@ -1097,11 +1097,11 @@ public partial class Enemy : Entity
             if (_rainbowSlimeGelMat != null)
             {
                 Color disco = Color.FromHsv(hue, 0.72f, 1.0f);
-                _rainbowSlimeGelMat.AlbedoColor = new Color(disco.R, disco.G, disco.B, 0.82f);
+                SetMaterialBaseAlbedo(_rainbowSlimeGelMat, new Color(disco.R, disco.G, disco.B, 0.82f));
             }
             else if (BodyMesh?.MaterialOverride is StandardMaterial3D mat)
             {
-                mat.AlbedoColor = Color.FromHsv(hue, 0.78f, 1f);
+                SetMaterialBaseAlbedo(mat, Color.FromHsv(hue, 0.78f, 1f));
             }
         }
     }

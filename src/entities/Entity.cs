@@ -272,7 +272,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         {
             _hitFlashTimer -= delta;
             if (_hitFlashTimer <= 0f)
-                SetHitTint(Colors.White);
+                RestoreHitTint();
         }
 
         return true;
@@ -393,14 +393,57 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         }
     }
 
+    private const string HitFlashBaseAlbedoMeta = "hit_flash_base_albedo";
+
+    /// <summary>
+    /// Update a body material's resting albedo color while keeping an active hit-flash overlay
+    /// intact (the flash is restored to the latest base color instead of hard-coded white).
+    /// </summary>
+    public static void SetMaterialBaseAlbedo(StandardMaterial3D mat, Color color)
+    {
+        if (mat == null) return;
+        if (mat.HasMeta(HitFlashBaseAlbedoMeta))
+        {
+            mat.SetMeta(HitFlashBaseAlbedoMeta, color);
+            Color flash = mat.AlbedoColor;
+            mat.AlbedoColor = new Color(flash.R, flash.G, flash.B, color.A);
+            return;
+        }
+        mat.AlbedoColor = color;
+    }
+
     private void SetHitTint(Color tint)
     {
+        foreach (var mat in EnumerateHitTintMaterials())
+        {
+            // Remember the material's real resting color (slime gel tints, etc.) so the
+            // hit flash restores it instead of flattening it to white.
+            Color baseColor = mat.HasMeta(HitFlashBaseAlbedoMeta)
+                ? mat.GetMeta(HitFlashBaseAlbedoMeta).AsColor()
+                : mat.AlbedoColor;
+            mat.SetMeta(HitFlashBaseAlbedoMeta, baseColor);
+            mat.AlbedoColor = new Color(tint.R, tint.G, tint.B, baseColor.A);
+        }
+    }
+
+    private void RestoreHitTint()
+    {
+        foreach (var mat in EnumerateHitTintMaterials())
+        {
+            if (!mat.HasMeta(HitFlashBaseAlbedoMeta)) continue;
+            mat.AlbedoColor = mat.GetMeta(HitFlashBaseAlbedoMeta).AsColor();
+            mat.RemoveMeta(HitFlashBaseAlbedoMeta);
+        }
+    }
+
+    private IEnumerable<StandardMaterial3D> EnumerateHitTintMaterials()
+    {
         if (BodyMesh?.MaterialOverride is StandardMaterial3D mat)
-            mat.AlbedoColor = tint;
+            yield return mat;
         foreach (var child in GetChildren())
         {
             if (child is MeshInstance3D mi && mi.MaterialOverride is StandardMaterial3D sm)
-                sm.AlbedoColor = tint;
+                yield return sm;
         }
     }
 

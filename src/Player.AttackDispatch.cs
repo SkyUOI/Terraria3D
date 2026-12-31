@@ -830,44 +830,10 @@ public partial class Player
         }
         else if (type.Category == ItemCategory.Consumable)
         {
-            if (selected.ItemId == "SuspiciousLookingEye")
-            {
-                _main?.SpawnManager?.SpawnBossNearPlayer("EyeOfCthulhu");
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            if (TryUseProgressionBossSummonItem(selected))
                 return;
-            }
-            if (selected.ItemId == "SlimeCrown")
-            {
-                _main?.SpawnManager?.SpawnBossNearPlayer("KingSlime");
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                return;
-            }
-            if (selected.ItemId == "ClothierVoodooDoll")
-            {
-                _main?.SpawnManager?.SpawnBossNearPlayer("Skeletron");
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                return;
-            }
-            if (selected.ItemId == "GuideVoodooDoll")
-            {
-                _main?.SpawnManager?.SpawnBossNearPlayer("WallOfFlesh");
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                return;
-            }
-            if (selected.ItemId == "CelestialSigil")
-            {
-                _main?.SpawnManager?.SpawnBossNearPlayer("MoonLord");
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                return;
-            }
-            if (selected.ItemId == "WormFood")
-            {
-                _main?.SpawnManager?.SpawnBossNearPlayer("EaterOfWorlds");
-                Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                return;
-            }
             if (selected.ItemId != null && BossCatalog.BossForSummonItem(selected.ItemId) is { } comBossId &&
-                selected.ItemId is "BloodySpine" or "Abeemination" or "MechanicalEye" or "MechanicalWorm" or "MechanicalSkull" or "LihzahrdPowerCell" or "TruffleWorm" or "EmpressButterfly")
+                selected.ItemId is "TruffleWorm" or "EmpressButterfly")
             {
                 _main?.SpawnManager?.SpawnBossNearPlayer(comBossId!);
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -900,26 +866,6 @@ public partial class Player
                     Mana = Math.Min(EffectiveMaxMana, Mana + 20);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                     PlayItemUseOrSound(selectedId, "Item_29", -4f, 0.06f);
-                }
-                return;
-            }
-            if (selected.ItemId == "QueenSlimeCrystal")
-            {
-                if (IsInHallowZone())
-                {
-                    _main?.SpawnManager?.SpawnBossNearPlayer("QueenSlime");
-                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    PlayItemUseOrMagic(selected);
-                }
-                return;
-            }
-            if (selected.ItemId == "DeerThing")
-            {
-                if (IsInSnowZone())
-                {
-                    _main?.SpawnManager?.SpawnBossNearPlayer("Deerclops");
-                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    PlayItemUseOrMagic(selected);
                 }
                 return;
             }

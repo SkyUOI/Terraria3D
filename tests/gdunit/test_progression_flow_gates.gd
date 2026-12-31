@@ -64,6 +64,41 @@ func _use_item(player: CharacterBody3D, item_id: String) -> void:
 	await get_tree().process_frame
 
 
+func _set_biome_patch(world: Node, player: CharacterBody3D, block_id: String, model: int) -> void:
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				tool.set_voxel(center + Vector3i(dx, dy, dz), model)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func _clear_biome_patch(world: Node, player: CharacterBody3D) -> void:
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				tool.set_voxel(center + Vector3i(dx, dy, dz), 0)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func _trigger_midnight(world: Node) -> void:
+	var cycle = world.DayCycleNode
+	cycle.SetMinutes(1439.5)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	cycle.SetMinutes(0.5)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 func test_natural_blood_moon_and_goblin_invasion_stage_conditions() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
@@ -152,6 +187,50 @@ func test_summon_items_enforce_stage_location_and_night_gates() -> void:
 	assert_int(int(player.CountInventoryItem("SuspiciousLookingEye"))).is_equal(0)
 	await _clear_bosses()
 
+	# World evil / Jungle boss items enforce their vanilla biome requirement and
+	# rejected uses are not consumed.
+	player.ClearMainInventory()
+	player.GiveItem("WormFood", 1)
+	await _use_item(player, "WormFood")
+	assert_object(_find_boss("EaterOfWorlds")).override_failure_message(
+		"Worm Food must be rejected outside Corruption").is_null()
+	assert_int(int(player.CountInventoryItem("WormFood"))).is_equal(1)
+	await _set_biome_patch(world, player, "Ebonstone", int(world.GetBlockModel("Ebonstone")))
+	await _use_item(player, "WormFood")
+	assert_object(_find_boss("EaterOfWorlds")).override_failure_message(
+		"Worm Food should summon Eater of Worlds in Corruption").is_not_null()
+	assert_int(int(player.CountInventoryItem("WormFood"))).is_equal(0)
+	await _clear_bosses()
+	await _clear_biome_patch(world, player)
+
+	player.ClearMainInventory()
+	player.GiveItem("BloodySpine", 1)
+	await _use_item(player, "BloodySpine")
+	assert_object(_find_boss("BrainOfCthulhu")).override_failure_message(
+		"Bloody Spine must be rejected outside Crimson").is_null()
+	assert_int(int(player.CountInventoryItem("BloodySpine"))).is_equal(1)
+	await _set_biome_patch(world, player, "Crimstone", int(world.GetBlockModel("Crimstone")))
+	await _use_item(player, "BloodySpine")
+	assert_object(_find_boss("BrainOfCthulhu")).override_failure_message(
+		"Bloody Spine should summon Brain of Cthulhu in Crimson").is_not_null()
+	assert_int(int(player.CountInventoryItem("BloodySpine"))).is_equal(0)
+	await _clear_bosses()
+	await _clear_biome_patch(world, player)
+
+	player.ClearMainInventory()
+	player.GiveItem("Abeemination", 1)
+	await _use_item(player, "Abeemination")
+	assert_object(_find_boss("QueenBee")).override_failure_message(
+		"Abeemination must be rejected outside Jungle").is_null()
+	assert_int(int(player.CountInventoryItem("Abeemination"))).is_equal(1)
+	await _set_biome_patch(world, player, "JungleGrass", int(world.GetBlockModel("JungleGrass")))
+	await _use_item(player, "Abeemination")
+	assert_object(_find_boss("QueenBee")).override_failure_message(
+		"Abeemination should summon Queen Bee in Jungle").is_not_null()
+	assert_int(int(player.CountInventoryItem("Abeemination"))).is_equal(0)
+	await _clear_bosses()
+	await _clear_biome_patch(world, player)
+
 	# Mechanical bosses are night-only in vanilla.
 	world.SetHardmodeForTest(true)
 	player.ClearMainInventory()
@@ -203,16 +282,18 @@ func test_summon_items_enforce_stage_location_and_night_gates() -> void:
 	assert_int(int(player.CountInventoryItem("LihzahrdPowerCell"))).is_equal(1)
 	await _clear_bosses()
 
-	# Celestial Sigil requires Golem defeated + Hardmode and no active danger.
+	# Celestial Sigil requires Golem defeated + Hardmode, no active danger, no nearby
+	# Mysterious Tablet, then starts the vanilla 12s StartImpendingDoom(720) countdown.
 	world.MarkBossDefeated("LunaticCultist")
 	player.ClearMainInventory()
 	player.GiveItem("CelestialSigil", 1)
 	await _use_item(player, "CelestialSigil")
 	assert_object(_find_boss("MoonLord")).override_failure_message(
 		"Celestial Sigil must not work before Golem is defeated").is_null()
+	assert_bool(world.SpawnManager.HasPendingBossSpawn).is_false()
 	assert_int(int(player.CountInventoryItem("CelestialSigil"))).is_equal(1)
 	world.MarkBossDefeated("Golem")
-	# A live Lunatic Cultist / active danger also blocks the Sigil.
+	# A live boss / active danger also blocks the Sigil.
 	world.SpawnManager.SpawnBossAt("LunaticCultist", player.global_position + Vector3(0.0, 4.0, -8.0))
 	await get_tree().process_frame
 	await _use_item(player, "CelestialSigil")
@@ -220,10 +301,35 @@ func test_summon_items_enforce_stage_location_and_night_gates() -> void:
 		"Celestial Sigil must be blocked while another boss is active").is_null()
 	assert_int(int(player.CountInventoryItem("CelestialSigil"))).is_equal(1)
 	await _clear_bosses()
+	# A nearby Mysterious Tablet (NPC.AnyoneNearCultists) also blocks the Sigil.
+	world.SpawnManager.SpawnMinionEntity("CultistTablet", player.global_position + Vector3(2.0, 0.0, 0.0))
+	await get_tree().process_frame
+	await _use_item(player, "CelestialSigil")
+	assert_object(_find_boss("MoonLord")).is_null()
+	assert_bool(world.SpawnManager.HasPendingBossSpawn).is_false()
+	assert_int(int(player.CountInventoryItem("CelestialSigil"))).is_equal(1)
+	for node in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(node) and str(node.TypeId) == "CultistTablet":
+			node.queue_free()
+	await get_tree().process_frame
 	await _use_item(player, "CelestialSigil")
 	assert_object(_find_boss("MoonLord")).override_failure_message(
-		"Celestial Sigil should summon Moon Lord after Golem with no danger").is_not_null()
+		"Celestial Sigil must not spawn Moon Lord immediately").is_null()
+	assert_bool(world.SpawnManager.HasPendingBossSpawn).override_failure_message(
+		"Celestial Sigil should start the Moon Lord countdown").is_true()
+	assert_str(str(world.SpawnManager.PendingBossType)).is_equal("MoonLord")
+	assert_bool(float(world.SpawnManager.PendingBossDelay) > 11.0 and
+		float(world.SpawnManager.PendingBossDelay) <= 12.0).override_failure_message(
+		"Celestial Sigil countdown should start at 12s").is_true()
 	assert_int(int(player.CountInventoryItem("CelestialSigil"))).is_equal(0)
+	world.SpawnManager.AdvancePendingBossSpawnForTest(11.5)
+	await get_tree().process_frame
+	assert_object(_find_boss("MoonLord")).override_failure_message(
+		"Moon Lord must wait for the full 12s countdown").is_null()
+	world.SpawnManager.AdvancePendingBossSpawnForTest(0.6)
+	await get_tree().process_frame
+	assert_object(_find_boss("MoonLord")).override_failure_message(
+		"Moon Lord should spawn after the Celestial Sigil countdown").is_not_null()
 	await _clear_bosses()
 	await Helper.dispose_world(self, world)
 
@@ -247,4 +353,102 @@ func test_progression_critter_gates_truffle_worm_and_prismatic_lacewing() -> voi
 	assert_bool(bool(spawner.CanSpawnProgressionCritterForTest("EmpressButterfly", "Hallow", true, 0))).is_true()
 	assert_bool(bool(spawner.CanSpawnProgressionCritterForTest("EmpressButterfly", "Hallow", false, 0))).is_false()
 	assert_bool(bool(spawner.CanSpawnProgressionCritterForTest("EmpressButterfly", "Forest", true, 0))).is_false()
+	await Helper.dispose_world(self, world)
+
+
+func _find_town_npc(world: Node, type_id: String) -> Node:
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc) and not npc.is_queued_for_deletion() and str(npc.TypeId) == type_id:
+			return npc
+	return null
+
+
+func test_town_npc_arrival_stage_conditions_painter_and_truffle() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	# Painter unlocks after any mechanical boss (or Tenth Anniversary world).
+	assert_object(_find_town_npc(world, "Painter")).override_failure_message(
+		"Painter must not arrive before a mechanical boss").is_null()
+	world.MarkBossDefeated("TheDestroyer")
+	var painter: Node = null
+	for _i in range(3):
+		painter = _find_town_npc(world, "Painter")
+		if painter != null:
+			break
+		world.AdvanceTownNpcArrivalsForTest(20.0)
+		await get_tree().process_frame
+	assert_object(painter).override_failure_message(
+		"Painter should arrive after The Destroyer is defeated").is_not_null()
+
+	# Truffle requires Hardmode and Glowing Mushroom biome housing blocks.
+	world.SetHardmodeForTest(true)
+	await _set_biome_patch(world, player, "MushroomGrass", int(world.GetBlockModel("MushroomGrass")))
+	var truffle: Node = null
+	for _i in range(5):
+		truffle = _find_town_npc(world, "Truffle")
+		if truffle != null:
+			break
+		world.AdvanceTownNpcArrivalsForTest(20.0)
+		await get_tree().process_frame
+	assert_object(truffle).override_failure_message(
+		"Truffle should arrive in Hardmode with Mushroom housing blocks").is_not_null()
+	await Helper.dispose_world(self, world)
+
+
+func test_natural_deerclops_midnight_rain_snow_and_stage_gates() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	# Suppress unrelated natural Eye/mech rolls while driving the night clock.
+	world.NaturalBossEyeRollOverrideForTest = 1
+	world.NaturalBossMechRollOverrideForTest = 1
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			npc.queue_free()
+	await get_tree().process_frame
+	world.DayCycleNode.SetMinutes(1439.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Nightly midnight crossing while raining, but not in Snow -> no Deerclops.
+	world.WorldEvents.SetRain(true)
+	await _trigger_midnight(world)
+	assert_object(_find_boss("Deerclops")).override_failure_message(
+		"Deerclops must not spawn outside the Snow biome").is_null()
+
+	# Snow + rain + midnight, but max life < 200 and defense < 9 -> no Deerclops.
+	await _set_biome_patch(world, player, "Snow", int(world.GetBlockModel("Snow")))
+	player.HealthMax = 150
+	player.Health = 150
+	await _trigger_midnight(world)
+	assert_object(_find_boss("Deerclops")).override_failure_message(
+		"Deerclops requires max life >= 200 or defense >= 9").is_null()
+
+	# Eligible player in Snow during midnight rain -> natural Deerclops.
+	player.HealthMax = 100000
+	player.Health = 100000
+	await _trigger_midnight(world)
+	assert_object(_find_boss("Deerclops")).override_failure_message(
+		"Snow + midnight rain with eligible player should spawn Deerclops").is_not_null()
+	await _clear_bosses()
+
+	# Once defeated, only the vanilla 1/4 roll allows another natural Deerclops.
+	world.MarkBossDefeated("Deerclops")
+	world.NaturalBossDeerclopsRollOverrideForTest = 1
+	await _trigger_midnight(world)
+	assert_object(_find_boss("Deerclops")).override_failure_message(
+		"Post-defeat Deerclops natural roll failure must not spawn").is_null()
+	world.NaturalBossDeerclopsRollOverrideForTest = 0
+	await _trigger_midnight(world)
+	assert_object(_find_boss("Deerclops")).override_failure_message(
+		"Post-defeat Deerclops natural roll 0 should spawn").is_not_null()
+	await _clear_bosses()
+
+	# Dry midnight in Snow never spawns Deerclops.
+	world.WorldEvents.SetRain(false)
+	world.NaturalBossDeerclopsRollOverrideForTest = 0
+	await _trigger_midnight(world)
+	assert_object(_find_boss("Deerclops")).override_failure_message(
+		"Deerclops natural spawn requires rain").is_null()
 	await Helper.dispose_world(self, world)

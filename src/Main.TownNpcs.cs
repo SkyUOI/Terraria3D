@@ -7,6 +7,7 @@ using Terraria3D.audio;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.npcs;
 using Terraria3D.items;
+using Terraria3D.modding;
 using Terraria3D.world;
 
 namespace Terraria3D;
@@ -1126,20 +1127,50 @@ public partial class Main
         StartMoonLordCountdown();
     }
 
-    public void StartMoonLordCountdown()
+    /// <summary>
+    /// Vanilla WorldGen.StartImpendingDoom(countdownTime): sets the Moon Lord countdown
+    /// (3600 ticks / 60 s after the fourth pillar, 720 ticks / 12 s for the Celestial Sigil),
+    /// removes Cultist Ritual actors, broadcasts LegacyMisc.52 in ChatColors.World, and
+    /// spawns Moon Lord when the countdown expires.
+    /// </summary>
+    public bool StartMoonLordCountdown() => StartMoonLordCountdownForSeconds(60f);
+
+    internal bool StartMoonLordCountdownForSeconds(float countdownSeconds)
     {
-        if (Persistence.DefeatedBosses.Contains("MoonLord") || SpawnManager == null) return;
+        if (SpawnManager == null) return false;
         foreach (Node node in GetTree().GetNodesInGroup("boss"))
             if (node is entities.bosses.Boss boss && boss.TypeId == "MoonLord" &&
                 !boss.IsDead && !boss.IsQueuedForDeletion())
-                return;
-        if (SpawnManager.HasPendingBossSpawn && SpawnManager.PendingBossType == "MoonLord") return;
-        SpawnManager.ScheduleBossSpawn("MoonLord", 60f);
+                return false;
+        if (SpawnManager.HasPendingBossSpawn && SpawnManager.PendingBossType == "MoonLord") return false;
+        DismissCultistsForImpendingDoom();
+        SpawnManager.ScheduleBossSpawn("MoonLord", Mathf.Max(0.1f, countdownSeconds));
         SpawnManager.MarkMoonLordDoomMessageEmitted();
         // WorldGen.StartImpendingDoom: ChatColors.World message, then SpawnOnPlayer(398)
         // announces "The Moon Lord has awoken!" when the countdown finishes.
         VanillaChat.SayWorld(this, "Legacy.LegacyMisc.52");
-        GD.Print("[World] The celestial pillars have fallen. Impending doom approaches...");
+        GD.Print("[World] Impending doom approaches...");
+        return true;
+    }
+
+    /// <summary>Vanilla WorldGen.GetRidOfCultists: removes tablet (437), archers (379) and devotees (438).</summary>
+    private void DismissCultistsForImpendingDoom()
+    {
+        CleanupCultistRitualNodes();
+        _cultistRitualBossSpawned = false;
+        _cultistRitualTabletShatterLeft = 0f;
+        _cultistRitualDelayTicks = 43200.0;
+        var tree = GetTree();
+        if (tree == null) return;
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+        {
+            if (node is not entities.Entity entity || !GodotObject.IsInstanceValid(entity) ||
+                entity.IsQueuedForDeletion())
+                continue;
+            if (entity.TypeId is "CultistTablet" or "CultistArcherBlue" or "CultistArcherWhite" or
+                "CultistDevote")
+                entity.QueueFree();
+        }
     }
 
     internal void AddStructureChestInternal(string chestKey, Vector3I voxelPos, params (string ItemId, int Amount)[] items) =>
@@ -1362,6 +1393,8 @@ public partial class Main
 
     private double _townArrivalTimer;
     private const double TownArrivalCheckSeconds = 20.0;
+    /// <summary>Deterministic Party Girl 1/40 arrival roll (0 passes, 1 fails; -1 random).</summary>
+    public int TownNpcPartyGirlRollOverrideForTest { get; set; } = -1;
 
     /// <summary>Deterministic test hook: advance the 20 s town arrival check.</summary>
     public void AdvanceTownNpcArrivalsForTest(double seconds)
@@ -1530,6 +1563,49 @@ public partial class Main
             return;
         }
 
+        // Vanilla Main.UpdateTime_SpawnTownNPCs remaining town NPC unlocks.
+        int townCount = CountTownNpcsForArrivals();
+        if (!HasNpc("Painter") &&
+            ((WorldPlan.TenthAnniversaryWorld && !WorldPlan.GetGoodWorld) ||
+             IsBossDefeated("TheDestroyer") || IsBossDefeated("TheTwins") ||
+             IsBossDefeated("SkeletronPrime")))
+        {
+            SpawnArriving("Painter", -15, -8);
+            return;
+        }
+        if (!HasNpc("DyeTrader") && hasPlayer && townCount >= 4 && PlayerHasDyeForArrival())
+        {
+            SpawnArriving("DyeTrader", 15, 8);
+            return;
+        }
+        if (!HasNpc("Truffle") && IsHardmode && hasPlayer &&
+            Player!.GetActiveBiomes().Contains("Mushroom"))
+        {
+            SpawnArriving("Truffle", -16, -6);
+            return;
+        }
+        if (!HasNpc("PartyGirl") && townCount >= 20)
+        {
+            int roll = TownNpcPartyGirlRollOverrideForTest >= 0
+                ? TownNpcPartyGirlRollOverrideForTest : GD.RandRange(0, 39);
+            if (roll == 0)
+            {
+                SpawnArriving("PartyGirl", 16, 6);
+                return;
+            }
+        }
+        if (!HasNpc("BestiaryGirl") &&
+            BestiaryTracker.GetCompletionPercent(ModLoader.Content.Entities, Persistence) >= 0.1f)
+        {
+            SpawnArriving("BestiaryGirl", 14, 10);
+            return;
+        }
+        if (!HasNpc("Princess") && HasAllPrincessResidents())
+        {
+            SpawnArriving("Princess", 0, -6);
+            return;
+        }
+
         // In Infinite worlds, players building distant settlements (> 72m from existing instances)
         // with valid vacant housing can attract additional instances of unlocked town NPCs.
         if (!WorldPlan.IsBounded && hasPlayer && CheckHousingNear(Player!.GlobalPosition, 10f))
@@ -1555,6 +1631,53 @@ public partial class Main
                 }
             }
         }
+    }
+
+    private int CountTownNpcsForArrivals()
+    {
+        var tree = GetTree();
+        if (tree == null) return 0;
+        int count = 0;
+        foreach (Node node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is not entities.npcs.Npc npc || !GodotObject.IsInstanceValid(npc) ||
+                npc.IsDead || npc.IsQueuedForDeletion() || npc.IsBoundTownNpc)
+                continue;
+            if (npc.TypeId is "OldMan" or "BartenderUnconscious" or "SkeletonMerchant" or
+                "TravellingMerchant" or "TravelingMerchant")
+                continue;
+            count++;
+        }
+        return count;
+    }
+
+    private bool PlayerHasDyeForArrival()
+    {
+        if (Player == null) return false;
+        if (!string.IsNullOrEmpty(Player.AppliedDyeId)) return true;
+        foreach (ItemStack stack in Player.Inventory.Main)
+        {
+            if (stack == null || stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
+            if (PlayerAppearance.IsDyeItem(stack.ItemId) ||
+                stack.ItemId is "DyeVat" or "StrangePlant1" or "StrangePlant2" or
+                    "StrangePlant3" or "StrangePlant4")
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasAllPrincessResidents()
+    {
+        string[] required =
+        [
+            "Guide", "Merchant", "Nurse", "ArmsDealer", "Dryad", "Demolitionist",
+            "Clothier", "GoblinTinkerer", "Wizard", "Mechanic", "Truffle", "Steampunker",
+            "DyeTrader", "PartyGirl", "Cyborg", "Painter", "WitchDoctor", "Pirate",
+            "Stylist", "Angler", "TaxCollector", "Tavernkeep", "Golfer", "BestiaryGirl",
+        ];
+        foreach (string typeId in required)
+            if (FindTownNpcByType(typeId) == null) return false;
+        return true;
     }
 
     private bool IsTownNpcUnlocked(string typeId)
@@ -1587,6 +1710,14 @@ public partial class Main
             "Angler" => Persistence.SavedAngler,
             "Golfer" => Persistence.SavedGolfer,
             "Tavernkeep" => BartenderRescued,
+            "Painter" => (WorldPlan.TenthAnniversaryWorld && !WorldPlan.GetGoodWorld) ||
+                IsBossDefeated("TheDestroyer") || IsBossDefeated("TheTwins") ||
+                IsBossDefeated("SkeletronPrime"),
+            "DyeTrader" => hasPlayer && CountTownNpcsForArrivals() >= 4 && PlayerHasDyeForArrival(),
+            "Truffle" => IsHardmode && hasPlayer && Player!.GetActiveBiomes().Contains("Mushroom"),
+            "PartyGirl" => hasPlayer && CountTownNpcsForArrivals() >= 20,
+            "BestiaryGirl" => BestiaryTracker.GetCompletionPercent(ModLoader.Content.Entities, Persistence) >= 0.1f,
+            "Princess" => HasAllPrincessResidents(),
             _ => false,
         };
     }

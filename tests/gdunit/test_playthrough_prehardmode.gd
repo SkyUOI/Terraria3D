@@ -55,6 +55,30 @@ func _spawn_world(minutes: float = 600.0) -> Array:
 	return [world, player, ui]
 
 
+func _set_biome_patch(world: Node, player: CharacterBody3D, block_id: String, model: int) -> void:
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				tool.set_voxel(center + Vector3i(dx, dy, dz), model)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func _clear_biome_patch(world: Node, player: CharacterBody3D) -> void:
+	var terrain = world.Terrain
+	var tool = terrain.get_voxel_tool()
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			for dy in range(5, 7):
+				tool.set_voxel(center + Vector3i(dx, dy, dz), 0)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+
+
 func _player_voxel(player: CharacterBody3D) -> Vector3i:
 	return Vector3i(
 		int(floor(player.global_position.x / 0.5)),
@@ -458,10 +482,18 @@ func test_prehardmode_bosses_underworld_wall_of_flesh_and_hardmode_conversion() 
 		["Abeemination", "QueenBee"],
 		["ClothierVoodooDoll", "Skeletron"],
 	]
+	var biome_blocks := {
+		"WormFood": "Ebonstone",
+		"BloodySpine": "Crimstone",
+		"Abeemination": "JungleGrass",
+	}
 	for entry in summon_cases:
 		var item_id := str(entry[0])
 		var type_id := str(entry[1])
 		await _clear_bosses()
+		var biome_block: String = str(biome_blocks.get(item_id, ""))
+		if not biome_block.is_empty():
+			await _set_biome_patch(world, player, biome_block, int(world.GetBlockModel(biome_block)))
 		player.GiveItem(item_id, 1)
 		assert_bool(player.SelectItemById(item_id)).override_failure_message(
 			"Could not select summon item " + item_id).is_true()
@@ -482,6 +514,8 @@ func test_prehardmode_bosses_underworld_wall_of_flesh_and_hardmode_conversion() 
 				"Defeating %s should persist boss-defeated progression" % type_id).is_true()
 			assert_bool(world.IsHardmode).override_failure_message(
 				"Hardmode must stay locked before Wall of Flesh").is_false()
+		if not biome_block.is_empty():
+			await _clear_biome_patch(world, player)
 	await _clear_bosses()
 
 	# Travel to the Underworld (depth layer 3) and summon Wall of Flesh with Guide Voodoo Doll.

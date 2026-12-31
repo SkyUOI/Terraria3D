@@ -88,6 +88,7 @@ public partial class ProgressionSpawnGateTests
             ("Corruption", 0), ("Crimson", 0), ("Ocean", 0),
             ("Forest", 1), ("Forest", 2), ("Snow", 2), ("Jungle", 2),
             ("Corruption", 2), ("Crimson", 2), ("Desert", 2), ("Mushroom", 0),
+            ("Aether", 0), ("Aether", 2),
             ("Forest", 3), ("Dungeon", 2), ("Graveyard", 0), ("Temple", 2),
         ];
         foreach (var (biome, depth) in locations)

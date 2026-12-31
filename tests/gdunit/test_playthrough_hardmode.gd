@@ -387,17 +387,30 @@ func test_hardmode_conversion_mechanicals_plantera_golem_cultist_pillars_and_moo
 	world.SpawnManager.ClearPendingBossSpawn()
 	await _clear_bosses()
 
-	# 8. Moon Lord via Celestial Sigil: Head/Hands gate Core phase 2, lethal Core hit starts the
-	#    10s death sequence, then Portal Gun + two distinct endgame weapons drop.
+	# 8. Moon Lord via Celestial Sigil: vanilla WorldGen.StartImpendingDoom(720) schedules a
+	#    12s countdown, then Moon Lord spawns; Head/Hands gate Core phase 2, lethal Core hit
+	#    starts the 10s death sequence, then Portal Gun + two distinct endgame weapons drop.
 	player.GiveItem("CelestialSigil", 1)
 	assert_bool(player.SelectItemById("CelestialSigil")).is_true()
 	player.UseSelectedItem()
-	for _i in range(3):
-		await get_tree().process_frame
+	await get_tree().process_frame
 	assert_int(int(player.CountInventoryItem("CelestialSigil"))).is_equal(0)
+	assert_bool(world.SpawnManager.HasPendingBossSpawn).override_failure_message(
+		"Celestial Sigil should start the 12s Moon Lord countdown").is_true()
+	assert_str(str(world.SpawnManager.PendingBossType)).is_equal("MoonLord")
+	assert_bool(float(world.SpawnManager.PendingBossDelay) > 11.0 and
+		float(world.SpawnManager.PendingBossDelay) <= 12.0).override_failure_message(
+		"Celestial Sigil countdown should match vanilla 720 ticks (12s)").is_true()
+	assert_object(_find_boss("MoonLord")).override_failure_message(
+		"Celestial Sigil must not spawn Moon Lord immediately").is_null()
+	world.SpawnManager.AdvancePendingBossSpawnForTest(11.9)
+	assert_object(_find_boss("MoonLord")).override_failure_message(
+		"Moon Lord must wait until the 12s countdown completes").is_null()
+	world.SpawnManager.AdvancePendingBossSpawnForTest(0.2)
+	await get_tree().process_frame
 	var moonlord := _find_boss("MoonLord")
 	assert_object(moonlord).override_failure_message(
-		"CelestialSigil did not summon Moon Lord").is_not_null()
+		"CelestialSigil did not summon Moon Lord after the countdown").is_not_null()
 	if moonlord != null:
 		assert_int(_parts_of("MoonLordHead").size()).is_equal(1)
 		assert_int(_parts_of("MoonLordHandLeft").size()).is_equal(1)

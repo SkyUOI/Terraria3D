@@ -196,6 +196,17 @@ public partial class SpawnManager : Node3D
         _moonLordDoomMessagePending = false;
     }
 
+    /// <summary>Deterministic test hook: advance a scheduled boss countdown and spawn when due.</summary>
+    public void AdvancePendingBossSpawnForTest(float seconds)
+    {
+        if (string.IsNullOrEmpty(_pendingBossType)) return;
+        _pendingBossDelay -= Mathf.Max(0f, seconds);
+        if (_pendingBossDelay > 0f) return;
+        string next = _pendingBossType;
+        _pendingBossType = string.Empty;
+        SpawnBossNearPlayer(next);
+    }
+
     public override void _Process(double delta)
     {
         base._Process(delta);

@@ -328,10 +328,26 @@ internal static class VanillaSpawnPools
             ("FungoFish", 0.06f), ("ZombieMushroom", 0.06f), ("ZombieMushroomHat", 0.06f)));
 
         // ---- Aether / Shimmer -------------------------------------------
+        // Vanilla Hallow-style enemies (Pixie/Gastropod/Illuminant*) require Hardmode.
         mod.AddSpawnPool("AetherDay", new SpawnPool(
+            ("ShimmerSlime", 0.35f), ("BlueSlime", 0.35f), ("GreenSlime", 0.30f)));
+        mod.AddSpawnPool("AetherNight", new SpawnPool(
+            ("ShimmerSlime", 0.35f), ("BlueSlime", 0.35f), ("GreenSlime", 0.30f)));
+        mod.AddSpawnPool("AetherHardmodeDay", new SpawnPool(
             ("ShimmerSlime", 0.35f), ("Pixie", 0.20f), ("BlueSlime", 0.15f),
             ("GreenSlime", 0.15f), ("Gastropod", 0.15f)));
-        mod.AddSpawnPool("AetherNight", new SpawnPool(
+        mod.AddSpawnPool("AetherHardmodeNight", new SpawnPool(
+            ("ShimmerSlime", 0.35f), ("Pixie", 0.20f), ("IlluminantBat", 0.15f),
+            ("IlluminantSlime", 0.15f), ("Gastropod", 0.15f)));
+        // Aether is a cavern mini-biome; depth-keyed lookups use Cavern* keys.
+        mod.AddSpawnPool("AetherCavernDay", new SpawnPool(
+            ("ShimmerSlime", 0.35f), ("BlueSlime", 0.35f), ("GreenSlime", 0.30f)));
+        mod.AddSpawnPool("AetherCavernNight", new SpawnPool(
+            ("ShimmerSlime", 0.35f), ("BlueSlime", 0.35f), ("GreenSlime", 0.30f)));
+        mod.AddSpawnPool("AetherCavernHardmodeDay", new SpawnPool(
+            ("ShimmerSlime", 0.35f), ("Pixie", 0.20f), ("BlueSlime", 0.15f),
+            ("GreenSlime", 0.15f), ("Gastropod", 0.15f)));
+        mod.AddSpawnPool("AetherCavernHardmodeNight", new SpawnPool(
             ("ShimmerSlime", 0.35f), ("Pixie", 0.20f), ("IlluminantBat", 0.15f),
             ("IlluminantSlime", 0.15f), ("Gastropod", 0.15f)));
 

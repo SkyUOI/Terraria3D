@@ -21,6 +21,8 @@ public partial class Main
     public int NaturalBossEyeRollOverrideForTest { get; set; } = -1;
     public int NaturalBossMechRollOverrideForTest { get; set; } = -1;
     public int NaturalBossMechChoiceOverrideForTest { get; set; } = -1;
+    /// <summary>Deterministic Deerclops re-summon roll 0..3 (0 passes; -1 random).</summary>
+    public int NaturalBossDeerclopsRollOverrideForTest { get; set; } = -1;
     public bool NaturalBossIgnoreRequirementsForTest { get; set; }
     public bool NaturalEyePendingForTest => _naturalEyePending;
     public string NaturalMechPendingForTest => _naturalMechPending;
@@ -59,6 +61,11 @@ public partial class Main
             _naturalMechPending = string.Empty;
             RollNaturalNightBossWarnings();
         }
+
+        // Vanilla Main.UpdateTime night branch: crossing midnight (time >= 16200 ticks
+        // during night) can spawn Deerclops in a Snow biome while raining.
+        if (night && naturalAdvance && minutes < _naturalBossPreviousMinutes)
+            TrySpawnNaturalDeerclops();
 
         if (night)
         {
@@ -171,6 +178,56 @@ public partial class Main
         3 => "SkeletronPrime",
         _ => string.Empty,
     };
+
+    /// <summary>
+    /// Vanilla Main.UpdateTime natural Deerclops check: at midnight (night time crossing
+    /// 16200 ticks), while raining, in a Snow biome above the surface, with no town NPC
+    /// nearby, max life >= 200 or defense >= 9, no active danger, and either first kill
+    /// or the post-defeat 1/4 roll.
+    /// </summary>
+    private void TrySpawnNaturalDeerclops()
+    {
+        if (!NaturalBossEventsEnabled || Network?.IsClient == true) return;
+        var player = Player;
+        var events = WorldEvents;
+        if (player == null || !GodotObject.IsInstanceValid(player) || player.IsDead) return;
+        if (events?.IsRaining != true || !player.IsInSnowZone()) return;
+        if (player.EffectiveMaxHealth < 200 && player.EffectiveDefense < 9) return;
+        if (SpatialIndex.HasAnyLiveBoss()) return;
+        if (!string.IsNullOrEmpty(events.ActiveInvasion) || events.MoonEventActive) return;
+        if (CountNaturalTownNpcsNear(player.GlobalPosition, 80f) > 0) return;
+        if (Terrain != null)
+        {
+            var voxel = (Vector3I)Terrain.ToLocal(player.GlobalPosition).Floor();
+            if (BiomeDetector.GetDepthLayerAt(voxel.X, voxel.Y, voxel.Z) != DepthLayer.Surface)
+                return;
+        }
+        if (IsBossDefeated("Deerclops"))
+        {
+            int roll = NaturalBossDeerclopsRollOverrideForTest >= 0
+                ? NaturalBossDeerclopsRollOverrideForTest : GD.RandRange(0, 3);
+            if (roll != 0) return;
+        }
+        if (SpawnManager?.SpawnBossNearPlayer("Deerclops") != null)
+            GD.Print("[World] Deerclops has been summoned by the midnight snowstorm.");
+    }
+
+    private int CountNaturalTownNpcsNear(Vector3 position, float maxDistance)
+    {
+        var tree = GetTree();
+        if (tree == null) return 0;
+        int count = 0;
+        foreach (Node node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) || npc.IsDead ||
+                npc.IsQueuedForDeletion() || npc.IsBoundTownNpc ||
+                npc.TypeId is "BartenderUnconscious" ||
+                entities.npcs.TownNpcSystem.IsTownPet(npc.TypeId))
+                continue;
+            if (npc.GlobalPosition.DistanceTo(position) <= maxDistance) count++;
+        }
+        return count;
+    }
 
     private void SpawnPendingNaturalBosses()
     {

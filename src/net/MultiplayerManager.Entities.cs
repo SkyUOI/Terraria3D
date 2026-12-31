@@ -60,7 +60,7 @@ public partial class MultiplayerManager
             Rpc("ClientRemoveDrop", id);
     }
 
-    public void RequestEntityDamage(long netId, int amount, int damageType = 0, bool crit = false)
+    public void RequestEntityDamage(long netId, int amount, int damageType, bool crit)
     {
         if (!SessionActive) return;
         if (IsHosting)

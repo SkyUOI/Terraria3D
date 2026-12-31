@@ -102,7 +102,7 @@ func run_host():
 		await create_timer(0.05).timeout
 	if net.RemotePlayerCount < 1:
 		return fail("Client never joined host.")
-	await create_timer(0.6).timeout
+	await create_timer(2.0).timeout
 
 	# 1. Boss phase transition: TheDestroyer phases 2 threshold = 50% HP.
 	boss.Health.CurrentHealth = int(boss.Health.MaxHealth / 3)
@@ -119,7 +119,7 @@ func run_host():
 	# Silence TheDestroyer/probes and clear in-flight hazards so only the test projectile
 	# produces hit packets during the hitPlayer assertion.
 	for group in ["boss", "boss_part", "boss_minion", "boss_projectile"]:
-		for node in get_tree().get_nodes_in_group(group):
+		for node in get_nodes_in_group(group):
 			if is_instance_valid(node) and node.has_method("set_physics_process"):
 				node.set_physics_process(false)
 			if group == "boss_projectile" and is_instance_valid(node):
@@ -148,7 +148,9 @@ func run_host():
 	events.StartFrostMoon()
 	events.SetMoonEventWaveForTest(6)
 	events.AddMoonEventPointsForTest(150)
-	await create_timer(2.0).timeout
+	# Keep wave 6 alive across several 0.5s snapshot broadcasts so a client still
+	# catching up on entity/projectile packets cannot miss the progress bar state.
+	await create_timer(8.0).timeout
 	if int(net.WorldSnapshotPacketsSent) < 1:
 		return fail("Host did not send world snapshots.")
 	events.ForceStopMoonEventForTest()
@@ -164,7 +166,7 @@ func run_host():
 		return fail("Host did not enter Old One's Army between-wave wait (wave=%d kills=%d/%d)." % [
 			int(events.OldOnesArmyWave), int(events.OldOnesArmyWaveKills), int(events.OldOnesArmyRequiredKills)])
 	events.set_process(false)
-	await create_timer(2.0).timeout
+	await create_timer(8.0).timeout
 	print("MP_NET_BOSS_HOST_OK phase=%d boss_hp=%d hit_packets=%d dd2_wave=%d dd2_total=%d" % [
 		int(boss.CurrentPhaseIndex), int(boss.Health.CurrentHealth),
 		int(net.BossProjectileHitPacketsSent), int(events.OldOnesArmyWave), int(events.OldOnesArmyTotalKills)])

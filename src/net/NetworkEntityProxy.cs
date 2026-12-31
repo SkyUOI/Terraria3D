@@ -305,7 +305,7 @@ public partial class NetworkEntityProxy : CharacterBody3D, IDamageable
     public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)
     {
         if (IsDead) return;
-        Network?.RequestEntityDamage(NetId, amount, (int)type);
+        Network?.RequestEntityDamage(NetId, amount, (int)type, false);
     }
 
     /// <summary>

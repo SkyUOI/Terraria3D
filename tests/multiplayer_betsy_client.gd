@@ -124,7 +124,7 @@ func run_client():
 		return fail("Client Betsy pet disappeared during multiplayer session.")
 
 	# Client-side hit routes to host; reduced HP syncs back via entity snapshots.
-	net.RequestEntityDamage(boss_id, 777, 0)
+	net.RequestEntityDamage(boss_id, 777, 0, false)
 	deadline = Time.get_ticks_msec() + 8000
 	while Time.get_ticks_msec() < deadline and int(net.GetProxyHealth(boss_id)) >= 50000:
 		await create_timer(0.05).timeout

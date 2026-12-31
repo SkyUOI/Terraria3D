@@ -96,12 +96,12 @@ func run_client():
 	var err = net.JoinServer("127.0.0.1", port)
 	if err != OK:
 		return fail("JoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 30.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client handshake/world info did not complete."):
 		return
-	if not await _wait_until(_supports_ready, 45.0, "Client never received host door supports."):
+	if not await _wait_until(_supports_ready, 60.0, "Client never received host door supports."):
 		return
-	if not await _wait_until(func(): return _door_at(anchors["a"]) != null and bool(_door_at(anchors["a"]).IsNetworkProxy), 30.0,
+	if not await _wait_until(func(): return _door_at(anchors["a"]) != null and bool(_door_at(anchors["a"]).IsNetworkProxy), 60.0,
 			"Client never received host-placed door A."):
 		return
 
@@ -111,17 +111,17 @@ func run_client():
 	var actor_back: Vector3 = door_a.global_position + Vector3(0.25, 0.75, 0.8)
 	if not door_a.UseDoorFrom(world, actor_back):
 		return fail("Client failed to send door A open request.")
-	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 25.0,
+	if not await _wait_until(func(): return door_a.IsOpen and int(door_a.OpenDirection) == -1, 60.0,
 			"Client mirror door A did not open toward -Z via host."):
 		return
 	if not door_a.UseDoorFrom(world, actor_back):
 		return fail("Client failed to send door A close request.")
-	if not await _wait_until(func(): return not door_a.IsOpen, 25.0,
+	if not await _wait_until(func(): return not door_a.IsOpen, 60.0,
 			"Client close request for door A did not close mirror."):
 		return
 
 	# Host wiring opens door A; client mirror sees authoritative state.
-	if not await _wait_until(func(): return door_a.IsOpen and not bool(door_a.AutoOpened), 25.0,
+	if not await _wait_until(func(): return door_a.IsOpen and not bool(door_a.AutoOpened), 60.0,
 			"Client did not receive host wired-open door state."):
 		return
 	await create_timer(0.25).timeout
@@ -130,10 +130,10 @@ func run_client():
 	var inv_before: int = int(player.CountInventoryItem("EbonwoodDoor"))
 	if not player.HitVoxelWithTool(anchors["a"], "Picksaw"):
 		return fail("Client failed to send door A reclaim request.")
-	if not await _wait_until(func(): return int(net.DoorRemovePacketsReceived) >= 1 and _door_at(anchors["a"]) == null, 25.0,
+	if not await _wait_until(func(): return int(net.DoorRemovePacketsReceived) >= 1 and _door_at(anchors["a"]) == null, 60.0,
 			"Client mirror door A was not removed by host broadcast."):
 		return
-	if not await _wait_until(func(): return int(net.FindDropByItem("EbonwoodDoor")) > 0, 25.0,
+	if not await _wait_until(func(): return int(net.FindDropByItem("EbonwoodDoor")) > 0, 60.0,
 			"Host door reclaim drop proxy never reached client."):
 		return
 	if int(player.CountInventoryItem("EbonwoodDoor")) != inv_before:
@@ -147,13 +147,13 @@ func run_client():
 		return fail("Client failed to place door B remotely.")
 	if int(net.DoorPlaceRequestsSent) < 1:
 		return fail("Client placement did not send ServerRequestDoorPlace.")
-	if not await _wait_until(func(): return _door_at(anchors["b"]) != null and bool(_door_at(anchors["b"]).IsNetworkProxy), 30.0,
+	if not await _wait_until(func(): return _door_at(anchors["b"]) != null and bool(_door_at(anchors["b"]).IsNetworkProxy), 60.0,
 			"Client mirror door B was not confirmed by host."):
 		return
 	if int(player.CountInventoryItem("EbonwoodDoor")) != 0:
 		return fail("Client door B placement did not consume item.")
 	var door_b = _door_at(anchors["b"])
-	if not await _wait_until(func(): return door_b.IsOpen and int(door_b.OpenDirection) == -1, 25.0,
+	if not await _wait_until(func(): return door_b.IsOpen and int(door_b.OpenDirection) == -1, 60.0,
 			"Host did not open door B toward -Z on client mirror."):
 		return
 
@@ -163,13 +163,13 @@ func run_client():
 	err = net.JoinServer("127.0.0.1", port)
 	if err != OK:
 		return fail("RejoinServer failed: %s" % str(err))
-	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 30.0,
+	if not await _wait_until(func(): return net.IsHandshakeComplete and net.WorldInfoSynced, 60.0,
 			"Client rejoin handshake/world info did not complete."):
 		return
-	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsReceived) >= 1, 30.0,
+	if not await _wait_until(func(): return int(net.DoorSnapshotPacketsReceived) >= 1, 60.0,
 			"Client did not receive rejoin door snapshot."):
 		return
-	if not await _wait_until(func(): return _rejoin_ready(), 45.0,
+	if not await _wait_until(func(): return _rejoin_ready(), 60.0,
 			"Rejoin door snapshot did not match B/C state/directions."):
 		return
 

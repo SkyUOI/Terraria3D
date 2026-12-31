@@ -89,8 +89,12 @@ public partial class DoorSyncTests
             }
             string hostLog = hostOut.ToString();
             AssertBool(hostExited).OverrideFailureMessage($"Door host timed out:\n{hostLog}").IsTrue();
-            AssertInt(hostProc.ExitCode).OverrideFailureMessage(hostLog).IsEqual(0);
-            AssertInt(client.ExitCode).OverrideFailureMessage(client.Output).IsEqual(0);
+            AssertInt(hostProc.ExitCode)
+                .OverrideFailureMessage($"Door host exit != 0.\n--- host ---\n{hostLog}\n--- client ---\n{client.Output}")
+                .IsEqual(0);
+            AssertInt(client.ExitCode)
+                .OverrideFailureMessage($"Door client exit != 0.\n--- host ---\n{hostLog}\n--- client ---\n{client.Output}")
+                .IsEqual(0);
             AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(hostLog))
                 .OverrideFailureMessage($"Door host error:\n{hostLog}")
                 .IsFalse();

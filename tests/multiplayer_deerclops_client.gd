@@ -126,7 +126,7 @@ func run_client():
 		return fail("Client ShadowHand proxy never received host dash motion redirect.")
 
 	# Client-side hit routes to host; reduced HP syncs back via entity snapshots.
-	net.RequestEntityDamage(boss_id, 777, 0)
+	net.RequestEntityDamage(boss_id, 777, 0, false)
 	deadline = Time.get_ticks_msec() + 8000
 	while Time.get_ticks_msec() < deadline and int(net.GetProxyHealth(boss_id)) >= 7000:
 		await create_timer(0.05).timeout

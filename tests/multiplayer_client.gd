@@ -311,7 +311,7 @@ func run_client_checks():
 		return fail("Boss hazard projectile proxy spawned at an unexpected position: %s" % str(net.GetBossProjectileProxyPosition(projectile_id)))
 
 	# Client-side hit routes to host; host applies damage (after defense) and syncs HP back.
-	net.RequestEntityDamage(enemy_id, 10, 0)
+	net.RequestEntityDamage(enemy_id, 10, 0, false)
 	deadline = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(enemy_id) and net.GetProxyHealth(enemy_id) >= 60:
 		await create_timer(0.1).timeout
@@ -320,7 +320,7 @@ func run_client_checks():
 
 	# Respect the host entity's invincibility frames, then send lethal damage.
 	await create_timer(0.8).timeout
-	net.RequestEntityDamage(enemy_id, 500, 0)
+	net.RequestEntityDamage(enemy_id, 500, 0, false)
 	deadline = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(enemy_id):
 		await create_timer(0.1).timeout
@@ -329,7 +329,7 @@ func run_client_checks():
 
 	# Kill the boss from the client and wait for host-authoritative death + unique GoldCoin loot mirror.
 	var drops_before_boss: int = net.DropProxyCount
-	net.RequestEntityDamage(boss_id, 9999, 0)
+	net.RequestEntityDamage(boss_id, 9999, 0, false)
 	deadline = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < deadline and net.HasProxy(boss_id):
 		await create_timer(0.1).timeout

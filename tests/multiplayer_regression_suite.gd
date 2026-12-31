@@ -707,18 +707,18 @@ func run_client():
 	if int(net.FirstBossProjectileProxyNetId()) == 0:
 		return fail("Client boss projectile proxy has no net id.")
 
-	net.RequestEntityDamage(enemy_id, 10, 0)
+	net.RequestEntityDamage(enemy_id, 10, 0, false)
 	if not await _wait_until(func(): return net.HasProxy(enemy_id) and int(net.GetProxyHealth(enemy_id)) < 60 and int(net.GetProxyHealth(enemy_id)) > 0, 8.0,
 			"Host-authoritative enemy damage did not sync reduced HP to client."):
 		return
 	await create_timer(0.8).timeout
-	net.RequestEntityDamage(enemy_id, 500, 0)
+	net.RequestEntityDamage(enemy_id, 500, 0, false)
 	if not await _wait_until(func(): return not net.HasProxy(enemy_id), 8.0,
 			"GoblinPeon proxy remained after lethal host-authoritative damage."):
 		return
 
 	var boss_hp_start := int(net.GetProxyHealth(boss_id))
-	net.RequestEntityDamage(boss_id, 100, 0)
+	net.RequestEntityDamage(boss_id, 100, 0, false)
 	if not await _wait_until(func(): return net.HasProxy(boss_id) and int(net.GetProxyHealth(boss_id)) < boss_hp_start and int(net.GetProxyHealth(boss_id)) > 0, 8.0,
 			"Host-authoritative boss damage did not sync reduced HP to client."):
 		return
@@ -859,7 +859,7 @@ func run_client():
 	if int(net.GetProxyHealth(boss_id2)) >= boss_hp_before_disconnect:
 		return fail("Client boss proxy HP did not reflect offline host damage (prev=%d now=%d)." % [
 			boss_hp_before_disconnect, int(net.GetProxyHealth(boss_id2))])
-	net.RequestEntityDamage(boss_id2, 9999, 0)
+	net.RequestEntityDamage(boss_id2, 9999, 0, false)
 	if not await _wait_until(func(): return not net.HasProxy(boss_id2), 10.0,
 			"Boss proxy remained after post-rejoin lethal damage."):
 		return

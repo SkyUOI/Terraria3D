@@ -6,13 +6,17 @@ using Terraria3D.items;
 namespace Terraria3D;
 
 /// <summary>
-/// Vanilla 1.4.6.2 melee glove accessories:
+/// Vanilla 1.4.6.2 melee glove / claw / magma accessories:
 /// - Titan Glove (536): kbGlove (melee knockback x2) + meleeScaleGlove (melee hitbox x1.1).
 /// - Power Glove (897): Titan + autoReuseGlove + meleeSpeed +0.12.
 /// - Mechanical Glove (936): Power + meleeDamage +0.12.
 /// - Fire Gauntlet (1343): Mechanical + magmaStone (melee hits inflict Hellfire/OnFire3).
-/// Melee speed/damage bonuses are data-driven ItemType fields already present in items.json;
-/// this partial owns the non-stat flags, held-use, hitbox scale, knockback doubling and proc.
+/// - Feral Claws (211): autoReuseGlove + meleeSpeed +0.12.
+/// - Berserker's Glove (3992): kbGlove + autoReuseGlove + meleeScaleGlove + meleeSpeed +0.12
+///   + defense 8 (aggro +400 is not modeled by the 3D NPC targeting).
+/// - Magma Stone (1322): magmaStone (same Hellfire proc as Fire Gauntlet).
+/// Melee speed/damage/defense bonuses are data-driven ItemType fields already present in
+/// items.json; this partial owns the non-stat flags, held-use, hitbox scale, knockback and proc.
 /// </summary>
 public partial class Player
 {
@@ -27,15 +31,18 @@ public partial class Player
 
     public bool HasKbGlove =>
         Equipment.HasAccessory("TitanGlove") || Equipment.HasAccessory("PowerGlove") ||
-        Equipment.HasAccessory("MechanicalGlove") || Equipment.HasAccessory("FireGauntlet");
+        Equipment.HasAccessory("MechanicalGlove") || Equipment.HasAccessory("FireGauntlet") ||
+        Equipment.HasAccessory("BerserkerGlove");
 
     public bool HasAutoReuseGlove =>
         Equipment.HasAccessory("PowerGlove") || Equipment.HasAccessory("MechanicalGlove") ||
-        Equipment.HasAccessory("FireGauntlet");
+        Equipment.HasAccessory("FireGauntlet") || Equipment.HasAccessory("FeralClaws") ||
+        Equipment.HasAccessory("BerserkerGlove");
 
     public bool HasMeleeScaleGlove => HasKbGlove;
 
-    public bool HasMagmaStone => Equipment.HasAccessory("FireGauntlet");
+    public bool HasMagmaStone =>
+        Equipment.HasAccessory("FireGauntlet") || Equipment.HasAccessory("MagmaStone");
 
     public float MeleeScaleMultiplier => HasMeleeScaleGlove ? MeleeGloveScaleMultiplier : 1f;
 

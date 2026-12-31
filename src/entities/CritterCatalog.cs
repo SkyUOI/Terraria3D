@@ -170,6 +170,9 @@ public static class CritterCatalog
         // Vanilla golden critter alternate: NPC 442 GoldBird (AI_024, catch item 2889).
         C("GoldBird", "GoldBird", 442, 6, 14, 14, true, [], [],
             weight: 1),
+        // Vanilla Aether critter: NPC 677 Shimmerfly (AI_064, catch item 5350).
+        C("Shimmerfly", "Shimmerfly", 677, 4, 10, 10, true, [], [],
+            weight: 1),
     ];
 
     /// <summary>

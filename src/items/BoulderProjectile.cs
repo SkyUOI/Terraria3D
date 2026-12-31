@@ -87,15 +87,15 @@ internal static class BoulderProjectile
             FinishSoundName: "Item_14", FinishDropItemId: "", BoltColor: new Color(1f, 0.4f, 0.1f)),
         // Projectile 1054 Spider Boulder: timeLeft 300 ticks (5 s), damage 50, kb 10, both-axis
         // bounce base damping 0.6, killed after a second side bounce (localAI[1] > 1),
-        // 20 dust 30, NPCHit29.
+        // 20 dust 30, NPCHit29 (canonical NPC_Hit_29).
         1054 => new(50, 10f, 300f / 60f, 0.6f, SideKills: false, RollAccelerates: false, MaxBounces: 2,
             SpriteFrames: 1, SpriteFps: 1f, FinishDustId: 30, FinishDustCount: 20,
-            FinishSoundName: "NPCHit29", FinishDropItemId: "", BoltColor: new Color(0.75f, 0.75f, 0.8f)),
+            FinishSoundName: "NPC_Hit_29", FinishDropItemId: "", BoltColor: new Color(0.75f, 0.75f, 0.8f)),
         // Projectile 1055 Ghoulder: timeLeft 900 ticks (15 s), damage 70, kb 10, floor bounce
-        // *0.2 above 5 px/tick, 50 dust 192, NPCDeath6, 10-frame 34x340 sheet.
+        // *0.2 above 5 px/tick, 50 dust 192, NPCDeath6 (canonical NPC_Killed_6), 10-frame 34x340 sheet.
         1055 => new(70, 10f, 900f / 60f, 0.2f, SideKills: true, RollAccelerates: true, MaxBounces: -1,
             SpriteFrames: 10, SpriteFps: 8f, FinishDustId: 192, FinishDustCount: 50,
-            FinishSoundName: "NPCDeath6", FinishDropItemId: "", BoltColor: new Color(0.8f, 0.8f, 0.8f)),
+            FinishSoundName: "NPC_Killed_6", FinishDropItemId: "", BoltColor: new Color(0.8f, 0.8f, 0.8f)),
         // Projectile 1057 Pet Boulder: damage 70, kb 10, killed on terrain impact and drops
         // ItemID.BoulderPet (5523), Dig_0 and no dust. Placed model 716 is not implemented yet.
         1057 => new(70, 10f, 60f, 0.2f, SideKills: true, RollAccelerates: true, MaxBounces: 0,

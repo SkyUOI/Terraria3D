@@ -189,6 +189,62 @@ func test_boulder_losing_support_rolls_and_does_not_drop() -> void:
 	tool = null
 	await Helper.dispose_world(self, world)
 
+func test_boulder_finish_cues_use_canonical_legacy_npc_names() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var sm = world.SoundManagerNode
+	sm.set_process(false)
+	sm.StopTrackedSounds()
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
+	var tool = world.Terrain.get_voxel_tool()
+	var origin := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(-6, 12, 6)
+	await _stage_floor(world, tool, origin)
+	for spec in [
+		["SpiderBoulder", "Projectile_1054", "NPC_Hit_29", 0.5],
+		["Ghoulder", "Projectile_1055", "NPC_Killed_6", 1.0],
+	]:
+		var item_id: String = spec[0]
+		var sprite: String = spec[1]
+		var cue: String = spec[2]
+		var expected_volume: float = spec[3]
+		var boulder := await _place_boulder(world, player, origin, item_id)
+		assert_object(boulder).override_failure_message(
+			"Placed %s node missing" % item_id).is_not_null()
+		if boulder == null:
+			continue
+		player.ClearMainInventory()
+		player.GiveItem("Picksaw", 1)
+		assert_bool(player.SelectItemById("Picksaw")).is_true()
+		assert_bool(player.HitVoxelWithTool(origin, "Picksaw")).override_failure_message(
+			"%s should break under a Picksaw hit" % item_id).is_true()
+		var projectile: Node = null
+		for node in get_tree().get_nodes_in_group("boulder_projectile"):
+			if is_instance_valid(node) and not node.is_queued_for_deletion() and \
+					str(node.SpriteName) == sprite:
+				projectile = node
+				break
+		assert_object(projectile).override_failure_message(
+			"%s break should spawn %s" % [item_id, sprite]).is_not_null()
+		if projectile != null:
+			var projectile_pos: Vector3 = projectile.global_position
+			var spatial_before := int(sm.SpatialPlayedCount)
+			projectile.FinishProjectile()
+			assert_int(int(sm.SpatialPlayedCount)).is_equal(spatial_before + 1)
+			assert_str(str(sm.LastSpatialSound)).override_failure_message(
+				"%s finish cue should resolve %s, got %s" % [
+					item_id, cue, str(sm.LastSpatialSound)]).is_equal(cue)
+			assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(projectile_pos))).is_true()
+			assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(expected_volume, 0.0001)
+			assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.1, 0.0001)
+		for node in get_tree().get_nodes_in_group("boulder_projectile"):
+			if is_instance_valid(node) and not node.is_queued_for_deletion():
+				node.queue_free()
+		await get_tree().process_frame
+	tool = null
+	await Helper.dispose_world(self, world)
+
 func test_boulder_variants_spawn_vanilla_rolling_projectiles_without_drops() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

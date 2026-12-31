@@ -626,7 +626,7 @@ public partial class Player
         events.StartFrostLegion();
         Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         _useCooldown = Mathf.Max(_useCooldown, 45f / 60f);
-        PlayItemUseOrSound(selected.ItemId, "Roar_0", -4f, 0.04f);
+        PlayItemUseOrSound(selected.ItemId, "Roar_0");
     }
 
     /// <summary>Place an Old One's Army sentry tower in front of the player on the ground.</summary>

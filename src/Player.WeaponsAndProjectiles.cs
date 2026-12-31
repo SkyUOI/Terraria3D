@@ -37,7 +37,7 @@ public partial class Player
             SpriteFps = 8f,
         };
         _main.AddChild(balloon);
-        PlayItemUseOrSound("GelBalloon", "Item_1", -6f, 0.08f);
+        PlayItemUseOrSound("GelBalloon", "Item_1");
     }
 
     private void ThrowAffectionPotion(string itemId)
@@ -48,7 +48,7 @@ public partial class Player
             _camera3D.GlobalPosition + forward * 0.8f,
             forward * (9f * 0.03125f * 60f));
         _main.AddChild(projectile);
-        PlayItemUseOrSound(itemId, "Item_1", -6f, 0.08f);
+        PlayItemUseOrSound(itemId, "Item_1");
     }
 
     private MagicProjectile CreateAffectionPotionProjectile(string itemId, Vector3 origin, Vector3 velocity)
@@ -87,7 +87,7 @@ public partial class Player
         Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
         ThrowChumBucketAt(_camera3D.GlobalPosition + forward * 0.8f,
             forward * ChumBucketProjectile.ShootSpeed);
-        PlayItemUseOrSound("ChumBucket", "Item_1", -6f, 0.08f);
+        PlayItemUseOrSound("ChumBucket", "Item_1");
     }
 
     private ChumBucketProjectile? ThrowChumBucketAt(Vector3 origin, Vector3 velocity)
@@ -1192,13 +1192,13 @@ public partial class Player
         if (bestItemId == "StrangeBrew")
         {
             ApplyStrangeBrewEffect();
-            PlayItemUseOrSound(bestItemId, "Item_3", -4f, 0.04f);
+            PlayItemUseOrSound(bestItemId, "Item_3");
             return true;
         }
         Health = Math.Min(EffectiveMaxHealth, Health + bestType.HealAmount);
         if (!string.IsNullOrEmpty(bestType.BuffOnUse))
             ApplyBuff(bestType.BuffOnUse, bestType.BuffDuration ?? -1f);
-        PlayItemUseOrSound(bestItemId, "Item_3", -4f, 0.04f);
+        PlayItemUseOrSound(bestItemId, "Item_3");
         return true;
     }
 
@@ -1292,7 +1292,7 @@ public partial class Player
             Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
             if (!string.IsNullOrEmpty(type.BuffOnUse))
                 ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
-            PlayItemUseOrSound(itemId, "Item_3", -4f, 0.04f);
+            PlayItemUseOrSound(itemId, "Item_3");
             return true;
         }
         return false;
@@ -1337,7 +1337,7 @@ public partial class Player
             consumed = true;
         }
         if (consumed)
-            PlayItemUseOrSound(lastUsedItemId, "Item_3", -4f, 0.04f);
+            PlayItemUseOrSound(lastUsedItemId, "Item_3");
         return consumed;
     }
 }

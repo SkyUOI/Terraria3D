@@ -31,6 +31,8 @@ public partial class AmbientCritter : Entity
         ContactDamage = 0;
         AggroRange = 0f;
         _model3d = AttachCritterModel(this, out _modelBaseY);
+        if (IsAi024Type(TypeId))
+            InitializeAi024Runtime();
     }
 
     /// <summary>
@@ -189,6 +191,12 @@ public partial class AmbientCritter : Entity
                 _wetProbeTimer = 0.15f;
                 TryTransformForWaterOrFall(IsWet(), falling: false);
             }
+        }
+        if (_isAi024)
+        {
+            base._PhysicsProcess(delta);
+            AdvanceAi024Runtime(dt);
+            return;
         }
         _wanderTimer -= dt;
         if (_wanderTimer <= 0f)

@@ -167,6 +167,9 @@ public static class CritterCatalog
             day: true, weight: 8),
         C("Seagull", "Seagull2", 603, 15, 28, 22, true, ["Ocean"], Surface,
             day: true, weight: 10),
+        // Vanilla golden critter alternate: NPC 442 GoldBird (AI_024, catch item 2889).
+        C("GoldBird", "GoldBird", 442, 6, 14, 14, true, [], [],
+            weight: 1),
     ];
 
     /// <summary>

@@ -37,6 +37,9 @@ public class BuffManager
     /// <summary>Vanilla UpdateLifeRegen honey +4 lifeRegen clamp before Honey's own +2: 2 HP/s.</summary>
     public const float HoneyNegativeRegenCancellationPerSec = 2f;
 
+    /// <summary>Owner used for vanilla AddBuff buffImmune checks (Player.UpdateEquips flags).</summary>
+    public Player? OwnerPlayer { get; set; }
+
     /// <summary>Read-only view of all active buffs.</summary>
     public IReadOnlyList<ActiveBuff> ActiveBuffs => _buffs;
 
@@ -143,6 +146,9 @@ public class BuffManager
     public void ApplyBuff(string buffId, float? customDuration = null, bool log = true)
     {
         if (!BuffRegistry.Exists(buffId)) return;
+        if (OwnerPlayer != null && Godot.GodotObject.IsInstanceValid(OwnerPlayer) &&
+            OwnerPlayer.IsImmuneToBuff(buffId))
+            return;
 
         var data = BuffRegistry.Get(buffId);
         float duration = customDuration ?? data.DefaultDuration;

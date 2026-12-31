@@ -93,6 +93,7 @@ public partial class Player
         TickSurvivalAccessories(dt);
         TickBrainOfConfusion(dt);
         TickSporeSac(dt);
+        TickDebuffImmunities();
     }
 
     public string ActiveWhipTagItemAtForTest(int index) =>

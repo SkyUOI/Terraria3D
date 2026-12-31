@@ -775,6 +775,7 @@ public partial class Player : CharacterBody3D, IDamageable
     public override void _Ready()
     {
         base._Ready();
+        Buffs.OwnerPlayer = this;
         _camera3D.Current = true;
         _camera3D.Position = Vector3.Up * FirstPersonEyeHeight;
         _camera3D.RotationDegrees = new Vector3(-12, 0, 0);

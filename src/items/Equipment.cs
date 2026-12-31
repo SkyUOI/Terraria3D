@@ -115,6 +115,83 @@ public class Equipment
     public void ApplyBuffEffects(BuffEffect? effects) => _buffEffects = effects ?? new BuffEffect();
     public BuffEffect ActiveBuffEffects => _buffEffects;
 
+    // Vanilla Player.UpdateEquips skyStoneEffects and UpdateBuffs buff 28 (Werewolf)
+    // are time/transform dependent; Player.CelestialAccessories feeds these each frame.
+    private bool _worldDayTime = true;
+    private bool _worldSolarEclipse;
+    private bool _werewolfTransform;
+    private bool _mermanTransform;
+    public void SetWorldTime(bool dayTime, bool solarEclipse)
+    {
+        _worldDayTime = dayTime;
+        _worldSolarEclipse = solarEclipse;
+    }
+    public void SetTransformState(bool werewolf, bool merman)
+    {
+        _werewolfTransform = werewolf;
+        _mermanTransform = merman;
+    }
+    public bool WorldDayTime => _worldDayTime;
+    public bool WorldSolarEclipse => _worldSolarEclipse;
+    public bool WerewolfTransform => _werewolfTransform;
+    public bool MermanTransform => _mermanTransform;
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips wolfAcc: Moon Charm (485), Moon Shell (861),
+    /// Celestial Shell (3110).
+    /// </summary>
+    public bool HasWolfAccessory => HasAccessory("MoonCharm") || HasAccessory("MoonShell") ||
+        HasAccessory("CelestialShell");
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips accMerman: Neptune's Shell (497), Moon Shell (861),
+    /// Celestial Shell (3110).
+    /// </summary>
+    public bool HasMermanAccessory => HasAccessory("NeptunesShell") || HasAccessory("MoonShell") ||
+        HasAccessory("CelestialShell");
+
+    /// <summary>
+    /// Vanilla Player.UpdateEquips skyStoneEffects: Celestial Stone (1865) and Celestial
+    /// Shell (3110) always; Sun Stone (899) during dayTime; Moon Stone (900) at night or
+    /// during a Solar Eclipse. Multiple sources do not stack (boolean flag).
+    /// </summary>
+    public bool SkyStoneActive =>
+        HasAccessory("CelestialStone") || HasAccessory("CelestialShell") ||
+        (HasAccessory("SunStone") && _worldDayTime) ||
+        (HasAccessory("MoonStone") && (!_worldDayTime || _worldSolarEclipse));
+
+    /// <summary>Vanilla hideWolf/hideMerman: a hidden transformation accessory hides its visual.</summary>
+    public bool HideWolfVisual
+    {
+        get
+        {
+            for (int i = 0; i < Accessories.Length && i < HiddenAccessories.Length; i++)
+            {
+                var acc = Accessories[i];
+                if (!HiddenAccessories[i] || acc == null || acc.IsEmpty) continue;
+                if (acc.ItemId is "MoonCharm" or "MoonShell" or "CelestialShell") return true;
+            }
+            return false;
+        }
+    }
+
+    public bool HideMermanVisual
+    {
+        get
+        {
+            for (int i = 0; i < Accessories.Length && i < HiddenAccessories.Length; i++)
+            {
+                var acc = Accessories[i];
+                if (!HiddenAccessories[i] || acc == null || acc.IsEmpty) continue;
+                if (acc.ItemId is "NeptunesShell" or "MoonShell" or "CelestialShell") return true;
+            }
+            return false;
+        }
+    }
+
+    public bool WerewolfVisual => _werewolfTransform && !HideWolfVisual;
+    public bool MermanVisual => _mermanTransform && !HideMermanVisual;
+
     /// <summary>Total defense from all equipped armor and accessories.</summary>
     public int TotalDefense => ComputeDefense();
 
@@ -124,7 +201,8 @@ public class Equipment
 
     /// <summary>Cumulative speed bonus from equipment (including Quick-style prefixes).</summary>
     public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus) +
-        SumAccessoryPrefix(info => info.MoveSpeedBonus) + (HasNinjaSet ? 0.20f : 0f);
+        SumAccessoryPrefix(info => info.MoveSpeedBonus) + (HasNinjaSet ? 0.20f : 0f) +
+        (_werewolfTransform ? 0.05f : 0f);
 
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);
@@ -152,6 +230,8 @@ public class Equipment
                 reduction += 0.1f;
             if (HasChiselSpeed)
                 reduction += 0.25f;
+            if (SkyStoneActive)
+                reduction += 0.15f;
             return reduction;
         }
     }
@@ -207,18 +287,20 @@ public class Equipment
     }
 
     public float TotalRangedDamageBonus => ComputeBonusExcludingQuivers(i => i.RangedDamageBonus) +
-        (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier;
+        (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + (SkyStoneActive ? 0.10f : 0f);
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) +
-        (HasHarpyCharm ? 5 : 0) + (HasSharpBarb ? 8 : 0) +
+        (HasHarpyCharm ? 5 : 0) + (HasSharpBarb ? 8 : 0) + (SkyStoneActive ? 2 : 0) +
         _buffEffects.CritBonus + AccessoryPrefixCritBonus;
-    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus;
-    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus;
-    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus;
-    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus;
+    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus + (SkyStoneActive ? 0.10f : 0f);
+    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0);
+    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus + (SkyStoneActive ? 0.10f : 0f) + (_werewolfTransform ? 0.051f : 0f);
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0) + (_werewolfTransform ? 2 : 0);
     public int AccessoryPrefixCritBonus => (int)SumAccessoryPrefix(info => info.AllCritBonus);
     public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) + _buffEffects.MeleeSpeedBonus +
-        SumAccessoryPrefix(info => info.MeleeSpeedBonus);
-    public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus);
+        SumAccessoryPrefix(info => info.MeleeSpeedBonus) + (SkyStoneActive ? 0.10f : 0f) +
+        (_werewolfTransform ? 0.051f : 0f);
+    public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus) +
+        (SkyStoneActive ? 2f : 0f) + (_werewolfTransform ? 1f : 0f);
 
     /// <summary>Vanilla dd2Accessory flag: any of the four Old One's Army accessories grants +1 sentry and +10% summon once.</summary>
     public bool HasDd2Accessory =>
@@ -329,7 +411,8 @@ public class Equipment
         HasAccessory("StarCloak") ? "StarCloak" : null;
 
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
-        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier;
+        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier +
+        (SkyStoneActive ? 0.10f : 0f);
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus) + _buffEffects.MaxMinionsBonus;
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);
@@ -501,6 +584,10 @@ public class Equipment
                 defense += ItemPrefix.Get(acc.PrefixId)?.DefenseBonus ?? 0;
         }
         defense += SetDefenseBonus;
+        if (SkyStoneActive)
+            defense += 4;
+        if (_werewolfTransform)
+            defense += 3;
         return defense;
     }
 

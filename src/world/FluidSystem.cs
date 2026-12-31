@@ -1424,8 +1424,9 @@ public partial class FluidSystem : Node3D
         // (never lava or shimmer) drains 1 breath every breathCDMax=7 ticks (42 with a
         // Diving Helmet), dealing 2 direct damage at zero breath; air restores 3 per tick
         // (180/s). Gills counts as breathing normally.
+        // Vanilla CheckDrowning: accMerman in wet non-lava liquid clears the drowning flag.
         bool submerged = (headFluid == FluidType.Water || headFluid == FluidType.Honey) &&
-            !player.HasBuff("Gills");
+            !player.HasBuff("Gills") && !player.MermanActiveForFluid(bodyFluid);
         if (submerged)
         {
             double interval = (PlayerHasDivingHelmet(player) ? 42.0 : 7.0) / 60.0;

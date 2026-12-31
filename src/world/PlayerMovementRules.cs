@@ -25,6 +25,9 @@ public static class PlayerMovementRules
     public const float DefaultRunAccelerationPxPerTick2 = 0.08f;
     public const float DefaultRunSlowdownPxPerTick2 = 0.2f;
     public const float CloudDoubleJumpHeightFactor = 0.75f;
+    // Vanilla Player.UpdateJumpHeight wereWolf branch: jumpHeight += 2; jumpSpeed += 0.2f.
+    public const float WerewolfJumpSpeedBonusPxPerTick = 0.2f;
+    public const int WerewolfJumpHeightBonusTicks = 2;
 
     public const float DefaultGravityWorldPerSec2 =
         DefaultGravityPxPerTick2 * PxPerTick2ToWorldPerSec2; // 45 m/s^2
@@ -58,11 +61,17 @@ public static class PlayerMovementRules
     /// max fall, jump speed/height and the WetCollision position multiplier
     /// (0.5 water/lava, 0.25 honey, 0.375 shimmer; ignored by ignoreWater for water/honey).
     /// </summary>
-    public static FluidMoveParams ForFluid(FluidType fluid, bool ignoreWater)
+    public static FluidMoveParams ForFluid(FluidType fluid, bool ignoreWater, bool merman = false)
     {
         float maxFall = DefaultMaxFallSpeedPxPerTick + MaxFallSpeedEpsilonPx;
         return fluid switch
         {
+            // Vanilla Player.Update wet branch: honeyWet checked before merman; merman
+            // water uses gravity 0.3 / maxFall 7, default jump 5.01/15 and DryCollision
+            // (WetCollision skipped when merman) so movement speed scale is 1.
+            FluidType.Water when merman => new FluidMoveParams(
+                0.3f, 7f + MaxFallSpeedEpsilonPx, DefaultJumpSpeedPxPerTick,
+                DefaultJumpHeightTicks, 1f),
             FluidType.Water or FluidType.Lava => new FluidMoveParams(
                 0.2f, 5f + MaxFallSpeedEpsilonPx, 6.01f, 30, ignoreWater ? 1f : 0.5f),
             FluidType.Honey => new FluidMoveParams(

@@ -10,7 +10,9 @@ namespace Terraria3D;
 /// </summary>
 public partial class Player : CharacterBody3D, IDamageable
 {
-    public float MinionKnockbackBonus => Buffs.GetCombinedEffects().MinionKnockbackBonus;
+    public float MinionKnockbackBonus =>
+        Buffs.GetCombinedEffects().MinionKnockbackBonus +
+        (Equipment.SkyStoneActive ? 0.5f : 0f);
 
     /// <summary>
     /// Vanilla Player.pickSpeed multiplier: 1.0 base minus buff reductions (Mining potion

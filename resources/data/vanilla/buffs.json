@@ -1,6 +1,18 @@
 {
   "schemaVersion": 1,
   "buffs": {
+    "Merfolk": {
+      "name": "Merfolk",
+      "category": "Buff",
+      "defaultDuration": 0.033333335,
+      "cancelable": false
+    },
+    "Werewolf": {
+      "name": "Werewolf",
+      "category": "Buff",
+      "defaultDuration": 1,
+      "cancelable": false
+    },
     "AmmoReservation": {
       "name": "Ammo Reservation",
       "category": "Buff",

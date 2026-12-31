@@ -53,6 +53,8 @@ public partial class MainGameUi
         ["Honey"] = (48, "Honey"),
         ["Calm"] = (106, "Calm"),
         ["Flipper"] = (109, "Flipper"),
+        ["Werewolf"] = (28, "Werewolf"),
+        ["Merfolk"] = (34, "Merfolk"),
         ["Fishing"] = (121, "Fishing"),
         ["Sonar"] = (122, "Sonar"),
         ["Crate"] = (123, "Crate"),
@@ -729,8 +731,9 @@ public partial class MainGameUi
                 widget.Icon.Texture = widget.Texture;
             }
             // Vanilla TryGetBuffTime / DrawBuffIcon: timer hidden for permanent/pet
-            // buffs and when buffTimeValue <= 2 game ticks; text uses floor seconds.
+            // buffs, buffNoTimeDisplay (Werewolf/Merfolk) and buffTimeValue <= 2 ticks.
             bool showTime = !buff.IsPermanent && buff.BuffId != "MonsterBanner" &&
+                buff.BuffId is not ("Werewolf" or "Merfolk") &&
                 (int)MathF.Floor(buff.RemainingTime * 60f) > 2;
             string timeText = showTime ? FormatBuffDuration(buff.RemainingTime) : string.Empty;
             if (widget.Time.Text != timeText) widget.Time.Text = timeText;

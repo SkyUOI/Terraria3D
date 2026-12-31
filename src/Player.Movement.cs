@@ -75,6 +75,8 @@ public partial class Player
         }
         var fluid = _main?.FluidSystem?.ProcessPlayerFluid(this, dt) ?? FluidType.None;
         bool inFluid = fluid != FluidType.None;
+        RefreshCelestialAccessoryState(fluid);
+        bool mermanActive = MermanActive;
         OnLiquidSurface = false;
         SurfaceLiquidType = FluidType.None;
 
@@ -178,12 +180,19 @@ public partial class Player
 
         // Vanilla Player.Update liquid gravity/jump setup and WetCollision movement multiplier.
         bool ignoreWater = Buffs.HasBuff("Flipper");
-        var fluidJump = PlayerMovementRules.ToWorld(PlayerMovementRules.ForFluid(fluid, ignoreWater));
+        var fluidJump = PlayerMovementRules.ToWorld(
+            PlayerMovementRules.ForFluid(fluid, ignoreWater, mermanActive));
         float fluidMoveScale = fluidJump.MoveScale;
         float gravityWorld = fluidJump.Gravity;
         float maxFallWorld = fluidJump.MaxFall;
         float jumpSpeedWorld = fluidJump.JumpSpeed;
         int jumpHeightTicks = fluidJump.JumpHeightTicks;
+        if (WerewolfActive)
+        {
+            jumpHeightTicks += PlayerMovementRules.WerewolfJumpHeightBonusTicks;
+            jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(
+                PlayerMovementRules.WerewolfJumpSpeedBonusPxPerTick) * fluidMoveScale;
+        }
         float mountJumpScale = SpecialEquip?.IsMounted == true ? SpecialEquip.MountJumpScale : 1f;
         float currentJumpSpeed = jumpSpeedWorld * mountJumpScale;
 
@@ -267,7 +276,15 @@ public partial class Player
             // clears the counter so jump height is variable (tap ~1.8 tiles, hold ~6.1).
             bool jumpStarted = false;
             bool holdJumpApplied = false;
-            if (jumpHeld)
+            if (jumpHeld && mermanActive && inFluid)
+            {
+                // Vanilla controlJump merman branch: holding jump continuously sets
+                // velocity.Y to jumpSpeed without decrementing the jump counter.
+                _jumpTicksRemaining = 0;
+                velocity.Y = currentJumpSpeed * gravitySign;
+                holdJumpApplied = true;
+            }
+            else if (jumpHeld)
             {
                 if (_jumpTicksRemaining > 0)
                 {
@@ -285,7 +302,7 @@ public partial class Player
                 if (_jumpTicksRemaining == 0 && !holdJumpApplied)
                 {
                     bool constantMountHeld = onFloor && SpecialEquip?.MountConstantJump == true;
-                    bool accFlipper = HasFlipperSwim || (CanFloatInWater && inFluid && !holdingDown);
+                    bool accFlipper = HasFlipperSwim || mermanActive || (CanFloatInWater && inFluid && !holdingDown);
                     bool flipperKick = inFluid && accFlipper && SpecialEquip?.IsMinecartMount != true;
                     if (inFluid && (jumpPressed || constantMountHeld) && (onFloor || flipperKick))
                     {

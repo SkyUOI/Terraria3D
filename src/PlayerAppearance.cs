@@ -143,10 +143,12 @@ public static class PlayerAppearance
         int HandOn,
         int HandOff,
         int Face,
-        int Balloon)
+        int Balloon,
+        bool Werewolf = false,
+        bool Merman = false)
     {
         public string Signature =>
-            $"{HeadId}|{BodyId}|{LegsId}|{Wing}|{Back}|{Front}|{Shoe}|{Waist}|{Shield}|{Neck}|{HandOn}|{HandOff}|{Face}|{Balloon}";
+            $"{HeadId}|{BodyId}|{LegsId}|{Wing}|{Back}|{Front}|{Shoe}|{Waist}|{Shield}|{Neck}|{HandOn}|{HandOff}|{Face}|{Balloon}|{(Werewolf ? "W" : Merman ? "M" : "")}";
     }
 
     private sealed record CachedOutfit(Hd2dSprite.FramePair Pair, int BodyOffsetX, int BodyOffsetY);
@@ -399,8 +401,11 @@ public static class PlayerAppearance
             if (s.Face >= 0) face = s.Face;
             if (s.Balloon >= 0) balloon = s.Balloon;
         }
+        // Vanilla Player.Update transforms: werewolf head/body/legs 38/21/20, merfolk 39/22/21.
+        bool werewolf = equipment.WerewolfVisual;
+        bool merman = equipment.MermanVisual && !werewolf;
         return new VisibleOutfit(head, body, legs, wing, back, front, shoe, waist, shield,
-            neck, handOn, handOff, face, balloon);
+            neck, handOn, handOff, face, balloon, werewolf, merman);
     }
 
     /// <summary>Wing slot shown by the visible vanity/functional accessory override, or -1.</summary>
@@ -809,7 +814,8 @@ public static class PlayerAppearance
         if (outfit.Balloon >= 0) BlitBalloon(outfit.Balloon);
 
         // 1. Legs & Shoes (or Greaves) — 20-frame vertical sheets animate legs.
-        string? legSprite = ArmorSpriteFor(outfit.LegsId, 2);
+        string? legSprite = outfit.Werewolf ? "Armor_Legs_20" :
+            outfit.Merman ? "Armor_Legs_21" : ArmorSpriteFor(outfit.LegsId, 2);
         if (legSprite != null)
             if (sitting)
                 BlitSittingLegs(legSprite, Colors.White, frameIndex, true);
@@ -833,7 +839,8 @@ public static class PlayerAppearance
 
         // 2. Torso & Arms (or Breastplate) — Armor/Armor_* composite sheets use frame 0.
         BlitSheetTint("Player_0_3", undershirtCol, 0, false);
-        string? bodySprite = ArmorSpriteFor(outfit.BodyId, 1);
+        string? bodySprite = outfit.Werewolf ? "Armor/Armor_21" :
+            outfit.Merman ? "Armor/Armor_22" : ArmorSpriteFor(outfit.BodyId, 1);
         if (bodySprite != null)
             BlitSheetTint(bodySprite, Colors.White, 0, true);
         else
@@ -850,7 +857,8 @@ public static class PlayerAppearance
         BlitSheetTint("Player_0_2", eyeCol, frameIndex, false);
 
         // 5. Hair or Helmet, then face accessory, shield, on-hand and front layers.
-        string? headSprite = ArmorSpriteFor(outfit.HeadId, 0);
+        string? headSprite = outfit.Werewolf ? "Armor_Head_38" :
+            outfit.Merman ? "Armor_Head_39" : ArmorSpriteFor(outfit.HeadId, 0);
         if (headSprite != null)
             BlitSheetTint(headSprite, Colors.White, frameIndex, true);
         else

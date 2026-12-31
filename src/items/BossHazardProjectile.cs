@@ -353,26 +353,31 @@ public partial class BossHazardProjectile : Node3D
 
     /// <summary>
     /// Vanilla Projectile.AI first-tick spawn cues for hostile projectiles:
-    /// 82 Item5, 180 Item11, 325/350 Item42, 345/346 Item1, 348 Item8.
+    /// 82 Item5, 180 Item11, 240 Item14, 325/350 Item42, 345/346 Item1,
+    /// 348 Item8, 811 Item17, 814 Item171.
     /// </summary>
     public static string ResolveFirstTickSpawnSound(string spriteName) => spriteName switch
     {
         "Projectile_82" => "Item_5",
         "Projectile_180" => "Item_11",
+        "Projectile_240" => "Item_14",
         "Projectile_325" or "Projectile_350" => "Item_42",
         "Projectile_345" or "Projectile_346" => "Item_1",
         "Projectile_348" => "Item_8",
+        "Projectile_811" => "Item_17",
+        "Projectile_814" => "Item_171",
         _ => string.Empty,
     };
 
     /// <summary>
     /// Vanilla Projectile.Kill_Inner cues for hostile projectiles: 82 Dig_0..2,
-    /// 180 Item_10, 346/349 Item_27. Other Moon Event projectiles kill silently.
+    /// 180 Item_10, 240 Item_14, 346/349 Item_27. Other Moon Event projectiles kill silently.
     /// </summary>
     public static string ResolveKillCue(string spriteName) => spriteName switch
     {
         "Projectile_82" => "Dig_0",
         "Projectile_180" => "Item_10",
+        "Projectile_240" => "Item_14",
         "Projectile_346" or "Projectile_349" => "Item_27",
         _ => string.Empty,
     };

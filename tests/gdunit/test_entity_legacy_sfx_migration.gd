@@ -188,9 +188,20 @@ func test_invasion_boss_cues_and_moon_boss_silence() -> void:
 	assert_object(ship).is_not_null()
 	if ship != null:
 		ship.set_physics_process(false)
-		var pos: Vector3 = ship.global_position
 		ship.ForcePirateShipAttack("Cannonball")
-		_assert_legacy_cue(sm, "Item_14", 0.0, 0.06, pos)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		assert_str(str(sm.LastSpatialSound)).is_equal("Item_14")
+		assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+		assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.06, 0.0001)
+		var found_cannon_origin := false
+		for proj in get_tree().get_nodes_in_group("pirate_projectile"):
+			if is_instance_valid(proj) and bool(proj.SpawnSoundPlayed) and \
+					bool(proj.SpawnSoundPosition.is_equal_approx(sm.LastSpatialPosition)):
+				found_cannon_origin = true
+				break
+		assert_bool(found_cannon_origin).override_failure_message(
+			"Pirate cannonball Item_14 should play at a spawned projectile origin").is_true()
 	await _clear_enemies()
 
 	# Vanilla Moon Event boss AIs 57-61 have no standalone attack SoundEngine calls;

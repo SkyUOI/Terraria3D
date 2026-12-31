@@ -112,9 +112,9 @@ public partial class Boss
 
     private void PlayPirateShipAttackCue()
     {
-        // Projectile 240 (CannonballHostile) plays Item_14 on its first update and spawns
-        // 7x dust 31 scale 1.5 plus 3x dust 6 scale 2 (noGravity) and 3x dust 6 scale 1.
-        PlayInvasionBossSound("Item_14");
+        // Projectile 240 (CannonballHostile) plays Item_14 on its first AI update and on
+        // Kill_Inner via BossHazardProjectile; this cue spawns its 7x dust 31 scale 1.5
+        // plus 3x dust 6 scale 2 (noGravity) and 3x dust 6 scale 1.
         PirateShipAttackSoundCount++;
         SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 31, 7, 1.5f, 1.5f, false);
         SpawnInvasionBossDust(GlobalPosition + Vector3.Up * 0.45f, 6, 3, 2.5f, 2f, false, true);

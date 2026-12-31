@@ -70,11 +70,14 @@ func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
 	var cases := [
 		["Projectile_82", "Item_5", ["Item_5"]],
 		["Projectile_180", "Item_11", ["Item_11"]],
+		["Projectile_240", "Item_14", ["Item_14"]],
 		["Projectile_325", "Item_42", ["Item_42"]],
 		["Projectile_350", "Item_42", ["Item_42"]],
 		["Projectile_345", "Item_1", ["Item_1", "Item_18", "Item_19"]],
 		["Projectile_346", "Item_1", ["Item_1", "Item_18", "Item_19"]],
 		["Projectile_348", "Item_8", ["Item_8"]],
+		["Projectile_811", "Item_17", ["Item_17"]],
+		["Projectile_814", "Item_171", ["Item_171"]],
 	]
 	for row in cases:
 		var sprite := str(row[0])
@@ -117,6 +120,7 @@ func test_first_tick_projectile_spawn_sounds_and_silent_variants() -> void:
 	var kill_cases := [
 		["Projectile_82", "Dig_0", ["Dig_0", "Dig_1", "Dig_2"], 0.10, 1],
 		["Projectile_180", "Item_10", ["Item_10"], 0.06, 1],
+		["Projectile_240", "Item_14", ["Item_14"], 0.06, 1],
 		["Projectile_346", "Item_27", ["Item_27"], 0.06, 1],
 		["Projectile_349", "Item_27", ["Item_27"], 0.06, 0],
 	]

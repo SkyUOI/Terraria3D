@@ -676,6 +676,10 @@ func test_storm_lightning_ai203_windup_lighting_leaves_and_network_visuals() -> 
 	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_true()
 	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y, top_probe.z)).is_false()
 	assert_bool(events.IsStormLightningFoliageCellForTest(top_probe.x, top_probe.y, top_probe.z)).is_true()
+	# First topmost evaluation lazily persists derived vanilla frame metadata.
+	assert_bool(events.HasVoxelFrameForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_true()
+	assert_int(events.VoxelFrameXForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_equal(22)
+	assert_int(events.VoxelFrameYForTest(top_probe.x, top_probe.y + 1, top_probe.z)).is_equal(200)
 	# Persisted vanilla leaf frameX 22 / frameY 198..242 overrides topmost fallback.
 	events.SetVoxelFrameForTest(top_probe.x, top_probe.y, top_probe.z, 22, 200)
 	assert_bool(events.IsStormLightningLeafyTreeTopForTest(top_probe.x, top_probe.y, top_probe.z)).is_true()

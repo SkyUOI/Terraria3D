@@ -57,6 +57,15 @@ public partial class WorldEventManager
     public void SetVoxelFrameForTest(int x, int y, int z, int frameX, int frameY) =>
         MainScene?.Persistence?.SetVoxelFrameForTest(x, y, z, frameX, frameY);
 
+    public bool HasVoxelFrameForTest(int x, int y, int z) =>
+        MainScene?.Persistence?.HasVoxelFrameForTest(x, y, z) ?? false;
+
+    public int VoxelFrameXForTest(int x, int y, int z) =>
+        MainScene?.Persistence?.VoxelFrameXForTest(x, y, z) ?? 0;
+
+    public int VoxelFrameYForTest(int x, int y, int z) =>
+        MainScene?.Persistence?.VoxelFrameYForTest(x, y, z) ?? 0;
+
     public void SaveWorldStateForTest()
     {
         if (MainScene != null)
@@ -989,8 +998,14 @@ public partial class WorldEventManager
             return frameX == 22 && frameY >= 198 && frameY <= 242;
         }
         // Legacy/natural voxel foliage without persisted frame metadata: topmost canopy cell.
-        return !IsStormLightningFoliageCell(x, y + 1, z) &&
-            !IsStormSolidCell(x, y + 1, z);
+        if (IsStormLightningFoliageCell(x, y + 1, z) || IsStormSolidCell(x, y + 1, z))
+            return false;
+        int leafModel = main?.GetVoxelModel(new Vector3I(x, y, z)) ?? 0;
+        int leafTileId = leafModel != 0 ? Blocks.TileId(Blocks.Id(leafModel)) : 0;
+        int derivedFrameX = leafTileId == 323 ? 88 : 22;
+        int derivedFrameY = derivedFrameX == 22 ? 200 : 0;
+        main?.Persistence?.SetVoxelFrame(new Vector3I(x, y, z), derivedFrameX, derivedFrameY);
+        return true;
     }
 
     private bool IsStormLightningFoliageCell(int x, int y, int z)

@@ -344,6 +344,7 @@ public partial class Player
                     net.NotifyHostWallRemoved(solid, normal);
         }
         _main.Persistence?.RecordVoxelEdit(cell, 0);
+        _main.Persistence?.RemoveVoxelFrame(cell);
         if (replicate)
             _main.Network?.NotifyLocalVoxelEdit(cell, 0);
         _main.MossSystem?.NotifyBlockChanged(cell, 0);

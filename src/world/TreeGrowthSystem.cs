@@ -490,6 +490,7 @@ public partial class TreeGrowthSystem : Node
         main.Wiring?.ClearInactiveBlock(cell);
         tool.SetVoxel(cell, 0);
         main.Persistence?.RecordVoxelEdit(cell, 0);
+        main.Persistence?.RemoveVoxelFrame(cell);
         main.Network?.NotifyLocalVoxelEdit(cell, 0);
         main.MossSystem?.NotifyBlockChanged(cell, 0);
         _saplings.Remove(cell);

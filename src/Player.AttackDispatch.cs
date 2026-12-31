@@ -32,13 +32,10 @@ public partial class Player
     private void PlayItemUseOrSound(
         string? itemId,
         string fallbackSound,
-        float fallbackVolumeDb = 0f,
-        float fallbackPitchJitter = 0.08f,
         float useVolumeDb = 0f)
     {
         if (TryPlayItemUseSound(itemId, useVolumeDb)) return;
-        if (!SoundManager.TryPlayLegacyNamedCue(fallbackSound, GlobalPosition))
-            SoundManager.Play(fallbackSound, fallbackVolumeDb, fallbackPitchJitter);
+        SoundManager.PlayLegacyNamedCue(fallbackSound, GlobalPosition);
     }
 
     /// <summary>Positional variant of <see cref="PlayItemUseOrSound"/> for teleports that emit at two points.</summary>
@@ -46,13 +43,11 @@ public partial class Player
         string? itemId,
         Vector3 position,
         string fallbackSound,
-        float fallbackPitchJitter = 0.08f,
         float useVolumeDb = 0f)
     {
         if (!string.IsNullOrEmpty(itemId) &&
             SoundManager.PlayItemUse(itemId!, position, 1f, 0f, useVolumeDb)) return;
-        if (!SoundManager.TryPlayLegacyNamedCue(fallbackSound, position))
-            SoundManager.PlayAt(fallbackSound, position, useVolumeDb, fallbackPitchJitter);
+        SoundManager.PlayLegacyNamedCue(fallbackSound, position);
     }
 
     private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
@@ -214,7 +209,7 @@ public partial class Player
             HairDyeId = selected.ItemId == "TeamHairDye" ? "TeamHairDye" : string.Empty;
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
             RefreshAppearance();
-            PlayItemUseOrSound(selectedId, "Menu_Tick", -4f, 0.04f);
+            PlayItemUseOrSound(selectedId, "Menu_Tick");
             return;
         }
         if (selected.ItemId == "GoodieBag")
@@ -366,7 +361,7 @@ public partial class Player
                 {
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                     _useCooldown = Mathf.Max(_useCooldown, 15f / 60f);
-                    PlayItemUseOrSound(selectedId, "Item_1", -4f, 0.06f);
+                    PlayItemUseOrSound(selectedId, "Item_1");
                 }
                 return;
             }
@@ -570,7 +565,7 @@ public partial class Player
             if (selected.ItemId == "DeadCellsBarrelLauncher")
             {
                 if (TryFireBarrelLauncher(baseDamage))
-                    PlayItemUseOrSound(selected.ItemId, "Item_14", -3f, 0.08f);
+                    PlayItemUseOrSound(selected.ItemId, "Item_14");
                 return;
             }
             // Martian drops: ElectrosphereLauncher consumes Rockets (Projectile 442 -> 443),
@@ -578,13 +573,13 @@ public partial class Player
             if (selected.ItemId == "ElectrosphereLauncher")
             {
                 if (TryFireElectrosphereLauncher(baseDamage))
-                    PlayItemUseOrSound(selected.ItemId, "Item_92", -4f, 0.06f);
+                    PlayItemUseOrSound(selected.ItemId, "Item_92");
                 return;
             }
             if (selected.ItemId == "Xenopopper")
             {
                 if (TryFireXenopopper(baseDamage, weaponCritBonus))
-                    PlayItemUseOrSound(selected.ItemId, "Item_95", -4f, 0.06f);
+                    PlayItemUseOrSound(selected.ItemId, "Item_95");
                 return;
             }
             // Ranged guns: SDMG consumes bullet ammo, Celebration Mk2 fires explosive rockets,
@@ -688,7 +683,7 @@ public partial class Player
                         "ChargedBlasterCannon" => "Item_75",
                         _ => "Item_15",
                     };
-                    PlayItemUseOrSound(selected.ItemId, sound, -4f, 0.06f);
+                    PlayItemUseOrSound(selected.ItemId, sound);
                 }
                 return;
             }
@@ -934,7 +929,7 @@ public partial class Player
                     HealthMax = Math.Min(400, HealthMax + 20);
                     Health = Math.Min(EffectiveMaxHealth, Health + 20);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    PlayItemUseOrSound(selectedId, "Item_4", -4f, 0.06f);
+                    PlayItemUseOrSound(selectedId, "Item_4");
                 }
                 return;
             }
@@ -945,7 +940,7 @@ public partial class Player
                     ManaMax = Math.Min(200, ManaMax + 20);
                     Mana = Math.Min(EffectiveMaxMana, Mana + 20);
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                    PlayItemUseOrSound(selectedId, "Item_29", -4f, 0.06f);
+                    PlayItemUseOrSound(selectedId, "Item_29");
                 }
                 return;
             }
@@ -1036,7 +1031,7 @@ public partial class Player
                 if (!Buffs.HasBuff("PotionSickness"))
                 {
                     ApplyStrangeBrewEffect();
-                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+                    PlayItemUseOrSound(selectedId, "Item_3");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1051,7 +1046,7 @@ public partial class Player
                     Health = Math.Min(EffectiveMaxHealth, Health + type.HealAmount);
                     if (!string.IsNullOrEmpty(type.BuffOnUse))
                         ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
-                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+                    PlayItemUseOrSound(selectedId, "Item_3");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1063,7 +1058,7 @@ public partial class Player
                     Mana = Math.Min(EffectiveMaxMana, Mana + type.ManaAmount);
                     if (!string.IsNullOrEmpty(type.BuffOnUse))
                         ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
-                    PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+                    PlayItemUseOrSound(selectedId, "Item_3");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1072,7 +1067,7 @@ public partial class Player
             {
                 if (DetonateExplosive(selected.ItemId == "Dynamite" ? 3 : 2))
                 {
-                    PlayItemUseOrSound(selectedId, "Item_1", -6f, 0.08f);
+                    PlayItemUseOrSound(selectedId, "Item_1");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1081,7 +1076,7 @@ public partial class Player
             {
                 if (UsePurificationPowder())
                 {
-                    PlayItemUseOrSound(selectedId, "Item_1", -6f, 0.08f);
+                    PlayItemUseOrSound(selectedId, "Item_1");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
                 return;
@@ -1091,12 +1086,12 @@ public partial class Player
                 AppliedDyeId = selected.ItemId;
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 RefreshAppearance();
-                PlayItemUseOrSound(selectedId, "Menu_Tick", -4f, 0.04f);
+                PlayItemUseOrSound(selectedId, "Menu_Tick");
                 return;
             }
             if (type.BuffOnUse != null)
                 ApplyBuff(type.BuffOnUse, type.BuffDuration ?? -1f);
-            PlayItemUseOrSound(selectedId, "Item_3", -4f, 0.04f);
+            PlayItemUseOrSound(selectedId, "Item_3");
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
         }
     }
@@ -1171,7 +1166,7 @@ public partial class Player
         if (progress == null) return false;
         progress.ConvertArea(hit.Position, terraformer ? 4 : 2, mode);
         Inventory.ConsumeItem(solutionId, 1);
-        PlayItemUseOrSound(terraformer ? "Clentaminator2" : "Clentaminator", "Item_16", -5f, 0.06f);
+        PlayItemUseOrSound(terraformer ? "Clentaminator2" : "Clentaminator", "Item_16");
         return true;
     }
 

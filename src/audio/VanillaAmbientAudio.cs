@@ -31,9 +31,10 @@ public sealed class AmbientLayerContext
 /// AudioStreamPlayers live on the "Ambient" routing bus (unity gain) and apply
 /// GameSettings.AmbientVolume (Main.ambientVolume) per voice, matching vanilla
 /// SceneState.UpdateAudio's ambientVolume argument.
-/// - atmo uses Main.UpdateAtmosphereTransparencyToSkyColor with the per-column
-///   3D row mapping: tileY = SkyCeilingY - localY, surfaceRow = max(1, SkyCeilingY -
-///   GetPlayableSurfaceHeight(x,z)), num = (vanillaMaxTilesX(worldSize)/4200)^2.
+/// - atmo uses Main.UpdateAtmosphereTransparencyToSkyColor with the global TerrainPass
+///   worldSurface row: tileY = SkyCeilingY - localY, surfaceRow = max(1,
+///   WorldEvents.GlobalWorldSurfaceRow) shared with rain and background lightning,
+///   num = (vanillaMaxTilesX(worldSize)/4200)^2.
 /// </summary>
 public partial class VanillaAmbientAudio : Node
 {
@@ -195,7 +196,7 @@ public partial class VanillaAmbientAudio : Node
 
     /// <summary>
     /// Vanilla atmo = clamp((tileY - (65 + 10*num)) / (worldSurface/5), 0, 1)
-    /// mapped with 3D per-column rows (see Weather round52).
+    /// using the global TerrainPass worldSurface row.
     /// </summary>
     public static float ComputeAtmoFromRow(float tileY, float surfaceRow, string worldSize)
     {
@@ -341,7 +342,10 @@ public partial class VanillaAmbientAudio : Node
             int vx = Mathf.FloorToInt(local.X);
             int vz = Mathf.FloorToInt(local.Z);
             int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-            float surfaceRow = Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
+            var events = main.WorldEvents;
+            float surfaceRow = events is not null
+                ? Mathf.Max(1f, events.GlobalWorldSurfaceRow)
+                : Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
             float tileY = WorldPlan.SkyCeilingY - local.Y;
             _atmo = ComputeAtmoFromRow(tileY, surfaceRow, WorldPlan.WorldSize);
         }

@@ -1,0 +1,159 @@
+extends GdUnitTestSuite
+
+const Helper = preload("res://tests/gdunit/world_test_helper.gd")
+
+# Regression for AUDIO-MOON-EVENT-VANILLA-AI-LEGACY-CUES:
+# The shared AI_022/025/026/062/063 runtime cues now resolve through vanilla
+# LegacySoundPlayer rules instead of raw negative-dB SoundManager.Play calls:
+# - Item_1 (legacy type 2 style 1 -> Item_1/18/19) for Present Mimic jumps
+# - Item_11 (legacy type 2 style 11) at the Projectile 180 spawn origin for Elf Copter
+# - Roar_0 (legacy type 15 style 0) for Poltergeist/Flocko/Hellhound/Horseman cues
+# All use 0 dB source volume with the catalog's vanilla pitch jitter and exact origin.
+
+func _spawn_world() -> Array:
+	var world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = world
+	var player: CharacterBody3D = world.get_node("Player")
+	var settled := await Helper.wait_for_player_floor(self, player)
+	assert_bool(settled).override_failure_message("Timed out waiting for player settle.").is_true()
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	world.SpawnManager.set_physics_process(false)
+	for npc in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(npc):
+			if npc.has_node("Ai"):
+				npc.get_node("Ai").set_physics_process(false)
+			npc.set_physics_process(false)
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy):
+			enemy.queue_free()
+	player.Health = 1000000
+	player.HealthMax = 1000000
+	player.Godmode = true
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.velocity = Vector3.ZERO
+	world.SetWorldDifficulty("Classic")
+	world.DayCycleNode.TimeFrozen = true
+	world.DayCycleNode.SetMinutes(1200.0)
+	world.WorldEvents.AutoWeatherEnabled = false
+	world.WorldEvents.SetRain(false)
+	world.SpawnManager.MaxSpawns = 200
+	var sm = world.SoundManagerNode
+	sm.set_process(false)
+	sm.SetSoundVolumeForTest(1.0)
+	# Silence ambient critters/loops so telemetry only observes the AI cue under test.
+	sm.SetAmbientVolumeForTest(0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [world, player, sm]
+
+func _clear_moon_enemies() -> void:
+	for group in ["moon_event_enemy", "moon_projectile", "moon_enemy_dust"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(node) and not node.is_queued_for_deletion():
+				node.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+func _wait_attack(enemy, max_frames: int) -> bool:
+	for _i in range(max_frames):
+		await get_tree().physics_frame
+		if int(enemy.AttackCount) >= 1:
+			return true
+	return false
+
+func _assert_legacy_cue(sm, enemy, allowed: Array, jitter: float) -> void:
+	assert_bool(str(sm.LastSpatialSound) in allowed).override_failure_message(
+		"Unexpected cue %s (expected one of %s)" % [
+			str(sm.LastSpatialSound), str(allowed)]).is_true()
+	assert_float(float(sm.LastSpatialVolumeDb)).override_failure_message(
+		"Cue %s should use 0 dB source volume" % str(sm.LastSpatialSound)).is_equal_approx(0.0, 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(jitter, 0.0001)
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(enemy.LastVanillaAiCuePosition))).override_failure_message(
+		"Cue %s spatial position should match resolved origin" % str(sm.LastSpatialSound)).is_true()
+
+func test_vanilla_ai_aux_cues_use_legacy_volume_pitch_and_origin() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var sm = holder[2]
+	var events = world.WorldEvents
+	var base: Vector3 = player.global_position
+
+	# Frost Moon: Present Mimic, Elf Copter, Flocko, Poltergeist.
+	events.StartFrostMoon()
+	events.set_process(false)
+
+	var mimic = events.SpawnMoonEventEnemyForTest(341, base + Vector3(1.8, 0.2, 0.0))
+	assert_object(mimic).is_not_null()
+	if mimic != null:
+		assert_bool(await _wait_attack(mimic, 180)).override_failure_message(
+			"Present Mimic did not perform its first jump").is_true()
+		assert_str(str(mimic.LastAttackName)).is_equal("PresentMimicJump")
+		_assert_legacy_cue(sm, mimic, ["Item_1", "Item_18", "Item_19"], 0.06)
+		await _clear_moon_enemies()
+
+	var copter = events.SpawnMoonEventEnemyForTest(347, base + Vector3(4.5, 3.0, -3.0))
+	assert_object(copter).is_not_null()
+	if copter != null:
+		assert_bool(await _wait_attack(copter, 240)).override_failure_message(
+			"Elf Copter did not fire its arrow").is_true()
+		assert_str(str(copter.LastAttackName)).is_equal("Arrow")
+		_assert_legacy_cue(sm, copter, ["Item_11"], 0.06)
+		var arrow_found := false
+		for proj in get_tree().get_nodes_in_group("moon_projectile"):
+			if is_instance_valid(proj) and str(proj.SpriteName) == "Projectile_180":
+				arrow_found = true
+				break
+		assert_bool(arrow_found).override_failure_message(
+			"Elf Copter should spawn Projectile_180").is_true()
+		await _clear_moon_enemies()
+
+	sm.AdvanceSingleInstanceTimersForTest(30.0)
+	var flocko = events.SpawnMoonEventEnemyForTest(352, base + Vector3(1.3, 1.2, 0.0))
+	assert_object(flocko).is_not_null()
+	if flocko != null:
+		assert_bool(await _wait_attack(flocko, 120)).override_failure_message(
+			"Flocko did not enter its close-range spin").is_true()
+		assert_str(str(flocko.LastAttackName)).is_equal("FlockoSpin")
+		_assert_legacy_cue(sm, flocko, ["Roar_0"], 0.0)
+		await _clear_moon_enemies()
+
+	# Pumpkin Moon: Poltergeist phase shift, Hellhound leap and Headless Horseman pumpkin.
+	events.ForceStopMoonEventForTest()
+	events.StartPumpkinMoon()
+	events.set_process(false)
+
+	sm.AdvanceSingleInstanceTimersForTest(30.0)
+	var ghost = events.SpawnMoonEventEnemyForTest(330, base + Vector3(2.8, 2.0, -1.0))
+	assert_object(ghost).is_not_null()
+	if ghost != null:
+		assert_bool(await _wait_attack(ghost, 240)).override_failure_message(
+			"Poltergeist did not perform SpectralShift").is_true()
+		assert_str(str(ghost.LastAttackName)).is_equal("SpectralShift")
+		_assert_legacy_cue(sm, ghost, ["Roar_0"], 0.0)
+		await _clear_moon_enemies()
+
+	sm.AdvanceSingleInstanceTimersForTest(30.0)
+	var hound = events.SpawnMoonEventEnemyForTest(329, base + Vector3(2.2, 0.2, 0.0))
+	assert_object(hound).is_not_null()
+	if hound != null:
+		assert_bool(await _wait_attack(hound, 180)).override_failure_message(
+			"Hellhound did not execute its close leap").is_true()
+		assert_str(str(hound.LastAttackName)).is_equal("HellhoundLeap")
+		_assert_legacy_cue(sm, hound, ["Roar_0"], 0.0)
+		await _clear_moon_enemies()
+
+	sm.AdvanceSingleInstanceTimersForTest(30.0)
+	var horseman = events.SpawnMoonEventEnemyForTest(315, base + Vector3(6.0, 2.4, -4.0))
+	assert_object(horseman).is_not_null()
+	if horseman != null:
+		assert_bool(await _wait_attack(horseman, 560)).override_failure_message(
+			"Headless Horseman did not fire its Projectile_1001 pumpkin").is_true()
+		assert_str(str(horseman.LastAttackName)).is_equal("HorsemanPumpkin")
+		_assert_legacy_cue(sm, horseman, ["Roar_0"], 0.0)
+		await _clear_moon_enemies()
+
+	events.ForceStopMoonEventForTest()
+	await Helper.dispose_world(self, world)

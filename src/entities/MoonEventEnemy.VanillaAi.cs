@@ -22,6 +22,25 @@ public partial class MoonEventEnemy
 
     private Main? MainScene => GetTree()?.CurrentScene as Main;
 
+    /// <summary>Last world origin passed to <see cref="PlayLegacyMoonEventCue"/> (test telemetry).</summary>
+    public Vector3 LastVanillaAiCuePosition { get; private set; }
+
+    /// <summary>
+    /// Resolve vanilla SoundID legacy/trackable cues through LegacySoundPlayer rules
+    /// (source volume, pitch jitter, restart/single-instance) at the supplied origin,
+    /// falling back to the entity position for zero-argument call sites.
+    /// </summary>
+    private void PlayLegacyMoonEventCue(string sound, Vector3? position = null)
+    {
+        if (string.IsNullOrEmpty(sound)) return;
+        Vector3 origin = position ?? GlobalPosition;
+        LastVanillaAiCuePosition = origin;
+        if (SoundManager.TryPlayTrackedSoundBySoundName(sound, origin)) return;
+        if (SoundManager.TryPlayLegacyNamedCue(sound, origin)) return;
+        if (LocalAssets.Sound(sound) == null) return;
+        SoundManager.Play(sound, 0f, 0.04f);
+    }
+
     // ===== Vanilla AI_062 Elf Copter =====
     public const float Ai062TargetSpeedPx = 7f;
     public const float Ai062FarRangePx = 600f;
@@ -433,7 +452,7 @@ public partial class MoonEventEnemy
             AttackCount++;
             AttackSoundCount++;
             LastAttackName = "PresentMimicJump";
-            PlayEnemySound("Item_1", -8f, 0.08f);
+            PlayLegacyMoonEventCue("Item_1");
             SpawnDust(4, FactionDustColor(NpcId), 1.2f, 0.08f);
         }
 
@@ -539,7 +558,7 @@ public partial class MoonEventEnemy
             AttackCount++;
             AttackSoundCount++;
             LastAttackName = "SpectralShift";
-            PlayEnemySound("Roar_0", -16f, 0.08f);
+            PlayLegacyMoonEventCue("Roar_0");
             SpawnDust(4, FactionDustColor(NpcId), 1.2f, 0.075f);
         }
         GlobalPosition += _vanillaAi022State.VelocityPx * Enemy.Ai022Pixel;
@@ -626,7 +645,7 @@ public partial class MoonEventEnemy
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "Arrow";
-        PlayEnemySound("Item_11", -6f, 0.06f);
+        PlayLegacyMoonEventCue("Item_11", origin);
         SpawnDust(2, FactionDustColor(NpcId), 1.1f, 0.07f);
     }
 
@@ -687,7 +706,7 @@ public partial class MoonEventEnemy
             AttackCount++;
             AttackSoundCount++;
             LastAttackName = "FlockoSpin";
-            PlayEnemySound("Roar_0", -14f, 0.07f);
+            PlayLegacyMoonEventCue("Roar_0");
             SpawnDust(4, FactionDustColor(NpcId), 1.4f, 0.075f);
         }
     }
@@ -798,7 +817,7 @@ public partial class MoonEventEnemy
             AttackCount++;
             AttackSoundCount++;
             LastAttackName = "HellhoundLeap";
-            PlayEnemySound("Roar_0", -12f, 0.05f);
+            PlayLegacyMoonEventCue("Roar_0");
             SpawnDust(5, FactionDustColor(NpcId), 1.6f, 0.09f);
         }
     }
@@ -870,7 +889,7 @@ public partial class MoonEventEnemy
         AttackCount++;
         AttackSoundCount++;
         LastAttackName = "HorsemanPumpkin";
-        PlayEnemySound("Roar_0", -10f, 0.05f);
+        PlayLegacyMoonEventCue("Roar_0");
         SpawnDust(4, FactionDustColor(NpcId), 1.6f, 0.09f);
     }
 }

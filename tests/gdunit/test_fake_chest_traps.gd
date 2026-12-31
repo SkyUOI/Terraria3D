@@ -76,6 +76,10 @@ func test_fake_chest_placement_trigger_animation_wiring_smart_interact_and_remov
 	var holder: Array = await _spawn_world()
 	var world = holder[0]
 	var player = holder[1]
+	var sm = world.SoundManagerNode
+	sm.set_process(false)
+	sm.SetSoundVolumeForTest(1.0)
+	sm.SetAmbientVolumeForTest(1.0)
 	var base := Vector3i(world.Terrain.to_local(player.global_position).floor()) + Vector3i(4, 4, 0)
 	var storage_before := get_tree().get_nodes_in_group("storage_chests").size()
 	var trapped_before := get_tree().get_nodes_in_group("trapped_chests").size()
@@ -146,6 +150,14 @@ func test_fake_chest_placement_trigger_animation_wiring_smart_interact_and_remov
 	assert_str(str(player.SmartInteractTargetId)).is_equal("Fake_Chest")
 	assert_bool(player.TryActivateSmartInteract()).is_true()
 	assert_int(int(chest.TrappedTriggerCount)).is_equal(1)
+	# Vanilla Wiring.HitSwitch fake chest tiles 441/468 play SoundID.Mech
+	# (legacy type 28 style 0 -> Mech_0, volume 1, 0.10 pitch jitter, single-instance)
+	# at the chest cell.
+	assert_str(str(sm.LastSpatialSound)).is_equal("Mech_0")
+	assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.1, 0.0001)
+	assert_bool(bool(sm.LastSpatialPosition.is_equal_approx(chest.global_position))).is_true()
 	assert_int(int(chest.TrappedAnimationFrame)).is_equal(1)
 	assert_object(visual.mesh).is_same(mesh.get_meta("trapped_ajar"))
 	assert_bool(wiring.GetDeviceStateAt(red_lamp)).override_failure_message(

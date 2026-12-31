@@ -625,7 +625,7 @@ public partial class PlacedChest : Node3D
         TrappedTriggerCount++;
         ApplyTrappedFrame(TrappedFrameData[0]);
         SetProcess(true);
-        SoundManager.Play("Mech_0", pitchJitter: 0.08f);
+        SoundManager.PlayLegacyNamedCue("Mech_0", GlobalPosition);
         main.Wiring.TriggerArea(TrappedFootprintCells());
         return true;
     }

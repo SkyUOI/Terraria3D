@@ -1990,6 +1990,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 	events.SetWindForTest(0.0, 0.0)
 	events.SnowTileBlockingOverrideForTest = 0
 	events.SnowTileCountOverrideForTest = 6000
+	events.SnowSpawnHorizontalOverrideForTest = viewport_width * 0.5
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_bool(bool(events.SnowingActiveForTest)).override_failure_message(
 		"Dry snow biome with SnowTileCount>0 and SurfaceAtmospherics must run Main.snowing").is_true()
@@ -2001,6 +2002,7 @@ func test_snow_coverage_scales_rain_drop_count_continuously() -> void:
 		events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_int(int(events.SnowDustCountForTest)).override_failure_message(
 		"chance=1 with cloudAlpha=0 spawns 1 attempt/tick -> 6 particles").is_equal(6)
+	events.SnowSpawnHorizontalOverrideForTest = -1.0
 	var snow_scale_before := float(events.FirstSnowDustScaleForTest)
 	var snow_pos_before: Vector2 = events.FirstSnowDustPositionForTest
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
@@ -2219,6 +2221,25 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	events.DeerclopsSnowOverrideForTest = 0
 	events.StopRain(true)
 	events.SetBlizzardForTest(false)
+	# 6. Dust 76 generic rotation += velocity.X*0.5/tick and screen-bottom removal.
+	var overlay = events.get_node("WeatherOverlayLayer/WeatherOverlay")
+	events.SnowTileCountOverrideForTest = 0
+	events.SnowTileBlockingOverrideForTest = 0
+	events.ClearWeatherParticlesForTest()
+	events.AddSnowParticleForTest(probe, 1.0, Vector2(600.0, 0.0))
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_float(float(overlay.FirstSnowDustRotationForTest)).override_failure_message(
+		"Dust 76 rotation += velocity.X px/tick * 0.5; 600 px/s = 10 px/tick -> 5 rad").is_equal_approx(
+			5.0, 0.001)
+	events.ClearWeatherParticlesForTest()
+	var overlay_size: Vector2 = overlay.size
+	events.AddSnowParticleForTest(Vector2(overlay_size.x * 0.5, overlay_size.y + 1.0),
+		1.0, Vector2.ZERO)
+	events.AddSnowParticleForTest(Vector2(overlay_size.x * 0.5, overlay_size.y - 20.0),
+		1.0, Vector2.ZERO)
+	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
+	assert_int(int(events.SnowDustCountForTest)).override_failure_message(
+		"Dust 76 below the screen bottom must be removed; particle above stays").is_equal(1)
 	events.SnowTileCountOverrideForTest = -1
 	events.SnowTileBlockingOverrideForTest = -1
 	events.ClearWeatherParticlesForTest()
@@ -2514,12 +2535,15 @@ func test_sandstorm_emit_dust_attempts_wall_and_dust268_collision() -> void:
 	events.StartSandstorm()
 	events.SetWindForTest(0.0, 0.0)
 	events.ClearWeatherParticlesForTest()
-	var collision_cell: Vector3i = events.SnowRawScreenPointCellForTest(probe)
+	# Vanilla Dust.Update moves position += velocity BEFORE the type branch, so
+	# these 10 px/tick dust particles collide at probe + (0, 10), not at probe.
+	var collision_cell: Vector3i = events.SnowRawScreenPointCellForTest(
+		probe + Vector2(0.0, 10.0))
 	tool.set_voxel(collision_cell, int(world.GetBlockModel("Stone")))
 	events.AddSandParticleForTest(probe, 1.0, Vector2(0.0, 600.0))
 	events.AdvanceWeatherOverlayForTest(1.0 / 60.0)
 	assert_float(events.FirstSandDustScaleForTest).override_failure_message(
-		"Dust 268 collision: (1.0 + 0.01) * 0.9 - 0.01 = 0.899").is_equal_approx(0.899, 0.0005)
+		"Dust 268 collision at moved position: (1.0 + 0.01) * 0.9 - 0.01 = 0.899").is_equal_approx(0.899, 0.0005)
 	assert_float(events.FirstSandDustVelocityForTest.y).override_failure_message(
 		"Dust 268 collision: 600 * 1.0050251 * 0.25 = 150.75").is_equal_approx(150.7538, 0.05)
 	tool.set_voxel(collision_cell, 0)
@@ -2560,27 +2584,68 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	# 1. Preferred background style biome/forest band mapping.
 	cycle.ForceVisualBiomeForTest("Forest")
 	var half := float(events.ForestBackgroundHalfWidthForTest)
-	for band in [[-(half * 0.5 + 10.0), 0], [-10.0, 10], [10.0, 11], [half * 0.5 + 10.0, 12]]:
-		player.global_position = terrain.to_global(Vector3(float(band[0]), local_pos.y, local_pos.z))
+	# Seed-derived Medium treeX boundaries: WorldGen.RandomizeTreeStyle ranges
+	# treeX[0]=0.134..0.534, treeX[1]=0.467..0.867, treeX[2]=maxTilesX.
+	var b0 := float(events.ForestTreeBoundaryNormalizedForTest(0))
+	var b1 := float(events.ForestTreeBoundaryNormalizedForTest(1))
+	var b2 := float(events.ForestTreeBoundaryNormalizedForTest(2))
+	assert_bool(b0 >= 0.134 - 0.0001 and b0 <= 0.534 + 0.0001).override_failure_message(
+		"Medium treeX[0] normalized must be 0.134..0.534, got %.4f" % b0).is_true()
+	assert_bool(b1 >= 0.467 - 0.0001 and b1 <= 0.867 + 0.0001).override_failure_message(
+		"Medium treeX[1] normalized must be 0.467..0.867, got %.4f" % b1).is_true()
+	assert_float(b2).is_equal_approx(1.0, 0.0001)
+	events.SetForestTreeBoundariesForTest(0.3, 0.45, 0.7)
+	for band in [[0.2, 0], [0.4, 10], [0.6, 11], [0.8, 12]]:
+		var lx := -half + float(band[0]) * 2.0 * half
+		player.global_position = terrain.to_global(Vector3(lx, local_pos.y, local_pos.z))
 		assert_int(events.PreferredBackgroundStyleForTest()).override_failure_message(
-			"Forest local X %.1f must select forest bgStyle %d" % [band[0], band[1]]).is_equal(int(band[1]))
+			"Forest norm X %.2f must select forest bgStyle %d" % [band[0], band[1]]).is_equal(int(band[1]))
+	events.ClearForestTreeBoundariesForTest()
+	events.ClearSceneMetricsTileCountsForTest()
 	for pair in [["Snow", 7], ["Desert", 2], ["Ocean", 4], ["Jungle", 3],
 			["Corruption", 1], ["Crimson", 8], ["Hallow", 6], ["GlowingMushroom", 9]]:
 		cycle.ForceVisualBiomeForTest(str(pair[0]))
 		player.global_position = saved_pos
 		assert_int(events.PreferredBackgroundStyleForTest()).override_failure_message(
 			"Biome %s must prefer bgStyle %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
-	# Desert mixed tile groups: corrupt 5, crimson 14, hallow 13, normal 2.
+
+	# Vanilla AggregateTileCounts normalizes Evil/Blood/Holy overlap.
+	var norm_counts: Vector3i = events.NormalizeSceneMetricCountsForTest(500, 400, 300)
+	assert_int(norm_counts.x).is_equal(200)
+	assert_int(norm_counts.y).is_equal(100)
+	assert_int(norm_counts.z).is_equal(0)
+	# ZoneBeach branches: Hallow 6; Corrupt 1 unless Blood>Evil => 8; Crimson 8;
+	# otherwise HoneyBlockCount<=400 => Ocean 4 else Jungle 3.
+	cycle.ForceVisualBiomeForTest("Ocean")
+	events.SetSceneMetricsTileCountsForTest(0, 0, 0, 400)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(4)
+	events.SetSceneMetricsTileCountsForTest(0, 0, 0, 401)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(3)
+	events.SetSceneMetricsTileCountsForTest(400, 100, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(1)
+	events.SetSceneMetricsTileCountsForTest(400, 500, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(8)
+	events.SetSceneMetricsTileCountsForTest(0, 400, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(8)
+	events.SetSceneMetricsTileCountsForTest(0, 0, 125, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(6)
+	# Desert mixed tile groups use Zone*/normalized counts: corrupt 5, crimson 14,
+	# hallow 13, normal 2.
 	cycle.ForceVisualBiomeForTest("Desert")
-	events.SetSandstormPaletteCountsForTest(100, 100, 0, 0)
+	events.SetSceneMetricsTileCountsForTest(400, 100, 0, 0)
 	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(5)
-	events.SetSandstormPaletteCountsForTest(100, 0, 100, 0)
+	events.SetSceneMetricsTileCountsForTest(0, 400, 0, 0)
 	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(14)
-	events.SetSandstormPaletteCountsForTest(100, 0, 0, 100)
+	events.SetSceneMetricsTileCountsForTest(0, 0, 400, 0)
 	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(13)
-	events.SetSandstormPaletteCountsForTest(100, 0, 0, 0)
+	events.SetSceneMetricsTileCountsForTest(0, 0, 0, 0)
 	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(2)
-	events.SetSandstormPaletteCountsForTest(0, 0, 0, 0)
+	cycle.ForceVisualBiomeForTest("Corruption")
+	events.SetSceneMetricsTileCountsForTest(400, 500, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(8)
+	events.SetSceneMetricsTileCountsForTest(400, 0, 0, 0)
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(1)
+	events.ClearSceneMetricsTileCountsForTest()
 
 	# 2. bgDelay transitions: non-forest limit 30, forest limit 60.
 	cycle.ForceVisualBiomeForTest("Desert")
@@ -2593,6 +2658,7 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 	assert_int(events.BackgroundStyle).is_equal(2)
 	assert_float(events.BackgroundDelay).is_equal_approx(-60.0, 0.1)
 	cycle.ForceVisualBiomeForTest("Forest")
+	events.SetForestTreeBoundariesForTest(0.2, 0.45, 0.9)
 	player.global_position = terrain.to_global(Vector3(10.0, local_pos.y, local_pos.z))
 	events.SetForestTreeBackgroundForTest(0, 0)
 	events.SetForestTreeBackgroundForTest(11, 1)
@@ -2619,6 +2685,7 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 		"Same GetCurrentBackgroundOfStyle forest transition must switch immediately").is_equal(11)
 	assert_float(events.BackgroundDelay).is_equal_approx(0.0, 0.001)
 	events.ClearForestTreeBackgroundOverridesForTest()
+	events.ClearForestTreeBoundariesForTest()
 
 	# 3. ShowSandstormVisuals: bgStyle must be desert variant and bgDelay < 50.
 	player.global_position = saved_pos
@@ -2910,7 +2977,7 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 	player.global_position = terrain.to_global(Vector3(local.x, local.y + 30.0, local.z))
 	# Let the VoxelViewer stream the chunks around the teleported player before
 	# editing them (VoxelTool rejects edits on not-yet-loaded chunks).
-	for _i in range(12):
+	for _i in range(60):
 		await get_tree().physics_frame
 	await get_tree().process_frame
 	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
@@ -2951,7 +3018,7 @@ func test_sandstorm_dust_palette_weights_by_vanilla_tile_groups() -> void:
 
 	# Empty sky scan: all palette counts zero -> WeightedRandom default/first normal sand.
 	player.global_position = terrain.to_global(Vector3(local.x, local.y + 140.0, local.z))
-	for _i in range(12):
+	for _i in range(60):
 		await get_tree().physics_frame
 	await get_tree().process_frame
 	events.SetBlizzardForTest(false)

@@ -138,6 +138,15 @@ public partial class WeatherOverlay : Control
             return 0f;
         }
     }
+    public float FirstSnowDustRotationForTest
+    {
+        get
+        {
+            foreach (var p in _particles)
+                if (p.Kind == 2) return p.Rotation;
+            return 0f;
+        }
+    }
     public Vector2 FirstSnowDustPositionForTest
     {
         get
@@ -233,6 +242,7 @@ public partial class WeatherOverlay : Control
         public float Scale;
         public float Alpha;
         public float FadeIn;
+        public float Rotation;
         public Color Tint;
     }
 
@@ -607,12 +617,15 @@ public partial class WeatherOverlay : Control
         for (int i = _particles.Count - 1; i >= 0; i--)
         {
             var p = _particles[i];
+            // Vanilla Dust.Update moves every dust by its current velocity before
+            // running type branches (collision/sine use the updated position).
+            p.Position += p.Velocity * dt;
             if (p.Kind == 0)
             {
                 // Vanilla Dust.cs type 268: velocity *= 1.0050251; scale += 0.01
                 // (and -0.05 when !ShowSandstormVisuals); falling player drag;
                 // solid collision (only when fadeIn == 0) scale *= 0.9 / velocity *= 0.25,
-                // else Y sine fall.
+                // else Y sine fall at the moved position.
                 p.Velocity *= Mathf.Pow(1.0050251f, ticks);
                 p.Scale += sandstormVisuals ? 0.01f * ticks : -0.05f * ticks;
                 if (snowFallPx > 0f)
@@ -640,7 +653,8 @@ public partial class WeatherOverlay : Control
             else if (p.Kind == 2)
             {
                 // Vanilla Dust.cs Dust 76: scale += 0.009 per update tick;
-                // falling-player velocity lerp/position shift; solid collision damping.
+                // falling-player velocity lerp/position shift; solid collision damping
+                // at the moved position.
                 p.Scale += 0.009f * ticks;
                 if (snowFallPx > 0f)
                 {
@@ -660,7 +674,9 @@ public partial class WeatherOverlay : Control
                     p.Velocity *= Mathf.Pow(0.25f, ticks);
                 }
             }
-            p.Position += p.Velocity * dt;
+            // Vanilla Dust.Update rotation update: all dust except types 79, 268, 304.
+            if (p.Kind != 0)
+                p.Rotation += p.Velocity.X * 0.5f * dt;
             // Vanilla Dust.Update generic fadeIn/scale tail (all non-304 dust types):
             // fadeIn>0: scale += 0.03/tick until scale > fadeIn (then fadeIn=0),
             // otherwise scale -= 0.01/tick.
@@ -680,12 +696,14 @@ public partial class WeatherOverlay : Control
                 p.Scale -= densityScaleStep * ticks;
             if (p.Kind == 1)
                 p.Velocity.Y += Mathf.Sin(_windPhase * 2.6f + p.Position.X * 0.01f) * 12f * dt;
+            // Vanilla Dust.Update removes dust below the screen bottom or when its
+            // scale decays; it does not cull active dust by horizontal screen bounds
+            // (DrawDust alone culls drawing outside an expanded rectangle).
             bool remove = p.Kind == 0
-                ? (p.Scale <= 0f || p.Position.X < -120f || p.Position.X > viewport.X + 120f ||
-                   p.Position.Y > viewport.Y + 120f)
+                ? (p.Scale <= 0f || p.Position.Y > viewport.Y)
                 : p.Kind == 1
                     ? (p.Position.X < -60f || p.Position.X > viewport.X + 60f)
-                    : p.Position.Y > viewport.Y + 20f;
+                    : p.Position.Y > viewport.Y;
             if (p.Scale < densityRemoveThreshold || p.Scale > 10f)
                 remove = true;
             if (remove) _particles.RemoveAt(i);
@@ -1386,11 +1404,22 @@ public partial class WeatherOverlay : Control
                 int band = p.DustId / 100;
                 var source = new Rect2(column * 10f, (band * 3 + p.Sub) * 10f, 8f, 8f);
                 float size = 8f * p.Scale;
-                var destination = new Rect2(p.Position - Vector2.One * size * 0.5f,
-                    Vector2.One * size);
                 var tint = p.Tint;
                 tint.A = p.Tint.A * p.Alpha;
-                DrawTextureRectRegion(_dust, destination, source, tint);
+                if (Mathf.Abs(p.Rotation) > 0.0001f)
+                {
+                    DrawSetTransform(p.Position, p.Rotation, Vector2.One);
+                    DrawTextureRectRegion(_dust,
+                        new Rect2(Vector2.One * -size * 0.5f, Vector2.One * size),
+                        source, tint);
+                    DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+                }
+                else
+                {
+                    var destination = new Rect2(p.Position - Vector2.One * size * 0.5f,
+                        Vector2.One * size);
+                    DrawTextureRectRegion(_dust, destination, source, tint);
+                }
             }
         }
         if (Manager.IsPartyActive || _partyBalloons.Count > 0)

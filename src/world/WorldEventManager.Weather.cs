@@ -195,6 +195,10 @@ public partial class WorldEventManager
     private int _backgroundStyle;
     private float _backgroundDelay;
     private readonly Dictionary<int, int> _forestTreeBackgroundOverrideForTest = new();
+    private bool _forestTreeBoundsOverrideForTest;
+    private float _forestTreeBound0Override;
+    private float _forestTreeBound1Override;
+    private float _forestTreeBound2Override;
     private float _autoGfxQuality = 1f;
     private float _autoGfxRate = 0.01f;
     private float _autoGfxSecondAccumulator;
@@ -249,6 +253,42 @@ public partial class WorldEventManager
         _forestTreeBackgroundOverrideForTest[style] = group;
     public void ClearForestTreeBackgroundOverridesForTest() =>
         _forestTreeBackgroundOverrideForTest.Clear();
+
+    /// <summary>Vanilla WorldGen.RandomizeTreeStyle treeX boundaries 0..1, derived
+    /// deterministically from world size/seed (Small 4200, Medium 6400, Large 8400).</summary>
+    private Vector3 ComputeForestTreeBoundaries()
+    {
+        if (_forestTreeBoundsOverrideForTest)
+            return new Vector3(_forestTreeBound0Override, _forestTreeBound1Override,
+                _forestTreeBound2Override);
+        float Unit(uint salt) => (WorldPlan.HashSeed(WorldPlan.Seed, salt) % 10000u) / 10000f;
+        float u0 = Unit(0xF101u);
+        return WorldPlan.WorldSize switch
+        {
+            "Small" => new Vector3(0.25f + 0.5f * u0, 1f, 1f),
+            "Large" => new Vector3(
+                0.10f + 0.3f * u0,
+                0.35f + 0.3f * Unit(0xF102u),
+                0.60f + 0.3f * Unit(0xF103u)),
+            _ => new Vector3(
+                0.134f + 0.4f * u0,
+                0.467f + 0.4f * Unit(0xF102u),
+                1f),
+        };
+    }
+    public void SetForestTreeBoundariesForTest(float b0, float b1, float b2)
+    {
+        _forestTreeBoundsOverrideForTest = true;
+        _forestTreeBound0Override = Mathf.Clamp(b0, 0f, 1f);
+        _forestTreeBound1Override = Mathf.Clamp(b1, 0f, 1f);
+        _forestTreeBound2Override = Mathf.Clamp(b2, 0f, 1f);
+    }
+    public void ClearForestTreeBoundariesForTest() => _forestTreeBoundsOverrideForTest = false;
+    public float ForestTreeBoundaryNormalizedForTest(int index)
+    {
+        var b = ComputeForestTreeBoundaries();
+        return index switch { 0 => b.X, 1 => b.Y, 2 => b.Z, _ => 1f };
+    }
 
     public bool AuroraActive
     {
@@ -380,47 +420,39 @@ public partial class WorldEventManager
             return 0;
         Vector3 local = main.Terrain.ToLocal(main.Player.GlobalPosition);
         string biome = Cycle?.ActiveVisualBiome ?? "Forest";
-        // Vanilla GetPreferredBGStyleForPlayer order: ZoneBeach, ZoneGlowshroom,
-        // ZoneDesert, Hallow, Corruption, Crimson, Jungle, Snow, forest tree variants.
+        // Vanilla Main.GetPreferredBGStyleForPlayer order: ZoneBeach, ZoneGlowshroom,
+        // ZoneDesert, ZoneHallow, ZoneCorrupt, ZoneCrimson, ZoneJungle, ZoneSnow,
+        // then forest WorldGen.treeX[] variants 0 / 10 / 11 / 12.
         if (biome is "Ocean" or "Beach" || WorldPlan.IsInOceanBandVoxelX(local.X))
         {
-            return biome switch
-            {
-                "Hallow" => 6,
-                "Corruption" => 1,
-                "Crimson" => 8,
-                _ => 4,
-            };
+            if (SceneZoneHallow || biome == "Hallow") return 6;
+            if (SceneZoneCorrupt || biome == "Corruption")
+                return EffectiveBloodTileCount <= EffectiveEvilTileCount ? 1 : 8;
+            if (SceneZoneCrimson || biome == "Crimson") return 8;
+            return EffectiveHoneyBlockCount <= 400 ? 4 : 3;
         }
         if (biome is "GlowingMushroom" or "Mushroom" or "Glowshroom") return 9;
         bool desertZone = _playerInDesertBiome || biome == "Desert";
         if (desertZone)
         {
-            int purple = _playerSandstormPurpleTileCount;
-            int crimson = _playerSandstormCrimsonTileCount;
-            int hallow = _playerSandstormHallowTileCount;
-            bool corrupt = biome == "Corruption" || (purple > 0 && purple > crimson && purple > hallow);
-            bool crimsonZone = biome == "Crimson" || (crimson > 0 && crimson > hallow);
-            if (corrupt && purple >= crimson && purple >= hallow) return 5;
-            if (crimsonZone) return 14;
-            if (biome == "Hallow" || hallow > 0) return 13;
-            return 2;
+            if (SceneZoneCorrupt && EffectiveEvilTileCount > EffectiveBloodTileCount &&
+                EffectiveEvilTileCount > EffectiveHolyTileCount) return 5;
+            if (SceneZoneCrimson && EffectiveBloodTileCount > EffectiveHolyTileCount) return 14;
+            if (!SceneZoneHallow) return 2;
+            return 13;
         }
-        switch (biome)
-        {
-            case "Hallow": return 6;
-            case "Corruption": return 1;
-            case "Crimson": return 8;
-            case "Jungle": return 3;
-            case "Snow":
-            case "Tundra":
-            case "Ice": return 7;
-        }
-        // 3D mapping of WorldGen treeX[] forest background bands 0 / 10 / 11 / 12.
+        if (SceneZoneHallow || biome == "Hallow") return 6;
+        if (SceneZoneCorrupt || biome == "Corruption")
+            return EffectiveBloodTileCount <= EffectiveEvilTileCount ? 1 : 8;
+        if (SceneZoneCrimson || biome == "Crimson") return 8;
+        if (biome == "Jungle") return 3;
+        if (biome is "Snow" or "Tundra" or "Ice" || _playerInSnowBiome) return 7;
         float half = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
-        if (local.X < -half * 0.5f) return 0;
-        if (local.X < 0f) return 10;
-        if (local.X < half * 0.5f) return 11;
+        float normalizedX = (local.X + half) / (2f * half);
+        var treeBounds = ComputeForestTreeBoundaries();
+        if (normalizedX < treeBounds.X) return 0;
+        if (normalizedX < treeBounds.Y) return 10;
+        if (normalizedX < treeBounds.Z) return 11;
         return 12;
     }
 
@@ -488,6 +520,14 @@ public partial class WorldEventManager
     private int _playerSandstormPurpleTileCount;
     private int _playerSandstormCrimsonTileCount;
     private int _playerSandstormHallowTileCount;
+    private int _playerEvilTileCount;
+    private int _playerBloodTileCount;
+    private int _playerHolyTileCount;
+    private int _playerHoneyBlockCount;
+    private int _rawEvilTileCount;
+    private int _rawBloodTileCount;
+    private int _rawHolyTileCount;
+    private int _rawHoneyTileCount;
     private bool _playerBehindBackwall;
     private float _outsideWeatherEffectIntensityBackingValue = 1.1f;
     private static readonly Vector3I[] WallFaceNormals =
@@ -496,6 +536,57 @@ public partial class WorldEventManager
     public float RainSnowCoverage => _rainSnowCoverage;
     public int PlayerSnowTileCount => _playerSnowTileCount;
     public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
+    public const int CorruptionTileThreshold = 300;
+    public const int CrimsonTileThreshold = 300;
+    public const int HallowTileThreshold = 125;
+    public int EvilTileCountOverrideForTest { get; set; } = -1;
+    public int BloodTileCountOverrideForTest { get; set; } = -1;
+    public int HolyTileCountOverrideForTest { get; set; } = -1;
+    public int HoneyBlockCountOverrideForTest { get; set; } = -1;
+    public int EffectiveEvilTileCount => EvilTileCountOverrideForTest >= 0
+        ? EvilTileCountOverrideForTest : _playerEvilTileCount;
+    public int EffectiveBloodTileCount => BloodTileCountOverrideForTest >= 0
+        ? BloodTileCountOverrideForTest : _playerBloodTileCount;
+    public int EffectiveHolyTileCount => HolyTileCountOverrideForTest >= 0
+        ? HolyTileCountOverrideForTest : _playerHolyTileCount;
+    public int EffectiveHoneyBlockCount => HoneyBlockCountOverrideForTest >= 0
+        ? HoneyBlockCountOverrideForTest : _playerHoneyBlockCount;
+    public bool SceneZoneCorrupt => EffectiveEvilTileCount >= CorruptionTileThreshold;
+    public bool SceneZoneCrimson => EffectiveBloodTileCount >= CrimsonTileThreshold;
+    public bool SceneZoneHallow => EffectiveHolyTileCount >= HallowTileThreshold;
+    public void SetSceneMetricsTileCountsForTest(int evil, int blood, int holy, int honey)
+    {
+        EvilTileCountOverrideForTest = Mathf.Max(0, evil);
+        BloodTileCountOverrideForTest = Mathf.Max(0, blood);
+        HolyTileCountOverrideForTest = Mathf.Max(0, holy);
+        HoneyBlockCountOverrideForTest = Mathf.Max(0, honey);
+    }
+    public void ClearSceneMetricsTileCountsForTest()
+    {
+        EvilTileCountOverrideForTest = -1;
+        BloodTileCountOverrideForTest = -1;
+        HolyTileCountOverrideForTest = -1;
+        HoneyBlockCountOverrideForTest = -1;
+    }
+    public Vector3I NormalizeSceneMetricCountsForTest(int evil, int blood, int holy)
+    {
+        NormalizeSceneMetricCounts(ref evil, ref blood, ref holy);
+        return new Vector3I(evil, blood, holy);
+    }
+    private static void NormalizeSceneMetricCounts(ref int evil, ref int blood, ref int holy)
+    {
+        if (holy < 0) holy = 0;
+        if (evil < 0) evil = 0;
+        if (blood < 0) blood = 0;
+        int holyOriginal = holy;
+        holy -= evil;
+        holy -= blood;
+        evil -= holyOriginal;
+        blood -= holyOriginal;
+        if (holy < 0) holy = 0;
+        if (evil < 0) evil = 0;
+        if (blood < 0) blood = 0;
+    }
     // Vanilla SceneMetrics.SnowTileMax = 6000 used by Main.snowing.
     public const int SnowTileMax = 6000;
     public int SnowTileCountOverrideForTest { get; set; } = -1;
@@ -1385,6 +1476,14 @@ public partial class WorldEventManager
         _playerSandstormPurpleTileCount = 0;
         _playerSandstormCrimsonTileCount = 0;
         _playerSandstormHallowTileCount = 0;
+        _playerEvilTileCount = 0;
+        _playerBloodTileCount = 0;
+        _playerHolyTileCount = 0;
+        _playerHoneyBlockCount = 0;
+        _rawEvilTileCount = 0;
+        _rawBloodTileCount = 0;
+        _rawHolyTileCount = 0;
+        _rawHoneyTileCount = 0;
         _rainSnowCoverage = 0f;
         var terrain = MainScene?.Terrain;
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
@@ -1403,6 +1502,14 @@ public partial class WorldEventManager
         _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
         _playerDesertSandTileCount = counts.GetValueOrDefault("Desert", 0);
         CountSandstormPaletteTiles(buffer);
+        int evil = _rawEvilTileCount;
+        int blood = _rawBloodTileCount;
+        int holy = _rawHolyTileCount;
+        NormalizeSceneMetricCounts(ref evil, ref blood, ref holy);
+        _playerEvilTileCount = evil;
+        _playerBloodTileCount = blood;
+        _playerHolyTileCount = holy;
+        _playerHoneyBlockCount = _rawHoneyTileCount;
         // Vanilla SceneMetrics.BehindBackwall = tile.wall > 0 at the player tile.
         // 3D mapping: any background wall face adjacent to the player's voxel cell.
         _playerBehindBackwall = false;
@@ -1458,8 +1565,86 @@ public partial class WorldEventManager
         return _sandstormPaletteGroupByModel[modelIndex];
     }
 
+    private static sbyte[] _sceneMetricClassByModel = new sbyte[4096];
+    private static byte[] _sceneMetricClassKnown = new byte[4096];
+
+    /// <summary>Vanilla SceneMetrics.AggregateTileCounts tile lists mapped to BlockPalette TileID:
+    /// bit 0 Honey (229), bit 1 Holy (109/492/110/113/117/116/164/403/402),
+    /// bit 2 Evil (23/661/24/25/32/112/163/400/398/474),
+    /// bit 3 Blood (199/662/201/203/200/401/399/234/352/195).</summary>
+    private static sbyte SceneMetricClassForModel(int modelIndex)
+    {
+        if (modelIndex <= 0) return 0;
+        if ((uint)modelIndex >= (uint)_sceneMetricClassByModel.Length)
+        {
+            int next = Math.Max(_sceneMetricClassByModel.Length, 4096);
+            while (next <= modelIndex) next *= 2;
+            Array.Resize(ref _sceneMetricClassByModel, next);
+            Array.Resize(ref _sceneMetricClassKnown, next);
+        }
+        if (_sceneMetricClassKnown[modelIndex] == 0)
+        {
+            int tileId = Blocks.TileId(Blocks.Id(modelIndex));
+            sbyte flags = 0;
+            switch (tileId)
+            {
+                case 229:
+                    flags |= 1;
+                    break;
+                case 109:
+                case 492:
+                case 110:
+                case 113:
+                case 117:
+                case 116:
+                case 164:
+                case 403:
+                case 402:
+                    flags |= 2;
+                    break;
+                case 23:
+                case 661:
+                case 24:
+                case 25:
+                case 32:
+                case 112:
+                case 163:
+                case 400:
+                case 398:
+                case 474:
+                    flags |= 4;
+                    break;
+                case 199:
+                case 662:
+                case 201:
+                case 203:
+                case 200:
+                case 401:
+                case 399:
+                case 234:
+                case 352:
+                case 195:
+                    flags |= 8;
+                    break;
+            }
+            _sceneMetricClassByModel[modelIndex] = flags;
+            _sceneMetricClassKnown[modelIndex] = 1;
+        }
+        return _sceneMetricClassByModel[modelIndex];
+    }
+
+    private void TallySceneMetricModel(int modelIndex)
+    {
+        sbyte flags = SceneMetricClassForModel(modelIndex);
+        if ((flags & 1) != 0) _rawHoneyTileCount++;
+        if ((flags & 2) != 0) _rawHolyTileCount++;
+        if ((flags & 4) != 0) _rawEvilTileCount++;
+        if ((flags & 8) != 0) _rawBloodTileCount++;
+    }
+
     private void TallySandstormPaletteModel(int modelIndex)
     {
+        TallySceneMetricModel(modelIndex);
         switch (SandstormPaletteGroupForModel(modelIndex))
         {
             case 0: _playerSandstormYellowTileCount++; break;
@@ -1980,6 +2165,10 @@ public partial class WorldEventManager
                 _playerSandstormPurpleTileCount = 0;
                 _playerSandstormCrimsonTileCount = 0;
                 _playerSandstormHallowTileCount = 0;
+                _playerEvilTileCount = 0;
+                _playerBloodTileCount = 0;
+                _playerHolyTileCount = 0;
+                _playerHoneyBlockCount = 0;
                 _playerBehindBackwall = false;
                 _rainSnowCoverage = 0f;
             }

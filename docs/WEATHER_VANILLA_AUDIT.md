@@ -51,13 +51,13 @@ Status values:
 
 | Vanilla behavior | Source | Status | Notes |
 | --- | --- | --- | --- |
-| `ZoneScanSize` 169x124 zone scan | `SceneMetrics` | Ported | Round 37; planar X/Y copy on player local Z slice. |
+| `ZoneScanSize` 169x124 zone scan + Evil/Blood/Holy/Honey tile counts and overlap normalization | `SceneMetrics.AggregateTileCounts` | Ported | Rounds 37-57; planar X/Y copy on player local Z slice; Round 57 tallies exact vanilla TileID lists mapped through `BlockPalette.TileIdOf` and applies the vanilla `Holy/Evil/Blood` subtraction/clamp normalization (corrupt >=300, crimson >=300, hallow >=125). |
 | Snow/Desert thresholds 1500 / 300 skyblock | `SceneMetrics` | Ported | `SnowTileThreshold` / `DesertTileThreshold`, skyblock tests. |
 | `BehindBackwall` = wall at tile | `SceneMetrics` | Mapped | Any background wall face adjacent to player voxel cell. |
 | `ZoneRain` / `ZoneSandstorm` / `SurfaceAtmospherics` / ZoneSnow | `SceneMetrics`, `WorldGen.IsSurfaceForAtmospherics` | Ported | Rounds 48-55; `SurfaceAtmospherics` mapped to `DepthLayer.Surface` (sky and <=5 below surface); Round 55 `ZoneRain` is cleared only by `ZoneSandstorm` (desert storm zone). |
 | `SceneState` blizzard visual strength `min(1, cloudAlpha*2) * outsideWeatherEffectIntensity` | `SceneState.Update` | Ported | `BlizzardOverlayStrength`, `UpdateStormNoiseFilter`. |
 | `SceneState` Deerclops smoothed blizzard effect (MoveTowards 0.003333/tick, intensity/opacity lerp 50% toward half) | `SceneState.Update` | Ported | Round 50; `_deerclopsBlizzardSmoothedEffect` and `IsDeerclopsNearScreen` (live Deerclops boss). |
-| `Main.GetPreferredBGStyleForPlayer` bgStyle mapping + forest variants 10..12 + desert variants 2/5/13/14 | `Main.cs`, `SurfaceBackgroundID.cs` | Mapped | Round 54; biome/desert tile groups/forest bands (3D mapping: X bands at quarter world-width around player) produce preferred background style. |
+| `Main.GetPreferredBGStyleForPlayer` bgStyle mapping + forest variants 10..12 + desert variants 2/5/13/14 + beach honey/corrupt blood dominance | `Main.cs`, `SurfaceBackgroundID.cs`, `WorldGen.RandomizeTreeStyle` | Mapped | Rounds 54-57; full branch order/conditions: ZoneBeach (Hallow 6; Corrupt Blood<=Evil ? 1 : 8; Crimson 8; Honey<=400 ? 4 : 3), Glowshroom 9, Desert (corrupt 5 // crimson 14 // hallow 13 // 2 with zone thresholds/count comparisons), Hallow 6, Corrupt 1/8, Crimson 8, Jungle 3, Snow 7, then seed-derived WorldGen.treeX[] normalized boundaries for Small/Medium/Large forest styles 0/10/11/12. 3D world width maps to vanilla maxTilesX proportions. |
 | `Main.DrawBG` bgDelay transition (`bgDelay < 0` recovery, non-forest limit 30, forest limit 60; same-treeBG same-call instant switch; reset -60 / 0) | `Main.DrawBG_HandleBackgroundTransition`, `WorldGen.GetCurrentBackgroundOfStyle` | Ported | Rounds 54-56; `UpdateBackgroundStyle` switches immediately when `GetCurrentBackgroundOfStyle` matches; initial four forest treeBG groups are distinct (3D seed hash) with test overrides. |
 | `Sandstorm.ShowSandstormVisuals` requires `Happening && ZoneSandstorm && IsDesertVariant[bgStyle] && bgDelay < 50` | `Sandstorm.ShowSandstormVisuals` | Ported | Round 54; `ShowSandstormVisuals` gates SceneState sandstorm filters, Sky/Overlay fade and EmitDust; test hook forcing ZoneSandstorm sets bgStyle 2/delay 0. |
 | `SceneState` Aurora (`ZoneSnow && night && !(UseStormEffects&&Blizzard) && GraveyardVisualIntensity<0.5`) | `SceneState.Update` | Ported | Round 55; `AuroraActive` state + translucent aurora curtain overlay in `WeatherOverlay` (3D visual mapping). |
@@ -72,8 +72,8 @@ Status values:
 | `Sandstorm` wind drain 15x, zero wind clears, 0.003/tick severity smoothing and sign snap | `Sandstorm.UpdateTime/UpdateSeverity` | Ported | `UpdateSandstorm`. |
 | `Sandstorm.ChangeSeverityIntentions` triggered by `rand.Next(18000) == 0` per tick | `Sandstorm.UpdateTime` | Ported | Round 49; aggregated per-delta probability `1-(1-1/18000)^ticks` with deterministic test roll override. |
 | `Sandstorm.EmitDust` wind/desert gates, `20*Severity` attempts, `rand.Next(num5/4)`, `num9` budget, palette weights, inner `maxValue2` repeat, InWorld/wall rejection | `Sandstorm.EmitDust` | Mapped | Rounds 53-54; per-tick attempt loop with `num4=2000/desertCount`, divisor `(int)num4/4`, `value`, `maxValue2`, `num9=num7*(gfx*0.5+0.5)+num7*0.1-currentDust`, fadeIn set from `num13*0.2`, and tile-grid `InWorld(...,10)` / `tile.wall != 0` rejection (active tiles allowed). |
-| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, fading/drag/collision/sine + generic fadeIn tail and dCount density scaling | `Dust.cs` | Mapped | Rounds 53-55; `FadeIn` gate on collision/player velocity, `scale*=0.9 velocity*=0.25`, sine else; generic tail `fadeIn>0 -> scale+=0.03 and clear when scale>fadeIn`, otherwise `scale-=0.01`; dCount thresholds 0.5..0.9 add density decay and removal thresholds. 10x10 box overlaps exact tile-grid voxel cells. |
-| `Dust 76` scale `+0.009`, generic fadeIn tail `-0.01`, dCount density scaling, player falling drag (fadeIn-gated velocity lerp), velocity integration, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-56; type branch + generic tail + dCount decay, fadeIn==0 gate on falling-player velocity lerp with unconditional position shift, collision damping, exact 10x10 tile-grid box overlap, bottom removal. |
+| `Dust 268` update velocity `*1.0050251`, scale `+0.01` / `-0.05`, movement-before-branch, fading/drag/collision/sine + generic fadeIn tail and dCount density scaling | `Dust.cs` | Mapped | Rounds 53-57; position integrates current velocity before type branches (collision/sine at moved position), `FadeIn` gate on collision/player velocity, `scale*=0.9 velocity*=0.25`, sine else; generic tail `fadeIn>0 -> scale+=0.03 and clear when scale>fadeIn`, otherwise `scale-=0.01`; dCount thresholds 0.5..0.9 add density decay and removal thresholds; way below screen removed, horizontally off-screen active dust retained like vanilla. 10x10 box overlaps exact tile-grid voxel cells. |
+| `Dust 76` scale `+0.009`, generic fadeIn tail `-0.01`, dCount density scaling, player falling drag (fadeIn-gated velocity lerp), movement-before-branch, rotation `+= velocity.X*0.5/tick`, bottom removal, solid collision damping | `Dust.cs` | Mapped | Rounds 49-57; type branch + generic tail + dCount decay, fadeIn==0 gate on falling-player velocity lerp with unconditional position shift, movement before collision check, rotated Dust.png draw transform, exact 10x10 tile-grid box overlap, screen-bottom removal. |
 
 ## Player / Storm Lightning
 
@@ -92,10 +92,10 @@ Status values:
    grid (16 px = 1 voxel) mapped 1:1 to voxel cells at the player's local Z slice; exact
    10x10 px box overlap maps to the tile grid. Wall checks map any wall face on the cell.
 2. Rain `CalculateWaterStyle` now follows transitioned bgStyle (including forest 10..12 and
-   desert mixed variants 2/5/13/14), placed active fountains, blood moon and depth; 3D
-   forest band boundaries are fixed quarter-width ranges instead of vanilla per-seed treeX
-   lines. Rain drops reuse the 160-streak 3D pool while spawn attempts follow vanilla
-   MakeRain numbers.
+   desert mixed variants 2/5/13/14), placed active fountains, blood moon and depth; forest
+   band boundaries now follow seed-derived `WorldGen.RandomizeTreeStyle` proportions for
+   Small/Medium/Large mapped across the 3D world width. Rain drops reuse the 160-streak 3D
+   pool while spawn attempts follow vanilla MakeRain numbers.
 3. Background lightning `atmo == 1` maps each column's `SkyCeilingY - surface` as its world
    surface row and uses WorldSize's vanilla maxTilesX for `num`; this is not the exact 2D
    worldSurface/maxTilesY row coordinate system.

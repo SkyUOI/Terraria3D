@@ -20,21 +20,17 @@ public partial class Player
     public float InstrumentRangeOverrideForTest { get; set; } = -1f;
     /// <summary>Deterministic RollOnlyBadLuckExtreme(10) roll: 0 = extreme bad luck, negative = random.</summary>
     public int InstrumentLuckRollOverrideForTest { get; set; } = -1;
+    public string LastInstrumentSoundName { get; private set; } = string.Empty;
+    public int InstrumentUseCount { get; private set; }
 
     internal bool TryUseVanillaInstrument(items.ItemStack selected)
     {
         string? itemId = selected?.ItemId;
         if (itemId is "Bell" or "Harp")
         {
-            float range = ResolveInstrumentRangeNormalized();
-            float pitch = Mathf.Clamp(range * 2f - 1f, -1f, 1f);
-            pitch = Mathf.Round(pitch * InstrumentMusicNotes) / InstrumentMusicNotes;
-            var sm = SoundManager.Instance;
-            if (sm != null && GodotObject.IsInstanceValid(sm))
-            {
-                sm.MusicPitch = pitch;
-                sm.PlayLegacy(2, itemId == "Bell" ? 26 : 35, GlobalPosition);
-            }
+            float pitch = QuantizeInstrumentMusicPitch(ResolveInstrumentRangeNormalized());
+            int style = itemId == "Bell" ? 26 : 35;
+            PlayInstrumentNote(style, pitch);
             _useCooldown = Mathf.Max(_useCooldown, InstrumentUseTimeSeconds);
             return true;
         }
@@ -45,6 +41,81 @@ public partial class Player
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Vanilla ItemCheck_PlayInstruments side paths for items whose normal tool/magic
+    /// attack continues after the instrument sound: TheAxe (Item47), SparkleGuitar
+    /// (guitar chord), and DrumStick (PlayDrums while near a placed DrumSet).
+    /// Returns true when the instrument consumed the item use (DrumStick).
+    /// </summary>
+    internal bool TryUseVanillaSideEffectInstrument(items.ItemStack selected)
+    {
+        string? itemId = selected?.ItemId;
+        if (itemId == "TheAxe")
+        {
+            PlayInstrumentNote(47, QuantizeInstrumentMusicPitch(ResolveInstrumentRangeNormalized()));
+            return false;
+        }
+        if (itemId == "SparkleGuitar")
+        {
+            PlayGuitarInstrumentChord(ResolveInstrumentRangeNormalized());
+            return false;
+        }
+        if (itemId == "DrumStick")
+        {
+            if (IsNearPlacedDrumSet())
+                PlayDrumsInstrumentChord(ResolveInstrumentRangeNormalized());
+            _useCooldown = Mathf.Max(_useCooldown, InstrumentUseTimeSeconds);
+            return true;
+        }
+        return false;
+    }
+
+    private static float QuantizeInstrumentMusicPitch(float range)
+    {
+        float pitch = Mathf.Clamp(range * 2f - 1f, -1f, 1f);
+        return Mathf.Round(pitch * InstrumentMusicNotes) / InstrumentMusicNotes;
+    }
+
+    private void PlayInstrumentNote(int style, float musicPitch)
+    {
+        var sm = SoundManager.Instance;
+        if (sm == null || !GodotObject.IsInstanceValid(sm)) return;
+        sm.MusicPitch = musicPitch;
+        sm.PlayLegacy(2, style, GlobalPosition);
+        LastInstrumentSoundName = $"Item_{style}";
+        InstrumentUseCount++;
+    }
+
+    private bool IsNearPlacedDrumSet()
+    {
+        if (_main == null || GetTree() == null) return false;
+        foreach (PlacedHouseItem model in _main.SpatialIndex.FloorModels)
+        {
+            if (model == null || !GodotObject.IsInstanceValid(model) ||
+                model.IsQueuedForDeletion() || model.FurnitureId != "DrumSet") continue;
+            if (model.GlobalPosition.DistanceTo(GlobalPosition) <= 2.5f) return true;
+        }
+        return false;
+    }
+
+    private void PlayDrumsInstrumentChord(float range)
+    {
+        int legacyType = range > 9f / 10f ? 59 :
+            range > 8f / 10f ? 58 :
+            range > 7f / 10f ? 53 :
+            range > 6f / 10f ? 57 :
+            range > 5f / 10f ? 62 :
+            range > 4f / 10f ? 61 :
+            range > 3f / 10f ? 54 :
+            range > 2f / 10f ? 56 :
+            range > 1f / 10f ? 55 : 60;
+        var sm = SoundManager.Instance;
+        if (sm == null || !GodotObject.IsInstanceValid(sm)) return;
+        sm.PlayLegacy(legacyType, 1, GlobalPosition);
+        LastInstrumentSoundName = $"Item_{139 + legacyType - 53}";
+        InstrumentUseCount++;
     }
 
     private float ResolveInstrumentRangeNormalized()
@@ -72,7 +143,9 @@ public partial class Player
             range > 2f / 6f ? 51 :
             range > 1f / 6f ? 52 : 50;
         var sm = SoundManager.Instance;
-        if (sm != null && GodotObject.IsInstanceValid(sm))
-            sm.PlayLegacy(legacyType, 1, GlobalPosition, 1f, pitchOffset, -4f);
+        if (sm == null || !GodotObject.IsInstanceValid(sm)) return;
+        sm.PlayLegacy(legacyType, 1, GlobalPosition, 1f, pitchOffset, -4f);
+        LastInstrumentSoundName = $"Item_{legacyType + 86}";
+        InstrumentUseCount++;
     }
 }

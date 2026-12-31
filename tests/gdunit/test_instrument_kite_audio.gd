@@ -251,3 +251,71 @@ func test_bell_harp_and_guitars_play_vanilla_notes_and_chords() -> void:
 	player.UseSelectedItem()
 	assert_str(str(sm.LastSpatialSound)).is_equal("Item_134")
 	await Helper.dispose_world(self, world)
+
+func test_theaxe_sparkleguitar_and_drumstick_paths() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var sm = holder[2]
+
+	# TheAxe: Item47 with quantized Main.musicPitch, then tool use still continues.
+	_select_item(player, "TheAxe")
+	player.InstrumentRangeOverrideForTest = 0.55
+	player.UseSelectedItem()
+	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_47")
+	assert_float(float(sm.MusicPitch)).is_equal_approx(1.0 / 6.0, 0.0001)
+	assert_int(int(player.InstrumentUseCount)).is_equal(1)
+
+	# SparkleGuitar: guitar chord plays and generic Item8 fallback is suppressed.
+	_select_item(player, "SparkleGuitar")
+	player.ManaMax = 200
+	player.Mana = 200
+	player.InstrumentLuckRollOverrideForTest = 1
+	player.InstrumentRangeOverrideForTest = 0.9
+	player.UseSelectedItem()
+	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_135")
+	assert_str(str(sm.LastSpatialSound)).override_failure_message(
+		"SparkleGuitar chord must not be overwritten by generic Item_8").is_equal("Item_135")
+	assert_int(int(player.InstrumentUseCount)).is_equal(2)
+
+	# DrumStick without a placed DrumSet consumes the use silently.
+	_select_item(player, "DrumStick")
+	player.InstrumentRangeOverrideForTest = 0.95
+	var drum_uses_before := int(player.InstrumentUseCount)
+	player.UseSelectedItem()
+	assert_int(int(player.InstrumentUseCount)).is_equal(drum_uses_before)
+
+	# Place a DrumSet floor model near the player and verify PlayDrums range bands.
+	var tool = world.Terrain.get_voxel_tool()
+	var cell: Vector3i = Vector3i((player.global_position / 0.5).floor()) + Vector3i(0, 8, -4)
+	var stone_model := int(world.GetBlockModel("Stone"))
+	for dx in range(-2, 3):
+		for dy in range(-1, 4):
+			tool.set_voxel(cell + Vector3i(dx, dy, 0), 0)
+		tool.set_voxel(cell + Vector3i(dx, -1, 0), stone_model)
+	player.ClearMainInventory()
+	player.GiveItem("DrumSet", 1)
+	assert_bool(player.SelectItemById("DrumSet")).is_true()
+	assert_bool(player.PlaceSelectedBlockAt(cell)).override_failure_message(
+		"DrumSet should place on stone support").is_true()
+	var drum_set: Node3D = null
+	for node in get_tree().get_nodes_in_group("floor_models"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "DrumSet" and node.VoxelPos == cell:
+			drum_set = node
+			break
+	assert_object(drum_set).is_not_null()
+	if drum_set != null:
+		player.global_position = drum_set.global_position + Vector3(0.0, 0.5, 0.5)
+
+	_select_item(player, "DrumStick")
+	player.InstrumentRangeOverrideForTest = 0.95
+	player.UseSelectedItem()
+	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_145")
+	assert_str(str(sm.LastSpatialSound)).is_equal("Item_145")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.7, 0.0001)
+	player.ResetUseCooldownForTest()
+	player.InstrumentRangeOverrideForTest = 0.0
+	player.UseSelectedItem()
+	assert_str(str(player.LastInstrumentSoundName)).is_equal("Item_146")
+	assert_float(float(player.GetUseCooldownForTest())).is_equal_approx(12.0 / 60.0, 0.001)
+	await Helper.dispose_world(self, world)

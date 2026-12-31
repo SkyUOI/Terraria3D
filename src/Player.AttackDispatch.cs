@@ -56,6 +56,8 @@ public partial class Player
     private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = -6f, float pitchOffset = 0f)
     {
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
+        // TheAxe plays its Item47 instrument note in the side-effect hook below.
+        if (selected.ItemId == "TheAxe") return false;
         SoundManager.PlaySwing();
         return false;
     }
@@ -86,6 +88,9 @@ public partial class Player
         // Smart Cursor item steps that use the resolved highlight instead of the camera ray
         // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).
         if (TryUseSmartCursorSpecialAction(selected)) return;
+        // Vanilla ItemCheck_PlayInstruments side paths (TheAxe, SparkleGuitar, DrumStick)
+        // that continue into or replace normal tool/magic item use.
+        if (TryUseVanillaSideEffectInstrument(selected)) return;
 
         // Vanilla WorldGen.PlaceTile staffOfRegrowthBonus: Staff of Regrowth / Acorn Axe
         // aimed directly at Dirt, Stone or GrayBrick converts it in place.

@@ -859,11 +859,16 @@ public partial class SoundManager : Node
         {
             var main = inst.GetParent() as Main ?? inst.GetTree()?.CurrentScene as Main;
             var player = main?.Player;
-            if (player != null && GodotObject.IsInstanceValid(player) &&
-                player.Inventory.SelectedItem?.ItemId == "MagicalHarp")
+            if (player != null && GodotObject.IsInstanceValid(player))
             {
-                inst.PlayLegacyWithRoll(2, 26, position ?? player.GlobalPosition, 1f, 0f, -5f, null);
-                return;
+                string? selectedId = player.Inventory.SelectedItem?.ItemId;
+                if (selectedId == "MagicalHarp")
+                {
+                    inst.PlayLegacyWithRoll(2, 26, position ?? player.GlobalPosition, 1f, 0f, -5f, null);
+                    return;
+                }
+                // SparkleGuitar plays its PlayGuitarChord sound in Player.Instruments.
+                if (selectedId == "SparkleGuitar") return;
             }
         }
         PlayLegacySpatial(2, 8, position, -5f);

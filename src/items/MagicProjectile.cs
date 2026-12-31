@@ -1808,6 +1808,9 @@ public partial class MagicProjectile : Node3D
             GodotObject.IsInstanceValid(OwnerPlayer))
             OwnerPlayer.SpawnQueenSpiderlings(GlobalPosition, Velocity, Damage, Knockback,
                 ArmorPenetration);
+        if (SourceItemId == "DayBreak" && OwnerPlayer != null &&
+            GodotObject.IsInstanceValid(OwnerPlayer))
+            OwnerPlayer.SpawnDaybreakExplosion(GlobalPosition, Damage, 10f, ArmorPenetration);
         if (ExplodeOnDeath)
             TriggerExplosion();
         ApplyFinishEffects();
@@ -1894,6 +1897,9 @@ public partial class MagicProjectile : Node3D
             ToxicCloudsSpawned++;
         }
     }
+
+    /// <summary>Trigger the configured explosion immediately (Projectiles 612/953 explode on tick 1).</summary>
+    public void TriggerExplosionNow() => TriggerExplosion();
 
     private void TriggerExplosion()
     {

@@ -384,6 +384,20 @@ public partial class Player
                 TryUseShadowFlameKnife(baseDamage, weaponCritBonus);
                 return;
             }
+            // Daybreak (3543 / Projectile 636) reusable thrown solar spear.
+            if (selected.ItemId == "DayBreak")
+            {
+                if (TryUseDaybreak(baseDamage, weaponCritBonus))
+                    PlayItemUseOrSwing(selected);
+                return;
+            }
+            // Solar Eruption (3473 / Projectile 611 + 612) sweeping solar chain.
+            if (selected.ItemId == "SolarEruption")
+            {
+                if (TryUseSolarEruption(baseDamage, weaponCritBonus))
+                    PlayItemUseOrSwing(selected);
+                return;
+            }
             // Vanilla ItemCheck_PayMana_GetManaCostToPay gates magic items before
             // ApplyItemTime/UseSound: insufficient mana does not swing, cast, or play sound.
             if (selected.ItemId != null)

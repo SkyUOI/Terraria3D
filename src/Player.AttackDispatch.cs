@@ -462,6 +462,13 @@ public partial class Player
                     Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (TryGetShortsword(selected.ItemId, out ShortswordDefinition shortswordTimingDef))
+            {
+                // Vanilla SetDefaults1(6): useTime == useAnimation (13/12/11/10 ticks).
+                _swingDuration = shortswordTimingDef.UseTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
             float baseCooldown = selected.ItemId switch
             {
                 "SDMG" => 0.085f,
@@ -477,6 +484,11 @@ public partial class Player
                 "Meowmere" => 14f / 60f,
                 "StarWrath" => 16f / 60f,
                 "Arkhalis" or "Terragrim" => 15f / 60f,
+                "CopperShortsword" => 13f / 60f,
+                "IronShortsword" or "TinShortsword" or "LeadShortsword" or
+                    "SilverShortsword" => 12f / 60f,
+                "TungstenShortsword" or "GoldShortsword" => 11f / 60f,
+                "PlatinumShortsword" => 10f / 60f,
                 "BubbleGun" => 9f / 60f,
                 "RazorbladeTyphoon" => 40f / 60f,
                 "PiercingStarlight" => 0.12f,
@@ -557,7 +569,8 @@ public partial class Player
             bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
                 "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
                 "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" ||
-                TryGetClassicSwordTiming(selected.ItemId, out _, out _);
+                TryGetClassicSwordTiming(selected.ItemId, out _, out _) ||
+                TryGetShortsword(selected.ItemId, out _);
             if (isMiningTool)
             {
                 // Vanilla Player.ItemCheck_UseMiningTools: pickaxe branch uses
@@ -769,6 +782,15 @@ public partial class Player
             if (selected.ItemId != null &&
                 TryUseSpearWeapon(selected.ItemId, baseDamage, weaponCritBonus))
                 return;
+
+            // Metal shortswords (useStyle 13, noMelee): spawn held aiStyle 161 stab
+            // Projectile 938-945 along the aim direction.
+            if (TryGetShortsword(selected.ItemId, out ShortswordDefinition shortswordDef))
+            {
+                FireShortswordStab(shortswordDef, baseDamage, weaponCritBonus);
+                PlayItemUseOrSwing(selected);
+                return;
+            }
 
             // Arkhalis (3368) / Terragrim (4144): channeled held aiStyle 75 flurry
             // Projectile 595 / 735 centered on the player.

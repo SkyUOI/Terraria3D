@@ -152,6 +152,82 @@ func test_rain_state_machine_cloud_alpha_and_strength_ranges() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_rains_for_a_year_seed_flag_and_initial_weather() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	assert_bool(bool(world.RainsForAYearWorldActiveForTest)).is_false()
+	# Vanilla secret world seed phrase "bring a towel" (case/punctuation ignored).
+	for phrase in ["bring a towel", "Bring A Towel!", "bringatowel"]:
+		var info := str(world.CreateAndReadRainsForAYearSeedFlagForTest("RainsProbe", str(phrase)))
+		assert_bool(info.begins_with("1:")).override_failure_message(
+			"Secret seed phrase '%s' must persist RainsForAYearWorld, got %s" % [str(phrase), info]).is_true()
+	var normal_info := str(world.CreateAndReadRainsForAYearSeedFlagForTest("RainsProbeNormal", "12345"))
+	assert_bool(normal_info.begins_with("0:")).override_failure_message(
+		"Normal seed must not enable RainsForAYearWorld, got %s" % normal_info).is_true()
+
+	# Host world identity carries the flag and matches only worlds with the same flag.
+	world.SetRainsForAYearWorldForTest(true)
+	var rains_json := str(world.Network.BuildWorldIdentityJsonForTest())
+	var parsed = JSON.parse_string(rains_json)
+	assert_bool(parsed is Dictionary).is_true()
+	if parsed is Dictionary:
+		assert_bool(bool(parsed.get("RainsForAYearWorld", false))).override_failure_message(
+			"Host world identity JSON must include RainsForAYearWorld=true").is_true()
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(rains_json))).override_failure_message(
+		"Host identity with RainsForAYearWorld=true must match").is_true()
+	world.SetRainsForAYearWorldForTest(false)
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(rains_json))).override_failure_message(
+		"Non-rain-forever local world must reject host RainsForAYearWorld=true identity").is_false()
+	var normal_json := str(world.Network.BuildWorldIdentityJsonForTest())
+	var normal_parsed = JSON.parse_string(normal_json)
+	assert_bool(normal_parsed is Dictionary).is_true()
+	if normal_parsed is Dictionary:
+		assert_bool(bool(normal_parsed.get("RainsForAYearWorld", true))).is_false()
+	var legacy_json := normal_json.replace(",\"RainsForAYearWorld\":false", "")
+	assert_bool(bool(world.Network.WorldIdentityMatchesForTest(legacy_json))).override_failure_message(
+		"Old identity payloads without RainsForAYearWorld must default to false").is_true()
+	await Helper.dispose_world(self, world)
+
+	# Loading a world whose .wld carries RainsForAYearWorld applies vanilla
+	# WorldGen.SecretSeed.DoRainsForAYear during weather atmosphere bootstrap.
+	var wld_abs := ProjectSettings.globalize_path("user://Worlds/Test.wld")
+	var state_abs := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
+	if FileAccess.file_exists(state_abs):
+		DirAccess.remove_absolute(state_abs)
+	var wld := FileAccess.open(wld_abs, FileAccess.WRITE)
+	assert_object(wld).is_not_null()
+	if wld != null:
+		wld.store_string('{"WorldName":"Test","Seed":2111255746,"RainsForAYearWorld":true}')
+		wld.close()
+	var rain_world: Node = Helper.spawn_world(self)
+	get_tree().current_scene = rain_world
+	rain_world.get_node("SpawnManager/SpawnTimer").stop()
+	assert_bool(bool(rain_world.RainsForAYearWorldActiveForTest)).override_failure_message(
+		"RainsForAYearWorld in Test.wld must activate WorldPlan.RainsForAYearWorld").is_true()
+	var rain_events = rain_world.WorldEvents
+	rain_events.AutoWeatherEnabled = false
+	assert_bool(bool(rain_events.IsRainingForever)).override_failure_message(
+		"DoRainsForAYear must start with rainTime >= 5184000").is_true()
+	assert_float(float(rain_events.RainTime)).is_greater(1892160000.0 - 600.0)
+	assert_bool(bool(rain_events.IsRaining)).is_true()
+	assert_int(int(rain_events.NumClouds)).is_equal(200)
+	assert_float(float(rain_events.MaxRaining)).is_between(0.05, 0.91)
+	assert_float(float(rain_events.CloudAlpha)).is_equal_approx(float(rain_events.MaxRaining), 0.0001)
+	assert_bool(bool(rain_world.DayCycleNode.RainActive)).is_true()
+	rain_events.StopRain(true)
+	assert_bool(bool(rain_events.IsRaining)).override_failure_message(
+		"StopRain must no-op after RainsForAYear bootstrap").is_true()
+	rain_world.SetRainsForAYearWorldForTest(false)
+	await Helper.dispose_world(self, rain_world)
+	# Restore the standard Test.wld fixture and clear any state written during cleanup.
+	wld = FileAccess.open(wld_abs, FileAccess.WRITE)
+	if wld != null:
+		wld.store_string('{"WorldName":"Test","Seed":2111255746}')
+		wld.close()
+	if FileAccess.file_exists(state_abs):
+		DirAccess.remove_absolute(state_abs)
+
+
 func test_raining_forever_vanilla_guards() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

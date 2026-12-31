@@ -277,6 +277,8 @@ public partial class WorldEventManager
         _weatherCanvas.AddChild(_weatherOverlay);
         BuildBlizzardAudio();
         BuildRainSplashPool();
+        if (WorldPlan.RainsForAYearWorld)
+            ApplyRainsForAYearSeed();
         LoadWeatherState();
     }
 
@@ -568,6 +570,21 @@ public partial class WorldEventManager
         SyncRainVisualState();
         UpdateWindyDayState();
         MarkWeatherSaveDirty();
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.SecretSeed.DoRainsForAYear: rainTime = 1892160000, raining = true,
+    /// ChangeRain(instant: true), then numClouds = 200 (non-moreLightning branch).
+    /// </summary>
+    private void ApplyRainsForAYearSeed()
+    {
+        RainTime = RainingForAYearTicks;
+        IsRaining = true;
+        ChangeRain(instant: true);
+        NumClouds = 200;
+        _numCloudsTemp = 200;
+        SyncRainVisualState();
+        UpdateWindyDayState();
     }
 
     /// <summary>Vanilla Main.ChangeRain: maxRaining range depends on overcast/cloud cover.</summary>

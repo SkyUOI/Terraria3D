@@ -260,6 +260,7 @@ public sealed class WorldGenRunner : IDisposable
             d.InfectedWorld, d.DontStarveWorld);
         WorldPlan.SetSkyblockWorld(d.SkyblockWorld);
         WorldPlan.SetVampireWorld(d.VampireWorld);
+        WorldPlan.SetRainsForAYearWorld(d.RainsForAYearWorld);
         ctx.SpawnGroundY = WorldFeatures.GetSpawnGroundHeight(0, 0);
         ctx.Data.BoundHalfX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : 0;
         ctx.Data.BoundHalfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : 0;

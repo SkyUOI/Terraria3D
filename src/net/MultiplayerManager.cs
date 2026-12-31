@@ -1875,6 +1875,7 @@ public partial class MultiplayerManager : Node
             InfectedWorld = WorldPlan.InfectedSeed,
             DontStarveWorld = WorldPlan.DontStarveWorld,
             VampireWorld = WorldPlan.VampireWorld,
+            RainsForAYearWorld = WorldPlan.RainsForAYearWorld,
         };
         return JsonSerializer.Serialize(identity);
     }
@@ -1994,7 +1995,8 @@ public partial class MultiplayerManager : Node
             WorldPlan.TenthAnniversaryWorld == identity.TenthAnniversaryWorld &&
             WorldPlan.InfectedSeed == identity.InfectedWorld &&
             WorldPlan.DontStarveWorld == identity.DontStarveWorld &&
-            WorldPlan.VampireWorld == identity.VampireWorld;
+            WorldPlan.VampireWorld == identity.VampireWorld &&
+            WorldPlan.RainsForAYearWorld == identity.RainsForAYearWorld;
     }
 
     private static WldData ToWldData(WorldIdentityPayload identity) => new(identity.Seed)
@@ -2012,6 +2014,7 @@ public partial class MultiplayerManager : Node
         TenthAnniversaryWorld = identity.TenthAnniversaryWorld,
         InfectedWorld = identity.InfectedWorld,
         DontStarveWorld = identity.DontStarveWorld,
+        RainsForAYearWorld = identity.RainsForAYearWorld,
         SkyblockWorld = identity.SkyblockWorld,
         VampireWorld = identity.VampireWorld,
     };
@@ -4057,6 +4060,7 @@ public sealed class WorldIdentityPayload
     public bool TenthAnniversaryWorld { get; set; }
     public bool InfectedWorld { get; set; }
     public bool DontStarveWorld { get; set; }
+    public bool RainsForAYearWorld { get; set; }
     public bool SkyblockWorld { get; set; }
     public bool VampireWorld { get; set; }
 }

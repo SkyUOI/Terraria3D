@@ -67,6 +67,7 @@ public class WorldFile
                 TenthAnniversaryWorld = hostIdentity.TenthAnniversaryWorld,
                 InfectedWorld = hostIdentity.InfectedWorld,
                 DontStarveWorld = hostIdentity.DontStarveWorld,
+                RainsForAYearWorld = hostIdentity.RainsForAYearWorld,
                 SkyblockWorld = hostIdentity.SkyblockWorld,
                 VampireWorld = hostIdentity.VampireWorld,
                 CreatedAt = hostIdentity.CreatedAt,
@@ -185,6 +186,7 @@ public class WorldFile
         // Vanilla Main.skyblockWorld / WorldGen.Skyblock.lowTiles (weather SceneMetrics 300 branch).
         WorldPlan.SetSkyblockWorld(data.SkyblockWorld);
         WorldPlan.SetVampireWorld(data.VampireWorld);
+        WorldPlan.SetRainsForAYearWorld(data.RainsForAYearWorld);
         if (main.GetNodeOrNull<WorldProgress>("WorldProgress") == null)
             main.AddChild(new WorldProgress { Name = "WorldProgress" });
     }
@@ -234,6 +236,7 @@ public class WorldFile
             TenthAnniversaryWorld = special.TenthAnniversary,
             InfectedWorld = special.Infected,
             DontStarveWorld = special.DontStarve,
+            RainsForAYearWorld = special.RainsForAYear,
             SkyblockWorld = special.Skyblock,
             VampireWorld = special.Vampire,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
@@ -299,6 +302,7 @@ public class WorldFile
             TenthAnniversaryWorld = hostIdentity?.TenthAnniversaryWorld ?? false,
             InfectedWorld = hostIdentity?.InfectedWorld ?? false,
             DontStarveWorld = hostIdentity?.DontStarveWorld ?? false,
+            RainsForAYearWorld = hostIdentity?.RainsForAYearWorld ?? false,
             SkyblockWorld = hostIdentity?.SkyblockWorld ?? false,
             VampireWorld = hostIdentity?.VampireWorld ?? false,
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd"),
@@ -467,6 +471,8 @@ public class WldData
     public bool TenthAnniversaryWorld { get; set; }
     public bool InfectedWorld { get; set; }
     public bool DontStarveWorld { get; set; }
+    /// <summary>Vanilla SecretSeed.rainsForAYear ("bring a towel") world flag.</summary>
+    public bool RainsForAYearWorld { get; set; }
     /// <summary>Vanilla WorldFileData.SkyblockWorld (WorldSeedOption_Skyblock).</summary>
     public bool SkyblockWorld { get; set; }
     public bool VampireWorld { get; set; }

@@ -121,6 +121,22 @@ func test_rain_and_wind_ambient_layers_follow_vanilla_weights_and_fades() -> voi
 	assert_float(float(ambient.WindFade)).is_equal_approx(1.0, 0.001)
 	assert_float(float(ambient.WindOutputVolume)).is_equal_approx(0.774, 0.001)
 
+	# Vanilla Main.shimmerAlpha scales both rain/wind weights continuously.
+	events.SetShimmerAlphaForTest(0.5)
+	ambient.TickForTest(0.0)
+	assert_float(float(ambient.RainTargetWeight)).is_equal_approx(0.7777778 * 0.5, 0.002)
+	assert_float(float(ambient.WindTargetWeight)).is_equal_approx(0.774 * 0.5, 0.002)
+	events.SetShimmerAlphaForTest(1.0)
+	ambient.TickForTest(0.0)
+	assert_float(float(ambient.RainTargetWeight)).is_zero()
+	assert_float(float(ambient.WindTargetWeight)).is_zero()
+	assert_float(float(ambient.RainOutputVolume)).is_zero()
+	assert_float(float(ambient.WindOutputVolume)).is_zero()
+	events.SetShimmerAlphaForTest(0.0)
+	ambient.TickForTest(0.0)
+	assert_float(float(ambient.RainTargetWeight)).is_equal_approx(0.7777778, 0.001)
+	assert_float(float(ambient.WindTargetWeight)).is_equal_approx(0.774, 0.001)
+
 	# AmbientVolume 0.25 is applied per voice (vanilla SceneState ambientVolume);
 	# the Ambient bus is routing-only unity gain.
 	ambient.SetAmbientVolumeForTest(0.25)

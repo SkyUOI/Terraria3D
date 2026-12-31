@@ -1929,6 +1929,20 @@ public partial class SoundManager : Node
             PlayLegacyNamedResolution(19, splashStyle, position);
             return true;
         }
+        if (soundName.StartsWith("Coin_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(5), out int coinStyle) &&
+            coinStyle >= 0 && coinStyle <= 4)
+        {
+            PlayLegacyNamedResolution(38, 1, position);
+            return true;
+        }
+        if (soundName.StartsWith("Drip_", StringComparison.Ordinal) &&
+            int.TryParse(soundName.AsSpan(5), out int dripStyle) &&
+            dripStyle >= 0 && dripStyle <= 2)
+        {
+            PlayLegacyNamedResolution(39, dripStyle, position);
+            return true;
+        }
         switch (soundName)
         {
             case "Menu_Open": PlayLegacyNamedResolution(10, 1, position); return true;

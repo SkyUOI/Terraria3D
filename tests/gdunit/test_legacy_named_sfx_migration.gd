@@ -108,6 +108,16 @@ func test_named_legacy_cues_resolve_type_style_volume_and_pitch() -> void:
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
 	assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(0.0, 0.0001)
 
+	sm.PlayLegacyNamedCue("Coin_0", pos)
+	assert_bool(str(sm.LastSpatialSound).begins_with("Coin_")).is_true()
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.08, 0.0001)
+	sm.PlayLegacyNamedCue("Drip_1", pos)
+	assert_str(str(sm.LastSpatialSound)).is_equal("Drip_1")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.5, 0.0001)
+	assert_float(float(sm.LastSpatialVolumeDb)).is_equal_approx(linear_to_db(0.5), 0.0001)
+	assert_float(float(sm.LastPlayedPitchJitter)).is_equal_approx(0.3, 0.0001)
+
 	var unknown_before := int(sm.PlayedCount)
 	assert_bool(bool(sm.TryPlayLegacyNamedCue("__not_a_legacy_cue__", pos))).is_false()
 	assert_int(int(sm.PlayedCount)).is_equal(unknown_before)

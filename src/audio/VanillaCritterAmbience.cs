@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Terraria3D.entities;
+using Terraria3D.net;
 using Terraria3D.world;
 
 namespace Terraria3D.audio;
@@ -22,6 +23,8 @@ namespace Terraria3D.audio;
 public partial class VanillaCritterAmbience : Node
 {
     public int CritterSoundRollOverrideForTest { get; set; } = -1;
+    /// <summary>Test hook mirroring vanilla Main.netMode == 2 dedicated-server gate.</summary>
+    public bool DedicatedServerModeForTest { get; set; }
     public int UpdateCount { get; private set; }
     public int PlayedCueCount { get; private set; }
     public string LastCueKey { get; private set; } = string.Empty;
@@ -38,6 +41,7 @@ public partial class VanillaCritterAmbience : Node
     public void ResetForTest()
     {
         CritterSoundRollOverrideForTest = -1;
+        DedicatedServerModeForTest = false;
         UpdateCount = 0;
         PlayedCueCount = 0;
         LastCueKey = string.Empty;
@@ -48,6 +52,8 @@ public partial class VanillaCritterAmbience : Node
         var tree = GetTree();
         if (tree == null) return;
         UpdateCount++;
+        // Vanilla UpdateNPC_CritterSounds: if (Main.netMode == 2) return;
+        if (ServerRuntime.IsServerMode || DedicatedServerModeForTest) return;
         var main = tree.CurrentScene as Main ?? GetParent()?.GetParent() as Main;
         if (main == null) return;
         var cycle = main.DayCycleNode;

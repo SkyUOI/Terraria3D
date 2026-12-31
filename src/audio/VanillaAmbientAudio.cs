@@ -232,13 +232,19 @@ public partial class VanillaAmbientAudio : Node
         float cloudAlpha = events != null ? events.CloudAlpha : inRain ? 1f : 0f;
         bool sandstorm = events != null && events.SandstormHappening && events.SandstormSeverity > 0.01f;
         bool inSnow = _inSnowZone || events?.BlizzardActive == true;
+        // Vanilla Main.UpdateAudio cases 28/45 use Main.shimmerAlpha (continuous 0..1
+        // transition), not a binary biome flag. Fall back to biome detection only when
+        // WorldEvents is unavailable.
+        float shimmerAlpha = events != null
+            ? Mathf.Clamp(events.ShimmerAlpha, 0f, 1f)
+            : (_inShimmerZone ? 1f : 0f);
         var context = new AmbientLayerContext
         {
             InRain = inRain,
             CloudAlpha = Mathf.Clamp(cloudAlpha, 0f, 1f),
             WindSpeedCurrent = events?.WindSpeedCurrent ?? 0f,
             Atmo = Mathf.Clamp(_atmo, 0f, 1f),
-            ShimmerAlpha = _inShimmerZone ? 1f : 0f,
+            ShimmerAlpha = shimmerAlpha,
             SurfaceAtmospherics = (cycle?.CurrentDepth ?? DepthLayer.Surface) == DepthLayer.Surface,
             InSnowZone = inSnow,
             Sandstorm = sandstorm,

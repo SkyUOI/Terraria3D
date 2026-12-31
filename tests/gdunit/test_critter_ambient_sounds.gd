@@ -177,6 +177,20 @@ func test_critter_ambient_sound_rules_and_probabilities() -> void:
 	count_before = int(amb.PlayedCueCount)
 	amb.TickForTest()
 	assert_int(int(amb.PlayedCueCount)).is_equal(count_before)
+	await _clear_critters()
+
+	# Dedicated server / vanilla Main.netMode == 2 returns before critter rolls.
+	cycle.SetMinutes(600.0)
+	amb.CritterSoundRollOverrideForTest = 0
+	var gated_before := int(amb.PlayedCueCount)
+	_spawn_critter(world, "Duck", pos)
+	amb.DedicatedServerModeForTest = true
+	amb.TickForTest()
+	assert_int(int(amb.PlayedCueCount)).is_equal(gated_before)
+	amb.DedicatedServerModeForTest = false
+	amb.TickForTest()
+	assert_int(int(amb.PlayedCueCount)).is_equal(gated_before + 1)
+	assert_str(str(amb.LastCueKey)).is_equal("Duck")
 
 	await _clear_critters()
 	await Helper.dispose_world(self, world)

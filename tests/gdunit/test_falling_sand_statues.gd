@@ -121,8 +121,10 @@ func test_falling_sand_destroys_placed_statue_and_lifecrystal_boulder() -> void:
 		"Falling Sand should destroy placed LifeCrystalBoulder").is_true()
 	assert_str(str(world.GetVoxelBlockId(boulder_cell))).override_failure_message(
 		"Sand should land in destroyed LifeCrystalBoulder cell").is_equal("Sand")
+	# Vanilla KillTile_GetItemDrops case 665 returns dropItem 0: no LifeCrystalBoulder
+	# item drop, only Projectile 1014 (Check2x2).
 	assert_int(_drop_total("LifeCrystalBoulder")).override_failure_message(
-		"Destroyed LifeCrystalBoulder should drop one LifeCrystalBoulder").is_equal(boulder_drops_before + 1)
+		"Destroyed LifeCrystalBoulder must not drop its item").is_equal(boulder_drops_before)
 	assert_int(int(system.TotalSandfallDestroyedBlocks)).is_equal(destroyed_before2 + 1)
 	# Vanilla WorldGen.KillTile case 665: breaking the boulder also spawns Projectile 1014.
 	var projectiles := get_tree().get_nodes_in_group("life_crystal_boulder")

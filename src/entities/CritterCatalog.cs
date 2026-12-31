@@ -185,6 +185,14 @@ public static class CritterCatalog
         // Vanilla AI_067 lava snail not in the natural pools.
         C("MagmaSnail", "MagmaSnail", 655, 6, 14, 14, false, [], [],
             weight: 1),
+        // Vanilla aquatic AI_116/AI_118 critters not in the natural pools.
+        C("WaterStrider", "WaterStrider", 612, 5, 10, 10, false, [], [],
+            weight: 1),
+        C("GoldWaterStrider", "GoldWaterStrider", 613, 5, 10, 10, false, [],
+            [], weight: 1),
+        C("Seahorse", "Seahorse", 626, 6, 16, 20, false, [], [], weight: 1),
+        C("GoldSeahorse", "GoldSeahorse", 627, 6, 16, 20, false, [], [],
+            weight: 1),
     ];
 
     /// <summary>

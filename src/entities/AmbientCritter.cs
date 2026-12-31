@@ -45,6 +45,10 @@ public partial class AmbientCritter : Entity
             InitializeAi067Runtime();
         else if (IsAi114Type(TypeId))
             InitializeAi114Runtime();
+        else if (IsAi116Type(TypeId))
+            InitializeAi116Runtime();
+        else if (IsAi118Type(TypeId))
+            InitializeAi118Runtime();
     }
 
     /// <summary>
@@ -226,6 +230,18 @@ public partial class AmbientCritter : Entity
         {
             if (!TickEntityBaseStatus(dt)) return;
             AdvanceAi114Runtime(dt);
+            return;
+        }
+        if (_isAi116)
+        {
+            if (!TickEntityBaseStatus(dt)) return;
+            AdvanceAi116Runtime(dt);
+            return;
+        }
+        if (_isAi118)
+        {
+            if (!TickEntityBaseStatus(dt)) return;
+            AdvanceAi118Runtime(dt);
             return;
         }
         if (_isAi024)

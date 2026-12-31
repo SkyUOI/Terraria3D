@@ -86,6 +86,9 @@ public partial class WorldEventManager
     public float LastRainSplashInitialScale { get; private set; }
     public float LastRainSplashInitialAlpha { get; private set; }
     public Vector2 LastRainSplashVelocityPx { get; private set; }
+    public Vector3 LastRainSplashWorldPosition { get; private set; }
+    /// <summary>0 none, 1 solid cell, 2 wet cell (latest Rain.Update hit).</summary>
+    public int LastRainCollisionKindForTest { get; private set; }
     /// <summary>Vanilla Dust.dustWater(): water style -> splash DustID.</summary>
     public static int DustWaterTypeForStyle(int waterStyle) => waterStyle switch
     {
@@ -548,7 +551,6 @@ public partial class WorldEventManager
     private QuadMesh? _rainSplashMesh;
     private Image? _rainSplashAtlas;
     private readonly Dictionary<int, StandardMaterial3D> _rainSplashMaterialCache = new();
-    private float[] _rainGroundY = [];
     private int _rainSplashCursor;
     private float _rainSnowCoverage;
     private int _playerSnowTileCount;
@@ -957,9 +959,6 @@ public partial class WorldEventManager
     private void BuildRainSplashPool()
     {
         const int splashPoolSize = 48;
-        _rainGroundY = new float[RainDropPoolSize];
-        for (int i = 0; i < _rainGroundY.Length; i++)
-            _rainGroundY[i] = float.NaN;
         for (int i = 0; i < _rainDropScale.Length; i++)
             _rainDropScale[i] = 1f;
         _rainSplashMesh = new QuadMesh { Size = Vector2.One };
@@ -1416,29 +1415,12 @@ public partial class WorldEventManager
         }
     }
 
-    private float ComputeRainGroundLocalY(float localX, float localZ)
-    {
-        var terrain = MainScene?.Terrain;
-        if (terrain == null || _rainContainer == null) return -2f;
-        Vector3 world = _rainContainer.GlobalPosition + new Vector3(localX, 0f, localZ);
-        Vector3 voxel = terrain.ToLocal(world);
-        int vx = Mathf.FloorToInt(voxel.X), vz = Mathf.FloorToInt(voxel.Z);
-        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
-        Vector3 groundWorld = terrain.ToGlobal(new Vector3(vx + 0.5f, surface + 1, vz + 0.5f));
-        float localY = groundWorld.Y - _rainContainer.GlobalPosition.Y;
-        if (float.IsNaN(localY)) return -2f;
-        return Mathf.Clamp(localY, -6f, 9f);
-    }
-
     private void ResetRainDrop(int index)
     {
         if (index < 0 || index >= RainDropPoolSize) return;
         float x = (float)GD.RandRange(-14, 14);
         float z = (float)GD.RandRange(-14, 14);
-        float groundY = ComputeRainGroundLocalY(x, z);
-        _rainGroundY[index] = groundY;
         float top = (float)GD.RandRange(12f, 18f);
-        if (top < groundY + 8f) top = Mathf.Min(30f, groundY + 8f + (float)GD.RandRange(0f, 4f));
         _rainDropPosition[index] = new Vector3(x, top, z);
         // Vanilla Rain.NewRain/NewRainForced: per-drop scale 1 + rand(-20,21)*0.01
         // and type = Main.waterStyle * 3 + rand.Next(3) (Rain.png frames 0..41).
@@ -1465,6 +1447,28 @@ public partial class WorldEventManager
         SpawnRainSplash(worldPosition, rainVelocityPx);
     public void AdvanceRainSplashesForTest(float seconds) =>
         UpdateRainSplashes(Mathf.Max(0f, seconds));
+    public bool RainDropVisibleForTest(int index) =>
+        index >= 0 && index < RainDropPoolSize && _rainDropVisible[index];
+    public Vector3 RainDropPositionWorldForTest(int index) =>
+        index >= 0 && index < RainDropPoolSize
+            ? _rainContainer.GlobalPosition + _rainDropPosition[index] : Vector3.Zero;
+    public int SpawnRainDropAtWorldForTest(Vector3 worldPosition, float scale, int type)
+    {
+        var player = MainScene?.Player;
+        if (player == null || !GodotObject.IsInstanceValid(player) || _rainContainer == null)
+            return -1;
+        _rainContainer.GlobalPosition = player.GlobalPosition + Vector3.Up * 2f;
+        for (int i = 0; i < RainDropPoolSize; i++)
+        {
+            if (_rainDropVisible[i]) continue;
+            _rainDropVisible[i] = true;
+            _rainDropPosition[i] = worldPosition - _rainContainer.GlobalPosition;
+            _rainDropScale[i] = scale;
+            _rainDropType[i] = type;
+            return i;
+        }
+        return -1;
+    }
 
     private void SpawnRainSplash(Vector3 worldPosition, Vector2 rainVelocityPx)
     {
@@ -1507,6 +1511,7 @@ public partial class WorldEventManager
         LastRainSplashInitialScale = splash.Scale;
         LastRainSplashInitialAlpha = splash.Alpha;
         LastRainSplashVelocityPx = splash.VelocityPx;
+        LastRainSplashWorldPosition = worldPosition;
         RainSplashSpawnCount++;
     }
 
@@ -1888,6 +1893,37 @@ public partial class WorldEventManager
         UpdateRainVisuals(seconds, player);
     }
 
+    private bool IsRainDropSolidAtWorld(Vector3 worldPosition, VoxelTool? tool)
+    {
+        var terrain = MainScene?.Terrain;
+        if (terrain == null || tool == null) return false;
+        Vector3 voxel = terrain.ToLocal(worldPosition);
+        var cell = new Vector3I(
+            Mathf.FloorToInt(voxel.X), Mathf.FloorToInt(voxel.Y), Mathf.FloorToInt(voxel.Z));
+        if (!WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z)) return false;
+        return Blocks.IsSolidModel((int)tool.GetVoxel(cell));
+    }
+
+    private bool IsRainDropWetAtWorld(Vector3 worldPosition)
+    {
+        var fluids = MainScene?.FluidSystem;
+        if (fluids == null) return false;
+        if (fluids.GetFluidAt(worldPosition) == FluidType.None) return false;
+        // Full static volumes are exact AABBs; partial simulation cells use their
+        // vanilla-ratio liquid surface height (FluidSystem.SimulatedCellSurfaceHeight).
+        int level = fluids.GetSimulationLevelAt(worldPosition);
+        if (level <= 0) return true;
+        var terrain = MainScene?.Terrain;
+        var cell = FluidSystem.WorldToCell(worldPosition);
+        float cellBottom = terrain != null
+            ? terrain.ToGlobal(new Vector3(cell.X + 0.5f, cell.Y, cell.Z + 0.5f)).Y
+            : cell.Y * FluidSystem.CellSize;
+        float frac = level / (float)FluidSystem.MaxCellLevel;
+        float top = cellBottom + FluidSystem.CellSize *
+            Mathf.Clamp(0.25f + 0.75f * frac, 0.25f, 1f) * 0.96f;
+        return worldPosition.Y <= top;
+    }
+
     private void UpdateRainVisuals(float dt, Node3D player)
     {
         if (_rainContainer == null || _rainDropMultiMesh == null) return;
@@ -1992,39 +2028,82 @@ public partial class WorldEventManager
         var camera = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
         Basis cameraBasis = camera != null && GodotObject.IsInstanceValid(camera)
             ? camera.GlobalBasis : Basis.Identity;
+        var rainTerrain = MainScene?.Terrain;
+        using var rainTool = rainTerrain?.GetVoxelTool();
+        if (rainTool != null)
+            rainTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
         int renderIndex = 0;
         for (int i = 0; i < RainDropPoolSize; i++)
         {
             if (!_rainDropVisible[i]) continue;
             float dropScale = i < _rainDropScale.Length ? _rainDropScale[i] : 1f;
-            var p = _rainDropPosition[i];
-            p.X += horizontalSpeed * dropScale * dt;
-            p.Y -= fallSpeed * dropScale * dt;
-            float groundY = _rainGroundY.Length > i && !float.IsNaN(_rainGroundY[i])
-                ? _rainGroundY[i] : -2f;
-            // Vanilla Rain.Update has no horizontal screen-bound cull; drops stay
-            // active while slanted by wind until ground/offscreen-bottom removal.
-            bool leftRange = p.Y < -8f;
-            bool hitGround = !RainGroundCollisionDisabledForTest && p.Y <= groundY;
-            if (hitGround && !leftRange)
+            Vector3 previous = _rainDropPosition[i];
+            Vector3 delta = new(horizontalSpeed * dropScale * dt,
+                -fallSpeed * dropScale * dt, 0f);
+            Vector3 next = previous + delta;
+            Vector3? hitLocal = null;
+            int hitKind = 0;
+            // Vanilla Rain.Update SolidCollision(position,2,2) || WetCollision(position,2,2):
+            // sample every 0.5 voxel along the frame trajectory so large dt cannot tunnel
+            // through thin solid platforms or liquid layers (per-drop 3D X/Y/Z column).
+            if (!RainGroundCollisionDisabledForTest && rainTerrain != null &&
+                delta.LengthSquared() > 0.0000001f)
             {
-                SpawnRainSplash(_rainContainer.GlobalPosition +
-                    new Vector3(p.X, groundY + 0.02f, p.Z),
-                    fallVelocityPx * dropScale);
+                Vector3 voxelPrev = rainTerrain.ToLocal(
+                    _rainContainer.GlobalPosition + previous);
+                Vector3 voxelNext = rainTerrain.ToLocal(
+                    _rainContainer.GlobalPosition + next);
+                float maxDelta = Mathf.Max(
+                    Mathf.Abs(voxelNext.X - voxelPrev.X),
+                    Mathf.Abs(voxelNext.Y - voxelPrev.Y));
+                int steps = Mathf.Clamp(Mathf.CeilToInt(maxDelta / 0.5f), 1, 256);
+                for (int step = 1; step <= steps; step++)
+                {
+                    float t = step / (float)steps;
+                    Vector3 sample = previous + delta * t;
+                    Vector3 worldSample = _rainContainer.GlobalPosition + sample;
+                    if (IsRainDropSolidAtWorld(worldSample, rainTool))
+                    {
+                        hitLocal = sample;
+                        hitKind = 1;
+                        break;
+                    }
+                    if (IsRainDropWetAtWorld(worldSample))
+                    {
+                        hitLocal = sample;
+                        hitKind = 2;
+                        break;
+                    }
+                }
             }
-            if (hitGround || leftRange)
+            // Vanilla Rain.Update has no horizontal screen-bound cull; drops stay
+            // active while slanted by wind until collision or offscreen-bottom removal.
+            bool belowWorld = next.Y < -8f;
+            if (hitLocal.HasValue)
+            {
+                Vector3 hit = hitLocal.Value;
+                LastRainCollisionKindForTest = hitKind;
+                if (hit.Y >= -8f)
+                {
+                    SpawnRainSplash(_rainContainer.GlobalPosition + hit,
+                        fallVelocityPx * dropScale);
+                }
+                _rainDropVisible[i] = false;
+                continue;
+            }
+            if (belowWorld)
             {
                 _rainDropVisible[i] = false;
                 continue;
             }
-            _rainDropPosition[i] = p;
+            _rainDropPosition[i] = next;
             // Camera-facing quad using Rain.png water-style frame; 0.55 base length
             // (40px sprite aspect with 0.03 width = 0.60 quad height).
             Basis spriteBasis = cameraBasis * Basis.FromEuler(new Vector3(0f, 0f, tilt));
             float lengthScale = (0.55f / 0.60f) * (0.65f + 0.75f * CloudAlpha) * dropScale;
             spriteBasis = spriteBasis.Scaled(new Vector3(dropScale, lengthScale, 1f));
             _rainDropMultiMesh.SetInstanceTransform(renderIndex,
-                new Transform3D(spriteBasis, p));
+                new Transform3D(spriteBasis, next));
             int type = Mathf.Clamp(_rainDropType[i], 0, 41);
             _rainDropMultiMesh.SetInstanceCustomData(renderIndex, new Color(type, 0, 0, 1));
             renderIndex++;

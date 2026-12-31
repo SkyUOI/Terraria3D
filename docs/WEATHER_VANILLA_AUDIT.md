@@ -43,7 +43,7 @@ Status values:
 | `Rain.MakeRain` per-tick spawn attempts and `NewRain` cap separation | `Rain.MakeRain`, `Rain.NewRain` | Ported | Rounds 51-60; drops activate per tick by `ceil(attempts)` into inactive slots and deactivate on ground/offscreen-bottom; `NewRain` cap gates only new spawns, existing drops keep falling when cap drops or MakeRain is disabled. |
 | `Rain.GetRainFallVelocity` = `(windSpeedCurrent * 18, 14)` px/tick | `Rain.GetRainFallVelocity` | Ported | Round 48; mapped through `PlayerMovementRules.PxPerTickToWorldPerSec` (26.25 / 33.75*world/s). |
 | `Rain.NewRain`: count = `maxRain * cloudAlpha`, gfx factor `(1+gfx)/2` when <0.9, `(1 - snowCoverage^2)`, `atmo^9`, `atmo < 0.4 => 0` | `Rain.NewRain`, `Main.UpdateAtmosphereTransparencyToSkyColor` | Mapped | Rounds 59-60: full vanilla `maxRain = 750` pool rendered through one MultiMesh + `Rain.png` atlas shader; exact operation order/truncation; continuous `atmo = clamp((tileRow-(65+10*num))/(worldSurface/5),0,1)` uses 3D world row (`SkyCeilingY - localY`) and unified global `worldSurface = max sampled 3D surface row + 25`; cap changes only gate spawns so existing drops finish falling. 3D vertical span maps world rows 1:1 to voxels. |
-| `Rain.Update` collision/wet -> water splash Dust | `Rain.Update`, `Dust.dustWater` | Mapped | Round 56: gfxQuality `rand.Next(100) < gfxQuality*100` gate, water-style DustID (33/98..105/123/288), alpha 38, velocity `*0.1 + -rainVelocity*0.025 - 2`, scale 0.6, noGravity water Dust update, baked 8x8 `Dust.png` billboard frames; 3D surface-column hit replaces 2D solid/wet collision. |
+| `Rain.Update` collision/wet -> water splash Dust | `Rain.Update`, `Collision.SolidCollision`, `Collision.WetCollision`, `Dust.dustWater` | Mapped | Rounds 56-61: gfxQuality `rand.Next(100) < gfxQuality*100` gate, water-style DustID (33/98..105/123/288), alpha 38, velocity `*0.1 + -rainVelocity*0.025 - 2`, scale 0.6, noGravity water Dust update, baked 8x8 `Dust.png` billboard frames. Round 61 checks solid voxel cells and FluidSystem wet cells (static AABB volumes + partial simulation-cell liquid surface height) along each drop's 3D trajectory at <=0.5-voxel substeps, splashes on both solid and wet hits, and guards against large-dt tunneling. 3D per-drop column replaces the 2D screen tile rectangle (2x2 px footprint maps to the voxel cell). |
 | `Main.snowing`: Dust 76 white snow whenever `SnowTileCount > 0 && SurfaceAtmospherics`, exponent `4 - cloudAlpha*3`, `SnowTileMax = 6000`, `num4` cap + velocity branches | `Main.snowing` | Mapped | Rounds 49-56; density exponent, integer `num4`, gfx cap `num4*(gfxQuality*0.5+0.5)+num4*0.1`, dry/raining velocity branches, Dust.NewDust +4..9 px position jitter, scale/cloud multipliers, player falling Y spawn offset, Deerclops modifiers are ported. Round 54 maps a screen-aligned 16x16 px virtual tile grid (16 px = 1 voxel, centered on the player's voxel cell at local Z slice) so tile cells map 1:1 to voxel cells for active/wall checks. |
 | Per-drop scale `1 + rand(-20,21)*0.01` and waterStyle type byte | `Rain.NewRain`, `Main.CalculateWaterStyle`, `Main.DrawRain` | Mapped | Rounds 51-54; `CalculateWaterStyle` uses the current transitioned bgStyle (forest variants 10..12 included), active fountains, blood moon, biome/depth and desert mixed tile groups (2/5/13/14) to select waterStyle 0..13; `type = waterStyle*3 + rand(3)` selects all 42 vanilla `weather/Rain.png` 2x40 frames at `x = type*4`. Round 54 adds gfxQuality `(1+gfx)/2` Rain.NewRain cap factor when <0.9. |
 
@@ -97,7 +97,8 @@ Status values:
    Small/Medium/Large mapped across the 3D world width. Round 59 uses the exact 750-drop
    `maxRain` pool in one MultiMesh draw call; spawn attempts, per-drop scale/type and
    continuous `atmo^9` follow vanilla numbers; existing drops finish falling when the
-   NewRain cap lowers or MakeRain stops. 3D drops still collide via surface columns.
+   NewRain cap lowers or MakeRain stops. 3D drops test solid/wet voxel cells along each
+   drop's own column trajectory (not the 2D side-view screen plane).
 3. Rain `atmo`, background lightning `atmo == 1` and thunder cue clamp share global
    `worldSurface = max sampled 3D surface row + 25` (TerrainPass) and 3D world rows
    (`SkyCeilingY - localY` mapped 1:1 to voxels) with WorldSize's vanilla maxTilesX for
@@ -109,7 +110,8 @@ Status values:
 5. Aurora and HeatDistortion state gates follow SceneState; Aurora's 3D curtain overlay
    and the heat shader are 3D visual approximations. Deeper SceneMetrics mixed
    biome/background combinations and non-weather SceneState effects remain to be audited.
-6. Rain splashes map to 3D surface hits with baked vanilla `Dust.png` water frames and
-   vanilla gfxQuality/waterStyle/velocity/alpha/scale/lifecycle; wet-collision and 2D
-   screen-position offsets remain 3D-mapped, and `Dust.dustWater()` type selection uses
-   the transitioned 3D waterStyle.
+6. Rain splashes map to 3D solid/fluid hit cells along each drop trajectory with baked
+   vanilla `Dust.png` water frames, vanilla gfxQuality/waterStyle/velocity/alpha/scale/
+   lifecycle, and solid/wet cell tests (including partial simulation-cell liquid level).
+   2D screen-position offsets and the 2x2 px collision footprint map to the 3D voxel cell,
+   and `Dust.dustWater()` type selection uses the transitioned 3D waterStyle.

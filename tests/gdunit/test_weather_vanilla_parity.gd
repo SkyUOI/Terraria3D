@@ -3183,6 +3183,123 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	await Helper.dispose_world(self, world)
 
 
+func test_rain_update_solid_and_wet_cell_collision_along_trajectory() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
+	events.set_process(false)
+	events.StopRain(true)
+	events.SetBlizzardForTest(false)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetWindForTest(0.0, 0.0)
+	events.ClearWeatherParticlesForTest()
+	events.RainGroundCollisionDisabledForTest = false
+	events.RainSplashRollOverrideForTest = -1
+	events.GfxQualityOverrideForTest = 1.0
+	events.SetShimmerAlphaForTest(0.0)
+	events.SnowCoverageOverrideForTest = -1.0
+	var tool = terrain.get_voxel_tool()
+	tool.channel = VoxelBuffer.CHANNEL_TYPE
+	var player_local: Vector3 = terrain.to_local(player.global_position)
+	var base_x := int(floor(player_local.x))
+	var base_y := int(floor(player_local.y)) + 10
+	var base_z := int(floor(player_local.z))
+
+	# 1. SolidCollision along trajectory: a large dt jumps across a 1-voxel-thick
+	# platform; sub-stepping along the segment must catch it before the endpoint.
+	var solid_cell := Vector3i(base_x, base_y, base_z)
+	for dy in range(0, 6):
+		tool.set_voxel(solid_cell + Vector3i(0, dy, 0), 0)
+	tool.set_voxel(solid_cell, int(world.GetBlockModel("Stone")))
+	var solid_world_center: Vector3 = terrain.to_global(
+		Vector3(solid_cell.x + 0.5, solid_cell.y + 0.5, solid_cell.z + 0.5))
+	var solid_top_y: float = terrain.to_global(
+		Vector3(solid_cell.x + 0.5, solid_cell.y + 1.0, solid_cell.z + 0.5)).y
+	var solid_spawn := Vector3(solid_world_center.x,
+		terrain.to_global(Vector3(solid_cell.x + 0.5, solid_cell.y + 4.0,
+			solid_cell.z + 0.5)).y, solid_world_center.z)
+	events.ClearRainDropsForTest()
+	var splash_before := int(events.RainSplashSpawnCount)
+	var solid_drop := int(events.SpawnRainDropAtWorldForTest(solid_spawn, 1.0, 0))
+	assert_int(solid_drop).is_greater_equal(0)
+	assert_bool(events.RainDropVisibleForTest(solid_drop)).is_true()
+	events.AdvanceRainVisualsForTest(0.1)
+	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
+		"Rain.Update must detect solid cell crossed between frame endpoints").is_equal(1)
+	assert_bool(events.RainDropVisibleForTest(solid_drop)).is_false()
+	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
+	var solid_splash: Vector3 = events.LastRainSplashWorldPosition
+	assert_float(absf(solid_splash.y - solid_top_y)).override_failure_message(
+		"Solid rain splash must sit at platform top, got %.3f vs top %.3f" % [
+			solid_splash.y, solid_top_y]).is_less(0.35)
+	tool.set_voxel(solid_cell, 0)
+
+	# 2. WetCollision with a static FluidSystem volume: splash occurs on water top
+	# before the solid ground below and marks the hit as wet.
+	var wet_cell := Vector3i(base_x + 4, base_y, base_z)
+	for dy in range(-4, 6):
+		tool.set_voxel(wet_cell + Vector3i(0, dy, 0), 0)
+	var wet_center: Vector3 = terrain.to_global(
+		Vector3(wet_cell.x + 0.5, wet_cell.y + 0.5, wet_cell.z + 0.5))
+	var wet_size := Vector3(0.5, 0.5, 0.5) # 1x1x1 voxel in world units
+	world.FluidSystem.AddFluidBox("RainWetTest", 1, wet_center, wet_size)
+	var wet_top_y := wet_center.y + wet_size.y * 0.5
+	var wet_spawn := Vector3(wet_center.x, wet_top_y + 1.0, wet_center.z)
+	events.ClearRainDropsForTest()
+	splash_before = int(events.RainSplashSpawnCount)
+	var wet_drop := int(events.SpawnRainDropAtWorldForTest(wet_spawn, 1.0, 0))
+	assert_int(wet_drop).is_greater_equal(0)
+	events.AdvanceRainVisualsForTest(0.1)
+	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
+		"Rain.Update must detect WetCollision against fluid volume").is_equal(2)
+	assert_bool(events.RainDropVisibleForTest(wet_drop)).is_false()
+	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
+	var wet_splash: Vector3 = events.LastRainSplashWorldPosition
+	assert_float(absf(wet_splash.y - wet_top_y)).override_failure_message(
+		"Wet rain splash must sit at fluid surface, got %.3f vs top %.3f" % [
+			wet_splash.y, wet_top_y]).is_less(0.35)
+
+	# 3. Partial simulation cell: WetCollision uses liquid surface height within the
+	# cell (not the cell's top plane), matching vanilla tile.liquid geometry.
+	var sim_cell := Vector3i(base_x + 8, base_y, base_z)
+	for dy in range(-4, 6):
+		tool.set_voxel(sim_cell + Vector3i(0, dy, 0), 0)
+	world.FluidSystem.SetSimulationCell(sim_cell, 1, 4)
+	var sim_center_xz: Vector3 = terrain.to_global(
+		Vector3(sim_cell.x + 0.5, sim_cell.y, sim_cell.z + 0.5))
+	var sim_cell_bottom_y: float = terrain.to_global(
+		Vector3(sim_cell.x + 0.5, sim_cell.y, sim_cell.z + 0.5)).y
+	var sim_frac := 4.0 / 8.0
+	var sim_top_y: float = (
+		sim_cell_bottom_y + 0.5 * clampf(0.25 + 0.75 * sim_frac, 0.25, 1.0) * 0.96)
+	var sim_spawn := Vector3(sim_center_xz.x, sim_top_y + 0.55, sim_center_xz.z)
+	events.ClearRainDropsForTest()
+	splash_before = int(events.RainSplashSpawnCount)
+	var sim_drop := int(events.SpawnRainDropAtWorldForTest(sim_spawn, 1.0, 0))
+	assert_int(sim_drop).is_greater_equal(0)
+	# 0.04s => 1.05 world fall; crosses the partial liquid surface but not the solid
+	# floor (cleared), so collision must occur at sim_top_y rather than cell top.
+	events.AdvanceRainVisualsForTest(0.04)
+	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
+		"Partial simulation cell must report WetCollision").is_equal(2)
+	assert_bool(events.RainDropVisibleForTest(sim_drop)).is_false()
+	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
+	var sim_splash: Vector3 = events.LastRainSplashWorldPosition
+	assert_float(absf(sim_splash.y - sim_top_y)).override_failure_message(
+		"Partial cell splash must sit at level-derived liquid top, got %.3f vs %.3f" % [
+			sim_splash.y, sim_top_y]).is_less(0.35)
+
+	events.ClearRainDropsForTest()
+	events.StopRain(true)
+	events.RainGroundCollisionDisabledForTest = false
+	events.GfxQualityOverrideForTest = 1.0
+	events.SnowCoverageOverrideForTest = -1.0
+	await Helper.dispose_world(self, world)
+
+
 func _fill_palette_box(tool, origin: Vector3i, models: Array, sx: int, sy: int, sz: int) -> void:
 	var i := 0
 	for x in range(sx):

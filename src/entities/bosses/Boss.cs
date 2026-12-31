@@ -1804,6 +1804,15 @@ public partial class Boss : Entity
         }
     }
 
+    private bool HasSpecializedBossDeathCue => IsMoonEventBoss ||
+        TypeId == "Deerclops" ||
+        TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" or "Betsy" ||
+        TypeId is "MartianSaucer" or "PirateShip";
+
+    // Bosses with specialized vanilla DeathSound cues above must not also play
+    // Entity.OnDeath's generic NPC_Killed_1 cue.
+    protected override bool ShouldPlayDefaultNpcKillSound => !HasSpecializedBossDeathCue;
+
     public override void OnDeath()
     {
         BossDamageTracker.MarkKilled(this);

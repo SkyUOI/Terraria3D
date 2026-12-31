@@ -90,9 +90,26 @@ public partial class SoundManager : Node
         public float Remaining;
     }
 
+    private sealed class TrackedLoopedSound
+    {
+        public int Handle;
+        public string Field = string.Empty;
+        public string Sound = string.Empty;
+        public AudioStreamPlayer3D? Voice;
+        public Callable Condition;
+        public bool HasCondition;
+        public Node3D? Follow;
+        public float BaseVolume;
+        public string SoundType = "Sound";
+        public float EffectiveVolume;
+        public Vector3 Position;
+    }
+
     // Vanilla SoundEngine.PlayTrackedSound/SoundPlayer tracked ActiveSound
     // lifetimes used for maxInstances suppression and active-count telemetry.
     private readonly List<TrackedSoundLifetime> _trackedSoundLifetimes = new();
+    private readonly List<TrackedLoopedSound> _trackedLoopedSounds = new();
+    private int _nextTrackedLoopedHandle = 1;
 
     private AudioStreamPlayer[] _musicVoices = Array.Empty<AudioStreamPlayer>();
     private VanillaAmbientAudio? _ambientAudio;
@@ -163,15 +180,45 @@ public partial class SoundManager : Node
     public int LiquidLoopStopCount { get; private set; }
     public int TrackedSoundStartCount { get; private set; }
     public int TrackedSoundSuppressedCount { get; private set; }
-    public int TrackedSoundActiveCount => _trackedSoundLifetimes.Count;
+    public int TrackedLoopStopCount { get; private set; }
+    public int TrackedLoopActiveCount => _trackedLoopedSounds.Count;
+    public int TrackedSoundActiveCount =>
+        _trackedSoundLifetimes.Count + _trackedLoopedSounds.Count;
     public int GetActiveTrackedSoundCount(string fieldName)
     {
         int count = 0;
         for (int i = 0; i < _trackedSoundLifetimes.Count; i++)
             if (string.Equals(_trackedSoundLifetimes[i].Field, fieldName, StringComparison.Ordinal))
                 count++;
+        for (int i = 0; i < _trackedLoopedSounds.Count; i++)
+            if (string.Equals(_trackedLoopedSounds[i].Field, fieldName, StringComparison.Ordinal))
+                count++;
         return count;
     }
+    public bool IsTrackedLoopedSoundActive(int handle) => FindTrackedLoopIndex(handle) >= 0;
+    public bool IsTrackedLoopedSoundPlaying(int handle)
+    {
+        int index = FindTrackedLoopIndex(handle);
+        if (index < 0) return false;
+        var voice = _trackedLoopedSounds[index].Voice;
+        return voice != null && GodotObject.IsInstanceValid(voice) && voice.Playing;
+    }
+    public float GetTrackedLoopedSoundVolumeScale(int handle)
+    {
+        int index = FindTrackedLoopIndex(handle);
+        return index >= 0 ? _trackedLoopedSounds[index].EffectiveVolume : 0f;
+    }
+    public Vector3 GetTrackedLoopedSoundPosition(int handle)
+    {
+        int index = FindTrackedLoopIndex(handle);
+        return index >= 0 ? _trackedLoopedSounds[index].Position : Vector3.Zero;
+    }
+    public static bool IsTrackedLoopedSoundActiveStatic(int handle) =>
+        Instance != null && GodotObject.IsInstanceValid(Instance) &&
+        Instance.IsTrackedLoopedSoundActive(handle);
+    public static bool IsTrackedLoopedSoundPlayingStatic(int handle) =>
+        Instance != null && GodotObject.IsInstanceValid(Instance) &&
+        Instance.IsTrackedLoopedSoundPlaying(handle);
     public bool IsLiquidLoopActive(int channel) =>
         channel is >= 0 and < 2 && _liquidActive[channel];
     public float GetLiquidLoopVolumeScale(int channel) =>
@@ -188,12 +235,14 @@ public partial class SoundManager : Node
     /// <summary>Advance logical single-instance lifetimes for deterministic tests.</summary>
     public void AdvanceSingleInstanceTimersForTest(float delta) => AdvanceSingleInstanceTimers(delta);
     public void AdvanceSfxTimersForTest(float delta) => AdvanceSingleInstanceTimers(delta);
+    public void TickTrackedLoopedSoundsForTest() => UpdateTrackedLoopedSounds();
 
     private void AdvanceSingleInstanceTimers(float delta)
     {
         AdvanceTimerMap(_singleInstanceRemaining, delta);
         AdvanceTimerMap(_restartRemaining, delta);
         AdvanceTrackedSoundTimers(delta);
+        UpdateTrackedLoopedSounds();
         if (delta <= 0f) return;
         for (int i = 0; i < _liquidActive.Length; i++)
         {
@@ -215,6 +264,87 @@ public partial class SoundManager : Node
             if (entry.Remaining <= 0f) _trackedSoundLifetimes.RemoveAt(i);
             else _trackedSoundLifetimes[i] = entry;
         }
+    }
+
+    private int FindTrackedLoopIndex(int handle)
+    {
+        if (handle <= 0) return -1;
+        for (int i = 0; i < _trackedLoopedSounds.Count; i++)
+            if (_trackedLoopedSounds[i].Handle == handle) return i;
+        return -1;
+    }
+
+    private void UpdateTrackedLoopedSounds()
+    {
+        if (_trackedLoopedSounds.Count == 0) return;
+        for (int i = _trackedLoopedSounds.Count - 1; i >= 0; i--)
+        {
+            var entry = _trackedLoopedSounds[i];
+            bool alive = true;
+            if (entry.HasCondition)
+            {
+                try
+                {
+                    Variant result = entry.Condition.Call();
+                    alive = result.VariantType == Variant.Type.Bool && result.AsBool();
+                }
+                catch
+                {
+                    alive = false;
+                }
+            }
+            if (alive && entry.Follow != null)
+            {
+                if (GodotObject.IsInstanceValid(entry.Follow) && entry.Follow.IsInsideTree())
+                    entry.Position = entry.Follow.GlobalPosition;
+                else
+                    alive = false;
+            }
+            if (!alive)
+            {
+                StopTrackedLoopedSoundAt(i);
+                continue;
+            }
+            entry.EffectiveVolume = ComputeTrackedTypeVolume(entry.BaseVolume, entry.SoundType);
+            var voice = entry.Voice;
+            if (voice != null && GodotObject.IsInstanceValid(voice))
+            {
+                voice.GlobalPosition = entry.Position;
+                voice.VolumeDb = Mathf.LinearToDb(Mathf.Max(entry.EffectiveVolume, 0.0001f));
+            }
+        }
+    }
+
+    private void StopTrackedLoopedSoundAt(int index)
+    {
+        if (index < 0 || index >= _trackedLoopedSounds.Count) return;
+        var entry = _trackedLoopedSounds[index];
+        _trackedLoopedSounds.RemoveAt(index);
+        var voice = entry.Voice;
+        if (voice != null && GodotObject.IsInstanceValid(voice))
+        {
+            voice.Stop();
+            voice.Stream = null;
+            voice.QueueFree();
+        }
+        TrackedLoopStopCount++;
+    }
+
+    /// <summary>Stop one SoundEngine tracked ActiveSound handle (one-shot handles are not mapped).</summary>
+    public bool StopTrackedSound(int handle)
+    {
+        int index = FindTrackedLoopIndex(handle);
+        if (index < 0) return false;
+        StopTrackedLoopedSoundAt(index);
+        return true;
+    }
+
+    /// <summary>Vanilla SoundEngine.StopTrackedSounds: clears every tracked ActiveSound.</summary>
+    public void StopTrackedSounds()
+    {
+        _trackedSoundLifetimes.Clear();
+        for (int i = _trackedLoopedSounds.Count - 1; i >= 0; i--)
+            StopTrackedLoopedSoundAt(i);
     }
 
     private void AdvanceTimerMap(Dictionary<string, float> map, float delta)
@@ -446,6 +576,14 @@ public partial class SoundManager : Node
         _restartRemaining.Clear();
         _restartVoiceIndex.Clear();
         _trackedSoundLifetimes.Clear();
+        for (int i = 0; i < _trackedLoopedSounds.Count; i++)
+        {
+            var voice = _trackedLoopedSounds[i].Voice;
+            if (voice == null || !GodotObject.IsInstanceValid(voice)) continue;
+            voice.Stop();
+            voice.Stream = null;
+        }
+        _trackedLoopedSounds.Clear();
         Array.Fill(_spatialChannelKeys, string.Empty);
         if (Instance == this) Instance = null;
         base._ExitTree();
@@ -1190,14 +1328,8 @@ public partial class SoundManager : Node
         float randomPitch = variance > 0f
             ? (float)GD.RandRange(-variance * 0.5f, variance * 0.5f)
             : 0f;
-        float typeScale = style.SoundType switch
-        {
-            "Ambient" => AmbientVolumeScale,
-            "Music" => MusicVolumeScale,
-            _ => SoundVolumeScale,
-        };
-        float effectiveVolume = Mathf.Clamp(
-            style.Volume * volumeScale * typeScale, 0f, 1f);
+        float effectiveVolume = ComputeTrackedTypeVolume(
+            style.Volume * Mathf.Max(0f, volumeScale), style.SoundType);
         var resolution = new LegacySoundResolution(sound, effectiveVolume);
         bool played = inst.PlayResolution(
             resolution,
@@ -1218,6 +1350,96 @@ public partial class SoundManager : Node
         });
         inst.TrackedSoundStartCount++;
         return true;
+    }
+
+    private static float ComputeTrackedTypeVolume(float baseVolume, string soundType)
+    {
+        float typeScale = soundType switch
+        {
+            "Ambient" => AmbientVolumeScale,
+            "Music" => MusicVolumeScale,
+            _ => SoundVolumeScale,
+        };
+        return Mathf.Clamp(baseVolume * typeScale, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Vanilla <c>SoundEngine.PlayTrackedLoopedSound(Style, position)</c> without a
+    /// condition: loops until StopTrackedSound(handle)/StopTrackedSounds().
+    /// </summary>
+    public static int PlayTrackedLoopedSoundIdStyle(string fieldName, Vector3 position) =>
+        PlayTrackedLoopedSoundIdStyleCore(fieldName, position, default, false, 1f, null);
+
+    public static int PlayTrackedLoopedSoundIdStyle(string fieldName, Vector3 position,
+        Callable condition) =>
+        PlayTrackedLoopedSoundIdStyleCore(fieldName, position, condition, true, 1f, null);
+
+    public static int PlayTrackedLoopedSoundIdStyle(string fieldName, Vector3 position,
+        Callable condition, float volumeScale, Node3D? follow) =>
+        PlayTrackedLoopedSoundIdStyleCore(fieldName, position, condition, true, volumeScale, follow);
+
+    private static int PlayTrackedLoopedSoundIdStyleCore(string fieldName, Vector3 position,
+        Callable condition, bool hasCondition, float volumeScale, Node3D? follow)
+    {
+        var inst = Instance;
+        if (inst == null || !GodotObject.IsInstanceValid(inst)) return -1;
+        if (!VanillaSoundIdStyles.TryGet(fieldName, out var style) || style.SoundId != 42)
+            return -1;
+        int styleIndex = style.BaseStyle;
+        if (style.Variations > 1)
+            styleIndex += GD.RandRange(0, style.Variations - 1);
+        string sound = VanillaLegacySoundCatalog.TrackableSoundName(styleIndex);
+        if (string.IsNullOrEmpty(sound)) return -1;
+        var sourceStream = LocalAssets.Sound(sound);
+        if (sourceStream == null) return -1;
+        AudioStream? loopStream = sourceStream.Duplicate() as AudioStream;
+        if (loopStream is AudioStreamWav wav)
+        {
+            wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+            wav.LoopBegin = 0;
+            wav.LoopEnd = Mathf.RoundToInt(wav.GetLength() * wav.MixRate);
+        }
+        float variance = Mathf.Max(0f, style.PitchVariance);
+        float randomPitch = variance > 0f
+            ? (float)GD.RandRange(-variance * 0.5f, variance * 0.5f)
+            : 0f;
+        int handle = inst._nextTrackedLoopedHandle++;
+        bool ambient = style.SoundType == "Ambient";
+        var entry = new TrackedLoopedSound
+        {
+            Handle = handle,
+            Field = fieldName,
+            Sound = sound,
+            Condition = condition,
+            HasCondition = hasCondition,
+            Follow = follow,
+            BaseVolume = style.Volume * Mathf.Max(0f, volumeScale),
+            SoundType = style.SoundType,
+            Position = position,
+        };
+        entry.EffectiveVolume = ComputeTrackedTypeVolume(entry.BaseVolume, entry.SoundType);
+        var voice = new AudioStreamPlayer3D
+        {
+            Name = $"TrackedLoop_{handle}",
+            Stream = loopStream,
+            Bus = ResolveSfxBus(ambient || IsAmbientSoundName(sound)),
+            UnitSize = 4f,
+            MaxDistance = DefaultSpatialMaxDistance,
+            MaxDb = 3f,
+            AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance,
+            PanningStrength = 1f,
+            VolumeDb = Mathf.LinearToDb(Mathf.Max(entry.EffectiveVolume, 0.0001f)),
+            PitchScale = 1f + randomPitch,
+        };
+        entry.Voice = voice;
+        inst._spatialRoot.AddChild(voice);
+        voice.GlobalPosition = position;
+        if (inst._audioEnabled) voice.Play();
+        inst._trackedLoopedSounds.Add(entry);
+        inst.RecordSpatialPlayTelemetry(sound, position, entry.EffectiveVolume, randomPitch,
+            0f, 0f, ambient);
+        inst.TrackedSoundStartCount++;
+        return handle;
     }
 
     // Vanilla WorldGen.KillTile_PlaySounds tile classification (1.4.6.2).

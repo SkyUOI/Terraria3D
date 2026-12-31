@@ -276,9 +276,11 @@ public partial class MagicProjectile : Node3D
     private bool _statusPotionShattered;
     public int TerrainBounceCount { get; private set; }
     public Vector3 LastTerrainBounceNormal { get; private set; }
-    public bool HasWindLoop => _windLoop != null && GodotObject.IsInstanceValid(_windLoop);
-    public bool WindLoopActive => HasWindLoop && _windLoop!.Playing;
-    private AudioStreamPlayer3D? _windLoop;
+    public bool HasWindLoop => _windLoopHandle > 0 &&
+        SoundManager.IsTrackedLoopedSoundActiveStatic(_windLoopHandle);
+    public bool WindLoopActive => _windLoopHandle > 0 &&
+        SoundManager.IsTrackedLoopedSoundPlayingStatic(_windLoopHandle);
+    private int _windLoopHandle = -1;
 
     // On-hit child projectiles (Horseman's Blade pumpkins 321, North Pole snowflakes 344, etc.).
     public int SpawnOnHitCount { get; set; }
@@ -438,23 +440,18 @@ public partial class MagicProjectile : Node3D
         {
             BounceOnTerrain = true;
             // Vanilla Weather Pain plays the looping DD2 Book Staff twister sound.
-            if (LocalAssets.Sound("dd2_book_staff_twister_loop") is { } stream)
-            {
-                if (stream is AudioStreamWav wav)
-                    wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
-                _windLoop = new AudioStreamPlayer3D
-                {
-                    Name = "WeatherPainWindLoop",
-                    Stream = stream,
-                    VolumeDb = -7f,
-                    MaxDistance = 32f,
-                    UnitSize = 8f,
-                    Autoplay = true,
-                };
-                AddChild(_windLoop);
-            }
+            _windLoopHandle = SoundManager.PlayTrackedLoopedSoundIdStyle(
+                "DD2_BookStaffTwisterLoop",
+                GlobalPosition,
+                Callable.From<bool>(IsWindLoopOwnerAlive),
+                1f,
+                this);
         }
     }
+
+    private bool IsWindLoopOwnerAlive() =>
+        !_finished && GodotObject.IsInstanceValid(this) && IsInsideTree() &&
+        !IsQueuedForDeletion();
 
     /// <summary>
     /// Vanilla 1.4.6.2 tuning for magic weapons that Player.cs already dispatches through

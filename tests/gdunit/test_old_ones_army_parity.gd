@@ -380,7 +380,14 @@ func test_dd2_enemy_and_boss_ai_audio_dust_details() -> void:
 		dark_mage.TakeDamage(5, Vector3.ZERO, 0.0, 0)
 		assert_int(int(dark_mage.Dd2BossHurtSoundCount)).override_failure_message(
 			"Dark Mage should play dd2_dark_mage_hurt").is_greater_equal(1)
+		var boss_death_played_before := int(world.SoundManagerNode.PlayedCount)
 		dark_mage.Health.Kill()
 		assert_int(int(dark_mage.Dd2BossDeathSoundCount)).override_failure_message(
 			"Dark Mage should play dd2_dark_mage_death").is_greater_equal(1)
+		# Specialized DD2 boss death cue must not be followed by generic NPC_Killed_1.
+		assert_bool(str(world.SoundManagerNode.LastSpatialSound).begins_with(
+			"dd2_dark_mage_death_")).override_failure_message(
+			"Unexpected Dark Mage final death cue: " + str(world.SoundManagerNode.LastSpatialSound)).is_true()
+		assert_int(int(world.SoundManagerNode.PlayedCount)).is_equal(
+			boss_death_played_before + 1)
 	await Helper.dispose_world(self, world)

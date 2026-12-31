@@ -591,12 +591,13 @@ func test_deerclops_terrain_collision_jump_audio_aura_and_grounded_spikes() -> v
 		"Deerclops hit sound should resolve SoundID.DeerclopsHit variants").is_true()
 	assert_float(float(sound_manager.LastPlayedVolumeScale)).is_equal_approx(0.3, 0.0001)
 	assert_float(float(sound_manager.LastPlayedPitchJitter)).is_zero()
+	var death_played_before := int(sound_manager.PlayedCount)
 	boss.Health.Kill()
 	assert_bool(int(boss.DeerclopsDeathSoundCount) > 0).override_failure_message(
 		"Deerclops death should play the vanilla deerclops_death sound").is_true()
-	# Boss.OnDeath calls PlayDeerclopsDeathSfx, then base Entity.OnDeath plays the
-	# generic NPC_Killed_1 cue; DeerclopsDeath is therefore the previous spatial cue.
-	assert_str(str(sound_manager.PreviousSpatialSound)).is_equal("deerclops_death")
+	# Specialized boss DeathSound must not be followed by generic NPC_Killed_1.
+	assert_str(str(sound_manager.LastSpatialSound)).is_equal("deerclops_death")
+	assert_int(int(sound_manager.PlayedCount)).is_equal(death_played_before + 1)
 	await Helper.dispose_world(self, world)
 
 
@@ -785,6 +786,8 @@ func test_deerclops_drop_items_behaviors() -> void:
 		assert_bool(absf(float(tornado.LifeSeconds) - 9.5) < 0.05).is_true()
 		assert_bool(bool(tornado.HasWindLoop)).override_failure_message(
 			"Weather Pain should attach the vanilla twister wind sound loop").is_true()
+		assert_int(int(world.SoundManagerNode.GetActiveTrackedSoundCount(
+			"DD2_BookStaffTwisterLoop"))).is_equal(1)
 		assert_bool(bool(tornado.BounceOnTerrain)).is_true()
 		# Place a stone wall in front of the tornado and verify solid-tile reflection * -0.75.
 		var bp_terrain = world.Terrain
@@ -811,6 +814,12 @@ func test_deerclops_drop_items_behaviors() -> void:
 		assert_bool(saw_weather_dust).override_failure_message(
 			"Weather Pain bounce should spawn dust burst").is_true()
 		bp_tool.set_voxel(shell_cell, 0)
+		# Owner follow/condition removes the tracked loop after the projectile is freed.
+		tornado.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_int(int(world.SoundManagerNode.GetActiveTrackedSoundCount(
+			"DD2_BookStaffTwisterLoop"))).is_equal(0)
 	await _clear_boss_stuff()
 
 	# Houndius Shootius: sentry with 3-piece Projectile_966 visual, fires Projectile_967

@@ -536,10 +536,17 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         GD.Print($"[Entity] {TypeId} took {amount} damage, HP: {Health?.CurrentHealth}");
     }
 
+    /// <summary>
+    /// True when the subclass relies on the generic NPC_Killed_1 base cue. Subclasses
+    /// that play their own vanilla DeathSound override this to avoid a duplicate cue.
+    /// </summary>
+    protected virtual bool ShouldPlayDefaultNpcKillSound => true;
+
     public virtual void OnDeath()
     {
         GD.Print($"[Entity] {TypeId} died");
-        audio.SoundManager.PlayNpcKill(GlobalPosition);
+        if (ShouldPlayDefaultNpcKillSound)
+            audio.SoundManager.PlayNpcKill(GlobalPosition);
 
         // Hook: notify mods before loot drops
         modding.hooks.HookManager.Fire("OnPreKill", this);

@@ -2,6 +2,11 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
+var _loop_condition_alive := true
+
+func _is_loop_condition_alive() -> bool:
+	return _loop_condition_alive
+
 # Regression for AUDIO-VANILLA-SFX-CATALOG-ITEM-USESOUND-MUSIC-PARITY:
 # - Complete 863-file vanilla sound catalog and LegacySoundPlayer-style resolution/telemetry.
 # - Vanilla Item.UseSound metadata wired to SoundManager.PlayItemUse.
@@ -591,6 +596,54 @@ func test_legacy_sfx_and_item_use_sound_telemetry() -> void:
 	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(0.5, 0.0001)
 	assert_bool(absf(float(sm.LastPlayedPitchOffset)) <= 0.03 + 0.0001).is_true()
 	assert_float(float(sm.LastPlayedPitchJitter)).is_zero()
+
+	# SoundEngine.PlayTrackedLoopedSound wrapper: condition lifecycle, live volume
+	# re-evaluation, explicit stop and shared style active-count/maxInstances.
+	sm.StopTrackedSounds()
+	sm.SetSoundVolumeForTest(1.0)
+	_loop_condition_alive = true
+	var loop_stop_before := int(sm.TrackedLoopStopCount)
+	var loop_handle := int(sm.PlayTrackedLoopedSoundIdStyle(
+		"DD2_BookStaffTwisterLoop", pos, Callable(self, "_is_loop_condition_alive")))
+	assert_int(loop_handle).is_greater(0)
+	assert_int(int(sm.TrackedLoopActiveCount)).is_equal(1)
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_BookStaffTwisterLoop"))).is_equal(1)
+	assert_bool(bool(sm.IsTrackedLoopedSoundActive(loop_handle))).is_true()
+	assert_bool(sm.GetTrackedLoopedSoundPosition(loop_handle).is_equal_approx(pos)).is_true()
+	assert_str(str(sm.LastSpatialSound)).is_equal("dd2_book_staff_twister_loop")
+	assert_float(float(sm.LastPlayedVolumeScale)).is_equal_approx(1.0, 0.0001)
+	assert_float(float(sm.GetTrackedLoopedSoundVolumeScale(loop_handle))).is_equal_approx(1.0, 0.0001)
+	# ActiveSound.Update re-evaluates style volume * SoundVolume every tick.
+	sm.SetSoundVolumeForTest(0.25)
+	sm.AdvanceSfxTimersForTest(0.016)
+	assert_float(float(sm.GetTrackedLoopedSoundVolumeScale(loop_handle))).is_equal_approx(0.25, 0.0001)
+	# Condition false stops the loop and removes it from tracked active counts.
+	_loop_condition_alive = false
+	sm.AdvanceSfxTimersForTest(0.016)
+	assert_bool(bool(sm.IsTrackedLoopedSoundActive(loop_handle))).is_false()
+	assert_int(int(sm.TrackedLoopActiveCount)).is_zero()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_BookStaffTwisterLoop"))).is_zero()
+	assert_int(int(sm.TrackedLoopStopCount)).is_equal(loop_stop_before + 1)
+	# Unconditioned loop is stopped by SoundEngine.StopTrackedSounds.
+	var loop_handle2 := int(sm.PlayTrackedLoopedSoundIdStyle("DD2_BookStaffTwisterLoop", pos))
+	assert_bool(bool(sm.IsTrackedLoopedSoundActive(loop_handle2))).is_true()
+	sm.StopTrackedSounds()
+	assert_bool(bool(sm.IsTrackedLoopedSoundActive(loop_handle2))).is_false()
+	assert_int(int(sm.TrackedLoopActiveCount)).is_zero()
+	assert_int(int(sm.TrackedSoundActiveCount)).is_zero()
+	# Looped and one-shot ActiveSounds share style maxInstances counting.
+	sm.SetSoundVolumeForTest(1.0)
+	var loop_flame := int(sm.PlayTrackedLoopedSoundIdStyle("DD2_FlameburstTowerShot", pos))
+	assert_int(loop_flame).is_greater(0)
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_FlameburstTowerShot"))).is_equal(1)
+	for i in range(5):
+		assert_bool(sm.PlayTrackedSoundIdStyle("DD2_FlameburstTowerShot", pos)).is_true()
+	assert_int(int(sm.GetActiveTrackedSoundCount("DD2_FlameburstTowerShot"))).is_equal(6)
+	var suppress_before_loop := int(sm.TrackedSoundSuppressedCount)
+	assert_bool(sm.PlayTrackedSoundIdStyle("DD2_FlameburstTowerShot", pos)).is_false()
+	assert_int(int(sm.TrackedSoundSuppressedCount)).is_equal(suppress_before_loop + 1)
+	sm.StopTrackedSounds()
+	assert_int(int(sm.TrackedSoundActiveCount)).is_zero()
 
 	assert_int(int(sm.SpatialMissingCount)).is_equal(missing_before)
 	await Helper.dispose_world(self, world)

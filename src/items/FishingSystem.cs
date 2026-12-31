@@ -478,7 +478,7 @@ public partial class FishingSystem : Node3D
 
     private static bool HasAnyEquippedAccessory(Player player, string first, string second, string third)
     {
-        foreach (var stack in player.Equipment.Accessories)
+        foreach (var stack in player.Equipment.EnumerateActiveAccessories())
         {
             if (stack.IsEmpty) continue;
             if (stack.ItemId == first || stack.ItemId == second || stack.ItemId == third)
@@ -491,7 +491,7 @@ public partial class FishingSystem : Node3D
     private static int FishingAccessorySkill(Player player)
     {
         int skill = 0;
-        foreach (var stack in player.Equipment.Accessories)
+        foreach (var stack in player.Equipment.EnumerateActiveAccessories())
         {
             if (stack.IsEmpty) continue;
             if (stack.ItemId is "AnglerEarring" or "AnglerTackleBag" or "LavaproofTackleBag")

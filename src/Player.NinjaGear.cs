@@ -45,7 +45,7 @@ public partial class Player
         get
         {
             int type = 0;
-            foreach (var stack in Equipment.Accessories)
+            foreach (var stack in Equipment.EnumerateActiveAccessories())
             {
                 if (stack == null || stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
                 if (stack.ItemId is "Tabi" or "MasterNinjaGear") type = 1;

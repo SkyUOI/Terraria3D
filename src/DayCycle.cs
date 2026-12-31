@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.achievements;
 using Terraria3D.audio;
@@ -533,7 +534,7 @@ public partial class DayCycle : Node
         return (cue, silence);
     }
 
-    private static void ApplyEquipped(items.ItemStack[] slots, ref int cue, ref bool silence)
+    private static void ApplyEquipped(IEnumerable<items.ItemStack> slots, ref int cue, ref bool silence)
     {
         foreach (var item in slots)
         {
@@ -553,8 +554,12 @@ public partial class DayCycle : Node
         // SceneMetrics applies the local player's equipment after the world scan.
         if (GetParent() is Main { Player: { } player })
         {
-            ApplyEquipped(player.Equipment.Accessories, ref cue, ref silence);
-            ApplyEquipped(player.Equipment.VanityAccessories, ref cue, ref silence);
+            ApplyEquipped(player.Equipment.EnumerateActiveAccessories(), ref cue, ref silence);
+            for (int i = 0; i < player.Equipment.VanityAccessories.Length; i++)
+            {
+                if (!player.Equipment.IsAccessorySlotUsable(i)) continue;
+                ApplyEquipped([player.Equipment.VanityAccessories[i]], ref cue, ref silence);
+            }
         }
         // Main._musicSilencerCounter is independent of the selected song.
         _silenceTicks = Mathf.Clamp(_silenceTicks + (silence ? 60 : -60) * delta, 0, 240);

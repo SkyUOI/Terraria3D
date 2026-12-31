@@ -154,12 +154,16 @@ public partial class Player
             if (!Inventory.Held.IsEmpty && !string.IsNullOrEmpty(Inventory.Held.ItemId))
                 yield return Inventory.Held.ItemId!;
         }
-        foreach (var stack in Equipment.Accessories)
+        foreach (var stack in Equipment.EnumerateActiveAccessories())
             if (stack != null && !stack.IsEmpty && !string.IsNullOrEmpty(stack.ItemId))
                 yield return stack.ItemId!;
-        foreach (var stack in Equipment.VanityAccessories)
+        for (int i = 0; i < Equipment.VanityAccessories.Length; i++)
+        {
+            if (!Equipment.IsAccessorySlotUsable(i)) continue;
+            var stack = Equipment.VanityAccessories[i];
             if (stack != null && !stack.IsEmpty && !string.IsNullOrEmpty(stack.ItemId))
                 yield return stack.ItemId!;
+        }
     }
 
     private InfoAccessFlags ComputeInfoAccessFlags()

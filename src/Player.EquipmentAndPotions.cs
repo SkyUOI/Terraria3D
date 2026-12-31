@@ -455,11 +455,12 @@ public partial class Player
         if (source.IsEmpty || string.IsNullOrEmpty(source.ItemId) || source.Type == null) return false;
         string accessoryId = source.ItemId!;
         if (source.Type.Category != ItemCategory.Accessory && accessoryId != "EchoMonolith") return false;
-        if (Equipment.HasAccessory(accessoryId)) return false;
+        if (Equipment.HasAccessoryEquippedAnywhere(accessoryId)) return false;
 
         int targetSlot = -1;
         for (int i = 0; i < Equipment.Accessories.Length; i++)
         {
+            if (!Equipment.IsAccessorySlotUsable(i)) continue;
             if (Equipment.Accessories[i].IsEmpty)
             {
                 targetSlot = i;
@@ -528,6 +529,7 @@ public partial class Player
             targetSlot = 0;
             for (int i = 0; i < Equipment.VanityAccessories.Length; i++)
             {
+                if (!Equipment.IsAccessorySlotUsable(i)) continue;
                 if (Equipment.VanityAccessories[i].IsEmpty)
                 {
                     targetSlot = i;
@@ -536,6 +538,7 @@ public partial class Player
             }
         }
         targetSlot = Math.Clamp(targetSlot, 0, Equipment.VanityAccessories.Length - 1);
+        if (!Equipment.IsAccessorySlotUsable(targetSlot)) return false;
         ItemStack previous = Equipment.VanityAccessories[targetSlot];
         Equipment.VanityAccessories[targetSlot] = new ItemStack(accessoryId, 1, source.PrefixId);
         Inventory.RemoveItem(slot, 1);

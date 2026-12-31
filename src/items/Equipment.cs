@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Terraria3D.buffs;
 
@@ -72,18 +73,37 @@ public class Equipment
     public ItemStack BodyArmor { get; set; } = ItemStack.Empty;
     public ItemStack LegsArmor { get; set; } = ItemStack.Empty;
 
-    // ── Accessory slots (5 base, expandable via Demon Heart) ──────────
+    // ── Accessory slots (5 base + Demon Heart slot 5 + Master Mode slot 6) ──
 
     public ItemStack[] Accessories { get; }
     public bool[] HiddenAccessories { get; } = new bool[AccessorySlotCount];
-    private const int AccessorySlotCount = 5;
+    private const int AccessorySlotCount = 7;
+    public const int BaseAccessorySlotCount = 5;
+
+    /// <summary>
+    /// Vanilla Player.IsItemSlotUnlockedAndUsable for armor slots 8/18 (Demon Heart,
+    /// requires extraAccessory + Expert/Master) and 9/19 (Master Mode slot, Master only).
+    /// </summary>
+    public bool DemonHeartUnlocked { get; set; }
+    public bool MasterModeSlotUnlocked { get; set; }
+    public bool IsAccessorySlotUsable(int index) =>
+        index >= 0 && index < BaseAccessorySlotCount ||
+        (index == 5 && DemonHeartUnlocked) ||
+        (index == 6 && MasterModeSlotUnlocked);
+
+    /// <summary>Equipped functional accessories in unlocked slots only.</summary>
+    public IEnumerable<ItemStack> EnumerateActiveAccessories()
+    {
+        for (int i = 0; i < Accessories.Length; i++)
+            if (IsAccessorySlotUsable(i)) yield return Accessories[i];
+    }
 
     // ── Vanity / Social slots (visual override, no stats) ─────────────
 
     public ItemStack[] VanityArmor { get; }
     public ItemStack[] VanityAccessories { get; }
     private const int VanityArmorCount = 3;
-    private const int VanityAccessoryCount = 5;
+    private const int VanityAccessoryCount = 7;
 
     // ── Equipment slots (5 special) ───────────────────────────────────
 
@@ -167,6 +187,7 @@ public class Equipment
         {
             for (int i = 0; i < Accessories.Length && i < HiddenAccessories.Length; i++)
             {
+                if (!IsAccessorySlotUsable(i)) continue;
                 var acc = Accessories[i];
                 if (!HiddenAccessories[i] || acc == null || acc.IsEmpty) continue;
                 if (acc.ItemId is "MoonCharm" or "MoonShell" or "CelestialShell") return true;
@@ -181,6 +202,7 @@ public class Equipment
         {
             for (int i = 0; i < Accessories.Length && i < HiddenAccessories.Length; i++)
             {
+                if (!IsAccessorySlotUsable(i)) continue;
                 var acc = Accessories[i];
                 if (!HiddenAccessories[i] || acc == null || acc.IsEmpty) continue;
                 if (acc.ItemId is "NeptunesShell" or "MoonShell" or "CelestialShell") return true;
@@ -254,7 +276,7 @@ public class Equipment
         get
         {
             int count = 0;
-            foreach (var acc in Accessories)
+            foreach (var acc in EnumerateActiveAccessories())
             {
                 if (acc != null && !acc.IsEmpty && IsQuiverAccessoryId(acc.ItemId))
                     count++;
@@ -308,11 +330,11 @@ public class Equipment
 
     /// <summary>Vanilla dd2Accessory flag: any of the four Old One's Army accessories grants +1 sentry and +10% summon once.</summary>
     public bool HasDd2Accessory =>
-        Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
+        EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
             "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
 
     /// <summary>Vanilla 1.4.6.2 sentry-sling accessories (items 6172/6175/6176/6177) allow carrying sentries.</summary>
-    public bool HasSentryBackpack => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
+    public bool HasSentryBackpack => EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
         "HeavySling" or "ScoutSling" or "TemplarSling" or "RoyalGuardHarness");
     /// <summary>Templar's Sling: vanilla accGolemSentryBackpack grants sentries a 10% crit chance.</summary>
     public bool HasGolemSentryBackpack => HasAccessory("TemplarSling");
@@ -439,8 +461,11 @@ public class Equipment
     public float TotalAmmoSaveChance => ComputeBonusExcludingQuivers(i => i.AmmoSaveChance) +
         _buffEffects.AmmoSaveChance;
 
-    /// <summary>Whether the player currently has a specific accessory equipped.</summary>
+    /// <summary>Whether the player currently has a specific accessory equipped in an unlocked slot.</summary>
     public bool HasAccessory(string itemId) =>
+        EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId == itemId);
+
+    public bool HasAccessoryEquippedAnywhere(string itemId) =>
         Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId == itemId);
 
     /// <summary>Regression hook: equip even vanilla deprecated/unobtainable accessories such as SharpBarb.</summary>
@@ -448,6 +473,7 @@ public class Equipment
     {
         for (int i = 0; i < Accessories.Length; i++)
         {
+            if (!IsAccessorySlotUsable(i)) continue;
             if (Accessories[i] != null && !Accessories[i].IsEmpty) continue;
             Accessories[i] = new ItemStack(itemId, 1, prefixId);
             return;
@@ -456,7 +482,7 @@ public class Equipment
     }
 
     /// <summary>Vanilla Item.shieldSlot &gt; 0 accessories that let Brand of the Inferno guard.</summary>
-    public bool HasRaisableShield => Accessories.Any(a => a != null && !a.IsEmpty && a.ItemId is
+    public bool HasRaisableShield => EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
         "CobaltShield" or "ObsidianShield" or "PaladinsShield" or "AnkhShield" or "EoCShield" or
         "SquireShield" or "FrozenShield" or "HeroShield" or "SilverShield" or "RestorationShield" or
         "RoyalGuardHarness");
@@ -595,7 +621,7 @@ public class Equipment
         defense += StatOrZero(HeadArmor, i => i.Defense);
         defense += StatOrZero(BodyArmor, i => i.Defense);
         defense += StatOrZero(LegsArmor, i => i.Defense);
-        foreach (var acc in Accessories)
+        foreach (var acc in EnumerateActiveAccessories())
         {
             defense += StatOrZero(acc, i => i.Defense);
             if (acc != null && !acc.IsEmpty && acc.PrefixId > 0)
@@ -613,7 +639,7 @@ public class Equipment
     private float SumAccessoryPrefix(Func<PrefixInfo, float> selector)
     {
         float total = 0f;
-        foreach (var acc in Accessories)
+        foreach (var acc in EnumerateActiveAccessories())
         {
             if (acc == null || acc.IsEmpty || acc.PrefixId <= 0) continue;
             var info = ItemPrefix.Get(acc.PrefixId);
@@ -628,7 +654,7 @@ public class Equipment
         total += StatOrZero(HeadArmor, selector);
         total += StatOrZero(BodyArmor, selector);
         total += StatOrZero(LegsArmor, selector);
-        foreach (var acc in Accessories)
+        foreach (var acc in EnumerateActiveAccessories())
             total += StatOrZero(acc, selector);
         return total;
     }
@@ -639,7 +665,7 @@ public class Equipment
         total += StatOrZeroF(HeadArmor, selector);
         total += StatOrZeroF(BodyArmor, selector);
         total += StatOrZeroF(LegsArmor, selector);
-        foreach (var acc in Accessories)
+        foreach (var acc in EnumerateActiveAccessories())
             total += StatOrZeroF(acc, selector);
         return total;
     }
@@ -655,7 +681,7 @@ public class Equipment
         total += StatOrZeroF(HeadArmor, selector);
         total += StatOrZeroF(BodyArmor, selector);
         total += StatOrZeroF(LegsArmor, selector);
-        foreach (var acc in Accessories)
+        foreach (var acc in EnumerateActiveAccessories())
         {
             if (acc == null || acc.IsEmpty || IsQuiverAccessoryId(acc.ItemId)) continue;
             total += StatOrZeroF(acc, selector);

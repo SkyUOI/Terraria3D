@@ -11110,8 +11110,9 @@
     },
     "DemonHeart": {
       "displayName": "DemonHeart",
-      "category": "Accessory",
+      "category": "Consumable",
       "maxStack": 1,
+      "isConsumable": true,
       "icon": "Item_3335",
       "price": 100000,
       "researchCount": 1,

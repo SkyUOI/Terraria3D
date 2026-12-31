@@ -368,7 +368,7 @@ public static class PlayerAppearance
 
         int wing = -1, back = -1, front = -1, shoe = -1, waist = -1, shield = -1,
             neck = -1, handOn = -1, handOff = -1, face = -1, balloon = -1;
-        int slots = Math.Min(5, equipment.Accessories?.Length ?? 0);
+        int slots = Math.Min(7, equipment.Accessories?.Length ?? 0);
         for (int i = 0; i < slots; i++)
         {
             ItemStack? visible = null;
@@ -985,7 +985,7 @@ public static class PlayerAppearance
         style ??= new CharacterStyle();
         int hiddenMask = 0;
         if (eq?.HiddenAccessories != null)
-            for (int i = 0; i < Math.Min(5, eq.HiddenAccessories.Length); i++)
+            for (int i = 0; i < Math.Min(7, eq.HiddenAccessories.Length); i++)
                 if (eq.HiddenAccessories[i]) hiddenMask |= 1 << i;
 
         var sb = new StringBuilder(256);
@@ -1018,6 +1018,12 @@ public static class PlayerAppearance
         Add(dyeId ?? string.Empty);
         Add(hairDyeId ?? string.Empty);
         Add(Math.Clamp(team, 0, 5).ToString(CultureInfo.InvariantCulture));
+        // Backwards-compatible trailing fields (indices 28..31): Demon Heart / Master Mode
+        // accessory slot 5,6 vanity + functional accessories; old payloads omit them.
+        for (int i = 5; i < 7; i++)
+            Add(Id(eq?.VanityAccessories is { } va && i < va.Length ? va[i] : null));
+        for (int i = 5; i < 7; i++)
+            Add(Id(eq?.Accessories is { } acc && i < acc.Length ? acc[i] : null));
         return sb.ToString();
     }
 
@@ -1074,13 +1080,17 @@ public static class PlayerAppearance
             equipment.Accessories[i] = Make(parts[19 + i]);
         if (parts.Length > 24 &&
             int.TryParse(parts[24], NumberStyles.Integer, CultureInfo.InvariantCulture, out int mask))
-            for (int i = 0; i < 5 && i < equipment.HiddenAccessories.Length; i++)
+            for (int i = 0; i < 7 && i < equipment.HiddenAccessories.Length; i++)
                 equipment.HiddenAccessories[i] = (mask & (1 << i)) != 0;
         if (parts.Length > 25) dyeId = parts[25].Trim();
         if (parts.Length > 26) hairDyeId = parts[26].Trim();
         if (parts.Length > 27 &&
             int.TryParse(parts[27], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedTeam))
             team = Math.Clamp(parsedTeam, 0, 5);
+        for (int i = 0; i < 2 && 28 + i < parts.Length; i++)
+            equipment.VanityAccessories[5 + i] = Make(parts[28 + i]);
+        for (int i = 0; i < 2 && 30 + i < parts.Length; i++)
+            equipment.Accessories[5 + i] = Make(parts[30 + i]);
         style = ApplyHairDye(style, hairDyeId, team);
         return true;
     }

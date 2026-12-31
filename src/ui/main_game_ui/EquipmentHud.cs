@@ -15,12 +15,12 @@ public partial class MainGameUi
     private Control _miscPage = null!;
     private DefenseCounterView _defenseShield = null!;
     private double _defenseTime;
-    private readonly SlotWidget[] _equipSlots = new SlotWidget[8];
-    private readonly SlotWidget[] _vanitySlots = new SlotWidget[8];
-    private readonly SlotWidget[] _dyeSlots = new SlotWidget[8];
+    private readonly SlotWidget[] _equipSlots = new SlotWidget[10];
+    private readonly SlotWidget[] _vanitySlots = new SlotWidget[10];
+    private readonly SlotWidget[] _dyeSlots = new SlotWidget[10];
     private readonly SlotWidget[] _miscSlots = new SlotWidget[5];
     private readonly SlotWidget[] _utilityDyeSlots = new SlotWidget[5];
-    private readonly TextureButton[] _eyes = new TextureButton[5];
+    private readonly TextureButton[] _eyes = new TextureButton[7];
     private readonly TextureButton[] _sets = new TextureButton[3];
     private readonly Texture2D?[] _setIcons = new Texture2D?[6];
 
@@ -40,7 +40,7 @@ public partial class MainGameUi
         var misc = ImageAction(_equipLayer, "Equipment", LocalAssets.Image("UI/DisplaySlots_2"), 106, -32,
             () => TogglePage(_miscPage), LocalAssets.Image("UI/DisplaySlots_3"));
         Hint(misc, () => Ui(45));
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 10; i++)
         {
             int row = i;
             float y = Mathf.Floor(i * Pitch) + (i >= 3 ? 4 : 0);
@@ -77,17 +77,10 @@ public partial class MainGameUi
         // Main.DrawDefenseCounter: vector = (inventoryX - 10 - 47 - 47 - 14,
         // inventoryY + Inventory_Back.Height * 0.5), frame 52x48 scaled 0.85,
         // hitbox CenteredRectangle(vector, frame.Size()) = 52x48.
-        Vector2 lastEquip = _equipSlots[^1].Root.Position;
-        Vector2 defenseCenter = new(
-            lastEquip.X - 10f - 47f - 47f - 14f,
-            lastEquip.Y + 52f * 0.5f);
-        _defenseShield = new DefenseCounterView
-        {
-            Name = "DefenseBadge",
-            Position = defenseCenter - new Vector2(DefenseCounterView.HitboxWidth, DefenseCounterView.HitboxHeight) * 0.5f,
-        };
+        _defenseShield = new DefenseCounterView { Name = "DefenseBadge" };
         _armorPage.AddChild(_defenseShield);
         Hint(_defenseShield, () => _defenseShield.DefenseTooltip);
+        RefreshExtraAccessorySlotLayout();
 
         int[] ghosts = [4, 13, 10, 7, 17];
         int[] captions = [92, 94, 93, 91, 90];
@@ -172,8 +165,58 @@ public partial class MainGameUi
     private void LayoutEquipment()
     {
         var extent = _hudRoot.Size;
-        float top = Math.Min(_minimap.CornerVisible ? 430 : 174, extent.Y - 448);
+        int extraRows = Player?.ExtraAccessoryRowsVisible ?? 0;
+        float top = Math.Min(_minimap.CornerVisible ? 430 : 174,
+            extent.Y - 448 - extraRows * Pitch);
         _equipLayer.Position = new Vector2(extent.X - 186, top);
+    }
+
+    /// <summary>
+    /// Vanilla Demon Heart / Master Mode extra accessory rows: slot 5 is row 8 and slot 6 is
+    /// row 9. Locked extra rows are hidden; when only the Master Mode slot is usable it packs
+    /// directly below row 7. Repositions the defense badge beside the last visible row.
+    /// </summary>
+    private void RefreshExtraAccessorySlotLayout()
+    {
+        if (_equipSlots[9] == null || _defenseShield == null) return;
+        bool demon = false;
+        bool master = false;
+        if (Player != null && IsInstanceValid(Player))
+        {
+            var eq = Player.Equipment;
+            demon = eq.IsAccessorySlotUsable(5);
+            master = eq.IsAccessorySlotUsable(6);
+        }
+        float row8Y = Mathf.Floor(8 * Pitch) + 4;
+        float row9Y = demon ? Mathf.Floor(9 * Pitch) + 4 : row8Y;
+        SetExtraAccessoryRow(8, demon, row8Y, 5);
+        SetExtraAccessoryRow(9, master, row9Y, 6);
+        PositionDefenseBadgeForRow(master ? (demon ? 9 : 8) : 7);
+    }
+
+    private void SetExtraAccessoryRow(int row, bool visible, float y, int eyeIndex)
+    {
+        _equipSlots[row].Root.Visible = visible;
+        _vanitySlots[row].Root.Visible = visible;
+        _dyeSlots[row].Root.Visible = visible;
+        _equipSlots[row].Root.Position = new Vector2(94, y);
+        _vanitySlots[row].Root.Position = new Vector2(47, y);
+        _dyeSlots[row].Root.Position = new Vector2(0, y);
+        if (eyeIndex >= 0 && eyeIndex < _eyes.Length && _eyes[eyeIndex] != null)
+        {
+            _eyes[eyeIndex].Visible = visible;
+            _eyes[eyeIndex].Position = new Vector2(128, y - 2);
+        }
+    }
+
+    private void PositionDefenseBadgeForRow(int row)
+    {
+        Vector2 lastEquip = _equipSlots[row].Root.Position;
+        Vector2 defenseCenter = new(
+            lastEquip.X - 10f - 47f - 47f - 14f,
+            lastEquip.Y + 52f * 0.5f);
+        _defenseShield.Position = defenseCenter -
+            new Vector2(DefenseCounterView.HitboxWidth, DefenseCounterView.HitboxHeight) * 0.5f;
     }
 
     private Npc? _housingSelectedNpc;
@@ -433,6 +476,7 @@ public partial class MainGameUi
     private void RefreshEquipment()
     {
         var eq = Player.Equipment;
+        RefreshExtraAccessorySlotLayout();
         for (int row = 0; row < _equipSlots.Length; row++)
         {
             BindStack(_equipSlots[row], GetEquipSlot(eq, row, false));
@@ -446,6 +490,11 @@ public partial class MainGameUi
         for (int i = 0; i < misc.Length; i++) BindStack(_miscSlots[i], misc[i]);
         _defenseShield.SetState(Player.MainScene?.WorldDifficulty ?? "Classic",
             Player.EffectiveDefense, _defenseTime);
+        if (_minimap != null && _hudRoot != null)
+        {
+            LayoutEquipment();
+            LayoutSettingsButton();
+        }
     }
 
     private void UpdateDefenseCounter(float delta)

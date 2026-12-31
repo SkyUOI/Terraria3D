@@ -266,7 +266,7 @@ public partial class Player
 
     public int GetEquippedAccessoryPrefixForTest(string itemId)
     {
-        foreach (var acc in Equipment.Accessories)
+        foreach (var acc in Equipment.EnumerateActiveAccessories())
             if (!acc.IsEmpty && acc.ItemId == itemId) return acc.PrefixId;
         return -1;
     }

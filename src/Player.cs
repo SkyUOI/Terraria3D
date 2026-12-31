@@ -787,6 +787,7 @@ public partial class Player : CharacterBody3D, IDamageable
         RainbowBoulderPet = new RainbowBoulderPetCompanion { Name = "RainbowBoulderPet", OwnerPlayer = this };
         AddChild(RainbowBoulderPet);
         SetupHeldItemViewModel();
+        SyncAccessorySlotUsability();
         RefreshAppearance();
     }
 

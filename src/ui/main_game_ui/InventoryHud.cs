@@ -277,7 +277,8 @@ public partial class MainGameUi
         float posX = _hudRoot.Size.X - 110f;
         float posY = _hudRoot.Size.Y - 20f;
         int minimapHeight = _minimap != null && _minimap.CornerVisible ? 256 : 0;
-        float equipmentBottom = 174f + minimapHeight + 47.6f * 8f;
+        int extraRows = Player != null && IsInstanceValid(Player) ? Player.ExtraAccessoryRowsVisible : 0;
+        float equipmentBottom = 174f + minimapHeight + 47.6f * (8f + extraRows);
         if (posY - 28f <= equipmentBottom)
         {
             posX -= 140f;

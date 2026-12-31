@@ -32,7 +32,12 @@ public partial class Main : Node3D
     public void SetWorldSeed(uint seed) => WorldSeed = seed;
     public string WorldSize { get; set; } = "Medium";
     public string WorldDifficulty { get; set; } = "Classic";
-    public void SetWorldDifficulty(string difficulty) => WorldDifficulty = string.IsNullOrEmpty(difficulty) ? "Classic" : difficulty;
+    public void SetWorldDifficulty(string difficulty)
+    {
+        WorldDifficulty = string.IsNullOrEmpty(difficulty) ? "Classic" : difficulty;
+        if (Player != null && GodotObject.IsInstanceValid(Player))
+            Player.SyncAccessorySlotUsability();
+    }
     public bool IsExpertOrMaster => WorldDifficulty is "Expert" or "Master";
     [Export]
     public MainGameUi MainGameUi { get; set; }

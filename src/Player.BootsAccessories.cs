@@ -80,7 +80,7 @@ public partial class Player
         bool desertBoots = false;
         bool jumpBoostFlag = false;
         BootRunVisual visual = BootRunVisual.None;
-        foreach (var stack in Equipment.Accessories)
+        foreach (var stack in Equipment.EnumerateActiveAccessories())
         {
             if (stack == null || stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
             switch (stack.ItemId)

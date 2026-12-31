@@ -66,6 +66,8 @@ public class PlrData(string name)
     public bool UsedGummyWorm { get; set; }
     public bool UsedAmbrosia { get; set; }
     public bool AteArtisanBread { get; set; }
+    // Vanilla Player save field extraAccessory (Demon Heart 6th accessory slot).
+    public bool ExtraAccessory { get; set; }
     // Vanilla Player.SpawnX/SpawnY bed spawn point (3D world-space coordinates).
     public bool HasBedSpawnPoint { get; set; }
     public float BedSpawnX { get; set; }
@@ -177,6 +179,7 @@ public class PlrFile
             UsedGummyWorm = player.UsedGummyWorm,
             UsedAmbrosia = player.UsedAmbrosia,
             AteArtisanBread = player.AteArtisanBread,
+            ExtraAccessory = player.ExtraAccessory,
             HasBedSpawnPoint = player.HasBedSpawnPoint,
             BedSpawnX = player.BedSpawnPosition.X,
             BedSpawnY = player.BedSpawnPosition.Y,
@@ -311,6 +314,7 @@ public class PlrFile
         DeserializeInto(data.Mount, player.Equipment.Mount);
         DeserializeInto(data.Hook, player.Equipment.Hook);
         player.AppliedDyeId = data.AppliedDyeId ?? string.Empty;
+        player.RestoreExtraAccessory(data.ExtraAccessory);
 
         // Restore buffs
         DeserializeBuffs(data.ActiveBuffs, player.Buffs);

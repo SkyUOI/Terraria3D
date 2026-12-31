@@ -105,6 +105,7 @@ public partial class Player
         var main = _main;
         if (main == null) return false;
         if (TryUsePermanentBoosterItem(selected)) return true;
+        if (TryUseDemonHeartItem(selected)) return true;
         switch (itemId)
         {
             case "SlimeCrown":

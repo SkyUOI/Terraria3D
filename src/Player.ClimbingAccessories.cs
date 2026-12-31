@@ -41,7 +41,7 @@ public partial class Player
         get
         {
             int count = 0;
-            foreach (var stack in Equipment.Accessories)
+            foreach (var stack in Equipment.EnumerateActiveAccessories())
             {
                 if (stack == null || stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
                 switch (stack.ItemId)
@@ -68,7 +68,7 @@ public partial class Player
     {
         get
         {
-            foreach (var stack in Equipment.Accessories)
+            foreach (var stack in Equipment.EnumerateActiveAccessories())
                 if (!stack.IsEmpty && stack.ItemId is "FrogWebbing" or "FrogGear") return true;
             return false;
         }
@@ -79,9 +79,10 @@ public partial class Player
         get
         {
             float boost = 0f;
-            foreach (var stack in Equipment.Accessories)
+            foreach (var stack in Equipment.EnumerateActiveAccessories())
                 if (!stack.IsEmpty && stack.ItemId is "FrogWebbing" or "FrogGear")
                     boost += FrogClimbJumpSpeedBoostPx;
+            // EnumerateActiveAccessories excludes locked Demon Heart / Master slots.
             return boost;
         }
     }
@@ -91,7 +92,7 @@ public partial class Player
         get
         {
             int blocks = 0;
-            foreach (var stack in Equipment.Accessories)
+            foreach (var stack in Equipment.EnumerateActiveAccessories())
                 if (!stack.IsEmpty && stack.ItemId is "FrogWebbing" or "FrogGear")
                     blocks += FrogClimbExtraFallBlocks;
             return blocks;

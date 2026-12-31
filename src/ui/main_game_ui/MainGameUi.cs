@@ -695,6 +695,8 @@ public partial class MainGameUi : Control
     {
         if (!PlayerInventoryOpen || !IsSlotPress(ev)) return;
         var eq = Player.Equipment;
+        if (row < 0 || row >= 3 + eq.Accessories.Length) return;
+        if (row >= 8 && !eq.IsAccessorySlotUsable(row - 3)) return;
         ItemStack current = GetEquipSlot(eq, row, isVanity);
         if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Right })
         {

@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 
@@ -21,6 +22,9 @@ public partial class BetsyBossProjectile : BossHazardProjectile
     public float AgeSeconds => _age;
     public float FlameLength { get; private set; }
     public bool DamageActive { get; private set; }
+    /// <summary>Vanilla Projectile 686 Kill_Inner tracked DD2_BetsyFireballImpact.</summary>
+    public bool ImpactCuePlayed { get; private set; }
+    public Vector3 ImpactCuePosition { get; private set; }
 
     public float FlameStart { get; private set; }
 
@@ -150,6 +154,7 @@ public partial class BetsyBossProjectile : BossHazardProjectile
         _age += dt;
         if (_age >= LifeSeconds)
         {
+            PlayImpactCueOnce();
             QueueFree();
             return;
         }
@@ -192,9 +197,18 @@ public partial class BetsyBossProjectile : BossHazardProjectile
                 if (Damage > 0)
                     TargetPlayer.TakeDamage(Damage, Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward, 4f,
                         DamageType.Contact, DeathSource);
+                PlayImpactCueOnce();
                 QueueFree();
             }
         }
+    }
+
+    private void PlayImpactCueOnce()
+    {
+        if (ImpactCuePlayed || Kind == "FlameBreath") return;
+        ImpactCuePlayed = true;
+        ImpactCuePosition = GlobalPosition;
+        SoundManager.PlayTrackedSoundIdStyle("DD2_BetsyFireballImpact", ImpactCuePosition);
     }
 
     public static Color BetsyFlameTint(float t)

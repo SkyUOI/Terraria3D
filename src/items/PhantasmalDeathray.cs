@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 
@@ -37,6 +38,9 @@ public partial class PhantasmalDeathray : Node3D
     public float CurrentWidth => 36f * PixelsToMeters * BeamScale;
     public int HitCount { get; private set; }
     public int SweepSign { get; private set; } = -1;
+    /// <summary>Vanilla Projectile 455 first-tick legacy type 29 style 104 (Zombie_104).</summary>
+    public bool SpawnSoundPlayed { get; private set; }
+    public Vector3 SpawnSoundPosition { get; private set; }
 
     private float _ageTicks;
     private float _initialOffset;
@@ -136,6 +140,12 @@ public partial class PhantasmalDeathray : Node3D
         {
             QueueFree();
             return;
+        }
+        if (!SpawnSoundPlayed)
+        {
+            SpawnSoundPlayed = true;
+            SpawnSoundPosition = GlobalPosition;
+            SoundManager.PlayLegacyNamedCue("Zombie_104", SpawnSoundPosition);
         }
         _ageTicks += dt * TicksPerSecond;
         if (_ageTicks >= LifetimeTicks)

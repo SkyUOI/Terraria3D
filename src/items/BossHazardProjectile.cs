@@ -367,7 +367,7 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_128" or "Projectile_129" or "Projectile_177" => "Item_28",
         "Projectile_174" or "Projectile_176" or "Projectile_275" or "Projectile_276" or
             "Projectile_288" or "Projectile_472" or "Projectile_498" or "Projectile_572" or
-            "Projectile_811" => "Item_17",
+            "Projectile_676" or "Projectile_811" => "Item_17",
         "Projectile_180" or "Projectile_302" => "Item_11",
         "Projectile_240" => "Item_14",
         "Projectile_300" or "Projectile_345" or "Projectile_346" => "Item_1",
@@ -403,7 +403,7 @@ public partial class BossHazardProjectile : Node3D
     {
         "Projectile_1" or "Projectile_31" or "Projectile_81" or "Projectile_82" or
             "Projectile_270" or "Projectile_275" or "Projectile_276" or "Projectile_471" or
-            "Projectile_508" => "Dig_0",
+            "Projectile_508" or "Projectile_662" or "Projectile_685" => "Dig_0",
         "Projectile_44" or "Projectile_83" or "Projectile_84" or "Projectile_96" or
             "Projectile_100" or "Projectile_115" or "Projectile_180" or "Projectile_257" or
             "Projectile_259" or "Projectile_302" => "Item_10",
@@ -415,6 +415,7 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_454" => "NPC_Killed_6",
         "Projectile_501" => "Shatter",
         "Projectile_539" => "NPC_Killed_7",
+        "Projectile_681" => "DD2_GoblinBomb",
         _ => string.Empty,
     };
 
@@ -839,12 +840,18 @@ public partial class BossHazardProjectile : Node3D
             main.Network?.NotifyBossProjectileRemoved(this);
     }
 
+    private static void PlayResolvedCue(string cueName, Vector3 position)
+    {
+        if (SoundManager.TryPlayLegacyNamedCue(cueName, position)) return;
+        SoundManager.PlaySoundIdStyle(cueName, position);
+    }
+
     private void PlayKillCueOnce()
     {
         if (KillCuePlayed || string.IsNullOrEmpty(KillCueName)) return;
         KillCuePlayed = true;
         KillCuePosition = GlobalPosition;
-        SoundManager.PlayLegacyNamedCue(KillCueName, KillCuePosition);
+        PlayResolvedCue(KillCueName, KillCuePosition);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -854,7 +861,7 @@ public partial class BossHazardProjectile : Node3D
         {
             SpawnSoundPlayed = true;
             SpawnSoundPosition = GlobalPosition;
-            SoundManager.PlayLegacyNamedCue(SpawnSoundName, SpawnSoundPosition);
+            PlayResolvedCue(SpawnSoundName, SpawnSoundPosition);
         }
         if (TreeShakeProjectileId != 0)
         {

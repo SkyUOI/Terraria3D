@@ -39,6 +39,34 @@ func _recent_feed_contains(ui: Node, text: String) -> bool:
 	return false
 
 
+func test_sandstorm_wind_pushed_horizontal_movement() -> void:
+	var holder: Array = await _spawn_world()
+	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
+	var events = world.WorldEvents
+	# Player at open spawn: no backwall; force ZoneSandstorm for deterministic movement.
+	events.SetSandstormZoneForTest(true)
+	events.SetWindForTest(0.7, 0.7)
+	var pushed: Vector3 = player.ApplyHorizontalMovementForTest(Vector3.ZERO, Vector3.ZERO, 1.0 / 60.0)
+	# 0.06 * 1.37 (|wind|>0.5) = 0.0822 px/tick; 1 tick -> 0.0822 * 1.875 world/s.
+	assert_float(float(pushed.x)).is_equal_approx(0.0822 * 1.875, 0.001)
+	assert_bool(bool(player.SandstormWindPushed)).is_true()
+	# Steering applies *0.8 clamp; compare same movement with/without sandstorm push.
+	events.SetSandstormZoneForTest(false)
+	var baseline: Vector3 = player.ApplyHorizontalMovementForTest(Vector3.ZERO, Vector3.RIGHT, 1.0 / 60.0)
+	events.SetSandstormZoneForTest(true)
+	var steered: Vector3 = player.ApplyHorizontalMovementForTest(Vector3.ZERO, Vector3.RIGHT, 1.0 / 60.0)
+	assert_float(absf((float(steered.x) - float(baseline.x)) - 0.0822 * 0.8 * 1.875)).is_less(0.005)
+	# Outside Sandstorm no push.
+	events.SetSandstormZoneForTest(false)
+	var idle: Vector3 = player.ApplyHorizontalMovementForTest(Vector3.ZERO, Vector3.ZERO, 1.0 / 60.0)
+	assert_float(absf(float(idle.x))).is_less(0.0001)
+	assert_bool(bool(player.SandstormWindPushed)).is_false()
+	events.StopSandstorm()
+	events.SetWindForTest(0.0, 0.0)
+	await Helper.dispose_world(self, world)
+
+
 func test_weather_wind_thunder_and_sandstorm_parity() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]

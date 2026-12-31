@@ -459,7 +459,7 @@ public partial class Player
             if (Math.Abs(velocity.Y) > 0.0001f) windPx *= 1.5f;
             bool steering = Math.Abs(direction.X) > 0.0001f || Math.Abs(direction.Z) > 0.0001f;
             if (steering) windPx = Mathf.Clamp(windPx * 0.8f, -0.072f, 0.072f);
-            velocity.X += windPx * PlayerMovementRules.PxPerTickToWorldPerSec * dt;
+            velocity.X += windPx * PlayerMovementRules.PxPerTick2ToWorldPerSec2 * dt;
             SandstormWindPushed = true;
         }
         else
@@ -469,4 +469,11 @@ public partial class Player
     }
 
     public bool SandstormWindPushed { get; private set; }
+
+    public Vector3 ApplyHorizontalMovementForTest(Vector3 velocity, Vector3 direction, float dt)
+    {
+        var result = velocity;
+        ApplyHorizontalMovement(ref result, direction, dt, true, false, 1f);
+        return result;
+    }
 }

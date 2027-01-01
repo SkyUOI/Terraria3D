@@ -174,11 +174,7 @@ public partial class Boss : Entity
     private float _deerBaseDamage;
     private int _deerBaseDefense;
     private bool _deerStatsCaptured;
-    private int _deerState;
-    private float _deerStateTimer;
-    private int _deerCloseSpikeCount;
-    private float _deerFadeCharge;
-    private float _deerShadowClock;
+    private Ai123State _deerAi;
     private float _deerAnimClock;
     private int _deerLastFrame = -1;
     private Vector3 _deerVelocity;
@@ -186,7 +182,6 @@ public partial class Boss : Entity
     private Vector3 _deerHome;
     private bool _deerHomeSet;
     private float _deerHalfHeight = 2.76f;
-    private float _deerTimeLeftTicks = 86400f;
 
     public const float MoonLordDeathDurationSeconds = 10f;
     public bool MoonLordDeathStarted => _moonLordDeathStarted;
@@ -384,9 +379,9 @@ public partial class Boss : Entity
     public int QueenSlimeShockwavesSpawned { get; private set; }
     public int QueenSlimeGelVolleys { get; private set; }
     public int QueenSlimeTeleports { get; private set; }
-    public int DeerclopsState => _deerState;
-    public float DeerclopsFadeCharge => _deerFadeCharge;
-    public int DeerclopsCloseSpikeCount => _deerCloseSpikeCount;
+    public int DeerclopsState => _deerAi.State;
+    public float DeerclopsFadeCharge => _deerAi.FadeCharge;
+    public int DeerclopsCloseSpikeCount => (int)_deerAi.CloseSpikeCount;
     public string LastDeerclopsAttack { get; private set; } = string.Empty;
     public int DeerclopsAttackCount { get; private set; }
     public int DeerclopsSpikesSpawned { get; private set; }
@@ -394,7 +389,7 @@ public partial class Boss : Entity
     public int DeerclopsShadowHandsSpawned { get; private set; }
     public int DeerclopsSlowApplications { get; private set; }
     public int DeerclopsTeleports { get; private set; }
-    public float DeerclopsTimeLeftTicks => _deerTimeLeftTicks;
+    public float DeerclopsTimeLeftTicks => _deerAi.TimeLeftTicks;
     public float DeerclopsHalfHeight => _deerHalfHeight;
     public int BetsyState => _ai110Active ? (int)_ai110State.Ai0 : 0;
     public int BetsyAttackIndex => _ai110Active ? (int)_ai110State.Ai3 : 0;
@@ -850,11 +845,15 @@ public partial class Boss : Entity
             CollisionMask = 0;
             CollisionLayer = 1;
             CaptureDeerclopsBaseStats();
-            _deerState = 0;
-            _deerStateTimer = 0f;
-            _deerCloseSpikeCount = 0;
-            _deerFadeCharge = 0f;
-            _deerShadowClock = 0f;
+            _deerAi = new Ai123State
+            {
+                State = 0,
+                Timer = 0f,
+                CloseSpikeCount = 0f,
+                ShadowClock = 0f,
+                FadeCharge = 0f,
+                TimeLeftTicks = 86400f,
+            };
             _deerVelocity = Vector3.Zero;
             _deerGrounded = false;
             _deerHome = GlobalPosition;

@@ -27,7 +27,7 @@ public partial class Boss
         _deerBaseDefense = Health?.Defense ?? 0;
         if (BossCatalog.TryGet(TypeId, out var def))
             _deerHalfHeight = 240f * def.PixelWorldSize * 0.5f;
-        _deerTimeLeftTicks = 86400f;
+        _deerAi.TimeLeftTicks = 86400f;
     }
 
     // Extra terrain/VFX/pet-gap fields for COM-21 Deerclops parity.
@@ -40,12 +40,6 @@ public partial class Boss
     private float _deerShakeTrauma;
     private Camera3D? _deerShakeCamera;
     private float _deerIceSoundCooldown;
-    private bool _deerStartShakeDone;
-    private bool _deerSecondScreamDone;
-    private bool _deerLateScreamDone;
-    private bool _deerRubbleSoundDone;
-    private bool _deerShadowHandsDone;
-    private bool _deerTeleportedDone;
     private const float DeerGravity = 38f;
     private const float DeerJumpSpeed = 13.5f;
     private const float DeerMaxFallSpeed = 24f;
@@ -70,7 +64,8 @@ public partial class Boss
     public int DeerclopsAuraFrame { get; private set; }
 
     /// <summary>Force the fade-charge value (0..30) for deterministic tests/showcases.</summary>
-    public void ForceDeerclopsFadeCharge(float value) => _deerFadeCharge = Mathf.Clamp(value, 0f, 30f);
+    public void ForceDeerclopsFadeCharge(float value) =>
+        _deerAi.FadeCharge = Mathf.Clamp(value, 0f, 30f);
 
     private void SetupDeerclopsAura()
     {
@@ -312,18 +307,8 @@ public partial class Boss
         _ => "Idle",
     };
 
-    private void EnterDeerState(int state, string attackName = "")
+    private void ApplyDeerStateVisuals(int state, string attackName)
     {
-        _deerState = state;
-        _deerStateTimer = 0f;
-        _deerStartShakeDone = false;
-        _deerSecondScreamDone = false;
-        _deerLateScreamDone = false;
-        _deerRubbleSoundDone = false;
-        _deerShadowHandsDone = false;
-        _deerTeleportedDone = false;
-        if (state is 2 or 3 or 5 or 6 or 7 or 8)
-            _deerCloseSpikeCount = 0;
         if (state is 1 or 2 or 4)
         {
             _deerFacing = FlatTowardPlayer();
@@ -338,8 +323,15 @@ public partial class Boss
             LastDeerclopsAttack = attackName;
             DeerclopsAttackCount++;
         }
-        if (state is 1 or 2 or 4)
-            PlayDeerclopsScreamSfx();
+    }
+
+    private void EnterDeerState(int state, string attackName = "")
+    {
+        _deerAi.State = state;
+        _deerAi.Timer = 0f;
+        if (state is 2 or 3 or 5 or 6 or 7 or 8)
+            _deerAi.CloseSpikeCount = 0f;
+        ApplyDeerStateVisuals(state, attackName);
     }
 
     /// <summary>Force a Deerclops AI_123 state (tests/showcase).</summary>
@@ -351,13 +343,13 @@ public partial class Boss
         {
             case "Idle": EnterDeerState(0); break;
             case "ForwardSpikes":
-                _deerCloseSpikeCount = 1;
+                _deerAi.CloseSpikeCount = 1f;
                 EnterDeerState(1, "ForwardSpikes");
                 break;
             case "GroundSlam": EnterDeerState(2, "GroundSlam"); break;
             case "SlowRoar": EnterDeerState(3, "SlowRoar"); break;
             case "BothSidesSpikes":
-                _deerCloseSpikeCount = 2;
+                _deerAi.CloseSpikeCount = 2f;
                 EnterDeerState(4, "BothSidesSpikes");
                 break;
             case "ShadowHands": EnterDeerState(5, "ShadowHands"); break;
@@ -637,285 +629,138 @@ public partial class Boss
         {
             _deerHome = GlobalPosition;
             _deerHomeSet = true;
+            _deerAi.TimeLeftTicks = 86400f;
         }
-        _deerTimeLeftTicks = Mathf.Max(0f, _deerTimeLeftTicks - dt * 60f);
         _deerIceSoundCooldown = Mathf.Max(0f, _deerIceSoundCooldown - dt);
-        float ticks = dt * 60f;
 
         float hpFrac = Health != null && Health.MaxHealth > 0
-            ? (float)Health.CurrentHealth / Health.MaxHealth
+            ? Mathf.Clamp((float)Health.CurrentHealth / Health.MaxHealth, 0f, 1f)
             : 1f;
         Vector3 playerCenter = Player.GlobalPosition + Vector3.Up * 0.85f;
-        float distanceToPlayer = GlobalPosition.DistanceTo(playerCenter);
-        bool far = distanceToPlayer >= 450f * DeerPixelMeters;
-        _deerFadeCharge = Mathf.Clamp(_deerFadeCharge + (far ? ticks : -ticks), 0f, 30f);
-        bool immune = _deerFadeCharge >= 30f;
-
-        // Expert/Master SpawnPassiveShadowHands: 80 ticks at full HP down to 40 at 0% HP.
-        if (DeerclopsExpertMode())
+        const float px = DeerPixelMeters;
+        float bossCx = GlobalPosition.X / px;
+        float bossCy = -GlobalPosition.Y / px;
+        float bossTopY = -(GlobalPosition.Y + _deerHalfHeight) / px;
+        float bossBottomY = -(GlobalPosition.Y - _deerHalfHeight) / px;
+        float targetCx = playerCenter.X / px;
+        float targetCy = -playerCenter.Y / px;
+        float vxScreen = _deerHorizontal.X / px / 60f;
+        float vyScreen = -_deerVelocity.Y / px / 60f;
+        float homePointY = -(_deerHome.Y - _deerHalfHeight) / px;
+        float distBossHome = new Vector2(GlobalPosition.X - _deerHome.X,
+            GlobalPosition.Z - _deerHome.Z).Length() / px;
+        float distPlayerHome = new Vector2(Player.GlobalPosition.X - _deerHome.X,
+            Player.GlobalPosition.Z - _deerHome.Z).Length() / px;
+        bool targetAlive = !Player.IsDead;
+        var ctx = new Ai123Context
         {
-            _deerShadowClock += ticks;
-            float interval = 40f + 40f * hpFrac;
-            if (_deerShadowClock >= interval)
+            ExpertMode = DeerclopsExpertMode(),
+            HomeSet = _deerHomeSet,
+            TargetValid = true,
+            TargetAlive = targetAlive,
+            PlayerInSnow = Player.IsInSnowZone(),
+            PlayerCanReceiveSlow = targetAlive && !Player.HasBuff("Slow"),
+            LifeFraction = hpFrac,
+            TargetCenterXPx = targetCx,
+            TargetCenterYPx = targetCy,
+            TargetWidthPx = 20f,
+            TargetHeightPx = 42f,
+            BossCenterXPx = bossCx,
+            BossCenterYPx = bossCy,
+            BossTopYPx = bossTopY,
+            BossBottomYPx = bossBottomY,
+            BossVelocityXPxPerTick = vxScreen,
+            BossVelocityYPxPerTick = vyScreen,
+            DistanceBossCenterToHomePx = distBossHome,
+            DistancePlayerToHomePx = distPlayerHome,
+            HomePointYPx = homePointY,
+        };
+        var events = new Ai123Events();
+        int oldState = _deerAi.State;
+        _deerAi = StepDeerclopsAi123(_deerAi, ctx, ref events);
+        if (_deerAi.State != oldState)
+        {
+            string name = _deerAi.State == 0 ? string.Empty : DeerclopsStateName(_deerAi.State);
+            ApplyDeerStateVisuals(_deerAi.State, name);
+        }
+        if (events.ResetVelocityX)
+            _deerVelocity.X = 0f;
+        if (events.Scream) PlayDeerclopsScreamSfx();
+        if (events.SecondScream) PlayDeerclopsScreamSfx();
+        if (events.CameraPunchUp) AddDeerclopsShake(0.65f);
+        if (events.CameraPunchDown) AddDeerclopsShake(0.8f);
+        if (events.CameraPunchRandom) AddDeerclopsShake(0.45f);
+        if (events.RubbleSound) PlayDeerclopsRubbleSfx();
+        if (events.SlowPulse)
+        {
+            AddDeerclopsShake(0.5f);
+            if (targetAlive && !Player.HasBuff("Slow") &&
+                GlobalPosition.DistanceTo(playerCenter) < 800f * px)
             {
-                _deerShadowClock = 0f;
-                SpawnDeerclopsShadowHand();
+                Player.ApplyBuff("Slow", 12f);
+                DeerclopsSlowApplications++;
             }
         }
-        else
+        if (events.ForwardSpikeStart < events.ForwardSpikeEnd)
         {
-            _deerShadowClock = 0f;
+            for (int i = events.ForwardSpikeStart; i < events.ForwardSpikeEnd; i++)
+                SpawnDeerclopsSpike(GlobalPosition, _deerFacing, (3 + i) * 0.5f);
+        }
+        if (events.BothSidesSpikeStart < events.BothSidesSpikeEnd)
+        {
+            for (int i = events.BothSidesSpikeStart; i < events.BothSidesSpikeEnd && i < 15; i++)
+            {
+                SpawnDeerclopsSpike(GlobalPosition, _deerFacing, i * 0.5f);
+                SpawnDeerclopsSpike(GlobalPosition, -_deerFacing, i * 0.5f);
+            }
+        }
+        if (events.RubbleIndex >= 0)
+            SpawnDeerclopsChunk(events.RubbleIndex);
+        if (events.SpawnShadowHandsAt30)
+        {
+            for (int i = 0; i < 6; i++)
+                SpawnDeerclopsShadowHand(i);
+        }
+        if (events.SpawnPassiveShadowHand)
+            SpawnDeerclopsShadowHand();
+        if (events.TeleportHome)
+        {
+            float centerY = _deerHome.Y;
+            var terrain = MainScene?.Terrain;
+            if (terrain != null)
+            {
+                using var tool = terrain.GetVoxelTool();
+                if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, _deerHome,
+                        _deerHome.Y - _deerHalfHeight + 2f, 95f) is { } ground)
+                    centerY = ground + _deerHalfHeight;
+            }
+            GlobalPosition = new Vector3(_deerHome.X, centerY, _deerHome.Z);
+            _deerVelocity = Vector3.Zero;
+            _deerHorizontal = Vector2.Zero;
+            _deerGrounded = true;
+            DeerclopsTeleports++;
+        }
+        if (events.Despawn)
+        {
+            SpawnDeerclopsDust(GlobalPosition, 8, new Color(0.9f, 0.96f, 1f),
+                2.0f, 0.8f, 0.5f, 0.13f);
+            // Vanilla state 8 despawns without death drops or a boss-defeat flag.
+            QueueFree();
+            return;
         }
 
-        bool haltMovement = false;
-        bool goHome = false;
-        _deerStateTimer += dt;
-        int tick = Mathf.FloorToInt(_deerStateTimer * 60f + 0.0001f);
-
-        switch (_deerState)
-        {
-            case 0:
-                {
-                    // Vanilla ShouldRunAway(isChasing:true): dead player or >= 2400 px (75 m).
-                    if (Player.IsDead || distanceToPlayer >= 2400f * DeerPixelMeters)
-                    {
-                        EnterDeerState(6, "GoHome");
-                        break;
-                    }
-                    bool grounded = _deerGrounded;
-                    float hdist = new Vector2(Player.GlobalPosition.X - GlobalPosition.X,
-                        Player.GlobalPosition.Z - GlobalPosition.Z).Length();
-                    float vdiff = Mathf.Abs(playerCenter.Y - GlobalPosition.Y);
-                    bool flag4 = hdist >= vdiff * 0.6f || Mathf.Sqrt(hdist * hdist + vdiff * vdiff) < 48f * DeerPixelMeters;
-                    bool flag5 = vdiff <= 4.5f;
-                    if (grounded && hdist < 120f * DeerPixelMeters && flag5 && _deerCloseSpikeCount >= 2)
-                    {
-                        EnterDeerState(4, "BothSidesSpikes");
-                        break;
-                    }
-                    if (grounded && hdist < 120f * DeerPixelMeters && flag5 && flag4)
-                    {
-                        _deerCloseSpikeCount++;
-                        EnterDeerState(1, "ForwardSpikes");
-                        break;
-                    }
-                    bool moving = _deerHorizontal.Length() > 0.05f;
-                    if (grounded && moving && tick >= 240)
-                    {
-                        EnterDeerState(2, "GroundSlam");
-                        break;
-                    }
-                    if (grounded && !moving && tick >= 90)
-                    {
-                        EnterDeerState(5, "ShadowHands");
-                        break;
-                    }
-                    if (grounded && tick >= 120 && !Player.HasBuff("Slow") &&
-                        hdist > 100f * DeerPixelMeters)
-                    {
-                        EnterDeerState(3, "SlowRoar");
-                        break;
-                    }
-                    break;
-                }
-            case 1:
-                {
-                    haltMovement = true;
-                    // Vanilla MakeSpikesForward: starts at tick 36, 4 spikes per 4 ticks,
-                    // xOffset 0..19 placed 3 tiles in front of the boss.
-                    if (tick >= 36 && !_deerStartShakeDone)
-                    {
-                        _deerStartShakeDone = true;
-                        AddDeerclopsShake(0.65f);
-                    }
-                    if (tick >= 36 && tick < 80 && (tick - 36) % 4 == 0)
-                    {
-                        int groupStart = (tick - 36) / 4 * 4;
-                        for (int i = groupStart; i < groupStart + 4 && i < 20; i++)
-                            SpawnDeerclopsSpike(GlobalPosition, _deerFacing, (3 + i) * 0.5f);
-                    }
-                    if (tick >= 80)
-                        EnterDeerState(0);
-                    break;
-                }
-            case 2:
-                {
-                    haltMovement = true;
-                    // Vanilla ShootRubbleUp: 20 chunks, one per tick from tick 32..51;
-                    // screams at tick 0 and tick 12, rubble sound + downward camera punch at tick 32.
-                    if (tick >= 12 && !_deerSecondScreamDone)
-                    {
-                        _deerSecondScreamDone = true;
-                        PlayDeerclopsScreamSfx();
-                    }
-                    if (tick >= 32 && !_deerRubbleSoundDone)
-                    {
-                        _deerRubbleSoundDone = true;
-                        PlayDeerclopsRubbleSfx();
-                        AddDeerclopsShake(0.8f);
-                    }
-                    if (tick >= 32 && tick < 52)
-                        SpawnDeerclopsChunk(tick - 32);
-                    if (tick >= 60)
-                        EnterDeerState(0);
-                    break;
-                }
-            case 3:
-                {
-                    haltMovement = true;
-                    if (tick >= 30 && !_deerLateScreamDone)
-                    {
-                        _deerLateScreamDone = true;
-                        PlayDeerclopsScreamSfx();
-                    }
-                    // Vanilla: ticks 28..60 step 4 apply Slow (buff 32) for 720 ticks (12 s) within 800 px.
-                    if (tick >= 28 && tick <= 60 && tick % 4 == 0)
-                    {
-                        AddDeerclopsShake(0.5f);
-                        if (GlobalPosition.DistanceTo(playerCenter) < 800f * DeerPixelMeters &&
-                            !Player.HasBuff("Slow"))
-                        {
-                            Player.ApplyBuff("Slow", 12f);
-                            DeerclopsSlowApplications++;
-                        }
-                    }
-                    if (tick >= 60)
-                        EnterDeerState(0);
-                    break;
-                }
-            case 4:
-                {
-                    haltMovement = true;
-                    // Vanilla MakeSpikesBothSides: from tick 56, pairs of xOffset 0..14 on each side.
-                    if (tick >= 56 && !_deerStartShakeDone)
-                    {
-                        _deerStartShakeDone = true;
-                        AddDeerclopsShake(0.65f);
-                    }
-                    if (tick >= 56)
-                    {
-                        int num4 = tick - 56;
-                        if (num4 >= 0 && num4 < 30 && num4 % 2 == 0)
-                        {
-                            for (int i = num4; i < num4 + 2 && i < 15; i++)
-                            {
-                                SpawnDeerclopsSpike(GlobalPosition, _deerFacing, i * 0.5f);
-                                SpawnDeerclopsSpike(GlobalPosition, -_deerFacing, i * 0.5f);
-                            }
-                        }
-                    }
-                    if (tick >= 90)
-                        EnterDeerState(0);
-                    break;
-                }
-            case 5:
-                {
-                    haltMovement = true;
-                    if (tick >= 30 && !_deerLateScreamDone)
-                    {
-                        _deerLateScreamDone = true;
-                        PlayDeerclopsScreamSfx();
-                    }
-                    if (tick >= 28 && tick <= 60 && tick % 4 == 0)
-                        AddDeerclopsShake(0.45f);
-                    if (tick >= 30 && !_deerShadowHandsDone)
-                    {
-                        _deerShadowHandsDone = true;
-                        for (int i = 0; i < 6; i++)
-                            SpawnDeerclopsShadowHand(i);
-                    }
-                    if (tick >= 60)
-                        EnterDeerState(0);
-                    break;
-                }
-            case 6:
-                {
-                    // Vanilla ShouldRunAway(isChasing:false): player alive, within 2400 px, and in
-                    // Snow or within 480 px of the boss home -> return to idle/chase.
-                    bool playerNear = !Player.IsDead && distanceToPlayer < 2400f * DeerPixelMeters;
-                    bool snowOrNearHome = Player.IsInSnowZone() ||
-                        Player.GlobalPosition.DistanceTo(_deerHome) <= 480f * DeerPixelMeters;
-                    if (playerNear && snowOrNearHome)
-                    {
-                        EnterDeerState(0);
-                        break;
-                    }
-                    if (_deerTimeLeftTicks <= 0f)
-                    {
-                        EnterDeerState(8, "Despawn");
-                        break;
-                    }
-                    goHome = true;
-                    float homeDist3 = GlobalPosition.DistanceTo(_deerHome);
-                    if (homeDist3 < 1020f * DeerPixelMeters &&
-                        (_deerStateTimer * 60f % 600f) < 420f)
-                        haltMovement = true;
-                    if (homeDist3 >= 1020f * DeerPixelMeters && tick >= 1500)
-                        EnterDeerState(7, "TeleportHome");
-                    break;
-                }
-            case 7:
-                {
-                    haltMovement = true;
-                    if (tick >= 30 && !_deerLateScreamDone)
-                    {
-                        _deerLateScreamDone = true;
-                        PlayDeerclopsScreamSfx();
-                    }
-                    if (tick >= 28 && tick <= 60 && tick % 4 == 0)
-                        AddDeerclopsShake(0.45f);
-                    if (tick >= 40 && !_deerTeleportedDone)
-                    {
-                        _deerTeleportedDone = true;
-                        float centerY = _deerHome.Y;
-                        var terrain = MainScene?.Terrain;
-                        if (terrain != null)
-                        {
-                            using var tool = terrain.GetVoxelTool();
-                            if (tool != null && DeerclopsFindGroundTopWorld(terrain, tool, _deerHome,
-                                    _deerHome.Y - _deerHalfHeight + 2f, 95f) is { } ground)
-                                centerY = ground + _deerHalfHeight;
-                        }
-                        GlobalPosition = new Vector3(_deerHome.X, centerY, _deerHome.Z);
-                        _deerVelocity = Vector3.Zero;
-                        _deerHorizontal = Vector2.Zero;
-                        _deerGrounded = true;
-                        DeerclopsTeleports++;
-                    }
-                    if (tick >= 60)
-                        EnterDeerState(0);
-                    break;
-                }
-            case 8:
-                {
-                    haltMovement = true;
-                    float progress = Mathf.Clamp(tick / 40f, 0f, 1f);
-                    if (MainSprite != null)
-                        MainSprite.Scale = Vector3.One * Mathf.Lerp(1f, 0.05f, progress);
-                    if (tick >= 40)
-                    {
-                        SpawnDeerclopsDust(GlobalPosition, 8, new Color(0.9f, 0.96f, 1f),
-                            2.0f, 0.8f, 0.5f, 0.13f);
-                        // Vanilla state 8 despawns without death drops or a boss-defeat flag.
-                        QueueFree();
-                        return;
-                    }
-                    break;
-                }
-        }
-
-        if (!IsQueuedForDeletion() && _deerState != 8)
+        if (!IsQueuedForDeletion() && _deerAi.State != 8)
         {
             var terrain = MainScene?.Terrain;
             if (terrain != null)
             {
                 using var tool = terrain.GetVoxelTool();
                 if (tool != null)
-                    DeerclopsMoveToward(tool, terrain, dt, haltMovement, goHome);
+                    DeerclopsMoveToward(tool, terrain, dt, events.HaltMovement, events.GoHome);
             }
         }
         if (IsQueuedForDeletion()) return;
-        DamageImmune = immune;
+        DamageImmune = events.Immune;
         Velocity = Vector3.Zero;
         UpdateDeerclopsPresentation(dt);
     }
@@ -924,9 +769,9 @@ public partial class Boss
     {
         if (MainSprite == null) return;
         _deerAnimClock += dt;
-        int tick = Mathf.FloorToInt(_deerStateTimer * 60f + 0.0001f);
+        int tick = Mathf.FloorToInt(_deerAi.Timer + 0.0001f);
         int frame;
-        switch (_deerState)
+        switch (_deerAi.State)
         {
             case 1:
             case 4:
@@ -977,7 +822,7 @@ public partial class Boss
         }
         if (_deerAuraMesh != null)
         {
-            bool showAura = _deerFadeCharge > 0.01f && _deerState != 8;
+            bool showAura = _deerAi.FadeCharge > 0.01f && _deerAi.State != 8;
             _deerAuraMesh.Visible = showAura;
             if (showAura)
             {
@@ -989,7 +834,7 @@ public partial class Boss
                 }
                 if (_deerAuraMaterial != null)
                 {
-                    float remap = Mathf.Clamp(_deerFadeCharge / 20f, 0f, 1f);
+                    float remap = Mathf.Clamp(_deerAi.FadeCharge / 20f, 0f, 1f);
                     _deerAuraMaterial.AlbedoColor = new Color(1f, 0.16f, 0.16f, 0.65f * remap);
                 }
             }

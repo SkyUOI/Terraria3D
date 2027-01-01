@@ -364,7 +364,9 @@ func test_dd2_enemy_and_boss_ai_audio_dust_details() -> void:
 			"Kobold Walker did not ignite near the target").is_greater_equal(1)
 		assert_bool(bool(kobold.IsIgniting)).is_true()
 		var kobold_id: int = kobold.get_instance_id()
-		for _i in range(80):
+		# Exact vanilla AI_107 timeline: 40-tick ignite fuse, localAI3<60
+		# charge accel ramp, then collision charge and 3-tick explosion.
+		for _i in range(120):
 			await get_tree().physics_frame
 			if not is_instance_valid(kobold) or kobold.is_queued_for_deletion():
 				break

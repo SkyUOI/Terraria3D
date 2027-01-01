@@ -75,7 +75,7 @@ public partial class OldOnesArmyEnemy : Entity
     public string LastAttackName { get; private set; } = string.Empty;
     public int LastProjectileDamage { get; private set; }
     public bool IsDiving => _diveState == 2;
-    public bool IsIgniting => _igniting;
+    public bool IsIgniting => _ai107Active ? IsAi107IgnitingState : _igniting;
 
     private float _attackTimer = 1.2f;
     private float _retargetTimer;
@@ -171,6 +171,8 @@ public partial class OldOnesArmyEnemy : Entity
             enemy.InitializeAi108(worldPos);
         if (npcId == 578)
             enemy.ConfigureAi111LightningBug(worldPos);
+        if (IsAi107GroundNpc(npcId))
+            enemy.InitializeAi107Ground(worldPos);
         if (data.Flying)
             enemy.CollisionMask = 0;
         main.Network?.TrackHostEntity(enemy);
@@ -180,7 +182,7 @@ public partial class OldOnesArmyEnemy : Entity
 
     private void PlaySpawnEffect(Main? main)
     {
-        if (main == null || NpcId == 578) return;
+        if (main == null || NpcId == 578 || IsAi107GroundNpc(NpcId)) return;
         PlayProfileSound("spawn");
         if (main.Network?.IsClient == true) return;
         DeerclopsDustBurst.Spawn(main, GlobalPosition + Vector3.Up * 0.35f, 6, FactionDustColor,
@@ -242,6 +244,16 @@ public partial class OldOnesArmyEnemy : Entity
     {
         if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
+        if (IsAi107GroundNpc(NpcId))
+        {
+            if (!_ai107Active)
+                InitializeAi107Ground(GlobalPosition);
+            TickAi107Ground(dt);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update(dt);
+            Velocity = Vector3.Zero;
+            return;
+        }
         if (IsLightningBug)
         {
             if (!_ai111Active)
@@ -587,20 +599,28 @@ public partial class OldOnesArmyEnemy : Entity
         SoundManager.PlayTrackedSoundBySoundName(sound, GlobalPosition);
     }
 
-    private string HurtProfile() => NpcId switch
+    private string HurtProfile()
     {
-        552 or 553 or 554 => "dd2_goblin_hurt",
-        555 or 556 or 557 => "dd2_goblin_bomber_hurt",
-        561 or 562 or 563 => "dd2_javelin_throwers_hurt",
-        558 or 559 or 560 => "dd2_wyvern_hurt",
-        566 or 567 => "dd2_skeleton_hurt",
-        570 or 571 => "dd2_drakin_hurt",
-        572 or 573 => "dd2_kobold_hurt",
-        574 or 575 => "dd2_kobold_flyer_hurt",
-        568 or 569 => "dd2_wither_beast_hurt",
-        578 => "dd2_lightning_bug_hurt",
-        _ => string.Empty,
-    };
+        // AI_107 case 568/569 sets HitSound = DD2_WitherBeastCrystalImpact once
+        // aura state ai0==1 starts and keeps it for the rest of the aura loop.
+        if (NpcId is 568 or 569 && _ai107Active &&
+            _ai107GroundState.Ai0 == 1f)
+            return "dd2_wither_beast_crystal_impact";
+        return NpcId switch
+        {
+            552 or 553 or 554 => "dd2_goblin_hurt",
+            555 or 556 or 557 => "dd2_goblin_bomber_hurt",
+            561 or 562 or 563 => "dd2_javelin_throwers_hurt",
+            558 or 559 or 560 => "dd2_wyvern_hurt",
+            566 or 567 => "dd2_skeleton_hurt",
+            570 or 571 => "dd2_drakin_hurt",
+            572 or 573 => "dd2_kobold_hurt",
+            574 or 575 => "dd2_kobold_flyer_hurt",
+            568 or 569 => "dd2_wither_beast_hurt",
+            578 => "dd2_lightning_bug_hurt",
+            _ => string.Empty,
+        };
+    }
 
     private string DeathProfile() => NpcId switch
     {
@@ -645,6 +665,7 @@ public partial class OldOnesArmyEnemy : Entity
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead || _exploded) return;
+        if (_ai107Active) _ai107JustHit = true;
         PlayProfileSound("hurt");
         HurtSoundCount++;
         SpawnEnemyDust(3, 0.9f);

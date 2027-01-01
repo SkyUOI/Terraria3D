@@ -68,6 +68,7 @@ Status values:
 
 | `Main.gfxQuality` Auto FPS adaptation (`gfxRate += 0.005`, low FPS `-0.1`/reset 0.01) + `maxDustToDraw`/`dCount` density scaling | `Main.cs`, `Dust.Update` | Mapped | Round 55; Auto mode adapts per-second FPS (QA high/medium/low fixed 1/0.5/0), `maxDustToDraw` and dCount thresholds/scale decay/removal ported with 3D particle pool. |
 | `SceneState` sandstorm filter opacity/intensity/overlay formulas | `SceneState.Update` | Ported | `UpdateStormNoiseFilter`, parity assertions for preshader constants. |
+| `FilterSandstormForeground` / `FilterBlizzardForeground` / `FilterSandstormBackground` / `FilterBlizzardBackground` exact passes + PRES | `ScreenShader.fx` passes 13-16, `ScreenShader.disasm`, `SandstormShaderData`, `BlizzardShaderData`, `SimpleOverlay.Draw` | Ported | Round 79 ports the exact updated ScreenShader formulas: swirl minimax cos polynomial (`0.407436669`/`0.814873338`, `directionScale 0.01/0.06`), noise taps at `1.2*targetPosition`, `1.4*targetPosition` and `targetPosition` (PRES c2/c3/c9; targetPosition already includes `-offScreenRange 192`, not UV texel deltas), foreground `t2 = lerp(uIntensity, 1, avg(screen.rgb))` (replaces the stale `avg*(1-1.2/size.x)+intensity`), feather `0.4/0.6`, color boost `1.2`, exact `lerp(lerp(screen, t2*boosted, 0.4*t2*boosted.a*opacity), 0.4*(i.color*secondary), 4*min(dist,0.5)*opacity*intensity)` screen/vignette output, and SimpleOverlay Landscape background `imageSize` 256x256 / 768x192, `opacityScale 0.2/0.6`, `colorBoost 1.4/1.2`, sky-dome `lerp(i.color,1,0.05)` alpha blend. `tests/weather_storm_filter_equivalence.gd` renders off/on sandstorm + blizzard foreground, sandstorm panning target-position drift, and both sky background overlays (`r79_*` captures). |
 | `outsideWeatherEffectIntensity` easing `0.005/tick` toward -0.1/1.1 | `SceneState.Update` | Ported | `AdvanceOutsideWeatherEffectIntensity`. |
 | Blizzard active = `ZoneRain && ZoneSnow` | `SceneState.Update` | Ported | Rounds 48-55; `SurfaceAtmospherics` gate, ZoneSnow scan threshold, and Round 55 `ZoneRain` uses ZoneSandstorm clearing without suppressing blizzards during non-desert sandstorms. |
 | Blizzard strong/inside audio loop volumes | `SceneState.Update` | Ported | `UpdateBlizzardAudio` (with `Volume(0.5)` strong loop). |
@@ -190,8 +191,15 @@ Status values:
    view depth/viscosity + full-scene `hint_depth_texture` post quad; coverage in R,
    viscosity in B), preserved world-scrolled feedback/swap source target, vanilla
    `Ripples.png` ripples plus wet NPC/enemy/boss/projectile/player wave sources, and
-   `Filter.Opacity` +/-1/s fade. Actual non-weather monolith screen shader visuals
-   remain unimplemented. The irreducible/explicit 3D mappings (static-fluid AABB
+   `Filter.Opacity` +/-1/s fade. Round 79 fixes the Sandstorm/Blizzard ScreenShader
+   passes against the updated decompiled `ScreenShader.fx`/`.disasm`: the three noise
+   taps now use `1.2*uTargetPosition`, `1.4*uTargetPosition` and `uTargetPosition`
+   directly instead of UV-space `1.2/imageSize` offsets, and foreground `t2` uses
+   `lerp(uIntensity, 1, avg(screen.rgb))` instead of the stale
+   `1 - 1.2/imageSize.x` term; parity code assertions and a rendered storm equivalence
+   harness (`tests/weather_storm_filter_equivalence.gd`) cover foreground/background
+   off/on, panning drift and both storm modes. Actual non-weather monolith screen shader
+   visuals remain unimplemented. The irreducible/explicit 3D mappings (static-fluid AABB
    without per-tile liquid arrays, camera-facing 16px tile reconciliation, nearest-Z
    SceneMetrics slab, maxTilesY vertical compression, opaque-depth-only coverage
    occlusion, projected 3D entity wave sizes/velocities, one-shot projectile entry

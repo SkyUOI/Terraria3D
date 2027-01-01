@@ -53,10 +53,11 @@ void fragment() {
 		float cos_x = storm_swirl_cos_poly(swirl_sq.x);
 		float cos_y = storm_swirl_cos_poly(swirl_sq.y);
 		p += vec2(cos_y, cos_x) * (direction_x * direction_scale);
-		// Three noise taps: 1.2 texel and 1.4 texel offsets drive the two
-		// smoothstep masks; target_position sample drives the color/alpha mix.
-		vec4 n_u = texture(noise_tex, p + vec2(1.2) / size);
-		vec4 n_v = texture(noise_tex, p + vec2(1.4) / size);
+		// PRES c2.xy = 1.2 * uTargetPosition, c3.xy = 1.4 * uTargetPosition and
+		// c9.xy = uTargetPosition; target_position is already offset-space (panning
+		// position minus Main.offScreenRange 192), not a UV texel delta.
+		vec4 n_u = texture(noise_tex, p + target_position * 1.2);
+		vec4 n_v = texture(noise_tex, p + target_position * 1.4);
 		vec4 n_w = texture(noise_tex, p + target_position);
 		float a = clamp((n_u.g * 0.3 + 0.085) * 2.5, 0.0, 1.0);
 		float r_a = a * a * (3.0 - 2.0 * a);
@@ -67,8 +68,9 @@ void fragment() {
 			mix(n_w.r, 1.0, r_a));
 		vec4 boosted = mix(mixed_col, vec4(color_boost), r_b);
 
+		// t2 = lerp(uIntensity, 1, (screen.r + screen.g + screen.b) / 3)
 		float screen_average = (screen.r + screen.g + screen.b) / 3.0;
-		float k = screen_average * (1.0 - 1.2 / size.x) + intensity;
+		float k = mix(intensity, 1.0, screen_average);
 		vec4 diff = boosted * k - screen;
 		float blend = boosted.a * k * opacity * feather;
 		vec4 out_col = screen + blend * diff;

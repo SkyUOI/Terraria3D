@@ -4620,10 +4620,26 @@ func test_storm_noise_shaders_match_vanilla_screen_shader_fx() -> void:
 			"vignette_radius_offset", "feather"]:
 		assert_bool(filter_code.contains(key)).override_failure_message(
 			"Filter shader missing ScreenShader.fx definition %s" % key).is_true()
+	# PRES c2.xy = 1.2*uTargetPosition, c3.xy = 1.4*uTargetPosition, c9.xy =
+	# uTargetPosition; foreground t2 = lerp(uIntensity, 1, avg(screen.rgb)).
+	for key in ["target_position * 1.2", "target_position * 1.4",
+			"p + target_position", "mix(intensity, 1.0, screen_average)"]:
+		assert_bool(filter_code.contains(key)).override_failure_message(
+			"Filter shader missing exact ScreenShader.fx PRES/screen-average term %s" % key).is_true()
+	for key in ["vec2(1.2) / size", "vec2(1.4) / size", "1.2 / size.x"]:
+		assert_bool(filter_code.contains(key)).override_failure_message(
+			"Filter shader must not use stale UV-texel offset/avg formula %s" % key).is_false()
 	for key in ["-2.52398507e-7", "2.47609005e-5", "- 0.00138883968", "0.0416666418",
 			"storm_overlay_opacity_scale", "storm_overlay_color_boost"]:
 		assert_bool(dome_code.contains(key)).override_failure_message(
 			"Dome shader missing Filter*Background definition %s" % key).is_true()
+	for key in ["storm_overlay_target_position * 1.2",
+			"storm_overlay_target_position * 1.4",
+			"p + storm_overlay_target_position"]:
+		assert_bool(dome_code.contains(key)).override_failure_message(
+			"Dome shader missing exact Filter*Background PRES target-position term %s" % key).is_true()
+	assert_bool(dome_code.contains("vec2(1.2) / image_size")).override_failure_message(
+		"Dome shader must not use stale 1.2/image_size noise offset").is_false()
 	for key in ["SandstormSwirlFrequency = 0.407436669f", "BlizzardSwirlFrequency = 0.814873338f",
 			"SandstormDirectionScale = 0.01f", "BlizzardDirectionScale = 0.06f",
 			"SandstormForegroundFeather = 0.4f", "BlizzardForegroundFeather = 0.6f",

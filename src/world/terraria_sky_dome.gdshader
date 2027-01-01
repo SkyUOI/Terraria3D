@@ -272,8 +272,10 @@ void fragment() {
 		float cos_x = storm_swirl_cos_poly(swirl_sq.x);
 		float cos_y = storm_swirl_cos_poly(swirl_sq.y);
 		p += vec2(cos_y, cos_x) * (storm_overlay_direction_x * storm_overlay_direction_scale);
-		vec4 n_u = texture(storm_noise_tex, p + vec2(1.2) / image_size);
-		vec4 n_v = texture(storm_noise_tex, p + vec2(1.4) / image_size);
+		// PRES c2.xy = 1.2 * uTargetPosition, c3.xy = 1.4 * uTargetPosition,
+		// c8.xy = uTargetPosition (already includes the -192 offscreen shift).
+		vec4 n_u = texture(storm_noise_tex, p + storm_overlay_target_position * 1.2);
+		vec4 n_v = texture(storm_noise_tex, p + storm_overlay_target_position * 1.4);
 		vec4 n_w = texture(storm_noise_tex, p + storm_overlay_target_position);
 		float a = clamp((n_u.g * 0.3 + 0.085) * 2.5, 0.0, 1.0);
 		float r_a = a * a * (3.0 - 2.0 * a);

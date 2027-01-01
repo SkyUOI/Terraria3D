@@ -55,6 +55,10 @@ public partial class Enemy
         state.StargazerShotVelocityPx = Vector3.Zero;
         state.StargazerShotOriginOffsetPx = Vector3.Zero;
         state.PirateRangedHeavyShot = false;
+        state.GoblinSummonerAirThisTick = false;
+        state.GoblinSummonerSummonHoldThisTick = false;
+        state.GoblinChaosBallSpawnRequested = false;
+        state.GoblinShadowflameSpawnRequested = false;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -602,6 +606,13 @@ public partial class Enemy
             ? entryHorizontalRest
             : initialHorizontalRest;
         bool canRestHop = restHopStartRest && !ctx.JustHit;
+
+        bool goblinSkipGravityTick = false;
+        bool goblinForcedGravityTick = false;
+        if (profile.HasGoblinSummoner &&
+            StepAi003GoblinSummonerCustom(ref state, ctx, targetHeading,
+                out goblinSkipGravityTick, out goblinForcedGravityTick))
+            return state;
 
         // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
         float stuckThreshold = Ai003StuckThresholdTicks(profile);
@@ -2101,15 +2112,18 @@ public partial class Enemy
             appliedGravity = Ai003FighterVortexHornetHoverGravityPx;
             maxFall = Ai003FighterVortexHornetHoverMaxFallPx;
         }
-        if (!grounded || state.JumpedThisTick)
+        if (!goblinSkipGravityTick)
         {
-            state.VelocityPx.Y -= appliedGravity;
-            if (state.VelocityPx.Y < -maxFall)
-                state.VelocityPx.Y = -maxFall;
-        }
-        else
-        {
-            state.VelocityPx.Y = 0f;
+            if (!grounded || state.JumpedThisTick || goblinForcedGravityTick)
+            {
+                state.VelocityPx.Y -= appliedGravity;
+                if (state.VelocityPx.Y < -maxFall)
+                    state.VelocityPx.Y = -maxFall;
+            }
+            else
+            {
+                state.VelocityPx.Y = 0f;
+            }
         }
 
         state.Heading = Normalize3Heading(state.Heading);
@@ -2118,6 +2132,202 @@ public partial class Enemy
         if (Mathf.Abs(state.Heading.X) > 0.0001f)
             state.FacingSign = state.Heading.X < 0f ? -1 : 1;
         return state;
+    }
+
+    /// <summary>
+    /// Vanilla AI_003_Fighters type 471 Goblin Summoner custom block
+    /// (NPC.cs 47840-48031). Returns true when the tick must stop before the
+    /// generic AI_003 stuck/target/movement/jump/gravity core (air return
+    /// states and the ai[3]==1 summon hold). The -4 descend branch falls
+    /// through to generic movement with noGravity/noTileCollide this tick.
+    /// </summary>
+    private static bool StepAi003GoblinSummonerCustom(
+        ref Ai003FighterState state, in Ai003FighterContext ctx,
+        Vector3 targetHeading, out bool skipGravityTick,
+        out bool forcedGravityTick)
+    {
+        skipGravityTick = false;
+        forcedGravityTick = false;
+        float entryAi3 = state.Ai3;
+        bool entryAir = entryAi3 < 0f;
+        if (entryAir)
+        {
+            skipGravityTick = true;
+            state.LocalAi3 += 1f;
+            if (state.LocalAi3 > (float)ctx.GoblinChaosBallRoll)
+            {
+                state.LocalAi3 = 0f;
+                state.GoblinChaosBallSpawnRequested = true;
+            }
+            state.Rotation = state.VelocityPx.X * 0.1f;
+            if (state.VelocityPx.X < 0f)
+                state.FacingSign = -1;
+            else if (state.VelocityPx.X > 0f)
+                state.FacingSign = 1;
+            Vector3 airHeading = Normalize3Heading(state.VelocityPx);
+            if (airHeading.LengthSquared() > 0.000001f)
+                state.Heading = airHeading;
+        }
+
+        if (entryAi3 == -1f)
+        {
+            Vector3 delta = targetHeading * ctx.HorizontalDistanceToTargetPx +
+                Vector3.Up * ctx.VerticalCenterDeltaPx;
+            float distancePx = delta.Length();
+            float speedPx = Ai003FighterGoblinSummonerHomingBaseSpeedPx +
+                distancePx / Ai003FighterGoblinSummonerHomingDistanceDivisorPx;
+            Vector3 desired = distancePx > 0.0001f
+                ? delta / distancePx * speedPx
+                : Vector3.Zero;
+            state.VelocityPx = (state.VelocityPx * 39f + desired) / 40f;
+            if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+            {
+                state.Heading = targetHeading;
+                state.FacingSign = targetHeading.X < 0f ? -1 : 1;
+            }
+            if (ctx.TargetValid && distancePx <
+                    Ai003FighterGoblinSummonerHomingLandingRangePx &&
+                !ctx.GoblinBodyOverlapsSolid)
+            {
+                state.Ai3 = 0f;
+                state.Ai2 = 0f;
+            }
+            state.GoblinSummonerAirThisTick = true;
+            state.DespawnEncouraged = false;
+            return true;
+        }
+        if (entryAi3 == -2f)
+        {
+            state.VelocityPx.Y += Ai003FighterGoblinSummonerAscendAccelPx;
+            if (state.VelocityPx.Y > Ai003FighterGoblinSummonerAscendMaxSpeedPx)
+                state.VelocityPx.Y = Ai003FighterGoblinSummonerAscendMaxSpeedPx;
+            if (ctx.TargetValid && ctx.VerticalCenterDeltaPx <
+                    -Ai003FighterGoblinSummonerDescendTriggerBelowPx)
+            {
+                state.Ai3 = -3f;
+                Vector3 dashHeading = targetHeading.LengthSquared() > 0.000001f
+                    ? targetHeading
+                    : Normalize3Heading(state.Heading);
+                if (dashHeading.LengthSquared() < 0.000001f)
+                    dashHeading = Vector3.Right;
+                state.Heading = dashHeading;
+                state.Ai2 = dashHeading.X < 0f ? -1f : 1f;
+            }
+            state.VelocityPx.X *= Ai003FighterGoblinSummonerAscendHorizontalDrag;
+            state.VelocityPx.Z *= Ai003FighterGoblinSummonerAscendHorizontalDrag;
+            state.GoblinSummonerAirThisTick = true;
+            state.DespawnEncouraged = false;
+            return true;
+        }
+        if (entryAi3 == -3f)
+        {
+            state.VelocityPx.Y *= Ai003FighterGoblinSummonerDashVerticalDrag;
+            Vector3 dashDir = Normalize3Heading(state.Heading);
+            if (dashDir.LengthSquared() < 0.000001f)
+                dashDir = Vector3.Right;
+            float along = Horizontal3(state.VelocityPx).Dot(dashDir) +
+                Ai003FighterGoblinSummonerDashAccelPx;
+            if (along > Ai003FighterGoblinSummonerDashMaxSpeedPx)
+                along = Ai003FighterGoblinSummonerDashMaxSpeedPx;
+            else if (along < -Ai003FighterGoblinSummonerDashMaxSpeedPx)
+                along = -Ai003FighterGoblinSummonerDashMaxSpeedPx;
+            state.VelocityPx.X = dashDir.X * along;
+            state.VelocityPx.Z = dashDir.Z * along;
+            float targetAlong = (targetHeading * ctx.HorizontalDistanceToTargetPx).Dot(dashDir);
+            if (targetAlong < -Ai003FighterGoblinSummonerDashTurnBehindPx)
+            {
+                state.Ai3 = -4f;
+                state.Ai2 = 0f;
+            }
+            else if (Mathf.Abs(targetAlong) >
+                Ai003FighterGoblinSummonerDashHomingRangePx)
+            {
+                state.Ai3 = -1f;
+                state.Ai2 = 0f;
+            }
+            state.GoblinSummonerAirThisTick = true;
+            state.DespawnEncouraged = false;
+            return true;
+        }
+        if (entryAi3 == -4f)
+        {
+            state.Ai2 += 1f;
+            state.VelocityPx.Y -= Ai003FighterGoblinSummonerDescendAccelPx;
+            if (state.VelocityPx.Length() > Ai003FighterGoblinSummonerDescendSpeedLimitPx)
+                state.VelocityPx *= Ai003FighterGoblinSummonerDescendSpeedDrag;
+            if (ctx.GoblinLandingFloorSolid && !ctx.GoblinBodyOverlapsSolid)
+            {
+                state.Ai3 = 0f;
+                state.Ai2 = 0f;
+            }
+            else if (state.Ai2 > Ai003FighterGoblinSummonerDescendMaxTicks ||
+                ctx.VerticalCenterDeltaPx >
+                    Ai003FighterGoblinSummonerDescendBelowTargetPx)
+            {
+                state.Ai3 = -1f;
+                state.Ai2 = 0f;
+            }
+            state.GoblinSummonerAirThisTick = true;
+            skipGravityTick = true;
+            if (!ctx.TargetValid)
+                state.DespawnEncouraged = true;
+            // Vanilla -4 does not return; continue through generic movement
+            // with noGravity/noTileCollide for this entry tick.
+            return false;
+        }
+
+        if (state.Ai3 == 1f)
+        {
+            Vector3 summonHorizontal = Horizontal3(state.VelocityPx) *
+                Ai003FighterGoblinSummonerSummonHorizontalDrag;
+            state.VelocityPx.X = summonHorizontal.X;
+            state.VelocityPx.Z = summonHorizontal.Z;
+            state.Ai2 += 1f;
+            if (state.Ai2 == Ai003FighterGoblinSummonerSummonApparitionTick)
+                state.GoblinShadowflameSpawnRequested = true;
+            else if (state.Ai2 >= Ai003FighterGoblinSummonerSummonEndTick)
+            {
+                state.Ai3 = -2f;
+                state.Ai2 = 0f;
+            }
+            state.GoblinSummonerSummonHoldThisTick = true;
+            state.DespawnEncouraged = false;
+            return true;
+        }
+
+        state.Ai2 += 1f;
+        if (state.VelocityPx.Y == 0f &&
+            ctx.GoblinApparitionCount <
+                Ai003FighterGoblinSummonerMaxApparitions)
+        {
+            if (state.Ai2 >= Ai003FighterGoblinSummonerSummonStartTicks)
+            {
+                state.Ai2 = 0f;
+                state.Ai3 = 1f;
+            }
+        }
+        else
+        {
+            if (ctx.GoblinApparitionCount >=
+                Ai003FighterGoblinSummonerMaxApparitions)
+                state.Ai2 += 1f;
+            if (state.Ai2 >= Ai003FighterGoblinSummonerOverflowTicks)
+            {
+                state.Ai2 = 0f;
+                state.Ai3 = -2f;
+                state.VelocityPx.Y += Ai003FighterGoblinSummonerAirLauncherUpPx;
+                forcedGravityTick = true;
+            }
+        }
+        if (ctx.TargetValid && ctx.TargetCenterDistancePx >
+            Ai003FighterGoblinSummonerAirChaseRangePx)
+        {
+            state.Ai3 = -1f;
+            state.Ai2 = 0f;
+        }
+        if (!ctx.TargetValid)
+            state.DespawnEncouraged = true;
+        return false;
     }
 
     private static int Ai003FighterMartianRangedDirectionCode(

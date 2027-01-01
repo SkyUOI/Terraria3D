@@ -97,6 +97,7 @@ public partial class Enemy
         public bool HasStardustStargazer; // 411 ranged beam branch
         public bool HasSolarDrakanian; // 518 speed-5/.1/.95 profile
         public bool HasSolarDrakomire; // 415 speed-4/.1/.95 profile
+        public bool HasGoblinSummoner; // 471 custom AI_003 state block
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -153,7 +154,12 @@ public partial class Enemy
         public bool LungeThisTick;
         public bool SwipeActive;
         public float Alpha; // Psycho 466 visual alpha 0 opaque .. 200 hidden .. 255 invisible
-        public float LocalAi3; // Nailhead 463 nail volley cooldown
+        public float LocalAi3; // Nailhead 463 nail volley cooldown / Goblin Summoner 471 chaos counter
+        public float Rotation; // Goblin Summoner 471 / VortexHornet 427 rotation
+        public bool GoblinSummonerAirThisTick;
+        public bool GoblinSummonerSummonHoldThisTick;
+        public bool GoblinChaosBallSpawnRequested;
+        public bool GoblinShadowflameSpawnRequested;
         public bool ShotTriggered; // Nailhead volley requested this tick
         public bool ClownBombTriggered;
         public bool ClownTeethTriggered;
@@ -180,7 +186,6 @@ public partial class Enemy
         public Vector3 RangedShotOffsetPx;
         public float WalkerAimTimer;
         public float WalkerAimAngle;
-        public float Rotation; // VortexHornet 427 rotation = signed vx * 0.1
         public bool VortexHornetQueenShotTriggered;
         public Vector3 VortexHornetQueenShotVelocityPx;
         public Vector3 VortexHornetQueenShotOffsetPx;
@@ -289,6 +294,10 @@ public partial class Enemy
         // Player bottom minus NPC bottom in px, Godot Y-up (vanilla screen
         // delta negated) for 425 hover vertical steering (NPC.cs 49363).
         public float VerticalBottomDeltaPx;
+        public int GoblinApparitionCount;
+        public int GoblinChaosBallRoll;
+        public bool GoblinLandingFloorSolid;
+        public bool GoblinBodyOverlapsSolid;
         // Vanilla screen-space jitter (X right, Y down) in px for the 2nd-4th
         // Projectile 577 spread shots (Utils.RandomVector2(-0.8, 0.8)).
         public Vector2 VortexRiflemanShotJitter1Px;
@@ -695,6 +704,35 @@ public partial class Enemy
     public const float Ai003FighterGoblinWarriorMaxSpeedPx = 1f;
     public const float Ai003FighterGoblinScoutMaxSpeedPx = 1.5f;
     public const float Ai003FighterGoblinThiefDoorProgressPerPush = 6f;
+    public const float Ai003FighterGoblinSummonerGroundKnockbackResist = 0.35f;
+    public const float Ai003FighterGoblinSummonerAirDefenseMultiplier = 1.1f;
+    public const int Ai003FighterGoblinSummonerSummonDefenseBonus = 10;
+    public const int Ai003FighterGoblinSummonerMaxApparitions = 10;
+    public const int Ai003FighterGoblinSummonerSummonStartTicks = 180;
+    public const int Ai003FighterGoblinSummonerSummonApparitionTick = 60;
+    public const int Ai003FighterGoblinSummonerSummonEndTick = 90;
+    public const int Ai003FighterGoblinSummonerOverflowTicks = 360;
+    public const float Ai003FighterGoblinSummonerHomingBaseSpeedPx = 8f;
+    public const float Ai003FighterGoblinSummonerHomingDistanceDivisorPx = 200f;
+    public const float Ai003FighterGoblinSummonerHomingLandingRangePx = 500f;
+    public const float Ai003FighterGoblinSummonerAscendAccelPx = 0.2f;
+    public const float Ai003FighterGoblinSummonerAscendMaxSpeedPx = 10f;
+    public const float Ai003FighterGoblinSummonerAscendHorizontalDrag = 0.99f;
+    public const float Ai003FighterGoblinSummonerDescendTriggerBelowPx = 200f;
+    public const float Ai003FighterGoblinSummonerDashAccelPx = 0.3f;
+    public const float Ai003FighterGoblinSummonerDashMaxSpeedPx = 10f;
+    public const float Ai003FighterGoblinSummonerDashVerticalDrag = 0.9f;
+    public const float Ai003FighterGoblinSummonerDashTurnBehindPx = 300f;
+    public const float Ai003FighterGoblinSummonerDashHomingRangePx = 800f;
+    public const float Ai003FighterGoblinSummonerDescendAccelPx = 0.1f;
+    public const float Ai003FighterGoblinSummonerDescendSpeedLimitPx = 4f;
+    public const float Ai003FighterGoblinSummonerDescendSpeedDrag = 0.9f;
+    public const float Ai003FighterGoblinSummonerDescendMaxTicks = 300f;
+    public const float Ai003FighterGoblinSummonerDescendBelowTargetPx = 200f;
+    public const float Ai003FighterGoblinSummonerSummonHorizontalDrag = 0.8f;
+    public const float Ai003FighterGoblinSummonerAirLauncherUpPx = 3f;
+    public const float Ai003FighterGoblinSummonerApparitionOffsetUpPx = 52f;
+    public const float Ai003FighterGoblinSummonerAirChaseRangePx = 800f;
     // Rock Golem 631 AI_003 special state machine (NPC.cs 47667-47723; Projectile 909).
     public const float Ai003FighterRockGolemMaxSpeedPx = 0.9f;
     public const float Ai003FighterRockGolemTriggerDistancePx = 320f;
@@ -812,8 +850,13 @@ public partial class Enemy
     private Vector3 _ai003FighterRockGolemLastShotVelocityPx;
     private int _ai003FighterRockGolemBouldersSpawned;
     private int _ai003DesertScorpionWallTransforms;
+    private bool _ai003FighterGroundedLastTick;
+    public int Ai003GoblinChaosBallRollOverride { get; set; } = -1;
 
     public bool IsAi003Fighter => _ai003FighterActive;
+    public bool Ai003HasGoblinSummoner => _ai003FighterProfile.HasGoblinSummoner;
+    public bool Ai003Grounded => _ai003FighterGroundedLastTick;
+    public bool Ai003GoblinAirThisTick => _ai003FighterState.GoblinSummonerAirThisTick;
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
     public Ai003FighterState Ai003State => _ai003FighterState;
     public float Ai003BaseMaxSpeedPx => _ai003FighterProfile.BaseMaxSpeedPx;
@@ -957,6 +1000,7 @@ public partial class Enemy
             bool stardustStargazer = false,
             bool solarDrakanian = false,
             bool solarDrakomire = false,
+            bool goblinSummoner = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -1034,6 +1078,7 @@ public partial class Enemy
                 HasStardustStargazer = stardustStargazer,
                 HasSolarDrakanian = solarDrakanian,
                 HasSolarDrakomire = solarDrakomire,
+                HasGoblinSummoner = goblinSummoner,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -1376,6 +1421,12 @@ public partial class Enemy
                     Ai003FighterGoblinThiefDoorProgressPerPush),
             "GoblinWarrior" => P(Ai003FighterGoblinWarriorMaxSpeedPx,
                 goblinArmyDayExempt: true),
+            // Goblin Summoner 471: default speed 1/.07/.8, flag8=false,
+            // day exemption only while the Goblin Army invasion is active,
+            // and the custom ai[3] state block in AI_003_Fighters.
+            "GoblinSummoner" => P(1f, doorPushAllowed: false,
+                goblinArmyDayExempt: true, skipStuckCounter: true,
+                goblinSummoner: true),
             "GoblinScout" => P(Ai003FighterGoblinScoutMaxSpeedPx,
                 dayImmune: true),
 

@@ -13,6 +13,8 @@ public partial class Enemy
         _ai003FighterActive = _ai003FighterProfile.Valid;
         if (!_ai003FighterActive) return;
         _ai003FighterBaseContactDamage = ContactDamage;
+        if (_ai003FighterProfile.HasGoblinSummoner)
+            _ai003GoblinBaseDefense = Health?.Defense ?? 0;
         ResetAi003FighterState();
         if (Ai != null)
         {
@@ -66,6 +68,8 @@ public partial class Enemy
         _ai003FighterRockGolemLastShotDamage = 0;
         _ai003FighterRockGolemLastShotVelocityPx = Vector3.Zero;
         _ai003FighterRockGolemBouldersSpawned = 0;
+        if (_ai003FighterProfile.HasGoblinSummoner)
+            ResetAi003GoblinSummonerState();
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = false;
     }
@@ -734,10 +738,17 @@ public partial class Enemy
             : Vector3.Zero;
     }
 
-    private void StepAi003FighterRuntimeTick()
+    private void StepAi003FighterRuntimeTick(bool applyMovement = true)
     {
         Player? target = Player;
         var main = Player?.MainScene;
+        if (_ai003FighterProfile.HasGoblinSummoner)
+        {
+            ApplyAi003GoblinSummonerDefense(
+                _ai003FighterState.Ai3 < 0f,
+                _ai003FighterState.Ai3 == 1f,
+                main?.WorldDifficulty);
+        }
         if (_ai003FighterProfile.HasButcher && Health != null)
         {
             // NPC.cs 48466-48472: airborne Butcher has no knockback (vanilla
@@ -769,6 +780,7 @@ public partial class Enemy
         }
 
         bool onFloor = ProbeAi003Grounded();
+        _ai003FighterGroundedLastTick = onFloor;
         float halfHeight = Ai003ColliderHalfHeight();
         float selfBottom = GlobalPosition.Y - halfHeight;
         float selfTop = GlobalPosition.Y + halfHeight;
@@ -802,8 +814,8 @@ public partial class Enemy
         // Vanilla compares current position against oldPosition captured before
         // the previous tick's collision move; capture this tick's start position
         // now so the next tick observes whether this tick moved.
-        bool moved = _ai003FighterHasLastPos &&
-            Horizontal3(GlobalPosition - _ai003FighterLastPos).LengthSquared() > 0.00000001f;
+        bool moved = !applyMovement || (_ai003FighterHasLastPos &&
+            Horizontal3(GlobalPosition - _ai003FighterLastPos).LengthSquared() > 0.00000001f);
         _ai003FighterLastPos = GlobalPosition;
         _ai003FighterHasLastPos = true;
         bool justHit = _ai003FighterJustHit;
@@ -1080,6 +1092,58 @@ public partial class Enemy
                 Ai003FighterCreeperRecluseHitRollMin,
                 Ai003FighterCreeperRecluseHitRollMax - 1);
         }
+        int goblinApparitionCount = 0;
+        int goblinChaosBallRoll = 0;
+        bool goblinLandingFloorSolid = false;
+        bool goblinBodyOverlapsSolid = false;
+        if (_ai003FighterProfile.HasGoblinSummoner)
+        {
+            goblinApparitionCount = CountLiveShadowFlameApparitions();
+            goblinChaosBallRoll = Ai003GoblinChaosBallRollOverride >= 0
+                ? Ai003GoblinChaosBallRollOverride
+                : GD.RandRange(20, 179);
+            var goblinTerrain = main?.Terrain;
+            if (goblinTerrain != null)
+            {
+                using var goblinTool = goblinTerrain.GetVoxelTool();
+                if (goblinTool != null)
+                {
+                    bool Solid(Vector3I cell) =>
+                        Blocks.IsSolidModel((int)goblinTool.GetVoxel(cell));
+                    float goblinBottom = GlobalPosition.Y - halfHeight;
+                    Vector3I landingCell = FluidSystem.WorldToCell(new Vector3(
+                        GlobalPosition.X,
+                        goblinBottom - 12f * Ai003FighterPixel,
+                        GlobalPosition.Z));
+                    for (int dx = -1; dx <= 1 && !goblinLandingFloorSolid; dx++)
+                    {
+                        for (int dz = -1; dz <= 1 && !goblinLandingFloorSolid; dz++)
+                        {
+                            if (Solid(new Vector3I(
+                                landingCell.X + dx, landingCell.Y,
+                                landingCell.Z + dz)))
+                                goblinLandingFloorSolid = true;
+                        }
+                    }
+                    float bodyRadius = Ai003ColliderRadius();
+                    for (int dx = -1; dx <= 1 && !goblinBodyOverlapsSolid; dx++)
+                    {
+                        for (int dy = -1; dy <= 1 && !goblinBodyOverlapsSolid; dy++)
+                        {
+                            for (int dz = -1; dz <= 1 && !goblinBodyOverlapsSolid; dz++)
+                            {
+                                Vector3 sample = GlobalPosition + new Vector3(
+                                    dx * bodyRadius * 0.8f,
+                                    dy * halfHeight * 0.8f,
+                                    dz * bodyRadius * 0.8f);
+                                if (Solid(FluidSystem.WorldToCell(sample)))
+                                    goblinBodyOverlapsSolid = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         var ctx = new Ai003FighterContext
         {
             TargetHeading = targetHeading,
@@ -1155,12 +1219,20 @@ public partial class Enemy
                 Ai003CanStickToWalls() &&
                 Ai003WallTransformSpaceAvailable(
                     _ai003FighterProfile.WallTransformTypeId),
+            GoblinApparitionCount = goblinApparitionCount,
+            GoblinChaosBallRoll = goblinChaosBallRoll,
+            GoblinLandingFloorSolid = goblinLandingFloorSolid,
+            GoblinBodyOverlapsSolid = goblinBodyOverlapsSolid,
         };
         bool graniteGolemStoneTick = _ai003FighterProfile.HasGraniteGolem &&
             _ai003FighterState.Ai2 < 0f;
         if (_ai003FighterProfile.HasGraniteGolem)
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
+        if (_ai003FighterState.GoblinShadowflameSpawnRequested)
+            SpawnAi003GoblinSummonerShadowFlame();
+        if (_ai003FighterState.GoblinChaosBallSpawnRequested)
+            SpawnAi003GoblinSummonerChaosBall();
         if (_ai003FighterState.WallTransformRequested &&
             _ai003FighterProfile.HasWallTransform)
         {
@@ -1261,6 +1333,18 @@ public partial class Enemy
                 _ai003FighterState.Ai3 = stuckThreshold;
         }
 
+        if (_ai003FighterProfile.HasGoblinSummoner &&
+            _ai003FighterState.GoblinSummonerAirThisTick)
+        {
+            // Vanilla ai[3] < 0 sets noGravity + noTileCollide; the custom
+            // block already integrated velocity this tick (including -4 falling
+            // through generic steering before this move).
+            if (applyMovement)
+                GlobalPosition +=
+                    _ai003FighterState.VelocityPx * Ai003FighterPixel;
+            return;
+        }
+
         // Vanilla snaps the NPC up one tile (<= 16.1 px) before movement when
         // a one-tile step with 3 tiles of headroom is ahead. In 3D the capsule
         // needs four clear voxels above the lifted feet; the probe above checks
@@ -1269,8 +1353,11 @@ public partial class Enemy
         // instead of clipping its side while falling.
         Vector3 stateHeading = Normalize3Heading(_ai003FighterState.Heading);
         float stateAlong = Horizontal3(_ai003FighterState.VelocityPx).Dot(stateHeading);
-        if (onFloor && stepPossible && _ai003FighterState.VelocityPx.Y <= 0.001f &&
+        if (applyMovement && onFloor && stepPossible &&
+            _ai003FighterState.VelocityPx.Y <= 0.001f &&
             stateAlong > 0.05f &&
+            !_ai003FighterState.GoblinSummonerSummonHoldThisTick &&
+            !_ai003FighterState.GoblinSummonerAirThisTick &&
             !((_ai003FighterProfile.HasZombieMerman ||
                 _ai003FighterProfile.HasCreatureFromTheDeep) && wet) &&
             !(_ai003FighterProfile.HasThePossessed &&
@@ -1282,39 +1369,42 @@ public partial class Enemy
             _ai003FighterStepUps++;
         }
 
-        Vector3 motion = _ai003FighterState.VelocityPx * Ai003FighterPixel;
-        var collision = MoveAndCollide(motion);
-        if (collision != null)
+        if (applyMovement)
         {
-            Vector3 normal = collision.GetNormal();
-            if (normal.Y > 0.5f && _ai003FighterState.VelocityPx.Y <= 0f)
+            Vector3 motion = _ai003FighterState.VelocityPx * Ai003FighterPixel;
+            var collision = MoveAndCollide(motion);
+            if (collision != null)
             {
-                _ai003FighterState.VelocityPx.Y = 0f;
-            }
-            else if (normal.Y < -0.5f && _ai003FighterState.VelocityPx.Y > 0f)
-            {
-                _ai003FighterState.VelocityPx.Y = 0f;
-            }
-            Vector3 normalHorizontal = Horizontal3(normal);
-            if (normalHorizontal.LengthSquared() > 0.01f)
-            {
-                normalHorizontal = normalHorizontal.Normalized();
-                Vector3 horizontal = Horizontal3(_ai003FighterState.VelocityPx);
-                float into = horizontal.Dot(normalHorizontal);
-                if (into < 0f)
+                Vector3 normal = collision.GetNormal();
+                if (normal.Y > 0.5f && _ai003FighterState.VelocityPx.Y <= 0f)
                 {
-                    if ((_ai003FighterProfile.HasZombieMerman ||
-                         _ai003FighterProfile.HasCreatureFromTheDeep) && wet)
+                    _ai003FighterState.VelocityPx.Y = 0f;
+                }
+                else if (normal.Y < -0.5f && _ai003FighterState.VelocityPx.Y > 0f)
+                {
+                    _ai003FighterState.VelocityPx.Y = 0f;
+                }
+                Vector3 normalHorizontal = Horizontal3(normal);
+                if (normalHorizontal.LengthSquared() > 0.01f)
+                {
+                    normalHorizontal = normalHorizontal.Normalized();
+                    Vector3 horizontal = Horizontal3(_ai003FighterState.VelocityPx);
+                    float into = horizontal.Dot(normalHorizontal);
+                    if (into < 0f)
                     {
-                        // Wet branches flip collideX velocity each tick.
-                        horizontal -= normalHorizontal * (2f * into);
+                        if ((_ai003FighterProfile.HasZombieMerman ||
+                             _ai003FighterProfile.HasCreatureFromTheDeep) && wet)
+                        {
+                            // Wet branches flip collideX velocity each tick.
+                            horizontal -= normalHorizontal * (2f * into);
+                        }
+                        else
+                        {
+                            horizontal -= normalHorizontal * into;
+                        }
+                        _ai003FighterState.VelocityPx.X = horizontal.X;
+                        _ai003FighterState.VelocityPx.Z = horizontal.Z;
                     }
-                    else
-                    {
-                        horizontal -= normalHorizontal * into;
-                    }
-                    _ai003FighterState.VelocityPx.X = horizontal.X;
-                    _ai003FighterState.VelocityPx.Z = horizontal.Z;
                 }
             }
         }

@@ -828,6 +828,7 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_downTapWindow > 0f) _downTapWindow = Math.Max(0f, _downTapWindow - dt);
         UpdateLunarArmorState(dt);
         if (_useCooldown > 0f) _useCooldown = Math.Max(0f, _useCooldown - dt);
+        TickClockworkAssaultRifle(dt);
         if (IsDead) CancelPendingPotionUse();
         else AdvancePendingPotionUse(dt);
         if (_shieldParryTicks > 0) _shieldParryTicks--;

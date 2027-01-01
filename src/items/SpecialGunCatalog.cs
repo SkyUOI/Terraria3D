@@ -50,6 +50,8 @@ public enum SpecialGunFirePattern
     Gatligator,
     /// <summary>Fireworks Launcher: two random Projectile 167-170 fireworks per shot.</summary>
     Fireworks,
+    /// <summary>Clockwork Assault Rifle: three-round burst with escalating spread/speed.</summary>
+    ClockworkBurst,
 }
 
 public sealed class SpecialGunWeaponDefinition
@@ -62,6 +64,7 @@ public sealed class SpecialGunWeaponDefinition
     public float Knockback { get; init; }
     public int UseTimeTicks { get; init; }
     public int UseAnimationTicks { get; init; }
+    public int ReuseDelayTicks { get; init; }
     public float ShootSpeedPxPerTick { get; init; }
     public int CritBonus { get; init; }
     public bool AutoReuse { get; init; }
@@ -180,6 +183,19 @@ public static class SpecialGunCatalog
     public const float SnowballGravityHorizontalDrag = 0.98f;
     // Classic bullet guns.
     public const int BulletProjectileId = 14;
+    // Clockwork Assault Rifle (434): Item.cs useAnimation 12, useTime 4, reuseDelay 14;
+    // Player.cs 40249 burst branches use absolute itemAnimation thresholds <10 and <5.
+    public const int ClockworkBurstShotCount = 3;
+    public const int ClockworkUseTimeTicks = 4;
+    public const int ClockworkUseAnimationTicks = 12;
+    public const int ClockworkReuseDelayTicks = 14;
+    public const int ClockworkSecondBranchAnimationThreshold = 10;
+    public const int ClockworkThirdBranchAnimationThreshold = 5;
+    public const int ClockworkSecondSpreadRange = 20;
+    public const int ClockworkThirdSpreadRange = 40;
+    public const float ClockworkSpreadFactor = 0.01f;
+    public const float ClockworkSecondSpeedMultiplier = 1.05f;
+    public const float ClockworkThirdSpeedMultiplier = 1.1f;
     public const int BoomstickSpreadRange = 35;
     public const float BoomstickSpreadFactor = 0.04f;
     public const int BoomstickMinPellets = 3;
@@ -745,6 +761,19 @@ public static class SpecialGunCatalog
                 BaseDamage = 21, Knockback = 1.5f, UseTimeTicks = 7, UseAnimationTicks = 7,
                 ShootSpeedPxPerTick = 8f, AutoReuse = true, WeaponAmmoSaveChance = 0.5f,
                 Pattern = SpecialGunFirePattern.Gatligator, ProjectileId = BulletProjectileId,
+            },
+            // Item 434 ClockworkAssaultRifle: autoReuse, useStyle5, useAnimation12,
+            // useTime4, reuseDelay14, shoot10, Bullet ammo, dmg17, KB0, shootSpeed7.75,
+            // noMelee, ranged. Player.cs 40249: three-round burst; only the first shot
+            // (ItemAnimationJustStarted) consumes ammo (Player.cs 44792).
+            new()
+            {
+                ItemId = "ClockworkAssaultRifle", ItemNumericId = 434, AmmoKind = "bullet",
+                BaseDamage = 17, Knockback = 0f, UseTimeTicks = ClockworkUseTimeTicks,
+                UseAnimationTicks = ClockworkUseAnimationTicks,
+                ReuseDelayTicks = ClockworkReuseDelayTicks, ShootSpeedPxPerTick = 7.75f,
+                AutoReuse = true, Pattern = SpecialGunFirePattern.ClockworkBurst,
+                ProjectileId = BulletProjectileId,
             },
             // Item 930 FlareGun: useTime/Animation18, shoot163, Flare ammo, dmg2,
             // shootSpeed6, no knockback, scale0.9.

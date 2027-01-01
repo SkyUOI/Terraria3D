@@ -5662,7 +5662,7 @@
       "autoReuse": true
     },
     "BreakerBlade": {
-      "displayName": "BreakerBlade",
+      "displayName": "Breaker Blade",
       "category": "Weapon",
       "maxStack": 1,
       "damage": 70,
@@ -7534,10 +7534,11 @@
       "useSound": "Item_100"
     },
     "ClockworkAssaultRifle": {
-      "displayName": "ClockworkAssaultRifle",
+      "displayName": "Clockwork Assault Rifle",
       "category": "Weapon",
       "maxStack": 1,
       "damage": 17,
+      "knockBack": 0,
       "icon": "Item_434",
       "price": 150000,
       "autoReuse": true,

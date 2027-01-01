@@ -884,6 +884,10 @@ public partial class Player
                         critChance = Mathf.Min(100, critChance + PsychoStealthBonusCrit);
                     bool crit = !isWhip && RollCritical(critChance);
                     int damage = isWhip ? ComputeSummonDamage(baseDamage) : ComputeMeleeDamage(baseDamage);
+                    // Vanilla Player.cs 36609: Breaker Blade deals 2.5x damage to targets at
+                    // >= 90% of max life, applied before Main.DamageVar (±15% in HealthComponent).
+                    if (!isWhip && selected.ItemId == "BreakerBlade" && target is Entity breakerTarget)
+                        damage = ApplyBreakerBladeBonusDamage(damage, breakerTarget);
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     float meleeKnockback = ApplySelectedPrefixKnockback(
                         type.KnockBack ?? 5f);

@@ -25,6 +25,8 @@ public partial class Player
     internal bool TryUseVanillaSpecialGunWeapon(string itemId)
     {
         if (!SpecialGunCatalog.TryGet(itemId, out var def)) return false;
+        if (def.Pattern == SpecialGunFirePattern.ClockworkBurst)
+            return TryUseVanillaClockworkAssaultRifle(def);
         var selected = Inventory.SelectedItem;
         var prefix = ItemPrefix.Get(selected?.PrefixId ?? 0);
         float useSpeedMult = prefix?.UseSpeedMult ?? 1f;

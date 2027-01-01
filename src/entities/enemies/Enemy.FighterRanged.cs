@@ -111,12 +111,29 @@ public partial class Enemy
     private float _fighterTickAccumulator;
     private bool? _fighterGroundedOverride;
     private Vector3? _fighterJitterOverride;
+    private float _fighterVerticalVelocityPx;
+    private float _fighterStuckTicks;
+    private bool _fighterRangedJustHit;
+    private Vector3 _fighterLastPosition;
+    private bool _fighterHasLastPosition;
+    private int _fighterRangedJumps;
+    private int _fighterRangedStepUps;
+    private FighterRangedJumpKind _fighterLastJumpKind;
 
     public bool IsFighterRanged => _fighterRangedActive;
     public FighterRangedArchetype FighterRangedKind => _fighterRangedKind;
     public int FighterRangedAttackDirection => _fighterAttackDirection;
     public float FighterRangedAttackCooldown => _fighterAttackCooldown;
     public Vector3 FighterRangedVelocityPxPerTick => _fighterVelocityPxPerTick;
+    public float FighterRangedVerticalVelocityPx => _fighterVerticalVelocityPx;
+    public Vector3 FighterRangedVelocity3DPxPerTick => new(
+        _fighterVelocityPxPerTick.X, _fighterVerticalVelocityPx,
+        _fighterVelocityPxPerTick.Z);
+    public float FighterRangedStuckTicks => _fighterStuckTicks;
+    public int FighterRangedJumps => _fighterRangedJumps;
+    public int FighterRangedStepUps => _fighterRangedStepUps;
+    public FighterRangedJumpKind FighterRangedLastJumpKind =>
+        _fighterLastJumpKind;
     public int FighterRangedShotsFired { get; private set; }
     public int FighterRangedLastShotDamage { get; private set; }
     public string FighterRangedLastShotSprite { get; private set; } = string.Empty;
@@ -206,10 +223,20 @@ public partial class Enemy
         _fighterTickAccumulator = 0f;
         _fighterGroundedOverride = null;
         _fighterJitterOverride = null;
+        _fighterVerticalVelocityPx = 0f;
+        _fighterStuckTicks = 0f;
+        _fighterRangedJustHit = false;
+        _fighterLastPosition = GlobalPosition;
+        _fighterHasLastPosition = false;
+        _fighterRangedJumps = 0;
+        _fighterRangedStepUps = 0;
+        _fighterLastJumpKind = FighterRangedJumpKind.None;
         FighterRangedShotsFired = 0;
         FighterRangedLastShotDamage = 0;
         FighterRangedLastShotSprite = string.Empty;
         FighterRangedLastShotVelocityPxPerTick = Vector3.Zero;
+        if (Health != null)
+            Health.Damaged += OnFighterRangedDamaged;
         IsFlying = false;
         if (Ai != null)
         {
@@ -219,6 +246,13 @@ public partial class Enemy
             // inert for this custom state machine while the node itself stays valid.
             Ai.Entity = null!;
         }
+    }
+
+    private void OnFighterRangedDamaged(int damage, Vector3 knockbackDir,
+        float knockbackForce)
+    {
+        if (_fighterRangedActive)
+            _fighterRangedJustHit = true;
     }
 
     /// <summary>Vanilla AI_003 ranged aim: horizontal-distance upward lead plus jitter.</summary>
@@ -287,14 +321,14 @@ public partial class Enemy
         Player? target = Player;
         if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
         {
-            ApplyFighterRangedVelocity();
+            ApplyFighterRangedVelocity(dt);
             return;
         }
         _fighterTickAccumulator += dt * 60f;
         int steps = (int)_fighterTickAccumulator;
         if (steps <= 0)
         {
-            ApplyFighterRangedVelocity();
+            ApplyFighterRangedVelocity(dt);
             return;
         }
         _fighterTickAccumulator -= steps;
@@ -304,15 +338,20 @@ public partial class Enemy
             if (IsDead) return;
             StepFighterRangedTick(target);
         }
-        ApplyFighterRangedVelocity();
+        ApplyFighterRangedVelocity(dt);
     }
 
-    private void ApplyFighterRangedVelocity()
+    private void ApplyFighterRangedVelocity(float delta = 0f)
     {
         float scale = FighterRangedPixel * 60f;
+        float verticalWorld = _fighterVerticalVelocityPx * scale;
+        // Entity._PhysicsProcess adds project gravity unless grounded; pre-subtract
+        // it so base Movement carries the exact vanilla 0.3 px/tick^2 state.
+        if (delta > 0f && !IsFlying && !IsOnFloor())
+            verticalWorld -= GetGravity().Y * delta;
         Velocity = new Vector3(
             _fighterVelocityPxPerTick.X * scale,
-            Velocity.Y,
+            verticalWorld,
             _fighterVelocityPxPerTick.Z * scale);
     }
 
@@ -320,6 +359,38 @@ public partial class Enemy
     {
         var spec = _fighterRangedSpec;
         bool grounded = IsFighterRangedGrounded();
+        bool justHit = _fighterRangedJustHit;
+        _fighterRangedJustHit = false;
+        Vector3 entryHorizontal = _fighterVelocityPxPerTick;
+        bool startedAtRest =
+            entryHorizontal.X * entryHorizontal.X +
+            entryHorizontal.Z * entryHorizontal.Z < 0.00000001f;
+        bool movedHorizontally = _fighterHasLastPosition &&
+            (GlobalPosition.X - _fighterLastPosition.X) *
+                (GlobalPosition.X - _fighterLastPosition.X) +
+            (GlobalPosition.Z - _fighterLastPosition.Z) *
+                (GlobalPosition.Z - _fighterLastPosition.Z) > 0.00000001f;
+        _fighterLastPosition = GlobalPosition;
+        _fighterHasLastPosition = true;
+
+        Vector3 center = FighterRangedCenter();
+        Vector3 targetCenter = FighterRangedTargetCenter(target);
+        Vector3 flatTarget = new(targetCenter.X - center.X, 0f,
+            targetCenter.Z - center.Z);
+        Vector3 targetHeading = flatTarget.LengthSquared() > 0.000001f
+            ? flatTarget.Normalized()
+            : Vector3.Zero;
+        Vector3 deltaToTarget = target.GlobalPosition - GlobalPosition;
+        float targetHorizontal = new Vector2(
+            deltaToTarget.X, deltaToTarget.Z).Length();
+        bool playerOverlap = targetHorizontal < 0.85f &&
+            Mathf.Abs(deltaToTarget.Y) < 1.5f;
+        bool updateStuck = _fighterAttackDirection <= 0 ||
+            FighterRangedUpdatesStuckWhileAttacking(_fighterRangedKind);
+        _fighterStuckTicks = StepFighterRangedStuckCounter(
+            _fighterStuckTicks, _fighterVelocityPxPerTick, targetHeading,
+            grounded, movedHorizontally, justHit, playerOverlap, updateStuck);
+
         // Vanilla NPC.cs 50290: type 468 sets flag17 outside Solar Eclipse, so movement
         // and acceleration continue while the attack timer counts down.
         bool movesWhileAttacking = spec.TypeId == "DrManFly" &&
@@ -342,8 +413,6 @@ public partial class Enemy
             }
         }
 
-        Vector3 center = FighterRangedCenter();
-        Vector3 targetCenter = FighterRangedTargetCenter(target);
         if (_fighterAttackDirection <= 0 && grounded && _fighterAttackCooldown <= 0f &&
             !target.IsDead)
         {
@@ -361,16 +430,48 @@ public partial class Enemy
 
         if (_fighterAttackDirection <= 0 || movesWhileAttacking)
         {
-            Vector3 horizontal = new(targetCenter.X - center.X, 0f, targetCenter.Z - center.Z);
-            Vector3 direction = horizontal.LengthSquared() > 0.000001f
-                ? horizontal.Normalized()
-                : Vector3.Zero;
-            Vector3 targetVelocity = direction * FighterRangedMoveMaxSpeedPxPerTick;
+            Vector3 targetVelocity = targetHeading *
+                FighterRangedMoveMaxSpeedPxPerTick;
             _fighterVelocityPxPerTick = _fighterVelocityPxPerTick.MoveToward(
                 targetVelocity, FighterRangedMoveAccelPxPerTick);
             float speed = new Vector2(_fighterVelocityPxPerTick.X, _fighterVelocityPxPerTick.Z).Length();
             if (speed > FighterRangedMoveMaxSpeedPxPerTick && grounded)
                 _fighterVelocityPxPerTick *= FighterRangedGroundDrag;
+        }
+
+        Vector3 horizontalVelocity = new(
+            _fighterVelocityPxPerTick.X, 0f, _fighterVelocityPxPerTick.Z);
+        bool movingForward = targetHeading.LengthSquared() > 0.000001f &&
+            horizontalVelocity.Dot(targetHeading) > 0.0001f;
+        var jumpContext = BuildFighterRangedJumpContext(
+            target, grounded, movingForward, justHit, startedAtRest,
+            targetHeading, out bool stepPossible);
+        var jumpState = new FighterRangedJumpState
+        {
+            VelocityPx = new Vector3(
+                _fighterVelocityPxPerTick.X, _fighterVerticalVelocityPx,
+                _fighterVelocityPxPerTick.Z),
+            StuckTicks = _fighterStuckTicks,
+        };
+        jumpState = StepFighterRangedJump(jumpState, jumpContext);
+        _fighterVelocityPxPerTick = new Vector3(
+            jumpState.VelocityPx.X, 0f, jumpState.VelocityPx.Z);
+        _fighterVerticalVelocityPx = jumpState.VelocityPx.Y;
+        _fighterStuckTicks = jumpState.StuckTicks;
+        _fighterLastJumpKind = jumpState.JumpKind;
+        if (jumpState.JumpedThisTick)
+            _fighterRangedJumps++;
+
+        // Vanilla snaps the NPC up one tile (<= 16.1 px) before movement
+        // when a one-tile step with 3 tiles of headroom is ahead.
+        float along = horizontalVelocity.Dot(targetHeading);
+        if (grounded && stepPossible && jumpState.VelocityPx.Y <= 0.001f &&
+            along > 0.05f && targetHeading.LengthSquared() > 0.000001f)
+        {
+            float radius = Ai003ColliderRadius();
+            GlobalPosition += Vector3.Up * (Constants.BlockSize + 0.02f) +
+                targetHeading * (radius + 0.08f);
+            _fighterRangedStepUps++;
         }
     }
 
@@ -488,6 +589,14 @@ public partial class Enemy
         _fighterAttackDirection = 0;
         _fighterAttackCooldown = 0f;
         _fighterVelocityPxPerTick = Vector3.Zero;
+        _fighterVerticalVelocityPx = 0f;
+        _fighterStuckTicks = 0f;
+        _fighterRangedJustHit = false;
+        _fighterLastPosition = GlobalPosition;
+        _fighterHasLastPosition = false;
+        _fighterRangedJumps = 0;
+        _fighterRangedStepUps = 0;
+        _fighterLastJumpKind = FighterRangedJumpKind.None;
         _fighterTickAccumulator = 0f;
         FighterRangedShotsFired = 0;
         FighterRangedLastShotDamage = 0;
@@ -506,6 +615,18 @@ public partial class Enemy
 
     public void ClearFighterRangedJitterForTest() =>
         _fighterJitterOverride = null;
+
+    public void SetFighterRangedJumpStateForTest(
+        Vector3 horizontalVelocityPx, float verticalVelocityPx,
+        float stuckTicks)
+    {
+        _fighterVelocityPxPerTick = new Vector3(
+            horizontalVelocityPx.X, 0f, horizontalVelocityPx.Z);
+        _fighterVerticalVelocityPx = verticalVelocityPx;
+        _fighterStuckTicks = stuckTicks;
+        _fighterLastPosition = GlobalPosition;
+        _fighterHasLastPosition = true;
+    }
 
     public void AdvanceFighterRangedForTest(int ticks)
     {

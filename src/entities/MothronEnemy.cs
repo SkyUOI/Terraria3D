@@ -532,7 +532,7 @@ public partial class MothronEnemy : Entity
             case -1:
                 {
                     // Vanilla state -1: noTileCollide/dontTakeDamage, drift upward and disappear.
-                    Vector3 upward = new(0f, -8f * PxTickToSpeed, 0f);
+                    Vector3 upward = new(0f, ResolveMothronAi088DespawnUpWorld(), 0f);
                     Velocity = (Velocity * 9f + upward) / 10f;
                     _stateTicks += ticks;
                     GlobalPosition += Velocity * dt;
@@ -588,8 +588,7 @@ public partial class MothronEnemy : Entity
                 }
             case 2:
                 {
-                    Vector3 aim = to;
-                    aim.Y -= 20f * PxWorld;
+                    Vector3 aim = ResolveMothronAi088ChargeAim(to, PxWorld);
                     float distPx = aim.Length() / PxWorld;
                     _chargeAux += ticks * (IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 1f / 45f + 1f / 60f : 1f / 45f);
                     float speedPx = 4f + _chargeAux + distPx / 120f;
@@ -603,12 +602,8 @@ public partial class MothronEnemy : Entity
                 }
             case 3:
                 {
-                    Vector3 flatToPlayer = targetCenter - GlobalPosition;
-                    flatToPlayer.Y = 0f;
-                    Vector3 side = flatToPlayer.LengthSquared() > 0.0001f
-                        ? -flatToPlayer.Normalized()
-                        : Vector3.Right;
-                    Vector3 destination = targetCenter + side * (400f * PxWorld) + Vector3.Up * (-12f * PxWorld);
+                    Vector3 destination = ResolveMothronAi088SwoopDestination(
+                        targetCenter, GlobalPosition, PxWorld);
                     Vector3 delta = destination - GlobalPosition;
                     if (Mathf.Abs(GlobalPosition.X - targetCenter.X) > 350f * PxWorld &&
                         Mathf.Abs(GlobalPosition.Y - targetCenter.Y) < 20f * PxWorld)
@@ -630,12 +625,8 @@ public partial class MothronEnemy : Entity
                 }
             case 31:
                 {
-                    Vector3 flatToPlayer = targetCenter - GlobalPosition;
-                    flatToPlayer.Y = 0f;
-                    Vector3 side = flatToPlayer.LengthSquared() > 0.0001f
-                        ? -flatToPlayer.Normalized()
-                        : Vector3.Right;
-                    Vector3 destination = targetCenter + side * (400f * PxWorld) + Vector3.Up * (-12f * PxWorld);
+                    Vector3 destination = ResolveMothronAi088SwoopDestination(
+                        targetCenter, GlobalPosition, PxWorld);
                     Vector3 delta = destination - GlobalPosition;
                     Vector3 desired = delta.LengthSquared() > 0.0001f
                         ? delta.Normalized() * 16f * PxTickToSpeed
@@ -687,15 +678,12 @@ public partial class MothronEnemy : Entity
                 {
                     Vector3 delta = _eggHoverWorld - GlobalPosition;
                     float hoverDist = delta.Length();
-                    float speedPx = 6f + (hoverDist / PxWorld) / 150f;
-                    Vector3 desired = delta.LengthSquared() > 0.0001f
-                        ? delta.Normalized() * Mathf.Min(speedPx, 10f) * PxTickToSpeed
-                        : Vector3.Zero;
-                    Velocity = Velocity.Lerp(desired, 1f - Mathf.Pow(1f - 1f / 10f, ticks));
+                    Velocity = StepMothronAi088EggApproachVelocity(
+                        Velocity, delta, PxWorld);
                     _stateTicks += ticks;
-                    if (hoverDist < 0.5f || _stateTicks > 360f)
+                    if (hoverDist < 10f * PxWorld || _stateTicks > 360f)
                     {
-                        if (hoverDist < 1.5f)
+                        if (hoverDist < 10f * PxWorld)
                             EnterState(42);
                         else
                             EnterState(0);
@@ -705,9 +693,14 @@ public partial class MothronEnemy : Entity
                 }
             case 42:
                 {
-                    Velocity *= Mathf.Pow(0.8f, ticks);
-                    _stateTicks += ticks;
-                    int layThreshold = IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 52 : 70;
+                    Vector3 eggDelta = _eggGroundWorld - GlobalPosition;
+                    float eggDist = eggDelta.Length();
+                    Velocity = StepMothronAi088EggLayVelocity(
+                        Velocity, eggDelta, PxWorld);
+                    if (eggDist < 4f * PxWorld)
+                        _stateTicks += ticks;
+                    int layThreshold = ResolveMothronAi088EggLayTicks(
+                        IsExpertOrMaster(GetTree()?.CurrentScene as Main));
                     if (!_eggSpawnedAtSpot && _stateTicks >= layThreshold)
                     {
                         _eggSpawnedAtSpot = true;
@@ -822,6 +815,11 @@ public partial class MothronEnemy : Entity
         if (IsDead) return;
         PlayEnemySound(HitSoundForNpc(NpcId));
         HurtSoundCount++;
+        if (NpcId == 477)
+        {
+            // Vanilla AI_088 state 0 justHit: ai[1] += Main.rand.Next(10, 30).
+            _attackTimerTicks += GD.RandRange(10, 29);
+        }
         if (NpcId == 478)
         {
             // Vanilla AI_089 justHit: hatch counter loses 10..20 ticks twice in non-expert.

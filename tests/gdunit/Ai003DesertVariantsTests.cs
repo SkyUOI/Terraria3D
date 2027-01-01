@@ -187,20 +187,21 @@ public partial class Ai003DesertVariantsTests
     public void DesertScorpionWalkWallTransformCooldownMatchesVanilla()
     {
         var profile = Enemy.ResolveAi003FighterProfile("DesertScorpionWalk");
-        // Grounded, LocalAi1==0, space available -> request transform and start
-        // 12-tick cooldown then immediately decrement to 11 (NPC.cs 49671-49682).
+        // Grounded, LocalAi1==0, walls+space available -> request transform and
+        // set 12-tick cooldown. Vanilla Transform changes type to wall form
+        // before line 49682, so the cooldown is NOT decremented on this tick.
         var trigger = Enemy.StepAi003FighterState(State(localAi1: 0f),
             profile, Ctx(wallAvailable: true));
         AssertBool(trigger.WallTransformRequested).IsTrue();
-        AssertFloat(trigger.LocalAi1).IsEqual(11f);
+        AssertFloat(trigger.LocalAi1).IsEqual(12f);
 
-        // Next tick request transient resets and cooldown blocks retrigger.
+        // Next tick request transient resets and cooldown decrements 12 -> 11.
         var cooldown = Enemy.StepAi003FighterState(trigger, profile,
             Ctx(wallAvailable: true));
         AssertBool(cooldown.WallTransformRequested).IsFalse();
-        AssertFloat(cooldown.LocalAi1).IsEqual(10f);
+        AssertFloat(cooldown.LocalAi1).IsEqual(11f);
 
-        // No space available: no request, cooldown clamps at zero.
+        // No walls/space available: no request, cooldown clamps at zero.
         var blocked = Enemy.StepAi003FighterState(State(localAi1: 0f), profile,
             Ctx(wallAvailable: false));
         AssertBool(blocked.WallTransformRequested).IsFalse();
@@ -215,6 +216,6 @@ public partial class Ai003DesertVariantsTests
         var again = Enemy.StepAi003FighterState(last, profile,
             Ctx(wallAvailable: true));
         AssertBool(again.WallTransformRequested).IsTrue();
-        AssertFloat(again.LocalAi1).IsEqual(11f);
+        AssertFloat(again.LocalAi1).IsEqual(12f);
     }
 }

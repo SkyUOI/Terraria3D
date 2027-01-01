@@ -68,13 +68,18 @@ func test_classic_statue_enemies_spawn_with_sprite_and_stats() -> void:
 		var type_id: String = str(entry[0])
 		await _clear_enemies()
 		world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(4.0, 14.0, 3.0))
+		var enemy: Node = _find_enemy(world, type_id)
+		# Freeze immediately before physics ticks: in open air with localAI1==0,
+		# WallCreeperWall AI_040 now reverse-transforms to WallCreeper.
+		if enemy != null:
+			enemy.set_physics_process(false)
 		for _i in range(4):
 			await get_tree().physics_frame
-		var enemy: Node = _find_enemy(world, type_id)
+		if enemy == null:
+			enemy = _find_enemy(world, type_id)
 		assert_object(enemy).override_failure_message("Failed to spawn " + type_id).is_not_null()
 		if enemy == null:
 			continue
-		enemy.set_physics_process(false)
 		assert_int(int(enemy.Health.MaxHealth)).override_failure_message(
 			type_id + " HP").is_equal(int(entry[3]))
 		assert_int(int(enemy.Health.Defense)).override_failure_message(

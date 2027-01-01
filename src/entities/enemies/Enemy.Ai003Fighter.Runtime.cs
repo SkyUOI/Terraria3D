@@ -57,6 +57,8 @@ public partial class Enemy
         _ai003FighterLunges = 0;
         _ai003FighterLihzahrdTransforms = 0;
         _ai003DesertScorpionWallTransforms = 0;
+        _ai003WallTransforms = 0;
+        _ai003FighterCreeperRecluseShotsFired = 0;
         _ai003FighterChaosTeleports = 0;
         _ai003FighterVampireBatTransforms = 0;
         _ai003FighterGnomePetrified = false;
@@ -118,11 +120,13 @@ public partial class Enemy
             fallbackSprite.SuppressMesh = false;
     }
 
-    private bool Ai003DesertScorpionTransformSpaceAvailable()
+    /// <summary>
+    /// Approximate vanilla Collision.TryChangingSizeFromBottomCenter for the
+    /// ground/wall creeper hitbox swap by requiring clear upward headroom.
+    /// The 3D mapping keeps the entity bottom anchor unchanged.
+    /// </summary>
+    private bool Ai003WallTransformSpaceAvailable(string targetTypeId)
     {
-        // Approximate Collision.TryChangingSizeFromBottomCenter for 530
-        // (50x20) -> 531 (36x36): require no solid voxel in the extra upward
-        // headroom above the scorpion's current center.
         var main = Player?.MainScene;
         if (main?.Terrain == null) return true;
         using var tool = main.Terrain.GetVoxelTool();
@@ -132,22 +136,55 @@ public partial class Enemy
         return hit == null;
     }
 
-    private void ApplyAi003DesertScorpionWallTransform()
+    /// <summary>
+    /// Vanilla NPC.NPCCanStickToWalls (NPC.cs 47248-47265): scan the 3x3 tile
+    /// grid around center and count cells with background walls > 4. In 3D a
+    /// background wall is a wall face opening into the air cell, so each of
+    /// the 3x3 XY cells at the enemy's Z column counts once when any face has
+    /// a wall. The adjusted transformed hitbox center is approximated at the
+    /// current center (see tracker deviations).
+    /// </summary>
+    private bool Ai003CanStickToWalls()
     {
-        if (TypeId != "DesertScorpionWalk" ||
-            !_ai003FighterProfile.HasDesertScorpionWalk)
-            return;
+        var walls = Player?.MainScene?.Walls;
+        if (walls == null) return false;
+        Vector3I center = FluidSystem.WorldToCell(GlobalPosition);
+        int walledCells = 0;
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                Vector3I cell = center + new Vector3I(dx, dy, 0);
+                bool hasWall = false;
+                for (int i = 0; i < Ai003WallNormals.Length; i++)
+                {
+                    Vector3I normal = Ai003WallNormals[i];
+                    if (walls.HasWall(cell - normal, normal))
+                    {
+                        hasWall = true;
+                        break;
+                    }
+                }
+                if (!hasWall) continue;
+                walledCells++;
+                if (walledCells > 4) return true;
+            }
+        }
+        return false;
+    }
+
+    private void ApplyTransformedNpcDefaults(string newTypeId)
+    {
         var oldData = EntityRegistry.Get(TypeId);
-        var newData = EntityRegistry.Get("DesertScorpionWall");
-        var newStats = NpcDifficultyScaling.ApplyForEntity(
-            this, "DesertScorpionWall", newData);
+        var newData = EntityRegistry.Get(newTypeId);
+        var newStats = NpcDifficultyScaling.ApplyForEntity(this, newTypeId, newData);
         int oldMax = Health != null && Health.MaxHealth > 0
             ? Health.MaxHealth
             : NpcDifficultyScaling.ApplyForEntity(this, TypeId, oldData).LifeMax;
         int oldLife = Health?.CurrentHealth ?? oldMax;
         int newLife = Ai003LihzahrdTransformedLife(oldLife, oldMax,
             newStats.LifeMax);
-        TypeId = "DesertScorpionWall";
+        TypeId = newTypeId;
         MoveSpeed = newData.MoveSpeed;
         ContactDamage = newStats.Damage;
         AggroRange = newData.AggroRange;
@@ -162,11 +199,7 @@ public partial class Enemy
         if (Ai != null)
             Ai.AggroRange = AggroRange;
         if (Loot != null)
-            Loot.LootTable = LootComponent.GetDefaultTable("DesertScorpionWall");
-        _ai003FighterActive = false;
-        _ai003FighterProfile = default;
-        _ai003FighterState = default;
-        _ai003DesertScorpionWallTransforms++;
+            Loot.LootTable = LootComponent.GetDefaultTable(newTypeId);
 
         if (GetNodeOrNull<Node3D>("Enemy3dModel") is { } oldModel)
         {
@@ -181,7 +214,51 @@ public partial class Enemy
         if (_model3d == null &&
             GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } fallbackSprite)
             fallbackSprite.SuppressMesh = false;
+    }
+
+    private void ApplyAi003WallTransform()
+    {
+        string targetTypeId = _ai003FighterProfile.WallTransformTypeId;
+        if (string.IsNullOrEmpty(targetTypeId) ||
+            !_ai003FighterProfile.HasWallTransform ||
+            !EntityRegistry.Exists(targetTypeId))
+            return;
+        ApplyTransformedNpcDefaults(targetTypeId);
+        _ai003FighterActive = false;
+        _ai003FighterProfile = default;
+        _ai003FighterState = default;
+        _ai003FighterTickAccumulator = 0f;
+        _ai003FighterDisplayVelocity = Vector3.Zero;
+        _ai003WallTransforms++;
+        if (targetTypeId == "DesertScorpionWall")
+            _ai003DesertScorpionWallTransforms++;
         ConfigureWallCreeperAi040();
+        // Vanilla Transform(...) clears ai[] then sets localAI[1]=12; because
+        // the new type is a wall form, the ground-form decrement at 49682 is
+        // skipped on this tick, so cooldown starts at 12.
+        _wallCreeperState.LocalAi1 = Ai003FighterWallTransformCooldownTicks;
+    }
+
+    private void ApplyWallCreeperGroundTransform(string groundTypeId)
+    {
+        if (string.IsNullOrEmpty(groundTypeId) ||
+            !EntityRegistry.Exists(groundTypeId))
+            return;
+        ApplyTransformedNpcDefaults(groundTypeId);
+        _wallCreeperAi040Active = false;
+        _wallCreeperKind = WallCreeperAi040Kind.None;
+        _wallCreeperState = default;
+        _wallCreeperTickAccumulator = 0f;
+        _wallCreeperJustHit = false;
+        _wallCreeperPrevCollideX = false;
+        _wallCreeperPrevCollideY = false;
+        _wallCreeperPrevCollideZ = false;
+        _wallCreeperOldVelocityPx = Vector3.Zero;
+        _wallCreeperGroundTransforms++;
+        ConfigureAi003Fighter();
+        // Vanilla AI_040 Transform clears ai[] and sets localAI[1]=12 after
+        // the type becomes a ground form, so 25193 does not decrement here.
+        _ai003FighterState.LocalAi1 = Ai003FighterWallTransformCooldownTicks;
     }
 
     private void ApplyAi003VampireBatTransform()
@@ -716,6 +793,8 @@ public partial class Enemy
             _ai003FighterState.Ai2 > 0f;
         bool discouraged = dayAboveSurface && !SpawnedFromStatue && !graveyard && !eclipse &&
             !_ai003FighterProfile.DayDiscouragedImmune &&
+            !(WorldPlan.DontStarveWorld &&
+                _ai003FighterProfile.DontStarveDayExempt) &&
             !(goblinArmy && _ai003FighterProfile.GoblinArmyDayExempt) &&
             !(pirateInvasion && _ai003FighterProfile.PirateInvasionDayExempt) &&
             !rockGolemChargeActive;
@@ -987,6 +1066,20 @@ public partial class Enemy
             pirateFireJitterX = GD.RandRange(-range, range);
             pirateFireJitterY = GD.RandRange(-range, range);
         }
+        bool creeperRecluseCanHit = false;
+        int creeperRecluseAttackRoll = 0;
+        int creeperRecluseHitRoll = 0;
+        if (_ai003FighterProfile.HasCreeperRecluseShot)
+        {
+            if (targetValid && target != null)
+                creeperRecluseCanHit = Ai003WorldCanHit(target, 0f);
+            creeperRecluseAttackRoll = GD.RandRange(
+                Ai003FighterCreeperRecluseAttackRollMin,
+                Ai003FighterCreeperRecluseAttackRollMax - 1);
+            creeperRecluseHitRoll = GD.RandRange(
+                Ai003FighterCreeperRecluseHitRollMin,
+                Ai003FighterCreeperRecluseHitRollMax - 1);
+        }
         var ctx = new Ai003FighterContext
         {
             TargetHeading = targetHeading,
@@ -1054,8 +1147,14 @@ public partial class Enemy
             GnomeGroundSolid = gnomeGroundSolid,
             GnomeFurnitureFits = gnomeFurnitureFits,
             GnomeObstacleCeilingBlocked = gnomeCeilingBlocked,
-            WallTransformAvailable = _ai003FighterProfile.HasDesertScorpionWalk &&
-                Ai003DesertScorpionTransformSpaceAvailable(),
+            Confused = false,
+            CreeperRecluseCanHit = creeperRecluseCanHit,
+            CreeperRecluseAttackRoll = creeperRecluseAttackRoll,
+            CreeperRecluseHitRoll = creeperRecluseHitRoll,
+            WallTransformAvailable = _ai003FighterProfile.HasWallTransform &&
+                Ai003CanStickToWalls() &&
+                Ai003WallTransformSpaceAvailable(
+                    _ai003FighterProfile.WallTransformTypeId),
         };
         bool graniteGolemStoneTick = _ai003FighterProfile.HasGraniteGolem &&
             _ai003FighterState.Ai2 < 0f;
@@ -1063,9 +1162,9 @@ public partial class Enemy
             DamageImmune = graniteGolemStoneTick;
         _ai003FighterState = StepAi003FighterState(_ai003FighterState, _ai003FighterProfile, ctx);
         if (_ai003FighterState.WallTransformRequested &&
-            _ai003FighterProfile.HasDesertScorpionWalk)
+            _ai003FighterProfile.HasWallTransform)
         {
-            ApplyAi003DesertScorpionWallTransform();
+            ApplyAi003WallTransform();
             return;
         }
         if (_ai003FighterState.RockGolemProjectileTriggered &&
@@ -1107,6 +1206,11 @@ public partial class Enemy
             target.ApplyBuff("Stoned", seconds);
         }
         ApplyAi003VisualAlpha();
+        if (_ai003FighterState.CreeperRecluseShotTriggered &&
+            main?.SpawnManager != null)
+        {
+            SpawnAi003CreeperRecluseShot(main, target);
+        }
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
         {
             if (_ai003FighterProfile.HasPirateRanged)
@@ -1447,10 +1551,54 @@ public partial class Enemy
             pirate.NotifyPirateAiAttackFired();
     }
 
+    private void SpawnAi003CreeperRecluseShot(Main main, Player? target)
+    {
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        Vector3 velocityPx = _ai003FighterState.CreeperRecluseShotVelocityPx;
+        if (velocityPx.LengthSquared() <= 0.000001f) return;
+        Vector3 worldVelocity = velocityPx * (Ai003FighterPixel * 60f);
+        int damage = ResolveAi003CreeperRecluseShotDamage(main.WorldDifficulty);
+        var projectile = spawner.SpawnHostileProjectile(
+            GlobalPosition,
+            worldVelocity,
+            new Color(0.55f, 0.85f, 0.35f),
+            damage,
+            Ai003FighterCreeperRecluseProjectileRadius,
+            Ai003FighterCreeperRecluseProjectileLifeSeconds,
+            target ?? Player,
+            "Projectile_472",
+            1,
+            Ai003FighterCreeperRecluseProjectilePixelSize,
+            8f,
+            false,
+            TypeId,
+            this);
+        if (projectile == null) return;
+        projectile.ArcGravity = 0f;
+        projectile.HomingTurnRatePerSecond = 0f;
+        projectile.HitBuffId = "Venom";
+        projectile.HitBuffDurationSeconds = GD.RandRange(
+            Ai003FighterCreeperRecluseVenomMinTicks,
+            Ai003FighterCreeperRecluseVenomMaxTicks - 1) / 60f;
+        projectile.HitBuffChance = 1f;
+        _ai003FighterCreeperRecluseShotsFired++;
+    }
+
     public void SetAi003LocalAiForTest(float localAi2, float localAi3)
     {
         _ai003FighterState.LocalAi2 = localAi2;
         _ai003FighterState.LocalAi3 = localAi3;
+    }
+
+    public void SetAi003LocalAi0ForTest(float localAi0)
+    {
+        _ai003FighterState.LocalAi0 = localAi0;
+    }
+
+    public void SetAi003LocalAi1ForTest(float localAi1)
+    {
+        _ai003FighterState.LocalAi1 = localAi1;
     }
 
     private void SpawnAi003IceGolemShot(Main main)

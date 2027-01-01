@@ -23,6 +23,8 @@ public partial class Enemy
         state.ClownBombVelocityPx = Vector3.Zero;
         state.SwampAmbushHolding = false;
         state.TransformationTriggered = false;
+        state.CreeperRecluseShotTriggered = false;
+        state.CreeperRecluseShotVelocityPx = Vector3.Zero;
         state.WallTransformRequested = false;
         state.ChaosTeleportRequested = false;
         state.MedusaGazeApplied = false;
@@ -1445,17 +1447,56 @@ public partial class Enemy
             }
         }
 
-        if (profile.HasDesertScorpionWalk)
+        if (profile.HasCreeperRecluseShot && ctx.ExpertMode &&
+            !ctx.Confused && ctx.TargetValid && ctx.CreeperRecluseCanHit)
         {
-            // NPC.cs 49671-49682: grounded 530 with cooldown 0 and room for
-            // wall-crawler hitbox requests Transform(531), then cooldown 12.
-            if (state.VelocityPx.Y == 0f && state.LocalAi1 == 0f &&
-                ctx.WallTransformAvailable)
+            // NPC.cs 49637-49654: Expert+ Black Recluse 163 / Jungle Creeper
+            // 236 (and wall forms handled by AI_040) charge localAI[0]; justHit
+            // subtracts rand(20..59) clamped 0; crossing rand(180..899) resets
+            // and fires Projectile 472 at 8 px/tick toward the player center.
+            state.LocalAi0 += 1f;
+            if (justHit)
+            {
+                state.LocalAi0 -= ctx.CreeperRecluseHitRoll;
+                if (state.LocalAi0 < 0f)
+                    state.LocalAi0 = 0f;
+            }
+            if (state.LocalAi0 > ctx.CreeperRecluseAttackRoll)
+            {
+                state.LocalAi0 = 0f;
+                Vector3 shotAxis = targetHeading;
+                if (shotAxis.LengthSquared() < 0.000001f)
+                    shotAxis = heading;
+                if (shotAxis.LengthSquared() < 0.000001f)
+                    shotAxis = Vector3.Right;
+                Vector3 toTargetPx = shotAxis *
+                    ctx.HorizontalDistanceToTargetPx +
+                    Vector3.Up * ctx.VerticalCenterDeltaPx;
+                Vector3 shotDirection = toTargetPx.LengthSquared() > 0.000001f
+                    ? toTargetPx.Normalized()
+                    : shotAxis;
+                state.CreeperRecluseShotVelocityPx =
+                    shotDirection * Ai003FighterCreeperRecluseProjectileSpeedPx;
+                state.CreeperRecluseShotTriggered = true;
+            }
+        }
+
+        if (profile.HasWallTransform)
+        {
+            // NPC.cs 49656-49683: grounded unconfused ground form with cooldown 0
+            // and space+walls requests Transform(wall form), sets localAI[1]=12.
+            // Because Transform changes type before line 49682, the cooldown is
+            // NOT decremented on the transform tick; otherwise it decrements.
+            if (!ctx.Confused && state.VelocityPx.Y == 0f &&
+                state.LocalAi1 == 0f && ctx.WallTransformAvailable)
             {
                 state.WallTransformRequested = true;
-                state.LocalAi1 = 12f;
+                state.LocalAi1 = Ai003FighterWallTransformCooldownTicks;
             }
-            state.LocalAi1 = Mathf.Max(0f, state.LocalAi1 - 1f);
+            else if (state.LocalAi1 > 0f)
+            {
+                state.LocalAi1 = Mathf.Max(0f, state.LocalAi1 - 1f);
+            }
         }
 
         if (profile.HasMartianEngineer)

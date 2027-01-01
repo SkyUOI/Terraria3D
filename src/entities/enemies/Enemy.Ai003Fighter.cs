@@ -113,6 +113,10 @@ public partial class Enemy
         public bool HasWalkingAntlionSteering;
         public bool HasLarvaeAntlionSteering;
         public bool HasDesertScorpionWalk;
+        public bool DontStarveDayExempt; // 163/164 NotDiscouraged in Don't Starve worlds
+        public bool HasCreeperRecluseShot; // 163/236 Expert Projectile 472 branch
+        public bool HasWallTransform; // 163/164/236/239/530 -> wall form
+        public string WallTransformTypeId;
         public bool HasScarecrowHop;
         public bool HasSpinningNutcrackerSpeed;
         public bool HasMartianRanged;
@@ -157,10 +161,13 @@ public partial class Enemy
         public bool SwampAmbushHolding;
         public bool WasWet; // ZombieMerman 586 was swimming last tick
         public bool TransformationTriggered; // Lihzahrd 198 -> LihzahrdCrawler 199
-        public float LocalAi1; // DesertScorpionWalk 530 wall-transform cooldown
+        public float LocalAi0; // 163/236 Expert Projectile 472 charge counter
+        public float LocalAi1; // 163/164/236/239/530 wall-transform cooldown
         public float LocalAi2; // Pirate Captain 216 burst count >=20 heavy gate
         public bool PirateRangedHeavyShot;
-        public bool WallTransformRequested; // 530 -> DesertScorpionWall 531
+        public bool CreeperRecluseShotTriggered;
+        public Vector3 CreeperRecluseShotVelocityPx;
+        public bool WallTransformRequested; // ground creeper -> wall form
         public bool ChaosTeleportRequested;
         public bool MedusaGazeApplied;
         public int MedusaGazeDurationTicks;
@@ -311,6 +318,10 @@ public partial class Enemy
         public int PirateStartJitterYScreenPx;
         public int PirateFireJitterXPx;
         public int PirateFireJitterYScreenPx;
+        public bool Confused;
+        public bool CreeperRecluseCanHit;
+        public int CreeperRecluseAttackRoll;
+        public int CreeperRecluseHitRoll;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -427,6 +438,36 @@ public partial class Enemy
     public const int Ai003FighterIceGolemRollMax = 899;
     public const float Ai003FighterIceGolemBaseCooldownTicks = 30f;
     public const int Ai003FighterIceGolemProjectileDamage = 32;
+    // Cavern wall-creepers (NPC.cs 49637-49682, 25150-25194): Expert
+    // Projectile 472 charge/shot, transform cooldown and wall proximity.
+    public const int Ai003FighterCreeperRecluseAttackRollMin = 180;
+    public const int Ai003FighterCreeperRecluseAttackRollMax = 900;
+    public const int Ai003FighterCreeperRecluseHitRollMin = 20;
+    public const int Ai003FighterCreeperRecluseHitRollMax = 60;
+    public const int Ai003FighterCreeperRecluseProjectileDamage = 18;
+    public const float Ai003FighterCreeperRecluseProjectileSpeedPx = 8f;
+    public const float Ai003FighterCreeperRecluseProjectileLifeSeconds = 1f;
+    public const float Ai003FighterCreeperRecluseProjectilePixelSize = 0.03125f;
+    public const float Ai003FighterCreeperRecluseProjectileRadius = 0.15f;
+    public const int Ai003FighterCreeperRecluseVenomMinTicks = 30;
+    public const int Ai003FighterCreeperRecluseVenomMaxTicks = 150;
+    public const float Ai003FighterWallTransformCooldownTicks = 12f;
+
+    public static int ResolveAi003CreeperRecluseShotDamage(string? difficulty)
+    {
+        // GetAttackDamage_ForProjectiles(18,18) then vanilla hostile
+        // projectile multiplier (Journey .5, Classic 1, Expert 2, Master 3).
+        float multiplier = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        return Mathf.Max(1, (int)(
+            Ai003FighterCreeperRecluseProjectileDamage * multiplier));
+    }
+
     public const float Ai003FighterIceGolemProjectileSpeedPx = 15f;
     public const int Ai003FighterIceGolemProjectileExtraUpdates = 1;
     public const int Ai003FighterIceGolemProjectileLifeTicks = 600;
@@ -764,6 +805,8 @@ public partial class Enemy
     private int _ai003FighterChaosTeleports;
     private int _ai003FighterVampireBatTransforms;
     private bool _ai003FighterGnomePetrified;
+    private int _ai003FighterCreeperRecluseShotsFired;
+    private int _ai003WallTransforms;
     private int _ai003FighterRockGolemShotsFired;
     private int _ai003FighterRockGolemLastShotDamage;
     private Vector3 _ai003FighterRockGolemLastShotVelocityPx;
@@ -774,6 +817,7 @@ public partial class Enemy
     public Ai003FighterProfile Ai003Profile => _ai003FighterProfile;
     public Ai003FighterState Ai003State => _ai003FighterState;
     public float Ai003BaseMaxSpeedPx => _ai003FighterProfile.BaseMaxSpeedPx;
+    public float Ai003BaseAccelPx => _ai003FighterProfile.AccelPx;
     public bool Ai003DayDiscouragedImmune => _ai003FighterProfile.DayDiscouragedImmune;
     public bool Ai003HasSwipeAttack => _ai003FighterProfile.HasSwipeAttack;
     public float Ai003SwipeRangePx => _ai003FighterProfile.SwipeRangePx;
@@ -829,9 +873,15 @@ public partial class Enemy
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003DesertScorpionWallTransforms =>
         _ai003DesertScorpionWallTransforms;
+    public int Ai003WallTransforms => _ai003WallTransforms;
+    public int Ai003CreeperRecluseShotsFired =>
+        _ai003FighterCreeperRecluseShotsFired;
+    public float Ai003LocalAi0 => _ai003FighterState.LocalAi0;
     public float Ai003LocalAi1 => _ai003FighterState.LocalAi1;
     public bool Ai003WallTransformRequested =>
         _ai003FighterState.WallTransformRequested;
+    public bool Ai003CreeperRecluseShotTriggered =>
+        _ai003FighterState.CreeperRecluseShotTriggered;
     public bool Ai003HasLamiaSteering => _ai003FighterProfile.HasLamiaSteering;
     public bool Ai003HasWalkingAntlionSteering =>
         _ai003FighterProfile.HasWalkingAntlionSteering;
@@ -839,6 +889,13 @@ public partial class Enemy
         _ai003FighterProfile.HasLarvaeAntlionSteering;
     public bool Ai003HasDesertScorpionWalk =>
         _ai003FighterProfile.HasDesertScorpionWalk;
+    public bool Ai003HasCreeperRecluseShot =>
+        _ai003FighterProfile.HasCreeperRecluseShot;
+    public bool Ai003HasWallTransform => _ai003FighterProfile.HasWallTransform;
+    public string Ai003WallTransformTypeId =>
+        _ai003FighterProfile.WallTransformTypeId;
+    public bool Ai003DontStarveDayExempt =>
+        _ai003FighterProfile.DontStarveDayExempt;
     public int Ai003ChaosTeleports => _ai003FighterChaosTeleports;
     public int Ai003VampireBatTransforms => _ai003FighterVampireBatTransforms;
     public bool Ai003MedusaGazeApplied => _ai003FighterState.MedusaGazeApplied;
@@ -910,6 +967,9 @@ public partial class Enemy
             bool walkingAntlionSteering = false,
             bool larvaeAntlionSteering = false,
             bool desertScorpionWalk = false,
+            bool dontStarveDayExempt = false,
+            bool creeperRecluseShot = false,
+            string wallTransformTypeId = "",
             bool scarecrowHop = false,
             bool spinningNutcrackerSpeed = false,
             bool martianRanged = false,
@@ -935,6 +995,10 @@ public partial class Enemy
                 DarkMummy = darkMummy,
                 CanLunge = canLunge,
                 DayDiscouragedImmune = dayImmune,
+                DontStarveDayExempt = dontStarveDayExempt,
+                HasCreeperRecluseShot = creeperRecluseShot,
+                HasWallTransform = !string.IsNullOrEmpty(wallTransformTypeId),
+                WallTransformTypeId = wallTransformTypeId ?? "",
                 HasSwipeAttack = swipe,
                 HasBloodZombieSpeed = bloodZombieSpeed,
                 HasFritzLeap = fritzLeap,
@@ -1415,7 +1479,25 @@ public partial class Enemy
                 dayImmune: true, doorPushAllowed: false,
                 lamiaSteering: true),
             "DesertScorpionWalk" => P(2f, dayImmune: true,
-                doorPushAllowed: false, desertScorpionWalk: true),
+                doorPushAllowed: false, desertScorpionWalk: true,
+                wallTransformTypeId: "DesertScorpionWall"),
+            // Cavern wall-creepers (NPC.cs 48338, 48711/48743, 49637-49682,
+            // 50823): ground forms toggle to wall forms when >4 cells around
+            // center have walls and are not confused, with 12-tick localAI[1]
+            // cooldown. BlackRecluse 163 / JungleCreeper 236 fire Expert
+            // Projectile 472 (18 dmg, 8 px/tick, Venom 30..149) after localAI0
+            // crosses rand(180..899); 163/164/239 set flag8=false; 163/164
+            // are NotDiscouraged only in Dont Starve worlds; 239 always is.
+            "BlackRecluse" => P(2f, doorPushAllowed: false,
+                dontStarveDayExempt: true, creeperRecluseShot: true,
+                wallTransformTypeId: "BlackRecluseWall"),
+            "WallCreeper" => P(1.5f, doorPushAllowed: false,
+                dontStarveDayExempt: true,
+                wallTransformTypeId: "WallCreeperWall"),
+            "JungleCreeper" => P(2f, creeperRecluseShot: true,
+                wallTransformTypeId: "JungleCreeperWall"),
+            "BloodCrawler" => P(1.5f, dayImmune: true, doorPushAllowed: false,
+                wallTransformTypeId: "BloodCrawlerWall"),
             "DesertBeast" => P(5f, dayImmune: true,
                 doorPushAllowed: false, accel: 0.15f, drag: 0.98f),
             "DemonTaxCollector" => P(1f),

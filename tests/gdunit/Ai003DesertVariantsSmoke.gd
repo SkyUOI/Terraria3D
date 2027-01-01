@@ -175,10 +175,25 @@ func test_ai003_desert_variants_profiles_steering_and_scorpion_wall_transform() 
 	assert_float(float(larvae.Ai003VelocityPx.x)).override_failure_message(
 		"Larvae Antlion scaled steering mismatch").is_equal_approx(216.2 / 83.0, 0.05)
 
-	# Desert Scorpion Walk grounded on open ground transforms to wall form on
-	# first tick (LocalAi1 0, space above clear), switching to AI_040.
+	# Vanilla NPCCanStickToWalls requires >4 walled cells in the 3x3 grid:
+	# on open ground scorpion must stay ground form.
 	_place(scorpion, base_x + 0.8, base_z, floor_y, Vector3.RIGHT)
 	assert_int(int(scorpion.Health.MaxHealth)).is_equal(320)
+	scorpion.AdvanceAi003FighterForTest(1)
+	assert_str(str(scorpion.TypeId)).override_failure_message(
+		"Scorpion without nearby walls must remain ground form").is_equal("DesertScorpionWalk")
+	# Place wall faces opening into all 9 cells of the scorpion's 3x3 XY grid
+	# around center (air cell = solidCell + UP) so the scan counts >4 cells.
+	var scorpion_cell := Vector3i(
+		floori(scorpion.global_position.x / 0.5),
+		floori(scorpion.global_position.y / 0.5),
+		floori(scorpion.global_position.z / 0.5))
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var air_cell := scorpion_cell + Vector3i(dx, dy, 0)
+			var solid_cell := air_cell - Vector3i.UP
+			assert_bool(world.Walls.PlaceWall(solid_cell, Vector3i.UP, "WoodWall")).is_true()
+	_place(scorpion, base_x + 0.8, base_z, floor_y, Vector3.RIGHT)
 	scorpion.AdvanceAi003FighterForTest(1)
 	assert_str(str(scorpion.TypeId)).override_failure_message(
 		"Scorpion should transform to DesertScorpionWall").is_equal("DesertScorpionWall")

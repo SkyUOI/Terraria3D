@@ -63,13 +63,14 @@ func test_wall_creeper_ai040_wall_forms_stats_chase_and_expert_spit() -> void:
 	for i in range(rows.size()):
 		var row: Array = rows[i]
 		world.SpawnManager.SpawnMinion(str(row[0]), arena + Vector3(i * 2.0, 0.0, 0.0))
-		await get_tree().process_frame
-		await get_tree().process_frame
 		var enemy: Node = _find_enemy(str(row[0]))
 		assert_object(enemy).override_failure_message("Failed to spawn " + str(row[0])).is_not_null()
 		if enemy == null:
 			continue
+		# Freeze before the first AI_040 tick: in open air with no walls,
+		# localAI1==0 would immediately reverse-transform to the ground form.
 		enemy.set_physics_process(false)
+		await get_tree().process_frame
 		assert_bool(bool(enemy.IsWallCreeperAi040)).is_true()
 		assert_bool(bool(enemy.IsFlying)).is_true()
 		assert_int(int(enemy.collision_mask)).override_failure_message(
@@ -93,6 +94,7 @@ func test_wall_creeper_ai040_wall_forms_stats_chase_and_expert_spit() -> void:
 	# Open-air line of sight: accelerates +X toward snapped player (2 px/tick max, 0.08 accel).
 	player.global_position = recluse.global_position + Vector3(3.0, -0.8, 0.0)
 	recluse.ResetWallCreeperStateForTest()
+	recluse.SetWallCreeperCooldownForTest(12.0)
 	var x0: float = recluse.global_position.x
 	recluse.AdvanceWallCreeperForTest(5)
 	assert_float(float(recluse.WallCreeperAi0)).is_equal(0.0)
@@ -100,9 +102,11 @@ func test_wall_creeper_ai040_wall_forms_stats_chase_and_expert_spit() -> void:
 		"Black Recluse should accelerate +X toward visible player").is_greater(0.0)
 	assert_float(recluse.global_position.x).is_greater(x0)
 
-	# Expert Black Recluse fires Projectile 472 on threshold roll 0, 18 dmg, 8 px/tick, Venom.
+	# Expert Black Recluse fires Projectile 472 on threshold roll 0: base 18 *
+	# HostileProjectileDamageMultiplier Expert 2 = 36 dmg, 8 px/tick, Venom.
 	world.SetWorldDifficulty("Expert")
 	recluse.ResetWallCreeperStateForTest()
+	recluse.SetWallCreeperCooldownForTest(12.0)
 	recluse.WallCreeperAttackThresholdOverride = 0
 	recluse.WallCreeperHitRollOverride = 20
 	player.global_position = recluse.global_position + Vector3(3.0, -0.8, 0.0)
@@ -112,7 +116,7 @@ func test_wall_creeper_ai040_wall_forms_stats_chase_and_expert_spit() -> void:
 	var spit: Node = _find_projectile_472()
 	assert_object(spit).override_failure_message("Projectile_472 hazard was not spawned").is_not_null()
 	if spit != null:
-		assert_int(int(spit.Damage)).is_equal(18)
+		assert_int(int(spit.Damage)).is_equal(36)
 		assert_float(float(spit.LifeSeconds)).is_equal_approx(1.0, 0.01)
 		assert_str(str(spit.HitBuffId)).is_equal("Venom")
 		assert_float(float(spit.HitBuffDurationSeconds)).override_failure_message(
@@ -127,10 +131,22 @@ func test_wall_creeper_ai040_wall_forms_stats_chase_and_expert_spit() -> void:
 	var wall: Node = _find_enemy("WallCreeperWall")
 	if wall != null:
 		wall.ResetWallCreeperStateForTest()
+		wall.SetWallCreeperCooldownForTest(12.0)
 		wall.WallCreeperAttackThresholdOverride = 0
 		player.global_position = wall.global_position + Vector3(3.0, -0.8, 0.0)
 		wall.AdvanceWallCreeperForTest(3)
 		assert_int(int(wall.WallCreeperProjectilesFired)).is_equal(0)
+
+	# With no nearby walls and localAI1==0, a wall form reverts to its ground
+	# form on AI_040 tick (NPC.cs 25187-25194) with cooldown 12.
+	recluse.ResetWallCreeperStateForTest()
+	recluse.AdvanceWallCreeperForTest(1)
+	assert_str(str(recluse.TypeId)).override_failure_message(
+		"Wall form without walls should revert to ground form").is_equal("BlackRecluse")
+	assert_bool(bool(recluse.IsWallCreeperAi040)).is_false()
+	assert_bool(bool(recluse.IsAi003Fighter)).is_true()
+	assert_int(int(recluse.WallCreeperGroundTransforms)).is_equal(1)
+	assert_float(float(recluse.Ai003LocalAi1)).is_equal(12.0)
 
 	await _free_combat()
 	await Helper.dispose_world(self, world)

@@ -43,6 +43,7 @@ public partial class Enemy
         public float DirectionZ;
         public float Rotation;
         public bool SpawnProjectile;
+        public bool ReverseTransformRequested;
     }
 
     public struct WallCreeperAi040Context
@@ -59,6 +60,7 @@ public partial class Enemy
         public bool CollideY;
         public bool CollideZ;
         public Vector3 OldVelocityPx;
+        public bool GroundTransformAvailable;
     }
 
     public const float WallCreeperPixel = 0.03125f;
@@ -93,6 +95,7 @@ public partial class Enemy
     public const int WallCreeperVenomMaxTicks = 150;
 
     private bool _wallCreeperAi040Active;
+    private int _wallCreeperGroundTransforms;
     private WallCreeperAi040Kind _wallCreeperKind;
     private WallCreeperAi040State _wallCreeperState;
     private float _wallCreeperTickAccumulator;
@@ -112,6 +115,7 @@ public partial class Enemy
     public float WallCreeperDirection => _wallCreeperState.Direction;
     public float WallCreeperRotationRadians => _wallCreeperState.Rotation;
     public int WallCreeperProjectilesFired { get; private set; }
+    public int WallCreeperGroundTransforms => _wallCreeperGroundTransforms;
 
     /// <summary>Test hook: -1 uses vanilla random rolls; otherwise forces the roll.</summary>
     public int WallCreeperAttackThresholdOverride { get; set; } = -1;
@@ -126,6 +130,17 @@ public partial class Enemy
         "DesertScorpionWall" => WallCreeperAi040Kind.DesertScorpion,
         _ => WallCreeperAi040Kind.None,
     };
+
+    public static string GroundTypeIdForWallCreeperKind(WallCreeperAi040Kind kind) =>
+        kind switch
+        {
+            WallCreeperAi040Kind.WallCreeper => "WallCreeper",
+            WallCreeperAi040Kind.JungleCreeper => "JungleCreeper",
+            WallCreeperAi040Kind.BlackRecluse => "BlackRecluse",
+            WallCreeperAi040Kind.BloodCrawler => "BloodCrawler",
+            WallCreeperAi040Kind.DesertScorpion => "DesertScorpionWalk",
+            _ => string.Empty,
+        };
 
     private void ConfigureWallCreeperAi040()
     {
@@ -187,6 +202,7 @@ public partial class Enemy
         WallCreeperAi040Kind kind, WallCreeperAi040Context ctx)
     {
         state.SpawnProjectile = false;
+        state.ReverseTransformRequested = false;
         if (kind == WallCreeperAi040Kind.None) return state;
 
         if (state.Direction == 0f) state.Direction = 1f;
@@ -326,8 +342,19 @@ public partial class Enemy
             }
         }
 
-        if (state.LocalAi1 > 0f)
+        // NPC.cs 25168-25194: wall forms revert to their ground form when
+        // localAI[1] == 0, the ground form cannot stick to walls, and the
+        // transformed hitbox fits; cooldown resets 12 and is NOT decremented
+        // on the transform tick because the type becomes a ground form.
+        if (state.LocalAi1 == 0f && ctx.GroundTransformAvailable)
+        {
+            state.ReverseTransformRequested = true;
+            state.LocalAi1 = Enemy.Ai003FighterWallTransformCooldownTicks;
+        }
+        else if (state.LocalAi1 > 0f)
+        {
             state.LocalAi1 = Mathf.Max(0f, state.LocalAi1 - 1f);
+        }
         return state;
     }
 
@@ -380,6 +407,11 @@ public partial class Enemy
             : GD.RandRange(WallCreeperExpertHitMinRoll, WallCreeperExpertHitMaxRoll - 1);
         bool justHit = _wallCreeperJustHit;
         _wallCreeperJustHit = false;
+        string groundTypeId = GroundTypeIdForWallCreeperKind(_wallCreeperKind);
+        bool groundTransformAvailable =
+            !string.IsNullOrEmpty(groundTypeId) &&
+            !Ai003CanStickToWalls() &&
+            Ai003WallTransformSpaceAvailable(groundTypeId);
 
         var ctx = new WallCreeperAi040Context
         {
@@ -395,10 +427,16 @@ public partial class Enemy
             CollideY = _wallCreeperPrevCollideY,
             CollideZ = _wallCreeperPrevCollideZ,
             OldVelocityPx = _wallCreeperOldVelocityPx,
+            GroundTransformAvailable = groundTransformAvailable,
         };
         _wallCreeperState = StepWallCreeperAi040State(_wallCreeperState, _wallCreeperKind, ctx);
         if (_wallCreeperState.SpawnProjectile && target != null)
             SpawnWallCreeperSpit(target, playerCenter);
+        if (_wallCreeperState.ReverseTransformRequested)
+        {
+            ApplyWallCreeperGroundTransform(groundTypeId);
+            return;
+        }
 
         _wallCreeperOldVelocityPx = _wallCreeperState.VelocityPx;
         var collision = MoveAndCollide(_wallCreeperState.VelocityPx * WallCreeperPixel);
@@ -444,11 +482,13 @@ public partial class Enemy
         Vector3 dir = targetCenter - GlobalPosition;
         dir = dir.LengthSquared() > 1e-8f ? dir.Normalized() : new Vector3(1f, 0f, 0f);
         Vector3 velocityWorld = dir * (WallCreeperProjectileSpeedPx * WallCreeperPixel * 60f);
+        int damage = ResolveAi003CreeperRecluseShotDamage(
+            Player?.MainScene?.WorldDifficulty);
         var projectile = spawner.SpawnHostileProjectile(
             GlobalPosition,
             velocityWorld,
             new Color(0.55f, 0.85f, 0.35f),
-            WallCreeperProjectileDamage,
+            damage,
             0.18f,
             WallCreeperProjectileLifeSeconds,
             target,
@@ -478,6 +518,7 @@ public partial class Enemy
         _wallCreeperPrevCollideY = false;
         _wallCreeperPrevCollideZ = false;
         _wallCreeperOldVelocityPx = Vector3.Zero;
+        _wallCreeperGroundTransforms = 0;
         WallCreeperProjectilesFired = 0;
         WallCreeperAttackThresholdOverride = -1;
         WallCreeperHitRollOverride = -1;
@@ -496,6 +537,9 @@ public partial class Enemy
             DirectionZ = directionZ,
         };
     }
+
+    public void SetWallCreeperCooldownForTest(float localAi1) =>
+        _wallCreeperState.LocalAi1 = localAi1;
 
     public void TriggerWallCreeperHitForTest() => _wallCreeperJustHit = true;
 

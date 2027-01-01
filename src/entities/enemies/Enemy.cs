@@ -108,6 +108,8 @@ public partial class Enemy : Entity
             ConfigurePalworldDistressed();
         if (TypeId is "CultistTablet" or "CultistDevote")
             ConfigureAi083();
+        if (TypeId == "ExplosiveBunny")
+            InitializeAi007CritterRuntime();
         if (PendingGuardTarget != null && GodotObject.IsInstanceValid(PendingGuardTarget))
         {
             _palGuardTarget = PendingGuardTarget;
@@ -606,6 +608,8 @@ public partial class Enemy : Entity
 
     public override void OnDeath()
     {
+        if (TypeId == "ExplosiveBunny")
+            SpawnExplosiveBunnyDeathExplosion();
         if (_ai125Active)
         {
             // Vanilla NPC 686 death: pop sound/gore and Transform(680)
@@ -1183,6 +1187,14 @@ public partial class Enemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (_isWormSegment) return;
+        if (_isAi007Critter && !IsDead)
+        {
+            // Vanilla AI_007_TownEntities Explosive Bunny 614 runtime.
+            if (!TickEntityBaseStatus((float)delta)) return;
+            AdvanceAi007CritterRuntime((float)delta);
+            _model3d?.Update((float)delta);
+            return;
+        }
         if (_ai083Active && !IsDead)
         {
             // Vanilla AI_083 cultist ritual actors (Tablet 437 / Devotee 438).

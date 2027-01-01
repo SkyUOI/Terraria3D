@@ -544,6 +544,7 @@ public static class Ai007Town
         Profile p = typeId switch
         {
             "Bunny" => Critter(46, 18f, 20f),
+            "ExplosiveBunny" => Critter(614, 18f, 20f),
             "BunnySlimed" => Critter(303, 18f, 20f),
             "BunnyXmas" => Critter(337, 18f, 20f),
             "GoldBunny" => Critter(443, 18f, 20f),
@@ -605,6 +606,8 @@ public static class Ai007Town
             p.IsSeaTurtle = true;
             p.CanBreathUnderWater = true;
         }
+        if (typeId == "ExplosiveBunny")
+            p.IsCritter614 = true;
         if (typeId is "Mouse" or "GoldMouse" or "Rat")
             p.IsMouseFlag7 = true;
         if (typeId is "Squirrel" or "SquirrelRed" or "SquirrelGold" ||
@@ -678,6 +681,23 @@ public static class Ai007Town
             flag16 = true;
             if (c.Stinky) flag17 = true;
             float num18 = c.CenterXPx - selfCenterXPx;
+            if (profile.IsCritter614)
+            {
+                // Vanilla NPC.cs 45242-45254 type 614 special nearest-threat
+                // selection: nearest left/right regardless of chaseability,
+                // with vanilla's swapped num13/num14 and num16/num17 slots.
+                if (num18 < 0f && (num13 == -1f || num18 > num13))
+                {
+                    num14 = num18;
+                    num17 = c.Slot;
+                }
+                if (num18 > 0f && (num14 == -1f || num18 < num14))
+                {
+                    num13 = num18;
+                    num16 = c.Slot;
+                }
+                continue;
+            }
             if (num18 < 0f && (num13 == -1f || num18 > num13))
             {
                 num13 = num18;

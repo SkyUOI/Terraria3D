@@ -50,6 +50,7 @@ public partial class MainGameUi
         ["Battle"] = (13, "Battle"),
         ["Archery"] = (16, "Archery"),
         ["Heartreach"] = (105, "Heartreach"),
+        ["HeartyMeal"] = (336, "HeartyMeal"),
         ["Honey"] = (48, "Honey"),
         ["Calm"] = (106, "Calm"),
         ["Flipper"] = (109, "Flipper"),

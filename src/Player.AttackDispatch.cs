@@ -847,6 +847,8 @@ public partial class Player
             PlayItemUseOrSwing(selected);
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
+            if (!isWhip && IsDontStarveMeleeWeapon(selected.ItemId))
+                BeginDontStarveMeleeWeaponSwing(selected.ItemId);
             // Legendary shoot-melee swords with noMelee=false: swing plus vanilla
             // projectiles, then continue into the normal direct melee sphere cast.
             if (selected.ItemId == "Starfury")
@@ -896,6 +898,10 @@ public partial class Player
                     // >= 90% of max life, applied before Main.DamageVar (±15% in HealthComponent).
                     if (!isWhip && selected.ItemId == "BreakerBlade" && target is Entity breakerTarget)
                         damage = ApplyBreakerBladeBonusDamage(damage, breakerTarget);
+                    // Vanilla Player.cs 36612: Ham Bat multiplies damage by 1 + 0.05 per
+                    // WellFed tier (WellFed1/2/3) before Main.DamageVar.
+                    if (!isWhip && selected.ItemId == HamBatItemId)
+                        damage = ApplyHamBatFoodBuffDamage(damage);
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     float meleeKnockback = ApplySelectedPrefixKnockback(
                         type.KnockBack ?? 5f);
@@ -937,6 +943,12 @@ public partial class Player
                     // Hook: notify mods of item hit
                     if (selected.ItemId != null)
                         HookManager.Fire("OnHitEntity", selected.ItemId, target, damage, dmgKind);
+
+                    // Don't Starve / Blood Moon melee on-hit effects: SlapHand sound,
+                    // TentacleSpike Projectile 971, HamBat HeartyMeal kill buff, BatBat heal.
+                    if (!isWhip && IsDontStarveMeleeWeapon(selected.ItemId) &&
+                        target is Entity dontStarveTarget)
+                        ApplyDontStarveMeleeWeaponHitEffects(selected.ItemId, dontStarveTarget, damage);
 
                     // Bee Keeper (1123): successful melee hit releases 1-3 homing bees.
                     if (!isWhip && selected.ItemId == "BeeKeeper" && target is Node3D beeKeeperTarget)

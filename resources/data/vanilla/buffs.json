@@ -219,6 +219,14 @@
       "category": "Buff",
       "defaultDuration": 480
     },
+    "HeartyMeal": {
+      "name": "Hearty Meal",
+      "category": "Buff",
+      "defaultDuration": 7,
+      "effects": {
+        "healthRegenPerSec": 3
+      }
+    },
     "Horrified": {
       "name": "Horrified",
       "category": "Debuff",

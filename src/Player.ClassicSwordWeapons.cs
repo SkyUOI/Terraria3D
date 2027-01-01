@@ -15,7 +15,9 @@ namespace Terraria3D;
 /// - Classic broadsword timings (vanilla Item.cs useTime/useAnimation):
 ///   IronBroadsword 20/20, WoodenSword 20/20, Cutlass 16/16,
 ///   CopperBroadsword 20/21, SilverBroadsword 20/20, GoldBroadsword 18/18,
-///   BreakerBlade 35/35 (Item 426, no autoReuse).
+///   BreakerBlade 35/35 (Item 426, no autoReuse), SlapHand 20/20 (Item 3258),
+///   TentacleSpike 21/21 (Item 5094, no autoReuse), HamBat 20/20 (Item 5096),
+///   BatBat 40/40 (Item 5097, no autoReuse).
 /// </summary>
 public partial class Player
 {
@@ -42,6 +44,10 @@ public partial class Player
             "SilverBroadsword" => (20f, 20f),
             "GoldBroadsword" => (18f, 18f),
             "BreakerBlade" => (35f, 35f),
+            "SlapHand" => (20f, 20f),
+            "TentacleSpike" => (21f, 21f),
+            "HamBat" => (20f, 20f),
+            "BatBat" => (40f, 40f),
             "NightsEdge" => (25f, 25f),
             "Excalibur" => (20f, 20f),
             _ => (0f, 0f),

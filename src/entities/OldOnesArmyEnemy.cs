@@ -167,6 +167,8 @@ public partial class OldOnesArmyEnemy : Entity
         enemy.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
         parent.AddChild(enemy);
         enemy.GlobalPosition = worldPos;
+        if (IsAi108Npc(npcId))
+            enemy.InitializeAi108(worldPos);
         if (npcId == 578)
             enemy.ConfigureAi111LightningBug(worldPos);
         if (data.Flying)
@@ -263,7 +265,10 @@ public partial class OldOnesArmyEnemy : Entity
 
         if (Data.Flying)
         {
-            TickFlying(dt, targetCenter, to, dist);
+            if (IsDivingFlyer && IsAi108Npc(NpcId))
+                TickAi108DivingFlyer(dt);
+            else
+                TickFlying(dt, targetCenter, to, dist);
             _model3d?.Update(dt);
             return;
         }

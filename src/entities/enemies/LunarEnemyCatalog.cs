@@ -91,6 +91,12 @@ public static class LunarEnemyCatalog
             10000, 1000, 120, 5.0f, 1.0f, true, 1,
             TrailSprites: ["NPC_413", "NPC_413", "NPC_413", "NPC_413", "NPC_413", "NPC_413", "NPC_414"],
             TrailSpacing: 0.72f),
+        // Crawltipede chain segments (spawned only by head 412 AI_006;
+        // empty pillar id keeps them out of the roster/pillar kills).
+        new("SolarCrawltipedeBody", "Crawltipede", "", 413, "NPC_413", 1, 0.035f, 1.2f,
+            10000, 1000, 80, 5.0f, 1.0f, true, 0),
+        new("SolarCrawltipedeTail", "Crawltipede", "", 414, "NPC_414", 1, 0.035f, 1.2f,
+            10000, 0, 50, 5.0f, 1.0f, true, 0),
 
         // Vortex Pillar (NPC 425-429)
         new("VortexRifleman", "Storm Diver", "VortexPillar", 425, "NPC_425", 13, 0.030f, 0.8f,

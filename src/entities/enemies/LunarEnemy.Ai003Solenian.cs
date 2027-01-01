@@ -252,9 +252,12 @@ public partial class LunarEnemy
     private int _lunarAi003SolenianDashJustHitStops;
 
     public override float DamageTakenMultiplier =>
-        _lunarAi003SolenianActive
-            ? _lunarAi003SolenianTakenDamageMultiplier
-            : 1f;
+        _lunarAi006CrawltipedeSegmentActive &&
+            _lunarAi006CrawltipedeIsTail
+            ? LunarAi006CrawltipedeTailTakenDamageMultiplier
+            : _lunarAi003SolenianActive
+                ? _lunarAi003SolenianTakenDamageMultiplier
+                : 1f;
 
     public bool IsLunarAi003Solenian => _lunarAi003SolenianActive;
     public float LunarAi003SolenianAi0 => _lunarAi003SolenianState.Ai0;

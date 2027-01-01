@@ -651,6 +651,15 @@ public partial class LunarEnemy
             _lunarAi006State.VelocityPx = Velocity / scale;
             Velocity = Vector3.Zero;
         }
+        if (_lunarAi006CrawltipedeSegmentActive)
+        {
+            if (_lunarAi006CrawltipedeIsTail)
+            {
+                _lunarAi006CrawltipedeTailJustHit = true;
+                ApplyLunarAi006CrawltipedeTailDamage(amount);
+            }
+            Velocity = Vector3.Zero;
+        }
         if (_lunarAi075Active)
         {
             Velocity = Vector3.Zero;

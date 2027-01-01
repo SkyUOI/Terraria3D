@@ -31,6 +31,13 @@ public partial class LunarEnemy : Entity
     protected override bool ShouldPlayDefaultNpcKillSound =>
         TypeId is not "SolarFlare";
 
+    protected override string DamageCreditTypeId =>
+        _lunarAi006CrawltipedeSegmentActive &&
+            _lunarAi006CrawltipedeHead != null &&
+            GodotObject.IsInstanceValid(_lunarAi006CrawltipedeHead)
+            ? _lunarAi006CrawltipedeHead.TypeId
+            : TypeId;
+
     public override void _Ready()
     {
         if (Health == null)
@@ -65,6 +72,8 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi003Drakomire();
         ConfigureLunarAi075DrakomireRider();
         ConfigureLunarAi009SolarFlare();
+        ConfigureLunarAi006Crawltipede();
+        ConfigureLunarAi006CrawltipedeSegment();
     }
 
     private void BuildTrail(LunarEnemyDefinition definition)
@@ -100,6 +109,18 @@ public partial class LunarEnemy : Entity
         float dt = (float)delta;
         _clock += dt;
         _definition ??= LunarEnemyCatalog.Find(TypeId);
+
+        if (TryTickLunarAi006Crawltipede(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi006CrawltipedeSegment(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
 
         // VortexLarva 428 owns its vanilla 300-tick/localAI0 + 3x2 clear-space
         // Transform(427) path; run it before the generic TransformsInto fallback.
@@ -309,6 +330,13 @@ public partial class LunarEnemy : Entity
     {
         if (_deathHandled) return;
         _deathHandled = true;
+        if (_lunarAi006CrawltipedeSegmentActive)
+        {
+            // Vanilla body/tail realLife=head; segments never roll loot,
+            // kill credit or pillar depletion themselves.
+            QueueFree();
+            return;
+        }
         var main = GetTree()?.CurrentScene as Main;
         string pillarType = string.IsNullOrEmpty(PillarTypeId)
             ? LunarEnemyCatalog.PillarFor(TypeId) ?? string.Empty

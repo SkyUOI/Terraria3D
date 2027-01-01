@@ -94,9 +94,12 @@ public partial class Player
                 }
             }
         }
+        bool removedDeadCells = minion.IsDeadCellsMinion;
         _activeMinions.Remove(minion);
         if (GodotObject.IsInstanceValid(minion) && !minion.IsQueuedForDeletion())
             minion.QueueFree();
+        if (removedDeadCells)
+            SyncDeadCellsMinionBuffs();
     }
 
     /// <summary>Kill the lowest-minionSlots active minion (vanilla DespawnMinionsOverCap order).</summary>

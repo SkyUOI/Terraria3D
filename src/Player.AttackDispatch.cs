@@ -293,7 +293,7 @@ public partial class Player
         int weaponCritBonus = SelectedItemCriticalBonus;
         int weaponArmorPenetration = SelectedItemPrefixArmorPenetration;
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff" or "StardustCellStaff" or "StardustDragonStaff" or "BabyBirdStaff" or "VampireFrogStaff" or "StormTigerStaff" or "AbigailsFlower" or "SanguineStaff")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff" or "StardustCellStaff" or "StardustDragonStaff" or "BabyBirdStaff" or "VampireFrogStaff" or "StormTigerStaff" or "AbigailsFlower" or "SanguineStaff" or "DeadCellsMushroomBoiSummonItem" or "ClayPotMinion")
         {
             // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 22 for
             // Hornet Staff (Item 2364), 36 ticks for the rest.
@@ -527,6 +527,20 @@ public partial class Player
                     Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId == DeadCellsFlintItemId)
+            {
+                // Vanilla item 5462 useAnimation 15, melee speed scaled.
+                _swingDuration = DeadCellsFlintUseAnimationTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
+            if (selected.ItemId == LightningStrikeItemId)
+            {
+                // Vanilla DefaultToStaff(1117, 8f, 55, 30): useAnimation 55.
+                _swingDuration = LightningStrikeUseTimeTicks / 60f /
+                    Math.Max(0.25f, 1f + prefixSpeed);
+                _swingTimer = _swingDuration;
+            }
             if (selected.ItemId is FlamethrowerItemId or HarpoonItemId)
             {
                 // Vanilla useAnimation 30, ranged prefix use-speed scaled.
@@ -584,6 +598,8 @@ public partial class Player
                 "Keybrand" => 20f / 60f,
                 "Flamethrower" => 6f / 60f,
                 "Harpoon" => 30f / 60f,
+                "DeadCellsFlint" => 15f / 60f,
+                "LightningStrike" => 55f / 60f,
                 "FairyQueenMagicItem" => 2f / 60f,
                 "FairyQueenRangedItem" => 0.28f,
                 "SparkleGuitar" => 6f / 60f,
@@ -664,7 +680,7 @@ public partial class Player
             bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
                 "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
                 "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" or
-                "PiercingStarlight" or "Keybrand" ||
+                "PiercingStarlight" or "Keybrand" or "DeadCellsFlint" ||
                 (selected.ItemId != null && TryGetPhasebladeSpec(selected.ItemId, out _)) ||
                 TryGetClassicSwordTiming(selected.ItemId, out _, out _) ||
                 TryGetShortsword(selected.ItemId, out _);
@@ -855,6 +871,15 @@ public partial class Player
                 return;
             }
 
+            // Lightning Strike (6155 / Projectile 1117): stationary cursor-aimed
+            // projectile that locks a target within 12 px and calls down a lightning bolt.
+            if (selected.ItemId == LightningStrikeItemId)
+            {
+                if (TryCastLightningStrike(baseDamage, weaponCritBonus))
+                    PlayItemUseOrMagic(selected);
+                return;
+            }
+
             // Crystal Serpent (3209 / Projectile 521 + 522) and Wand of Frosting
             // (5147 / Projectile 979): custom projectiles with vanilla pierce,
             // OnKill shard burst and Frostburn status rolls.
@@ -915,6 +940,15 @@ public partial class Player
             {
                 FireShortswordStab(shortswordDef, baseDamage, weaponCritBonus);
                 PlayItemUseOrSwing(selected);
+                return;
+            }
+
+            // Dead Cells Flint (5462): channeled held Projectile 1040 charge; release
+            // spawns Projectile 1043 slash and (at >=30 charge ticks) Projectile 1041 spikes.
+            if (selected.ItemId == DeadCellsFlintItemId)
+            {
+                bool spawnedNew = TryUseDeadCellsFlintHeld(baseDamage, weaponCritBonus);
+                if (spawnedNew) PlayItemUseOrSwing(selected);
                 return;
             }
 

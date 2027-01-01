@@ -108,6 +108,8 @@ public partial class SummonMinion : Node3D
         "VampireFrog" => "FrogLeap",
         "DesertTiger" => "TigerPounce",
         "Abigail" => "AbigailChaseAttack",
+        "MushroomBoi" => "MushroomBoiLeapExplode",
+        "ClayPot" => "ClayPotBuddyAttack",
         _ => "HopMelee",
     };
     /// <summary>Last Hornet stinger interval in ticks: 90 normally, 70 with Hive Pack strongBees.</summary>

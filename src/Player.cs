@@ -841,6 +841,7 @@ public partial class Player : CharacterBody3D, IDamageable
         TickRetaliationAccessoryCooldowns(dt);
         TickAccessoryFollowupEffects(dt);
         SyncSanguineStaffBuff();
+        SyncDeadCellsMinionBuffs();
 
         // Band of Regeneration (+1 HP/s) & vanilla passive Mana regen
         if (Enable && !IsDead)

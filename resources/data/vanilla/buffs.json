@@ -775,6 +775,24 @@
       "effects": {
         "damageMultiplier": 0.1
       }
+    },
+    "DeadCellsMushroomBoiMinion": {
+      "name": "Mushroom Boi!",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
+    "ClayPotMinion": {
+      "name": "Clay Bud",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
+    "BlueLightning": {
+      "name": "Zapped",
+      "category": "Debuff",
+      "defaultDuration": 4,
+      "cancelable": false
     }
   }
 }

@@ -31,7 +31,7 @@ public partial class SummonMinion
 {
     private const float ClassicPxWorld = 0.5f / 16f;
 
-    public bool IsClassicStaffMinion => MinionKind is "BabySlime" or "Imp" or "Retanimini" or "Spazmamini" or "SanguineBat";
+    public bool IsClassicStaffMinion => MinionKind is "BabySlime" or "Imp" or "Retanimini" or "Spazmamini" or "SanguineBat" or "MushroomBoi" or "ClayPot";
 
     public int VanillaProjectileId => MinionKind switch
     {
@@ -40,6 +40,8 @@ public partial class SummonMinion
         "Retanimini" => 387,
         "Spazmamini" => 388,
         "SanguineBat" => 755,
+        "MushroomBoi" => 1022,
+        "ClayPot" => 1118,
         _ => 0,
     };
 
@@ -128,6 +130,16 @@ public partial class SummonMinion
                 frames = 5;
                 MinionSlotCost = 1;
                 break;
+            case "MushroomBoi":
+                spriteName = "Projectile_1022";
+                frames = 16;
+                MinionSlotCost = 1;
+                break;
+            case "ClayPot":
+                spriteName = "Projectile_1118";
+                frames = 20;
+                MinionSlotCost = 1;
+                break;
             default:
                 return;
         }
@@ -160,7 +172,8 @@ public partial class SummonMinion
     private void ApplyClassicFrame()
     {
         if (_classicSprite == null || !GodotObject.IsInstanceValid(_classicSprite)) return;
-        int frame = Mathf.Clamp(CurrentSpriteFrame, 0, 11);
+        int maxFrame = Mathf.Max(0, _classicSprite.TotalFrames - 1);
+        int frame = Mathf.Clamp(CurrentSpriteFrame, 0, maxFrame);
         _classicSprite.IdleFrame = frame;
         _classicSprite.ShowFrame(frame);
     }
@@ -197,8 +210,11 @@ public partial class SummonMinion
         if (_classicDespawned) return;
         if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer) || OwnerPlayer.IsDead)
         {
+            bool wasDeadCells = IsDeadCellsMinion;
             _classicDespawned = true;
             if (GodotObject.IsInstanceValid(this) && !IsQueuedForDeletion()) QueueFree();
+            if (wasDeadCells && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                OwnerPlayer.SyncDeadCellsMinionBuffs();
             return;
         }
         SimulatedTicks++;
@@ -216,6 +232,12 @@ public partial class SummonMinion
                 break;
             case "SanguineBat":
                 TickSanguineBat();
+                break;
+            case "MushroomBoi":
+                TickDeadCellsMushroomBoi();
+                break;
+            case "ClayPot":
+                TickDeadCellsClayPot();
                 break;
         }
         ApplyClassicFrame();

@@ -251,6 +251,8 @@ public partial class Player
             "StormTigerStaff" => "DesertTiger",
             "AbigailsFlower" => "Abigail",
             "SanguineStaff" => "SanguineBat",
+            "DeadCellsMushroomBoiSummonItem" => "MushroomBoi",
+            "ClayPotMinion" => "ClayPot",
             _ => "BabySlime",
         };
         int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;
@@ -268,6 +270,16 @@ public partial class Player
         _activeMinions.Add(minion);
         if (staffId == "SanguineStaff")
             SyncSanguineStaffBuff();
+        if (staffId == "DeadCellsMushroomBoiSummonItem")
+        {
+            DeadCellsMushroomStaffCastsForTest++;
+            SyncDeadCellsMinionBuffs();
+        }
+        else if (staffId == "ClayPotMinion")
+        {
+            ClayBudStaffCastsForTest++;
+            SyncDeadCellsMinionBuffs();
+        }
         if (playSound && !TryPlayItemUseSound(staffId))
             SoundManager.PlayMagic();
         return minion;

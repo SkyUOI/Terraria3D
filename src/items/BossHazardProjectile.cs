@@ -926,6 +926,8 @@ public partial class BossHazardProjectile : Node3D
             StepVanillaProjectile1001(dt);
         if (VanillaProjectile538 && !StepVanillaProjectile538(dt))
             return;
+        if (VanillaProjectile573)
+            StepVanillaProjectile573Runtime(dt);
         if (ArcGravity > 0f && _age >= ArcGravityDelaySeconds)
             Velocity += Vector3.Down * ArcGravity * dt;
         if (DragPerSecond > 0f && _age >= DragStartSeconds)

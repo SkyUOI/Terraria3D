@@ -40,6 +40,12 @@ public partial class Enemy
         state.VortexRiflemanShotVelocity1Px = Vector3.Zero;
         state.VortexRiflemanShotVelocity2Px = Vector3.Zero;
         state.VortexRiflemanShotVelocity3Px = Vector3.Zero;
+        state.NebulaPredictorShotTriggered = false;
+        state.NebulaPredictorShotOriginOffsetPx = Vector3.Zero;
+        state.NebulaPredictorShotVelocity0Px = Vector3.Zero;
+        state.NebulaPredictorShotVelocity1Px = Vector3.Zero;
+        state.NebulaPredictorShotVelocity2Px = Vector3.Zero;
+        state.NebulaPredictorShotVelocity3Px = Vector3.Zero;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -793,6 +799,12 @@ public partial class Enemy
             // (NPC.cs 49234/50358); LunarEnemy.StepLunarAi003HornetQueenTick
             // owns its custom 4/.6/.95 movement and 60-tick attack block.
         }
+        else if (profile.HasNebulaPredictor)
+        {
+            // 424 is excluded from AI_003 movement branches (NPC.cs
+            // 49234/49828); its 1/.07/.8 movement runs inside the ranged
+            // block only while ai2<=0 (LunarEnemy.StepLunarAi003PredictorTick).
+        }
         else if (profile.HasVampire)
         {
             // NPC.cs 48610-48634: speed-6 branch with facing-relative velocity
@@ -1229,6 +1241,18 @@ public partial class Enemy
         if (profile.HasVortexHornetQueen)
         {
             state = LunarEnemy.StepLunarAi003HornetQueenTick(
+                state, in ctx, justHit);
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f)
+                heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
+        }
+
+        if (profile.HasNebulaPredictor)
+        {
+            state = LunarEnemy.StepLunarAi003PredictorTick(
                 state, in ctx, justHit);
             heading = Normalize3Heading(state.Heading);
             if (heading.LengthSquared() < 0.000001f)

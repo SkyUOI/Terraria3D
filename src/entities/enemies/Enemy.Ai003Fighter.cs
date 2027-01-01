@@ -92,6 +92,7 @@ public partial class Enemy
         public bool HasVortexHornetHover; // 427 special hover/jump branch
         public bool HasVortexHornetQueen; // 426 special hover/attack branch
         public bool HasVortexRifleman; // 425 special hover/jump/volley branch
+        public bool HasNebulaPredictor; // 424 ranged attack branch
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -173,6 +174,12 @@ public partial class Enemy
         public Vector3 VortexRiflemanShotVelocity1Px;
         public Vector3 VortexRiflemanShotVelocity2Px;
         public Vector3 VortexRiflemanShotVelocity3Px;
+        public bool NebulaPredictorShotTriggered;
+        public Vector3 NebulaPredictorShotOriginOffsetPx;
+        public Vector3 NebulaPredictorShotVelocity0Px;
+        public Vector3 NebulaPredictorShotVelocity1Px;
+        public Vector3 NebulaPredictorShotVelocity2Px;
+        public Vector3 NebulaPredictorShotVelocity3Px;
     }
 
     public struct Ai003FighterContext
@@ -265,6 +272,17 @@ public partial class Enemy
         public Vector2 VortexRiflemanShotJitter1Px;
         public Vector2 VortexRiflemanShotJitter2Px;
         public Vector2 VortexRiflemanShotJitter3Px;
+        // Vanilla screen-space aim jitter (X right, Y down) in px for 424's
+        // attack start/fire aim vector (NPC.cs 50083 / 50309).
+        public Vector2 NebulaPredictorAimJitterPx;
+        // Vanilla rand.Next(0, 3) rolls for the four Projectile 573 upward
+        // initial velocities (NPC.cs 50253).
+        public float NebulaPredictorFanRoll0;
+        public float NebulaPredictorFanRoll1;
+        public float NebulaPredictorFanRoll2;
+        public float NebulaPredictorFanRoll3;
+        // Vanilla stealth == 0 && itemAnimation == 0 visibility gate.
+        public bool NebulaPredictorTargetHidden;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -487,6 +505,26 @@ public partial class Enemy
     public const float Ai003FighterVortexRiflemanMuzzleForwardPx = 30f;
     public const float Ai003FighterVortexRiflemanMuzzleDownPx = 2f;
     public const float Ai003FighterVortexRiflemanFireFallbackSpeedPx = 20f;
+    // NebulaPredictor 424 (NPC.cs 49828-50418, projectile 573 AI_102).
+    public const float Ai003FighterNebulaPredictorMaxSpeedPx = 1f;
+    public const float Ai003FighterNebulaPredictorAccelPx = 0.07f;
+    public const float Ai003FighterNebulaPredictorDrag = 0.8f;
+    public const float Ai003FighterNebulaPredictorAttackCycleTicks = 180f;
+    public const float Ai003FighterNebulaPredictorFireTick = 179f;
+    public const float Ai003FighterNebulaPredictorJustHitCooldownTicks = 30f;
+    public const float Ai003FighterNebulaPredictorFireSpeedPx = 11f;
+    public const float Ai003FighterNebulaPredictorAttackRangePx = 700f;
+    public const float Ai003FighterNebulaPredictorAttackSlow = 0.5f;
+    public const float Ai003FighterNebulaPredictorAttackLead = 0.1f;
+    public const float Ai003FighterNebulaPredictorAttackJitterPx = 40f;
+    public const float Ai003FighterNebulaPredictorAttackDecay = 0.9f;
+    public const float Ai003FighterNebulaPredictorFanForwardPx = 4f;
+    public const float Ai003FighterNebulaPredictorFanDownPx = 6f;
+    public const float Ai003FighterNebulaPredictorFanXMinStep = -3f;
+    public const float Ai003FighterNebulaPredictorFanXStep = 2f;
+    public const float Ai003FighterNebulaPredictorFanSpeedScale = 0.15f;
+    public const float Ai003FighterNebulaPredictorFanUpBasePx = 0.1f;
+    public const float Ai003FighterNebulaPredictorFanUpStepPx = 0.2f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -785,6 +823,7 @@ public partial class Enemy
             bool vortexHornet = false,
             bool vortexHornetQueen = false,
             bool vortexRifleman = false,
+            bool nebulaPredictor = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -847,6 +886,7 @@ public partial class Enemy
                 HasVortexHornetHover = vortexHornet,
                 HasVortexHornetQueen = vortexHornetQueen,
                 HasVortexRifleman = vortexRifleman,
+                HasNebulaPredictor = nebulaPredictor,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -1053,6 +1093,18 @@ public partial class Enemy
                 P(Ai003FighterVortexRiflemanMaxSpeedPx, dayImmune: true,
                     doorPushAllowed: false, martianBusyAction: true,
                     vortexRifleman: true, skipStuckCounter: true),
+
+            // NebulaPredictor 424 (Predictor, Lunar Events): flag8=false no
+            // door, flag10 disabled while ai2>0 (SkipStuckWhileAttacking),
+            // NotDiscouraged day-immune (excluded from the day check),
+            // CanBeBusyWithAction idle skip while ai2>0, speed 1/.07/.8 and
+            // ranged attack with 4x Projectile 573 inside ranged block
+            // 49828-50418 / LunarEnemy.StepLunarAi003PredictorTick.
+            "LunarEnemy_424" or "NebulaPredictor" or "NebulaSoldier" =>
+                P(Ai003FighterNebulaPredictorMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false, martianBusyAction: true,
+                    skipStuckWhileAttacking: true,
+                    nebulaPredictor: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

@@ -249,7 +249,8 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
         }
         bool lovestruck = HasDebuff("Lovestruck");
         bool stinky = HasDebuff("Stinky");
-        if (lovestruck || stinky)
+        bool slimed = HasDebuff("Slimed");
+        if (lovestruck || stinky || slimed)
         {
             _statusVfxTimer -= delta;
             if (_statusVfxTimer <= 0f)
@@ -264,6 +265,9 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
                     if (stinky)
                         entities.bosses.DeerclopsDustBurst.Spawn(statusMain, GlobalPosition + Vector3.Up * 0.65f, 4,
                             new Color(0.45f, 0.78f, 0.25f), 0.9f, 0.45f, 0.65f, 0.065f, "flask_stinky_vfx");
+                    if (slimed)
+                        entities.bosses.DeerclopsDustBurst.Spawn(statusMain, GlobalPosition + Vector3.Up * 0.85f, 3,
+                            new Color(0.05f, 0.35f, 1.0f), 0.75f, 0.3f, 0.55f, 0.055f, "slimegun_slimed_vfx");
                 }
             }
         }

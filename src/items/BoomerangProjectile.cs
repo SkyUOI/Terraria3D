@@ -31,6 +31,12 @@ public partial class BoomerangProjectile : Node3D
 
     public float CollisionRadius { get; set; } = 0.65f;
     public float OutboundTicks { get; set; } = 30f;
+    public bool DoesOutboundHoming { get; set; }
+    public float HomingRangeWorld { get; set; }
+    public float HomingTargetSpeedWorld { get; set; }
+    public float HomingAccelPerTick { get; set; }
+    public float HomingStartTicks { get; set; } = 10f;
+    public float HomingExpireTicks { get; set; } = 360f;
     public float ReturnSpeedWorld { get; set; } = 16.875f;
     public float ReturnAccelPerTick { get; set; } = 0.75f;
     public bool ZeroVelocityOnReturn { get; set; }
@@ -48,6 +54,8 @@ public partial class BoomerangProjectile : Node3D
     public float OutboundTicksElapsed { get; private set; }
     public int Bounces { get; private set; }
     public int HitCount { get; private set; }
+    public bool HasHomingTarget { get; private set; }
+    public Vector3 HomingTargetPosition { get; private set; }
     public string LastAppliedBuffId { get; private set; } = "";
     public float SpinRadians { get; private set; }
     public bool Finished => _finished;
@@ -134,7 +142,15 @@ public partial class BoomerangProjectile : Node3D
         OutboundTicksElapsed += dt * 60f;
         SpinRadians += 0.4f * dt * 60f;
         if (_pivot != null) _pivot.RotateZ(0.4f * dt * 60f);
-        if (OutboundTicksElapsed >= OutboundTicks)
+        if (DoesOutboundHoming)
+        {
+            if (UpdateHomingOutbound(dt))
+            {
+                BeginReturn();
+                return;
+            }
+        }
+        else if (OutboundTicksElapsed >= OutboundTicks)
         {
             BeginReturn();
             return;
@@ -166,6 +182,59 @@ public partial class BoomerangProjectile : Node3D
         }
         ProbeEnemies();
         SpawnTrail(dt);
+    }
+
+    /// <summary>
+    /// AI_003 type 182 outbound homing (Possessed Hatchet): while ai[1] is in
+    /// (10, 360) updates, acquire the nearest visible hostile within 800 px and steer
+    /// toward a 12 px/update target at 0.25 px/update^2. Without a target it waits
+    /// until ai[1] >= 30 updates (OutboundTicks) before returning.
+    /// </summary>
+    private bool UpdateHomingOutbound(float dt)
+    {
+        HasHomingTarget = false;
+        if (OutboundTicksElapsed > HomingStartTicks && OutboundTicksElapsed < HomingExpireTicks &&
+            TryFindHomingTarget(out Vector3 targetPos))
+        {
+            HasHomingTarget = true;
+            HomingTargetPosition = targetPos;
+        }
+        if (!HasHomingTarget)
+        {
+            if (OutboundTicksElapsed >= OutboundTicks) return true;
+            return false;
+        }
+        Vector3 toTarget = HomingTargetPosition - GlobalPosition;
+        float distance = toTarget.Length();
+        if (distance <= 0.05f) return false;
+        Vector3 desired = toTarget / distance * HomingTargetSpeedWorld;
+        Velocity = Velocity.MoveToward(desired, HomingAccelPerTick * dt * 60f);
+        return false;
+    }
+
+    private bool TryFindHomingTarget(out Vector3 targetPos)
+    {
+        targetPos = default;
+        if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer)) return false;
+        float bestDistance = HomingRangeWorld > 0f ? HomingRangeWorld : 25f;
+        bool found = false;
+        foreach (Entity hostile in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
+        {
+            if (hostile == null || hostile.IsDead || hostile.IsQueuedForDeletion()) continue;
+            Vector3 center = hostile.GlobalPosition + Vector3.Up * 0.7f;
+            Vector3 delta = center - GlobalPosition;
+            float distance = delta.Length();
+            if (distance <= 0.05f || distance >= bestDistance) continue;
+            Vector3 dir = delta / distance;
+            // Vanilla uses Collision.CanHit from weapon center to NPC hitbox; map it to
+            // a voxel terrain ray so a wall blocks acquiring targets behind it.
+            if (TryTerrainRay(GlobalPosition, dir, Mathf.Max(0.1f, distance - 0.35f), out _, out _))
+                continue;
+            bestDistance = distance;
+            targetPos = center;
+            found = true;
+        }
+        return found;
     }
 
     private void TickReturn(float dt)

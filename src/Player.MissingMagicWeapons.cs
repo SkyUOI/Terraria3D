@@ -50,6 +50,11 @@ public partial class Player
             SpawnRainbowGun(def, baseDamage);
             return true;
         }
+        if (def.ItemId == "SharpTears")
+        {
+            SpawnSharpTears(def, baseDamage);
+            return true;
+        }
 
         if (def.HazardKind == MagicHazardKind.ShadowbeamBeam)
         {
@@ -89,6 +94,8 @@ public partial class Player
 
     public int SoulDrainStacks { get; private set; }
     public int SoulDrainHealingTotal { get; private set; }
+    public int SharpTearsCastsForTest { get; private set; }
+    public float SharpTearsScaleOverrideForTest { get; set; } = -1f;
     private float _soulDrainHealAccumulator;
 
     /// <summary>
@@ -265,6 +272,83 @@ public partial class Player
         _main.AddChild(field);
         field.GlobalPosition = target;
         return field;
+    }
+
+    /// <summary>
+    /// Vanilla Item 4270 / Player.cs 39808-39814 / FindSharpTearsSpot: aim point
+    /// jittered within 8 px, find an open tile next to solid terrain within 200 px of
+    /// the clamped aim point (or fall back to the player's nearby tile), spawn at a
+    /// random point in that tile and direct a stationary 35-tick blade toward the aim.
+    /// </summary>
+    private SharpTearsProjectile? SpawnSharpTears(MagicWeaponDefinition def, int baseDamage)
+    {
+        if (_camera3D == null || _main == null) return null;
+        Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();
+        Vector3 right = _camera3D.GlobalBasis.X.Normalized();
+        Vector3 up = _camera3D.GlobalBasis.Y.Normalized();
+        Vector3 target = ResolveMagicAimPoint(48f, 12f);
+        float jitterAngle = GD.Randf() * Mathf.Tau;
+        float jitterRadius = Mathf.Sqrt(GD.Randf()) * 8f * MagicWeaponCatalog.WorldUnitsPerPixel;
+        target += (right * Mathf.Cos(jitterAngle) + up * Mathf.Sin(jitterAngle)) * jitterRadius;
+
+        Vector3 spawnPos;
+        Vector3 direction;
+        const float maxSolidDistance = 200f * MagicWeaponCatalog.WorldUnitsPerPixel;
+        var terrainHit = RaycastTerrain(48f);
+        Vector3 terrainCenter = Vector3.Zero;
+        Vector3 openCenter = Vector3.Zero;
+        bool hasTerrainSpot = false;
+        if (terrainHit != null && _main.Terrain != null)
+        {
+            terrainCenter = _main.Terrain.ToGlobal((Vector3)terrainHit.Position + Vector3.One * 0.5f);
+            openCenter = _main.Terrain.ToGlobal((Vector3)terrainHit.PreviousPosition + Vector3.One * 0.5f);
+            hasTerrainSpot = terrainCenter.DistanceTo(target) <= maxSolidDistance &&
+                openCenter.DistanceTo(terrainCenter) <= 1.1f;
+        }
+        if (hasTerrainSpot)
+        {
+            // FindSharpTearsSpot scans solid tiles within 200 px and prefers an
+            // opening tile; PreviousPosition is the open voxel the aim ray passed through.
+            float spread = 8f * MagicWeaponCatalog.WorldUnitsPerPixel;
+            spawnPos = openCenter +
+                right * ((GD.Randf() * 2f - 1f) * spread) +
+                up * ((GD.Randf() * 2f - 1f) * spread);
+            direction = target - spawnPos;
+            if (direction.LengthSquared() < 0.04f)
+                direction = terrainCenter - openCenter;
+        }
+        else
+        {
+            // No solid opening near the aim point: fallback near the player tile.
+            // Map the 2D player-centered screen tile to the camera plane at aim height
+            // so the first-person blade starts in front of the player instead of at
+            // body height offset far above/below the crosshair.
+            spawnPos = _camera3D.GlobalPosition + forward * 1.0f +
+                right * ((GD.Randf() * 2f - 1f) * 0.5f) +
+                up * ((GD.Randf() * 2f - 1f) * 0.25f);
+            direction = target - spawnPos;
+        }
+        if (direction.LengthSquared() < 0.01f) direction = forward;
+        direction = direction.Normalized();
+
+        float ai1 = SharpTearsScaleOverrideForTest >= 0f
+            ? SharpTearsScaleOverrideForTest
+            : GD.Randf() * 0.5f + 0.8f;
+        var projectile = new SharpTearsProjectile
+        {
+            Name = "SharpTears756",
+            OwnerPlayer = this,
+            BasePosition = spawnPos,
+            AimDirection = direction,
+            Damage = ComputeMagicDamage(baseDamage),
+            CritChance = MagicCritChance + SelectedItemCriticalBonus,
+            Knockback = ApplySelectedPrefixKnockback(def.Knockback),
+            ArmorPenetration = SelectedItemPrefixArmorPenetration + Equipment.AccessoryArmorPenetration,
+            Ai1Scale = ai1,
+        };
+        _main.AddChild(projectile);
+        SharpTearsCastsForTest++;
+        return projectile;
     }
 
     private Vector3 ResolveMagicAimPoint(float maxBlocks, float fallbackDistance)

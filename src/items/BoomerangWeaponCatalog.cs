@@ -22,6 +22,14 @@ public sealed class BoomerangWeaponDefinition
     public float ReturnSpeedPxPerTick { get; init; } = 9f;
     /// <summary>Vanilla return acceleration (px/update^2, AI_003 num29).</summary>
     public float ReturnAccelPxPerTick { get; init; } = 0.4f;
+    /// <summary>AI_003 type 182 (Possessed Hatchet): outbound homing toward the nearest
+    /// visible hostile during ai[1] in (HomingStartUpdates, HomingExpireUpdates).</summary>
+    public bool DoesOutboundHoming { get; init; }
+    public float HomingRangePx { get; init; } = 800f;
+    public float HomingSpeedPxPerUpdate { get; init; } = 12f;
+    public float HomingAccelPxPerUpdate2 { get; init; } = 0.25f;
+    public int HomingStartUpdates { get; init; } = 10;
+    public int HomingExpireUpdates { get; init; } = 360;
     public bool ZeroVelocityOnReturn { get; init; }
     public bool ReflectOutboundOnTerrain { get; init; }
     public bool UsesLocalImmunity { get; init; }
@@ -80,6 +88,24 @@ public static class BoomerangWeaponCatalog
 
     public static float ReturnAccelWorldPerSecSquared(BoomerangWeaponDefinition def) =>
         ReturnAccelWorldPerTick(def) * TicksPerSecond;
+
+    public static float HomingRangeWorld(BoomerangWeaponDefinition def) =>
+        def.HomingRangePx * WorldUnitsPerPixel;
+
+    public static float HomingTargetSpeedWorld(BoomerangWeaponDefinition def) =>
+        def.HomingSpeedPxPerUpdate * UpdatesPerTick(def) * WorldUnitsPerPixel * TicksPerSecond;
+
+    public static float HomingAccelWorldPerTick(BoomerangWeaponDefinition def)
+    {
+        float updates = UpdatesPerTick(def);
+        return def.HomingAccelPxPerUpdate2 * updates * updates * WorldUnitsPerPixel * TicksPerSecond;
+    }
+
+    public static float HomingStartTicks(BoomerangWeaponDefinition def) =>
+        def.HomingStartUpdates / UpdatesPerTick(def);
+
+    public static float HomingExpireTicks(BoomerangWeaponDefinition def) =>
+        def.HomingExpireUpdates / UpdatesPerTick(def);
 
     private static Dictionary<string, BoomerangWeaponDefinition> Build()
     {
@@ -191,6 +217,22 @@ public static class BoomerangWeaponCatalog
                 ItemId = "Axearang", ProjectileId = 1052, Color = new Color(0.68f, 0.7f, 0.74f),
                 UseTimeTicks = 20, ShootSpeedPxPerTick = 10.5f, Knockback = 5f,
                 SpriteName = "Projectile_1052", SpritePixelWorldSize = 0.04f,
+            },
+            // Item 1122 / Projectile 182 (Possessed Hatchet): damage 80, KB 5,
+            // useTime/Animation 14, autoReuse, shootSpeed 12, extraUpdates 1 (2 updates/tick),
+            // aiStyle 3. AI_003 type 182: ai[1] searches nearest visible NPC within
+            // 800 px during 10 < ai[1] < 360, steering toward a 12 px/update target at
+            // 0.25 px/update^2; without a target it returns at ai[1] >= 30. Return uses
+            // 16 px/update, 1.2 px/update^2, no tile collision, 3000 px kill range.
+            new()
+            {
+                ItemId = "PossessedHatchet", ProjectileId = 182, Color = new Color(0.68f, 0.50f, 1.0f),
+                UseTimeTicks = 14, ShootSpeedPxPerTick = 12f, ExtraUpdates = 1, Knockback = 5f,
+                OutboundTicks = 15f, ReturnSpeedPxPerTick = 16f, ReturnAccelPxPerTick = 1.2f,
+                DoesOutboundHoming = true, HomingRangePx = 800f,
+                HomingSpeedPxPerUpdate = 12f, HomingAccelPxPerUpdate2 = 0.25f,
+                HomingStartUpdates = 10, HomingExpireUpdates = 360,
+                SpriteName = "Projectile_182", SpritePixelWorldSize = 0.04f,
             },
         };
         var result = new Dictionary<string, BoomerangWeaponDefinition>(list.Count);

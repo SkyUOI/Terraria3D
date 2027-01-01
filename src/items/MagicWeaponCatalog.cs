@@ -586,6 +586,20 @@ public static class MagicWeaponCatalog
                 SpriteName = "Projectile_510", SpritePixelWorldSize = 0.04f, SpriteFps = 8f,
                 DieOnTerrain = true,
             },
+            // Item 4270 Sharp Tears: mana 20, useStyle 4, useAnimation 33, useTime 11,
+            // shoot 756, shootSpeed 32, damage 40, knockBack 1, autoReuse. Projectile 756
+            // aiStyle 157 is a stationary 35-tick 200*scale x 22*scale blade line with
+            // penetrate 4 and 25-tick local immunity; see SharpTearsProjectile.
+            new()
+            {
+                ItemId = "SharpTears", Knockback = 1f, ManaCost = 20, UseTimeTicks = 11,
+                ProjectileId = 756, Color = new Color(0.86f, 0.20f, 0.20f), Pierce = 4,
+                ShootSpeedPxPerTick = 32f, LifeSeconds = 35f / 60f, CollisionRadius = 0.55f,
+                UsesLocalImmunity = true, LocalHitCooldownSeconds = 25f / 60f,
+                SpriteName = "Projectile_756", SpriteFrames = 6, SpriteColumns = 1,
+                SpriteRows = 6, SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 12f,
+                DieOnTerrain = false,
+            },
         };
 
         var result = new Dictionary<string, MagicWeaponDefinition>(list.Count);

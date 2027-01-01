@@ -621,6 +621,7 @@ public partial class Player
                 "FlyingKnife" => 15f / 60f,
                 "Keybrand" => 20f / 60f,
                 "Flamethrower" => 6f / 60f,
+                "SlimeGun" => 12f / 60f,
                 "Harpoon" => 30f / 60f,
                 "DeadCellsFlint" => 15f / 60f,
                 "LightningStrike" => 55f / 60f,
@@ -755,6 +756,13 @@ public partial class Player
             if (selected.ItemId != null && IsMoonEventGun(selected.ItemId))
             {
                 if (TryFireMoonEventGun(selected.ItemId, baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Slime Gun (2610) / Projectile 406: non-damaging Slimed spray (aiStyle 60).
+            if (selected.ItemId == SlimeGunItemId)
+            {
+                if (TryFireSlimeGun())
+                    PlayItemUseOrSound(selected.ItemId, "Item_181");
                 return;
             }
             // Flamethrower (506): consumes Gel and fires Projectile 85 (aiStyle 193).

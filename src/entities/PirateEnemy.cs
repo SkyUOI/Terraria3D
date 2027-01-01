@@ -192,6 +192,10 @@ public partial class PirateEnemy : Entity
         int shotDamage = data.ShotClassic > 0 ? Math.Max(1, (int)(data.ShotClassic * projMult)) : 0;
         int heavyShotDamage = data.HeavyShotClassic > 0 ? Math.Max(1, (int)(data.HeavyShotClassic * projMult)) : 0;
         bool flying = data.Behavior is PirateBehavior.FlyingMelee or PirateBehavior.GhostChase;
+        float knockbackResistance = npcId == 252
+            ? 1f - 0.7f * enemies.NpcDifficultyScaling.KnockbackToEnemiesMultiplier(
+                enemies.NpcDifficultyScaling.DifficultyLevel(main.WorldDifficulty))
+            : (flying ? 0.25f : 0.2f);
         var enemy = new PirateEnemy
         {
             Name = $"PirateEnemy_{npcId}",
@@ -216,7 +220,7 @@ public partial class PirateEnemy : Entity
             MaxHealth = maxLife,
             CurrentHealth = maxLife,
             Defense = data.Defense,
-            KnockbackResistance = flying ? 0.25f : 0.2f,
+            KnockbackResistance = knockbackResistance,
         };
         enemy.AddChild(health);
         enemy.Health = health;
@@ -250,7 +254,7 @@ public partial class PirateEnemy : Entity
         parent.AddChild(enemy);
         enemy.GlobalPosition = worldPos;
         if (flying)
-            enemy.CollisionMask = 0;
+            enemy.CollisionMask = npcId == 252 ? 1u : 0u;
         main.Network?.TrackHostEntity(enemy);
         return enemy;
     }
@@ -263,6 +267,8 @@ public partial class PirateEnemy : Entity
         if (NpcId == 662)
             ApplyGhostAppearance();
         _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
+        if (NpcId == 252)
+            InitializeParrotAi005Runtime();
     }
 
     private void ApplyGhostAppearance()
@@ -346,6 +352,12 @@ public partial class PirateEnemy : Entity
         if (NpcId == 662)
         {
             TickPirateGhost(dt);
+            _model3d?.Update(dt);
+            return;
+        }
+        if (NpcId == 252)
+        {
+            TickParrotAi005(dt);
             _model3d?.Update(dt);
             return;
         }
@@ -574,6 +586,8 @@ public partial class PirateEnemy : Entity
 
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
+        if (NpcId == 252 && _isParrotAi005)
+            FoldParrotAi005Knockback();
         base.OnDamage(amount, knockbackDir, knockbackForce);
         if (IsDead) return;
         PlayEnemySound(HitSoundForNpc(NpcId));

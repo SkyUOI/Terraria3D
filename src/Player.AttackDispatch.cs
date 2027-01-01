@@ -363,6 +363,10 @@ public partial class Player
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
+            // Keybrand (671): while Projectile 1074 is active, vanilla
+            // ItemCheck_CanUseItem blocks a new swing and pressing Use recalls it.
+            if (selected.ItemId == KeybrandItemId && TryInterceptKeybrandRecall())
+                return;
             // Beenade (Item 1130): thrown consumable, useTime 15, shootSpeed 6,
             // Projectile 183, ranged damage 12, knockback 1, no melee swing.
             if (selected.ItemId == "Beenade")
@@ -440,7 +444,12 @@ public partial class Player
             bool isMiningTool = isShovel || (type.Category == ItemCategory.Tool &&
                 VanillaToolStats.TryGet(selected.ItemId, out ToolStats swingMiningStats) &&
                 swingMiningStats.IsMiningTool);
-            float meleeSpeed = UsesMeleeSpeedBonus(selected.ItemId, type) ? MeleeSpeedMultiplier : 1f;
+            // Flamethrower (506) and Harpoon (160) are ranged weapons whose names do
+            // not match the generic ranged-name exclusion list in UsesMeleeSpeedBonus;
+            // they never scale with melee speed.
+            bool explicitRangedSpecial = selected.ItemId is FlamethrowerItemId or HarpoonItemId;
+            float meleeSpeed = !explicitRangedSpecial && UsesMeleeSpeedBonus(selected.ItemId, type)
+                ? MeleeSpeedMultiplier : 1f;
             if (isMiningTool)
             {
                 // Tool animation uses vanilla useAnimation; pickSpeed applies to pickaxes.
@@ -492,6 +501,27 @@ public partial class Player
                     Math.Max(0.25f, 1f + prefixSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId == KeybrandItemId)
+            {
+                // Vanilla Item 671 useAnimation 20, melee speed scaled.
+                _swingDuration = KeybrandUseAnimationTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
+            if (selected.ItemId == FlyingKnifeItemId)
+            {
+                // Vanilla Item 3030 useAnimation 15, melee speed scaled.
+                _swingDuration = FlyingKnifeUseAnimationTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
+            if (selected.ItemId is FlamethrowerItemId or HarpoonItemId)
+            {
+                // Vanilla useAnimation 30, ranged prefix use-speed scaled.
+                _swingDuration = 30f / 60f /
+                    Math.Max(0.25f, 1f + prefixSpeed);
+                _swingTimer = _swingDuration;
+            }
             if (selected.ItemId is "NightsEdge" or "Excalibur")
             {
                 float swingTicks = selected.ItemId == "NightsEdge" ? 25f : 20f;
@@ -538,6 +568,10 @@ public partial class Player
                 "CrystalSerpent" => 29f / 60f,
                 "MedusaHead" => 20f / 60f,
                 "WandofFrosting" => 26f / 60f,
+                "FlyingKnife" => 15f / 60f,
+                "Keybrand" => 20f / 60f,
+                "Flamethrower" => 6f / 60f,
+                "Harpoon" => 30f / 60f,
                 "FairyQueenMagicItem" => 2f / 60f,
                 "FairyQueenRangedItem" => 0.28f,
                 "SparkleGuitar" => 6f / 60f,
@@ -609,13 +643,13 @@ public partial class Player
             // so the whip speed bonus scales the whip use cooldown too.
             if (isWhipItem)
                 baseCooldown /= whipSpeed;
-            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
+            bool rapidWeapon = selected.ItemId is "SDMG" or "Celeb2" or "LastPrism" or "LunarFlareBook" or "BubbleGun" or "FairyQueenMagicItem" or "SparkleGuitar" or "ChainGun" or "Razorpine" or "BlizzardStaff" or "ElfMelter" or "Flamethrower" or "LaserMachinegun" or "LaserDrill" or "ArcSurge" or "MeteorStaff" or "NebulaBlaze";
             // Vanilla fast melee weapons (useTime 8, or endgame swords down to 14 ticks):
             // with meleeSpeed up to 3x itemTime goes below the generic 0.12s/0.08s floors.
             bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
                 "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
                 "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" or
-                "PiercingStarlight" ||
+                "PiercingStarlight" or "Keybrand" ||
                 TryGetClassicSwordTiming(selected.ItemId, out _, out _) ||
                 TryGetShortsword(selected.ItemId, out _);
             if (isMiningTool)
@@ -657,6 +691,19 @@ public partial class Player
             if (selected.ItemId != null && IsMoonEventGun(selected.ItemId))
             {
                 if (TryFireMoonEventGun(selected.ItemId, baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Flamethrower (506): consumes Gel and fires Projectile 85 (aiStyle 193).
+            if (selected.ItemId == FlamethrowerItemId)
+            {
+                if (TryFireFlamethrower(baseDamage)) PlayItemUseOrBow(selected);
+                return;
+            }
+            // Harpoon (160): autoReuse noMelee ranged spear, Projectile 23.
+            if (selected.ItemId == HarpoonItemId)
+            {
+                if (TryFireHarpoon(baseDamage))
+                    PlayItemUseOrSound(selected.ItemId, "Item_10");
                 return;
             }
             // Pirate drops: Coin Gun fires 158/159/160/161 from coins; Dead Cells Barrel
@@ -855,6 +902,14 @@ public partial class Player
                 return;
             }
 
+            // Flying Knife (3030): channeled aiStyle 9 Projectile 491 steering weapon.
+            if (selected.ItemId == FlyingKnifeItemId)
+            {
+                if (TryUseFlyingKnifeProjectile(baseDamage, weaponCritBonus))
+                    PlayItemUseOrSwing(selected);
+                return;
+            }
+
             // Starlight (4923): channeled held aiStyle 75 Projectile 927 stab.
             if (selected.ItemId == StarlightItemId)
             {
@@ -897,6 +952,10 @@ public partial class Player
             }
 
             PlayItemUseOrSwing(selected);
+            // Keybrand (671): releasing Use while this swing is active throws
+            // Projectile 1074 (ShootsOnUseRelease).
+            if (selected.ItemId == KeybrandItemId)
+                NotifyKeybrandSwingStarted();
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
             if (!isWhip && IsDontStarveMeleeWeapon(selected.ItemId))
@@ -942,6 +1001,9 @@ public partial class Player
                     if (isWhip && !whipHitIds.Add(collider.GetInstanceId()))
                         continue;
                     int critChance = weaponCritBonus + MeleeCritChance;
+                    // Vanilla Player.meleeCrit base 4 + Item.crit 16 on Keybrand.
+                    if (!isWhip && selected.ItemId == KeybrandItemId)
+                        critChance += 4;
                     if (!isWhip && selected.ItemId == "PsychoKnife")
                         critChance = Mathf.Min(100, critChance + PsychoStealthBonusCrit);
                     bool crit = !isWhip && RollCritical(critChance);
@@ -954,6 +1016,10 @@ public partial class Player
                     // WellFed tier (WellFed1/2/3) before Main.DamageVar.
                     if (!isWhip && selected.ItemId == HamBatItemId)
                         damage = ApplyHamBatFoodBuffDamage(damage);
+                    // Vanilla Player.cs 36628: direct Keybrand hits also use
+                    // NPC.KeyBrandStrike (up to 2x at <=10% life), before DamageVar.
+                    if (!isWhip && selected.ItemId == KeybrandItemId && target is Entity keybrandTarget)
+                        damage = ApplyKeybrandStrikeBonus(damage, keybrandTarget);
                     Vector3 knockbackDir = (target.GlobalPosition - GlobalPosition).Normalized();
                     float meleeKnockback = ApplySelectedPrefixKnockback(
                         type.KnockBack ?? 5f);
@@ -1006,6 +1072,8 @@ public partial class Player
                     if (!isWhip && selected.ItemId == "BeeKeeper" && target is Node3D beeKeeperTarget)
                         SpawnBeeKeeperBees(beeKeeperTarget.GlobalPosition + Vector3.Up * 0.7f,
                             knockbackDir, damage);
+                    if (!isWhip && selected.ItemId == KeybrandItemId && target is Entity keybrandHit)
+                        EmitKeybrandDirectHitDust(keybrandHit);
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;

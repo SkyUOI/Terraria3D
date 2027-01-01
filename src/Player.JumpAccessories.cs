@@ -59,6 +59,7 @@ public partial class Player
         Equipment.HasAccessory("BalloonHorseshoeSharkron");
 
     public bool NoFallDamageActive =>
+        Equipment.HasWingAccessory ||
         Equipment.HasAccessory("LuckyHorseshoe") ||
         Equipment.HasAccessory("ObsidianHorseshoe") ||
         Equipment.HasAccessory("BlueHorseshoeBalloon") ||

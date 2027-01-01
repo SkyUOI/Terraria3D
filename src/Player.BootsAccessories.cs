@@ -265,6 +265,8 @@ public partial class Player
             ResetRocketBootsState();
             return;
         }
+        if (Equipment.HasSoaringInsignia)
+            _rocketTime = RocketBootsMaxFuel;
 
         if (jumpStarted)
         {
@@ -282,7 +284,11 @@ public partial class Player
         if (Mathf.Abs(vyUp) <= 0.0001f)
             _rocketTime = RocketBootsMaxFuel;
 
-        if (_rocketDelay == 0 && _canRocket && _rocketRelease && jumpHeld)
+        // Vanilla rocket boots burst is skipped while wings still have wingTime (the
+        // remaining rocketTime is converted to wingTime by the wing update instead).
+        bool wingsStillFlying = WingTimeMax > 0 && _wingTime > 0f;
+        if (_rocketDelay == 0 && _canRocket && _rocketRelease && jumpHeld &&
+            !wingsStillFlying)
         {
             if (_rocketTime > 0)
             {

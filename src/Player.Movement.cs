@@ -177,6 +177,7 @@ public partial class Player
         SurfaceLiquidType = surfaceFluid;
         bool onFloor = IsOnFloor() || onLiquidSurface || trackRiding;
         float gravitySign = GravityDirection;
+        _wingFlightActive = false;
 
         bool specialRopeMovement = trackHandled || specialFlight || SpecialEquip?.IsMounted == true;
         if (UpdateRopeClimbing(dt, inputDir, jumpHeld, jumpPressed,
@@ -212,8 +213,8 @@ public partial class Player
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(
                 PlayerMovementRules.WerewolfJumpSpeedBonusPxPerTick) * fluidMoveScale;
         }
-        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots/FrogLeg/FrogGear +1.6).
-        float bootJumpBoostPx = BootJumpSpeedBoostPx + ClimbingJumpSpeedBoostPx;
+        // Vanilla UpdateJumpHeight jumpSpeed += jumpSpeedBoost (AmphibianBoots/FrogLeg/FrogGear +1.6, Soaring Insignia +1.8).
+        float bootJumpBoostPx = EffectiveJumpSpeedBoostPx;
         if (bootJumpBoostPx > 0f)
             jumpSpeedWorld += PlayerMovementRules.PxPerTickToWorld(bootJumpBoostPx) * fluidMoveScale;
         float mountJumpScale = SpecialEquip?.IsMounted == true ? SpecialEquip.MountJumpScale : 1f;
@@ -266,6 +267,10 @@ public partial class Player
         }
         else
         {
+            // Vanilla RefreshDoubleJumps / wingTime reset while resting on the ground.
+            if (onFloor || onLiquidSurface)
+                RefreshWingGroundState();
+
             // ── Vanilla Player.Update normal ground/air/liquid locomotion ──
             // Classic Terraria fall damage (> 25 blocks = 12.5m fall distance; water/liquid
             // surface negates fall damage). Mounts scale damage and add safe fall distance.
@@ -381,28 +386,40 @@ public partial class Player
 
             // Vanilla gravity + maxFallSpeed (Featherfall slowFall divides gravity by 3, or
             // by 10 while holding Up, capping fall speed at maxFall/3 or maxFall/10).
+            // Wings replace gravity with WingMovement while flag19 (jump held, wingTime > 0).
             bool slowFallActive = Buffs.HasBuff("Featherfall") && !inFluid && !specialFlight && !trackRiding;
             float activeGravity = gravityWorld;
-            if (slowFallActive && !holdingDown)
-                activeGravity *= holdingUp ? 0.1f : 1f / 3f;
-            velocity.Y -= activeGravity * gravitySign * dt;
-            if (velocity.Y * gravitySign < -maxFallWorld)
-                velocity.Y = -maxFallWorld * gravitySign;
-            if (slowFallActive)
+            bool wingFlightActive = TryApplyWingFlight(ref velocity, jumpHeld, holdingUp,
+                holdingDown, direction, currentJumpSpeed, gravitySign, maxFallWorld);
+            if (wingFlightActive)
             {
-                if (!holdingDown)
-                {
-                    float cap = maxFallWorld * (holdingUp ? 0.1f : 1f / 3f);
-                    if (velocity.Y * gravitySign < -cap)
-                        velocity.Y = -cap * gravitySign;
-                }
-                // slowFall resets fallStart every tick (vanilla no fall damage).
+                // Vanilla hasWings negates fall damage; keep the fall origin fresh while flying.
                 _fallStartY = GlobalPosition.Y;
+            }
+            else
+            {
+                if (slowFallActive && !holdingDown)
+                    activeGravity *= holdingUp ? 0.1f : 1f / 3f;
+                velocity.Y -= activeGravity * gravitySign * dt;
+                if (velocity.Y * gravitySign < -maxFallWorld)
+                    velocity.Y = -maxFallWorld * gravitySign;
+                if (slowFallActive)
+                {
+                    if (!holdingDown)
+                    {
+                        float cap = maxFallWorld * (holdingUp ? 0.1f : 1f / 3f);
+                        if (velocity.Y * gravitySign < -cap)
+                            velocity.Y = -cap * gravitySign;
+                    }
+                    // slowFall resets fallStart every tick (vanilla no fall damage).
+                    _fallStartY = GlobalPosition.Y;
+                }
             }
 
             // Vanilla collision zeroes downward velocity when resting on the ground; skips
             // gravity accumulation while standing still so floor contact stays stable.
-            if (onFloor && !jumpStarted && !holdJumpApplied && velocity.Y * gravitySign < 0f)
+            if (onFloor && !jumpStarted && !holdJumpApplied && !wingFlightActive &&
+                velocity.Y * gravitySign < 0f)
                 velocity.Y = 0f;
 
             if (jumpStarted)
@@ -434,7 +451,8 @@ public partial class Player
         }
 
         if (!trackHandled && _dashDelay >= 0)
-            ApplyHorizontalMovement(ref velocity, direction, dt, onFloor, onLiquidSurface, fluidMoveScale, null);
+            ApplyHorizontalMovement(ref velocity, direction, dt, onFloor, onLiquidSurface,
+                fluidMoveScale, null, holdingDown && jumpHeld && _wingTime > 0f);
 
         Velocity = velocity;
         MoveAndSlide();
@@ -443,7 +461,8 @@ public partial class Player
 
     /// <summary>Vanilla Player.HorizontalMovement() mapped to 3D horizontal X/Z velocity.</summary>
     private void ApplyHorizontalMovement(ref Vector3 velocity, Vector3 direction, float dt,
-        bool onFloor, bool onLiquidSurface, float fluidMoveScale, string? floorBlockOverride)
+        bool onFloor, bool onLiquidSurface, float fluidMoveScale, string? floorBlockOverride,
+        bool wingDownHoverRequested = false)
     {
         if (SpecialEquip?.IsMounted == true)
         {
@@ -491,7 +510,10 @@ public partial class Player
         float accel = PlayerMovementRules.DefaultRunAccelerationWorld * accelMultiplier * shadowAccel * fluidMoveScale;
         float slowdown = PlayerMovementRules.DefaultRunSlowdownWorld * shadowAccel * fluidMoveScale;
         bool grounded = onFloor || onLiquidSurface || Mathf.Abs(velocity.Y) <= 0.0001f;
-        float accRunSpeed = AccRunSpeedPixelsPerTick * shadowSpeed * scale * fluidMoveScale;
+        float accRunSpeedPx = AccRunSpeedPixelsPerTick;
+        ApplyWingAirLogicTweaks(ref accRunSpeedPx, ref accel, ref slowdown,
+            wingDownHoverRequested, velocity.Y);
+        float accRunSpeed = accRunSpeedPx * shadowSpeed * scale * fluidMoveScale;
         // Vanilla Player.cs 21612-21616: while Psycho Knife is selected and stealth < 1,
         // maxRunSpeed is halved progressively and accRunSpeed is clamped to maxRunSpeed.
         if (SelectedItemIsPsychoKnife && PsychoStealth < 1f)

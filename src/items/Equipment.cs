@@ -229,7 +229,8 @@ public class Equipment
         SumAccessoryPrefix(info => info.MoveSpeedBonus) + (HasNinjaSet ? 0.20f : 0f) +
         (HasAdamantiteMeleeSet ? 0.20f : 0f) +
         (_werewolfTransform ? 0.05f : 0f) +
-        (HasAccessory("TerrasparkBoots") ? 0.08f : 0f);
+        (HasAccessory("TerrasparkBoots") ? 0.08f : 0f) +
+        (HasSoaringInsignia ? 0.075f : 0f);
 
     /// <summary>Extra health from equipment.</summary>
     public int TotalHealthBonus => ComputeBonus(i => i.HealthBonus);
@@ -346,6 +347,25 @@ public class Equipment
     public bool HasDd2Accessory =>
         EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
             "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
+
+    /// <summary>Vanilla Player.UpdateEquips first functional wingSlot found in active accessory slots.</summary>
+    public bool TryGetActiveWing(out WingDefinition wing)
+    {
+        foreach (var stack in EnumerateActiveAccessories())
+        {
+            if (stack == null || stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
+            if (WingCatalog.TryGet(stack.ItemId, out wing)) return true;
+        }
+        wing = default;
+        return false;
+    }
+
+    public bool HasWingAccessory => TryGetActiveWing(out _);
+
+    public int ActiveWingSlot => TryGetActiveWing(out var wing) ? wing.WingSlot : 0;
+
+    /// <summary>Vanilla empressBrooch (EmpressFlightBooster 4989): Soaring Insignia.</summary>
+    public bool HasSoaringInsignia => HasAccessory(WingCatalog.EmpressFlightBoosterItemId);
 
     /// <summary>Vanilla Player.UpdateEquips scope accessory ids 1300 / 1858 / 4005.</summary>
     public bool HasScopeAccessory =>

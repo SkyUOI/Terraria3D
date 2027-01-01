@@ -16,6 +16,8 @@ internal static class VanillaAmbientCritterEntities
     {
         foreach (var info in CritterCatalog.All)
             RegisterCritter(mod, info);
+        foreach (var info in CritterCatalog.AquaticCritters)
+            RegisterCritter(mod, info);
         foreach (var info in CritterCatalog.BaitCritters)
             RegisterCritter(mod, info);
         foreach (var info in CritterCatalog.WindyCritters)

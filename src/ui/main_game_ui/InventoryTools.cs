@@ -746,6 +746,8 @@ public partial class MainGameUi
                 "GoldGoldfishWalker" => Frame("NPC_593", 1, 6, 0),
                 "Grebe2" => Frame("NPC_609", 1, 15, 0),
                 "Dolphin" => Frame("NPC_615", 1, 5, 0),
+                "Pufferfish" => Frame("NPC_688", 1, 6, 0),
+                "Pupfish" => Frame("NPC_607", 1, 6, 0),
                 "SeaTurtle" => Frame("NPC_625", 1, 12, 0),
                 "BoundTownSlimeYellow" => Frame("NPC_687", 1, 13, 0),
                 "OwlMimic" => Frame("NPC_689", 1, 13, 0),

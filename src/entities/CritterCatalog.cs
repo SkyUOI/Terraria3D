@@ -258,11 +258,25 @@ public static class CritterCatalog
             day: true, weight: 1),
     ];
 
+    /// <summary>
+    /// Special water-bound critters not listed in the pinned 42-entry calm catalog:
+    /// Pupfish (NPC 607, Desert/Oasis water, catch item 4373) and Pufferfish
+    /// (NPC 688, Ocean water, catch item 5511). Both run vanilla AI_016 in
+    /// AmbientCritter.Ai016.cs and can spawn from the generic biome pool.
+    /// </summary>
+    internal static readonly CritterInfo[] AquaticCritters =
+    [
+        C("Pupfish", "Pupfish", 607, 6, 20, 18, false, ["Desert"], Surface, weight: 2),
+        C("Pufferfish", "Pufferfish", 688, 6, 32, 16, false, ["Ocean"], Surface, weight: 4),
+    ];
+
     public static readonly string[] AllItemIds =
         [.. All.Where(c => !string.IsNullOrEmpty(c.ItemId)).Select(c => c.ItemId).Distinct(StringComparer.Ordinal)];
 
     private static readonly Dictionary<string, CritterInfo> ByType =
         All.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
+    private static readonly Dictionary<string, CritterInfo> AquaticByType =
+        AquaticCritters.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> AlternateByType =
         AlternateForms.ToDictionary(c => c.TypeId, StringComparer.Ordinal);
     private static readonly Dictionary<string, CritterInfo> BaitByType =
@@ -344,6 +358,11 @@ public static class CritterCatalog
             if (string.IsNullOrEmpty(info.ItemId)) continue;
             byItem.TryAdd(info.ItemId, info);
         }
+        foreach (var info in AquaticCritters)
+        {
+            if (string.IsNullOrEmpty(info.ItemId)) continue;
+            byItem.TryAdd(info.ItemId, info);
+        }
         if (byItem.TryGetValue("MonarchButterfly", out var butterflyInfo))
         {
             foreach (var butterflyItem in ButterflyCatchItems)
@@ -357,7 +376,7 @@ public static class CritterCatalog
         if (!string.IsNullOrEmpty(typeId) &&
             (ByType.TryGetValue(typeId, out info) || AlternateByType.TryGetValue(typeId, out info) ||
              BaitByType.TryGetValue(typeId, out info) || WindyByType.TryGetValue(typeId, out info) ||
-             CalmDayByType.TryGetValue(typeId, out info)))
+             CalmDayByType.TryGetValue(typeId, out info) || AquaticByType.TryGetValue(typeId, out info)))
             return true;
         info = default;
         return false;
@@ -379,6 +398,11 @@ public static class CritterCatalog
         {
             if (requiredType != null && info.TypeId != requiredType) continue;
             if (excludeFireFlies && info.TypeId is "Firefly" or "LightningBug") continue;
+            if (info.Matches(biome, night, depth, raining, windAbs)) pool.Add(info);
+        }
+        foreach (var info in AquaticCritters)
+        {
+            if (requiredType != null && info.TypeId != requiredType) continue;
             if (info.Matches(biome, night, depth, raining, windAbs)) pool.Add(info);
         }
         if (pool.Count == 0) return null;

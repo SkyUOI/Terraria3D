@@ -43,6 +43,8 @@ public partial class AmbientCritter : Entity
             InitializeAi065Runtime();
         else if (IsAi068Type(TypeId))
             InitializeAi068Runtime();
+        else if (IsAi016Type(TypeId))
+            InitializeAi016Runtime();
         else if (Ai007Town.ResolveCritterProfile(TypeId).Valid)
             InitializeAi007CritterRuntime();
         else if (IsAi066Type(TypeId))
@@ -185,6 +187,10 @@ public partial class AmbientCritter : Entity
             _isAi068 = false;
             _ai068Initialized = false;
         }
+        if (IsAi016Type(targetTypeId))
+            InitializeAi016Runtime();
+        else if (_isAi016)
+            DeactivateAi016Runtime();
         if (Ai007Town.ResolveCritterProfile(targetTypeId).Valid)
             InitializeAi007CritterRuntime();
         else if (_isAi007Critter)
@@ -241,6 +247,12 @@ public partial class AmbientCritter : Entity
         {
             if (!TickEntityBaseStatus(dt)) return;
             AdvanceAi068Runtime(dt);
+            return;
+        }
+        if (_isAi016)
+        {
+            if (!TickEntityBaseStatus(dt)) return;
+            AdvanceAi016Runtime(dt);
             return;
         }
         if (_isAi066)

@@ -411,6 +411,16 @@ public partial class Player
                     PlayItemUseOrSwing(selected);
                 return;
             }
+            // Medusa Head (3269 / Projectile 535 + 536): channeled held head.
+            // ItemCheck_PayMana_ShouldSkipManaUse returns true for 3269, so the
+            // initial use never pre-checks or deducts mana; the projectile consumes
+            // 15 mana only when it fires a volley at enemies.
+            if (selected.ItemId == "MedusaHead")
+            {
+                if (TryUseMedusaHead(baseDamage, weaponCritBonus))
+                    TryTriggerBoneGloveOnItemUse(selected.ItemId);
+                return;
+            }
             // Vanilla ItemCheck_PayMana_GetManaCostToPay gates magic items before
             // ApplyItemTime/UseSound: insufficient mana does not swing, cast, or play sound.
             if (selected.ItemId != null)
@@ -467,6 +477,21 @@ public partial class Player
                     Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId == "PiercingStarlight")
+            {
+                // Vanilla Item 4923 useAnimation 18, useTime 6 (melee speed scales both).
+                _swingDuration = 18f / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
+            if (selected.ItemId is "CrystalSerpent" or "WandofFrosting")
+            {
+                // Vanilla useAnimation 29 (Crystal Serpent) / 26 (Wand of Frosting).
+                float magicAnimTicks = selected.ItemId == "CrystalSerpent" ? 29f : 26f;
+                _swingDuration = magicAnimTicks / 60f /
+                    Math.Max(0.25f, 1f + prefixSpeed);
+                _swingTimer = _swingDuration;
+            }
             if (selected.ItemId is "NightsEdge" or "Excalibur")
             {
                 float swingTicks = selected.ItemId == "NightsEdge" ? 25f : 20f;
@@ -509,7 +534,10 @@ public partial class Player
                 "PlatinumShortsword" => 10f / 60f,
                 "BubbleGun" => 9f / 60f,
                 "RazorbladeTyphoon" => 40f / 60f,
-                "PiercingStarlight" => 0.12f,
+                "PiercingStarlight" => 6f / 60f,
+                "CrystalSerpent" => 29f / 60f,
+                "MedusaHead" => 20f / 60f,
+                "WandofFrosting" => 26f / 60f,
                 "FairyQueenMagicItem" => 2f / 60f,
                 "FairyQueenRangedItem" => 0.28f,
                 "SparkleGuitar" => 6f / 60f,
@@ -586,7 +614,8 @@ public partial class Player
             // with meleeSpeed up to 3x itemTime goes below the generic 0.12s/0.08s floors.
             bool ultraFastMelee = selected.ItemId is "FetidBaghnakhs" or "PsychoKnife" or
                 "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
-                "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" ||
+                "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" or
+                "PiercingStarlight" ||
                 TryGetClassicSwordTiming(selected.ItemId, out _, out _) ||
                 TryGetShortsword(selected.ItemId, out _);
             if (isMiningTool)
@@ -763,6 +792,22 @@ public partial class Player
                 return;
             }
 
+            // Crystal Serpent (3209 / Projectile 521 + 522) and Wand of Frosting
+            // (5147 / Projectile 979): custom projectiles with vanilla pierce,
+            // OnKill shard burst and Frostburn status rolls.
+            if (selected.ItemId is CrystalSerpentItemId or WandOfFrostingItemId)
+            {
+                int manaCost = GetMagicManaCost(selected.ItemId);
+                if (manaCost < 0 || Mana < manaCost) return;
+                Mana -= manaCost;
+                if (selected.ItemId == CrystalSerpentItemId)
+                    SpawnCrystalSerpentShot(baseDamage);
+                else
+                    SpawnWandOfFrostingShot(baseDamage);
+                PlayItemUseOrMagic(selected);
+                return;
+            }
+
             // Magic Weapons: consume Mana and launch glowing 3D magic bolt!
             if (selected.ItemId != null)
             {
@@ -807,6 +852,13 @@ public partial class Player
             {
                 FireShortswordStab(shortswordDef, baseDamage, weaponCritBonus);
                 PlayItemUseOrSwing(selected);
+                return;
+            }
+
+            // Starlight (4923): channeled held aiStyle 75 Projectile 927 stab.
+            if (selected.ItemId == StarlightItemId)
+            {
+                TryUseStarlightHeld(selected.ItemId, baseDamage, weaponCritBonus);
                 return;
             }
 

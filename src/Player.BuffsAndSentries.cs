@@ -400,6 +400,14 @@ public partial class Player
         "SparkleGuitar" => (12, new Color(1.0f, 0.42f, 0.85f), 1, 5.625f),
         // Vanilla Weather Pain: mana 30, useTime 45, shootSpeed 1, shoot 969, pierce 15.
         "WeatherPain" => (30, new Color(0.72f, 0.78f, 0.9f), 15, 1f * 0.03125f * 60f),
+        // Crystal Serpent (Item 3209): mana 9, Projectile 521 extraUpdates 1,
+        // shootSpeed 8.5 px/update, penetrate 1.
+        "CrystalSerpent" => (9, new Color(0.62f, 0.88f, 1f), 1, 8.5f * 2f * 0.03125f * 60f),
+        // Wand of Frosting (Item 5147): mana 2, Projectile 979 shootSpeed 7 px/tick,
+        // penetrate 2.
+        "WandofFrosting" => (2, new Color(0.72f, 0.92f, 1.0f), 2, 7f * 0.03125f * 60f),
+        // Medusa Head (Item 3269): mana 15, channel skip item-use mana, Projectile 535.
+        "MedusaHead" => (15, new Color(0.95f, 0.82f, 0.3f), 1, 1f * 0.03125f * 60f),
         "ApprenticeStaffT3" => (14, new Color(0.95f, 0.72f, 0.25f), 1, 52.5f),
         "BookStaff" => (20, new Color(0.85f, 0.78f, 0.45f), 1, 41.25f),
         // Moon event magic weapons: vanilla item.mana 6/5/9.

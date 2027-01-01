@@ -39,6 +39,8 @@ public partial class Enemy
         public Vector3 Heading;    // horizontal XZ unit vector
         public int Direction;      // vanilla direction +1/-1
         public bool PlayIntroSound;
+        public float Alpha;
+        public int Dust228Count;
     }
 
     public struct Ai086StepContext
@@ -56,6 +58,9 @@ public partial class Enemy
     public const float Ai086SeparationPushPx = 0.4f;
     public const float Ai086VerticalTurnOffsetPx = 20f;
     public const float Ai086FarSmoothDivisor = 15f;
+    public const float Ai086AlphaFadePerTick = 30f;
+    public const int Ai086IntroDust228Count = 2;
+    public const int Ai086PerTickDust228Count = 1;
 
     public readonly record struct Ai086Spec(
         float AccelX,
@@ -86,6 +91,9 @@ public partial class Enemy
     public Vector3 Ai086Heading => _ai086State.Heading;
     public int Ai086Direction => _ai086State.Direction;
     public int Ai086IntroSoundsPlayed { get; private set; }
+    public float Ai086Alpha => _ai086State.Alpha;
+    public int Ai086Dust228SpawnedTotal { get; private set; }
+    public int Ai086DustBurstTicks { get; private set; }
 
     public static Ai086Spec GetAi086Spec(Ai086Kind kind) => kind switch
     {
@@ -116,9 +124,12 @@ public partial class Enemy
         {
             Heading = new Vector3(1f, 0f, 0f),
             Direction = 1,
+            Alpha = 255f,
         };
         _ai086TickAccumulator = 0f;
         Ai086IntroSoundsPlayed = 0;
+        Ai086Dust228SpawnedTotal = 0;
+        Ai086DustBurstTicks = 0;
         IsFlying = true;
         CollisionMask = 0; // noTileCollide
         if (Health != null)
@@ -147,7 +158,10 @@ public partial class Enemy
         Ai086StepContext ctx)
     {
         state.PlayIntroSound = false;
+        state.Dust228Count = 0;
         if (kind == Ai086Kind.None) return state;
+        if (state.Alpha > 0f)
+            state.Alpha = Mathf.Max(0f, state.Alpha - Ai086AlphaFadePerTick);
         Ai086Spec spec = GetAi086Spec(kind);
         Vector3 toPlayer = ctx.PlayerCenterPx - ctx.SelfCenterPx;
 
@@ -167,6 +181,8 @@ public partial class Enemy
                 state.VelocityPx += state.Heading * Ai086IntroBoostPx;
             }
             state.LocalAi0 += 1f;
+            if (kind == Ai086Kind.AncientCultistSquidhead)
+                state.Dust228Count += Ai086IntroDust228Count;
         }
 
         if (state.Ai0 == 0f)
@@ -235,6 +251,8 @@ public partial class Enemy
                 state.Ai1 = state.Direction;
             }
         }
+        if (kind == Ai086Kind.AncientCultistSquidhead)
+            state.Dust228Count += Ai086PerTickDust228Count;
         return state;
     }
 
@@ -303,7 +321,30 @@ public partial class Enemy
             SoundManager.PlayMagic(GlobalPosition);
             Ai086IntroSoundsPlayed++;
         }
+        ApplyAi086VisualAlpha();
+        if (_ai086State.Dust228Count > 0)
+        {
+            Ai086Dust228SpawnedTotal += _ai086State.Dust228Count;
+            Ai086DustBurstTicks++;
+            var main = Player?.MainScene;
+            if (main != null && main.Network?.IsClient != true)
+            {
+                Terraria3D.entities.VanillaDustBurst.Spawn(main, GlobalPosition,
+                    228, _ai086State.Dust228Count, 1.4f, 0.8f, 0.7f, 2f,
+                    "ancient_vision_dust", true);
+            }
+        }
         GlobalPosition += _ai086State.VelocityPx * Ai086Pixel;
+    }
+
+    private void ApplyAi086VisualAlpha()
+    {
+        float opacity = Mathf.Clamp(1f - _ai086State.Alpha / 255f, 0f, 1f);
+        _model3d?.SetOpacity(opacity);
+        var quad = GetNodeOrNull<Hd2dSprite>("Hd2dSprite")?
+            .GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
+        if (quad != null)
+            quad.Transparency = 1f - opacity;
     }
 
     public void ResetAi086StateForTest()
@@ -312,9 +353,12 @@ public partial class Enemy
         {
             Heading = new Vector3(1f, 0f, 0f),
             Direction = 1,
+            Alpha = 255f,
         };
         _ai086TickAccumulator = 0f;
         Ai086IntroSoundsPlayed = 0;
+        Ai086Dust228SpawnedTotal = 0;
+        Ai086DustBurstTicks = 0;
     }
 
     public void SetAi086StateForTest(float ai0, float ai1, float localAi0,
@@ -330,6 +374,7 @@ public partial class Enemy
                 ? new Vector3(heading.X, 0f, heading.Z).Normalized()
                 : new Vector3(1f, 0f, 0f),
             Direction = heading.X < 0f ? -1 : 1,
+            Alpha = 255f,
         };
     }
 

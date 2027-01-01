@@ -318,6 +318,7 @@ func test_etherian_mana_starter_drops_enemy_drops_and_purge() -> void:
 	player.GiveItem("DD2EnergyCrystal", 7)
 	assert_int(int(player.CountInventoryItem("DD2EnergyCrystal"))).is_equal(mana_before_purge + 7)
 	crystal.TakeDamage(999999, Vector3.ZERO)
+	events.CompleteOldOnesArmyEndingForTest()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(str(events.ActiveInvasion)).is_equal("")

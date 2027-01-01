@@ -45,7 +45,6 @@ public partial class WorldEventManager
     {
         if (_oldOnesArmyInitialHoldLeft <= 0f) return;
         _oldOnesArmyInitialHoldLeft = 0f;
-        _dd2SpawnTimer = 0f;
         AnnounceOldOnesArmyWave();
     }
 }

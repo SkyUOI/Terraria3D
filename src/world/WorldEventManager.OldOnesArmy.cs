@@ -319,8 +319,9 @@ public partial class WorldEventManager
         OldOnesArmyBossSpawned = false;
         _t3DarkMageSpawned = false;
         _t3OgreSpawned = false;
-        _dd2SpawnTimer = 0f;
-        _dd2SpawnLeft = false;
+        _dd2ReportLossHoldLeft = 0f;
+        OldOnesArmyLostThisRun = false;
+        OldOnesArmyWonThisRun = false;
         _etherianManaLastWave = 0;
         _etherianManaToDrop = 0;
         _etherianManaDropped = 0;
@@ -329,7 +330,6 @@ public partial class WorldEventManager
             foreach (Node node in activeTree.GetNodesInGroup("dd2_sentry"))
                 if (GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion())
                     node.QueueFree();
-        SpawnOldOnesArmyPortals();
         SpawnStarterEtherianMana();
         // Vanilla DD2Event.StartInvasion SetEnemySpawningOnHold(300): wave 1 roster text
         // and enemy spawning begin when the 5 second hold elapses in UpdateTime.
@@ -387,26 +387,6 @@ public partial class WorldEventManager
         return MainScene?.Player?.GlobalPosition ?? Vector3.Zero;
     }
 
-    private void SpawnOldOnesArmyPortals()
-    {
-        var tree = GetTree();
-        if (tree == null || MainScene == null) return;
-        foreach (Node node in tree.GetNodesInGroup("dd2_lane_portal"))
-            if (GodotObject.IsInstanceValid(node)) node.QueueFree();
-        Vector3 anchor = GetOldOnesArmyAnchor();
-        for (int i = 0; i < 2; i++)
-        {
-            float sign = i == 0 ? -1f : 1f;
-            var portal = new Dd2LanePortal
-            {
-                Name = i == 0 ? "Dd2LanePortalLeft" : "Dd2LanePortalRight",
-                LeftGate = i == 0,
-            };
-            MainScene.AddChild(portal);
-            portal.GlobalPosition = anchor + new Vector3(sign * 18f, 0f, 0f);
-        }
-    }
-
     /// <summary>
     /// 3D arena validation for the Eternia Crystal Stand: requires a 3x3 solid floor at
     /// the stand level and three voxels of unobstructed headroom (cuttable plants ignored).
@@ -460,47 +440,71 @@ public partial class WorldEventManager
         return count;
     }
 
-    private void SpawnDd2WaveEnemy()
+    /// <summary>
+    /// AI_106 portal LaneSpawnRate hook: vanilla DD2Event.SpawnMonsterFromGate called by
+    /// portal (NPC 549). Uses the existing wave roster, alive cap and spawn effects.
+    /// </summary>
+    public bool TrySpawnDd2EnemyFromPortal(bool leftGate)
     {
         var main = MainScene;
         var tree = GetTree();
-        if (main == null || tree == null) return;
+        if (main == null || tree == null) return false;
+        if (main.Network?.IsClient == true) return false;
+        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyLostThisRun || OldOnesArmyWonThisRun)
+            return false;
+        if (OldOnesArmyEnemySpawningIsOnHold) return false;
+        if (CountAliveDd2Enemies() >= Dd2EnemyCap) return false;
         int[] roster = RosterForWave();
-        if (roster.Length == 0) return;
-        var portals = new List<Dd2LanePortal>();
+        if (roster.Length == 0) return false;
+        Dd2LanePortal? chosen = null;
+        Dd2LanePortal? fallback = null;
         foreach (Node node in tree.GetNodesInGroup("dd2_lane_portal"))
-            if (node is Dd2LanePortal portal && GodotObject.IsInstanceValid(portal))
-                portals.Add(portal);
-        if (portals.Count == 0) return;
-        int npcId = roster[GD.RandRange(0, roster.Length - 1)];
-        var chosen = portals[_dd2SpawnLeft ? 0 : Math.Min(1, portals.Count - 1)];
-        _dd2SpawnLeft = !_dd2SpawnLeft;
-        Vector3 pos = chosen.SpawnPoint + new Vector3((float)GD.RandRange(-1.4, 1.4), 0f, (float)GD.RandRange(-1.2, 1.2));
-        if (OldOnesArmyEnemy.Spawn(main, npcId, pos) != null)
         {
-            InvasionEnemiesSpawned++;
-            if (main.Network?.IsClient != true)
+            if (node is not Dd2LanePortal portal || !GodotObject.IsInstanceValid(portal) ||
+                portal.IsNetworkProxy || portal.IsQueuedForDeletion())
+                continue;
+            fallback ??= portal;
+            if (portal.LeftGate == leftGate)
             {
-                SoundManager.PlayTrackedSoundBySoundName("dd2_etherian_portal_spawn_enemy", chosen.SpawnPoint);
-                DeerclopsDustBurst.Spawn(main, chosen.SpawnPoint, 4, new Color(0.64f, 0.34f, 1f),
-                    1.4f, 0.5f, 0.35f, 0.1f, "dd2_enemy_dust");
-                Dd2PortalSpawnEffects++;
+                chosen = portal;
+                break;
             }
         }
+        chosen ??= fallback;
+        if (chosen == null) return false;
+        int npcId = roster[GD.RandRange(0, roster.Length - 1)];
+        Vector3 pos = chosen.SpawnPoint + new Vector3((float)GD.RandRange(-1.4f, 1.4f), 0f, (float)GD.RandRange(-1.2f, 1.2f));
+        if (OldOnesArmyEnemy.Spawn(main, npcId, pos) == null)
+            return false;
+        InvasionEnemiesSpawned++;
+        if (main.Network?.IsClient != true)
+        {
+            SoundManager.PlayTrackedSoundBySoundName("dd2_etherian_portal_spawn_enemy", chosen.SpawnPoint);
+            DeerclopsDustBurst.Spawn(main, chosen.SpawnPoint, 4, new Color(0.64f, 0.34f, 1f),
+                1.4f, 0.5f, 0.35f, 0.1f, "dd2_enemy_dust");
+            Dd2PortalSpawnEffects++;
+        }
+        return true;
     }
 
     private void TickOldOnesArmy(float dt)
     {
         // Host-authoritative in multiplayer: clients consume wave state from world snapshots.
         if (MainScene?.Network?.IsClient == true) return;
+        if (_dd2ReportLossHoldLeft > 0f)
+        {
+            _dd2ReportLossHoldLeft = MathF.Max(0f, _dd2ReportLossHoldLeft - dt);
+        }
         if (_oldOnesArmyInitialHoldLeft > 0f)
         {
             _oldOnesArmyInitialHoldLeft -= dt;
             if (_oldOnesArmyInitialHoldLeft > 0f) return;
             _oldOnesArmyInitialHoldLeft = 0f;
-            _dd2SpawnTimer = 0f;
-            AnnounceOldOnesArmyWave();
+            if (!OldOnesArmyLostThisRun && !OldOnesArmyWonThisRun)
+                AnnounceOldOnesArmyWave();
         }
+        if (OldOnesArmyLostThisRun || OldOnesArmyWonThisRun)
+            return;
         if (OldOnesArmyBetweenWaves)
         {
             OldOnesArmyWaveDelayLeft -= dt;
@@ -523,11 +527,7 @@ public partial class WorldEventManager
         {
             MaybeSpawnTier3MidBosses();
         }
-        _dd2SpawnTimer -= dt;
-        if (_dd2SpawnTimer > 0f) return;
-        _dd2SpawnTimer = (float)SpawnIntervalSeconds();
-        if (CountAliveDd2Enemies() < Dd2EnemyCap)
-            SpawnDd2WaveEnemy();
+        // Lane enemy spawning is driven by NPC 549 AI_106 portals at DD2Event.LaneSpawnRate.
     }
 
     private void StartOldOnesArmyWave(int wave)
@@ -540,7 +540,6 @@ public partial class WorldEventManager
         OldOnesArmyWaveDelayLeft = 0f;
         _t3DarkMageSpawned = false;
         _t3OgreSpawned = false;
-        _dd2SpawnTimer = 0f;
         if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
         {
             OldOnesArmyBossSpawned = true;
@@ -589,7 +588,8 @@ public partial class WorldEventManager
 
     private void RegisterOldOnesArmyKill(int npcId)
     {
-        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves)
+        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyBetweenWaves ||
+            OldOnesArmyLostThisRun || OldOnesArmyWonThisRun)
             return;
         if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
             return;
@@ -647,10 +647,7 @@ public partial class WorldEventManager
     public void SkipOldOnesArmyWaveDelayForTest()
     {
         if (_oldOnesArmyInitialHoldLeft > 0f)
-        {
             _oldOnesArmyInitialHoldLeft = 0f;
-            _dd2SpawnTimer = 0f;
-        }
         if (OldOnesArmyBetweenWaves)
             OldOnesArmyWaveDelayLeft = 0f;
     }
@@ -760,8 +757,9 @@ public partial class WorldEventManager
         _etherianManaLastWave = Mathf.Max(0, data.ManaLastWave);
         _etherianManaToDrop = Mathf.Max(0, data.ManaToDrop);
         _etherianManaDropped = data.ManaDropped;
-        _dd2SpawnTimer = 0f;
-        _dd2SpawnLeft = false;
+        _dd2ReportLossHoldLeft = 0f;
+        OldOnesArmyLostThisRun = false;
+        OldOnesArmyWonThisRun = false;
         ActiveInvasion = "OldOnesArmy";
         InvasionProgress = 0;
         LastInvasionLost = false;
@@ -771,7 +769,6 @@ public partial class WorldEventManager
         crystal.GlobalPosition = new Vector3(data.CrystalX, data.CrystalY, data.CrystalZ);
         if (crystal.Health != null)
             crystal.Health.CurrentHealth = Mathf.Clamp(data.CrystalHealth > 0 ? data.CrystalHealth : crystal.MaxLife, 1, Mathf.Max(1, crystal.Health.MaxHealth));
-        SpawnOldOnesArmyPortals();
 
         if (data.ResumeDarkMage) SpawnOldOnesArmyBoss("DarkMage");
         if (data.ResumeDarkMageT3) SpawnOldOnesArmyBoss("DarkMageT3");
@@ -817,18 +814,15 @@ public partial class WorldEventManager
 
     public void NotifyOldOnesArmyBossKilled(string bossType, Vector3? deathPosition = null)
     {
-        if (ActiveInvasion != "OldOnesArmy")
+        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyLostThisRun || OldOnesArmyWonThisRun)
             return;
         Vector3 dropPos = deathPosition ?? GetOldOnesArmyAnchor() + Vector3.Up * 2.0f;
         TryDropEtherianMana(dropPos);
         if (bossType == "Betsy")
         {
             if (OldOnesArmyTier == 3 && OldOnesArmyWave >= 7)
-            {
                 DropOldOnesArmyWaveMedals();
-                AchievementManager.Unlock("DEFEAT_OLD_ONES_ARMY_TIER3");
-            }
-            FinishInvasion("OldOnesArmy");
+            StartOldOnesArmyVictoryScene();
             return;
         }
         if (OldOnesArmyTier == 3)
@@ -908,8 +902,7 @@ public partial class WorldEventManager
         DropOldOnesArmyWaveMedals();
         if (OldOnesArmyWave >= MaxWaveForTier(OldOnesArmyTier))
         {
-            SpawnDefenderMedals(OldOnesArmyTier == 1 ? 3 : 15);
-            AdvanceInvasion(100);
+            StartOldOnesArmyVictoryScene();
             return;
         }
         OldOnesArmyBetweenWaves = true;
@@ -979,6 +972,7 @@ public partial class WorldEventManager
         OldOnesArmyBetweenWaves = false;
         OldOnesArmyWaveDelayLeft = 0f;
         _oldOnesArmyInitialHoldLeft = 0f;
+        _dd2ReportLossHoldLeft = 0f;
         foreach (Node node in tree.GetNodesInGroup("boss"))
             if (node is Boss boss && boss.TypeId is "Betsy" or "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" &&
                 !boss.IsDead && !boss.IsQueuedForDeletion())

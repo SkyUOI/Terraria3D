@@ -177,6 +177,14 @@ public partial class HealthComponent : Node
         }
     }
 
+    /// <summary>Restore a dead entity to life (vanilla NPC.checkDead scripted sequences such as
+    /// Eternia Crystal AI_105 loss transition that set life = lifeMax and return).</summary>
+    public void Revive(int health)
+    {
+        IsDead = false;
+        CurrentHealth = Mathf.Clamp(health, 1, Mathf.Max(1, MaxHealth));
+    }
+
     /// <summary>Force death (used by scripted vanilla death sequences such as Moon Lord).</summary>
     public void Kill()
     {

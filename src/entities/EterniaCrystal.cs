@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.entities;
 using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
+using Terraria3D.world;
 
 namespace Terraria3D;
 
@@ -27,6 +29,8 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
     private readonly List<MeshInstance3D> _afterimages = [];
     private Node3D? _visual;
     private Node3D? _model3d;
+    private OmniLight3D? _crystalLight;
+    private StandardMaterial3D? _spriteMaterial;
     private float _clock;
 
     public override void _Ready()
@@ -48,6 +52,7 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
         };
         AddChild(Health);
         Health.Died += OnCrystalDied;
+        InitializeAi105Runtime();
 
         var texture = LocalAssets.Image("NPC_548");
         if (texture != null)
@@ -89,6 +94,8 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
         };
         AddChild(sprite);
         _visual = sprite;
+        if (sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad")?.MaterialOverride is StandardMaterial3D spriteMat)
+            _spriteMaterial = spriteMat;
         _model3d = BossModel3D.AttachPartModel(this, "DD2EterniaCrystal", 0.74f);
         if (_model3d != null)
         {
@@ -97,23 +104,30 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
                 ghost.Visible = false;
         }
 
-        AddChild(new OmniLight3D
+        _crystalLight = new OmniLight3D
         {
             Name = "CrystalLight",
             LightColor = new Color(0.68f, 0.40f, 1f),
             LightEnergy = 1.8f,
             OmniRange = 7.5f,
             ShadowEnabled = false,
-        });
+        };
+        AddChild(_crystalLight);
     }
 
     public bool IsDead => Health != null && Health.IsDead;
 
-    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type) =>
+    public void TakeDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type)
+    {
+        if (_ai105State.Ai1 != 0f || _ai105FinalDeath) return;
         Health?.TakeDamage(amount, type, knockbackDirection, knockbackForce);
+    }
 
-    public void TakeDamage(int amount, Vector3 direction = default) =>
+    public void TakeDamage(int amount, Vector3 direction = default)
+    {
+        if (_ai105State.Ai1 != 0f || _ai105FinalDeath) return;
         Health?.TakeDamage(amount, DamageType.Contact, direction, 0f);
+    }
 
     public override void _Process(double delta)
     {
@@ -149,10 +163,36 @@ public partial class EterniaCrystal : Node3D, entities.IDamageable
 
     private void OnCrystalDied()
     {
-        if (!IsNetworkProxy)
+        if (IsNetworkProxy)
         {
-            var main = GetTree()?.CurrentScene as Main;
-            main?.WorldEvents?.NotifyEterniaCrystalDestroyed(this);
+            if (!IsQueuedForDeletion())
+                QueueFree();
+            return;
+        }
+        if (_ai105FinalDeath)
+        {
+            if (!IsQueuedForDeletion())
+                QueueFree();
+            return;
+        }
+        var main = GetTree()?.CurrentScene as Main;
+        bool activeEvent = main?.WorldEvents?.ActiveInvasion == "OldOnesArmy";
+        if (activeEvent)
+        {
+            if (_ai105State.Ai1 == 0f)
+            {
+                // NPC.checkDead type 548 intercept: stay active and start AI_105 failure scene.
+                _ai105State = BeginAi105Loss(_ai105State);
+                Health?.Revive(MaxLife);
+                _ai105VelocityApplied = _ai105State.VelocityYScreenPx;
+                return;
+            }
+            if (_ai105State.Ai1 is 1f or 2f)
+            {
+                // Vanilla sets life = lifeMax and ignores hostile damage during both scenes.
+                Health?.Revive(MaxLife);
+                return;
+            }
         }
         if (!IsQueuedForDeletion())
             QueueFree();

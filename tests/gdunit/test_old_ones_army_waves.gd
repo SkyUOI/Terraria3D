@@ -98,6 +98,9 @@ func _kill_boss(boss: Node) -> void:
 		return
 	boss.set_physics_process(false)
 	boss.TakeDamage(9999999, Vector3.ZERO, 0.0, 0)
+	var scene = get_tree().current_scene
+	if scene != null and scene.WorldEvents != null:
+		scene.WorldEvents.CompleteOldOnesArmyEndingForTest()
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -267,6 +270,7 @@ func test_crystal_destruction_cancels_wave_event_and_cleans_up() -> void:
 		if get_tree().get_nodes_in_group("dd2_enemy").size() > 0:
 			break
 	crystal.TakeDamage(999999, Vector3.ZERO)
+	events.CompleteOldOnesArmyEndingForTest()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(str(events.ActiveInvasion)).override_failure_message(

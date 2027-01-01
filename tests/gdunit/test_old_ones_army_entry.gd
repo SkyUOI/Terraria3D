@@ -145,6 +145,9 @@ func _kill_betsy() -> void:
 		if is_instance_valid(node) and str(node.TypeId) == "Betsy":
 			node.set_physics_process(false)
 			node.TakeDamage(9999999, Vector3.ZERO, 0.0, 0)
+		var scene = get_tree().current_scene
+		if scene != null and scene.WorldEvents != null:
+			scene.WorldEvents.CompleteOldOnesArmyEndingForTest()
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -378,6 +381,7 @@ func test_eternia_crystal_difficulty_and_destruction_cancels_event() -> void:
 			"Expert Eternia Crystal should have 10,000 HP").is_equal(10000)
 		assert_int(int(crystals[0].Health.Defense)).is_equal(20)
 		crystals[0].TakeDamage(999999, Vector3.ZERO)
+	world.WorldEvents.CompleteOldOnesArmyEndingForTest()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(str(world.WorldEvents.ActiveInvasion)).override_failure_message(

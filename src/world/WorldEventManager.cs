@@ -74,6 +74,12 @@ public partial class WorldEventManager : Node3D
     public bool OldOnesArmyBetweenWaves { get; private set; }
     public float OldOnesArmyWaveDelayLeft { get; private set; }
     public bool OldOnesArmyBossSpawned { get; private set; }
+    public bool OldOnesArmyLostThisRun { get; private set; }
+    public bool OldOnesArmyWonThisRun { get; private set; }
+    public bool OldOnesArmyEnemySpawningIsOnHold =>
+        _oldOnesArmyInitialHoldLeft > 0f || OldOnesArmyBetweenWaves ||
+        _dd2ReportLossHoldLeft > 0f;
+    public int OldOnesArmyLaneSpawnRate => (int)Math.Round(SpawnIntervalSeconds() * 60.0);
     public int EtherianManaQuota => _etherianManaToDrop;
     public int EtherianManaDropped => _etherianManaDropped;
 
@@ -108,8 +114,7 @@ public partial class WorldEventManager : Node3D
     ];
 
     private const int Dd2EnemyCap = 18;
-    private float _dd2SpawnTimer;
-    private bool _dd2SpawnLeft;
+    private float _dd2ReportLossHoldLeft;
     private bool _t3DarkMageSpawned;
     private bool _t3OgreSpawned;
     // Vanilla DD2Event crystal drop pacing (_crystalsDropping_*).
@@ -275,6 +280,9 @@ public partial class WorldEventManager : Node3D
             OldOnesArmyBetweenWaves = false;
             OldOnesArmyWaveDelayLeft = 0f;
             _oldOnesArmyInitialHoldLeft = 0f;
+            _dd2ReportLossHoldLeft = 0f;
+            OldOnesArmyLostThisRun = false;
+            OldOnesArmyWonThisRun = false;
             OldOnesArmyWaveKills = 0;
             OldOnesArmyRequiredKills = 0;
             OldOnesArmyTotalKills = 0;
@@ -1098,6 +1106,120 @@ public partial class WorldEventManager : Node3D
     {
         if (ActiveInvasion == "OldOnesArmy")
             CancelInvasion();
+    }
+
+    /// <summary>Vanilla DD2Event.ReportLoss: sets LostThisRun and EnemySpawningIsOnHold 30 ticks.</summary>
+    public void NotifyOldOnesArmyCrystalLossStarted()
+    {
+        if (ActiveInvasion != "OldOnesArmy") return;
+        OldOnesArmyLostThisRun = true;
+        _dd2ReportLossHoldLeft = 30f / 60f;
+    }
+
+    /// <summary>Vanilla AI_105 loss/victory start: every NPC 549 gets ai1=1, ai0=0.</summary>
+    public void CloseOldOnesArmyPortals()
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        foreach (Node node in tree.GetNodesInGroup("dd2_lane_portal"))
+        {
+            if (node is Dd2LanePortal portal && GodotObject.IsInstanceValid(portal) &&
+                !portal.IsNetworkProxy && !portal.IsQueuedForDeletion())
+                portal.BeginAi106Close();
+        }
+    }
+
+    /// <summary>Vanilla DD2Event.FindArenaHitbox refresh; stores 3D X/Y arena bounds.</summary>
+    public Rect2 OldOnesArmyArenaBounds { get; private set; }
+
+    public void RefreshOldOnesArmyArenaBounds()
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        bool any = false;
+        float minX = float.MaxValue, minY = float.MaxValue;
+        float maxX = float.MinValue, maxY = float.MinValue;
+        foreach (Node node in tree.GetNodesInGroup("dd2_lane_portal"))
+        {
+            if (node is not Dd2LanePortal portal || !GodotObject.IsInstanceValid(portal)) continue;
+            Vector3 pos = portal.GlobalPosition;
+            any = true;
+            minX = Math.Min(minX, pos.X - 39f * 0.03125f);
+            minY = Math.Min(minY, pos.Y);
+            maxX = Math.Max(maxX, pos.X + 39f * 0.03125f);
+            maxY = Math.Max(maxY, pos.Y + 130f * 0.03125f);
+        }
+        foreach (Node node in tree.GetNodesInGroup("eternia_crystal"))
+        {
+            if (node is not EterniaCrystal crystal || !GodotObject.IsInstanceValid(crystal)) continue;
+            Vector3 pos = crystal.GlobalPosition;
+            any = true;
+            minX = Math.Min(minX, pos.X - 20f * 0.03125f);
+            minY = Math.Min(minY, pos.Y - 20f * 0.03125f);
+            maxX = Math.Max(maxX, pos.X + 20f * 0.03125f);
+            maxY = Math.Max(maxY, pos.Y + 20f * 0.03125f);
+        }
+        if (!any) return;
+        const float margin = 50f * 16f * 0.03125f; // vanilla (16,16)*50 px margin
+        OldOnesArmyArenaBounds = new Rect2(minX - margin, minY - margin,
+            maxX - minX + margin * 2f, maxY - minY + margin * 2f);
+    }
+
+    /// <summary>Vanilla DD2Event.StartVictoryScene: crystal ai1=2 ai0=2, portals ai1=1 ai0=0.</summary>
+    public void StartOldOnesArmyVictoryScene()
+    {
+        if (ActiveInvasion != "OldOnesArmy" || OldOnesArmyWonThisRun || OldOnesArmyLostThisRun) return;
+        OldOnesArmyWonThisRun = true;
+        OldOnesArmyBetweenWaves = false;
+        OldOnesArmyWaveDelayLeft = 0f;
+        var tree = GetTree();
+        if (tree == null) return;
+        foreach (Node node in tree.GetNodesInGroup("eternia_crystal"))
+        {
+            if (node is EterniaCrystal crystal && GodotObject.IsInstanceValid(crystal) &&
+                !crystal.IsNetworkProxy && !crystal.IsQueuedForDeletion())
+            {
+                crystal.BeginAi105Victory();
+                break;
+            }
+        }
+        CloseOldOnesArmyPortals();
+    }
+
+    /// <summary>Vanilla DD2Event.StopInvasion(win:true) once AI_105 victory ai0 reaches 600.</summary>
+    public void CompleteOldOnesArmyVictoryFromCrystal()
+    {
+        if (ActiveInvasion != "OldOnesArmy") return;
+        // WinInvasionInternal medal reward; T3's 60 medals are already granted by Betsy's
+        // existing Boss.Betsy drop path (kept to preserve the 100-medal total).
+        if (OldOnesArmyTier == 1) SpawnDefenderMedals(3);
+        else if (OldOnesArmyTier == 2) SpawnDefenderMedals(15);
+        if (OldOnesArmyTier == 3)
+            AchievementManager.Unlock("DEFEAT_OLD_ONES_ARMY_TIER3");
+        AdvanceInvasion(100);
+    }
+
+    /// <summary>Vanilla DD2Event.StopInvasion(win:false) once AI_105 failure ai0 reaches 600.</summary>
+    public void CompleteOldOnesArmyLossFromCrystal()
+    {
+        if (ActiveInvasion == "OldOnesArmy")
+            CancelInvasion();
+    }
+
+    /// <summary>Test helper: run the current victory/failure scene to its final tick.</summary>
+    public void CompleteOldOnesArmyEndingForTest()
+    {
+        var tree = GetTree();
+        if (tree == null) return;
+        foreach (Node node in tree.GetNodesInGroup("eternia_crystal"))
+        {
+            if (node is EterniaCrystal crystal && GodotObject.IsInstanceValid(crystal) &&
+                !crystal.IsNetworkProxy && !crystal.IsQueuedForDeletion())
+            {
+                crystal.CompleteAi105EndingForTest();
+                return;
+            }
+        }
     }
 
     public string PickGoblinInvasionType(bool hardmode) =>

@@ -312,8 +312,10 @@ func test_eternia_crystal_requires_golem_and_starts_old_ones_army() -> void:
 	assert_int(player.CountInventoryItem("DD2ElderCrystal")).is_equal(1)
 	assert_int(_count_betsy_bosses()).is_equal(1)
 
-	# Killing Betsy completes the invasion, awards 25 wave-7 + 60 victory medals and clears the field.
+	# Killing Betsy starts AI_105/106 victory scenes; after 600 ticks it awards
+	# 25 wave-7 + 60 victory medals and clears the field.
 	await _kill_boss(boss)
+	world.WorldEvents.CompleteOldOnesArmyEndingForTest()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_str(str(world.WorldEvents.ActiveInvasion)).override_failure_message(

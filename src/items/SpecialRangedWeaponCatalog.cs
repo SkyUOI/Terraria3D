@@ -390,6 +390,24 @@ public static class SpecialRangedWeaponCatalog
                 Pattern = SpecialRangedFirePattern.UziSpread, ProjectileId = 242,
                 SpreadRange = UziSpreadRange, SpreadFactor = UziSpreadFactor,
             },
+            // Item 800 TheUndertaker: useStyle 5, useAnimation/useTime 20, shoot 14,
+            // Bullet ammo, Item11, damage 19, shootSpeed 6, knockback 2, scale 0.9, no autoReuse.
+            new()
+            {
+                ItemId = "TheUndertaker", ItemNumericId = 800, AmmoKind = "bullet",
+                BaseDamage = 19, Knockback = 2f, UseTimeTicks = 20, UseAnimationTicks = 20,
+                ShootSpeedPxPerTick = 6f, Pattern = SpecialRangedFirePattern.None,
+                ProjectileId = 14,
+            },
+            // Item 1255 VenusMagnum: useAnimation/useTime 9, shoot 14, Bullet ammo,
+            // Item41, damage 50, shootSpeed 13.5, knockback 5.5, scale 0.85, autoReuse.
+            new()
+            {
+                ItemId = "VenusMagnum", ItemNumericId = 1255, AmmoKind = "bullet",
+                BaseDamage = 50, Knockback = 5.5f, UseTimeTicks = 9, UseAnimationTicks = 9,
+                ShootSpeedPxPerTick = 13.5f, AutoReuse = true,
+                Pattern = SpecialRangedFirePattern.None, ProjectileId = 14,
+            },
             // Item 2223 PulseBow: damage 80, crit +7, knockback 3, useTime 20,
             // shootSpeed 7.75, Arrow ammo, autoReuse. ItemCheck_Shoot forces Projectile 357.
             new()

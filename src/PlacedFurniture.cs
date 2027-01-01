@@ -474,9 +474,17 @@ public partial class PlacedStation : Node3D
 public partial class PlacedChest : Node3D
 {
     public const int SlotCount = 40;
+    public const int PiggyBankContainerIndex = -2;
+    public const int SafeContainerIndex = -3;
+    public const int DefendersForgeContainerIndex = -4;
+    public const int VoidVaultContainerIndex = -5;
     private const int TrappedFrameTicks = 6;
     private static readonly int[] TrappedFrameData = [1, 2, 2, 2, 1];
     private MeshInstance3D? _visual;
+    private ItemStack[] _slots = new ItemStack[SlotCount];
+    public bool IsPlayerBankView { get; private set; }
+    public int BankContainerIndex { get; private set; }
+    public Node3D? BankAnchorNode { get; private set; }
     private ArrayMesh[]? _frames;
     private double _counter;
     private bool _trappedAnimating;
@@ -1027,10 +1035,60 @@ public partial class PlacedChest : Node3D
     public Vector3I VoxelPos { get; set; }
     public string ChestName { get; set; } = string.Empty;
     public string ChestKey { get; set; } = string.Empty;
+    /// <summary>Vanilla player banks share item slots by container index (chest -2..-5).</summary>
+    public static bool TryGetBankContainerForChestKey(string? itemOrChestKey, out int containerIndex)
+    {
+        containerIndex = itemOrChestKey switch
+        {
+            "PiggyBank" or "MoneyTrough" => PiggyBankContainerIndex,
+            "Safe" => SafeContainerIndex,
+            "DefendersForge" => DefendersForgeContainerIndex,
+            "VoidVault" => VoidVaultContainerIndex,
+            _ => 0,
+        };
+        return containerIndex != 0;
+    }
+
+    public static string BankKeyForContainer(int containerIndex) => containerIndex switch
+    {
+        PiggyBankContainerIndex => "PiggyBank",
+        SafeContainerIndex => "Safe",
+        DefendersForgeContainerIndex => "DefendersForge",
+        VoidVaultContainerIndex => "VoidVault",
+        _ => string.Empty,
+    };
+
+    public static string BankDisplayName(int containerIndex) => containerIndex switch
+    {
+        PiggyBankContainerIndex => TranslationServer.Translate("Items.ItemName.PiggyBank").ToString(),
+        SafeContainerIndex => TranslationServer.Translate("Items.ItemName.Safe").ToString(),
+        DefendersForgeContainerIndex => TranslationServer.Translate("Items.ItemName.DefendersForge").ToString(),
+        VoidVaultContainerIndex => TranslationServer.Translate("Items.ItemName.VoidVault").ToString(),
+        _ => TranslationServer.Translate("Main.Terraria3D.Chest.Default").ToString(),
+    };
+
+    /// <summary>
+    /// Detached UI view that binds a vanilla ChestUI panel directly to one of the
+    /// player's shared bank slot arrays without adding world furniture or network chests.
+    /// </summary>
+    public static PlacedChest CreatePlayerBankView(int containerIndex, ItemStack[] slots, Node3D? anchor)
+    {
+        var view = new PlacedChest
+        {
+            IsPlayerBankView = true,
+            BankContainerIndex = containerIndex,
+            BankAnchorNode = anchor,
+            ChestKey = BankKeyForContainer(containerIndex),
+        };
+        view._slots = slots;
+        return view;
+    }
+
     public string DisplayName
     {
         get
         {
+            if (IsPlayerBankView) return BankDisplayName(BankContainerIndex);
             if (ChestKey == "Golden")
                 return TranslationServer.Translate("Items.ItemName.GoldenChest").ToString();
             if (IsTrappedChest || IsStorageChestKey(ChestKey))
@@ -1047,12 +1105,22 @@ public partial class PlacedChest : Node3D
             return TranslationServer.Translate("Main.Terraria3D.Chest.Default").ToString();
         }
     }
-    public ItemStack[] Slots { get; } = new ItemStack[SlotCount];
+    public ItemStack[] Slots => _slots;
 
     public PlacedChest()
     {
         for (int i = 0; i < SlotCount; i++)
-            Slots[i] = ItemStack.Empty;
+            _slots[i] = ItemStack.Empty;
+    }
+
+    /// <summary>Vanilla IsBlockedFromTransferIntoChest: favored Money Trough cannot enter bank 1.</summary>
+    public bool CanAcceptFromInventory(ItemStack stack)
+    {
+        if (stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) return false;
+        if (IsPlayerBankView && BankContainerIndex == PiggyBankContainerIndex &&
+            stack.ItemId == "MoneyTrough" && stack.IsFavorite)
+            return false;
+        return true;
     }
 
     public string ModelKey => ChestKey == "Golden" ? "chest_golden" :
@@ -1289,10 +1357,12 @@ public partial class PlacedChest : Node3D
     {
         bool previous = _suppressNetworkNotify;
         _suppressNetworkNotify = true;
+        if (IsPlayerBankView)
+            MoveCoins(playerInv);
         for (int i = Inventory.HotbarSize; i < Inventory.MainSlots; i++)
         {
             var s = playerInv.Main[i];
-            if (s.IsEmpty || string.IsNullOrEmpty(s.ItemId)) continue;
+            if (s.IsEmpty || string.IsNullOrEmpty(s.ItemId) || s.IsFavorite) continue;
             int leftover = AddItem(s.ItemId, s.Amount, s.PrefixId);
             playerInv.Main[i] = leftover > 0 ? new ItemStack(s.ItemId, leftover, s.PrefixId) : ItemStack.Empty;
         }
@@ -1305,27 +1375,125 @@ public partial class PlacedChest : Node3D
     {
         bool previous = _suppressNetworkNotify;
         _suppressNetworkNotify = true;
+        if (IsPlayerBankView)
+            MoveCoins(playerInv);
         var existingIds = new HashSet<string>();
         foreach (var s in Slots)
             if (!s.IsEmpty && !string.IsNullOrEmpty(s.ItemId))
                 existingIds.Add(s.ItemId);
 
         int movedStacks = 0;
-        for (int i = Inventory.HotbarSize; i < Inventory.MainSlots; i++)
+        void TryQuickStack(ItemStack[] array, int index)
         {
-            var s = playerInv.Main[i];
-            if (s.IsEmpty || string.IsNullOrEmpty(s.ItemId) || !existingIds.Contains(s.ItemId)) continue;
+            var s = array[index];
+            if (s.IsEmpty || s.IsFavorite || string.IsNullOrEmpty(s.ItemId) || !existingIds.Contains(s.ItemId)) return;
             int before = s.Amount;
             int leftover = AddItem(s.ItemId, s.Amount, s.PrefixId);
             if (leftover < before)
             {
                 movedStacks++;
-                playerInv.Main[i] = leftover > 0 ? new ItemStack(s.ItemId, leftover, s.PrefixId) : ItemStack.Empty;
+                array[index] = leftover > 0 ? new ItemStack(s.ItemId, leftover, s.PrefixId) : ItemStack.Empty;
             }
         }
+        for (int i = Inventory.HotbarSize; i < Inventory.MainSlots; i++)
+            TryQuickStack(playerInv.Main, i);
         _suppressNetworkNotify = previous;
         if (!previous) NotifyNetworkChanged();
         return movedStacks;
+    }
+
+    private static int CoinDenomIndex(string? itemId) => itemId switch
+    {
+        "CopperCoin" => 0,
+        "SilverCoin" => 1,
+        "GoldCoin" => 2,
+        "PlatinumCoin" => 3,
+        _ => -1,
+    };
+
+    private static string CoinItemId(int denomination) => denomination switch
+    {
+        0 => "CopperCoin",
+        1 => "SilverCoin",
+        2 => "GoldCoin",
+        3 => "PlatinumCoin",
+        _ => string.Empty,
+    };
+
+    private static readonly long[] CoinCopperValues = [1L, 100L, 10_000L, 1_000_000L];
+
+    /// <summary>
+    /// Vanilla ChestUI.MoveCoins: consolidates existing coin items in the target
+    /// container plus matching player coins only when the container already holds at
+    /// least one coin stack. Empty containers return 0 and leave the player's purse
+    /// untouched (vanilla behavior). Coin slots are max-stack 100 per denomination.
+    /// </summary>
+    private long MoveCoins(Inventory playerInv)
+    {
+        var counts = new long[4];
+        var coinSlotDenom = new int[SlotCount];
+        Array.Fill(coinSlotDenom, -1);
+        bool hadContainerCoins = false;
+        for (int i = 0; i < SlotCount; i++)
+        {
+            int denom = CoinDenomIndex(Slots[i].ItemId);
+            if (denom < 0 || Slots[i].IsEmpty) continue;
+            counts[denom] += Slots[i].Amount;
+            Slots[i] = ItemStack.Empty;
+            coinSlotDenom[i] = denom;
+            hadContainerCoins = true;
+        }
+        if (!hadContainerCoins) return 0;
+
+        long movedFromPlayer = 0;
+        for (int c = 0; c < playerInv.Coins.Length; c++)
+        {
+            var coin = playerInv.Coins[c];
+            int denom = CoinDenomIndex(coin.ItemId);
+            if (denom < 0 || coin.IsEmpty || coin.IsFavorite) continue;
+            counts[denom] += coin.Amount;
+            movedFromPlayer += CoinCopperValues[denom] * coin.Amount;
+            coin.Clear();
+        }
+
+        for (int d = 0; d < 3; d++)
+        {
+            while (counts[d] >= 100)
+            {
+                counts[d] -= 100;
+                counts[d + 1]++;
+            }
+        }
+
+        // First pass: reuse a slot that held coins for its original denomination.
+        for (int i = 0; i < SlotCount; i++)
+        {
+            int d = coinSlotDenom[i];
+            if (d < 0 || counts[d] <= 0) continue;
+            int put = (int)Math.Min(100L, counts[d]);
+            Slots[i] = new ItemStack(CoinItemId(d), put);
+            counts[d] -= put;
+        }
+        // Second pass: fill any remaining empty slots with highest denominations first.
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (!Slots[i].IsEmpty) continue;
+            for (int d = 3; d >= 0; d--)
+            {
+                if (counts[d] <= 0) continue;
+                int put = (int)Math.Min(100L, counts[d]);
+                Slots[i] = new ItemStack(CoinItemId(d), put);
+                counts[d] -= put;
+                break;
+            }
+        }
+
+        // Anything that did not fit returns to the player's coin purse as normalized coins.
+        long leftoverValue = 0;
+        for (int d = 0; d < counts.Length; d++) leftoverValue += counts[d] * CoinCopperValues[d];
+        if (leftoverValue > 0)
+            playerInv.SetTotalCopperValue(playerInv.GetTotalCopperValue() + leftoverValue);
+        return movedFromPlayer;
     }
 }
 
@@ -1468,6 +1636,7 @@ public partial class PlacedHouseItem : Node3D
             id is "OilRagSconse" or "StarinaBottle" or "Jackelier" or "TikiTorch" or "MartianLamppost"));
 
     private MeshInstance3D? _fixture;
+    private MeshInstance3D? _interactionVisual;
     private OmniLight3D? _glow;
     private OmniLight3D? _echoMonolithGlow;
     private ShaderMaterial? _echoMonolithGlowMaterial;
@@ -1710,6 +1879,7 @@ public partial class PlacedHouseItem : Node3D
     }
 
     internal MeshInstance3D? Fixture => _fixture;
+    public MeshInstance3D? InteractionVisual => _fixture ?? _interactionVisual;
 
     public override void _Process(double delta)
     {
@@ -1766,6 +1936,7 @@ public partial class PlacedHouseItem : Node3D
                 return; // Swing around a fixed hinge, never face the player on reload.
             }
             AddChild(visual);
+            _interactionVisual = visual;
             if (FurnitureId == "TargetDummy") visual.Visible = false;
             if (PlacedChest.IsDresserItem(FurnitureId)) return;
             var cells = FloorSize(FurnitureId);

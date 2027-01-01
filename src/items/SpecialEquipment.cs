@@ -632,6 +632,7 @@ public partial class SpecialEquipmentController : Node3D
         SetupJunimoPet();
         SetupBossPets();
         SetupDeadCellsSwarmPet();
+        SetupMoneyTrough();
     }
 
     public bool IsHookItemId(string? itemId) => itemId != null && HookSpecs.ContainsKey(itemId);
@@ -2157,6 +2158,7 @@ public partial class SpecialEquipmentController : Node3D
         UpdateJunimoPet(dt);
         UpdateBossPets(dt);
         UpdateDeadCellsSwarmPet(dt);
+        UpdateMoneyTrough(dt);
     }
 
     private void SetupTentacleLightPet()

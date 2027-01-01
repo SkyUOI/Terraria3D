@@ -1148,6 +1148,8 @@ public partial class Player : CharacterBody3D, IDamageable
         var end = from + direction * chestReach;
         if (TryInteractDisplayFurnitureAt(from, direction, chestReach))
             return true;
+        if (TryToggleMoneyTroughAt(from, direction, chestReach))
+            return true;
         var targetChest = TargetStorage(from, end);
         if (TargetDoor(from, end) is { } door && GlobalPosition.DistanceTo(door.GlobalPosition) <= TalkRange &&
             (targetChest == null || from.DistanceSquaredTo(door.DoorBounds.GetCenter()) < from.DistanceSquaredTo(targetChest.Bounds.GetCenter())))
@@ -1181,6 +1183,15 @@ public partial class Player : CharacterBody3D, IDamageable
             if (distance >= closest) return;
             closest = distance;
             activate = action;
+        }
+        foreach (var node in GetTree().GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem bankFurniture || bankFurniture.IsQueuedForDeletion() ||
+                bankFurniture.GetParent() != _main ||
+                !PlacedChest.TryGetBankContainerForChestKey(bankFurniture.FurnitureId, out int bankIndex) ||
+                bankFurniture.InteractionVisual is not { } bankMesh)
+                continue;
+            Consider(bankMesh, () => TogglePlayerBank(bankIndex, bankFurniture));
         }
         foreach (var node in GetTree().GetNodesInGroup("trapped_chests"))
             if (node is PlacedChest trapped && !trapped.IsQueuedForDeletion() &&

@@ -86,6 +86,12 @@ public class PlrData(string name)
     public PlrItemData[] AmmoSlots { get; set; } = [];
     public int SelectedIndex { get; set; }
 
+    // ── Shared personal bank persistence (vanilla Player.bank/bank2/bank3/bank4) ──
+    public PlrItemData[] PiggyBankItems { get; set; } = [];
+    public PlrItemData[] SafeItems { get; set; } = [];
+    public PlrItemData[] DefendersForgeItems { get; set; } = [];
+    public PlrItemData[] VoidVaultItems { get; set; } = [];
+
     // ── Equipment persistence ─────────────────────────────────────
     public int ActiveLoadout { get; set; }
     public PlrLoadout[] OtherLoadouts { get; set; } = [];
@@ -208,6 +214,10 @@ public class PlrFile
             MainInventory = SerializeSlots(player.Inventory.Main),
             CoinSlots = SerializeSlots(player.Inventory.Coins),
             AmmoSlots = SerializeSlots(player.Inventory.Ammo),
+            PiggyBankItems = SerializeSlots(player.PiggyBankItems),
+            SafeItems = SerializeSlots(player.SafeItems),
+            DefendersForgeItems = SerializeSlots(player.DefendersForgeItems),
+            VoidVaultItems = SerializeSlots(player.VoidVaultItems),
             Held = SerializeSlot(player.Inventory.Held),
             Trash = SerializeSlot(player.Inventory.Trash),
             IsFavorite = player.Profile.IsFavorite,
@@ -283,6 +293,10 @@ public class PlrFile
         DeserializeInto(data.MainInventory, player.Inventory.Main);
         DeserializeInto(data.CoinSlots, player.Inventory.Coins);
         DeserializeInto(data.AmmoSlots, player.Inventory.Ammo);
+        DeserializeInto(data.PiggyBankItems, player.PiggyBankItems);
+        DeserializeInto(data.SafeItems, player.SafeItems);
+        DeserializeInto(data.DefendersForgeItems, player.DefendersForgeItems);
+        DeserializeInto(data.VoidVaultItems, player.VoidVaultItems);
         DeserializeInto(data.Held, player.Inventory.Held);
         DeserializeInto(data.Trash, player.Inventory.Trash);
         player.Inventory.StowHeld();

@@ -1281,6 +1281,13 @@ public partial class Player
                 SoundManager.PlayCoins();
                 return;
             }
+            if (selected.ItemId == "MoneyTrough")
+            {
+                // Vanilla Item 3213: useTime/useAnimation 28 ticks, spawn Projectile 525.
+                if (UseMoneyTrough())
+                    _useCooldown = Mathf.Max(_useCooldown, 28f / 60f);
+                return;
+            }
             if (selected.ItemId == "LifeCrystal")
             {
                 if (HealthMax < 400)

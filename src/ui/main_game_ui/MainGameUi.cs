@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Terraria3D.entities;
 using Terraria3D.items;
 using static Terraria3D.ui.main_game_ui.HudElements;
 
@@ -307,12 +308,63 @@ public partial class MainGameUi : Control
     }
 
     public string OpenChestKey => _openChestKey;
+    public int OpenBankContainerIndex =>
+        _openChest is { IsPlayerBankView: true } bankView ? bankView.BankContainerIndex : 0;
     /// <summary>Vanilla has no locked-chest chat line; keep the denial feedback out of the chat monitor.</summary>
     public string LastChestLockDeniedMessage { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Open one of the player's shared personal banks (Piggy Bank -2, Safe -3,
+    /// Defender's Forge -4, Void Vault -5) using the vanilla ChestUI layout.
+    /// </summary>
+    public bool OpenBank(int containerIndex) => OpenBankAt(containerIndex, null);
+
+    public bool OpenBankAt(int containerIndex, Node3D? anchor)
+    {
+        if (Player == null) return false;
+        var slots = Player.GetBankSlots(containerIndex);
+        if (slots == null) return false;
+        if (PylonMenuOpen) ClosePylonPanel();
+        if (IsTalking) EndConversation();
+        if (_openChest != null) SetPlayerInventoryOpen(false);
+        _pendingChest = null;
+        _pendingChestKey = string.Empty;
+        var view = PlacedChest.CreatePlayerBankView(containerIndex, slots, anchor);
+        _openChest = view;
+        _openChestKey = string.Empty;
+        _chestTitleLabel.Text = view.DisplayName;
+        SetPlayerInventoryOpen(true);
+        return true;
+    }
 
     public bool OpenChest(PlacedChest chest)
     {
         if (chest == null) return false;
+        if (!chest.IsPlayerBankView &&
+            PlacedChest.TryGetBankContainerForChestKey(chest.ChestKey, out int bankContainerIndex))
+        {
+            // Migrate any world-stored contents from the pre-bank Defender's Forge
+            // implementation into the player's shared bank once it is opened.
+            if (bankContainerIndex == PlacedChest.DefendersForgeContainerIndex &&
+                Player?.GetBankSlots(bankContainerIndex) is { } bankSlots)
+            {
+                bool migrated = false;
+                var legacyView = PlacedChest.CreatePlayerBankView(bankContainerIndex, bankSlots, null);
+                for (int i = 0; i < PlacedChest.SlotCount; i++)
+                {
+                    var legacy = chest.Slots[i];
+                    if (legacy.IsEmpty || string.IsNullOrEmpty(legacy.ItemId)) continue;
+                    int leftover = legacyView.AddItem(legacy.ItemId, legacy.Amount, legacy.PrefixId);
+                    chest.Slots[i] = leftover > 0
+                        ? new ItemStack(legacy.ItemId, leftover, legacy.PrefixId)
+                        : ItemStack.Empty;
+                    migrated = true;
+                }
+                legacyView.Free();
+                if (migrated) chest.NotifyNetworkChanged();
+            }
+            return OpenBankAt(bankContainerIndex, chest);
+        }
         var main = Player?.MainScene;
         if (chest.IsLocked && !chest.CanUnlock(main, Player?.Inventory)) return false;
         if (PylonMenuOpen) ClosePylonPanel();
@@ -432,6 +484,8 @@ public partial class MainGameUi : Control
                 Player?.MainScene?.Network?.ReleaseChestLockKey(closingKey);
             _openChest = null;
             _openChestKey = string.Empty;
+            if (closingChest is { IsPlayerBankView: true } && GodotObject.IsInstanceValid(closingChest))
+                closingChest.Free();
             _pendingChest = null;
             _pendingChestKey = string.Empty;
             _settingsModal.Visible = false;
@@ -622,6 +676,11 @@ public partial class MainGameUi : Control
         }
         else if (mouse.ShiftPressed && !stack.IsEmpty && _openChest != null)
         {
+            if (!_openChest.CanAcceptFromInventory(stack))
+            {
+                FinishSlotInput(false);
+                return;
+            }
             int left = _openChest.AddItem(stack.ItemId!, stack.Amount, stack.PrefixId);
             main[index] = left == 0 ? ItemStack.Empty : new ItemStack(stack.ItemId!, left, stack.PrefixId);
         }
@@ -794,9 +853,20 @@ public partial class MainGameUi : Control
                     SetPlayerInventoryOpen(false);
                 else LayoutDresserPanel();
             }
-            if (_openChest != null && (!IsInstanceValid(_openChest) || _openChest.IsQueuedForDeletion() ||
-                (_openChest.Animated || _openChest.IsDresser) && Player.GlobalPosition.DistanceSquaredTo(_openChest.GlobalPosition) > 4.5f * 4.5f))
-                SetPlayerInventoryOpen(false);
+            if (_openChest != null)
+            {
+                bool closeBankView = _openChest.IsPlayerBankView &&
+                    _openChest.BankAnchorNode is { } bankAnchor &&
+                    (!GodotObject.IsInstanceValid(bankAnchor) || bankAnchor.IsQueuedForDeletion() ||
+                     (bankAnchor is Hd2dSprite bankSprite && !bankSprite.Visible) ||
+                     Player.GlobalPosition.DistanceSquaredTo(bankAnchor.GlobalPosition) > 6.5f * 6.5f);
+                bool closeWorldChest = !_openChest.IsPlayerBankView &&
+                    (!IsInstanceValid(_openChest) || _openChest.IsQueuedForDeletion() ||
+                     (_openChest.Animated || _openChest.IsDresser) &&
+                     Player.GlobalPosition.DistanceSquaredTo(_openChest.GlobalPosition) > 4.5f * 4.5f);
+                if (closeBankView || closeWorldChest)
+                    SetPlayerInventoryOpen(false);
+            }
             UpdatePylonPanel((float)delta);
             TickHairWindowDrag();
             UpdateChestActionScales((float)delta);

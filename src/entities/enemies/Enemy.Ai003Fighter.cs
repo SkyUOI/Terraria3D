@@ -93,6 +93,7 @@ public partial class Enemy
         public bool HasVortexHornetQueen; // 426 special hover/attack branch
         public bool HasVortexRifleman; // 425 special hover/jump/volley branch
         public bool HasNebulaPredictor; // 424 ranged attack branch
+        public bool HasTwinklePopper; // 409 ranged child-spawn branch
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -180,6 +181,9 @@ public partial class Enemy
         public Vector3 NebulaPredictorShotVelocity1Px;
         public Vector3 NebulaPredictorShotVelocity2Px;
         public Vector3 NebulaPredictorShotVelocity3Px;
+        public bool TwinklePopperSpawnTriggered;
+        public Vector3 TwinklePopperSpawnOffsetPx;
+        public Vector3 TwinklePopperSpawnVelocityPx;
     }
 
     public struct Ai003FighterContext
@@ -283,6 +287,10 @@ public partial class Enemy
         public float NebulaPredictorFanRoll3;
         // Vanilla stealth == 0 && itemAnimation == 0 visibility gate.
         public bool NebulaPredictorTargetHidden;
+        // Vanilla screen-space aim jitter (X right, Y down) in px for 409's
+        // attack start/fire aim vector (NPC.cs 50083 / 50309).
+        public Vector2 TwinklePopperAimJitterPx;
+        public bool TwinklePopperTargetHidden;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -525,6 +533,21 @@ public partial class Enemy
     public const float Ai003FighterNebulaPredictorFanSpeedScale = 0.15f;
     public const float Ai003FighterNebulaPredictorFanUpBasePx = 0.1f;
     public const float Ai003FighterNebulaPredictorFanUpStepPx = 0.2f;
+    // TwinklePopper 409 (NPC.cs 49828-50418; child NewNPC(410) 50256-50259).
+    public const float Ai003FighterTwinklePopperMaxSpeedPx = 2f;
+    public const float Ai003FighterTwinklePopperAccelPx = 0.5f;
+    public const float Ai003FighterTwinklePopperDrag = 0.8f;
+    public const float Ai003FighterTwinklePopperAttackCycleTicks = 60f;
+    public const float Ai003FighterTwinklePopperFireTick = 30f;
+    public const float Ai003FighterTwinklePopperJustHitCooldownTicks = 30f;
+    public const float Ai003FighterTwinklePopperFireSpeedPx = 4f;
+    public const float Ai003FighterTwinklePopperAttackRangePx = 700f;
+    public const float Ai003FighterTwinklePopperAttackSlow = 0.5f;
+    public const float Ai003FighterTwinklePopperAttackLead = 0.1f;
+    public const float Ai003FighterTwinklePopperAttackJitterPx = 40f;
+    public const float Ai003FighterTwinklePopperAttackDecay = 0.9f;
+    public const float Ai003FighterTwinklePopperChildSpawnUpPx = 11f;
+    public const float Ai003FighterTwinklePopperChildLaunchUpPx = 6f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -824,6 +847,7 @@ public partial class Enemy
             bool vortexHornetQueen = false,
             bool vortexRifleman = false,
             bool nebulaPredictor = false,
+            bool twinklePopper = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -887,6 +911,7 @@ public partial class Enemy
                 HasVortexHornetQueen = vortexHornetQueen,
                 HasVortexRifleman = vortexRifleman,
                 HasNebulaPredictor = nebulaPredictor,
+                HasTwinklePopper = twinklePopper,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -1105,6 +1130,20 @@ public partial class Enemy
                     doorPushAllowed: false, martianBusyAction: true,
                     skipStuckWhileAttacking: true,
                     nebulaPredictor: true),
+
+            // TwinklePopper 409 (Twinkle Popper, Lunar Events): flag8=false
+            // no door, flag10 disabled while ai2>0, NotDiscouraged day case
+            // 409, CanBeBusyWithAction 409, movement 2/.5/.8 inside ranged
+            // block only while ai2<=0, 60-tick child-spawn attack firing at
+            // ai1==30 in LunarEnemy.StepLunarAi003TwinklePopperTick.
+            "LunarEnemy_409" or "StardustTwinklePopper" or "TwinklePopper" =>
+                P(Ai003FighterTwinklePopperMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false,
+                    accel: Ai003FighterTwinklePopperAccelPx,
+                    drag: Ai003FighterTwinklePopperDrag,
+                    martianBusyAction: true,
+                    skipStuckWhileAttacking: true,
+                    twinklePopper: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

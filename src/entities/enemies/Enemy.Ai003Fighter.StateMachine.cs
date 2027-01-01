@@ -46,6 +46,9 @@ public partial class Enemy
         state.NebulaPredictorShotVelocity1Px = Vector3.Zero;
         state.NebulaPredictorShotVelocity2Px = Vector3.Zero;
         state.NebulaPredictorShotVelocity3Px = Vector3.Zero;
+        state.TwinklePopperSpawnTriggered = false;
+        state.TwinklePopperSpawnOffsetPx = Vector3.Zero;
+        state.TwinklePopperSpawnVelocityPx = Vector3.Zero;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -805,6 +808,13 @@ public partial class Enemy
             // 49234/49828); its 1/.07/.8 movement runs inside the ranged
             // block only while ai2<=0 (LunarEnemy.StepLunarAi003PredictorTick).
         }
+        else if (profile.HasTwinklePopper)
+        {
+            // 409 is excluded from AI_003 movement branches (NPC.cs
+            // 49234/49828); its 2/.5/.8 movement runs inside the ranged
+            // block only while ai2<=0
+            // (LunarEnemy.StepLunarAi003TwinklePopperTick).
+        }
         else if (profile.HasVampire)
         {
             // NPC.cs 48610-48634: speed-6 branch with facing-relative velocity
@@ -1253,6 +1263,18 @@ public partial class Enemy
         if (profile.HasNebulaPredictor)
         {
             state = LunarEnemy.StepLunarAi003PredictorTick(
+                state, in ctx, justHit);
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f)
+                heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
+        }
+
+        if (profile.HasTwinklePopper)
+        {
+            state = LunarEnemy.StepLunarAi003TwinklePopperTick(
                 state, in ctx, justHit);
             heading = Normalize3Heading(state.Heading);
             if (heading.LengthSquared() < 0.000001f)

@@ -120,29 +120,22 @@ public sealed class WorldSiteStreamer
         {
             case WorldSiteKind.Dungeon:
                 {
-                    string k1 = $"{prefix}:Dungeon";
-                    if (!existingChests.Contains(k1))
+                    foreach (var chestSite in DungeonRegularChestRules.Sites)
                     {
-                        main.AddStructureChestInternal(k1, new Vector3I(cx + 3, anchor - 17, cz + 2),
-                            (Pick(seed, 0x1001u, "Muramasa", "CobaltShield", "AquaScepter"), 1),
-                            ("GoldenKey", 1), ("HealingPotion", 4), ("GoldCoin", 6));
-                        existingChests.Add(k1);
-                    }
-                    string k2 = $"{prefix}:DungeonPink";
-                    if (!existingChests.Contains(k2))
-                    {
-                        main.AddStructureChestInternal(k2, new Vector3I(cx - 8, anchor - 37, cz + 6),
-                            (Pick(seed, 0x1002u, "BlueMoon", "Handgun", "Valor"), 1),
-                            ("HealingPotion", 4), ("GoldCoin", 8));
-                        existingChests.Add(k2);
-                    }
-                    string k3 = $"{prefix}:DungeonGreen";
-                    if (!existingChests.Contains(k3))
-                    {
-                        main.AddStructureChestInternal(k3, new Vector3I(cx + 8, anchor - 59, cz - 6),
-                            (Pick(seed, 0x1003u, "CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"), 1),
-                            ("HealingPotion", 5), ("GoldCoin", 10));
-                        existingChests.Add(k3);
+                        string chestKey = $"{prefix}:{chestSite.Key}";
+                        if (existingChests.Contains(chestKey)) continue;
+                        string primary = DungeonRegularChestRules.PrimaryItemForStyle(
+                            chestSite.Style, WorldPlan.RemixTerrainActive);
+                        var loot = new List<(string ItemId, int Amount)>
+                        {
+                            (primary, 1),
+                            ("Bone", 20), ("HealingPotion", chestSite.Style == 4 ? 5 : 4),
+                            ("GoldCoin", chestSite.Style == 4 ? 10 : 6),
+                        };
+                        main.AddStructureChestInternal(chestKey,
+                            new Vector3I(cx + chestSite.Dx, anchor + chestSite.Dy, cz + chestSite.Dz),
+                            loot.ToArray());
+                        existingChests.Add(chestKey);
                     }
                     // Seed stained glass windows, wrought-iron fences, doors, braziers, lanterns & torches.
                     main.ApplyDungeonEntranceDetailsInternal(site);

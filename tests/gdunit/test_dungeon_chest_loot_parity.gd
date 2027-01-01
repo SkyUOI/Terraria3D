@@ -2,14 +2,24 @@ extends GdUnitTestSuite
 
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
-# Regression for WORLD-DUNGEON-CHEST-LOOT-VANILLA-SOURCES:
-# - Vanilla WaterBolt comes from Dungeon Books tile 50 frameX=90 (style 5, tile 707),
-#   not a fixed Dungeon chest entry; the compressed dungeon places a breakable
-#   WaterBoltBook on the Blue vault table and each outer Dungeon floor.
-# - The 3 catacomb Gold Chests carry one primary from the vanilla dungeon pool,
-#   including MagicMissile in the Green wing pool, and match the shared seed helper.
-# - Vanilla WorldGen.GetDungeonLootAndChestStyle: 155 Muramasa, 156 CobaltShield,
-#   157 AquaScepter, 163 BlueMoon, 113 MagicMissile, 3317 Valor, 327 GoldenKey, 164 Handgun.
+# Regression for CHEST-DUNGEON-EIGHT-STYLE-ROTATION:
+# WorldGen.GetDungeonLootAndChestStyle cycles dungeonLootStyle 0..7:
+# 0 Muramasa, 1 CobaltShield, 2 AquaScepter (BubbleGun in Remix), 3 BlueMoon,
+# 4 MagicMissile, 5 Valor, 6 GoldenKey (chestStyle 0 unlocked Gold Chest),
+# 7 Handgun. The compressed 3-wing dungeon now exposes eight regular chest slots
+# (keys Dungeon/DungeonStyle1/DungeonStyle2/DungeonPink/DungeonGreen/
+# DungeonStyle5/DungeonKeyChest/DungeonStyle7) matching the cycle in order.
+# Vanilla WaterBolt still drops from breakable Books tile 50 frameX=90 (style 5)
+# on the Blue vault table, not from a fixed chest entry.
+
+const STYLE_KEYS := [
+	"Dungeon", "DungeonStyle1", "DungeonStyle2", "DungeonPink",
+	"DungeonGreen", "DungeonStyle5", "DungeonKeyChest", "DungeonStyle7",
+]
+const STYLE_PRIMARIES := [
+	"Muramasa", "CobaltShield", "AquaScepter", "BlueMoon",
+	"MagicMissile", "Valor", "GoldenKey", "Handgun",
+]
 
 func _spawn_world() -> Array:
 	var state_path := ProjectSettings.globalize_path("user://Worlds/Test/world_state.json")
@@ -46,71 +56,100 @@ func _find_chests() -> Dictionary:
 			map[str(node.ChestKey)] = node
 	return map
 
-func _single_primary_check(chest, allowed: Array, label: String) -> void:
-	var found: Array = []
-	for item_id in allowed:
+func _picked_primary(chest) -> String:
+	var found := ""
+	for item_id in STYLE_PRIMARIES:
 		if int(chest.CountItem(str(item_id))) > 0:
-			found.append(str(item_id))
-	assert_int(found.size()).override_failure_message(
-		"%s primary count %d (%s), expected exactly one from %s" % [label, found.size(), str(found), str(allowed)]).is_equal(1)
+			assert_str(found).override_failure_message(
+				"%s contains multiple style primaries (%s and %s)" % [
+					str(chest.ChestKey), found, str(item_id)]).is_empty()
+			found = str(item_id)
+	return found
 
-func test_dungeon_chests_restore_water_bolt_and_include_magic_missile_source() -> void:
+func _assert_chest_grounded(world: Node, chest, label: String) -> void:
+	var vp: Vector3i = chest.VoxelPos
+	var probe := VoxelBuffer.new()
+	probe.create(2, 3, 2)
+	world.Terrain.generator.generate_block(probe, vp - Vector3i(0, 1, 0), 0)
+	for dz in 2:
+		for dx in 2:
+			assert_int(int(probe.get_voxel(dx, 0, dz))).override_failure_message(
+				"%s support at %s" % [label, str(vp + Vector3i(dx, -1, dz))]).is_greater(0)
+			assert_int(int(probe.get_voxel(dx, 1, dz))).override_failure_message(
+				"%s lower cell at %s" % [label, str(vp + Vector3i(dx, 0, dz))]).is_equal(0)
+			assert_int(int(probe.get_voxel(dx, 2, dz))).override_failure_message(
+				"%s upper cell at %s" % [label, str(vp + Vector3i(dx, 1, dz))]).is_equal(0)
+
+func test_dungeon_eight_style_rotation_and_locked_key_chest() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
 	var chests := _find_chests()
-	for key in ["Dungeon", "DungeonPink", "DungeonGreen"]:
-		assert_bool(chests.has(key)).override_failure_message("Missing chest " + key).is_true()
-	if not (chests.has("Dungeon") and chests.has("DungeonPink") and chests.has("DungeonGreen")):
-		await Helper.dispose_world(self, world)
-		return
+	for style in range(8):
+		var key: String = STYLE_KEYS[style]
+		var expected: String = STYLE_PRIMARIES[style]
+		assert_bool(chests.has(key)).override_failure_message("Missing dungeon chest " + key).is_true()
+		if not chests.has(key):
+			continue
+		var chest = chests[key]
+		assert_str(str(world.DungeonChestPrimaryForStyleForTest(style))).override_failure_message(
+			"style helper %d" % style).is_equal(expected)
+		var picked := _picked_primary(chest)
+		assert_str(picked).override_failure_message(
+			"%s style %d primary %s != vanilla style primary %s" % [key, style, picked, expected]).is_equal(expected)
+		for other in STYLE_PRIMARIES:
+			if str(other) == expected:
+				continue
+			assert_int(int(chest.CountItem(str(other)))).override_failure_message(
+				"%s should not contain pooled extra primary %s" % [key, str(other)]).is_equal(0)
+		assert_bool(chest.IsLocked).override_failure_message(
+			"%s lock mismatch for style %d" % [key, style]).is_equal(style != 6)
+		if style != 6:
+			assert_str(str(chest.LockedKeyItemId)).override_failure_message(
+				"%s should require GoldenKey" % key).is_equal("GoldenKey")
+		else:
+			assert_str(str(chest.LockedKeyItemId)).override_failure_message(
+				"DungeonKeyChest style 6 must be the unlocked Gold Chest").is_empty()
+		_assert_chest_grounded(world, chest, key)
 
-	var dungeon = chests["Dungeon"]
-	var pink = chests["DungeonPink"]
-	var green = chests["DungeonGreen"]
-	var wing0 := ["Muramasa", "CobaltShield", "AquaScepter"]
-	var wing1 := ["BlueMoon", "Handgun", "Valor"]
-	var wing2 := ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"]
+	# Style 6 (WorldGen chestStyle 0) is the locked dungeon chest key source: open it
+	# without any key and confirm the GoldenKey primary is present.
+	var key_chest = chests.get("DungeonKeyChest")
+	if key_chest != null:
+		player.ClearMainInventory()
+		assert_bool(world.MainGameUi.OpenChest(key_chest)).override_failure_message(
+			"DungeonKeyChest must open without a key").is_true()
+		assert_bool(key_chest.IsOpen).is_true()
+		world.MainGameUi.SetPlayerInventoryOpen(false)
+		assert_int(key_chest.CountItem("GoldenKey")).is_equal(1)
 
-	# WaterBolt source moved from a fixed chest entry to the breakable Books tile 50
-	# style 5 (WaterBoltBook) placed on the Blue vault table.
-	assert_int(int(dungeon.CountItem("WaterBolt"))).override_failure_message(
-		"Dungeon chest must not hardcode WaterBolt").is_equal(0)
+	var dungeon = chests.get("Dungeon")
+	var pink = chests.get("DungeonPink")
+	var green = chests.get("DungeonGreen")
+	if dungeon != null:
+		assert_int(int(dungeon.CountItem("WaterBolt"))).override_failure_message(
+			"Dungeon chest must not hardcode WaterBolt").is_equal(0)
+		assert_int(int(dungeon.CountItem("ShadowKey"))).override_failure_message(
+			"Dungeon chest must keep ShadowKey").is_equal(1)
+		assert_int(int(dungeon.CountItem("Bone"))).override_failure_message(
+			"Dungeon chest must keep vanilla Bone count").is_equal(25)
+		assert_int(int(dungeon.CountItem("HealingPotion"))).override_failure_message(
+			"Dungeon chest must keep vanilla HealingPotion count").is_equal(4)
+		assert_int(int(dungeon.CountItem("GoldCoin"))).override_failure_message(
+			"Dungeon chest must keep vanilla GoldCoin count").is_equal(6)
+	if pink != null:
+		assert_int(int(pink.CountItem("Bone"))).is_equal(20)
+		assert_int(int(pink.CountItem("HealingPotion"))).is_equal(3)
+		assert_int(int(pink.CountItem("GoldCoin"))).is_equal(5)
+	if green != null:
+		assert_int(int(green.CountItem("Bone"))).is_equal(20)
+		assert_int(int(green.CountItem("RecallPotion"))).is_equal(3)
+		assert_int(int(green.CountItem("GoldCoin"))).is_equal(6)
+
 	var waterbolt_books: Array = []
 	for node in get_tree().get_nodes_in_group("placed_furniture"):
 		if is_instance_valid(node) and str(node.FurnitureId) == "WaterBoltBook":
 			waterbolt_books.append(node)
 	assert_int(waterbolt_books.size()).override_failure_message(
 		"Compressed Dungeon must place one breakable WaterBoltBook").is_equal(1)
-	assert_int(int(dungeon.CountItem("ShadowKey"))).override_failure_message(
-		"Dungeon chest must keep ShadowKey").is_equal(1)
-	assert_int(int(dungeon.CountItem("Bone"))).override_failure_message(
-		"Dungeon chest must keep vanilla Bone count").is_equal(25)
-	assert_int(int(dungeon.CountItem("HealingPotion"))).override_failure_message(
-		"Dungeon chest must keep vanilla HealingPotion count").is_equal(4)
-	assert_int(int(dungeon.CountItem("GoldCoin"))).override_failure_message(
-		"Dungeon chest must keep vanilla GoldCoin count").is_equal(6)
-
-	# Each wing has exactly one primary from its pool and matches the shared seed helper.
-	_single_primary_check(dungeon, wing0, "Dungeon")
-	_single_primary_check(pink, wing1, "DungeonPink")
-	_single_primary_check(green, wing2, "DungeonGreen")
-	var seed := int(world.WorldSeed)
-	for spec in [[dungeon, wing0, 0, "Dungeon"], [pink, wing1, 1, "DungeonPink"], [green, wing2, 2, "DungeonGreen"]]:
-		var chest = spec[0]
-		var allowed: Array = spec[1]
-		var wing := int(spec[2])
-		var picked := ""
-		for item_id in allowed:
-			if int(chest.CountItem(str(item_id))) > 0:
-				picked = str(item_id)
-				break
-		assert_str(picked).override_failure_message(
-			"%s picked %s, not in %s" % [str(spec[3]), picked, str(allowed)]).is_not_empty()
-		assert_str(picked).override_failure_message(
-			"%s runtime pick %s != seed helper %s" % [str(spec[3]), picked, str(world.DungeonChestPrimaryForTest(seed, wing))]).is_equal(
-				str(world.DungeonChestPrimaryForTest(seed, wing)))
-
-	# Shared helper exposes MagicMissile for selectable seeds (seed 7 -> Green wing style 4).
-	assert_str(str(world.DungeonChestPrimaryForTest(7, 2))).override_failure_message(
-		"Seed 7 Green wing should select MagicMissile").is_equal("MagicMissile")
 	await Helper.dispose_world(self, world)

@@ -530,7 +530,8 @@ public partial class PlacedChest : Node3D
             "FrozenChest" => "FrozenKey",
             "DungeonDesertChest" => "DungeonDesertKey",
             "ShadowHell" => "ShadowKey",
-            "Dungeon" or "DungeonPink" or "DungeonGreen" => "GoldenKey",
+            "Dungeon" or "DungeonPink" or "DungeonGreen" or
+                "DungeonStyle1" or "DungeonStyle2" or "DungeonStyle5" or "DungeonStyle7" => "GoldenKey",
             _ => string.Empty,
         };
     }
@@ -591,6 +592,11 @@ public partial class PlacedChest : Node3D
     {
         ["Skyware"] = "SkywareChest",
         ["Dungeon"] = "GoldChest",
+        ["DungeonStyle1"] = "GoldChest",
+        ["DungeonStyle2"] = "GoldChest",
+        ["DungeonStyle5"] = "GoldChest",
+        ["DungeonKeyChest"] = "GoldChest",
+        ["DungeonStyle7"] = "GoldChest",
         ["DungeonPink"] = "PinkDungeonChest",
         ["DungeonGreen"] = "GreenDungeonChest",
         ["JungleTemple"] = "LihzahrdChest",

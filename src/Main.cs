@@ -553,10 +553,7 @@ public partial class Main : Node3D
         }
     }
 
-    private static readonly string[] DungeonPrimaryPool = ["Muramasa", "CobaltShield", "AquaScepter"];
-    private static readonly string[] DungeonPinkPrimaryPool = ["BlueMoon", "Handgun", "Valor"];
-    // WorldGen.GetDungeonLootAndChestStyle: style 4 rolls MagicMissile (ItemID 113).
-    private static readonly string[] DungeonGreenPrimaryPool = ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"];
+    // WorldGen.GetDungeonLootAndChestStyle 0..7 cycle lives in DungeonRegularChestRules.
     // WorldGen.AddBuriedChest surface chest primary pool: num15 = genRand.Next(11).
     private static readonly string[] SurfaceChestPrimaryPool =
     [
@@ -570,15 +567,10 @@ public partial class Main : Node3D
     private static string PickVanillaLoot(uint salt, params string[] pool) =>
         PickVanillaLoot(WorldPlan.Seed, salt, pool);
 
-    internal static string DungeonChestPrimaryForSeed(int seed, int wing) => wing switch
-    {
-        0 => PickVanillaLoot(seed, 0xD001u, DungeonPrimaryPool),
-        1 => PickVanillaLoot(seed, 0xD002u, DungeonPinkPrimaryPool),
-        2 => PickVanillaLoot(seed, 0xD003u, DungeonGreenPrimaryPool),
-        _ => string.Empty,
-    };
+    internal static string DungeonChestPrimaryForStyle(int style) =>
+        DungeonRegularChestRules.PrimaryItemForStyle(style, WorldPlan.RemixTerrainActive);
 
-    public string DungeonChestPrimaryForTest(int seed, int wing) => DungeonChestPrimaryForSeed(seed, wing);
+    public string DungeonChestPrimaryForStyleForTest(int style) => DungeonChestPrimaryForStyle(style);
 
     internal static string SurfaceChestPrimaryForSeed(int seed, int chest) => chest switch
     {

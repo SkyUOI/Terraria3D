@@ -1,50 +1,49 @@
 using System;
-using System.Collections.Generic;
 using GdUnit4;
+using Terraria3D.world;
 using static GdUnit4.Assertions;
 
 namespace Terraria3D.Tests;
 
 /// <summary>
-/// WORLD-DUNGEON-CHEST-LOOT-VANILLA-SOURCES:
-/// Vanilla WorldGen.GetDungeonLootAndChestStyle rolls Muramasa, Cobalt Shield,
-/// Aqua Scepter, Blue Moon, Magic Missile (ItemID 113), Valor, Golden Key and Handgun.
-/// The shared dungeon wing helper must expose MagicMissile for selectable seeds and
-/// keep every wing outcome inside its expected pool.
+/// CHEST-DUNGEON-EIGHT-STYLE-ROTATION:
+/// Vanilla WorldGen.GetDungeonLootAndChestStyle cycles GenVars.dungeonLootStyle 0..7:
+/// Muramasa, Cobalt Shield, Aqua Scepter (Remix BubbleGun), Blue Moon, Magic Missile,
+/// Valor, Golden Key, Handgun. The compressed dungeon provides 8 regular chest slots
+/// matching that sequence without pooled random primaries.
 /// </summary>
 [TestSuite]
 public partial class DungeonChestLootTests
 {
-    private static readonly string[] Wing0 = ["Muramasa", "CobaltShield", "AquaScepter"];
-    private static readonly string[] Wing1 = ["BlueMoon", "Handgun", "Valor"];
-    private static readonly string[] Wing2 = ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"];
-
-    private static void AssertWingOutcomes(int wing, string[] allowed)
-    {
-        var seen = new HashSet<string>();
-        for (int seed = 0; seed < 64; seed++)
-        {
-            string pick = Main.DungeonChestPrimaryForSeed(seed, wing);
-            AssertBool(Array.IndexOf(allowed, pick) >= 0)
-                .OverrideFailureMessage($"wing {wing} seed {seed} picked unexpected {pick}").IsTrue();
-            seen.Add(pick);
-        }
-        foreach (string item in allowed)
-            AssertBool(seen.Contains(item))
-                .OverrideFailureMessage($"wing {wing} never produced {item} across seeds 0..63").IsTrue();
-    }
-
     [TestCase]
-    public void DungeonWingsCoverVanillaPoolsIncludingMagicMissile()
+    public void DungeonStyleCycleCoversAllEightVanillaPrimaries()
     {
-        AssertWingOutcomes(0, Wing0);
-        AssertWingOutcomes(1, Wing1);
-        AssertWingOutcomes(2, Wing2);
-        AssertString(Main.DungeonChestPrimaryForSeed(7, 2))
-            .OverrideFailureMessage("Seed 7 wing 2 should select MagicMissile").IsEqual("MagicMissile");
-        AssertString(Main.DungeonChestPrimaryForSeed(4, 2))
-            .OverrideFailureMessage("Seed 4 wing 2 should select AquaScepter").IsEqual("AquaScepter");
-        AssertString(Main.DungeonChestPrimaryForSeed(8, 2))
-            .OverrideFailureMessage("Seed 8 wing 2 should select Muramasa").IsEqual("Muramasa");
+        string[] expected =
+        [
+            "Muramasa", "CobaltShield", "AquaScepter", "BlueMoon",
+            "MagicMissile", "Valor", "GoldenKey", "Handgun",
+        ];
+        for (int style = 0; style < expected.Length; style++)
+        {
+            AssertString(Main.DungeonChestPrimaryForStyle(style))
+                .OverrideFailureMessage($"dungeon style {style} primary")
+                .IsEqual(expected[style]);
+        }
+        AssertString(Main.DungeonChestPrimaryForStyle(-1)).IsEqual(string.Empty);
+        AssertString(Main.DungeonChestPrimaryForStyle(8)).IsEqual(string.Empty);
+        AssertString(DungeonRegularChestRules.PrimaryItemForStyle(2, remix: false)).IsEqual("AquaScepter");
+        AssertString(DungeonRegularChestRules.PrimaryItemForStyle(2, remix: true))
+            .OverrideFailureMessage("Remix dungeon style 2 must roll BubbleGun (ItemID 2623)")
+            .IsEqual("BubbleGun");
+        AssertInt(DungeonRegularChestRules.Sites.Length)
+            .OverrideFailureMessage("Need eight distinct dungeon regular chest slots")
+            .IsEqual(DungeonRegularChestRules.StyleCount);
+        for (int style = 0; style < DungeonRegularChestRules.StyleCount; style++)
+        {
+            var matches = Array.FindAll(DungeonRegularChestRules.Sites, s => s.Style == style);
+            AssertInt(matches.Length).OverrideFailureMessage($"one site per style {style}").IsEqual(1);
+            AssertBool(matches[0].UnlockedKeyChest).OverrideFailureMessage($"style {style} locked state")
+                .IsEqual(style == 6);
+        }
     }
 }

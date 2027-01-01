@@ -231,51 +231,67 @@ public partial class Main
             AddStructureChest(site.Key, new Vector3I(site.X, sy, site.Z), surfaceLoot.ToArray());
         }
 
-        // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
+        // Vanilla Dungeon regular chests: 8 style slots across the 3 catacomb wings follow
+        // WorldGen.GetDungeonLootAndChestStyle dungeonLootStyle 0..7 (Muramasa, CobaltShield,
+        // AquaScepter/BubbleGun, BlueMoon, MagicMissile, Valor, GoldenKey, Handgun).
         // Vanilla WaterBolt is dropped by Dungeon Books tile 50 frameX=90 (style 5,
         // BooksEcho 707) instead of being guaranteed in a chest; the compressed 3D dungeon
         // places one breakable WaterBoltBook on the Blue vault table (and one per outer
         // streamed Dungeon) so the drop uses the real tile break path.
         int dTop = WorldFeatures.DungeonTopY;
         int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
-        if (!existingChests.Contains("Dungeon"))
+        bool hadDungeon = existingChests.Contains("Dungeon");
+        bool hadDungeonPink = existingChests.Contains("DungeonPink");
+        bool hadDungeonGreen = existingChests.Contains("DungeonGreen");
+        foreach (var site in DungeonRegularChestRules.Sites)
         {
+            if (existingChests.Contains(site.Key)) continue;
             var dungeonLoot = new List<(string ItemId, int Amount)>
             {
-                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 0), 1),
-                ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6),
+                (DungeonChestPrimaryForStyle(site.Style), 1),
             };
-            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 0)) dungeonLoot.Add(("SilverBracer", 1));
-            AddStructureChest("Dungeon", new Vector3I(dcx + 3, dTop - 17, dcz + 2), dungeonLoot.ToArray());
+            switch (site.Style)
+            {
+                case 0:
+                    dungeonLoot.Add(("ShadowKey", 1));
+                    dungeonLoot.Add(("Bone", 25));
+                    dungeonLoot.Add(("HealingPotion", 4));
+                    dungeonLoot.Add(("GoldCoin", 6));
+                    if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 0)) dungeonLoot.Add(("SilverBracer", 1));
+                    break;
+                case 3:
+                    dungeonLoot.Add(("Bone", 20));
+                    dungeonLoot.Add(("HealingPotion", 3));
+                    dungeonLoot.Add(("GoldCoin", 5));
+                    if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 1)) dungeonLoot.Add(("SilverBracer", 1));
+                    break;
+                case 4:
+                    dungeonLoot.Add(("Bone", 20));
+                    dungeonLoot.Add(("RecallPotion", 3));
+                    dungeonLoot.Add(("GoldCoin", 6));
+                    if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 2)) dungeonLoot.Add(("SilverBracer", 1));
+                    break;
+                default:
+                    dungeonLoot.Add(("Bone", 20));
+                    dungeonLoot.Add(("HealingPotion", 4));
+                    dungeonLoot.Add(("GoldCoin", 6));
+                    break;
+            }
+            AddStructureChest(site.Key, new Vector3I(dcx + site.Dx, dTop + site.Dy, dcz + site.Dz), dungeonLoot.ToArray());
+            existingChests.Add(site.Key);
+        }
+        if (!hadDungeon)
+        {
             AddStructureTorch(new Vector3I(dcx - 4, dTop - 16, dcz - 3));
             AddStructureTorch(new Vector3I(dcx + 4, dTop - 16, dcz + 3));
         }
-        if (!existingChests.Contains("DungeonPink"))
-        {
-            var dungeonLoot = new List<(string ItemId, int Amount)>
-            {
-                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 1), 1),
-                ("Bone", 20), ("HealingPotion", 3), ("GoldCoin", 5),
-            };
-            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 1)) dungeonLoot.Add(("SilverBracer", 1));
-            AddStructureChest("DungeonPink", new Vector3I(dcx - 8, dTop - 37, dcz + 6), dungeonLoot.ToArray());
+        if (!hadDungeonPink)
             AddStructureTorch(new Vector3I(dcx - 11, dTop - 35, dcz + 4));
-        }
-        if (!existingChests.Contains("DungeonGreen"))
-        {
-            var dungeonLoot = new List<(string ItemId, int Amount)>
-            {
-                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 2), 1),
-                ("Bone", 20), ("RecallPotion", 3), ("GoldCoin", 6),
-            };
-            if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 2)) dungeonLoot.Add(("SilverBracer", 1));
-            AddStructureChest("DungeonGreen", new Vector3I(dcx + 8, dTop - 59, dcz - 6), dungeonLoot.ToArray());
+        if (!hadDungeonGreen)
             AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
-        }
 
         // Vanilla DungeonGlobalBiomeChests: five Dungeon biome chests hold the biome
-        // weapons. Placed on the three catacomb vault floors as openable storage chests
-        // (key-lock requirement not modeled yet).
+        // weapons. Placed on the three catacomb vault floors as key-locked storage chests.
         (int X, int Y, int Z)[] biomeChestSites =
         [
             (dcx - 5, dTop - 17, dcz + 3),

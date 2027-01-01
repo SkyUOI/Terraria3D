@@ -17,9 +17,17 @@ public partial class MainGameUi
     private ColorRect? _waterOverlay;
     private ShaderMaterial? _waterMaterial;
     private Texture2D? _waterNoiseTexture;
+    private ColorRect? _combinedOverlay;
+    private ShaderMaterial? _combinedMaterial;
+    private Texture2D? _combinedNoiseTexture;
+    private float _lastHeatIntensity;
+    private float _lastWaterIntensity;
+    private bool _lastWaterActive;
 
     public bool SunlightOverlayActiveForTest => _sunlightOverlay?.Visible == true;
-    public bool HeatOverlayActiveForTest => _heatOverlay?.Visible == true;
+    public bool HeatOverlayActiveForTest =>
+        _heatOverlay?.Visible == true ||
+        (_combinedOverlay?.Visible == true && _lastHeatIntensity > 0f);
     public Control? SunlightOverlayNodeForTest => _sunlightOverlay;
     public Control? HeatOverlayNodeForTest => _heatOverlay;
     public float HeatOverlayStrengthForTest =>
@@ -27,12 +35,18 @@ public partial class MainGameUi
             ? (float)_heatMaterial.GetShaderParameter("heat_strength") : 0f;
     public Texture2D? HeatOverlayNoiseForTest => _heatNoiseTexture;
     public string HeatOverlayShaderCodeForTest => _heatMaterial?.Shader?.Code ?? string.Empty;
-    public bool WaterOverlayActiveForTest => _waterOverlay?.Visible == true;
+    public bool WaterOverlayActiveForTest =>
+        _waterOverlay?.Visible == true ||
+        (_combinedOverlay?.Visible == true && _lastWaterActive && _lastWaterIntensity > 0.001f);
     public Control? WaterOverlayNodeForTest => _waterOverlay;
     public float WaterOverlayIntensityForTest =>
         _waterMaterial != null && _waterMaterial.GetShaderParameter("u_intensity").VariantType != Variant.Type.Nil
             ? (float)_waterMaterial.GetShaderParameter("u_intensity") : 0f;
     public string WaterOverlayShaderCodeForTest => _waterMaterial?.Shader?.Code ?? string.Empty;
+    public bool CombinedOverlayActiveForTest => _combinedOverlay?.Visible == true;
+    public Control? CombinedOverlayNodeForTest => _combinedOverlay;
+    public string CombinedOverlayShaderCodeForTest =>
+        _combinedMaterial?.Shader?.Code ?? string.Empty;
     public void RefreshIngameEffectOverlaysForTest()
     {
         EnsureIngameEffectOverlays();
@@ -43,7 +57,8 @@ public partial class MainGameUi
     {
         if (_sunlightOverlay != null && GodotObject.IsInstanceValid(_sunlightOverlay) &&
             _heatOverlay != null && GodotObject.IsInstanceValid(_heatOverlay) &&
-            _waterOverlay != null && GodotObject.IsInstanceValid(_waterOverlay))
+            _waterOverlay != null && GodotObject.IsInstanceValid(_waterOverlay) &&
+            _combinedOverlay != null && GodotObject.IsInstanceValid(_combinedOverlay))
             return;
 
         if (_heatOverlay == null || !GodotObject.IsInstanceValid(_heatOverlay))
@@ -152,6 +167,67 @@ public partial class MainGameUi
             MoveChild(_waterOverlay, 0);
         }
 
+        if (_combinedOverlay == null || !GodotObject.IsInstanceValid(_combinedOverlay))
+        {
+            _combinedOverlay = new ColorRect
+            {
+                Name = "CombinedHeatWaterDistortionOverlay",
+                Color = Colors.White,
+                MouseFilter = MouseFilterEnum.Ignore,
+                Visible = false,
+            };
+            // Single combined screen pass when HeatDistortion and WaterDistortion are
+            // both active: both UV offsets are added and the screen is sampled once so
+            // neither filter hides the other. Compiled vanilla filter shaders remain
+            // unavailable; this composes our two explicit noise-refraction formulas.
+            var combinedShader = new Shader
+            {
+                Code = """
+                    shader_type canvas_item;
+                    uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+                    uniform sampler2D noise_tex : repeat_enable, filter_linear;
+                    uniform vec2 u_screen_resolution = vec2(1920.0, 1200.0);
+                    uniform vec2 u_image_size0 = vec2(512.0, 512.0);
+                    uniform vec3 u_color = vec3(1.0);
+                    uniform vec3 u_secondary_color = vec3(1.0);
+                    uniform float u_opacity = 1.0;
+                    uniform float u_time = 0.0;
+                    uniform float u_intensity = 0.0;
+                    uniform float heat_strength = 0.0;
+                    uniform float water_intensity = 1.0;
+                    uniform float u_wind = 0.0;
+                    uniform float u_rain = 0.0;
+                    void fragment() {
+                        vec2 heat_t = u_time * vec2(0.055, 0.04);
+                        vec2 heat_scale = vec2(2.1, 1.45) * (u_screen_resolution / max(u_image_size0, vec2(1.0))) / vec2(3.75, 2.1);
+                        vec2 hn1 = texture(noise_tex, SCREEN_UV * max(heat_scale, vec2(0.001)) + heat_t).rg * 2.0 - 1.0;
+                        vec2 hn2 = texture(noise_tex, SCREEN_UV * vec2(1.35, 1.75) - heat_t * 1.7).rg * 2.0 - 1.0;
+                        float hstrength = u_intensity > 0.0 ? u_intensity : heat_strength;
+                        vec2 heat_offset = (hn1 + hn2) * 0.5 * vec2(0.0042, 0.0060) * hstrength;
+                        vec2 wscale = (u_screen_resolution / max(u_image_size0, vec2(1.0))) / vec2(3.75, 2.34);
+                        vec2 wbase = SCREEN_UV * max(vec2(2.5, 1.8) * wscale, vec2(0.001));
+                        vec2 wdrift = vec2(u_time * (0.022 + u_wind * 0.012), u_time * 0.016);
+                        vec2 wn1 = texture(noise_tex, wbase + wdrift).rg * 2.0 - 1.0;
+                        vec2 wn2 = texture(noise_tex, wbase * 1.7 - wdrift * 1.4).gr * 2.0 - 1.0;
+                        float wstrength = water_intensity * (1.0 + 0.15 * clamp(u_rain, 0.0, 1.0) + 0.10 * abs(u_wind));
+                        vec2 water_offset = (wn1 * 0.65 + wn2 * 0.35) * vec2(0.0018, 0.0012) * wstrength;
+                        vec2 combined_offset = heat_offset + water_offset;
+                        COLOR = texture(screen_texture,
+                            clamp(SCREEN_UV + combined_offset, vec2(0.0), vec2(1.0)));
+                        COLOR.rgb *= u_color;
+                        COLOR.a *= u_opacity;
+                    }
+                    """,
+            };
+            _combinedMaterial = new ShaderMaterial { Shader = combinedShader };
+            _combinedNoiseTexture = GD.Load<Texture2D>("res://resources/images/StormNoise.png");
+            if (_combinedNoiseTexture != null)
+                _combinedMaterial.SetShaderParameter("noise_tex", _combinedNoiseTexture);
+            _combinedOverlay.Material = _combinedMaterial;
+            AddChild(_combinedOverlay);
+            MoveChild(_combinedOverlay, 0);
+        }
+
         if (_sunlightOverlay == null || !GodotObject.IsInstanceValid(_sunlightOverlay))
         {
             _sunlightOverlay = new SunlightEffectsOverlay
@@ -167,7 +243,8 @@ public partial class MainGameUi
 
     private void UpdateIngameEffectOverlays()
     {
-        if (_sunlightOverlay == null || _heatOverlay == null || _waterOverlay == null) return;
+        if (_sunlightOverlay == null || _heatOverlay == null || _waterOverlay == null ||
+            _combinedOverlay == null) return;
         Vector2 viewport = GetViewportRect().Size;
         _sunlightOverlay.Position = Vector2.Zero;
         _sunlightOverlay.Size = viewport;
@@ -175,6 +252,8 @@ public partial class MainGameUi
         _heatOverlay.Size = viewport;
         _waterOverlay.Position = Vector2.Zero;
         _waterOverlay.Size = viewport;
+        _combinedOverlay.Position = Vector2.Zero;
+        _combinedOverlay.Size = viewport;
 
         var cycle = Player?.MainScene?.DayCycleNode;
         bool surfaceDay = cycle != null && cycle.CurrentDepth == DepthLayer.Surface && !cycle.IsNight;
@@ -186,12 +265,19 @@ public partial class MainGameUi
         var events = Player?.MainScene?.WorldEvents;
         float heatIntensity = MathF.Max(0f, events?.HeatDistortionIntensity ?? 0f);
         // Exact SceneState: filter.IsHidden = num8 <= 0.
-        _heatOverlay.Visible = heatIntensity > 0f;
+        bool heatActive = heatIntensity > 0f;
         // Vanilla SceneState ManageSpecialBiomeVisuals("WaterDistortion",
         // Main.WaveQuality > 0) + UpdateWaterDistortion intensity formula.
         bool waterActive = events?.SceneStateWaterDistortionActive == true;
         float waterIntensity = MathF.Max(0f, events?.SceneStateWaterDistortionIntensity ?? 1f);
-        _waterOverlay.Visible = waterActive && waterIntensity > 0.001f;
+        bool waterOn = waterActive && waterIntensity > 0.001f;
+        bool combinedActive = heatActive && waterOn;
+        _lastHeatIntensity = heatIntensity;
+        _lastWaterIntensity = waterIntensity;
+        _lastWaterActive = waterActive;
+        _heatOverlay.Visible = heatActive && !combinedActive;
+        _waterOverlay.Visible = waterOn && !combinedActive;
+        _combinedOverlay.Visible = combinedActive;
         if (_waterMaterial != null)
         {
             _waterMaterial.SetShaderParameter("u_intensity", waterIntensity);
@@ -220,6 +306,22 @@ public partial class MainGameUi
                 _heatNoiseTexture != null ? _heatNoiseTexture.GetSize() : new Vector2(512f, 512f));
             _heatMaterial.SetShaderParameter("u_time",
                 (float)(Time.GetTicksMsec() / 1000.0) % 3600f);
+        }
+        if (_combinedMaterial != null)
+        {
+            _combinedMaterial.SetShaderParameter("u_intensity", heatIntensity);
+            _combinedMaterial.SetShaderParameter("heat_strength", heatIntensity);
+            _combinedMaterial.SetShaderParameter("water_intensity", waterIntensity);
+            _combinedMaterial.SetShaderParameter("u_screen_resolution", viewport);
+            _combinedMaterial.SetShaderParameter("u_image_size0",
+                _combinedNoiseTexture != null ? _combinedNoiseTexture.GetSize() : new Vector2(512f, 512f));
+            _combinedMaterial.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
+            _combinedMaterial.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
+            _combinedMaterial.SetShaderParameter("u_opacity", 1f);
+            _combinedMaterial.SetShaderParameter("u_time",
+                (float)(Time.GetTicksMsec() / 1000.0) % 3600f);
+            _combinedMaterial.SetShaderParameter("u_wind", events?.WindSpeedCurrent ?? 0f);
+            _combinedMaterial.SetShaderParameter("u_rain", Math.Clamp(events?.MaxRaining ?? 0f, 0f, 1f));
         }
     }
 }

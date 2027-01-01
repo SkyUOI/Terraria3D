@@ -152,8 +152,8 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(5.0)
 	await _wait_frames(6)
 	var aurora_on := await _capture()
-	_save(aurora_off, "r74_aurora_off")
-	_save(aurora_on, "r74_aurora_on")
+	_save(aurora_off, "r75_aurora_off")
+	_save(aurora_on, "r75_aurora_on")
 	var aurora_stats := _diff_stats(aurora_off, aurora_on)
 	print("WEATHER_SHADER_EQUIV AURORA active=%s draw=%s opacity=%.3f changed=%d mean_abs=%.4f changed_frac=%.4f avg_rgb=(%.2f,%.2f,%.2f)" % [
 		str(events.AuroraActive), str(events.AuroraSkyBackdropDrawEnabledForTest),
@@ -173,7 +173,7 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(0.016)
 	await _wait_frames(4)
 	var aurora_shift := await _capture()
-	_save(aurora_shift, "r74_aurora_shift")
+	_save(aurora_shift, "r75_aurora_shift")
 	var aurora_time_stats := _diff_stats(aurora_on, aurora_shift)
 	print("WEATHER_SHADER_EQUIV AURORA_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(aurora_time_stats["changed"]), float(aurora_time_stats["mean_abs"]),
@@ -204,8 +204,8 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_on := await _capture()
-	_save(heat_off, "r74_heat_off")
-	_save(heat_on, "r74_heat_on")
+	_save(heat_off, "r75_heat_off")
+	_save(heat_on, "r75_heat_on")
 	var heat_stats := _diff_stats(heat_off, heat_on)
 	print("WEATHER_SHADER_EQUIV HEAT intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		float(events.HeatDistortionIntensity), str(ui.HeatOverlayActiveForTest),
@@ -221,7 +221,7 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_shift := await _capture()
-	_save(heat_shift, "r74_heat_shift")
+	_save(heat_shift, "r75_heat_shift")
 	var heat_time_stats := _diff_stats(heat_on, heat_shift)
 	print("WEATHER_SHADER_EQUIV HEAT_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(heat_time_stats["changed"]), float(heat_time_stats["mean_abs"]),
@@ -237,7 +237,7 @@ func run() -> void:
 		heat_material.set_shader_parameter("heat_strength", 1.0)
 		await _wait_frames(3)
 		var heat_half := await _capture()
-		_save(heat_half, "r74_heat_half_intensity")
+		_save(heat_half, "r75_heat_half_intensity")
 		var heat_half_stats := _diff_stats(heat_on, heat_half)
 		print("WEATHER_SHADER_EQUIV HEAT_INTENSITY changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 			int(heat_half_stats["changed"]), float(heat_half_stats["mean_abs"]),
@@ -261,11 +261,11 @@ func run() -> void:
 	water_node.visible = false
 	await _wait_frames(3)
 	var water_off := await _capture()
-	_save(water_off, "r74_water_off")
+	_save(water_off, "r75_water_off")
 	water_node.visible = true
 	await _wait_frames(3)
 	var water_on := await _capture()
-	_save(water_on, "r74_water_on")
+	_save(water_on, "r75_water_on")
 	var water_stats := _diff_stats(water_off, water_on)
 	print("WEATHER_SHADER_EQUIV WATER intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		float(ui.WaterOverlayIntensityForTest), str(ui.WaterOverlayActiveForTest),
@@ -280,13 +280,60 @@ func run() -> void:
 	water_node.visible = true
 	await _wait_frames(3)
 	var water_shift := await _capture()
-	_save(water_shift, "r74_water_shift")
+	_save(water_shift, "r75_water_shift")
 	var water_time_stats := _diff_stats(water_on, water_shift)
 	print("WEATHER_SHADER_EQUIV WATER_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(water_time_stats["changed"]), float(water_time_stats["mean_abs"]),
 		float(water_time_stats["changed_frac"])])
 	if float(water_time_stats["mean_abs"]) <= 0.002:
 		_fail("WaterDistortion temporal drift must change rendered pixels")
+
+	# ── Combined Heat + Water single-pass composition equivalence ──────────
+	cycle.SetMinutes(600.0)
+	cycle.ForceVisualBiomeForTest("Desert")
+	events.SetWaveQualityForTest(3)
+	ui.RefreshIngameEffectOverlaysForTest()
+	if not bool(ui.CombinedOverlayActiveForTest):
+		_fail("Combined overlay must activate when Heat and Water are both active")
+	var combined_was_active := bool(ui.CombinedOverlayActiveForTest)
+	var combined_node: Control = ui.CombinedOverlayNodeForTest
+	var heat_node_c: Control = ui.HeatOverlayNodeForTest
+	var water_node_c: Control = ui.WaterOverlayNodeForTest
+	if combined_node == null or heat_node_c == null or water_node_c == null:
+		_fail("Combined/heat/water overlay nodes missing")
+		quit(1)
+		return
+	combined_node.visible = true
+	heat_node_c.visible = false
+	water_node_c.visible = false
+	await _wait_frames(3)
+	var combined_both := await _capture()
+	_save(combined_both, "r75_combined_both")
+	# Same scene, isolate each component using the already-updated separate materials.
+	combined_node.visible = false
+	heat_node_c.visible = true
+	water_node_c.visible = false
+	await _wait_frames(3)
+	var combined_heat_only := await _capture()
+	_save(combined_heat_only, "r75_combined_heat_only")
+	combined_node.visible = false
+	heat_node_c.visible = false
+	water_node_c.visible = true
+	await _wait_frames(3)
+	var combined_water_only := await _capture()
+	_save(combined_water_only, "r75_combined_water_only")
+	var vs_heat_stats := _diff_stats(combined_heat_only, combined_both)
+	var vs_water_stats := _diff_stats(combined_water_only, combined_both)
+	var heat_vs_water_stats := _diff_stats(combined_heat_only, combined_water_only)
+	print("WEATHER_SHADER_EQUIV COMBINED active=%s vs_heat=%.4f vs_water=%.4f heat_vs_water=%.4f" % [
+		str(combined_was_active), float(vs_heat_stats["mean_abs"]),
+		float(vs_water_stats["mean_abs"]), float(heat_vs_water_stats["mean_abs"])])
+	if float(vs_heat_stats["mean_abs"]) <= 0.02:
+		_fail("Combined pass must visibly add WaterDistortion on top of heat-only")
+	if float(vs_water_stats["mean_abs"]) <= 0.02:
+		_fail("Combined pass must visibly add HeatDistortion on top of water-only")
+	if float(heat_vs_water_stats["mean_abs"]) <= 0.02:
+		_fail("Heat-only and water-only equivalence frames must differ")
 
 	if failed:
 		quit(1)

@@ -3613,10 +3613,29 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	ui.RefreshIngameEffectOverlaysForTest()
 	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
 		"WaterDistortion overlay hidden when WaveQuality == 0").is_false()
+	assert_bool(bool(ui.CombinedOverlayActiveForTest)).override_failure_message(
+		"Combined Heat+Water overlay inactive when WaveQuality == 0").is_false()
 	events.SetWaveQualityForTest(3)
 	ui.RefreshIngameEffectOverlaysForTest()
 	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
 		"WaterDistortion overlay active when WaveQuality > 0").is_true()
+	assert_bool(bool(ui.CombinedOverlayActiveForTest)).override_failure_message(
+		"Simultaneous Heat+Water must use the single combined overlay pass").is_true()
+	assert_bool(ui.HeatOverlayNodeForTest.visible).override_failure_message(
+		"Separate heat overlay hidden while combined pass active").is_false()
+	assert_bool(ui.WaterOverlayNodeForTest.visible).override_failure_message(
+		"Separate water overlay hidden while combined pass active").is_false()
+	assert_bool(ui.CombinedOverlayNodeForTest != null and ui.CombinedOverlayNodeForTest.visible).is_true()
+	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
+		"heat_offset + water_offset")).override_failure_message(
+		"Combined shader must add both distortion offsets in one screen sample").is_true()
+	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
+		"clamp(SCREEN_UV + combined_offset")).is_true()
+	for uniform_name in ["heat_strength", "u_intensity", "water_intensity",
+			"u_wind", "u_rain", "u_time", "u_screen_resolution", "u_image_size0",
+			"u_color", "u_opacity"]:
+		assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
+			"Combined shader missing uniform %s" % uniform_name).is_true()
 	assert_float(float(ui.WaterOverlayIntensityForTest)).override_failure_message(
 		"WaterDistortion overlay must receive SceneStateWaterDistortionIntensity").is_equal_approx(
 			float(events.SceneStateWaterDistortionIntensity), 0.001)

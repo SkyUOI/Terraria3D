@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
@@ -788,39 +789,111 @@ public partial class Boss
 
     private void SpawnCultistAncientLightVolley()
     {
-        Vector3 origin = GlobalPosition + Vector3.Up * 0.55f;
-        Vector3 forward = CultistFlatAim(0.2f);
+        if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        float px = BossHazardProjectile.Npc522Pixel;
+        Vector3 forward = CultistFlatAim(20f / 60f);
         forward.Y = 0f;
         if (forward.LengthSquared() < 0.0001f) forward = Vector3.Forward;
         forward = forward.Normalized();
+        Vector3 center = GlobalPosition + Vector3.Up * 0.55f;
+        Vector3 target = Player.GlobalPosition + Vector3.Up * 0.75f +
+            Player.Velocity * (20f / 60f);
+        Vector3 toTarget = target - center;
+        float aimX2D = toTarget.Dot(forward);
+        float aimYScreen = -toTarget.Y;
+        float aimLength = MathF.Sqrt(aimX2D * aimX2D + aimYScreen * aimYScreen);
+        if (aimLength > 0.0001f)
+        {
+            aimX2D /= aimLength;
+            aimYScreen /= aimLength;
+        }
+        else
+        {
+            aimX2D = 1f;
+            aimYScreen = 0f;
+        }
+        Vector3 origin = center + forward * (30f * px) + Vector3.Down * (12f * px);
+        float fanOffset = (BossHazardProjectile.Npc522FanSpanRadians -
+            BossHazardProjectile.Npc522FanStepRadians) * 0.5f;
         int damage = Mathf.RoundToInt(120f * (CultistExpertModeNow() ? 1.5f : 1f));
         for (int i = 0; i < 5; i++)
         {
-            float angle = (i - 2) * 0.29f;
-            Vector3 dir = forward.Rotated(Vector3.Up, angle);
-            var orb = SpawnCultistProjectile("NPC_522", 1, 0.03f, origin + dir * 0.5f, dir * 8f,
-                damage, 0.5f, 4.5f, 10f, new Color(1f, 0.85f, 0.42f));
-            if (orb != null) _cultistAncientLightSpawns++;
+            float angle = BossHazardProjectile.Npc522FanStepRadians * i - fanOffset;
+            float c = MathF.Cos(angle);
+            float s = MathF.Sin(angle);
+            float vx = (aimX2D * c - aimYScreen * s) *
+                BossHazardProjectile.Npc522InitialSpeedPx;
+            float vyScreen = (aimX2D * s + aimYScreen * c) *
+                BossHazardProjectile.Npc522InitialSpeedPx;
+            Vector3 initialWorld = forward * (vx * px * 60f) +
+                Vector3.Down * (vyScreen * px * 60f);
+            var orb = SpawnCultistProjectile("NPC_522", 1, 0.03f, origin, initialWorld,
+                damage, BossHazardProjectile.Npc522HalfWidthWorld, 20f, 10f,
+                new Color(1f, 0.85f, 0.42f));
+            if (orb == null) continue;
+            float spin = (GD.Randf() - 0.5f) *
+                BossHazardProjectile.Npc522SpinMaxRadiansPerTick;
+            orb.ConfigureVanillaNpc522(spin, vx, vyScreen, forward);
+            _cultistAncientLightSpawns++;
         }
+    }
+
+    private bool CultistAncientDoomCellFree(Vector3 worldPos)
+    {
+        var terrain = MainScene?.Terrain;
+        if (terrain == null) return true;
+        Vector3 local = terrain.ToLocal(worldPos);
+        using var tool = terrain.GetVoxelTool();
+        if (tool == null) return true;
+        int model = (int)tool.GetVoxel(new Vector3I(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z)));
+        return !Blocks.IsSolidModel(model);
     }
 
     private void SpawnCultistAncientDoomVolley()
     {
         if (Player == null || !GodotObject.IsInstanceValid(Player)) return;
+        float px = BossHazardProjectile.Npc522Pixel;
+        float tileWorld = 0.5f;
         int count = Mathf.Clamp(CultistNaturalClonesAlive + 1, 1, 3);
+        Vector3 playerCenter = Player.GlobalPosition + Vector3.Up * 0.75f;
+        Vector3 bossCenter = GlobalPosition + Vector3.Up * 0.5f;
         for (int i = 0; i < count; i++)
         {
-            float angle = (GD.Randf() * Mathf.Tau) + i * (Mathf.Tau / count);
-            float radius = 6.5f + GD.Randf() * 4.5f;
-            Vector3 center = Player.GlobalPosition + Vector3.Up * 1.4f;
-            Vector3 offset = new(Mathf.Cos(angle) * radius, GD.Randf() * 1.2f, Mathf.Sin(angle) * radius);
-            Vector3 pos = center + offset;
-            Vector3 inward = (center - pos);
-            if (inward.LengthSquared() < 0.001f) inward = Vector3.Forward;
-            var doom = SpawnCultistProjectile("NPC_523", 5, 0.035f, pos, inward.Normalized() * 3.2f,
-                Mathf.RoundToInt(30f * (CultistExpertModeNow() ? 1.5f : 1f)), 0.55f, 6f, 8f,
-                new Color(0.55f, 0.25f, 0.82f));
-            if (doom != null) _cultistAncientDoomSpawns++;
+            Vector3 pos = playerCenter + new Vector3(6.5f, 0f, 0f);
+            bool found = false;
+            for (int attempt = 0; attempt < 100; attempt++)
+            {
+                float angle = GD.Randf() * Mathf.Tau;
+                float radius = (7f + GD.Randf() * 13f) * tileWorld;
+                Vector3 candidate = playerCenter + new Vector3(
+                    Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                Vector3 toPlayer = candidate - playerCenter;
+                toPlayer.Y = 0f;
+                if (toPlayer.Length() < 7f * tileWorld) continue;
+                Vector3 toBoss = candidate - bossCenter;
+                toBoss.Y = 0f;
+                if (toBoss.Length() < 3f * tileWorld) continue;
+                if (!CultistAncientDoomCellFree(candidate)) continue;
+                pos = candidate;
+                found = true;
+                break;
+            }
+            if (!found)
+            {
+                float fallbackAngle = GD.Randf() * Mathf.Tau;
+                float fallbackRadius = 14f * tileWorld;
+                pos = playerCenter + new Vector3(
+                    Mathf.Cos(fallbackAngle) * fallbackRadius, 0f,
+                    Mathf.Sin(fallbackAngle) * fallbackRadius);
+            }
+            var doom = SpawnCultistProjectile("NPC_523", 5, 0.035f, pos, Vector3.Zero,
+                Mathf.RoundToInt(30f * (CultistExpertModeNow() ? 1.5f : 1f)),
+                21f * px, 20f, 8f, new Color(0.55f, 0.25f, 0.82f));
+            if (doom == null) continue;
+            doom.ConfigureVanillaNpc523(this);
+            _cultistAncientDoomSpawns++;
         }
     }
 

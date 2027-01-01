@@ -379,6 +379,7 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_464" => "Item_120",
         "Projectile_465" => "Item_121",
         "Projectile_467" or "Projectile_468" => "Item_34",
+        "Projectile_593" => "Item_11",
         "Projectile_450" => "Item_13",
         "Projectile_538" => "NPC_Killed_7",
         "Projectile_605" or "Projectile_920" or "Projectile_921" => "Item_154",
@@ -879,6 +880,20 @@ public partial class BossHazardProjectile : Node3D
                 SoundManager.PlayTrackedSoundIdStyle(SpawnTrackedSoundName, SpawnSoundPosition);
             else
                 PlayResolvedCue(SpawnSoundName, SpawnSoundPosition);
+        }
+        if (VanillaNpc522 || SpriteName == "NPC_522")
+        {
+            if (!VanillaNpc522)
+                ConfigureVanillaNpc522FromCurrentVelocity();
+            StepVanillaNpc522Runtime(dt);
+            return;
+        }
+        if (VanillaNpc523 || SpriteName == "NPC_523")
+        {
+            if (!VanillaNpc523)
+                ConfigureVanillaNpc523(null);
+            StepVanillaNpc523Runtime(dt);
+            return;
         }
         if (VanillaNpc371 || SpriteName == "NPC_371")
         {

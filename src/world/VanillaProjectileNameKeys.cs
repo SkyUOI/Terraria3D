@@ -249,6 +249,7 @@ internal static class VanillaProjectileNameKeys
         [575] = "NebulaSphere",
         [587] = "PainterPaintball",
         [592] = "MartianWalkerLaser",
+        [593] = "AncientDoomProjectile",
         [597] = "AmberBolt",
         [601] = "PortalGunBolt",
         [602] = "PortalGunGate",

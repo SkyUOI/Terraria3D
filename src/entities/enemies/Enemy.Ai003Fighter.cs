@@ -102,6 +102,7 @@ public partial class Enemy
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
         public float DoorProgressPerPush; // 5 normally, 6 for GoblinThief 27
         public bool GoblinArmyDayExempt; // NotDiscouraged during invasionType 1
+        public bool PirateInvasionDayExempt; // NotDiscouraged during invasionType 3 (212-216)
         public float BaseMaxSpeedPx;
         public float AccelPx;
         public float Drag;
@@ -812,6 +813,8 @@ public partial class Enemy
     public bool Ai003BreaksDoorOnOpen => _ai003FighterProfile.BreaksDoorOnOpen;
     public float Ai003DoorProgressPerPush => _ai003FighterProfile.DoorProgressPerPush;
     public bool Ai003GoblinArmyDayExempt => _ai003FighterProfile.GoblinArmyDayExempt;
+    public bool Ai003PirateInvasionDayExempt => _ai003FighterProfile.PirateInvasionDayExempt;
+    public Vector3 Ai003FighterDisplayVelocity => _ai003FighterDisplayVelocity;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003DesertScorpionWallTransforms =>
         _ai003DesertScorpionWallTransforms;
@@ -889,6 +892,7 @@ public partial class Enemy
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
+            bool pirateInvasionDayExempt = false,
             float lungeRangeX = Ai003FighterLungeHorizontalLimitPx,
             float lungeRangeY = Ai003FighterLungeVerticalLimitPx,
             bool lamiaSteering = false,
@@ -956,6 +960,7 @@ public partial class Enemy
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
+                PirateInvasionDayExempt = pirateInvasionDayExempt,
                 DoorPushAllowed = doorPushAllowed && !swipe,
                 BaseMaxSpeedPx = maxSpeed,
                 AccelPx = mummy ? Ai003FighterMummyAccelPx : accel,
@@ -1294,6 +1299,16 @@ public partial class Enemy
                 goblinArmyDayExempt: true),
             "GoblinScout" => P(Ai003FighterGoblinScoutMaxSpeedPx,
                 dayImmune: true),
+
+            // Pirate invasion melee crew (NPC.cs 9564-9587, 48689-48726):
+            // Deckhand 212 uses the 2/.07/.8 speed branch (no reversal .99)
+            // with flag8=true door pushing; Corsair 213 uses 3/.07/.8 with
+            // grounded reversal .99 (same steering as Lamia 528/529). Both are
+            // day-discouraged normally but NotDiscouraged during Pirate
+            // invasionType 3 (NPC.cs 50825 212-216 exemption).
+            "PirateEnemy_212" => P(2f, pirateInvasionDayExempt: true),
+            "PirateEnemy_213" => P(3f, lamiaSteering: true,
+                pirateInvasionDayExempt: true),
 
             // Rock Golem 631: 1.5-branch override 0.9 px/tick, accel .07,
             // drag .8, flag8=false; ai[2] 0..100 charge/rock state machine,

@@ -15,7 +15,7 @@ namespace Terraria3D.entities;
 /// 662 Pirate's Curse). Classic stats/frame counts come from NPC.SetDefaults and
 /// Main.npcFrameCount; AI is a compact 3D adaptation of the fighter/ranged/flying styles.
 /// </summary>
-public partial class PirateEnemy : Entity
+public partial class PirateEnemy : enemies.Enemy
 {
     public enum PirateBehavior
     {
@@ -224,7 +224,7 @@ public partial class PirateEnemy : Entity
         };
         enemy.AddChild(health);
         enemy.Health = health;
-        enemy.AddChild(new CollisionShape3D
+        var collider = new CollisionShape3D
         {
             Name = "HitCollider",
             Shape = new CapsuleShape3D
@@ -232,7 +232,9 @@ public partial class PirateEnemy : Entity
                 Radius = Mathf.Max(0.32f, data.WidthPx * 0.03125f * 0.42f),
                 Height = Mathf.Max(1.0f, data.HeightPx * 0.03125f),
             },
-        });
+        };
+        enemy.AddChild(collider);
+        enemy.HitCollider = collider;
         var raw = LocalAssets.RawImage(data.Sprite);
         float frameH = raw == null ? data.HeightPx : raw.GetHeight() / (float)Mathf.Max(1, data.Frames);
         float frameWorldH = frameH * data.PixelSize;
@@ -339,6 +341,15 @@ public partial class PirateEnemy : Entity
 
     public override void _PhysicsProcess(double delta)
     {
+        if (NpcId is 212 or 213)
+        {
+            base._PhysicsProcess(delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            Velocity = Ai003FighterDisplayVelocity;
+            _model3d?.Update((float)delta);
+            Velocity = Vector3.Zero;
+            return;
+        }
         if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
         _animClock += dt;

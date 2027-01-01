@@ -711,11 +711,13 @@ public partial class Enemy
         bool bloodMoon = main?.WorldEvents?.IsBloodMoon == true;
         bool goodWorld = WorldPlan.GetGoodWorld;
         bool goblinArmy = main?.WorldEvents?.ActiveInvasion == "GoblinArmy";
+        bool pirateInvasion = main?.WorldEvents?.ActiveInvasion == "PirateInvasion";
         bool rockGolemChargeActive = _ai003FighterProfile.HasRockGolem &&
             _ai003FighterState.Ai2 > 0f;
         bool discouraged = dayAboveSurface && !SpawnedFromStatue && !graveyard && !eclipse &&
             !_ai003FighterProfile.DayDiscouragedImmune &&
             !(goblinArmy && _ai003FighterProfile.GoblinArmyDayExempt) &&
+            !(pirateInvasion && _ai003FighterProfile.PirateInvasionDayExempt) &&
             !rockGolemChargeActive;
 
         // Vanilla compares current position against oldPosition captured before

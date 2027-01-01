@@ -40,6 +40,7 @@ public partial class Boss
     private int _moonCycleCounter;
     private Vector3 _moonFacing = Vector3.Right;
     private readonly List<Hd2dSprite> _moonArms = new();
+    private readonly List<PumpkingBlade> _moonArmParts = new();
     private readonly List<MoonBossAi.SpawnEvent> _moonAiSpawns = new();
     private MoonBossAi.State57 _moonAi57;
     private MoonBossAi.State58 _moonAi58;
@@ -100,6 +101,41 @@ public partial class Boss
         _moonAi58 = MoonBossAi.Create58(cx, cy);
         _moonAi60 = MoonBossAi.Create60(cx, cy);
         _moonAi61 = MoonBossAi.Create61(cx, cy);
+    }
+
+    private void EnsureMoonPumpkingArmParts()
+    {
+        if (!_moonAi58.ArmsInitialized || _moonAi58.Despawned) return;
+        if (MoonEventArmPartCount >= 2) return;
+        var spawner = MainScene?.SpawnManager;
+        if (spawner == null) return;
+        _moonArmParts.RemoveAll(p => p == null || !GodotObject.IsInstanceValid(p) || p.IsQueuedForDeletion());
+        if (GetMoonEventArmPart(-1) == null)
+        {
+            var left = spawner.SpawnPumpkingBlade(this, -1, GlobalPosition);
+            if (left != null)
+            {
+                _moonArmParts.Add(left);
+                SyncMoonPumpkingArmPart(left, _moonAi58.LeftArm, -1);
+            }
+        }
+        if (GetMoonEventArmPart(1) == null)
+        {
+            var right = spawner.SpawnPumpkingBlade(this, 1, GlobalPosition);
+            if (right != null)
+            {
+                _moonArmParts.Add(right);
+                SyncMoonPumpkingArmPart(right, _moonAi58.RightArm, 1);
+            }
+        }
+    }
+
+    private void SyncMoonPumpkingArmPart(PumpkingBlade part, in MoonBossAi.Arm59 arm, int side)
+    {
+        if (part == null || !GodotObject.IsInstanceValid(part) || part.IsQueuedForDeletion()) return;
+        part.SyncFromArm(arm.CenterXPx, arm.CenterYPx, arm.Rotation, arm.SpriteDirection,
+            arm.Ai2, arm.Ai3, arm.LocalAi1, arm.Active, _moonZLock);
+        _ = side;
     }
 
     private void EnsureMoonBossLight()
@@ -206,6 +242,27 @@ public partial class Boss
     }
 
     public int MoonEventArmCount => _moonArms.Count;
+
+    public int MoonEventArmPartCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var part in _moonArmParts)
+                if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion())
+                    count++;
+            return count;
+        }
+    }
+
+    public PumpkingBlade? GetMoonEventArmPart(int side)
+    {
+        foreach (var part in _moonArmParts)
+            if (part != null && GodotObject.IsInstanceValid(part) &&
+                !part.IsQueuedForDeletion() && part.ArmSide == side)
+                return part;
+        return null;
+    }
 
     private float MoonHpFraction() =>
         Health == null || Health.MaxHealth <= 0 ? 1f : Health.CurrentHealth / (float)Health.MaxHealth;
@@ -664,6 +721,7 @@ public partial class Boss
                         _moonAttackState = _moonAi58.Ai1 == 1f || _moonAi58.Ai3 == 2f ? 1 : 0;
                         GlobalPosition = new Vector3(_moonAi58.CenterXPx * px,
                             -_moonAi58.CenterYPx * px, _moonZLock);
+                        EnsureMoonPumpkingArmParts();
                         if (_moonArms.Count >= 2 && _moonAi58.ArmsInitialized)
                         {
                             _moonArms[0].GlobalPosition = new Vector3(
@@ -672,6 +730,13 @@ public partial class Boss
                             _moonArms[1].GlobalPosition = new Vector3(
                                 _moonAi58.RightArm.CenterXPx * px,
                                 -_moonAi58.RightArm.CenterYPx * px, _moonZLock);
+                        }
+                        foreach (var armPart in _moonArmParts)
+                        {
+                            if (armPart == null || !GodotObject.IsInstanceValid(armPart)) continue;
+                            SyncMoonPumpkingArmPart(armPart,
+                                armPart.ArmSide < 0 ? _moonAi58.LeftArm : _moonAi58.RightArm,
+                                armPart.ArmSide);
                         }
                         break;
                     }

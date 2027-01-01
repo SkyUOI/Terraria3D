@@ -315,6 +315,34 @@ public partial class SpawnManager
         return part;
     }
 
+    /// <summary>
+    /// Vanilla NPC 328 Pumpking Blade arm (AI_059): 80x80 px, Classic 5000 HP / 14 defense /
+    /// 65 contact damage, dontTakeDamage=true, noGravity/noTileCollide. Hidden visual duplicate
+    /// because Pumpking draws its own NPC_328 arm sprites; this part supplies the real hitbox
+    /// and contact damage body.
+    /// </summary>
+    public bosses.PumpkingBlade? SpawnPumpkingBlade(bosses.Boss owner, int side, Vector3 position)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
+        string diff = Main.WorldDifficulty ?? "Classic";
+        int hp = bosses.BossPart.ScaleMaxHealth(bosses.PumpkingBlade.ClassicLife, diff, 1f, 1f);
+        int contact = ScalePartDamage(bosses.PumpkingBlade.ClassicContactDamage, 1f);
+        float radius = bosses.PumpkingBlade.WidthPx * bosses.PumpkingBlade.Pixel * 0.5f;
+        var blade = CreateBossPart<bosses.PumpkingBlade>(owner, "PumpkingBlade",
+            side < 0 ? "PumpkingBladeArmLeft" : "PumpkingBladeArmRight",
+            "PumpkingBlade", "NPC_328", 1, bosses.PumpkingBlade.Pixel, position,
+            hp, bosses.PumpkingBlade.BaseDefense, contact, 0f, radius);
+        blade.ArmSide = side;
+        blade.DamageImmune = true;
+        blade.IsFlying = true;
+        if (blade.GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } sprite)
+        {
+            sprite.Visible = false;
+            sprite.SuppressMesh = true;
+        }
+        return blade;
+    }
+
     public DestroyerProbe? SpawnDestroyerProbe(Boss owner, Vector3 position)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;

@@ -89,8 +89,9 @@ public partial class Player
         return damage > 0 ? damage : 0;
     }
 
-    /// <summary>Vanilla Obsidian Skin (buff 1): lavaImmune + buffImmune[OnFire].</summary>
-    public bool IsLavaImmune => Buffs.HasBuff("ObsidianSkin");
+    /// <summary>Vanilla Obsidian Skin (buff 1), or Ash Wood full set + lavaRose (ObsidianRose/LavaWaders/Terraspark/etc): lavaImmune.</summary>
+    public bool IsLavaImmune => Buffs.HasBuff("ObsidianSkin") ||
+        (Equipment.HasAshWoodSet && LavaRoseActive);
 
     /// <summary>Vanilla Warmth (buff 124): resistCold (Frozen/Chilled shorter, cold damage x0.7).</summary>
     public bool ResistColdActive => Buffs.HasBuff("Warmth");
@@ -143,6 +144,7 @@ public partial class Player
     /// </summary>
     public float EffectiveSpeed =>
         Speed * MoveSpeedMultiplier *
+        (Equipment.HasShadowScaleSet ? 1.15f : 1f) *
         (Equipment.HasVortexSet && _vortexStealthActive ? 0.3f : 1f) *
         (HasBuff("Frozen") ? 0f : 1f);
 
@@ -432,8 +434,15 @@ public partial class Player
         _ => (-1, Colors.White, 0, 0f),
     };
 
+    /// <summary>Vanilla Player.UpdateEquips spaceGun flag (Meteor armor full set).</summary>
+    public bool SpaceGunActive => Equipment.HasMeteorSet;
+    /// <summary>Item IDs granted free mana by spaceGun: SpaceGun 127, LaserRifle 514, ZapinatorGray 4347, ZapinatorOrange 4348.</summary>
+    public static bool IsSpaceGunManaFreeItem(string? itemId) =>
+        itemId is "SpaceGun" or "LaserRifle" or "ZapinatorGray" or "ZapinatorOrange";
+
     public int GetMagicManaCost(string itemId)
     {
+        if (SpaceGunActive && IsSpaceGunManaFreeItem(itemId)) return 0;
         int baseMana;
         if (MagicWeaponCatalog.TryGet(itemId, out var catalogMagicWeapon))
             baseMana = catalogMagicWeapon.ManaCost;

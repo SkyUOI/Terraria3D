@@ -47,7 +47,14 @@ public partial class Player : CharacterBody3D, IDamageable
                 interval /= ShinyStoneRegenMultiplier;
             if (_main?.IsExpertOrMaster == true && !HasWellFedBuff)
                 interval *= shinyStone ? 4f / 3f : 2f;
+            // Vanilla crimsonRegen adds +1 lifeRegenTime/tick (doubling accrual) and x1.5
+            // regen points; the project's fixed-interval approximation divides by 3.
+            if (Equipment.HasCrimsonSet)
+                interval /= CrimsonHealthRegenIntervalFactor;
             return interval;
         }
     }
+
+    public const float CrimsonHealthRegenIntervalFactor = 3f;
+    public bool CrimsonRegenActive => Equipment.HasCrimsonSet;
 }

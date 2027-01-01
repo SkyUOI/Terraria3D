@@ -9875,6 +9875,7 @@
       "defense": 12,
       "rangedCritBonus": 5,
       "magicCritBonus": 5,
+      "meleeCritBonus": 5,
       "manaCostReduction": 0.1,
       "icon": "Item_4982",
       "price": 100000,
@@ -9886,6 +9887,7 @@
       "maxStack": 1,
       "defense": 10,
       "speedBonus": 0.2,
+      "meleeSpeedBonus": 0.1,
       "icon": "Item_4984",
       "price": 100000,
       "researchCount": 1

@@ -126,6 +126,7 @@ public partial class Player
     internal int ApplySelectedItemManaCost(int baseMana)
     {
         if (baseMana <= 0) return 0;
+        if (SpaceGunActive && IsSpaceGunManaFreeItem(Inventory.SelectedItem?.ItemId)) return 0;
         int prefixed = (int)Math.Round((float)baseMana * SelectedItemPrefixManaCostMult);
         return Math.Max(1, (int)(prefixed * ManaCostMultiplier));
     }

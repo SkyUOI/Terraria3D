@@ -24,6 +24,7 @@ public partial class Player
     public const int LavaMaxPerAccessory = 420;
     public const int LavaBaseDamage = 80;
     public const int LavaRoseDamage = 35;
+    public const int AshWoodLavaDamage = 40;
     public const float LavaBaseOnFireSeconds = 420f / 60f;
     public const float LavaRoseOnFireSeconds = 210f / 60f;
     public const int HotTileContactBuffTicks = 20;
@@ -54,7 +55,8 @@ public partial class Player
         Equipment.HasAccessory("LavaSkull") || Equipment.HasAccessory("ObsidianSkullRose") ||
         Equipment.HasAccessory("MoltenSkullRose") || Equipment.HasAccessory("LavaWaders") ||
         Equipment.HasAccessory("TerrasparkBoots") || Equipment.HasAccessory("ObsidianWaterWalkingBoots") ||
-        Equipment.HasAccessory("ObsidianHorseshoe") || Equipment.HasAccessory("SilverShield");
+        Equipment.HasAccessory("ObsidianHorseshoe") || Equipment.HasAccessory("SilverShield") ||
+        Equipment.HasMoltenSet;
 
     public bool LavaRoseActive => Equipment.HasAccessory("ObsidianRose") ||
         Equipment.HasAccessory("ObsidianSkullRose") || Equipment.HasAccessory("MoltenSkullRose") ||
@@ -128,8 +130,10 @@ public partial class Player
                 }
                 else if (_lavaHurtCooldownTicks <= 0)
                 {
-                    int damage = LavaRoseActive ? LavaRoseDamage : LavaBaseDamage;
-                    float onFire = LavaRoseActive ? LavaRoseOnFireSeconds : LavaBaseOnFireSeconds;
+                    bool ashWood = Equipment.HasAshWoodSet;
+                    int damage = LavaRoseActive ? LavaRoseDamage :
+                        (ashWood ? AshWoodLavaDamage : LavaBaseDamage);
+                    float onFire = LavaRoseActive || ashWood ? LavaRoseOnFireSeconds : LavaBaseOnFireSeconds;
                     SetPendingDeathCause(VanillaDeathOtherLava);
                     int netDamage = ApplyDamageAmount(damage, Vector3.Up, 3f,
                         applyKnockback: true, setInvincibility: true);

@@ -44,6 +44,7 @@ public partial class Player
     {
         get
         {
+            if (Equipment.HasCrystalAssassinSet) return 5;
             int type = 0;
             foreach (var stack in Equipment.EnumerateActiveAccessories())
             {

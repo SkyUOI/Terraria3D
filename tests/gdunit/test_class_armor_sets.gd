@@ -10,6 +10,7 @@ const SETS := {
 			"ShadowScalemail": {"icon": 101, "stats": {"defense": 7, "melee_crit": 5, "ranged_crit": 5, "magic_crit": 5}},
 			"ShadowGreaves": {"icon": 100, "stats": {"defense": 6, "melee_crit": 5, "ranged_crit": 5, "magic_crit": 5}},
 		},
+		"set_bonus": {"speed": 0.15},
 	},
 	"Crimson": {
 		"order": ["CrimsonHelmet", "CrimsonScalemail", "CrimsonGreaves"],

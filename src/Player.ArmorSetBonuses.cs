@@ -67,6 +67,13 @@ public partial class Player
     public bool HasNecroSetEquipped => Equipment.HasNecroSet;
     public bool HasFossilSetEquipped => Equipment.HasFossilSet;
     public bool HasMiningSetEquipped => Equipment.HasMiningSet;
+    public bool HasShadowScaleSetEquipped => Equipment.HasShadowScaleSet;
+    public bool HasCrimsonSetEquipped => Equipment.HasCrimsonSet;
+    public bool HasMeteorSetEquipped => Equipment.HasMeteorSet;
+    public bool HasMoltenSetEquipped => Equipment.HasMoltenSet;
+    public bool HasAshWoodSetEquipped => Equipment.HasAshWoodSet;
+    public bool HasAnglerSetEquipped => Equipment.HasAnglerSet;
+    public bool HasCrystalAssassinSetEquipped => Equipment.HasCrystalAssassinSet;
 
     public int HardmodeArmorPalladiumProcs { get; private set; }
     public int HardmodeArmorOrichalcumPetalsSpawned { get; private set; }

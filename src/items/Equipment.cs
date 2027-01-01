@@ -316,15 +316,23 @@ public class Equipment
     }
 
     public float TotalRangedDamageBonus => ComputeBonusExcludingQuivers(i => i.RangedDamageBonus) +
-        (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + (SkyStoneActive ? 0.10f : 0f);
+        (HasPumpkinSet ? 0.10f : 0f) + (HasCrystalAssassinSet ? 0.10f : 0f) +
+        _buffEffects.DamageMultiplier + (SkyStoneActive ? 0.10f : 0f);
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) +
         (HasHarpyCharm ? 5 : 0) + (HasSharpBarb ? 8 : 0) + (HasNecroSet ? 10 : 0) +
+        (HasCrystalAssassinSet ? 10 : 0) +
         (SkyStoneActive ? 2 : 0) +
         _buffEffects.CritBonus + AccessoryPrefixCritBonus;
-    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus + (SkyStoneActive ? 0.10f : 0f);
-    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0);
-    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus + (SkyStoneActive ? 0.10f : 0f) + (_werewolfTransform ? 0.051f : 0f);
-    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + (HasMythrilMeleeSet ? 10 : 0) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0) + (_werewolfTransform ? 2 : 0);
+    public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) +
+        (HasPumpkinSet ? 0.10f : 0f) + (HasCrystalAssassinSet ? 0.10f : 0f) +
+        _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus + (SkyStoneActive ? 0.10f : 0f);
+    public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) +
+        (HasCrystalAssassinSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0);
+    public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) +
+        (HasPumpkinSet ? 0.10f : 0f) + (HasMoltenSet ? 0.10f : 0f) + (HasCrystalAssassinSet ? 0.10f : 0f) +
+        _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus + (SkyStoneActive ? 0.10f : 0f) + (_werewolfTransform ? 0.051f : 0f);
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + (HasMythrilMeleeSet ? 10 : 0) +
+        (HasCrystalAssassinSet ? 10 : 0) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0) + (_werewolfTransform ? 2 : 0);
     public int AccessoryPrefixCritBonus => (int)SumAccessoryPrefix(info => info.AllCritBonus);
     public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) +
         (HasCobaltMeleeSet ? 0.15f : 0f) + (HasAdamantiteMeleeSet ? 0.20f : 0f) +
@@ -476,7 +484,7 @@ public class Equipment
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
         (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) +
         (HasSpookySet ? 0.25f : 0f) + (HasBeeSet ? 0.10f : 0f) +
-        (HasObsidianOutlawSet ? 0.15f : 0f) + _buffEffects.DamageMultiplier +
+        (HasObsidianOutlawSet ? 0.15f : 0f) + (HasCrystalAssassinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier +
         _buffEffects.SummonDamageBonus + (SkyStoneActive ? 0.10f : 0f);
     public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus) + (HasTikiSet ? 1 : 0) +
         _buffEffects.MaxMinionsBonus;
@@ -543,7 +551,7 @@ public class Equipment
             if (h == "LeadHelmet" && b == "LeadChainmail" && l == "LeadGreaves") return 3;
             if (h == "TungstenHelmet" && b == "TungstenChainmail" && l == "TungstenGreaves") return 3;
             if (h == "PlatinumHelmet" && b == "PlatinumChainmail" && l == "PlatinumGreaves") return 4;
-            if (h == "MoltenHelmet" && b == "MoltenBreastplate" && l == "MoltenGreaves") return 5;
+            // Vanilla Molten set bonus is meleeDamage +10%, fireWalk and OnFire immunity, no flat defense.
             // Hallowed's vanilla set bonus is Holy Protection (dodge), not flat defense.
             if (h == "SolarFlareHelmet" && b == "SolarFlareBreastplate" && l == "SolarFlareLeggings") return 12;
             return 0;
@@ -684,6 +692,38 @@ public class Equipment
         (HeadArmor?.ItemId is "MiningHelmet" or "UpgradedMiningHead" or "UltrabrightHelmet") &&
         (BodyArmor?.ItemId is "MiningShirt" or "UpgradedMiningBody") &&
         (LegsArmor?.ItemId is "MiningPants" or "UpgradedMiningLegs");
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.ShadowScale (head 102/956, body 101/957, legs 100/958).</summary>
+    public bool HasShadowScaleSet =>
+        (HeadArmor?.ItemId is "ShadowHelmet" or "AncientShadowHelmet") &&
+        (BodyArmor?.ItemId is "ShadowScalemail" or "AncientShadowScalemail") &&
+        (LegsArmor?.ItemId is "ShadowGreaves" or "AncientShadowGreaves");
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Crimson (792, 793, 794).</summary>
+    public bool HasCrimsonSet => HeadArmor?.ItemId == "CrimsonHelmet" &&
+        BodyArmor?.ItemId == "CrimsonScalemail" && LegsArmor?.ItemId == "CrimsonGreaves";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Meteor (123, 124, 125).</summary>
+    public bool HasMeteorSet => HeadArmor?.ItemId == "MeteorHelmet" &&
+        BodyArmor?.ItemId == "MeteorSuit" && LegsArmor?.ItemId == "MeteorLeggings";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Molten (231, 232, 233).</summary>
+    public bool HasMoltenSet => HeadArmor?.ItemId == "MoltenHelmet" &&
+        BodyArmor?.ItemId == "MoltenBreastplate" && LegsArmor?.ItemId == "MoltenGreaves";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.AshWood (5279, 5280, 5281).</summary>
+    public bool HasAshWoodSet => HeadArmor?.ItemId == "AshWoodHelmet" &&
+        BodyArmor?.ItemId == "AshWoodBreastplate" && LegsArmor?.ItemId == "AshWoodGreaves";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Angler (2367/5591, 2368/5592, 2369/5593 per slot).</summary>
+    public bool HasAnglerSet =>
+        (HeadArmor?.ItemId is "AnglerHat" or "UpgradedFishingHead") &&
+        (BodyArmor?.ItemId is "AnglerVest" or "UpgradedFishingBody") &&
+        (LegsArmor?.ItemId is "AnglerPants" or "UpgradedFishingLegs");
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.CrystalAssassin (4982, 4983, 4984).</summary>
+    public bool HasCrystalAssassinSet => HeadArmor?.ItemId == "CrystalNinjaHelmet" &&
+        BodyArmor?.ItemId == "CrystalNinjaChestplate" && LegsArmor?.ItemId == "CrystalNinjaLeggings";
 
     /// <summary>Vanilla ArmorSetBonuses.Benefits.Cobalt*/Mythril*/Adamantite* (ArmorSetBonuses.cs 499-507).</summary>
     public bool HasCobaltSet => BodyArmor?.ItemId == "CobaltBreastplate" &&

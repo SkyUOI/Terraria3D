@@ -484,12 +484,14 @@ public partial class Player
         }
 
         float scale = PlayerMovementRules.PxPerTickToWorldPerSec;
+        float shadowSpeed = Equipment.HasShadowScaleSet ? 1.15f : 1f;
+        float shadowAccel = Equipment.HasShadowScaleSet ? 1.75f : 1f;
         float maxSpeed = EffectiveSpeed * scale * fluidMoveScale;
         float accelMultiplier = (1f + PositiveMoveSpeedBonus) * StrongestMoveSpeedDebuff;
-        float accel = PlayerMovementRules.DefaultRunAccelerationWorld * accelMultiplier * fluidMoveScale;
-        float slowdown = PlayerMovementRules.DefaultRunSlowdownWorld * fluidMoveScale;
+        float accel = PlayerMovementRules.DefaultRunAccelerationWorld * accelMultiplier * shadowAccel * fluidMoveScale;
+        float slowdown = PlayerMovementRules.DefaultRunSlowdownWorld * shadowAccel * fluidMoveScale;
         bool grounded = onFloor || onLiquidSurface || Mathf.Abs(velocity.Y) <= 0.0001f;
-        float accRunSpeed = AccRunSpeedPixelsPerTick * scale * fluidMoveScale;
+        float accRunSpeed = AccRunSpeedPixelsPerTick * shadowSpeed * scale * fluidMoveScale;
         // Vanilla Player.cs 21612-21616: while Psycho Knife is selected and stealth < 1,
         // maxRunSpeed is halved progressively and accRunSpeed is clamped to maxRunSpeed.
         if (SelectedItemIsPsychoKnife && PsychoStealth < 1f)

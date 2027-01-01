@@ -33,6 +33,8 @@ public partial class Player
         if (string.IsNullOrEmpty(buffId)) return false;
         if (Buffs.HasBuff("ObsidianSkin") && buffId is "OnFire" or "OnFire3" or "Burning")
             return true;
+        if (Equipment.HasMoltenSet && buffId == "OnFire")
+            return true;
         if (buffId == "Chilled")
             return Equipment.HasAccessory("AnkhShield");
         if (HasAnkhCharmImmunities)

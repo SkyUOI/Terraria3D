@@ -908,14 +908,11 @@ public partial class SummonMinion : Node3D
         if (dist > 500f * pxWorld || _attackCooldown > 0f) return;
         if (GetTree()?.CurrentScene is not Main main) return;
         _attackCooldown = 36f / 60f;
-        int tagBonus = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
-            ? OwnerPlayer.ReadWhipTagBonusForMinion(target, out _)
-            : 0;
-        int shotDamage = Mathf.Max(1, BaseDamage + tagBonus);
+        // Tag bonus/procs are resolved on the Projectile 614 hit (MagicProjectile).
         float knockback = 2f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
             ? OwnerPlayer.MinionKnockbackBonus : 0f);
-        CreateStardustCellShot(main, OwnerPlayer, GlobalPosition, dir, shotDamage, 14f,
-            knockback, "StardustCellShot");
+        CreateStardustCellShot(main, OwnerPlayer, GlobalPosition, dir,
+            Mathf.Max(1, BaseDamage), 14f, knockback, "StardustCellShot");
         RangedShotsFired++;
         LastAiAction = "StardustCellShot";
     }
@@ -1520,61 +1517,34 @@ public partial class SummonMinion : Node3D
         tagBonus = 0;
         bool hitLanded = false;
         bool crit = false;
-        if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
-            tagBonus = OwnerPlayer.ReadWhipTagBonusForMinion(target, out crit);
-        else
-        {
-            tagBonus = ReadLegacyWhipTagBonus(target, out int legacyCrit);
-            crit = legacyCrit > 0 && GD.Randf() * 100f < legacyCrit;
-        }
-        int damage = baseDamage + tagBonus;
-        WhipTagBonusApplied = tagBonus;
-        LastAttackDamage = damage;
         bool immunityAllowed = !checkImmunity ||
             WeaponHitImmunity.AllowLocal(target.GetInstanceId(), immunitySourceId, localCooldown);
         if (immunityAllowed)
         {
+            int finalDamage;
+            WhipTagProcPlan? procPlan = null;
+            if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+            {
+                finalDamage = OwnerPlayer.PrepareWhipTagHit(target, baseDamage, this,
+                    out tagBonus, out crit, out procPlan);
+            }
+            else
+            {
+                tagBonus = ReadLegacyWhipTagBonus(target, out int legacyCrit);
+                crit = legacyCrit > 0 && GD.Randf() * 100f < legacyCrit;
+                finalDamage = baseDamage + tagBonus;
+            }
+            WhipTagBonusApplied = tagBonus;
+            LastAttackDamage = finalDamage;
             if (crit) WhipTagCritProcs++;
-            target.ReceiveDamage(damage, direction.LengthSquared() > 0.001f ? direction.Normalized() : Vector3.Forward,
+            target.ReceiveDamage(finalDamage, direction.LengthSquared() > 0.001f ? direction.Normalized() : Vector3.Forward,
                 baseKnockback + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer) ? OwnerPlayer.MinionKnockbackBonus : 0f),
                 DamageType.Summon, playerAttack: true, respectInvincibility: false, crit: crit,
                 rollDamageVariance: true, armorPenetration: armorPenetration);
+            if (procPlan != null && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                OwnerPlayer.ApplyWhipTagHitEffects(target, this, baseDamage, procPlan);
             HitsDealt++;
             hitLanded = true;
-        }
-        // Dark Harvest (ScytheWhip): minion hits on a Dark Harvest-tagged target proc
-        // vanilla Projectile 916 black lightning (15 tag damage, 3 pierce, 50 armor penetration).
-        if (HasActiveTag(target, "scythe_whip_tagged") && GetTree()?.CurrentScene is Main main)
-        {
-            int lashDamage = Mathf.Max(1, Mathf.RoundToInt(15f *
-                (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
-                    ? OwnerPlayer.SummonDamageMultiplier : 1f)));
-            Vector3 lashPos = target.GlobalPosition + Vector3.Up * 1.1f;
-            var lash = new MagicProjectile
-            {
-                Name = "DarkHarvestLightning",
-                OwnerPlayer = OwnerPlayer,
-                Velocity = Vector3.Up * 1.5f,
-                Damage = lashDamage,
-                PierceRemaining = 3,
-                Kind = DamageType.Summon,
-                BoltColor = new Color(0.62f, 0.25f, 0.5f),
-                SpriteName = "Projectile_916",
-                SpriteFrames = 6,
-                SpritePixelWorldSize = 0.032f,
-                SpriteFps = 12f,
-                HomingRange = 12.5f,
-                HomingSpeed = 18.75f,
-                HomingTurn = 0.2f,
-                ArmorPenetration = 50,
-                LifeSeconds = 0.6f,
-                CollisionRadius = 0.5f,
-                UsesStaticNPCImmunity = true,
-                ImmunityKey = "DarkHarvestLash",
-                StaticHitCooldownSeconds = 0.25f,
-            };
-            main.AddChild(lash);
-            lash.GlobalPosition = lashPos;
         }
         return hitLanded;
     }
@@ -1622,16 +1592,13 @@ public partial class SummonMinion : Node3D
         Vector3 dir = target.GlobalPosition + Vector3.Up * 0.7f - origin;
         if (dir.LengthSquared() < 0.001f) dir = Vector3.Forward;
         dir = dir.Normalized();
-        int bonus = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
-            ? OwnerPlayer.ReadWhipTagBonusForMinion(target, out _)
-            : ReadLegacyWhipTagBonus(target, out _);
         var shot = new MagicProjectile
         {
             Name = "XenoMinionLaser",
             OwnerPlayer = OwnerPlayer,
             Position = origin,
             Velocity = dir * 7.5f, // vanilla Projectile 433 speed 4 px/tick
-            Damage = BaseDamage + bonus,
+            Damage = BaseDamage,
             ApplyDamageVariance = true,
             PierceRemaining = 1,
             BoltColor = new Color(0.62f, 1f, 0.46f),

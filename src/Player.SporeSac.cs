@@ -194,6 +194,9 @@ public partial class Player
             HomingSpeed = SporeSacHomingSpeedPxPerTick * PlayerMovementRules.PxPerTickToWorldPerSec,
             HomingTurn = SporeSacHomingTurnPerTick,
             CollisionRadius = 0.28f,
+            // Vanilla WhipTagEffect.CanRunHitEffects requires minion, MinionShot,
+            // sentry or SentryShot; Spore Sac projectiles 567/568 are none of these.
+            AppliesWhipTagOnHit = false,
             Knockback = SporeSacKnockback,
             PierceRemaining = 1,
             UsesStaticNPCImmunity = true,

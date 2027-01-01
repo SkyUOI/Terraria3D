@@ -233,10 +233,14 @@ public partial class RuinousStaffShot : Node3D
             _immunityUpdates[id] = LocalImmunityUpdates;
             int tagBonus = 0;
             bool crit = false;
+            WhipTagProcPlan? procPlan = null;
+            int totalDamage = Damage;
             if (OwnerPlayer != null)
-                tagBonus = OwnerPlayer.ReadWhipTagBonusForMinion(hostile, out crit);
-            WhipTagDamageApplied = tagBonus;
-            int totalDamage = Damage + tagBonus;
+            {
+                totalDamage = OwnerPlayer.PrepareWhipTagHit(hostile, Damage, this,
+                    out tagBonus, out crit, out procPlan);
+                WhipTagDamageApplied = tagBonus;
+            }
             Vector3 kb = VelocityPxPerUpdate;
             kb.Y = 0f;
             if (kb.LengthSquared() < 1e-5f) kb = hostile.GlobalPosition - GlobalPosition;
@@ -247,6 +251,8 @@ public partial class RuinousStaffShot : Node3D
                 playerAttack: true, respectInvincibility: false, crit: crit,
                 rollDamageVariance: ApplyDamageVariance,
                 armorPenetration: ArmorPenetration);
+            if (procPlan != null && OwnerPlayer != null)
+                OwnerPlayer.ApplyWhipTagHitEffects(hostile, this, Damage, procPlan);
             HitsRegistered++;
             LastHitTypeId = hostile.TypeId;
             return true;
@@ -304,17 +310,23 @@ public partial class RuinousStaffShot : Node3D
             if (_immunityUpdates.ContainsKey(id)) continue;
             Vector3 targetCenter = hostile.GlobalPosition + Vector3.Up * 0.7f;
             if (targetCenter.DistanceTo(GlobalPosition) > radius) continue;
-            int tagBonus = OwnerPlayer.ReadWhipTagBonusForMinion(hostile, out bool crit);
+            int tagBonus = 0;
+            bool crit = false;
+            WhipTagProcPlan? procPlan = null;
+            int totalDamage = OwnerPlayer.PrepareWhipTagHit(hostile, Damage, this,
+                out tagBonus, out crit, out procPlan);
             WhipTagDamageApplied = tagBonus;
             Vector3 kb = targetCenter - GlobalPosition;
             kb.Y = 0f;
             if (kb.LengthSquared() < 1e-5f) kb = Vector3.Forward;
             kb = kb.Normalized();
             float knockback = Knockback + OwnerPlayer.MinionKnockbackBonus;
-            hostile.ReceiveDamage(Damage + tagBonus, kb, knockback, DamageType.Summon,
+            hostile.ReceiveDamage(totalDamage, kb, knockback, DamageType.Summon,
                 playerAttack: true, respectInvincibility: false, crit: crit,
                 rollDamageVariance: ApplyDamageVariance,
                 armorPenetration: ArmorPenetration);
+            if (procPlan != null)
+                OwnerPlayer.ApplyWhipTagHitEffects(hostile, this, Damage, procPlan);
             KillBurstHits++;
             HitsRegistered++;
             LastKillBurstHitTypeId = hostile.TypeId;

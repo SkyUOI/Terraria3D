@@ -58,6 +58,14 @@ public partial class MagicProjectile : Node3D
     public float GuidedSpeed { get; set; }
     public float GuidedTurnRate { get; set; } = 0.25f;
     public string SourceItemId { get; set; } = "";
+    /// <summary>False for tag-proc children (e.g. Dark Harvest Projectile 916) so they cannot recursively trigger whip tag procs.</summary>
+    public bool AppliesWhipTagOnHit { get; set; } = true;
+    /// <summary>Vanilla localNPCImmunity[victim] = -1 exclusion for tag proc children (Dark Harvest 916). 0 = none.</summary>
+    public ulong ExcludedTargetId { get; set; }
+    /// <summary>Vanilla Projectile.cs 12535: projectile 916 emits BlackLightningHit particles on hit.</summary>
+    public bool SpawnsBlackLightningHitParticles { get; set; }
+    public int LastWhipTagBonusApplied { get; private set; }
+    public bool LastWhipTagProcTriggered { get; private set; }
     /// <summary>Bee weapon spawn helper preconfigures stats; skip ApplyLegacySpecWeaponDefaults switch.</summary>
     public bool SkipLegacySpecDefaults { get; set; }
     public int LocalImmunityHits { get; private set; }
@@ -819,6 +827,8 @@ public partial class MagicProjectile : Node3D
             float bestDistance = HomingRange;
             foreach (var candidate in PlayerSentry.EnumerateHostiles(this, OwnerPlayer))
             {
+                if (ExcludedTargetId != 0UL && candidate.GetInstanceId() == ExcludedTargetId)
+                    continue;
                 float d = candidate.GlobalPosition.DistanceTo(GlobalPosition);
                 if (d < bestDistance && d > 0.05f)
                 {
@@ -991,6 +1001,8 @@ public partial class MagicProjectile : Node3D
                 var collider = hit["collider"].As<Node>();
                 if (collider == OwnerPlayer || collider is not IDamageable target || target.IsDead)
                     continue;
+                if (ExcludedTargetId != 0UL && collider.GetInstanceId() == ExcludedTargetId)
+                    continue;
                 if (collider is entities.npcs.Npc)
                 {
                     if (!string.IsNullOrEmpty(ShatterStatusBuffId))
@@ -1050,20 +1062,44 @@ public partial class MagicProjectile : Node3D
                     appliedDamage = (int)System.Math.Round(appliedDamage * AirborneDamageMultiplier);
                     AirborneBonusHits++;
                 }
+                int baseDamageBeforeTagProcs = appliedDamage;
+                WhipTagProcPlan? whipTagPlan = null;
+                if (appliedDamage > 0 && target is Entity summonVictim &&
+                    Kind == DamageType.Summon && OwnerPlayer != null &&
+                    GodotObject.IsInstanceValid(OwnerPlayer) && AppliesWhipTagOnHit)
+                {
+                    bool tagCrit = false;
+                    int tagBonus = 0;
+                    appliedDamage = OwnerPlayer.PrepareWhipTagHit(summonVictim, appliedDamage,
+                        this, out tagBonus, out tagCrit, out whipTagPlan);
+                    LastWhipTagBonusApplied = tagBonus;
+                    LastWhipTagProcTriggered = whipTagPlan != null &&
+                        (whipTagPlan.DarkHarvest || whipTagPlan.Rainbow ||
+                         whipTagPlan.Firecracker || whipTagPlan.Flower ||
+                         whipTagPlan.Possession || whipTagPlan.Eel);
+                    if (tagCrit && whipTagPlan != null) whipTagPlan.Crit = true;
+                }
                 LastAppliedDamage = appliedDamage;
                 if (appliedDamage > 0)
                 {
                     // Unowned darts fired by mechanisms do not establish player participation.
                     if (target is Entity victim)
                     {
+                        bool hitCrit = DamageCalculator.RollHitCrit(Crit, CritChance);
+                        if (whipTagPlan?.Crit == true) hitCrit = true;
                         if (OwnerPlayer == null)
                             victim.ReceiveDamage(appliedDamage, kb, Knockback, Kind, playerAttack: false,
-                                respectInvincibility: !bypassGlobalIFrame, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                                respectInvincibility: !bypassGlobalIFrame, crit: hitCrit,
                                 rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                         else
+                        {
                             victim.ReceiveDamage(appliedDamage, kb, Knockback, Kind, playerAttack: true,
-                                respectInvincibility: !bypassGlobalIFrame, crit: DamageCalculator.RollHitCrit(Crit, CritChance),
+                                respectInvincibility: !bypassGlobalIFrame, crit: hitCrit,
                                 rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
+                            if (whipTagPlan != null)
+                                OwnerPlayer!.ApplyWhipTagHitEffects(victim, this,
+                                    baseDamageBeforeTagProcs, whipTagPlan);
+                        }
                     }
                     else if (target is Player playerTarget)
                     {
@@ -1078,6 +1114,14 @@ public partial class MagicProjectile : Node3D
                 }
                 if (appliedDamage > 0 && target is Entity statusVictim)
                     ApplyHitStatus(statusVictim);
+                if (appliedDamage > 0 && SpawnsBlackLightningHitParticles &&
+                    target is Entity lashVictim && GetTree()?.CurrentScene is Main lashMain)
+                {
+                    entities.bosses.DeerclopsDustBurst.Spawn(lashMain,
+                        lashVictim.GlobalPosition + Vector3.Up * 0.7f, 7,
+                        new Color(0.42f, 0.34f, 0.9f), 1.8f, 0.45f, 0.35f, 0.055f,
+                        "whip_tag_dark_harvest_proc");
+                }
                 if (AttachOnHit && target is Entity attachTarget &&
                     !attachTarget.IsDead && !attachTarget.IsQueuedForDeletion())
                 {

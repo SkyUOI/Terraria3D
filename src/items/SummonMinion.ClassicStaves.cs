@@ -714,8 +714,6 @@ public partial class SummonMinion
         dir = dir.Normalized();
         // Projectile 376: 11 px/update with extraUpdates 1 = 22 px/tick.
         float speedWorld = 11f * 2f * ClassicPxWorld * 60f;
-        int tagBonus = OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
-            ? OwnerPlayer.ReadWhipTagBonusForMinion(target, out _) : 0;
         float kb = 2f + (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer)
             ? OwnerPlayer.MinionKnockbackBonus : 0f);
         var shot = new MagicProjectile
@@ -723,7 +721,7 @@ public partial class SummonMinion
             Name = "ImpMinionShot",
             OwnerPlayer = OwnerPlayer,
             Velocity = dir * speedWorld,
-            Damage = Mathf.Max(1, BaseDamage + tagBonus),
+            Damage = Mathf.Max(1, BaseDamage),
             ApplyDamageVariance = true,
             PierceRemaining = 5,
             Knockback = kb,

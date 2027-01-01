@@ -155,11 +155,13 @@ public partial class Player
         // 3s / 180-tick hidden buffs that speed up whip attacks (see Player.WhipSpeedBonus).
         if (itemId is "SwordWhip" or "ScytheWhip" or "ThornWhip")
         {
-            if (itemId == "ScytheWhip")
-                target.SetMeta("scythe_whip_tagged", true);
             if (BuffRegistry.Exists(itemId))
                 ApplyBuff(itemId, 3f);
         }
+        // Unique WhipTagEffect proc enabling (Projectile.cs 12122-12168):
+        // FireWhip/FlowerWhip/EelWhip/MoonLordWhip enable proc on the tagged NPC;
+        // ScytheWhip always runs OnTaggedHit while tagged.
+        EnableWhipTagProcForTarget(target, itemId, expire, generation);
         WhipTagsAppliedTotal++;
     }
 

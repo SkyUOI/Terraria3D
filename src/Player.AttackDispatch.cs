@@ -666,6 +666,7 @@ public partial class Player
                 "ChristmasTreeSword" => 23f / 60f,
                 "NorthPole" => 0.50f,
                 "ScytheWhip" => 27f / 60f,
+                "FireWhip" or "RainbowWhip" or "FlowerWhip" or "EelWhip" or "MoonLordWhip" => 30f / 60f,
                 // Guided/homing core magic staves: vanilla useTime / 60.
                 "MagicMissile" => 22f / 60f,
                 "RainbowRod" => 25f / 60f,

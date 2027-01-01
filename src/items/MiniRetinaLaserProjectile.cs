@@ -211,10 +211,12 @@ public partial class MiniRetinaLaserProjectile : Node3D
             }
             int damage = Damage;
             bool crit = false;
+            WhipTagProcPlan? procPlan = null;
+            int baseDamageBeforeTagProcs = damage;
             if (OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
             {
-                int tagBonus = OwnerPlayer.ReadWhipTagBonusForMinion(hostile, out crit);
-                damage += tagBonus;
+                damage = OwnerPlayer.PrepareWhipTagHit(hostile, damage, this,
+                    out _, out crit, out procPlan);
                 if (targetCenter.DistanceTo(GlobalPosition) > 0.001f)
                     direction = (targetCenter - GlobalPosition).Normalized();
             }
@@ -223,6 +225,8 @@ public partial class MiniRetinaLaserProjectile : Node3D
             hostile.ReceiveDamage(damage, direction, 0f, DamageType.Summon, playerAttack: true,
                 respectInvincibility: true, crit: crit, rollDamageVariance: true,
                 armorPenetration: 0);
+            if (procPlan != null && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                OwnerPlayer.ApplyWhipTagHitEffects(hostile, this, baseDamageBeforeTagProcs, procPlan);
             HitsRegistered++;
             LastHitTypeId = hostile.TypeId;
             GlobalPosition = closest;

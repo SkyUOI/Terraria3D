@@ -586,6 +586,13 @@ public partial class WorldEventManager
     private int _rawMushroomTileCount;
     private int _rawGraveyardTileCount;
     private int _rawSunflowerTileCount;
+    private int _playerShimmerTileCount;
+    private int _playerDungeonTileCount;
+    private int _rawDungeonTileCount;
+    private float _sceneMetricsPlayerRow = float.NaN;
+    private bool _sceneMetricsPlayerHasDungeonWall;
+    private float _shimmerDarken;
+    private float _shimmerBrightenDelayTicks;
     private bool _sceneMetricsPlayerInOceanDepth;
     private bool _playerBehindBackwall;
     private float _outsideWeatherEffectIntensityBackingValue = 1.1f;
@@ -631,6 +638,32 @@ public partial class WorldEventManager
         ? GraveyardTileCountOverrideForTest : _playerGraveyardTileCount;
     public int EffectiveSunflowerTileCount => SunflowerTileCountOverrideForTest >= 0
         ? SunflowerTileCountOverrideForTest : _playerSunflowerTileCount;
+    public int PlayerShimmerTileCount => _playerShimmerTileCount;
+    public int PlayerDungeonTileCount => _playerDungeonTileCount;
+    public const int ShimmerTileThreshold = 300;
+    public const int DungeonTileThreshold = 250;
+    public int ShimmerTileCountOverrideForTest { get; set; } = -1;
+    public int DungeonTileCountOverrideForTest { get; set; } = -1;
+    public int EffectiveShimmerTileCount => ShimmerTileCountOverrideForTest >= 0
+        ? ShimmerTileCountOverrideForTest : _playerShimmerTileCount;
+    public int EffectiveDungeonTileCount => DungeonTileCountOverrideForTest >= 0
+        ? DungeonTileCountOverrideForTest : _playerDungeonTileCount;
+    /// <summary>Vanilla Main.worldSurface row (global max sampled surface row, without the +25 atmo margin).</summary>
+    public float SceneMetricsWorldSurfaceRow => GlobalWorldSurfaceRow - 25f;
+    public float SceneMetricsPlayerRow => _sceneMetricsPlayerRow;
+    public bool UndergroundForShimmering =>
+        !float.IsNaN(_sceneMetricsPlayerRow) &&
+        _sceneMetricsPlayerRow > SceneMetricsWorldSurfaceRow + 84f &&
+        _sceneMetricsPlayerRow < VanillaMaxTilesY() - 396f;
+    public bool SceneZoneDungeon => EffectiveDungeonTileCount >= DungeonTileThreshold &&
+        !float.IsNaN(_sceneMetricsPlayerRow) &&
+        _sceneMetricsPlayerRow > SceneMetricsWorldSurfaceRow &&
+        _sceneMetricsPlayerHasDungeonWall;
+    public bool SceneZoneShimmer => EffectiveShimmerTileCount >= ShimmerTileThreshold &&
+        UndergroundForShimmering && !SceneZoneDungeon;
+    public int ShimmerMonolithStateOverrideForTest { get; set; } = -1;
+    public float ShimmerDarken => _shimmerDarken;
+    public float ShimmerBrightenDelayTicks => _shimmerBrightenDelayTicks;
     public bool SceneZoneCorrupt => EffectiveEvilTileCount >= CorruptionTileThreshold;
     public bool SceneZoneCrimson => EffectiveBloodTileCount >= CrimsonTileThreshold;
     public bool SceneZoneHallow => EffectiveHolyTileCount >= HallowTileThreshold;
@@ -725,6 +758,12 @@ public partial class WorldEventManager
         if (main.Terrain != null && main.Player != null &&
             GodotObject.IsInstanceValid(main.Player))
             origin = main.Terrain.ToLocal(main.Player.GlobalPosition);
+        // Vanilla SceneMetrics.ScanOnScreenTiles iterates x ascending then y ascending
+        // (top->bottom); the last active fountain tile wins. Reconcile to 3D: prefer the
+        // greatest local X, then the lowest local Y (downward in tile space).
+        int foundColor = -1;
+        float bestX = float.NegativeInfinity;
+        float bestY = float.PositiveInfinity;
         foreach (Node node in tree.GetNodesInGroup("switchable_furniture"))
         {
             if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
@@ -736,10 +775,35 @@ public partial class WorldEventManager
                 if (Mathf.Abs(itemLocal.X - local.X) > 84.5f ||
                     Mathf.Abs(itemLocal.Y - local.Y) > 62.5f ||
                     Mathf.Abs(itemLocal.Z - local.Z) > 1f) continue;
+                if (itemLocal.X < bestX - 0.0001f ||
+                    (Mathf.Abs(itemLocal.X - bestX) <= 0.0001f && itemLocal.Y >= bestY))
+                    continue;
+                bestX = itemLocal.X;
+                bestY = itemLocal.Y;
+                foundColor = color;
             }
-            return color;
+            else
+            {
+                foundColor = color;
+            }
         }
-        return -1;
+        return foundColor;
+    }
+
+    /// <summary>Test helper: spawn a real switchable fountain fixture at a local position.</summary>
+    public Node? SpawnFountainForTest(string furnitureId, Vector3 localPos, bool lightOff)
+    {
+        var main = MainScene;
+        if (main?.Terrain == null) return null;
+        var cell = new Vector3I(Mathf.FloorToInt(localPos.X),
+            Mathf.FloorToInt(localPos.Y), Mathf.FloorToInt(localPos.Z));
+        var item = PlacedHouseItem.SpawnSwitchableFixture(main, furnitureId, cell, false);
+        if (item != null)
+        {
+            item.Position = main.Terrain.ToGlobal(localPos);
+            if (lightOff) item.ApplyFixtureState(true, false);
+        }
+        return item;
     }
 
     private bool IsBelowSurfaceForWaterStyle()
@@ -1866,7 +1930,12 @@ public partial class WorldEventManager
         _rawMushroomTileCount = 0;
         _rawGraveyardTileCount = 0;
         _rawSunflowerTileCount = 0;
+        _rawDungeonTileCount = 0;
+        _playerShimmerTileCount = 0;
+        _playerDungeonTileCount = 0;
         _sceneMetricsPlayerInOceanDepth = false;
+        _sceneMetricsPlayerHasDungeonWall = false;
+        _sceneMetricsPlayerRow = float.NaN;
         _rainSnowCoverage = 0f;
         var terrain = MainScene?.Terrain;
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
@@ -1909,11 +1978,15 @@ public partial class WorldEventManager
         _playerGraveyardTileCount = Math.Max(0,
             _rawGraveyardTileCount - _rawSunflowerTileCount / 2);
         _playerSunflowerTileCount = _rawSunflowerTileCount;
+        _playerDungeonTileCount = _rawDungeonTileCount;
         var scanPlayerCell = new Vector3I(
             Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y),
             Mathf.FloorToInt(local.Z));
         _sceneMetricsPlayerInOceanDepth = IsOceanDepthVoxel(
             scanPlayerCell.X, scanPlayerCell.Y, scanPlayerCell.Z);
+        _sceneMetricsPlayerRow = WorldRowAtLocalY(local.Y);
+        _sceneMetricsPlayerHasDungeonWall = HasDungeonWallAtCell(scanPlayerCell);
+        _playerShimmerTileCount = CountShimmerTilesInSceneBox(scanPlayerCell);
         // Vanilla SceneMetrics.BehindBackwall = tile.wall > 0 at the player tile.
         // 3D mapping: any background wall face adjacent to the player's voxel cell.
         _playerBehindBackwall = false;
@@ -2076,7 +2149,89 @@ public partial class WorldEventManager
             case 27:
                 _rawSunflowerTileCount++;
                 break;
+            case 41:
+            case 43:
+            case 44:
+            case 481:
+            case 482:
+            case 483:
+                _rawDungeonTileCount++;
+                break;
         }
+    }
+
+    private bool HasDungeonWallAtCell(Vector3I cell)
+    {
+        var walls = MainScene?.Walls;
+        if (walls == null) return false;
+        foreach (Vector3I normal in WallFaceNormals)
+        {
+            string wallId = walls.GetWallId(cell - normal, normal);
+            if (string.IsNullOrEmpty(wallId)) continue;
+            if (WallCatalog.TryGetWallId(wallId, out int wallType) &&
+                WallSystem.IsDungeonWallType(wallType))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Vanilla SceneMetrics counts Shimmer liquid tiles (liquid type 3) in the 169x124
+    /// zone scan. In the 3D world shimmer lives in FluidSystem static volumes and
+    /// simulation cells rather than 2D tiles, so this 3D mapping counts fluid cells
+    /// overlapping the scan X/Y rectangle (169x124) and a +/-62 cell Z band around the
+    /// player; each 3D fluid cell counts as one tile. This is an explicit irreconcilable
+    /// 3D mapping (there is no flat per-tile liquid array in a voxel world).
+    /// </summary>
+    private int CountShimmerTilesInSceneBox(Vector3I center)
+    {
+        var fluids = MainScene?.FluidSystem;
+        var terrain = MainScene?.Terrain;
+        if (fluids == null || terrain == null) return 0;
+        int halfX = SceneMetricsScanWidth / 2;
+        int halfY = SceneMetricsScanHeight / 2;
+        int halfZ = SceneMetricsScanHeight / 2;
+        int minX = center.X - halfX, maxX = center.X + halfX;
+        int minY = center.Y - halfY, maxY = center.Y + halfY;
+        int minZ = center.Z - halfZ, maxZ = center.Z + halfZ;
+        int count = 0;
+        foreach (var volume in fluids.Volumes)
+        {
+            if (volume.Type != FluidType.Shimmer) continue;
+            Aabb bounds = volume.Bounds;
+            Vector3 localMin = new(float.PositiveInfinity, float.PositiveInfinity,
+                float.PositiveInfinity);
+            Vector3 localMax = new(float.NegativeInfinity, float.NegativeInfinity,
+                float.NegativeInfinity);
+            for (int ix = 0; ix <= 1; ix++)
+                for (int iy = 0; iy <= 1; iy++)
+                    for (int iz = 0; iz <= 1; iz++)
+                    {
+                        Vector3 worldCorner = bounds.Position + new Vector3(
+                            ix == 0 ? 0f : bounds.Size.X,
+                            iy == 0 ? 0f : bounds.Size.Y,
+                            iz == 0 ? 0f : bounds.Size.Z);
+                        Vector3 localCorner = terrain.ToLocal(worldCorner);
+                        localMin = localMin.Min(localCorner);
+                        localMax = localMax.Max(localCorner);
+                    }
+            int x0 = Mathf.Max(minX, Mathf.FloorToInt(localMin.X));
+            int x1 = Mathf.Min(maxX, Mathf.CeilToInt(localMax.X) - 1);
+            int y0 = Mathf.Max(minY, Mathf.FloorToInt(localMin.Y));
+            int y1 = Mathf.Min(maxY, Mathf.CeilToInt(localMax.Y) - 1);
+            int z0 = Mathf.Max(minZ, Mathf.FloorToInt(localMin.Z));
+            int z1 = Mathf.Min(maxZ, Mathf.CeilToInt(localMax.Z) - 1);
+            if (x1 >= x0 && y1 >= y0 && z1 >= z0)
+                count += (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+        }
+        foreach (var (cell, type, level) in fluids.ExportSimulationCells())
+        {
+            if (type != (int)FluidType.Shimmer || level <= 0) continue;
+            if (cell.X < minX || cell.X > maxX || cell.Y < minY || cell.Y > maxY ||
+                cell.Z < minZ || cell.Z > maxZ) continue;
+            count++;
+        }
+        return count;
     }
 
     private void TallySandstormPaletteModel(int modelIndex)
@@ -3184,6 +3339,10 @@ public partial class WorldEventManager
                 _playerMushroomTileCount = 0;
                 _playerGraveyardTileCount = 0;
                 _playerSunflowerTileCount = 0;
+                _playerShimmerTileCount = 0;
+                _playerDungeonTileCount = 0;
+                _sceneMetricsPlayerHasDungeonWall = false;
+                _sceneMetricsPlayerRow = float.NaN;
                 _sceneMetricsPlayerInOceanDepth = false;
                 _playerBehindBackwall = false;
                 _rainSnowCoverage = 0f;
@@ -3373,16 +3532,50 @@ public partial class WorldEventManager
     private void UpdateShimmerAlpha(float ticks)
     {
         if (ticks <= 0f) return;
-        // Vanilla SceneState.UpdateShimmer flag: player shimmering, ZoneShimmer/Aether,
-        // or shimmer monolith; move 0.025/tick toward 1, 0.05/tick toward 0.
-        bool shimmering = MainScene?.FluidSystem?.PlayerShimmering == true ||
-            MainScene?.DayCycleNode?.ActiveVisualBiome is "Aether" or "Shimmer";
-        float rate = shimmering ? 0.025f : 0.05f;
-        ShimmerAlpha = Mathf.MoveToward(ShimmerAlpha, shimmering ? 1f : 0f, rate * ticks);
+        // Vanilla SceneState.UpdateShimmer:
+        // flag = ShimmerMonolithState==1 || ZoneShimmer || perspectivePlayer.shimmerMonolithShader
+        //        || (perspectivePlayer.shimmering && UndergroundForShimmering)
+        // if ShimmerMonolithState == 2 flag = false.
+        // flag: shimmerAlpha MoveTowards 1 (+0.025/tick); at >=0.5 shimmerDarken +0.025/tick
+        //       and brightenDelay = 4 ticks.
+        // else: shimmerDarken -0.05/tick; delay decrements when darken==0; shimmerAlpha
+        //       -0.05/tick only after delay reaches 0.
+        int monolithState = ShimmerMonolithStateOverrideForTest;
+        bool shimmering = SceneZoneShimmer ||
+            (MainScene?.FluidSystem?.PlayerShimmering == true && UndergroundForShimmering) ||
+            monolithState == 1;
+        if (monolithState == 2) shimmering = false;
+        if (shimmering)
+        {
+            ShimmerAlpha = Mathf.MoveToward(ShimmerAlpha, 1f, 0.025f * ticks);
+            if (ShimmerAlpha >= 0.5f)
+            {
+                _shimmerDarken = Mathf.MoveToward(_shimmerDarken, 1f, 0.025f * ticks);
+                _shimmerBrightenDelayTicks = 4f;
+            }
+            return;
+        }
+        _shimmerDarken = Mathf.MoveToward(_shimmerDarken, 0f, 0.05f * ticks);
+        if (_shimmerDarken <= 0f)
+            _shimmerBrightenDelayTicks = Mathf.MoveToward(
+                _shimmerBrightenDelayTicks, 0f, ticks);
+        if (_shimmerBrightenDelayTicks <= 0f)
+            ShimmerAlpha = Mathf.MoveToward(ShimmerAlpha, 0f, 0.05f * ticks);
     }
 
     public void SetShimmerAlphaForTest(float alpha) =>
         ShimmerAlpha = Mathf.Clamp(alpha, 0f, 1f);
+    public void AdvanceShimmerAlphaForTest(float seconds) =>
+        UpdateShimmerAlpha(Mathf.Max(0f, seconds * 60f));
+    public void ResetShimmerSceneStateForTest()
+    {
+        ShimmerAlpha = 0f;
+        _shimmerDarken = 0f;
+        _shimmerBrightenDelayTicks = 0f;
+        ShimmerMonolithStateOverrideForTest = -1;
+        ShimmerTileCountOverrideForTest = -1;
+        DungeonTileCountOverrideForTest = -1;
+    }
 
     /// <summary>
     /// Vanilla Main.updateCloudLayer: cloudBGActive counts down through negative idle

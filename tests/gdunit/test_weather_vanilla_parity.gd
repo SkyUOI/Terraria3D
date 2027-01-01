@@ -944,6 +944,122 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	assert_int(int(events.PlayerSnowTileCount)).override_failure_message(
 		"SceneMetrics nearest-slice priority must prefer center Z").is_equal(
 			baseline_snow + 1)
+	# Round 71: SceneMetrics liquid/shimmer + dungeon zone flags.
+	events.ResetShimmerSceneStateForTest()
+	events.ClearSceneMetricsTileCountsForTest()
+	events.ClearSceneMetricsMixedTileCountsForTest()
+	var shimmer_y := probe_y - 120
+	var shimmer_local := Vector3(ocean_x, shimmer_y, 0)
+	player.global_position = terrain.to_global(shimmer_local)
+	for _i in range(30):
+		await get_tree().physics_frame
+	world.FluidSystem.AddFluidBox("R71Shimmer", 4, terrain.to_global(shimmer_local),
+		Vector3(10.0, 2.0, 10.0))
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerShimmerTileCount)).override_failure_message(
+		"3D shimmer fluid cells in the 169x124xZ scan box must count as ShimmerTileCount").is_greater_equal(300)
+	assert_bool(bool(events.UndergroundForShimmering)).override_failure_message(
+		"Shimmer player row must satisfy worldSurface+84 < row < maxTilesY-396").is_true()
+	assert_bool(bool(events.SceneZoneShimmer)).override_failure_message(
+		"ShimmerTileCount >= 300 underground outside dungeon must set ZoneShimmer").is_true()
+	var shimmer_cell := Vector3i(terrain.to_local(player.global_position).floor())
+	world.Walls.PlaceWall(shimmer_cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0),
+		"BlueBrickWallUnsafe")
+	events.DungeonTileCountOverrideForTest = 250
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(events.SceneZoneDungeon)).override_failure_message(
+		"DungeonTileCount >= 250 below surface with dungeon wall must set ZoneDungeon").is_true()
+	assert_bool(bool(events.SceneZoneShimmer)).override_failure_message(
+		"ZoneDungeon must suppress ZoneShimmer").is_false()
+	world.Walls.RemoveWall(shimmer_cell - Vector3i(1, 0, 0), Vector3i(1, 0, 0))
+	events.DungeonTileCountOverrideForTest = -1
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(events.SceneZoneShimmer)).is_true()
+	# SceneState.UpdateShimmer exact easing/darken/brighten-delay and monolith state.
+	events.ResetShimmerSceneStateForTest()
+	events.ShimmerTileCountOverrideForTest = 300
+	for _i in range(20):
+		events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerAlpha)).override_failure_message(
+		"20 ticks shimmerAlpha = 20*0.025 = 0.5").is_equal_approx(0.5, 0.001)
+	assert_float(float(events.ShimmerDarken)).override_failure_message(
+		"shimmerDarken starts only once shimmerAlpha >= 0.5").is_equal_approx(0.025, 0.001)
+	assert_float(float(events.ShimmerBrightenDelayTicks)).is_equal_approx(4.0, 0.001)
+	events.ShimmerTileCountOverrideForTest = 0
+	events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerDarken)).is_equal_approx(0.0, 0.001)
+	assert_float(float(events.ShimmerAlpha)).is_equal_approx(0.5, 0.001)
+	for _i in range(2):
+		events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerAlpha)).override_failure_message(
+		"brightenDelay 4 ticks holds shimmerAlpha while darken decays").is_equal_approx(0.5, 0.001)
+	events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerAlpha)).override_failure_message(
+		"After darken==0 brightenDelay reaches 0, shimmerAlpha decays 0.05/tick").is_equal_approx(0.45, 0.001)
+	events.ResetShimmerSceneStateForTest()
+	events.ShimmerMonolithStateOverrideForTest = 1
+	events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerAlpha)).override_failure_message(
+		"Shader monolith state 1 enables shimmerAlpha").is_equal_approx(0.025, 0.001)
+	events.SetShimmerAlphaForTest(0.0)
+	events.ShimmerMonolithStateOverrideForTest = 2
+	events.ShimmerTileCountOverrideForTest = 300
+	events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerAlpha)).override_failure_message(
+		"Shader monolith state 2 forces shimmer flag false even with ZoneShimmer").is_equal_approx(0.0, 0.001)
+	events.ResetShimmerSceneStateForTest()
+	# SceneMetrics.ActiveFountainColor all 10 vanilla fountain frames and scan bounds.
+	player.global_position = terrain.to_global(Vector3(ocean_x, probe_y, 0))
+	for _i in range(20):
+		await get_tree().physics_frame
+	var fountain_local: Vector3 = terrain.to_local(player.global_position)
+	var fountain_pairs := [
+		["PureWaterFountain", 0], ["DesertWaterFountain", 12],
+		["JungleWaterFountain", 3], ["IcyWaterFountain", 5],
+		["CorruptWaterFountain", 2], ["CrimsonWaterFountain", 10],
+		["HallowedWaterFountain", 4], ["BloodWaterFountain", 9],
+		["CavernFountain", 8], ["OasisFountain", 6],
+	]
+	for pair in fountain_pairs:
+		var fixture = events.SpawnFountainForTest(str(pair[0]),
+			fountain_local + Vector3(8.0, 0.0, 0.0), false)
+		assert_object(fixture).override_failure_message(
+			"Fountain fixture %s must spawn" % pair[0]).is_not_null()
+		await get_tree().process_frame
+		assert_int(events.FindActiveFountainColor()).override_failure_message(
+			"%s must map to ActiveFountainColor %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
+		assert_int(events.CalculateWaterStyle()).override_failure_message(
+			"Active fountain must override CalculateWaterStyle to %d" % pair[1]).is_equal(int(pair[1]))
+		fixture.queue_free()
+		await get_tree().process_frame
+	# Out-of-range fixture is not scanned; switched-off fountain has frameY < 72.
+	var far_fixture = events.SpawnFountainForTest("DesertWaterFountain",
+		fountain_local + Vector3(120.0, 0.0, 0.0), false)
+	assert_object(far_fixture).is_not_null()
+	await get_tree().process_frame
+	assert_int(events.FindActiveFountainColor()).is_equal(-1)
+	far_fixture.queue_free()
+	await get_tree().process_frame
+	var off_fixture = events.SpawnFountainForTest("JungleWaterFountain",
+		fountain_local + Vector3(8.0, 0.0, 0.0), true)
+	assert_object(off_fixture).is_not_null()
+	await get_tree().process_frame
+	assert_int(events.FindActiveFountainColor()).is_equal(-1)
+	off_fixture.queue_free()
+	await get_tree().process_frame
+	# Multiple active fountains: vanilla x/y scan order makes the greatest X win.
+	var left_fixture = events.SpawnFountainForTest("PureWaterFountain",
+		fountain_local + Vector3(4.0, 0.0, 0.0), false)
+	var right_fixture = events.SpawnFountainForTest("BloodWaterFountain",
+		fountain_local + Vector3(16.0, 0.0, 0.0), false)
+	assert_object(left_fixture).is_not_null()
+	assert_object(right_fixture).is_not_null()
+	await get_tree().process_frame
+	assert_int(events.FindActiveFountainColor()).override_failure_message(
+		"Last fountain in vanilla tile scan order (greatest local X) wins").is_equal(9)
+	left_fixture.queue_free()
+	right_fixture.queue_free()
+	await get_tree().process_frame
 	await Helper.dispose_world(self, world)
 
 

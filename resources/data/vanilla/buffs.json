@@ -509,6 +509,18 @@
         "healthRegenPerSec": 2
       }
     },
+    "CoolWhip": {
+      "name": "A Nice Buff",
+      "category": "Buff",
+      "defaultDuration": 3,
+      "cancelable": false
+    },
+    "CobWhip": {
+      "name": "Whip Spider",
+      "category": "Buff",
+      "defaultDuration": 3,
+      "cancelable": false
+    },
     "ScytheWhip": {
       "name": "Harvest Time",
       "category": "Buff",

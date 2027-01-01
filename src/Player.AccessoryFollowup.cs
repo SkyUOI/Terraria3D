@@ -162,6 +162,7 @@ public partial class Player
         // FireWhip/FlowerWhip/EelWhip/MoonLordWhip enable proc on the tagged NPC;
         // ScytheWhip always runs OnTaggedHit while tagged.
         EnableWhipTagProcForTarget(target, itemId, expire, generation);
+        ApplyWhipSpecialOnHit(target, itemId);
         WhipTagsAppliedTotal++;
     }
 

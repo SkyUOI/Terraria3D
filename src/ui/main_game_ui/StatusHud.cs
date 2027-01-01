@@ -105,6 +105,8 @@ public partial class MainGameUi
         ["MoonBite"] = (145, "MoonLeech"),
         ["Oiled"] = (204, "Oiled"),
         ["BallistaPanic"] = (205, "BallistaPanic"),
+        ["CoolWhip"] = (312, "CoolWhipPlayerBuff"),
+        ["CobWhip"] = (365, "CobWhipPlayerBuff"),
         ["ScytheWhip"] = (311, "ScytheWhipPlayerBuff"),
         ["SwordWhip"] = (308, "SwordWhipPlayerBuff"),
         ["ThornWhip"] = (314, "ThornWhipPlayerBuff"),

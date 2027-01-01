@@ -101,6 +101,9 @@ public partial class Player
     public int SoulDrainHealingTotal { get; private set; }
     public int SharpTearsCastsForTest { get; private set; }
     public float SharpTearsScaleOverrideForTest { get; set; } = -1f;
+    public int SkyFractureSpawnAttemptsForTest { get; private set; }
+    public float SkyFractureInitialAngleOverrideForTest { get; set; } = -9999f;
+    public float SkyFractureRadiusPxOverrideForTest { get; set; } = -1f;
     private float _soulDrainHealAccumulator;
 
     /// <summary>
@@ -356,6 +359,18 @@ public partial class Player
         return projectile;
     }
 
+    private bool IsSkyFractureLineBlocked(Vector3 from, Vector3 to)
+    {
+        if (_main?.Terrain == null) return false;
+        Vector3 delta = to - from;
+        float distance = delta.Length();
+        if (distance <= 1e-4f) return false;
+        using var tool = _main.Terrain.GetVoxelTool();
+        if (tool == null) return false;
+        var hit = tool.Raycast(from, delta / distance, distance + 0.04f);
+        return hit != null;
+    }
+
     private Vector3 ResolveMagicAimPoint(float maxBlocks, float fallbackDistance)
     {
         if (_main?.Terrain != null)
@@ -489,15 +504,36 @@ public partial class Player
             float maxOffset = def.RandomSpawnOffsetMaxPx;
             if (def.ItemId == "SkyFracture")
             {
-                float radius = Mathf.Lerp(minOffset, maxOffset, GD.Randf()) * MagicWeaponCatalog.WorldUnitsPerPixel;
-                float angle = GD.Randf() * Mathf.Tau;
-                Vector3 radial = (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)).Normalized();
                 Vector3 playerCenter = GlobalPosition + Vector3.Up * 1.2f;
-                spawnPos = playerCenter + radial * radius;
-                Vector3 target = cameraPosition + forward * 12f;
-                Vector3 toTarget = target - spawnPos;
-                direction = toTarget.LengthSquared() > 0.001f
-                    ? toTarget.Normalized().Lerp(forward, 0.25f).Normalized()
+                Vector3 target = ResolveMagicAimPoint(48f, 12f);
+                float angle = SkyFractureInitialAngleOverrideForTest > -9000f
+                    ? SkyFractureInitialAngleOverrideForTest
+                    : GD.Randf() * Mathf.Tau;
+                float radiusPx = SkyFractureRadiusPxOverrideForTest > 0f
+                    ? SkyFractureRadiusPxOverrideForTest
+                    : Mathf.Lerp(minOffset, maxOffset, GD.Randf());
+                Vector3 radial = (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)).Normalized();
+                Vector3 candidate = playerCenter + radial * (radiusPx * MagicWeaponCatalog.WorldUnitsPerPixel);
+                int attempts = 0;
+                for (int attempt = 0; attempt < 50; attempt++)
+                {
+                    if (attempt > 0)
+                    {
+                        angle = GD.Randf() * Mathf.Tau;
+                        radiusPx = Mathf.Lerp(minOffset, maxOffset, GD.Randf());
+                        radial = (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)).Normalized();
+                        candidate = playerCenter + radial * (radiusPx * MagicWeaponCatalog.WorldUnitsPerPixel);
+                    }
+                    attempts++;
+                    // Vanilla Collision.CanHit(playerCenter, candidate + radial*8px).
+                    Vector3 probeEnd = candidate + radial * (8f * MagicWeaponCatalog.WorldUnitsPerPixel);
+                    if (!IsSkyFractureLineBlocked(playerCenter, probeEnd)) break;
+                }
+                SkyFractureSpawnAttemptsForTest = attempts;
+                spawnPos = candidate;
+                direction = target - spawnPos;
+                direction = direction.LengthSquared() > 0.001f
+                    ? direction.Normalized().Lerp(forward, 0.25f).Normalized()
                     : forward;
             }
             else

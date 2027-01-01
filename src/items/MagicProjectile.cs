@@ -302,6 +302,11 @@ public partial class MagicProjectile : Node3D
     public bool HasExploded { get; private set; }
     public int ExplosionHits { get; private set; }
     public int ExplosionsTriggered { get; private set; }
+    public int InfernoFieldsSpawned { get; private set; }
+    public int StaticSpriteFrame { get; private set; } = -1;
+    public int SkyFractureBurstDustParticlesSpawned { get; private set; }
+    public int FirstUpdateSoundCount { get; private set; }
+    private bool _skyFractureFirstUpdateApplied;
     public int ToxicCloudsSpawned { get; private set; }
     private bool _toxicCloudsSpawned;
 
@@ -440,6 +445,9 @@ public partial class MagicProjectile : Node3D
             if (frames.Length > 0)
             {
                 int count = Mathf.Min(frames.Length, totalFrames);
+                bool staticSkyFracture = SpriteName == "Projectile_660";
+                int idleFrame = staticSkyFracture ? GD.RandRange(0, count - 1) : 0;
+                if (staticSkyFracture) StaticSpriteFrame = idleFrame;
                 AddChild(new Hd2dSprite
                 {
                     Name = "ProjectileSprite",
@@ -448,17 +456,17 @@ public partial class MagicProjectile : Node3D
                     SheetColumns = columns,
                     SheetRows = rows,
                     ColumnMajorFrames = SpriteColumnMajor,
-                    IdleFrame = 0,
+                    IdleFrame = idleFrame,
                     WalkStartFrame = 0,
-                    WalkFrameCount = count > 1 ? count : 0,
+                    WalkFrameCount = staticSkyFracture ? 0 : (count > 1 ? count : 0),
                     AnimationFps = SpriteFps,
                     PixelWorldSize = SpritePixelWorldSize,
                     BottomOffsetY = -frames[0].Height * SpritePixelWorldSize * 0.5f,
-                    AlwaysAnimate = count > 1,
+                    AlwaysAnimate = !staticSkyFracture && count > 1,
                 });
             }
         }
-        if (GetChildCount() == 0)
+        if (GetChildCount() == 0 && SourceItemId != "InfernoFork")
         {
             var mesh = new MeshInstance3D
             {
@@ -656,6 +664,11 @@ public partial class MagicProjectile : Node3D
         _age += dt;
         _ageTicksExact += dt * 60f;
         AgeTicks = (int)_ageTicksExact;
+        if (!_skyFractureFirstUpdateApplied && SpriteName == "Projectile_660")
+        {
+            _skyFractureFirstUpdateApplied = true;
+            ApplySkyFractureFirstUpdate();
+        }
         UpdateWeatherPainWindSound();
         if (_attachedTarget != null)
         {
@@ -1842,10 +1855,59 @@ public partial class MagicProjectile : Node3D
         if (SourceItemId == "DayBreak" && OwnerPlayer != null &&
             GodotObject.IsInstanceValid(OwnerPlayer))
             OwnerPlayer.SpawnDaybreakExplosion(GlobalPosition, Damage, 10f, ArmorPenetration);
-        if (ExplodeOnDeath)
+        if (SourceItemId == "InfernoFork")
+            SpawnInfernoForkField();
+        else if (ExplodeOnDeath)
             TriggerExplosion();
         ApplyFinishEffects();
         QueueFree();
+    }
+
+    /// <summary>Vanilla Projectile 295 Kill spawns the lingering Projectile 296 field.</summary>
+    private void SpawnInfernoForkField()
+    {
+        if (GetTree()?.CurrentScene is not Main main) return;
+        if (main.Network?.IsClient == true) return;
+        var field = new InfernoForkField
+        {
+            Name = "InfernoForkField296",
+            OwnerPlayer = OwnerPlayer!,
+            Damage = Mathf.Max(1, ExplosionDamage),
+            Knockback = Knockback,
+            CritChance = CritChance,
+            ApplyDamageVariance = ApplyDamageVariance,
+            ArmorPenetration = ArmorPenetration,
+            Radius = ExplosionRadius > 0f ? ExplosionRadius : InfernoForkField.DefaultRadius,
+            BuffId = string.IsNullOrEmpty(ExplosionBuffId) ? "OnFire3" : ExplosionBuffId,
+            BuffSecondsMin = ExplosionBuffSeconds > 0f ? ExplosionBuffSeconds : 8f,
+            BuffSecondsMax = ExplosionBuffSecondsMax > 0f ? ExplosionBuffSecondsMax : 16f,
+            DustColor = ExplosionColor,
+        };
+        main.AddChild(field);
+        field.GlobalPosition = GlobalPosition;
+        InfernoFieldsSpawned++;
+    }
+
+    /// <summary>
+    /// Vanilla Projectile 660 first update: alpha 255 -> 0, SoundID.Item9, scale 1.1,
+    /// random static frame 0..13, and a 16-Dust-180 ring around the projectile.
+    /// </summary>
+    private void ApplySkyFractureFirstUpdate()
+    {
+        CurrentScale = 1.1f;
+        Scale = Vector3.One * CurrentScale;
+        if (GetTree()?.CurrentScene is Main main && main.Network?.IsClient != true)
+        {
+            var burst = entities.VanillaDustBurst.Spawn(main, GlobalPosition, 180, 16,
+                1.0f, 0.35f, 0.35f, 1.0f, "sky_fracture_spawn", noGravity: true);
+            if (burst != null) SkyFractureBurstDustParticlesSpawned = 16;
+        }
+        if (SoundManager.PlaySoundIdStyle("Item9", GlobalPosition) ||
+            SoundManager.TryPlayLegacyNamedCue("Item_9", GlobalPosition))
+        {
+            SpawnSoundPlayed = true;
+            FirstUpdateSoundCount++;
+        }
     }
 
     private void ApplyFinishEffects()

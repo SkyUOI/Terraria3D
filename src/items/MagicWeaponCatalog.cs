@@ -369,8 +369,9 @@ public static class MagicWeaponCatalog
             },
 
             // Item 1445 Inferno Fork: mana 18, shoot 295, shootSpeed 8, useTime 30.
-            // Projectile 295 aiStyle 50: OnFire3 (buff 323) for 8-16s; Kill spawns Projectile 296
-            // (150x150 px hitbox, 75% damage) with the same OnFire3.
+            // Projectile 295 aiStyle 50: OnFire3 (buff 323) for 8-16s; Kill spawns the
+            // lingering InfernoForkField Projectile 296 (150x150 px, 75% damage, 136
+            // ticks, Dust174 ring, repeat hits respecting i-frames).
             new()
             {
                 ItemId = "InfernoFork", Knockback = 5f, ManaCost = 18, UseTimeTicks = 30, ProjectileId = 295,
@@ -494,8 +495,10 @@ public static class MagicWeaponCatalog
             // Item 3377 Amber Staff listed above with gem staves.
 
             // Item 3787 Sky Fracture: mana 17, shoot 660, shootSpeed 8.75, useTime 4.
-            // Player.Shoot spawns Projectile 660 20-60 px around the player aiming at the cursor;
-            // extraUpdates 1, timeLeft 600, penetrate 1.
+            // Player.Shoot spawns Projectile 660 20-60 px around the player aiming at
+            // the cursor with up to 50 terrain-LOS retries and a 25% firing-direction
+            // blend; extraUpdates 1, timeLeft 600, penetrate 1. First update plays
+            // Item9, emits 16 Dust180 puffs, sets scale 1.1 and picks a static 0..13 frame.
             new()
             {
                 ItemId = "SkyFracture", Knockback = 6f, ManaCost = 17, UseTimeTicks = 4, ProjectileId = 660,

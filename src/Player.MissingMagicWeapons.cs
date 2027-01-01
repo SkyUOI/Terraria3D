@@ -55,6 +55,11 @@ public partial class Player
             SpawnSharpTears(def, baseDamage);
             return true;
         }
+        if (def.ItemId is "NettleBurst" or "CrystalVileShard")
+        {
+            SpawnMagicChainWeapon(def.ItemId, baseDamage, def.Knockback);
+            return true;
+        }
 
         if (def.HazardKind == MagicHazardKind.ShadowbeamBeam)
         {

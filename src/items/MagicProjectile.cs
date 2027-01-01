@@ -609,22 +609,6 @@ public partial class MagicProjectile : Node3D
                     CollisionRadius = 0.45f;
                     DieOnTerrain = true;
                     break;
-                case "NettleBurst":
-                    // Item 788 shoots Projectile 150 (aiStyle 4 chain): penetrate -1,
-                    // tileCollide false; approximate 8-chain segments as one 0.8s piercing shard.
-                    SpriteName = "Projectile_150";
-                    SpriteFrames = 1;
-                    SpriteColumns = 1;
-                    SpriteRows = 1;
-                    SpritePixelWorldSize = 0.03f;
-                    SpriteFps = 10f;
-                    if (Velocity.LengthSquared() > 0.0001f)
-                        Velocity = Velocity.Normalized() * (32f * (0.5f / 16f) * 60f);
-                    PierceRemaining = int.MaxValue;
-                    LifeSeconds = 48f / 60f;
-                    CollisionRadius = 0.8f;
-                    DieOnTerrain = false;
-                    break;
                 case "RazorbladeTyphoon":
                     // Item 2622 shoots Projectile 409: penetrate -1, timeLeft 300 with
                     // extraUpdates 2 (1.667s), unlimited tile bounces at full speed.

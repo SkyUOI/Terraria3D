@@ -241,11 +241,13 @@ func test_catalog_projectile_assets_and_stats() -> void:
 	var shard = _cast(player, "CrystalVileShard", 25)
 	assert_object(shard).is_not_null()
 	if shard != null:
+		assert_str(str(shard.ChainKind)).is_equal("CrystalVileShard")
 		assert_float(shard.Velocity.length()).is_equal_approx(60.0, 0.01)
 		assert_int(shard.PierceRemaining).is_greater(1000000)
 		assert_int(shard.ArmorPenetration).is_equal(10)
 		assert_bool(shard.DieOnTerrain).is_false()
-		assert_float(shard.LifeSeconds).is_equal_approx(0.8, 0.01)
+		assert_int(int(shard.RootTypeId)).is_equal(494)
+		assert_int(int(shard.SegmentCount)).is_equal(1)
 	await _clear_combat()
 
 	var hex = _cast(player, "ShadowFlameHexDoll", 32)
@@ -550,6 +552,7 @@ func test_catalog_weapons_dispatch_through_item_use() -> void:
 		"SpectreStaff": [15, 24],
 		"VenomStaff": [25, 30],
 		"CrystalVileShard": [13, 33],
+		"NettleBurst": [12, 25],
 		"ShadowFlameHexDoll": [6, 7],
 		"SkyFracture": [17, 4],
 		"NimbusRod": [30, 22],
@@ -809,7 +812,7 @@ func test_legacy_magic_spec_projectile_upgrades() -> void:
 		assert_int(spark.PierceRemaining).is_equal(2)
 		assert_float(spark.LifeSeconds).is_equal_approx(60.0, 0.01)
 	await _clear_combat()
-	# Nettle Burst: chain approximation (fast, infinite pierce, 0.8s, ignores terrain).
+	# Nettle Burst: aiStyle 4 chain root Projectile 150 (infinite pierce, 32 px/tick spacing).
 	player.ClearMainInventory()
 	player.GiveItem("NettleBurst", 1)
 	assert_bool(player.SelectItemById("NettleBurst")).is_true()
@@ -822,8 +825,9 @@ func test_legacy_magic_spec_projectile_upgrades() -> void:
 		assert_str(str(nettle.SpriteName)).is_equal("Projectile_150")
 		assert_float(nettle.Velocity.length()).is_equal_approx(60.0, 0.01)
 		assert_int(nettle.PierceRemaining).is_greater(1000000)
-		assert_float(nettle.LifeSeconds).is_equal_approx(0.8, 0.01)
+		assert_int(nettle.ArmorPenetration).is_equal(10)
 		assert_bool(nettle.DieOnTerrain).is_false()
+		assert_str(str(nettle.ChainKind)).is_equal("NettleBurst")
 	await _clear_combat()
 	# Razorblade Typhoon: infinite pierce, 1.667s, unlimited full-speed terrain bounce.
 	player.ClearMainInventory()

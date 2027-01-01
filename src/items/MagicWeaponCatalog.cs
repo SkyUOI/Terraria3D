@@ -448,17 +448,30 @@ public static class MagicWeaponCatalog
                 SpriteName = "", SpritePixelWorldSize = 0.03f, SpriteFps = 8f,
             },
 
+            // Item 788 Nettle Burst: mana 12, useTime/Animation 25, shoot 150, shootSpeed 32,
+            // damage 35, knockBack 1, autoReuse. Projectile chain 150-152 aiStyle 4 is
+            // handled by ChainMagicProjectile (alternating 150/151, final 152, 4-update
+            // segment growth, 75/3 alpha phase rates, root +10 armor penetration).
+            new()
+            {
+                ItemId = "NettleBurst", Knockback = 1f, ManaCost = 12, UseTimeTicks = 25, ProjectileId = 150,
+                Color = new Color(0.45f, 0.9f, 0.3f), Pierce = int.MaxValue,
+                ShootSpeedPxPerTick = 32f, LifeSeconds = 133f / 60f, CollisionRadius = 0.4375f,
+                ArmorPenetration = 10f, DieOnTerrain = false,
+                SpriteName = "Projectile_150", SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 12f,
+            },
+
             // Item 3051 Crystal Vile Shard: mana 13, shoot 494, shootSpeed 32, useTime 33.
-            // Projectile 494 chain (aiStyle 4): penetrate -1, tileCollide false, armorPen +10;
-            // 8-9 chained shard segments each travel ~6 ticks. Modelled as one fast piercing
-            // shard lasting 48 ticks (8 segments) with no terrain collision.
+            // Projectile chain 494->493 aiStyle 4 is handled by ChainMagicProjectile
+            // (3-update segment growth, 8-9 segments, final 493 1.25x damage/knockback,
+            // root +10 armor penetration, 100/4 alpha phase rates).
             new()
             {
                 ItemId = "CrystalVileShard", Knockback = 3f, ManaCost = 13, UseTimeTicks = 33, ProjectileId = 494,
                 Color = new Color(0.78f, 0.45f, 1.0f), Pierce = int.MaxValue,
-                ShootSpeedPxPerTick = 32f, LifeSeconds = 48f / 60f, CollisionRadius = 0.8f,
+                ShootSpeedPxPerTick = 32f, LifeSeconds = 90f / 60f, CollisionRadius = 0.5f,
                 ArmorPenetration = 10f, DieOnTerrain = false,
-                SpriteName = "Projectile_494", SpritePixelWorldSize = 0.032f, SpriteFps = 12f,
+                SpriteName = "Projectile_494", SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 12f,
             },
 
             // Item 3053 Shadowflame Hex Doll: mana 6, shoot 496, shootSpeed 9, useTime 7.

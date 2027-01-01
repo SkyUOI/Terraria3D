@@ -1090,6 +1090,7 @@ public partial class Player : CharacterBody3D, IDamageable
             return;
         }
         Move(delta);
+        UpdateWingVisuals();
         UpdatePsychoKnifeStealth((float)delta);
         if (_tileContactDamageTicks > 0) _tileContactDamageTicks--;
         using var physicsVoxelTool = _main?.Terrain?.GetVoxelTool();

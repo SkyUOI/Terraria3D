@@ -26,6 +26,9 @@ public partial class Player
 
     private float _wingTime;
     private bool _wingFlightActive;
+    private bool _wingLastHoldingUp;
+    private bool _wingLastHoldingDown;
+    private bool _wingLastMovingHorizontal;
 
     public bool HasWingAccessory => Equipment.HasWingAccessory;
     public int ActiveWingSlot => Equipment.TryGetActiveWing(out var wing) ? wing.WingSlot : 0;
@@ -73,6 +76,10 @@ public partial class Player
     {
         _wingTime = 0f;
         _wingFlightActive = false;
+        _wingLastHoldingUp = false;
+        _wingLastHoldingDown = false;
+        _wingLastMovingHorizontal = false;
+        ResetWingVisualsForTest();
     }
 
     /// <summary>
@@ -114,6 +121,9 @@ public partial class Player
 
         _wingFlightActive = true;
         bool movingHorizontal = direction.LengthSquared() > 0.01f;
+        _wingLastHoldingUp = holdingUp;
+        _wingLastHoldingDown = holdingDown;
+        _wingLastMovingHorizontal = movingHorizontal;
         ApplyWingMovement(ref velocity, wing.WingSlot, jumpHeld, holdingUp, holdingDown,
             movingHorizontal, jumpSpeedWorld, gravitySign);
         ApplyWingHoverDownClamp(ref velocity, wing.WingSlot, jumpHeld, holdingDown, gravitySign);

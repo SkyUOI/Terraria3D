@@ -363,9 +363,13 @@ public partial class Player
 
         if (type.Category == ItemCategory.Weapon || type.Category == ItemCategory.Tool)
         {
-            // Keybrand (671): while Projectile 1074 is active, vanilla
-            // ItemCheck_CanUseItem blocks a new swing and pressing Use recalls it.
-            if (selected.ItemId == KeybrandItemId && TryInterceptKeybrandRecall())
+            // Keybrand (671) / Phaseblades & Phasesabers: pressing Use while a
+            // phaseblade-family projectile is active recalls it; vanilla
+            // ItemCheck_CanUseItem blocks a new swing while the selected item's
+            // exact shoot projectile type is active.
+            if (selected.ItemId != null &&
+                (selected.ItemId == KeybrandItemId || TryGetPhasebladeSpec(selected.ItemId, out _)) &&
+                TryInterceptThrowableSwordRecall(selected.ItemId))
                 return;
             // Beenade (Item 1130): thrown consumable, useTime 15, shootSpeed 6,
             // Projectile 183, ranged damage 12, knockback 1, no melee swing.
@@ -508,6 +512,14 @@ public partial class Player
                     Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId != null &&
+                TryGetPhasebladeSpec(selected.ItemId, out var phasebladeAnimationSpec))
+            {
+                // Phaseblade useAnimation 18 / Phasesaber 16, melee speed scaled.
+                _swingDuration = phasebladeAnimationSpec.UseAnimationTicks / 60f /
+                    Math.Max(0.25f, (1f + prefixSpeed) * meleeSpeed);
+                _swingTimer = _swingDuration;
+            }
             if (selected.ItemId == FlyingKnifeItemId)
             {
                 // Vanilla Item 3030 useAnimation 15, melee speed scaled.
@@ -639,6 +651,9 @@ public partial class Player
                 baseCooldown = classicUseTicks / 60f;
             if (MagicWeaponCatalog.TryGetUseTimeSeconds(selected.ItemId, out float catalogUseCooldown))
                 baseCooldown = catalogUseCooldown;
+            if (selected.ItemId != null &&
+                TryGetPhasebladeSpec(selected.ItemId, out var phasebladeUseSpec))
+                baseCooldown = phasebladeUseSpec.UseTimeTicks / 60f;
             // Vanilla whip refire follows itemAnimation (Projectile.MatchItemTimeToItemAnimation),
             // so the whip speed bonus scales the whip use cooldown too.
             if (isWhipItem)
@@ -650,6 +665,7 @@ public partial class Player
                 "Starfury" or "TerraBlade" or "Meowmere" or "StarWrath" or
                 "Arkhalis" or "Terragrim" or "NightsEdge" or "Excalibur" or
                 "PiercingStarlight" or "Keybrand" ||
+                (selected.ItemId != null && TryGetPhasebladeSpec(selected.ItemId, out _)) ||
                 TryGetClassicSwordTiming(selected.ItemId, out _, out _) ||
                 TryGetShortsword(selected.ItemId, out _);
             if (isMiningTool)
@@ -952,10 +968,11 @@ public partial class Player
             }
 
             PlayItemUseOrSwing(selected);
-            // Keybrand (671): releasing Use while this swing is active throws
-            // Projectile 1074 (ShootsOnUseRelease).
-            if (selected.ItemId == KeybrandItemId)
-                NotifyKeybrandSwingStarted();
+            // Keybrand (671) and Phaseblades/Phasesabers: releasing Use while this
+            // swing is active throws the weapon projectile (ShootsOnUseRelease).
+            if (selected.ItemId != null &&
+                (selected.ItemId == KeybrandItemId || TryGetPhasebladeSpec(selected.ItemId, out _)))
+                NotifyThrowableSwordSwingStarted();
 
             bool isWhip = selected.ItemId != null && selected.ItemId.EndsWith("Whip", StringComparison.Ordinal);
             if (!isWhip && IsDontStarveMeleeWeapon(selected.ItemId))
@@ -1001,8 +1018,10 @@ public partial class Player
                     if (isWhip && !whipHitIds.Add(collider.GetInstanceId()))
                         continue;
                     int critChance = weaponCritBonus + MeleeCritChance;
-                    // Vanilla Player.meleeCrit base 4 + Item.crit 16 on Keybrand.
-                    if (!isWhip && selected.ItemId == KeybrandItemId)
+                    // Vanilla Player.meleeCrit base 4 (Keybrand adds Item.crit 16;
+                    // Phaseblade/Phasesaber items add Item.crit 0 -> 4% total).
+                    if (!isWhip && selected.ItemId != null &&
+                        (selected.ItemId == KeybrandItemId || TryGetPhasebladeSpec(selected.ItemId, out _)))
                         critChance += 4;
                     if (!isWhip && selected.ItemId == "PsychoKnife")
                         critChance = Mathf.Min(100, critChance + PsychoStealthBonusCrit);
@@ -1074,6 +1093,10 @@ public partial class Player
                             knockbackDir, damage);
                     if (!isWhip && selected.ItemId == KeybrandItemId && target is Entity keybrandHit)
                         EmitKeybrandDirectHitDust(keybrandHit);
+                    if (!isWhip && selected.ItemId != null &&
+                        TryGetPhasebladeSpec(selected.ItemId, out var phasebladeHitSpec) &&
+                        target is Entity phasebladeHit)
+                        EmitPhasebladeDirectHitDust(phasebladeHit, phasebladeHitSpec.ProjectileId);
 
                     GD.Print($"[Player] Hit {collider.Name} for {damage} damage");
                     hitEntity = true;

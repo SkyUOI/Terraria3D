@@ -52,8 +52,8 @@ public partial class Player
     public int HarpoonShotsFiredForTest { get; private set; }
     public float HarpoonBleedDurationOverrideForTest { get; set; } = -1f;
 
-    private bool _keybrandSwingThrowPending;
-    private Timer? _keybrandReleaseTimer;
+    private bool _throwableSwordSwingPending;
+    private Timer? _throwableSwordReleaseTimer;
 
     public void ResetFlyingKnifeKeybrandHarpoonForTest()
     {
@@ -64,16 +64,16 @@ public partial class Player
         FlamethrowerShotsFiredForTest = 0;
         HarpoonShotsFiredForTest = 0;
         HarpoonBleedDurationOverrideForTest = -1f;
-        _keybrandSwingThrowPending = false;
-        if (_keybrandReleaseTimer != null && GodotObject.IsInstanceValid(_keybrandReleaseTimer))
+        _throwableSwordSwingPending = false;
+        if (_throwableSwordReleaseTimer != null && GodotObject.IsInstanceValid(_throwableSwordReleaseTimer))
         {
-            _keybrandReleaseTimer.Stop();
-            _keybrandReleaseTimer.QueueFree();
+            _throwableSwordReleaseTimer.Stop();
+            _throwableSwordReleaseTimer.QueueFree();
         }
-        _keybrandReleaseTimer = null;
+        _throwableSwordReleaseTimer = null;
     }
 
-    internal bool HasPendingKeybrandThrowRequest => _keybrandSwingThrowPending;
+    internal bool HasPendingKeybrandThrowRequest => _throwableSwordSwingPending;
 
     public FlyingKnifeProjectile? ActiveFlyingKnifeForTest()
     {
@@ -197,66 +197,38 @@ public partial class Player
         return true;
     }
 
-    internal void NotifyKeybrandSwingStarted()
-    {
-        KeybrandSwingsForTest++;
-        _keybrandSwingThrowPending = true;
-        if (!IsInsideTree()) return;
-        if (_keybrandReleaseTimer == null ||
-            !GodotObject.IsInstanceValid(_keybrandReleaseTimer))
-        {
-            _keybrandReleaseTimer = new Timer
-            {
-                Name = "KeybrandReleaseTimer",
-                WaitTime = 1f / 60f,
-                OneShot = false,
-                ProcessCallback = Timer.TimerProcessCallback.Physics,
-            };
-            AddChild(_keybrandReleaseTimer);
-            _keybrandReleaseTimer.Timeout += OnKeybrandReleaseTimerTimeout;
-            _keybrandReleaseTimer.Start();
-        }
-    }
+    internal void NotifyKeybrandSwingStarted() => NotifyThrowableSwordSwingStarted();
 
     private void OnKeybrandReleaseTimerTimeout()
     {
         if (!GodotObject.IsInstanceValid(this) || !IsPhysicsProcessing() ||
-            !_keybrandSwingThrowPending)
+            !_throwableSwordSwingPending)
         {
-            if (_keybrandReleaseTimer != null &&
-                GodotObject.IsInstanceValid(_keybrandReleaseTimer))
+            if (_throwableSwordReleaseTimer != null &&
+                GodotObject.IsInstanceValid(_throwableSwordReleaseTimer))
             {
-                _keybrandReleaseTimer.Stop();
-                _keybrandReleaseTimer.QueueFree();
+                _throwableSwordReleaseTimer.Stop();
+                _throwableSwordReleaseTimer.QueueFree();
             }
-            _keybrandReleaseTimer = null;
+            _throwableSwordReleaseTimer = null;
             return;
         }
-        TickKeybrandReleaseThrow();
-        if (!_keybrandSwingThrowPending)
+        TickThrowableSwordReleaseThrow();
+        if (!_throwableSwordSwingPending)
         {
-            if (_keybrandReleaseTimer != null &&
-                GodotObject.IsInstanceValid(_keybrandReleaseTimer))
+            if (_throwableSwordReleaseTimer != null &&
+                GodotObject.IsInstanceValid(_throwableSwordReleaseTimer))
             {
-                _keybrandReleaseTimer.Stop();
-                _keybrandReleaseTimer.QueueFree();
+                _throwableSwordReleaseTimer.Stop();
+                _throwableSwordReleaseTimer.QueueFree();
             }
-            _keybrandReleaseTimer = null;
+            _throwableSwordReleaseTimer = null;
         }
     }
 
     /// <summary>Blocks a new swing while Projectile 1074 is active and recalls it.</summary>
-    internal bool TryInterceptKeybrandRecall()
-    {
-        KeybrandProjectile? active = ActiveKeybrandProjectileForTest();
-        if (active == null) return false;
-        if (!active.Returning)
-        {
-            active.RequestRecall();
-            KeybrandProjectileRecallsForTest++;
-        }
-        return true;
-    }
+    internal bool TryInterceptKeybrandRecall() =>
+        TryInterceptThrowableSwordRecall(KeybrandItemId);
 
     /// <summary>
     /// Player.cs ItemCheck_OwnerOnlyCode shoots Projectile 1074 when a
@@ -264,27 +236,9 @@ public partial class Player
     /// itemTime == 0. The watcher calls this every physics frame in real play;
     /// tests can call it deterministically.
     /// </summary>
-    internal bool TickKeybrandReleaseThrow()
-    {
-        if (!_keybrandSwingThrowPending) return false;
-        if (Inventory.SelectedItem?.ItemId != KeybrandItemId ||
-            IsDead || HasBuff("Stoned"))
-        {
-            _keybrandSwingThrowPending = false;
-            return false;
-        }
-        if (UseInputHeld)
-            return false;
-        if (_swingTimer <= 0f)
-        {
-            _keybrandSwingThrowPending = false;
-            return false;
-        }
-        _keybrandSwingThrowPending = false;
-        return SpawnKeybrandProjectile();
-    }
+    internal bool TickKeybrandReleaseThrow() => TickThrowableSwordReleaseThrow();
 
-    public bool ProcessKeybrandReleaseForTest() => TickKeybrandReleaseThrow();
+    public bool ProcessKeybrandReleaseForTest() => TickThrowableSwordReleaseThrow();
 
     private bool SpawnKeybrandProjectile()
     {
@@ -306,6 +260,7 @@ public partial class Player
             Name = "Keybrand1074",
             OwnerPlayer = this,
             SourceItemId = KeybrandItemId,
+            ProjectileId = KeybrandProjectileId,
             Damage = ComputeMeleeDamage(baseDamage),
             // Vanilla Player.meleeCrit starts at 4 and adds Item.crit 16 -> 20%.
             CritChance = SelectedWeaponCritChance() + 4,

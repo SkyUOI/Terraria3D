@@ -2229,8 +2229,7 @@ public partial class WorldEventManager
                 Mathf.Abs(itemLocal.Z - playerLocal.Z) > 1f) continue;
             bool active = id == "EchoMonolith"
                 ? item.EchoMonolithActive
-                : item.HasMeta("monolith_active") &&
-                  item.GetMeta("monolith_active").AsBool();
+                : item.MonolithActive;
             if (!active)
             {
                 if (id == "ShimmerMonolith") _sceneShimmerMonolithState = 0;
@@ -2275,8 +2274,7 @@ public partial class WorldEventManager
             Position = main.Terrain.ToGlobal(localPos),
         };
         main.AddChild(item);
-        if (item.HasMeta("monolith_active")) item.RemoveMeta("monolith_active");
-        if (active) item.SetMeta("monolith_active", true);
+        item.SetMonolithActive(active);
         return item;
     }
 
@@ -2624,6 +2622,87 @@ public partial class WorldEventManager
         }
     }
     public float GlobalWorldSurfaceRowForTest => GlobalWorldSurfaceRow;
+    private float _globalWorldRockRow = float.NaN;
+    public float GlobalWorldRockRow
+    {
+        get
+        {
+            if (!float.IsNaN(_globalWorldRockRow)) return _globalWorldRockRow;
+            float halfX = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
+            float halfZ = WorldPlan.IsBounded ? WorldPlan.BoundHalfZ : WorldPlan.MacroHalfZ * 3f;
+            float maxRockRow = 1f;
+            const float step = 12f;
+            for (float x = -halfX; x <= halfX + 0.001f; x += step)
+            {
+                for (float z = -halfZ; z <= halfZ + 0.001f; z += step)
+                {
+                    int surface = BiomeDetector.GetPlayableSurfaceHeight(x, z);
+                    int rockDepth = WorldFeatures.GetRockLayerDepth(Mathf.FloorToInt(x), Mathf.FloorToInt(z));
+                    float row = WorldRowAtLocalY(surface - rockDepth);
+                    if (row > maxRockRow) maxRockRow = row;
+                }
+            }
+            _globalWorldRockRow = maxRockRow;
+            return _globalWorldRockRow;
+        }
+    }
+    public float GlobalWorldRockRowForTest => GlobalWorldRockRow;
+    public float WorldRowAtLocalYForTest(float localY) => WorldRowAtLocalY(localY);
+    public float VanillaTileXAtLocalXForTest(float localX) =>
+        WeatherPlaneMapping.VanillaTileXAtLocalX(localX);
+    public int VanillaMaxTilesXForTest => WeatherPlaneMapping.VanillaMaxTilesX();
+    public int WaveQualityForTest => GameSettings.WaveQuality;
+    public void SetWaveQualityForTest(int quality)
+    {
+        GameSettings.WaveQuality = Mathf.Clamp(quality, 0, 3);
+    }
+    /// <summary>Vanilla SceneState WaterDistortion active gate: Main.WaveQuality > 0.</summary>
+    public bool SceneStateWaterDistortionActive => GameSettings.WaveQuality > 0;
+    /// <summary>Vanilla SceneState.Update WaterDistortion intensity formula, mapped with
+    /// player tile X/Y and shared maxTilesX/maxTilesY row scale.</summary>
+    public float SceneStateWaterDistortionIntensity
+    {
+        get
+        {
+            var main = MainScene;
+            var terrain = main?.Terrain;
+            var player = main?.Player;
+            if (terrain == null || player == null || !GodotObject.IsInstanceValid(player))
+                return 1f;
+            Vector3 local = terrain.ToLocal(player.GlobalPosition);
+            float maxTilesX = WeatherPlaneMapping.VanillaMaxTilesX();
+            float maxTilesY = VanillaMaxTilesY();
+            float tileX = WeatherPlaneMapping.VanillaTileXAtLocalX(local.X);
+            float num = maxTilesX * 0.5f - Mathf.Abs(tileX - maxTilesX * 0.5f);
+            float num2 = 1f;
+            float num3 = Mathf.Abs(WindSpeedCurrent);
+            num2 += num3 * 1.25f;
+            float num4 = Mathf.Clamp(MaxRaining, 0f, 1f);
+            num2 += num4 * 1.25f;
+            float num5 = 0f - (Mathf.Clamp((num - 380f) / 100f, 0f, 1f) * 0.5f - 0.25f);
+            num2 += num5;
+            float row = WorldRowAtLocalY(local.Y);
+            float worldSurface = GlobalWorldSurfaceRow - 25f;
+            float rockLayer = GlobalWorldRockRow;
+            float denom = Mathf.Max(1f, rockLayer - worldSurface);
+            float num6 = 1f - Mathf.Clamp(3f * ((row - worldSurface) / denom), 0f, 1f);
+            num2 *= num6;
+            float num7 = 0.9f - Mathf.Clamp((maxTilesY - row - 200f) / 300f, 0f, 1f) * 0.9f;
+            num2 += num7;
+            num2 += (1f - num6) * 0.75f;
+            return Mathf.Clamp(num2, 0f, 2.5f);
+        }
+    }
+    public bool SceneStateVortexMonolithFilterActive => ActiveMonolithType == 0;
+    public bool SceneStateNebulaMonolithFilterActive => ActiveMonolithType == 1;
+    public bool SceneStateStardustMonolithFilterActive => ActiveMonolithType == 2;
+    public bool SceneStateSolarMonolithFilterActive => ActiveMonolithType == 3;
+    public bool SceneStateMoonLordMonolithFilterActive => ActiveMonolithType == 4;
+    public bool SceneStateBloodMoonFilterActive => IsBloodMoon || BloodMoonMonolithActive;
+    public bool SceneStateCrtFilterActive => CRTMonolithActive;
+    public bool SceneStateRetroFilterActive => RetroMonolithActive;
+    public bool SceneStateNoirFilterActive => NoirMonolithActive;
+    public bool SceneStateEchoFilterActive => EchoMonolithActive;
 
     private float ComputeRainAtmoAtLocal(float localX, float localZ, float localY)
     {

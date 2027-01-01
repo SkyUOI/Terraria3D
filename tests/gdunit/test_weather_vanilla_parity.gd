@@ -1068,17 +1068,32 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	events.SetBlizzardForTest(false)
 	assert_int(events.EffectiveShimmerMonolithState).override_failure_message(
 		"Inactive ShimmerMonolith fixture must report state 0").is_equal(0)
-	shim_fixture.set_meta("monolith_active", true)
+	assert_bool(shim_fixture.is_in_group("switchable_furniture")).override_failure_message(
+		"Generic monolith fixtures must join switchable_furniture for interaction/wiring").is_true()
+	shim_fixture.ToggleFixture()
 	events.SetBlizzardForTest(false)
 	assert_int(events.EffectiveShimmerMonolithState).override_failure_message(
-		"Active ShimmerMonolith fixture must report state 1").is_equal(1)
+		"Toggling ShimmerMonolith via ToggleFixture must report state 1").is_equal(1)
+	assert_bool(bool(shim_fixture.MonolithActive)).is_true()
+	assert_bool(bool(shim_fixture.LightOff)).is_false()
 	# UpdateShimmer consumes real active ShimmerMonolith state (state 1 enables).
 	events.ResetShimmerSceneStateForTest()
 	events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
 	assert_float(float(events.ShimmerAlpha)).override_failure_message(
 		"Active ShimmerMonolith must enable ShimmerAlpha +0.025/tick").is_equal_approx(0.025, 0.001)
-	shim_fixture.set_meta("monolith_active", false)
+	shim_fixture.ToggleFixture()
 	events.SetBlizzardForTest(false)
+	assert_int(events.EffectiveShimmerMonolithState).is_equal(0)
+	assert_bool(bool(shim_fixture.LightOff)).is_true()
+	# Fixture authoritative state path (network/persistence uses LightOff=inactive).
+	shim_fixture.ApplyFixtureState(false, false)
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(shim_fixture.MonolithActive)).is_true()
+	assert_bool(bool(shim_fixture.LightOff)).is_false()
+	assert_int(events.EffectiveShimmerMonolithState).is_equal(1)
+	shim_fixture.ApplyFixtureState(true, false)
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(shim_fixture.MonolithActive)).is_false()
 	assert_int(events.EffectiveShimmerMonolithState).is_equal(0)
 	shim_fixture.queue_free()
 	await get_tree().process_frame
@@ -1123,6 +1138,52 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 		mono.queue_free()
 		await get_tree().process_frame
 		events.SetBlizzardForTest(false)
+	# Round 73: SceneState monolith filter flags and WaterDistortion formula parity.
+	# (Monolith loops above covered CRT/Retro/Noir/BloodMoon/Party flags; verify the
+	# celestial ActiveMonolithType mapping drives the corresponding filters.)
+	for pair in [["VortexMonolith", "SceneStateVortexMonolithFilterActive"],
+			["NebulaMonolith", "SceneStateNebulaMonolithFilterActive"],
+			["StardustMonolith", "SceneStateStardustMonolithFilterActive"],
+			["SolarMonolith", "SceneStateSolarMonolithFilterActive"],
+			["VoidMonolith", "SceneStateMoonLordMonolithFilterActive"]]:
+		var filter_mono = events.SpawnMonolithForTest(str(pair[0]), near_monolith, true)
+		assert_object(filter_mono).is_not_null()
+		await get_tree().process_frame
+		events.SetBlizzardForTest(false)
+		assert_bool(bool(events.get(str(pair[1])))).override_failure_message(
+			"%s must activate %s" % [pair[0], pair[1]]).is_true()
+		filter_mono.queue_free()
+		await get_tree().process_frame
+		events.SetBlizzardForTest(false)
+	# WaterDistortion active gate = GameSettings.WaveQuality > 0 and vanilla intensity formula.
+	var old_wave_quality := int(events.WaveQualityForTest)
+	events.SetWaveQualityForTest(0)
+	assert_bool(bool(events.SceneStateWaterDistortionActive)).is_false()
+	events.SetWaveQualityForTest(3)
+	assert_bool(bool(events.SceneStateWaterDistortionActive)).is_true()
+	events.SetWaveQualityForTest(old_wave_quality)
+	var wd_local: Vector3 = terrain.to_local(player.global_position)
+	var wd_max_x := float(events.VanillaMaxTilesXForTest)
+	var wd_max_y := float(events.VanillaMaxTilesYForTest)
+	var wd_tile_x := float(events.VanillaTileXAtLocalXForTest(wd_local.x))
+	var wd_row := float(events.WorldRowAtLocalYForTest(wd_local.y))
+	var wd_surface := float(events.GlobalWorldSurfaceRowForTest) - 25.0
+	var wd_rock := float(events.GlobalWorldRockRowForTest)
+	events.SetWindForTest(0.6, 0.6)
+	events.ChangeRain(false, 0.4)
+	var wd_num := wd_max_x * 0.5 - absf(wd_tile_x - wd_max_x * 0.5)
+	var wd_num2 := (1.0 + absf(float(events.WindSpeedCurrent)) * 1.25 +
+		clampf(float(events.MaxRaining), 0.0, 1.0) * 1.25)
+	wd_num2 += -(clampf((wd_num - 380.0) / 100.0, 0.0, 1.0) * 0.5 - 0.25)
+	var wd_num6 := 1.0 - clampf(3.0 * ((wd_row - wd_surface) / maxf(1.0, wd_rock - wd_surface)), 0.0, 1.0)
+	wd_num2 *= wd_num6
+	wd_num2 += 0.9 - clampf((wd_max_y - wd_row - 200.0) / 300.0, 0.0, 1.0) * 0.9
+	wd_num2 += (1.0 - wd_num6) * 0.75
+	wd_num2 = clampf(wd_num2, 0.0, 2.5)
+	assert_float(float(events.SceneStateWaterDistortionIntensity)).override_failure_message(
+		"WaterDistortion intensity must follow SceneState.Update formula").is_equal_approx(wd_num2, 0.001)
+	events.SetWindForTest(0.0, 0.0)
+	events.StopRain(true)
 	events.ResetShimmerSceneStateForTest()
 	await Helper.dispose_world(self, world)
 

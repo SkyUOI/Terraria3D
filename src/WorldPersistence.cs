@@ -623,7 +623,8 @@ public sealed class WorldPersistence
                         furn.ApplyDoorLocked(f.IsDoorLocked);
                     }
                     else if (f.IsOpen) furn.ToggleDoor();
-                    if (f.LightOff) furn.SetLight(false);
+                    if (furn.IsMonolith) furn.SetMonolithActive(!f.LightOff);
+                    else if (f.LightOff) furn.SetLight(false);
                     if (f.MusicPlaying) furn.SetMusicPlaying(true);
                     if (f.EchoMonolithActive) furn.SetEchoMonolithActive(true);
                 }

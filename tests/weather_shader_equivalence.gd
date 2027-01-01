@@ -149,8 +149,8 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(5.0)
 	await _wait_frames(6)
 	var aurora_on := await _capture()
-	_save(aurora_off, "r72_aurora_off")
-	_save(aurora_on, "r72_aurora_on")
+	_save(aurora_off, "r73_aurora_off")
+	_save(aurora_on, "r73_aurora_on")
 	var aurora_stats := _diff_stats(aurora_off, aurora_on)
 	print("WEATHER_SHADER_EQUIV AURORA active=%s draw=%s opacity=%.3f changed=%d mean_abs=%.4f changed_frac=%.4f avg_rgb=(%.2f,%.2f,%.2f)" % [
 		str(events.AuroraActive), str(events.AuroraSkyBackdropDrawEnabledForTest),
@@ -165,6 +165,18 @@ func run() -> void:
 		_fail("Aurora must change a measurable sky pixel fraction")
 	if float(aurora_stats["changed"]) > 0 and float(aurora_stats["avg_g"]) + float(aurora_stats["avg_b"]) <= float(aurora_stats["avg_r"]) * 1.05:
 		_fail("Aurora on-frame delta must lean cyan/blue (G+B > R)")
+	# Temporal responsiveness: advancing Aurora u_time must animate the ribbons.
+	events.SetAuroraGlobalSecondsForTest(29.0)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	await _wait_frames(4)
+	var aurora_shift := await _capture()
+	_save(aurora_shift, "r73_aurora_shift")
+	var aurora_time_stats := _diff_stats(aurora_on, aurora_shift)
+	print("WEATHER_SHADER_EQUIV AURORA_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+		int(aurora_time_stats["changed"]), float(aurora_time_stats["mean_abs"]),
+		float(aurora_time_stats["changed_frac"])])
+	if float(aurora_time_stats["mean_abs"]) <= 0.02:
+		_fail("Aurora temporal animation must change rendered pixels")
 
 	# ── HeatDistortion off/on equivalence ────────────────────────────────────
 	events.SnowTileCountOverrideForTest = 0
@@ -189,8 +201,8 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_on := await _capture()
-	_save(heat_off, "r72_heat_off")
-	_save(heat_on, "r72_heat_on")
+	_save(heat_off, "r73_heat_off")
+	_save(heat_on, "r73_heat_on")
 	var heat_stats := _diff_stats(heat_off, heat_on)
 	print("WEATHER_SHADER_EQUIV HEAT intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		float(events.HeatDistortionIntensity), str(ui.HeatOverlayActiveForTest),
@@ -200,6 +212,35 @@ func run() -> void:
 		_fail("HeatDistortion on/off mean_abs difference too small")
 	if float(heat_stats["changed_frac"]) <= 0.005:
 		_fail("HeatDistortion must visibly perturb a measurable pixel fraction")
+	# Temporal responsiveness: u_time advances between refreshes and scrolls noise.
+	await create_timer(0.25).timeout
+	ui.RefreshIngameEffectOverlaysForTest()
+	heat_node.visible = true
+	await _wait_frames(3)
+	var heat_shift := await _capture()
+	_save(heat_shift, "r73_heat_shift")
+	var heat_time_stats := _diff_stats(heat_on, heat_shift)
+	print("WEATHER_SHADER_EQUIV HEAT_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+		int(heat_time_stats["changed"]), float(heat_time_stats["mean_abs"]),
+		float(heat_time_stats["changed_frac"])])
+	if float(heat_time_stats["mean_abs"]) <= 0.02:
+		_fail("HeatDistortion temporal noise scroll must change rendered pixels")
+	# Intensity scaling: reducing raw uIntensity/heat_strength 2 -> 1 must reduce distortion.
+	var heat_material := heat_node.material as ShaderMaterial
+	if heat_material == null:
+		_fail("HeatDistortion material must be a ShaderMaterial")
+	else:
+		heat_material.set_shader_parameter("u_intensity", 1.0)
+		heat_material.set_shader_parameter("heat_strength", 1.0)
+		await _wait_frames(3)
+		var heat_half := await _capture()
+		_save(heat_half, "r73_heat_half_intensity")
+		var heat_half_stats := _diff_stats(heat_on, heat_half)
+		print("WEATHER_SHADER_EQUIV HEAT_INTENSITY changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+			int(heat_half_stats["changed"]), float(heat_half_stats["mean_abs"]),
+			float(heat_half_stats["changed_frac"])])
+		if float(heat_half_stats["mean_abs"]) <= 0.02:
+			_fail("HeatDistortion intensity scaling must change distortion amplitude")
 
 	if failed:
 		quit(1)

@@ -1389,6 +1389,27 @@ public partial class PlacedHouseItem : Node3D
     private ArrayMesh? _onMesh;
     private Vector2I _tiles = Vector2I.One;
     public bool EchoMonolithActive { get; set; }
+    public bool MonolithActive { get; private set; }
+    public bool IsMonolith => IsMonolithFurnitureId(FurnitureId);
+
+    /// <summary>Vanilla tiles 410/480/509/658/720/721/725/733/455: switchable monoliths
+    /// other than EchoMonolith (which has its own active frames/glow state).</summary>
+    public static bool IsMonolithFurnitureId(string id) => id is
+        "VortexMonolith" or "NebulaMonolith" or "StardustMonolith" or "SolarMonolith" or
+        "VoidMonolith" or "BloodMoonMonolith" or "ShimmerMonolith" or "CRTMonolith" or
+        "RetroMonolith" or "NoirMonolith" or "RadioThingMonolith" or "PartyMonolith";
+
+    /// <summary>WorldGen.SwitchMonolith active state. LightOff mirrors inactive so the
+    /// existing fixture persistence/network payload stores monolith state without a
+    /// save-format change (active = LightOff false).</summary>
+    public void SetMonolithActive(bool active)
+    {
+        if (!IsMonolith) return;
+        MonolithActive = active;
+        LightOff = !active;
+        SetMeta("monolith_active", active);
+    }
+
     public int EchoMonolithFrameIndex { get; private set; } = -1;
     public bool EchoMonolithGlowVisibleForTest =>
         EchoMonolithActive && _fixture != null && GodotObject.IsInstanceValid(_fixture) &&
@@ -1451,6 +1472,11 @@ public partial class PlacedHouseItem : Node3D
     public void ApplyFixtureState(bool lightOff, bool musicPlaying)
     {
         if (FurnitureId == "EchoMonolith") return;
+        if (IsMonolith)
+        {
+            SetMonolithActive(!lightOff);
+            return;
+        }
         if (MusicCue >= 0)
         {
             SetMusicPlaying(musicPlaying);
@@ -1563,6 +1589,11 @@ public partial class PlacedHouseItem : Node3D
 
     public void SetLight(bool on)
     {
+        if (IsMonolith)
+        {
+            SetMonolithActive(on);
+            return;
+        }
         if (_glow == null && _onMesh == null) return;
         LightOff = !on;
         if (_glow != null) _glow.Visible = on;
@@ -1673,6 +1704,14 @@ public partial class PlacedHouseItem : Node3D
                 if (FurnitureId == "EchoMonolith")
                 {
                     SetupEchoMonolith(visual, mesh);
+                    return;
+                }
+                if (IsMonolithFurnitureId(FurnitureId))
+                {
+                    _fixture = visual;
+                    _tiles = cells != Vector2I.Zero ? cells : new Vector2I(2, 3);
+                    AddToGroup("switchable_furniture");
+                    SetMonolithActive(false);
                     return;
                 }
                 // Statues are 2x3 floor models but still participate in the wiring

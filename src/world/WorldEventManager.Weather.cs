@@ -173,6 +173,8 @@ public partial class WorldEventManager
     /// <summary>Vanilla SceneState.outsideWeatherEffectIntensity (0 inside backwall .. 1 outside).</summary>
     public float OutsideWeatherEffectIntensity { get; private set; } = 1f;
     public bool PlayerBehindBackwall => _playerBehindBackwall;
+    public float FluidCoverageViscosityMaskForTest(int fluidType) =>
+        FluidSystem.CoverageViscosityMask((FluidType)fluidType);
     private AudioStreamPlayer? _blizzardStrong;
     private AudioStreamPlayer? _blizzardInside;
     private float _blizzardSoundVolume;

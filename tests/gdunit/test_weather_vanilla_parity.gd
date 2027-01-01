@@ -3668,29 +3668,91 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(ui.WaterOverlayNodeForTest.visible).override_failure_message(
 		"Separate water overlay hidden while combined pass active").is_false()
 	assert_bool(ui.CombinedOverlayNodeForTest != null and ui.CombinedOverlayNodeForTest.visible).is_true()
-	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
-		"heat_offset + water_offset")).override_failure_message(
-		"Combined shader must add both distortion offsets in one screen sample").is_true()
-	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
-		"clamp(SCREEN_UV + combined_offset")).is_true()
-	for uniform_name in ["heat_strength", "u_intensity", "water_intensity",
-			"u_wind", "u_rain", "u_time", "u_screen_resolution", "u_screen_position",
-			"u_image_size0", "u_image_size1", "u_opacity"]:
-		assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
+	# Round 77: exact WaterDistortion shader 9 + PRES + 3D-mapped render-target pipeline.
+	var combined_code := str(ui.CombinedOverlayShaderCodeForTest)
+	assert_bool(combined_code.contains("u_heat_enabled")).override_failure_message(
+		"Combined shader must expose sequential Heat+Water composition switch").is_true()
+	assert_bool(combined_code.contains("t0 += heat_offset_for(SCREEN_UV)")).override_failure_message(
+		"Combined pass must evaluate Water(t0 + heatOffset(t0))").is_true()
+	assert_float(float(ui.CombinedOverlayHeatEnabledForTest)).is_equal_approx(1.0, 0.0001)
+	for uniform_name in ["u_intensity", "u_progress", "u_screen_resolution",
+			"u_screen_position", "u_target_position", "u_image_offset",
+			"u_image_size1", "u_image_size2", "u_image_size3", "u_opacity",
+			"u_heat_enabled", "u_heat_intensity", "u_heat_opacity",
+			"u_heat_screen_position", "u_heat_image_size1", "u_time"]:
+		assert_bool(combined_code.contains(uniform_name)).override_failure_message(
 			"Combined shader missing uniform %s" % uniform_name).is_true()
-	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
-		"hn1 - hn0 - vec2(0.5)")).override_failure_message(
+	assert_bool(combined_code.contains("n1 - n0 - vec2(0.5)")).override_failure_message(
 		"Combined shader must use the exact FilterHeatDistortion offset").is_true()
+	assert_bool(combined_code.contains("(dist_sample.r - 0.5) * (1.0 - 0.4 * dist_sample.b)")).is_true()
 	assert_float(float(ui.WaterOverlayIntensityForTest)).override_failure_message(
 		"WaterDistortion overlay must receive SceneStateWaterDistortionIntensity").is_equal_approx(
 			float(events.SceneStateWaterDistortionIntensity), 0.001)
-	assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains("screen_texture")).is_true()
-	assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains("noise_tex")).is_true()
-	assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains("clamp(uv + offset")).is_true()
-	for uniform_name in ["u_time", "u_intensity", "u_wind", "u_rain",
-			"u_screen_resolution", "u_image_size0", "u_color", "u_opacity"]:
-		assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
-			"FilterWaterDistortion shader must expose ScreenShaderData uniform %s" % uniform_name).is_true()
+	var water_code := str(ui.WaterOverlayShaderCodeForTest)
+	assert_bool(ui.WaterPipelineReadyForTest).override_failure_message(
+		"WaterShaderData 3D render-target pipeline must be initialized").is_true()
+	assert_bool(ui.WaterCoverageViewportSizeForTest.x > 0 and
+		ui.WaterCoverageViewportSizeForTest.y > 0).is_true()
+	var expected_quarter := Vector2i(
+		max(1, int(ui.get_viewport_rect().size.x * 0.25)),
+		max(1, int(ui.get_viewport_rect().size.y * 0.25)))
+	assert_bool(ui.WaterDistortionViewportSizeForTest == expected_quarter).override_failure_message(
+		"Water distortion target must be quarter resolution %s, got %s" % [
+			str(expected_quarter), str(ui.WaterDistortionViewportSizeForTest)]).is_true()
+	assert_object(ui.WaterCoverageTextureForTest).is_not_null()
+	assert_object(ui.WaterDistortionTextureForTest).is_not_null()
+	for key in ["u_progress", "u_target_position", "u_image_offset",
+			"u_image_size1", "u_image_size2", "u_image_size3", "u_screen_position",
+			"u_intensity", "u_opacity", "dist_sample.r", "dist_sample.b",
+			"noise_uv_a", "noise_uv_b", "water_distorted_uv", "water_original_uv",
+			"clamp(-dist_term, -0.3, 0.3)", "0.33333334", "one_minus_mask",
+			"u_heat_enabled", "heat_offset_for"]:
+		assert_bool(water_code.contains(key)).override_failure_message(
+			"FilterWaterDistortion shader missing ScreenShader.effect shader 9 / PRES term: %s" % key).is_true()
+	for uniform_name in ["u_progress", "u_screen_resolution", "u_screen_position",
+			"u_target_position", "u_image_offset", "u_intensity", "u_opacity",
+			"u_image_size1", "u_image_size2", "u_image_size3", "u_heat_enabled"]:
+		assert_bool(water_code.contains(uniform_name)).override_failure_message(
+			"FilterWaterDistortion shader must expose uniform %s" % uniform_name).is_true()
+	var water_proc_code := str(ui.WaterProcessorShaderCodeForTest)
+	for key in ["u_image_size0", "u_use_viscosity", "viscosity_tex",
+			"-0.055141553", "3.3333333", "512.0", "0.001953125"]:
+		assert_bool(water_proc_code.contains(key)).override_failure_message(
+			"WaterProcessor shader missing PixelShader shader 22 term: %s" % key).is_true()
+	var water_obj_code := str(ui.WaterDistortionObjectShaderCodeForTest)
+	for key in ["25.12", "0.15915494", "-0.0063711135", "COLOR.rgb"]:
+		assert_bool(water_obj_code.contains(key)).override_failure_message(
+			"WaterDistortionObject shader missing PixelShader shader 21 term: %s" % key).is_true()
+	assert_bool(ui.WaterOverlayImageSize2ForTest.is_equal_approx(
+		Vector2(expected_quarter.x, expected_quarter.y))).is_true()
+	assert_bool(ui.WaterOverlayImageSize3ForTest.is_equal_approx(
+		ui.get_viewport_rect().size)).is_true()
+	assert_bool(ui.WaterOverlayTargetPositionForTest.is_equal_approx(Vector2.ZERO)).is_true()
+	assert_bool(ui.WaterOverlayImageOffsetForTest.is_equal_approx(Vector2.ZERO)).is_true()
+	assert_bool(ui.WaterOverlayScreenResolutionForTest.is_equal_approx(
+		ui.get_viewport_rect().size)).is_true()
+	assert_float(float(ui.WaterProcessorUseViscosityForTest)).override_failure_message(
+		"WaveQuality >= 3 must enable the viscosity filter pass").is_equal_approx(1.0, 0.0001)
+	# Vanilla LiquidRenderer.VISCOSITY_MASK mapped through FluidSystem.FluidType
+	# (None=0, Water=1, Lava=2, Honey=3, Shimmer=4): water/shimmer 0, lava 200/255, honey 240/255.
+	assert_float(float(events.FluidCoverageViscosityMaskForTest(0))).is_equal_approx(0.0, 0.0001)
+	assert_float(float(events.FluidCoverageViscosityMaskForTest(1))).is_equal_approx(0.0, 0.0001)
+	assert_float(float(events.FluidCoverageViscosityMaskForTest(2))).is_equal_approx(200.0 / 255.0, 0.0001)
+	assert_float(float(events.FluidCoverageViscosityMaskForTest(3))).is_equal_approx(240.0 / 255.0, 0.0001)
+	assert_float(float(events.FluidCoverageViscosityMaskForTest(4))).is_equal_approx(0.0, 0.0001)
+	ui.ForceWaterProgressForTest(12.5)
+	assert_float(float(ui.WaterProgressForTest)).is_equal_approx(12.5, 0.001)
+	var ripple_count_before := int(ui.WaterRippleInjectionCountForTest)
+	ui.InjectWaterRippleForTest(Vector2(32, 32), 1.0)
+	assert_int(int(ui.WaterRippleInjectionCountForTest)).is_equal(ripple_count_before + 1)
+	ui.ClearWaterRipplesForTest()
+	events.SetWaveQualityForTest(max(1, min(2, old_wave_quality if old_wave_quality > 0 else 2)))
+	ui.RefreshIngameEffectOverlaysForTest()
+	if int(events.WaveQualityForTest) >= 3:
+		assert_float(float(ui.WaterProcessorUseViscosityForTest)).is_equal_approx(1.0, 0.0001)
+	elif int(events.WaveQualityForTest) == 2:
+		assert_float(float(ui.WaterProcessorUseViscosityForTest)).override_failure_message(
+			"WaveQuality < 3 must disable the viscosity filter pass").is_equal_approx(0.0, 0.0001)
 	events.SetWaveQualityForTest(old_wave_quality)
 	ui.RefreshIngameEffectOverlaysForTest()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))

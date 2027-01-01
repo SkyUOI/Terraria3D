@@ -1,6 +1,6 @@
 extends SceneTree
 # Reproducible rendered visual-equivalence test for Aurora and HeatDistortion.
-# Run: bash scripts/capture-game.sh weather_r76_equivalence tests/weather_shader_equivalence.gd 1536x900
+# Run: bash scripts/capture-game.sh weather_r77_equivalence tests/weather_shader_equivalence.gd 1536x900
 # Captures deterministic off/on frames and asserts pixel-space effect direction/energy.
 
 var output := OS.get_environment("SCREENSHOT_DIR")
@@ -152,8 +152,8 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(5.0)
 	await _wait_frames(6)
 	var aurora_on := await _capture()
-	_save(aurora_off, "r76_aurora_off")
-	_save(aurora_on, "r76_aurora_on")
+	_save(aurora_off, "r77_aurora_off")
+	_save(aurora_on, "r77_aurora_on")
 	var aurora_stats := _diff_stats(aurora_off, aurora_on)
 	print("WEATHER_SHADER_EQUIV AURORA active=%s draw=%s opacity=%.3f changed=%d mean_abs=%.4f changed_frac=%.4f avg_rgb=(%.2f,%.2f,%.2f)" % [
 		str(events.AuroraActive), str(events.AuroraSkyBackdropDrawEnabledForTest),
@@ -173,7 +173,7 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(0.016)
 	await _wait_frames(4)
 	var aurora_shift := await _capture()
-	_save(aurora_shift, "r76_aurora_shift")
+	_save(aurora_shift, "r77_aurora_shift")
 	var aurora_time_stats := _diff_stats(aurora_on, aurora_shift)
 	print("WEATHER_SHADER_EQUIV AURORA_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(aurora_time_stats["changed"]), float(aurora_time_stats["mean_abs"]),
@@ -204,8 +204,8 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_on := await _capture()
-	_save(heat_off, "r76_heat_off")
-	_save(heat_on, "r76_heat_on")
+	_save(heat_off, "r77_heat_off")
+	_save(heat_on, "r77_heat_on")
 	var heat_stats := _diff_stats(heat_off, heat_on)
 	print("WEATHER_SHADER_EQUIV HEAT intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		float(events.HeatDistortionIntensity), str(ui.HeatOverlayActiveForTest),
@@ -221,7 +221,7 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_shift := await _capture()
-	_save(heat_shift, "r76_heat_shift")
+	_save(heat_shift, "r77_heat_shift")
 	var heat_time_stats := _diff_stats(heat_on, heat_shift)
 	print("WEATHER_SHADER_EQUIV HEAT_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(heat_time_stats["changed"]), float(heat_time_stats["mean_abs"]),
@@ -237,7 +237,7 @@ func run() -> void:
 		heat_material.set_shader_parameter("heat_strength", 1.0)
 		await _wait_frames(3)
 		var heat_half := await _capture()
-		_save(heat_half, "r76_heat_half_intensity")
+		_save(heat_half, "r77_heat_half_intensity")
 		var heat_half_stats := _diff_stats(heat_on, heat_half)
 		print("WEATHER_SHADER_EQUIV HEAT_INTENSITY changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 			int(heat_half_stats["changed"]), float(heat_half_stats["mean_abs"]),
@@ -247,6 +247,12 @@ func run() -> void:
 
 	# ── Screen-space WaterDistortion off/on/time equivalence ────────────────
 	cycle.ForceVisualBiomeForTest("Forest")
+	# Exact shader 9 only distorts liquid-covered pixels (vanilla waterTarget mask);
+	# place a water volume in view so the 3D-mapped coverage target is non-empty.
+	cam.global_position = player.global_position + Vector3(2.0, 3.0, 6.0)
+	cam.look_at(player.global_position + Vector3(0.0, 0.5, 0.0), Vector3.UP)
+	scene.FluidSystem.AddFluidBox("R77WaterCapture", 1,
+		player.global_position + Vector3(0.0, 0.6, -2.0), Vector3(5.0, 3.0, 5.0))
 	events.SetWaveQualityForTest(3)
 	ui.RefreshIngameEffectOverlaysForTest()
 	if not bool(events.SceneStateWaterDistortionActive):
@@ -261,11 +267,27 @@ func run() -> void:
 	water_node.visible = false
 	await _wait_frames(3)
 	var water_off := await _capture()
-	_save(water_off, "r76_water_off")
+	_save(water_off, "r77_water_off")
 	water_node.visible = true
 	await _wait_frames(3)
 	var water_on := await _capture()
-	_save(water_on, "r76_water_on")
+	_save(water_on, "r77_water_on")
+	var cov_img: Image = ui.WaterCoverageTextureForTest.get_image()
+	var dis_before: Image = ui.WaterDistortionTextureForTest.get_image()
+	if cov_img == null or dis_before == null:
+		_fail("3D water coverage/distortion render targets must produce images")
+	else:
+		cov_img.convert(Image.FORMAT_RGBA8)
+		dis_before.convert(Image.FORMAT_RGBA8)
+		var cpx: Color = cov_img.get_pixel(cov_img.get_width() / 2, cov_img.get_height() / 2)
+		var dpx: Color = dis_before.get_pixel(dis_before.get_width() / 2, dis_before.get_height() / 2)
+		print("WEATHER_SHADER_EQUIV WATER_TARGETS cov=%dx%d center=(%.3f,%.3f,%.3f,%.3f) dist=%dx%d center=(%.3f,%.3f,%.3f,%.3f)" % [
+			cov_img.get_width(), cov_img.get_height(), cpx.r, cpx.g, cpx.b, cpx.a,
+			dis_before.get_width(), dis_before.get_height(), dpx.r, dpx.g, dpx.b, dpx.a])
+		if cpx.a <= 0.5:
+			_fail("water coverage target center must contain fluid alpha")
+		if absf(dpx.r - 0.5) > 0.05 or absf(dpx.g - 0.5) > 0.05:
+			_fail("WaterProcessor flat-source output must stay near (0.5,0.5)")
 	var water_stats := _diff_stats(water_off, water_on)
 	print("WEATHER_SHADER_EQUIV WATER intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		float(ui.WaterOverlayIntensityForTest), str(ui.WaterOverlayActiveForTest),
@@ -280,13 +302,41 @@ func run() -> void:
 	water_node.visible = true
 	await _wait_frames(3)
 	var water_shift := await _capture()
-	_save(water_shift, "r76_water_shift")
+	_save(water_shift, "r77_water_shift")
 	var water_time_stats := _diff_stats(water_on, water_shift)
 	print("WEATHER_SHADER_EQUIV WATER_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(water_time_stats["changed"]), float(water_time_stats["mean_abs"]),
 		float(water_time_stats["changed_frac"])])
 	if float(water_time_stats["mean_abs"]) <= 0.002:
 		_fail("WaterDistortion temporal drift must change rendered pixels")
+	# Ripple/wave injection into the quarter-res distortion source target then
+	# WaterProcessor must perturb the rendered water pixels.
+	ui.InjectWaterRippleForTest(root.get_visible_rect().size * 0.5, 1.0)
+	ui.RefreshIngameEffectOverlaysForTest()
+	await _wait_frames(4)
+	var dis_after: Image = ui.WaterDistortionTextureForTest.get_image()
+	if dis_before != null and dis_after != null:
+		dis_after.convert(Image.FORMAT_RGBA8)
+		var da := dis_before.get_data()
+		var db := dis_after.get_data()
+		var diff_sum := 0.0
+		for idx in range(mini(da.size(), db.size())):
+			diff_sum += absf(float(db[idx]) - float(da[idx]))
+		var ripple_target_diff := diff_sum / maxf(1.0, float(mini(da.size(), db.size())))
+		print("WEATHER_SHADER_EQUIV WATER_RIPPLE_TARGET_DIFF mean=%.5f" % [ripple_target_diff])
+		if ripple_target_diff <= 0.0005:
+			_fail("WaterDistortionObject ripple must change WaterProcessor target")
+	else:
+		_fail("distortion target image missing for ripple check")
+	var water_ripple := await _capture()
+	_save(water_ripple, "r77_water_ripple")
+	var water_ripple_stats := _diff_stats(water_shift, water_ripple)
+	print("WEATHER_SHADER_EQUIV WATER_RIPPLE changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+		int(water_ripple_stats["changed"]), float(water_ripple_stats["mean_abs"]),
+		float(water_ripple_stats["changed_frac"])])
+	if int(ui.WaterRippleInjectionCountForTest) <= 0:
+		_fail("Water ripple injection hook did not record a ripple")
+	ui.ClearWaterRipplesForTest()
 
 	# ── Combined Heat + Water single-pass composition equivalence ──────────
 	cycle.SetMinutes(600.0)
@@ -308,20 +358,20 @@ func run() -> void:
 	water_node_c.visible = false
 	await _wait_frames(3)
 	var combined_both := await _capture()
-	_save(combined_both, "r76_combined_both")
+	_save(combined_both, "r77_combined_both")
 	# Same scene, isolate each component using the already-updated separate materials.
 	combined_node.visible = false
 	heat_node_c.visible = true
 	water_node_c.visible = false
 	await _wait_frames(3)
 	var combined_heat_only := await _capture()
-	_save(combined_heat_only, "r76_combined_heat_only")
+	_save(combined_heat_only, "r77_combined_heat_only")
 	combined_node.visible = false
 	heat_node_c.visible = false
 	water_node_c.visible = true
 	await _wait_frames(3)
 	var combined_water_only := await _capture()
-	_save(combined_water_only, "r76_combined_water_only")
+	_save(combined_water_only, "r77_combined_water_only")
 	var vs_heat_stats := _diff_stats(combined_heat_only, combined_both)
 	var vs_water_stats := _diff_stats(combined_water_only, combined_both)
 	var heat_vs_water_stats := _diff_stats(combined_heat_only, combined_water_only)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.world;
 
@@ -19,10 +20,109 @@ public partial class MainGameUi
     private Texture2D? _waterNoiseTexture;
     private ColorRect? _combinedOverlay;
     private ShaderMaterial? _combinedMaterial;
-    private Texture2D? _combinedNoiseTexture;
     private float _lastHeatIntensity;
     private float _lastWaterIntensity;
     private bool _lastWaterActive;
+
+    private sealed class WaterWaveQuad
+    {
+        public Vector2 Center;
+        public Vector2 HalfSize;
+        public Color WaveColor;
+        public float Rotation;
+        public float RemainingSeconds;
+    }
+
+    private Shader? _waterDistortionShader;
+    private Shader? _waterProcessorShader;
+    private Shader? _waterDistortionObjectShader;
+    private SubViewport? _waterCoverageViewport;
+    private Camera3D? _waterCoverageCamera;
+    private SubViewport? _waterDistortionSourceViewport;
+    private SubViewport? _waterDistortionProcessedViewport;
+    private ColorRect? _waterDistortionSourceBackground;
+    private Control? _waterDistortionSourceLayer;
+    private ShaderMaterial? _waterDistortionObjectMaterial;
+    private ColorRect? _waterDistortionProcessedRect;
+    private ShaderMaterial? _waterProcessorMaterial;
+    private readonly List<WaterWaveQuad> _waterWaves = new();
+    private readonly List<WaterWaveQuad> _waterRipples = new();
+    private float _waterProgress;
+    private double _lastWaterProgressTimeSeconds = -1.0;
+    private bool _lastPlayerInWater;
+    private int _waterRippleInjectionCount;
+
+    public bool WaterPipelineReadyForTest =>
+        _waterCoverageViewport != null && _waterCoverageCamera != null &&
+        _waterDistortionSourceViewport != null && _waterDistortionProcessedViewport != null &&
+        _waterProcessorMaterial != null && _waterDistortionObjectMaterial != null;
+    public Vector2I WaterCoverageViewportSizeForTest =>
+        _waterCoverageViewport?.Size ?? Vector2I.Zero;
+    public Vector2I WaterDistortionViewportSizeForTest =>
+        _waterDistortionProcessedViewport?.Size ?? Vector2I.Zero;
+    public Texture2D? WaterCoverageTextureForTest => _waterCoverageViewport?.GetTexture();
+    public Texture2D? WaterDistortionTextureForTest =>
+        _waterDistortionProcessedViewport?.GetTexture();
+    public Texture2D? WaterDistortionSourceTextureForTest =>
+        _waterDistortionSourceViewport?.GetTexture();
+    public string WaterProcessorShaderCodeForTest =>
+        _waterProcessorMaterial?.Shader?.Code ?? string.Empty;
+    public string WaterDistortionObjectShaderCodeForTest =>
+        _waterDistortionObjectMaterial?.Shader?.Code ?? string.Empty;
+    public float WaterProcessorUseViscosityForTest =>
+        _waterProcessorMaterial != null &&
+        _waterProcessorMaterial.GetShaderParameter("u_use_viscosity").VariantType != Variant.Type.Nil
+            ? (float)_waterProcessorMaterial.GetShaderParameter("u_use_viscosity") : 0f;
+    public float WaterProgressForTest => _waterProgress;
+    public int WaterRippleInjectionCountForTest => _waterRippleInjectionCount;
+    public Vector2 WaterOverlayImageSize2ForTest =>
+        _waterMaterial != null && _waterMaterial.GetShaderParameter("u_image_size2").VariantType != Variant.Type.Nil
+            ? (Vector2)_waterMaterial.GetShaderParameter("u_image_size2") : Vector2.Zero;
+    public Vector2 WaterOverlayImageSize3ForTest =>
+        _waterMaterial != null && _waterMaterial.GetShaderParameter("u_image_size3").VariantType != Variant.Type.Nil
+            ? (Vector2)_waterMaterial.GetShaderParameter("u_image_size3") : Vector2.Zero;
+    public Vector2 WaterOverlayTargetPositionForTest =>
+        _waterMaterial != null && _waterMaterial.GetShaderParameter("u_target_position").VariantType != Variant.Type.Nil
+            ? (Vector2)_waterMaterial.GetShaderParameter("u_target_position") : Vector2.Zero;
+    public Vector2 WaterOverlayImageOffsetForTest =>
+        _waterMaterial != null && _waterMaterial.GetShaderParameter("u_image_offset").VariantType != Variant.Type.Nil
+            ? (Vector2)_waterMaterial.GetShaderParameter("u_image_offset") : Vector2.Zero;
+    public Vector2 WaterOverlayScreenResolutionForTest =>
+        _waterMaterial != null && _waterMaterial.GetShaderParameter("u_screen_resolution").VariantType != Variant.Type.Nil
+            ? (Vector2)_waterMaterial.GetShaderParameter("u_screen_resolution") : Vector2.Zero;
+    public float CombinedOverlayHeatEnabledForTest =>
+        _combinedMaterial != null &&
+        _combinedMaterial.GetShaderParameter("u_heat_enabled").VariantType != Variant.Type.Nil
+            ? (float)_combinedMaterial.GetShaderParameter("u_heat_enabled") : 0f;
+    public void InjectWaterRippleForTest(Vector2 screenPixel, float strength = 1f)
+    {
+        EnsureIngameEffectOverlays();
+        InvalidateWaterRippleTargets();
+        Vector2 quarterScale = GetWaterDistortionScale();
+        Vector2 center = screenPixel * quarterScale;
+        float s = Math.Clamp(strength, -1f, 1f);
+        float g = s * 0.5f + 0.5f;
+        float a = Math.Min(Math.Abs(s), 1f);
+        _waterRipples.Add(new WaterWaveQuad
+        {
+            Center = center,
+            HalfSize = new Vector2(8f * Math.Max(Math.Abs(s), 1f), 8f * Math.Max(Math.Abs(s), 1f)),
+            WaveColor = new Color(0.5f, g, a, 1f),
+            Rotation = 0f,
+            RemainingSeconds = 1.0f,
+        });
+        _waterRippleInjectionCount++;
+        _lastWaterProgressTimeSeconds = -1.0;
+        if (_waterDistortionSourceLayer != null) _waterDistortionSourceLayer.QueueRedraw();
+    }
+    public void ClearWaterRipplesForTest() => _waterRipples.Clear();
+    public void ForceWaterProgressForTest(float progress)
+    {
+        EnsureIngameEffectOverlays();
+        _waterProgress = ((progress % 86400f) + 86400f) % 86400f;
+        _lastWaterProgressTimeSeconds = -1.0;
+        UpdateIngameEffectOverlays();
+    }
 
     public bool SunlightOverlayActiveForTest => _sunlightOverlay?.Visible == true;
     public bool HeatOverlayActiveForTest =>
@@ -64,7 +164,9 @@ public partial class MainGameUi
         if (_sunlightOverlay != null && GodotObject.IsInstanceValid(_sunlightOverlay) &&
             _heatOverlay != null && GodotObject.IsInstanceValid(_heatOverlay) &&
             _waterOverlay != null && GodotObject.IsInstanceValid(_waterOverlay) &&
-            _combinedOverlay != null && GodotObject.IsInstanceValid(_combinedOverlay))
+            _combinedOverlay != null && GodotObject.IsInstanceValid(_combinedOverlay) &&
+            _waterCoverageViewport != null && _waterDistortionSourceViewport != null &&
+            _waterDistortionProcessedViewport != null)
             return;
 
         if (_heatOverlay == null || !GodotObject.IsInstanceValid(_heatOverlay))
@@ -129,47 +231,12 @@ public partial class MainGameUi
                 MouseFilter = MouseFilterEnum.Ignore,
                 Visible = false,
             };
-            // Vanilla SceneState WaterDistortion filter (FilterWaterDistortion with
-            // Images/Misc/noise, UseIntensity formula from SceneState.Update, active
-            // whenever Main.WaveQuality > 0). ScreenShader.effect shader 9 + PRES is
-            // now decoded (distortionTarget uImage2 + Main.waterTarget uImage3); until
-            // the WaterShaderData render-target pipeline is ported, retain this explicit
-            // noise-refraction approximation with the ScreenShaderData uniform names.
-            var waterShader = new Shader
-            {
-                Code = """
-                    shader_type canvas_item;
-                    uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
-                    uniform sampler2D noise_tex : repeat_enable, filter_linear;
-                    uniform vec2 u_screen_resolution = vec2(1920.0, 1200.0);
-                    uniform vec2 u_image_size0 = vec2(512.0, 512.0);
-                    uniform vec3 u_color = vec3(1.0);
-                    uniform vec3 u_secondary_color = vec3(1.0);
-                    uniform float u_opacity = 1.0;
-                    uniform float u_time = 0.0;
-                    uniform float u_intensity = 1.0;
-                    uniform float u_wind = 0.0;
-                    uniform float u_rain = 0.0;
-                    void fragment() {
-                        vec2 uv = SCREEN_UV;
-                        vec2 scale = (u_screen_resolution / max(u_image_size0, vec2(1.0))) / vec2(3.75, 2.34);
-                        vec2 base_uv = uv * max(vec2(2.5, 1.8) * scale, vec2(0.001));
-                        vec2 drift = vec2(u_time * (0.022 + u_wind * 0.012), u_time * 0.016);
-                        vec2 n1 = texture(noise_tex, base_uv + drift).rg * 2.0 - 1.0;
-                        vec2 n2 = texture(noise_tex, base_uv * 1.7 - drift * 1.4).gr * 2.0 - 1.0;
-                        float strength = u_intensity * (1.0 + 0.15 * clamp(u_rain, 0.0, 1.0) + 0.10 * abs(u_wind));
-                        vec2 offset = (n1 * 0.65 + n2 * 0.35) * vec2(0.0018, 0.0012) * strength;
-                        COLOR = texture(screen_texture,
-                            clamp(uv + offset, vec2(0.0), vec2(1.0)));
-                        COLOR.rgb *= u_color;
-                        COLOR.a *= u_opacity;
-                    }
-                    """,
-            };
-            _waterMaterial = new ShaderMaterial { Shader = waterShader };
-            _waterNoiseTexture = GD.Load<Texture2D>("res://resources/images/StormNoise.png");
-            if (_waterNoiseTexture != null)
-                _waterMaterial.SetShaderParameter("noise_tex", _waterNoiseTexture);
+            // Exact port of vanilla ScreenShader.effect shader 9 (FilterWaterDistortion)
+            // + PRES, fed by the 3D-mapped WaterShaderData coverage/distortion pipeline.
+            _waterDistortionShader ??= GD.Load<Shader>(
+                "res://src/world/water_distortion_filter.gdshader");
+            _waterMaterial = new ShaderMaterial { Shader = _waterDistortionShader };
+            ConfigureWaterShaderMaterial(_waterMaterial, heatEnabled: false);
             _waterOverlay.Material = _waterMaterial;
             AddChild(_waterOverlay);
             MoveChild(_waterOverlay, 0);
@@ -184,58 +251,16 @@ public partial class MainGameUi
                 MouseFilter = MouseFilterEnum.Ignore,
                 Visible = false,
             };
-            // Single combined screen pass when HeatDistortion and WaterDistortion are
-            // both active: exact vanilla FilterHeatDistortion offset (shader 10 + PRES)
-            // plus the WaterDistortion overlay's explicit noise-refraction offset while
-            // the WaterShaderData render-target pipeline is not yet ported.
-            var combinedShader = new Shader
-            {
-                Code = """
-                    shader_type canvas_item;
-                    uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
-                    uniform sampler2D noise_tex : repeat_enable, filter_linear;
-                    uniform vec2 u_screen_resolution = vec2(1920.0, 1200.0);
-                    uniform vec2 u_screen_position = vec2(0.0);
-                    uniform vec2 u_image_size0 = vec2(512.0, 512.0);
-                    uniform vec2 u_image_size1 = vec2(256.0, 256.0);
-                    uniform float u_opacity = 1.0;
-                    uniform float u_time = 0.0;
-                    uniform float u_intensity = 0.0;
-                    uniform float heat_strength = 0.0;
-                    uniform float water_intensity = 1.0;
-                    uniform float u_wind = 0.0;
-                    uniform float u_rain = 0.0;
-                    void fragment() {
-                        vec2 heat_uv = (SCREEN_UV * u_screen_resolution + u_screen_position) /
-                            max(u_image_size1, vec2(1.0));
-                        vec2 hn0 = texture(noise_tex,
-                            vec2(heat_uv.x * 0.5, heat_uv.y * 0.5 - 0.04 * u_time)).rg;
-                        vec2 hn1 = texture(noise_tex,
-                            vec2(heat_uv.x * 0.5, heat_uv.y * 0.5 + 0.04 * u_time)).rg;
-                        float hstrength = u_intensity > 0.0 ? u_intensity : heat_strength;
-                        vec2 heat_offset = (hn1 - hn0 - vec2(0.5)) *
-                            (u_opacity * hstrength / max(u_screen_resolution, vec2(1.0)));
-                        vec2 wscale = (u_screen_resolution / max(u_image_size0, vec2(1.0))) / vec2(3.75, 2.34);
-                        vec2 wbase = SCREEN_UV * max(vec2(2.5, 1.8) * wscale, vec2(0.001));
-                        vec2 wdrift = vec2(u_time * (0.022 + u_wind * 0.012), u_time * 0.016);
-                        vec2 wn1 = texture(noise_tex, wbase + wdrift).rg * 2.0 - 1.0;
-                        vec2 wn2 = texture(noise_tex, wbase * 1.7 - wdrift * 1.4).gr * 2.0 - 1.0;
-                        float wstrength = water_intensity * (1.0 + 0.15 * clamp(u_rain, 0.0, 1.0) + 0.10 * abs(u_wind));
-                        vec2 water_offset = (wn1 * 0.65 + wn2 * 0.35) * vec2(0.0018, 0.0012) * wstrength;
-                        vec2 combined_offset = heat_offset + water_offset;
-                        COLOR = texture(screen_texture,
-                            clamp(SCREEN_UV + combined_offset, vec2(0.0), vec2(1.0)));
-                    }
-                    """,
-            };
-            _combinedMaterial = new ShaderMaterial { Shader = combinedShader };
-            _combinedNoiseTexture = GD.Load<Texture2D>("res://resources/images/StormNoise.png");
-            if (_combinedNoiseTexture != null)
-                _combinedMaterial.SetShaderParameter("noise_tex", _combinedNoiseTexture);
+            // FilterManager order is WaterDistortion (VeryHigh) then HeatDistortion (Low);
+            // the shared shader evaluates Water(t0 + heatOffset(t0)) in one screen pass.
+            _combinedMaterial = new ShaderMaterial { Shader = _waterDistortionShader };
+            ConfigureWaterShaderMaterial(_combinedMaterial, heatEnabled: true);
             _combinedOverlay.Material = _combinedMaterial;
             AddChild(_combinedOverlay);
             MoveChild(_combinedOverlay, 0);
         }
+
+        EnsureWaterDistortionPipeline();
 
         if (_sunlightOverlay == null || !GodotObject.IsInstanceValid(_sunlightOverlay))
         {
@@ -248,6 +273,355 @@ public partial class MainGameUi
             AddChild(_sunlightOverlay);
             MoveChild(_sunlightOverlay, 0);
         }
+    }
+
+    private void ConfigureWaterShaderMaterial(ShaderMaterial material, bool heatEnabled)
+    {
+        _waterNoiseTexture ??= GD.Load<Texture2D>("res://resources/images/StormNoise.png");
+        Vector2 noiseSize = _waterNoiseTexture != null
+            ? _waterNoiseTexture.GetSize() : new Vector2(256f, 256f);
+        if (_waterNoiseTexture != null)
+            material.SetShaderParameter("noise_tex", _waterNoiseTexture);
+        material.SetShaderParameter("u_screen_resolution", new Vector2(1920f, 1200f));
+        material.SetShaderParameter("u_screen_position", Vector2.Zero);
+        material.SetShaderParameter("u_target_position", Vector2.Zero);
+        material.SetShaderParameter("u_image_offset", Vector2.Zero);
+        material.SetShaderParameter("u_intensity", 1f);
+        material.SetShaderParameter("u_opacity", 1f);
+        material.SetShaderParameter("u_progress", 0f);
+        material.SetShaderParameter("u_image_size1", noiseSize);
+        material.SetShaderParameter("u_image_size2", new Vector2(480f, 300f));
+        material.SetShaderParameter("u_image_size3", new Vector2(1920f, 1200f));
+        material.SetShaderParameter("u_heat_enabled", heatEnabled ? 1f : 0f);
+        material.SetShaderParameter("u_time", 0f);
+        material.SetShaderParameter("u_heat_intensity", 0f);
+        material.SetShaderParameter("u_heat_opacity", 1f);
+        material.SetShaderParameter("u_heat_screen_position", Vector2.Zero);
+        material.SetShaderParameter("u_heat_image_size1", noiseSize);
+    }
+
+    private void EnsureWaterDistortionPipeline()
+    {
+        _waterNoiseTexture ??= GD.Load<Texture2D>("res://resources/images/StormNoise.png");
+        _waterDistortionShader ??= GD.Load<Shader>(
+            "res://src/world/water_distortion_filter.gdshader");
+        _waterProcessorShader ??= GD.Load<Shader>(
+            "res://src/ui/main_game_ui/water_processor.gdshader");
+        _waterDistortionObjectShader ??= GD.Load<Shader>(
+            "res://src/ui/main_game_ui/water_distortion_object.gdshader");
+
+        if (_waterCoverageViewport == null || !GodotObject.IsInstanceValid(_waterCoverageViewport))
+        {
+            _waterCoverageViewport = new SubViewport
+            {
+                Name = "WaterCoverageViewport",
+                Size = new Vector2I(128, 72),
+                TransparentBg = true,
+                Disable3D = false,
+                HandleInputLocally = false,
+                RenderTargetClearMode = SubViewport.ClearMode.Always,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+            };
+            AddChild(_waterCoverageViewport);
+            var world = GetViewport()?.FindWorld3D();
+            if (world != null) _waterCoverageViewport.World3D = world;
+            _waterCoverageCamera = new Camera3D
+            {
+                Name = "WaterCoverageCamera",
+                CullMask = FluidSystem.FluidCoverageLayerMask,
+                Current = true,
+            };
+            _waterCoverageViewport.AddChild(_waterCoverageCamera);
+            _waterCoverageCamera.Current = true;
+        }
+
+        if (_waterDistortionSourceViewport == null ||
+            !GodotObject.IsInstanceValid(_waterDistortionSourceViewport))
+        {
+            _waterDistortionSourceViewport = new SubViewport
+            {
+                Name = "WaterDistortionSourceViewport",
+                Size = new Vector2I(64, 64),
+                Disable3D = true,
+                TransparentBg = false,
+                HandleInputLocally = false,
+                RenderTargetClearMode = SubViewport.ClearMode.Always,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+            };
+            AddChild(_waterDistortionSourceViewport);
+            _waterDistortionSourceBackground = new ColorRect
+            {
+                Name = "DistortionSourceBackground",
+                Color = new Color(0.5f, 0.5f, 0f, 1f),
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Position = Vector2.Zero,
+                Size = new Vector2(64f, 64f),
+            };
+            _waterDistortionSourceViewport.AddChild(_waterDistortionSourceBackground);
+            _waterDistortionSourceLayer = new Control
+            {
+                Name = "DistortionWaveLayer",
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Position = Vector2.Zero,
+                Size = new Vector2(64f, 64f),
+            };
+            _waterDistortionObjectMaterial = new ShaderMaterial
+            {
+                Shader = _waterDistortionObjectShader,
+            };
+            _waterDistortionSourceLayer.Material = _waterDistortionObjectMaterial;
+            _waterDistortionSourceLayer.Draw += DrawWaterDistortionWaves;
+            _waterDistortionSourceViewport.AddChild(_waterDistortionSourceLayer);
+        }
+
+        if (_waterDistortionProcessedViewport == null ||
+            !GodotObject.IsInstanceValid(_waterDistortionProcessedViewport))
+        {
+            _waterDistortionProcessedViewport = new SubViewport
+            {
+                Name = "WaterDistortionProcessedViewport",
+                Size = new Vector2I(64, 64),
+                Disable3D = true,
+                TransparentBg = false,
+                HandleInputLocally = false,
+                RenderTargetClearMode = SubViewport.ClearMode.Always,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+            };
+            AddChild(_waterDistortionProcessedViewport);
+            _waterDistortionProcessedRect = new ColorRect
+            {
+                Name = "DistortionProcessedRect",
+                Color = Colors.White,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Position = Vector2.Zero,
+                Size = new Vector2(64f, 64f),
+            };
+            _waterProcessorMaterial = new ShaderMaterial
+            {
+                Shader = _waterProcessorShader,
+            };
+            _waterDistortionProcessedRect.Material = _waterProcessorMaterial;
+            _waterDistortionProcessedViewport.AddChild(_waterDistortionProcessedRect);
+        }
+
+        if (_waterProcessorMaterial != null &&
+            _waterDistortionSourceViewport != null && _waterCoverageViewport != null)
+        {
+            _waterProcessorMaterial.SetShaderParameter("source_tex",
+                _waterDistortionSourceViewport.GetTexture());
+            _waterProcessorMaterial.SetShaderParameter("viscosity_tex",
+                _waterCoverageViewport.GetTexture());
+        }
+        if (_waterMaterial != null)
+        {
+            if (_waterNoiseTexture != null)
+                _waterMaterial.SetShaderParameter("noise_tex", _waterNoiseTexture);
+            if (_waterDistortionProcessedViewport != null)
+                _waterMaterial.SetShaderParameter("distortion_tex",
+                    _waterDistortionProcessedViewport.GetTexture());
+            if (_waterCoverageViewport != null)
+                _waterMaterial.SetShaderParameter("water_tex",
+                    _waterCoverageViewport.GetTexture());
+        }
+        if (_combinedMaterial != null)
+        {
+            if (_waterNoiseTexture != null)
+                _combinedMaterial.SetShaderParameter("noise_tex", _waterNoiseTexture);
+            if (_waterDistortionProcessedViewport != null)
+                _combinedMaterial.SetShaderParameter("distortion_tex",
+                    _waterDistortionProcessedViewport.GetTexture());
+            if (_waterCoverageViewport != null)
+                _combinedMaterial.SetShaderParameter("water_tex",
+                    _waterCoverageViewport.GetTexture());
+        }
+    }
+
+    private Vector2I GetWaterQuarterSize(Vector2 viewport) => new(
+        Mathf.Max(1, (int)(viewport.X * 0.25f)),
+        Mathf.Max(1, (int)(viewport.Y * 0.25f)));
+
+    private Vector2 GetWaterDistortionScale()
+    {
+        Vector2 viewport = GetViewportRect().Size;
+        if (viewport.X <= 0f || viewport.Y <= 0f) return new Vector2(0.25f, 0.25f);
+        Vector2I quarter = GetWaterQuarterSize(viewport);
+        return new Vector2(quarter.X / viewport.X, quarter.Y / viewport.Y);
+    }
+
+    private void InvalidateWaterRippleTargets()
+    {
+        if (_waterDistortionSourceViewport != null)
+            _waterDistortionSourceViewport.RenderTargetUpdateMode =
+                SubViewport.UpdateMode.Always;
+        if (_waterDistortionProcessedViewport != null)
+            _waterDistortionProcessedViewport.RenderTargetUpdateMode =
+                SubViewport.UpdateMode.Always;
+        _waterDistortionSourceLayer?.QueueRedraw();
+    }
+
+    private void DrawWaterDistortionWaves()
+    {
+        if (_waterDistortionSourceLayer == null) return;
+        foreach (var wave in _waterWaves) DrawWaterWaveQuad(_waterDistortionSourceLayer, wave);
+        foreach (var ripple in _waterRipples) DrawWaterWaveQuad(_waterDistortionSourceLayer, ripple);
+    }
+
+    private static void DrawWaterWaveQuad(Control layer, WaterWaveQuad wave)
+    {
+        float c = Mathf.Cos(wave.Rotation);
+        float s = Mathf.Sin(wave.Rotation);
+        Vector2 ex = new Vector2(c, s) * wave.HalfSize.X;
+        Vector2 ey = new Vector2(-s, c) * wave.HalfSize.Y;
+        Vector2[] points =
+        {
+            wave.Center - ex - ey,
+            wave.Center + ex - ey,
+            wave.Center + ex + ey,
+            wave.Center - ex + ey,
+        };
+        Color[] colors =
+        {
+            wave.WaveColor, wave.WaveColor, wave.WaveColor, wave.WaveColor,
+        };
+        Vector2[] uvs =
+        {
+            new(0f, 0f), new(1f, 0f), new(1f, 1f), new(0f, 1f),
+        };
+        layer.DrawPolygon(points, colors, uvs, null);
+    }
+
+    private void UpdateWaterDistortionTargets(Vector2 viewport, bool waterOn,
+        Vector2 screenPosition, float shaderTime, float heatIntensity, double dt)
+    {
+        if (_waterCoverageViewport == null || _waterDistortionSourceViewport == null ||
+            _waterDistortionProcessedViewport == null) return;
+        Vector2I quarter = GetWaterQuarterSize(viewport);
+        Vector2I coverage = new(
+            Mathf.Max(1, Mathf.RoundToInt(viewport.X * 0.5f)),
+            Mathf.Max(1, Mathf.RoundToInt(viewport.Y * 0.5f)));
+        if (_waterCoverageViewport.Size != coverage) _waterCoverageViewport.Size = coverage;
+        if (_waterDistortionSourceViewport.Size != quarter)
+            _waterDistortionSourceViewport.Size = quarter;
+        if (_waterDistortionProcessedViewport.Size != quarter)
+            _waterDistortionProcessedViewport.Size = quarter;
+        var mode = waterOn ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+        _waterCoverageViewport.RenderTargetUpdateMode = mode;
+        _waterDistortionSourceViewport.RenderTargetUpdateMode = mode;
+        _waterDistortionProcessedViewport.RenderTargetUpdateMode = mode;
+
+        Vector2 quarterSize = new(quarter.X, quarter.Y);
+        if (_waterDistortionSourceBackground != null)
+        {
+            _waterDistortionSourceBackground.Position = Vector2.Zero;
+            _waterDistortionSourceBackground.Size = quarterSize;
+        }
+        if (_waterDistortionSourceLayer != null)
+        {
+            _waterDistortionSourceLayer.Position = Vector2.Zero;
+            _waterDistortionSourceLayer.Size = quarterSize;
+        }
+        if (_waterDistortionProcessedRect != null)
+        {
+            _waterDistortionProcessedRect.Position = Vector2.Zero;
+            _waterDistortionProcessedRect.Size = quarterSize;
+        }
+
+        var mainCam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;
+        if (mainCam != null && GodotObject.IsInstanceValid(mainCam))
+        {
+            // Coverage proxy meshes live on FluidCoverageLayerMask and are only seen by
+            // the dedicated coverage camera; keep them out of the main 3D view.
+            mainCam.CullMask &= ~FluidSystem.FluidCoverageLayerMask;
+            if (_waterCoverageCamera != null)
+            {
+                _waterCoverageCamera.GlobalTransform = mainCam.GlobalTransform;
+                _waterCoverageCamera.Fov = mainCam.Fov;
+                _waterCoverageCamera.Near = mainCam.Near;
+                _waterCoverageCamera.Far = mainCam.Far;
+                _waterCoverageCamera.KeepAspect = mainCam.KeepAspect;
+                _waterCoverageCamera.Size = mainCam.Size;
+                _waterCoverageCamera.Projection = mainCam.Projection;
+            }
+        }
+
+        if (_waterProcessorMaterial != null)
+        {
+            _waterProcessorMaterial.SetShaderParameter("source_tex",
+                _waterDistortionSourceViewport.GetTexture());
+            _waterProcessorMaterial.SetShaderParameter("viscosity_tex",
+                _waterCoverageViewport.GetTexture());
+            _waterProcessorMaterial.SetShaderParameter("u_image_size0", quarterSize);
+            _waterProcessorMaterial.SetShaderParameter("u_use_viscosity",
+                GameSettings.WaveQuality >= 3 ? 1f : 0f);
+        }
+
+        for (int i = _waterRipples.Count - 1; i >= 0; i--)
+        {
+            _waterRipples[i].RemainingSeconds -= (float)dt;
+            if (_waterRipples[i].RemainingSeconds <= 0f) _waterRipples.RemoveAt(i);
+        }
+        _waterWaves.Clear();
+        if (waterOn && GameSettings.WaveQuality >= 2)
+        {
+            var main = Player?.MainScene;
+            var fluids = main?.FluidSystem;
+            if (fluids != null && mainCam != null && GodotObject.IsInstanceValid(mainCam) &&
+                Player != null && GodotObject.IsInstanceValid(Player))
+            {
+                Vector3 pos = Player.GlobalPosition;
+                bool inWater = fluids.GetFluidAt(pos) != FluidType.None ||
+                    fluids.GetFluidAt(pos + Vector3.Up * 0.5f) != FluidType.None;
+                if (inWater)
+                {
+                    Vector3 centerWorld = pos + Vector3.Up * 0.9f;
+                    Vector2 pixel = mainCam.UnprojectPosition(centerWorld);
+                    if (pixel.X >= 0f && pixel.Y >= 0f &&
+                        pixel.X <= viewport.X && pixel.Y <= viewport.Y)
+                    {
+                        Vector2 q = pixel * new Vector2(quarter.X / viewport.X,
+                            quarter.Y / viewport.Y);
+                        Vector3 worldVel = Player.Velocity * 0.2f;
+                        Vector2 pixel2 = mainCam.UnprojectPosition(centerWorld + worldVel);
+                        Vector2 dir = pixel2 - pixel;
+                        if (dir.LengthSquared() > 1e-8f) dir = dir.Normalized();
+                        else dir = new Vector2(0f, -1f);
+                        float speed = Player.Velocity.Length();
+                        float amount = 0.05f * MathF.Sqrt(speed);
+                        float quarterFactorX = quarter.X / Mathf.Max(1f, viewport.X * 0.25f);
+                        float quarterFactorY = quarter.Y / Mathf.Max(1f, viewport.Y * 0.25f);
+                        _waterWaves.Add(new WaterWaveQuad
+                        {
+                            Center = q,
+                            HalfSize = new Vector2(5f * quarterFactorX, 10.5f * quarterFactorY),
+                            WaveColor = new Color(dir.X * 0.5f + 0.5f,
+                                dir.Y * 0.5f + 0.5f, 0.5f * amount, 1f),
+                            RemainingSeconds = 0f,
+                        });
+                    }
+                    if (!_lastPlayerInWater)
+                    {
+                        float speed = Player.Velocity.Length();
+                        float strength = 0.05f * MathF.Sqrt(speed) * 3f;
+                        float clamped = Math.Clamp(strength, -1f, 1f);
+                        float g = clamped * 0.5f + 0.5f;
+                        _waterRipples.Add(new WaterWaveQuad
+                        {
+                            Center = new Vector2(quarter.X * 0.5f, quarter.Y * 0.5f),
+                            HalfSize = new Vector2(4f, 4f),
+                            WaveColor = new Color(0.5f, g,
+                                Math.Min(Math.Abs(clamped), 1f), 1f),
+                            RemainingSeconds = 0.25f,
+                        });
+                    }
+                }
+                _lastPlayerInWater = inWater;
+            }
+        }
+        else
+        {
+            _lastPlayerInWater = false;
+        }
+        _waterDistortionSourceLayer?.QueueRedraw();
     }
 
     private void UpdateIngameEffectOverlays()
@@ -292,22 +666,46 @@ public partial class MainGameUi
                 -viewport.Y * 0.5f - WeatherOverlay.VanillaOffScreenRange);
         Vector2 heatImageSize1 = _heatNoiseTexture != null
             ? _heatNoiseTexture.GetSize() : new Vector2(256f, 256f);
-        Vector2 waterImageSize0 = _waterNoiseTexture != null
+        Vector2 waterNoiseSize = _waterNoiseTexture != null
             ? _waterNoiseTexture.GetSize() : new Vector2(256f, 256f);
-        Vector2 combinedImageSize0 = _combinedNoiseTexture != null
-            ? _combinedNoiseTexture.GetSize() : new Vector2(256f, 256f);
+        Vector2I quarter = GetWaterQuarterSize(viewport);
+        Vector2 quarterSize = new Vector2(quarter.X, quarter.Y);
         float shaderTime = (float)(Time.GetTicksMsec() / 1000.0) % 3600f;
+        double nowSeconds = Time.GetTicksMsec() / 1000.0;
+        double dt = _lastWaterProgressTimeSeconds < 0.0
+            ? 0.0
+            : Math.Min(nowSeconds - _lastWaterProgressTimeSeconds, 0.25);
+        _lastWaterProgressTimeSeconds = nowSeconds;
+        if (waterOn)
+            _waterProgress = (_waterProgress + (float)dt * waterIntensity * 0.75f) % 86400f;
+        UpdateWaterDistortionTargets(viewport, waterOn, screenPosition, shaderTime,
+            heatIntensity, dt);
         if (_waterMaterial != null)
         {
             _waterMaterial.SetShaderParameter("u_intensity", waterIntensity);
             _waterMaterial.SetShaderParameter("u_screen_resolution", viewport);
-            _waterMaterial.SetShaderParameter("u_image_size0", waterImageSize0);
-            _waterMaterial.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
-            _waterMaterial.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
+            _waterMaterial.SetShaderParameter("u_screen_position", screenPosition);
+            _waterMaterial.SetShaderParameter("u_target_position", Vector2.Zero);
+            _waterMaterial.SetShaderParameter("u_image_offset", Vector2.Zero);
             _waterMaterial.SetShaderParameter("u_opacity", 1f);
+            _waterMaterial.SetShaderParameter("u_progress", _waterProgress);
+            _waterMaterial.SetShaderParameter("u_image_size1", waterNoiseSize);
+            _waterMaterial.SetShaderParameter("u_image_size2", quarterSize);
+            _waterMaterial.SetShaderParameter("u_image_size3", viewport);
+            _waterMaterial.SetShaderParameter("u_heat_enabled", 0f);
             _waterMaterial.SetShaderParameter("u_time", shaderTime);
-            _waterMaterial.SetShaderParameter("u_wind", events?.WindSpeedCurrent ?? 0f);
-            _waterMaterial.SetShaderParameter("u_rain", Math.Clamp(events?.MaxRaining ?? 0f, 0f, 1f));
+            _waterMaterial.SetShaderParameter("u_heat_intensity", 0f);
+            _waterMaterial.SetShaderParameter("u_heat_opacity", 1f);
+            _waterMaterial.SetShaderParameter("u_heat_screen_position", screenPosition);
+            _waterMaterial.SetShaderParameter("u_heat_image_size1", waterNoiseSize);
+            if (_waterNoiseTexture != null)
+                _waterMaterial.SetShaderParameter("noise_tex", _waterNoiseTexture);
+            if (_waterDistortionProcessedViewport != null)
+                _waterMaterial.SetShaderParameter("distortion_tex",
+                    _waterDistortionProcessedViewport.GetTexture());
+            if (_waterCoverageViewport != null)
+                _waterMaterial.SetShaderParameter("water_tex",
+                    _waterCoverageViewport.GetTexture());
         }
         if (_heatMaterial != null)
         {
@@ -324,17 +722,30 @@ public partial class MainGameUi
         }
         if (_combinedMaterial != null)
         {
-            _combinedMaterial.SetShaderParameter("u_intensity", heatIntensity);
-            _combinedMaterial.SetShaderParameter("heat_strength", heatIntensity);
-            _combinedMaterial.SetShaderParameter("water_intensity", waterIntensity);
+            _combinedMaterial.SetShaderParameter("u_intensity", waterIntensity);
             _combinedMaterial.SetShaderParameter("u_screen_resolution", viewport);
             _combinedMaterial.SetShaderParameter("u_screen_position", screenPosition);
-            _combinedMaterial.SetShaderParameter("u_image_size0", combinedImageSize0);
-            _combinedMaterial.SetShaderParameter("u_image_size1", heatImageSize1);
+            _combinedMaterial.SetShaderParameter("u_target_position", Vector2.Zero);
+            _combinedMaterial.SetShaderParameter("u_image_offset", Vector2.Zero);
             _combinedMaterial.SetShaderParameter("u_opacity", 1f);
+            _combinedMaterial.SetShaderParameter("u_progress", _waterProgress);
+            _combinedMaterial.SetShaderParameter("u_image_size1", waterNoiseSize);
+            _combinedMaterial.SetShaderParameter("u_image_size2", quarterSize);
+            _combinedMaterial.SetShaderParameter("u_image_size3", viewport);
+            _combinedMaterial.SetShaderParameter("u_heat_enabled", 1f);
             _combinedMaterial.SetShaderParameter("u_time", shaderTime);
-            _combinedMaterial.SetShaderParameter("u_wind", events?.WindSpeedCurrent ?? 0f);
-            _combinedMaterial.SetShaderParameter("u_rain", Math.Clamp(events?.MaxRaining ?? 0f, 0f, 1f));
+            _combinedMaterial.SetShaderParameter("u_heat_intensity", heatIntensity);
+            _combinedMaterial.SetShaderParameter("u_heat_opacity", 1f);
+            _combinedMaterial.SetShaderParameter("u_heat_screen_position", screenPosition);
+            _combinedMaterial.SetShaderParameter("u_heat_image_size1", heatImageSize1);
+            if (_waterNoiseTexture != null)
+                _combinedMaterial.SetShaderParameter("noise_tex", _waterNoiseTexture);
+            if (_waterDistortionProcessedViewport != null)
+                _combinedMaterial.SetShaderParameter("distortion_tex",
+                    _waterDistortionProcessedViewport.GetTexture());
+            if (_waterCoverageViewport != null)
+                _combinedMaterial.SetShaderParameter("water_tex",
+                    _waterCoverageViewport.GetTexture());
         }
     }
 }

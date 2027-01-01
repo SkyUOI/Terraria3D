@@ -42,6 +42,10 @@ public partial class FluidSystem : Node3D
     public const int MaxCellLevel = 8;
     private const int MaxSimCells = 2048;
     private const double SimTickSeconds = 0.12;
+    /// <summary>Dedicated render layer for lightweight fluid coverage/viscosity proxy
+    /// meshes sampled by IngameEffectOverlays' WaterDistortion pipeline. The main camera
+    /// excludes this layer; the coverage SubViewport camera renders only this layer.</summary>
+    public const uint FluidCoverageLayerMask = 1u << 1;
 
     private readonly List<FluidVolume> _volumes = new();
     private float _honeyTickTimer;
@@ -75,6 +79,9 @@ public partial class FluidSystem : Node3D
     // ── Cellular liquid simulation ────────────────────────────────────
     private readonly Dictionary<Vector3I, SimCell> _cells = new();
     private readonly Dictionary<FluidType, MultiMeshInstance3D> _simVisuals = new();
+    private readonly Dictionary<FluidType, MultiMeshInstance3D> _simCoverageVisuals = new();
+    private readonly Dictionary<FluidType, ShaderMaterial> _coverageMaterials = new();
+    private Shader? _coverageShader;
     private readonly List<(Vector3I Pos, int ModelId)> _pendingSolidEdits = new();
     private double _simAccumulator;
     private bool _simVisualsBuilt;
@@ -148,6 +155,16 @@ public partial class FluidSystem : Node3D
             ExtraCullMargin = isOcean ? 8f : 2f,
         };
         AddChild(mesh);
+        mesh.AddChild(new MeshInstance3D
+        {
+            Name = name + "_Coverage",
+            Mesh = boxMesh,
+            MaterialOverride = GetCoverageMaterial(type),
+            Layers = FluidCoverageLayerMask,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+            ExtraCullMargin = isOcean ? 8f : 2f,
+        });
 
         if (type == FluidType.Lava)
         {
@@ -283,6 +300,16 @@ public partial class FluidSystem : Node3D
                 ExtraCullMargin = 64f,
             };
             AddChild(mi);
+            mi.AddChild(new MeshInstance3D
+            {
+                Name = $"{name}_{suffix}_Coverage",
+                Mesh = plane,
+                MaterialOverride = GetCoverageMaterial(type),
+                Layers = FluidCoverageLayerMask,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+                ExtraCullMargin = 64f,
+            });
             OceanHorizonMeshCount++;
         }
 
@@ -760,7 +787,52 @@ public partial class FluidSystem : Node3D
             };
             AddChild(instance);
             _simVisuals[type] = instance;
+            var coverage = new MultiMeshInstance3D
+            {
+                Name = $"Simulated{type}Coverage",
+                Multimesh = mm,
+                MaterialOverride = GetCoverageMaterial(type),
+                Layers = FluidCoverageLayerMask,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+                Visible = false,
+            };
+            AddChild(coverage);
+            _simCoverageVisuals[type] = coverage;
         }
+    }
+
+    /// <summary>Vanilla LiquidRenderer.VISCOSITY_MASK values normalized to 0..1.</summary>
+    public static float CoverageViscosityMask(FluidType type) => type switch
+    {
+        FluidType.Lava => 200f / 255f,
+        FluidType.Honey => 240f / 255f,
+        _ => 0f,
+    };
+
+    /// <summary>3D-mapped fluid coverage/viscosity proxy material. Encodes the vanilla
+    /// VISCOSITY_MASK (water/shimmer 0, lava 200/255, honey 240/255) in blue; alpha 1
+    /// marks liquid coverage for the WaterDistortion shader.</summary>
+    private ShaderMaterial GetCoverageMaterial(FluidType type)
+    {
+        if (_coverageMaterials.TryGetValue(type, out var existing)) return existing;
+        _coverageShader ??= new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode unshaded, cull_disabled;
+                uniform float viscosity = 0.0;
+                void fragment() {
+                    ALBEDO = vec3(1.0, 1.0, viscosity);
+                    ALPHA = 1.0;
+                }
+                """,
+        };
+        float viscosity = CoverageViscosityMask(type);
+        var mat = new ShaderMaterial { Shader = _coverageShader };
+        mat.SetShaderParameter("viscosity", viscosity);
+        _coverageMaterials[type] = mat;
+        return mat;
     }
 
     public FluidType GetFluidAt(Vector3 worldPos)
@@ -1386,6 +1458,8 @@ public partial class FluidSystem : Node3D
                 mm.SetInstanceTransform(i, new Transform3D(basis, origin));
             }
             instance.Visible = list.Count > 0;
+            if (_simCoverageVisuals.TryGetValue(type, out var coverage))
+                coverage.Visible = list.Count > 0;
         }
     }
 

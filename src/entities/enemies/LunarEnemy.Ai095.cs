@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Terraria3D.entities.enemies;
@@ -21,6 +22,9 @@ public partial class LunarEnemy
         public float Scale;
         public float Rotation;
         public bool TransformReady;
+        public int DustAttempts;
+        public int DustSpawned;
+        public float DustRingRadiusPx;
     }
 
     public const float Ai095Pixel = 0.03125f;
@@ -43,6 +47,8 @@ public partial class LunarEnemy
     public float Ai095Scale => _ai095State.Scale;
     public float Ai095RotationRadians => _ai095State.Rotation;
     public int Ai095TransformCount { get; private set; }
+    public int Ai095DustSpawnedTotal { get; private set; }
+    public int Ai095DustBurstTicks { get; private set; }
 
     private void ConfigureLunarAi095()
     {
@@ -62,12 +68,19 @@ public partial class LunarEnemy
         };
         _ai095TickAccumulator = 0f;
         Ai095TransformCount = 0;
+        Ai095DustSpawnedTotal = 0;
+        Ai095DustBurstTicks = 0;
+        CollisionMask = 1;
     }
 
     /// <summary>One fixed 60 Hz AI_095 tick (pure).</summary>
-    public static Ai095State StepAi095State(Ai095State state)
+    public static Ai095State StepAi095State(Ai095State state,
+        Func<int, int, int>? nextInt = null)
     {
         state.TransformReady = false;
+        state.DustAttempts = 0;
+        state.DustSpawned = 0;
+        state.DustRingRadiusPx = 0f;
         if (state.VelocityPx.Length() > Ai095MaxSpeedPx)
             state.VelocityPx *= Ai095OverSpeedDamp;
         state.VelocityPx *= Ai095Damp;
@@ -80,6 +93,20 @@ public partial class LunarEnemy
             return state;
         }
         state.Rotation += state.VelocityPx.X * Ai095RotationFactor;
+        if (state.Ai0 > 20f)
+        {
+            int num1398 = (int)(state.Ai0 / (Ai095LifetimeTicks / 2f));
+            state.DustAttempts = num1398 + 1;
+            state.DustRingRadiusPx = 12f - num1398 * 2f;
+            if (nextInt != null)
+            {
+                for (int i = 0; i < num1398 + 1; i++)
+                {
+                    if (nextInt(0, 2) != 0)
+                        state.DustSpawned++;
+                }
+            }
+        }
         return state;
     }
 
@@ -102,13 +129,46 @@ public partial class LunarEnemy
 
     private void StepLunarAi095RuntimeTick()
     {
-        _ai095State = StepAi095State(_ai095State);
+        _ai095State = StepAi095State(_ai095State,
+            (min, max) => GD.RandRange(min, max - 1));
+        if (_ai095State.DustSpawned > 0)
+        {
+            Ai095DustSpawnedTotal += _ai095State.DustSpawned;
+            Ai095DustBurstTicks++;
+            var main = GetTree()?.CurrentScene as Main;
+            if (main != null && main.Network?.IsClient != true)
+            {
+                Terraria3D.entities.VanillaDustBurst.Spawn(main, GlobalPosition,
+                    226, _ai095State.DustSpawned, 1.5f, 0.8f, 0.7f, 0.5f,
+                    "lunar_enemy_dust", true);
+            }
+        }
         if (_ai095State.TransformReady)
         {
             TryTransformLunarAi095ToBig();
             return;
         }
-        GlobalPosition += _ai095State.VelocityPx * Ai095Pixel;
+        Scale = Vector3.One * _ai095State.Scale;
+        Rotation = new Vector3(0f, Rotation.Y, _ai095State.Rotation);
+        Vector3 motion = _ai095State.VelocityPx * Ai095Pixel;
+        if (CollisionMask != 0)
+        {
+            var collision = MoveAndCollide(motion);
+            if (collision != null)
+            {
+                Vector3 normal = collision.GetNormal();
+                if (Mathf.Abs(normal.X) > 0.01f)
+                    _ai095State.VelocityPx.X *= -0.5f;
+                if (Mathf.Abs(normal.Y) > 0.01f)
+                    _ai095State.VelocityPx.Y *= -0.5f;
+                if (Mathf.Abs(normal.Z) > 0.01f)
+                    _ai095State.VelocityPx.Z *= -0.5f;
+            }
+        }
+        else
+        {
+            GlobalPosition += motion;
+        }
     }
 
     private bool TryTransformLunarAi095ToBig()
@@ -142,6 +202,8 @@ public partial class LunarEnemy
         };
         _ai095TickAccumulator = 0f;
         Ai095TransformCount = 0;
+        Ai095DustSpawnedTotal = 0;
+        Ai095DustBurstTicks = 0;
     }
 
     public void AdvanceLunarAi095ForTest(int ticks)

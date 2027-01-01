@@ -880,6 +880,13 @@ public partial class BossHazardProjectile : Node3D
             else
                 PlayResolvedCue(SpawnSoundName, SpawnSoundPosition);
         }
+        if (VanillaNpc371 || SpriteName == "NPC_371")
+        {
+            if (!VanillaNpc371)
+                ConfigureVanillaNpc371();
+            StepVanillaNpc371Runtime(dt);
+            return;
+        }
         if (TreeShakeProjectileId != 0)
         {
             StepTreeShakePhysics(dt);

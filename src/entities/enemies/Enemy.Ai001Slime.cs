@@ -83,6 +83,8 @@ public partial class Enemy
         Shimmer,
         HoppinJack,
         BoundTownSlimeOld,
+        QueenSlimeMinionBlue,
+        QueenSlimeMinionPink,
         Grasshopper,
     }
 
@@ -91,7 +93,7 @@ public partial class Enemy
         public float Ai0;
         public float Ai1;        // 0 unrolled body content, -1 none, >0 vanilla numeric item ID
         public float Ai2;
-        public float LocalAi0;   // localAI[0] spiked slime attack cooldown
+        public float LocalAi0;   // localAI[0] spiked/Queen Slime minion shot cooldown
         public Vector3 VelocityPx; // Godot X/Y-up/Z pixels per tick
         public Vector3 Heading;    // normalized horizontal XZ
         public Vector3 AnchorPx;   // vanilla ai[3] launch/stuck horizontal position
@@ -104,6 +106,13 @@ public partial class Enemy
         public bool FireSpread;
         public bool FireAimed;
         public int FireProjectileType;
+        // Scripted Queen Slime minion volley output (NPC 658/659, Projectile 920/921).
+        public int QueenSlimeShotCount;
+        public int QueenSlimeShotProjectileType;
+        public int QueenSlimeShotDamage;
+        public Vector3 QueenSlimeShotVelocityPx0;
+        public Vector3 QueenSlimeShotVelocityPx1;
+        public Vector3 QueenSlimeShotVelocityPx2;
     }
 
     public struct Ai001SlimeContext
@@ -116,9 +125,16 @@ public partial class Enemy
         public bool ChaseAllowed;
         public bool TargetAbove;
         public bool ExpertMode;
+        public bool MasterMode;
         public float DistanceToTargetPx;
         public bool LineOfSight;
         public bool ExpandedLineOfSight;
+        /// <summary>Target center minus self center in world-up pixel coordinates (Queen Slime 658/659).</summary>
+        public Vector3 TargetCenterDeltaPx;
+        /// <summary>Target top/hitbox.position Y minus self center Y in world-up pixels (658/659 aimed shots).</summary>
+        public float TargetTopDeltaYPx;
+        /// <summary>Active NPC 658 count including self, for the Expert triple-volley cap (count &lt; 5).</summary>
+        public int QueenSlimeBlueCount;
         /// <summary>Current health fraction for Hoppin Jack 304 charge bonus.</summary>
         public float LifeFraction;
         /// <summary>Grasshopper 377/446: solid tile one tile above body center (NPC.cs 51970).</summary>
@@ -185,6 +201,7 @@ public partial class Enemy
     public int Ai001ProjectileShotsFired { get; private set; }
     public int Ai001SpreadVolleys { get; private set; }
     public int Ai001AimedShots { get; private set; }
+    public int Ai001QueenSlimeVolleys { get; private set; }
     public int Ai001LastProjectileType { get; private set; }
     public int Ai001PaintedFloorSamples { get; private set; }
     public Ai001Rgba Ai001ColorState => _ai001Color;
@@ -221,6 +238,8 @@ public partial class Enemy
         "ShimmerSlime" => Ai001SlimeKind.Shimmer,
         "HoppinJack" => Ai001SlimeKind.HoppinJack,
         "BoundTownSlimeOld" => Ai001SlimeKind.BoundTownSlimeOld,
+        "QueenSlimeMinionBlue" => Ai001SlimeKind.QueenSlimeMinionBlue,
+        "QueenSlimeMinionPink" => Ai001SlimeKind.QueenSlimeMinionPink,
         "Grasshopper" or "GoldGrasshopper" => Ai001SlimeKind.Grasshopper,
         _ => Ai001SlimeKind.None,
     };
@@ -230,7 +249,8 @@ public partial class Enemy
         kind is Ai001SlimeKind.Corrupt or Ai001SlimeKind.Crimslime or
             Ai001SlimeKind.Rainbow or Ai001SlimeKind.Golden or
             Ai001SlimeKind.SpikedIce or Ai001SlimeKind.SpikedJungle or
-            Ai001SlimeKind.SlimeSpiked or Ai001SlimeKind.HoppinJack;
+            Ai001SlimeKind.SlimeSpiked or Ai001SlimeKind.HoppinJack or
+            Ai001SlimeKind.QueenSlimeMinionBlue or Ai001SlimeKind.QueenSlimeMinionPink;
 
     /// <summary>Extra ai[0] charge per grounded tick on top of base 1 + chase 1.</summary>
     public static float Ai001GroundChargeBonus(Ai001SlimeKind kind) => kind switch
@@ -242,12 +262,20 @@ public partial class Enemy
         Ai001SlimeKind.Crimslime => 1f,
         Ai001SlimeKind.Rainbow => 2f,
         Ai001SlimeKind.Golden => 3f,
+        Ai001SlimeKind.QueenSlimeMinionBlue => 5f,
+        Ai001SlimeKind.QueenSlimeMinionPink => 3f,
         Ai001SlimeKind.Grasshopper => 3f,
         _ => 0f,
     };
 
-    public static float Ai001JumpThreshold(Ai001SlimeKind kind) =>
-        kind == Ai001SlimeKind.Golden ? Ai001GoldenJumpThreshold : Ai001DefaultJumpThreshold;
+    public const float Ai001QueenSlimePinkJumpThreshold = -500f;
+
+    public static float Ai001JumpThreshold(Ai001SlimeKind kind) => kind switch
+    {
+        Ai001SlimeKind.Golden => Ai001GoldenJumpThreshold,
+        Ai001SlimeKind.QueenSlimeMinionPink => Ai001QueenSlimePinkJumpThreshold,
+        _ => Ai001DefaultJumpThreshold,
+    };
 
     public static bool Ai001TypeCanContainItems(string typeId) =>
         typeId is "BlueSlime" or "LavaSlime" or "IceSlime" or
@@ -613,6 +641,134 @@ public partial class Enemy
         }
     }
 
+    private static int Ai001MultiLerpDamage(int classic, int expert, int master,
+        in Ai001SlimeContext ctx) =>
+        ctx.MasterMode ? master : ctx.ExpertMode ? expert : classic;
+
+    private static Vector3 Ai001QueenSlimeHorizontalAxis(in Ai001SlimeContext ctx,
+        in Ai001SlimeState state)
+    {
+        Vector3 delta = ctx.TargetCenterDeltaPx;
+        Vector3 axis = NormalizeHeading(new Vector3(delta.X, 0f, delta.Z));
+        if (axis.LengthSquared() < 0.000001f)
+            axis = NormalizeHeading(state.Heading);
+        return axis.LengthSquared() < 0.000001f ? Vector3.Right : axis;
+    }
+
+    /// <summary>
+    /// Vanilla AI_001_Slimes type-658 Crystal Slime and type-659 Bouncy Slime
+    /// scripted ranged blocks (NPC.cs 51622-51734). Runs before wet/grounded
+    /// movement so velocity.X *= 0.9 is followed by the normal ground friction.
+    /// Outputs up to three velocity vectors (Expert 658 triple volley) for the
+    /// runtime to spawn as Projectiles 920/921.
+    /// </summary>
+    private static void StepAi001QueenSlimeAttack(ref Ai001SlimeState state,
+        Ai001SlimeKind kind, in Ai001SlimeContext ctx)
+    {
+        if (kind is not (Ai001SlimeKind.QueenSlimeMinionBlue or
+            Ai001SlimeKind.QueenSlimeMinionPink))
+            return;
+        if (state.LocalAi0 > 0f)
+            state.LocalAi0 -= 1f;
+        if (ctx.Wet || !ctx.TargetValid)
+            return;
+
+        Vector3 deltaPx = ctx.TargetCenterDeltaPx;
+        float horizontalPx = Mathf.Sqrt(deltaPx.X * deltaPx.X + deltaPx.Z * deltaPx.Z);
+        float dyPx = deltaPx.Y;
+        float distancePx = Mathf.Sqrt(horizontalPx * horizontalPx + dyPx * dyPx);
+        bool groundedVelocity = state.VelocityPx.Y == 0f;
+        bool inRange = horizontalPx < 500f && Mathf.Abs(dyPx) < 550f &&
+            ctx.LineOfSight && groundedVelocity;
+        Func<int, int> next = ctx.NextInt ?? (_ => 0);
+        Vector3 axis = Ai001QueenSlimeHorizontalAxis(ctx, state);
+
+        if (kind == Ai001SlimeKind.QueenSlimeMinionBlue)
+        {
+            int blueCount = ctx.QueenSlimeBlueCount <= 0 ? 1 : ctx.QueenSlimeBlueCount;
+            if (ctx.ExpertMode && blueCount < 5 && inRange)
+            {
+                state.Ai0 = -40f;
+                SlowAi001Horizontal(ref state);
+                if (state.LocalAi0 <= 0f)
+                {
+                    for (int m = 0; m < 3; m++)
+                    {
+                        // Vanilla vector (m - 1, -4) screen Y-down -> world Up * 4.
+                        float vx = m - 1f;
+                        float vy = 4f;
+                        vx *= 1f + (next(101) - 50) * 0.005f;
+                        vy *= 1f + (next(101) - 50) * 0.005f;
+                        Vector2 planar = new(vx, vy);
+                        if (planar.LengthSquared() > 0.000001f)
+                            planar = planar.Normalized();
+                        float speed = 6f + (next(101) - 50) * 0.01f;
+                        if (distancePx > 350f)
+                            speed *= 2f;
+                        else if (distancePx > 250f)
+                            speed *= 1.5f;
+                        Vector3 velocity = axis * (planar.X * speed) +
+                            Vector3.Up * (planar.Y * speed);
+                        if (m == 0) state.QueenSlimeShotVelocityPx0 = velocity;
+                        else if (m == 1) state.QueenSlimeShotVelocityPx1 = velocity;
+                        else state.QueenSlimeShotVelocityPx2 = velocity;
+                        state.LocalAi0 = 25f;
+                        if (blueCount > 4) break;
+                    }
+                    state.QueenSlimeShotCount = 3;
+                    state.QueenSlimeShotProjectileType = 920;
+                    state.QueenSlimeShotDamage = Ai001MultiLerpDamage(15, 17, 20, ctx);
+                }
+                return;
+            }
+            if (!inRange)
+                return;
+            state.Ai0 = -40f;
+            SlowAi001Horizontal(ref state);
+            if (state.LocalAi0 <= 0f)
+            {
+                // Vanilla recomputes Y from player.position.Y - center.Y - rand(0,200);
+                // player.position.Y is the hitbox top (positive world-up delta here).
+                float aimDyPx = ctx.TargetTopDeltaYPx + next(200);
+                Vector3 aim = axis * horizontalPx + Vector3.Up * aimDyPx;
+                float newDistance = aim.Length();
+                float factor = newDistance > 0.0001f ? 4.5f / newDistance * 2f : 0f;
+                if (distancePx > 350f)
+                    factor *= 2f;
+                else if (distancePx > 250f)
+                    factor *= 1.5f;
+                state.QueenSlimeShotVelocityPx0 = aim * factor;
+                state.QueenSlimeShotCount = 1;
+                state.QueenSlimeShotProjectileType = 920;
+                state.QueenSlimeShotDamage = Ai001MultiLerpDamage(15, 17, 20, ctx);
+                state.LocalAi0 = 50f;
+            }
+            return;
+        }
+
+        // NPC 659 Bouncy Slime: only the aimed shot branch, no Expert triple volley.
+        if (!inRange)
+            return;
+        state.Ai0 = -40f;
+        SlowAi001Horizontal(ref state);
+        if (state.LocalAi0 <= 0f)
+        {
+            float aimDyPx = ctx.TargetTopDeltaYPx + next(200);
+            Vector3 aim = axis * horizontalPx + Vector3.Up * aimDyPx;
+            float newDistance = aim.Length();
+            float factor = newDistance > 0.0001f ? 4.5f / newDistance * 2f : 0f;
+            if (distancePx > 350f)
+                factor *= 1.75f;
+            else if (distancePx > 250f)
+                factor *= 1.25f;
+            state.QueenSlimeShotVelocityPx0 = aim * factor;
+            state.QueenSlimeShotCount = 1;
+            state.QueenSlimeShotProjectileType = 921;
+            state.QueenSlimeShotDamage = Ai001MultiLerpDamage(15, 17, 20, ctx);
+            state.LocalAi0 = ctx.ExpertMode ? 30f : 40f;
+        }
+    }
+
     /// <summary>One fixed 60 Hz AI_001_Slimes movement tick (pure; collision probes from runtime).</summary>
     public static Ai001SlimeState StepAi001SlimeState(
         Ai001SlimeState state, Ai001SlimeKind kind, Ai001SlimeContext ctx)
@@ -624,6 +780,12 @@ public partial class Enemy
         state.FireSpread = false;
         state.FireAimed = false;
         state.FireProjectileType = 0;
+        state.QueenSlimeShotCount = 0;
+        state.QueenSlimeShotProjectileType = 0;
+        state.QueenSlimeShotDamage = 0;
+        state.QueenSlimeShotVelocityPx0 = Vector3.Zero;
+        state.QueenSlimeShotVelocityPx1 = Vector3.Zero;
+        state.QueenSlimeShotVelocityPx2 = Vector3.Zero;
         if (kind == Ai001SlimeKind.None) return state;
 
         Vector3 targetHeading = NormalizeHeading(ctx.TargetHeading);
@@ -637,6 +799,7 @@ public partial class Enemy
         if (ctx.OnFloor && !ctx.Wet)
             state.VelocityPx.Y = 0f;
         StepAi001SpikedAttack(ref state, kind, ctx);
+        StepAi001QueenSlimeAttack(ref state, kind, ctx);
         // Item-in-body block effects read vertical velocity before jump/wet logic.
         bool hadVerticalVelocity = state.VelocityPx.Y != 0f;
         if (state.Ai2 > 1f)
@@ -751,6 +914,12 @@ public partial class Enemy
                     horizontal += state.Heading * (lava ? 4f : 2f);
                     state.Ai0 = -120f + (band == 1 ? num54 : num54 * 2f);
                 }
+                if (kind == Ai001SlimeKind.QueenSlimeMinionPink)
+                {
+                    // NPC.cs 51945-51948: Bouncy Slime hops are 1.6x vertical / 1.2x horizontal.
+                    state.VelocityPx.Y *= 1.6f;
+                    horizontal *= 1.2f;
+                }
                 if (kind == Ai001SlimeKind.Toxic)
                 {
                     state.VelocityPx.Y *= 1.3f;
@@ -860,6 +1029,7 @@ public partial class Enemy
         Ai001ProjectileShotsFired = 0;
         Ai001SpreadVolleys = 0;
         Ai001AimedShots = 0;
+        Ai001QueenSlimeVolleys = 0;
         Ai001LastProjectileType = 0;
         Ai001PaintedFloorSamples = 0;
         Ai001BodyItemForceForTest = int.MinValue;
@@ -1158,6 +1328,10 @@ public partial class Enemy
         bool expandedLineOfSight = false;
         bool spiked = _ai001Kind is Ai001SlimeKind.SpikedIce or
             Ai001SlimeKind.SpikedJungle or Ai001SlimeKind.SlimeSpiked;
+        bool queenMinion = _ai001Kind is Ai001SlimeKind.QueenSlimeMinionBlue or
+            Ai001SlimeKind.QueenSlimeMinionPink;
+        Vector3 queenTargetCenterDeltaPx = Vector3.Zero;
+        float queenTargetTopDeltaYPx = 0f;
         if (targetValid && target != null)
         {
             Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
@@ -1175,10 +1349,32 @@ public partial class Enemy
                 lineOfSight = Ai001WorldCanHit(target, false);
                 expandedLineOfSight = Ai001WorldCanHit(target, true);
             }
+            if (queenMinion)
+            {
+                queenTargetCenterDeltaPx = (targetCenter - GlobalPosition) / Ai001SlimePixel;
+                queenTargetTopDeltaYPx = ((target.GlobalPosition.Y + Ai001PlayerHalfHeightWorld) -
+                    GlobalPosition.Y) / Ai001SlimePixel;
+                distanceToTargetPx = queenTargetCenterDeltaPx.Length();
+                lineOfSight = Ai001WorldCanHit(target, false);
+            }
         }
         bool onFloor = ProbeAi001Grounded();
         bool wet = Ai001IsWet();
-        bool expert = LootComponent.IsExpertDifficulty(main?.WorldDifficulty);
+        string difficulty = main?.WorldDifficulty ?? "Classic";
+        bool expert = LootComponent.IsExpertDifficulty(difficulty);
+        bool master = difficulty is "Master" or "Legendary";
+        int blueCount = 1;
+        if (_ai001Kind == Ai001SlimeKind.QueenSlimeMinionBlue && IsInsideTree())
+        {
+            blueCount = 0;
+            foreach (Node node in GetTree().GetNodesInGroup("enemy"))
+            {
+                if (node is Enemy other && GodotObject.IsInstanceValid(other) &&
+                    !other.IsDead && !other.IsQueuedForDeletion() &&
+                    other.TypeId == "QueenSlimeMinionBlue")
+                    blueCount++;
+            }
+        }
         var ctx = new Ai001SlimeContext
         {
             SelfPositionPx = GlobalPosition / Ai001SlimePixel,
@@ -1189,9 +1385,13 @@ public partial class Enemy
             ChaseAllowed = Ai001ComputeChaseAllowed(),
             TargetAbove = targetAbove,
             ExpertMode = expert,
+            MasterMode = master,
             DistanceToTargetPx = distanceToTargetPx,
             LineOfSight = lineOfSight,
             ExpandedLineOfSight = expandedLineOfSight,
+            TargetCenterDeltaPx = queenTargetCenterDeltaPx,
+            TargetTopDeltaYPx = queenTargetTopDeltaYPx,
+            QueenSlimeBlueCount = blueCount,
             LifeFraction = Health != null && Health.MaxHealth > 0
                 ? Mathf.Clamp((float)Health.CurrentHealth / Health.MaxHealth, 0f, 1f)
                 : 1f,
@@ -1210,6 +1410,8 @@ public partial class Enemy
             targetValid && target != null)
             SpawnAi001SpikedShot(target, _ai001State.FireSpread,
                 _ai001State.FireProjectileType);
+        if (_ai001State.QueenSlimeShotCount > 0 && targetValid && target != null)
+            SpawnAi001QueenSlimeShots(target);
         UpdateAi001BlueColor();
         Vector3 motion = _ai001State.VelocityPx * Ai001SlimePixel;
         var collision = MoveAndCollide(motion);
@@ -1340,6 +1542,56 @@ public partial class Enemy
         Ai001ProjectileShotsFired += spawned;
         if (spawned > 0)
             Ai001LastProjectileType = projectileId;
+    }
+
+    private void SpawnAi001QueenSlimeShots(Player target)
+    {
+        var spawner = Player?.MainScene?.SpawnManager;
+        if (spawner == null) return;
+        int projectileId = _ai001State.QueenSlimeShotProjectileType;
+        string sprite = projectileId == 921 ? "Projectile_921" : "Projectile_920";
+        Color color = projectileId == 921
+            ? new Color(1f, 0.35f, 0.86f)
+            : new Color(0.3f, 0.62f, 1f);
+        int frames = projectileId == 921 ? 1 : 3;
+        float fps = projectileId == 921 ? 8f : 10f;
+        int spawned = 0;
+        for (int i = 0; i < _ai001State.QueenSlimeShotCount && i < 3; i++)
+        {
+            Vector3 velocityPx = i switch
+            {
+                0 => _ai001State.QueenSlimeShotVelocityPx0,
+                1 => _ai001State.QueenSlimeShotVelocityPx1,
+                _ => _ai001State.QueenSlimeShotVelocityPx2,
+            };
+            var projectile = spawner.SpawnHostileProjectile(
+                GlobalPosition,
+                velocityPx * (Ai001SlimePixel * 60f),
+                color,
+                _ai001State.QueenSlimeShotDamage,
+                0.15f,
+                Ai001SpikedProjectileLifeSeconds,
+                target,
+                sprite,
+                frames,
+                0.04f,
+                fps,
+                false,
+                TypeId,
+                this);
+            if (projectile == null) continue;
+            // Projectile.cs AI: types 174/605/920/921 add +0.15 px/tick gravity
+            // once ai[0] >= 5 (capped at 5).
+            projectile.ArcGravity = Ai001SpikedSpreadGravityPx * Ai001SlimePixel * 3600f;
+            projectile.ArcGravityDelaySeconds = 5f / 60f;
+            spawned++;
+        }
+        Ai001ProjectileShotsFired += spawned;
+        if (spawned > 0)
+        {
+            Ai001QueenSlimeVolleys++;
+            Ai001LastProjectileType = projectileId;
+        }
     }
 
     private bool SpawnAi001SpikeProjectile(SpawnManager spawner, Player target,

@@ -199,8 +199,11 @@ public partial class SpawnManager
         return wyvern;
     }
 
-    /// <summary>Spawn a Queen Slime royal slime minion (NPC 658/659/660).</summary>
-    public entities.bosses.QueenSlimeMinion? SpawnQueenSlimeMinion(entities.bosses.Boss? owner, string kind, Vector3 position)
+    /// <summary>
+    /// Spawn a Queen Slime royal slime minion (NPC 658/659/660) as a real
+    /// registry Enemy so 658/659 run vanilla AI_001_Slimes and 660 runs AI_014.
+    /// </summary>
+    public entities.enemies.Enemy? SpawnQueenSlimeMinion(entities.bosses.Boss? owner, string kind, Vector3 position)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null) return null;
         string typeId = kind switch
@@ -209,45 +212,9 @@ public partial class SpawnManager
             "Heavenly" => "QueenSlimeMinionPurple",
             _ => "QueenSlimeMinionBlue",
         };
-        string normalizedKind = kind is "Bouncy" or "Heavenly" ? kind : "Crystal";
-        var minion = new entities.bosses.QueenSlimeMinion
-        {
-            Name = typeId,
-            TypeId = typeId,
-            MinionKind = normalizedKind,
-            OwnerBoss = owner,
-            ContactDamage = normalizedKind == "Heavenly" ? 50 : 40,
-            MoveSpeed = normalizedKind switch { "Heavenly" => 6f, "Bouncy" => 5.5f, _ => 4.5f },
-            IsFlying = true,
-            Player = Player,
-            DroppedItemScene = DroppedItemScene,
-            DropParent = (Node3D)EntitiesContainer,
-        };
-        var collider = new CollisionShape3D
-        {
-            Name = "HitCollider",
-            Shape = new SphereShape3D { Radius = normalizedKind == "Heavenly" ? 0.55f : 0.45f },
-        };
-        minion.AddChild(collider);
-        minion.HitCollider = collider;
-        string spriteName = normalizedKind switch
-        {
-            "Bouncy" => "NPC_659",
-            "Heavenly" => "NPC_660",
-            _ => "NPC_658",
-        };
-        int frames = normalizedKind == "Heavenly" ? 4 : 2;
-        float pixel = normalizedKind == "Heavenly" ? 0.030f : 0.040f;
-        var sprite = CreateBossSprite(spriteName, frames, pixel, animate: true);
-        sprite.Name = "Hd2dSprite";
-        minion.AddChild(sprite);
-        minion.BodyMesh = sprite.GetNodeOrNull<MeshInstance3D>("Hd2dQuad");
-        var health = new HealthComponent { Name = "Health" };
-        minion.AddChild(health);
-        minion.Health = health;
-        EntitiesContainer.AddChild(minion);
-        minion.GlobalPosition = position;
-        Main?.Network?.TrackHostEntity(minion);
+        var minion = SpawnMinionEntity(typeId, position) as entities.enemies.Enemy;
+        if (minion == null) return null;
+        minion.OwnerBoss = owner;
         return minion;
     }
 

@@ -392,32 +392,28 @@ func test_queen_slime_minions_stats_and_attacks() -> void:
 	assert_object(heavenly).is_not_null()
 	if crystal != null:
 		assert_str(crystal.TypeId).is_equal("QueenSlimeMinionBlue")
-		assert_str(crystal.MinionKind).is_equal("Crystal")
+		assert_bool(bool(crystal.IsAi001Slime)).is_true()
+		assert_bool(crystal.is_in_group("boss_minion")).is_true()
 		assert_int(crystal.Health.MaxHealth).is_equal(150)
 		assert_int(crystal.Health.Defense).is_equal(35)
 		assert_int(crystal.ContactDamage).is_equal(40)
-		var sprite = crystal.get_node_or_null("Hd2dSprite")
-		assert_object(sprite).is_not_null()
-		if sprite != null:
-			assert_str(sprite.SpriteName).is_equal("NPC_658")
-			assert_int(sprite.TotalFrames).is_equal(2)
+		assert_object(crystal.get_node_or_null("Enemy3dModel")).is_not_null()
 	if bouncy != null:
 		assert_str(bouncy.TypeId).is_equal("QueenSlimeMinionPink")
+		assert_bool(bool(bouncy.IsAi001Slime)).is_true()
+		assert_bool(bouncy.is_in_group("boss_minion")).is_true()
 		assert_int(bouncy.Health.MaxHealth).is_equal(150)
 		assert_int(bouncy.ContactDamage).is_equal(40)
-		var sprite = bouncy.get_node_or_null("Hd2dSprite")
-		if sprite != null:
-			assert_str(sprite.SpriteName).is_equal("NPC_659")
-			assert_int(sprite.TotalFrames).is_equal(2)
+		assert_object(bouncy.get_node_or_null("Enemy3dModel")).is_not_null()
 	if heavenly != null:
 		assert_str(heavenly.TypeId).is_equal("QueenSlimeMinionPurple")
+		assert_bool(bool(heavenly.IsDemon)).is_true()
+		assert_bool(bool(heavenly.Ai014IsQueenSlimeMinion)).is_true()
+		assert_bool(heavenly.is_in_group("boss_minion")).is_true()
 		assert_int(heavenly.Health.MaxHealth).is_equal(120)
 		assert_int(heavenly.Health.Defense).is_equal(30)
 		assert_int(heavenly.ContactDamage).is_equal(50)
-		var sprite = heavenly.get_node_or_null("Hd2dSprite")
-		if sprite != null:
-			assert_str(sprite.SpriteName).is_equal("NPC_660")
-			assert_int(sprite.TotalFrames).is_equal(4)
+		assert_object(heavenly.get_node_or_null("Enemy3dModel")).is_not_null()
 
 	# Heavenly Slime flies toward the player.
 	if heavenly != null:

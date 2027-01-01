@@ -4,7 +4,7 @@ namespace Terraria3D.entities.enemies;
 
 /// <summary>
 /// Shared 3D voxel model mounter and procedural animator for Enemy entities
-/// (standard <see cref="Enemy"/>, <see cref="bosses.QueenSlimeMinion"/>, and
+/// (standard <see cref="Enemy"/>, registry Queen Slime minions, and
 /// specialized event enemies). Loads <c>res://src/entities/enemies/models/{TypeId}.scn</c>
 /// when available, suppresses the fallback 2D <see cref="Hd2dSprite"/> quad, and
 /// animates facing yaw, slime hop squash/stretch, flying hover bob, or articulated

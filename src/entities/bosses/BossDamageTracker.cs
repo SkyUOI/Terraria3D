@@ -340,8 +340,8 @@ public static class BossDamageTracker
             return probe.DetachedFromOwner ? null : OwnerAliveGroup(probe.OwnerBoss);
         if (entity is BetsyWyvern wyvern)
             return OwnerAliveGroup(wyvern.OwnerBoss);
-        if (entity is QueenSlimeMinion qm)
-            return OwnerAliveGroup(qm.OwnerBoss);
+        if (entity is enemies.Enemy { OwnerBoss: not null } ownerMinion)
+            return OwnerAliveGroup(ownerMinion.OwnerBoss);
         if (entity is Boss)
             return BossGroupKeyForType(entity.TypeId);
         return BossGroupKeyForType(entity.TypeId);

@@ -60,6 +60,8 @@ public partial class Enemy : Entity
 
     public bool IsWormHead => _wormChain != null && !_isWormSegment;
     public bool IsWormSegment => _isWormSegment;
+    /// <summary>Owning boss for summoned minions (Queen Slime 658/659/660).</summary>
+    public bosses.Boss? OwnerBoss { get; set; }
     public Enemy? WormParent => _wormParent;
     public int WormChainTotalSegments => _wormChain?.TotalSegmentCount ?? 0;
     public int WormChainTrailingSegments => _wormChain?.TrailingCount ?? 0;
@@ -73,6 +75,9 @@ public partial class Enemy : Entity
 
         // Add to "enemy" group for easy scene-wide queries
         AddToGroup("enemy");
+        if (TypeId is "QueenSlimeMinionBlue" or "QueenSlimeMinionPink" or
+            "QueenSlimeMinionPurple")
+            AddToGroup("boss_minion");
         if (PendingWormChain != null)
         {
             // Trailing worm segment: position/AI are driven by the head's WormChain,

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Copy vanilla NPC_583/584/585 fairy critter sprite sheets into resources/images."""
+
 from pathlib import Path
 import shutil
 

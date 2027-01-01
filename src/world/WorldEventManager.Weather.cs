@@ -593,6 +593,15 @@ public partial class WorldEventManager
     private bool _sceneMetricsPlayerHasDungeonWall;
     private float _shimmerDarken;
     private float _shimmerBrightenDelayTicks;
+    private int _activeMonolithType = -1;
+    private bool _bloodMoonMonolith;
+    private int _sceneShimmerMonolithState;
+    private bool _crtMonolith;
+    private bool _retroMonolith;
+    private bool _noirMonolith;
+    private bool _radioThingMonolith;
+    private bool _echoMonolithActive;
+    private int _partyMonolithCount;
     private bool _sceneMetricsPlayerInOceanDepth;
     private bool _playerBehindBackwall;
     private float _outsideWeatherEffectIntensityBackingValue = 1.1f;
@@ -662,6 +671,16 @@ public partial class WorldEventManager
     public bool SceneZoneShimmer => EffectiveShimmerTileCount >= ShimmerTileThreshold &&
         UndergroundForShimmering && !SceneZoneDungeon;
     public int ShimmerMonolithStateOverrideForTest { get; set; } = -1;
+    public int EffectiveShimmerMonolithState => ShimmerMonolithStateOverrideForTest >= 0
+        ? ShimmerMonolithStateOverrideForTest : _sceneShimmerMonolithState;
+    public int ActiveMonolithType => _activeMonolithType;
+    public bool BloodMoonMonolithActive => _bloodMoonMonolith;
+    public bool CRTMonolithActive => _crtMonolith;
+    public bool RetroMonolithActive => _retroMonolith;
+    public bool NoirMonolithActive => _noirMonolith;
+    public bool RadioThingMonolithActive => _radioThingMonolith;
+    public bool EchoMonolithActive => _echoMonolithActive;
+    public int PartyMonolithCount => _partyMonolithCount;
     public float ShimmerDarken => _shimmerDarken;
     public float ShimmerBrightenDelayTicks => _shimmerBrightenDelayTicks;
     public bool SceneZoneCorrupt => EffectiveEvilTileCount >= CorruptionTileThreshold;
@@ -1936,6 +1955,15 @@ public partial class WorldEventManager
         _sceneMetricsPlayerInOceanDepth = false;
         _sceneMetricsPlayerHasDungeonWall = false;
         _sceneMetricsPlayerRow = float.NaN;
+        _activeMonolithType = -1;
+        _bloodMoonMonolith = false;
+        _sceneShimmerMonolithState = 0;
+        _crtMonolith = false;
+        _retroMonolith = false;
+        _noirMonolith = false;
+        _radioThingMonolith = false;
+        _echoMonolithActive = false;
+        _partyMonolithCount = 0;
         _rainSnowCoverage = 0f;
         var terrain = MainScene?.Terrain;
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
@@ -1987,6 +2015,7 @@ public partial class WorldEventManager
         _sceneMetricsPlayerRow = WorldRowAtLocalY(local.Y);
         _sceneMetricsPlayerHasDungeonWall = HasDungeonWallAtCell(scanPlayerCell);
         _playerShimmerTileCount = CountShimmerTilesInSceneBox(scanPlayerCell);
+        ScanActiveSceneMonoliths(local);
         // Vanilla SceneMetrics.BehindBackwall = tile.wall > 0 at the player tile.
         // 3D mapping: any background wall face adjacent to the player's voxel cell.
         _playerBehindBackwall = false;
@@ -2173,6 +2202,82 @@ public partial class WorldEventManager
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Vanilla SceneMetrics.ScanOnScreenTiles monolith detection (tiles 410/480/509/
+    /// 657/658/720/721/725/733 etc.). Generic placed monolith models in this project
+    /// have no off/on mesh or wiring toggle, so activation is stored as Node metadata
+    /// "monolith_active" (default inactive) and scanned within the same 169x124x+/-1
+    /// local scan window as ActiveFountainColor. EchoMonolith uses its existing
+    /// EchoMonolithActive state. Non-weather monolith filters are not rendered here.
+    /// </summary>
+    private void ScanActiveSceneMonoliths(Vector3 playerLocal)
+    {
+        var tree = GetTree();
+        var main = MainScene;
+        if (tree == null || main?.Terrain == null) return;
+        foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+        {
+            if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item) ||
+                item.IsQueuedForDeletion() || item.GetParent() != main) continue;
+            string id = item.FurnitureId;
+            if (!IsMonolithSceneId(id)) continue;
+            Vector3 itemLocal = main.Terrain.ToLocal(item.GlobalPosition);
+            if (Mathf.Abs(itemLocal.X - playerLocal.X) > 84.5f ||
+                Mathf.Abs(itemLocal.Y - playerLocal.Y) > 62.5f ||
+                Mathf.Abs(itemLocal.Z - playerLocal.Z) > 1f) continue;
+            bool active = id == "EchoMonolith"
+                ? item.EchoMonolithActive
+                : item.HasMeta("monolith_active") &&
+                  item.GetMeta("monolith_active").AsBool();
+            if (!active)
+            {
+                if (id == "ShimmerMonolith") _sceneShimmerMonolithState = 0;
+                continue;
+            }
+            switch (id)
+            {
+                case "VortexMonolith": _activeMonolithType = 0; break;
+                case "NebulaMonolith": _activeMonolithType = 1; break;
+                case "StardustMonolith": _activeMonolithType = 2; break;
+                case "SolarMonolith": _activeMonolithType = 3; break;
+                case "VoidMonolith": _activeMonolithType = 4; break;
+                case "BloodMoonMonolith": _bloodMoonMonolith = true; break;
+                case "ShimmerMonolith": _sceneShimmerMonolithState = 1; break;
+                case "CRTMonolith": _crtMonolith = true; break;
+                case "RetroMonolith": _retroMonolith = true; break;
+                case "NoirMonolith": _noirMonolith = true; break;
+                case "RadioThingMonolith": _radioThingMonolith = true; break;
+                case "EchoMonolith": _echoMonolithActive = true; break;
+                case "PartyMonolith": _partyMonolithCount++; break;
+            }
+        }
+    }
+
+    private static bool IsMonolithSceneId(string id) => id is
+        "VortexMonolith" or "NebulaMonolith" or "StardustMonolith" or "SolarMonolith" or
+        "VoidMonolith" or "BloodMoonMonolith" or "ShimmerMonolith" or "CRTMonolith" or
+        "RetroMonolith" or "NoirMonolith" or "RadioThingMonolith" or "PartyMonolith" or
+        "EchoMonolith";
+
+    /// <summary>Test helper: spawn a real PlacedHouseItem monolith fixture at local pos.</summary>
+    public Node? SpawnMonolithForTest(string furnitureId, Vector3 localPos, bool active)
+    {
+        var main = MainScene;
+        if (main?.Terrain == null) return null;
+        var cell = new Vector3I(Mathf.FloorToInt(localPos.X),
+            Mathf.FloorToInt(localPos.Y), Mathf.FloorToInt(localPos.Z));
+        var item = new PlacedHouseItem
+        {
+            FurnitureId = furnitureId,
+            VoxelPos = cell,
+            Position = main.Terrain.ToGlobal(localPos),
+        };
+        main.AddChild(item);
+        if (item.HasMeta("monolith_active")) item.RemoveMeta("monolith_active");
+        if (active) item.SetMeta("monolith_active", true);
+        return item;
     }
 
     /// <summary>
@@ -3343,6 +3448,15 @@ public partial class WorldEventManager
                 _playerDungeonTileCount = 0;
                 _sceneMetricsPlayerHasDungeonWall = false;
                 _sceneMetricsPlayerRow = float.NaN;
+                _activeMonolithType = -1;
+                _bloodMoonMonolith = false;
+                _sceneShimmerMonolithState = 0;
+                _crtMonolith = false;
+                _retroMonolith = false;
+                _noirMonolith = false;
+                _radioThingMonolith = false;
+                _echoMonolithActive = false;
+                _partyMonolithCount = 0;
                 _sceneMetricsPlayerInOceanDepth = false;
                 _playerBehindBackwall = false;
                 _rainSnowCoverage = 0f;
@@ -3540,7 +3654,7 @@ public partial class WorldEventManager
         //       and brightenDelay = 4 ticks.
         // else: shimmerDarken -0.05/tick; delay decrements when darken==0; shimmerAlpha
         //       -0.05/tick only after delay reaches 0.
-        int monolithState = ShimmerMonolithStateOverrideForTest;
+        int monolithState = EffectiveShimmerMonolithState;
         bool shimmering = SceneZoneShimmer ||
             (MainScene?.FluidSystem?.PlayerShimmering == true && UndergroundForShimmering) ||
             monolithState == 1;

@@ -59,6 +59,9 @@ public partial class MainGameUi
                     uniform sampler2D noise_tex : repeat_enable, filter_linear;
                     uniform vec2 u_screen_resolution = vec2(1920.0, 1080.0);
                     uniform vec2 u_image_size0 = vec2(512.0, 512.0);
+                    uniform vec3 u_color = vec3(1.0);
+                    uniform vec3 u_secondary_color = vec3(1.0);
+                    uniform float u_opacity = 1.0;
                     uniform float u_time = 0.0;
                     uniform float u_intensity = 0.0;
                     uniform float heat_strength = 0.0;
@@ -71,6 +74,8 @@ public partial class MainGameUi
                         vec2 offset = (n1 + n2) * 0.5 * vec2(0.0042, 0.0060) * strength;
                         COLOR = texture(screen_texture,
                             clamp(SCREEN_UV + offset, vec2(0.0), vec2(1.0)));
+                        COLOR.rgb *= u_color;
+                        COLOR.a *= u_opacity;
                     }
                     """,
             };
@@ -122,6 +127,9 @@ public partial class MainGameUi
             // Vanilla ScreenShaderData.Apply uniforms: raw num8 intensity, screen
             // resolution, image0 size, and GlobalTimeWrappedHourly-equivalent time.
             _heatMaterial.SetShaderParameter("u_intensity", heatIntensity);
+            _heatMaterial.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
+            _heatMaterial.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
+            _heatMaterial.SetShaderParameter("u_opacity", 1f);
             _heatMaterial.SetShaderParameter("u_screen_resolution", viewport);
             _heatMaterial.SetShaderParameter("u_image_size0",
                 _heatNoiseTexture != null ? _heatNoiseTexture.GetSize() : new Vector2(512f, 512f));

@@ -1,0 +1,208 @@
+extends SceneTree
+# Reproducible rendered visual-equivalence test for Aurora and HeatDistortion.
+# Run: bash scripts/capture-game.sh weather_r72_equivalence tests/weather_shader_equivalence.gd 1536x900
+# Captures deterministic off/on frames and asserts pixel-space effect direction/energy.
+
+var output := OS.get_environment("SCREENSHOT_DIR")
+var failed := false
+var start_ms := 0
+var scene: Node
+var player: CharacterBody3D
+var events
+var ui
+var cycle
+
+func _initialize() -> void:
+	start_ms = Time.get_ticks_msec()
+	call_deferred("run")
+
+func _fail(message: String) -> void:
+	failed = true
+	push_error("WEATHER_SHADER_EQUIV FAIL: " + message)
+	print("WEATHER_SHADER_EQUIV FAIL: " + message)
+
+func _wait_frames(count: int = 4) -> void:
+	for _i in range(count):
+		await process_frame
+
+func _capture() -> Image:
+	await _wait_frames(3)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	return image
+
+func _save(image: Image, file_name: String) -> void:
+	if output.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	image.save_png(output.path_join(file_name + ".png"))
+
+func _diff_stats(a: Image, b: Image) -> Dictionary:
+	var pa := a.get_data()
+	var pb := b.get_data()
+	var n := mini(pa.size(), pb.size())
+	var stride := 4 * 5
+	var samples := 0
+	var changed := 0
+	var sum_abs := 0.0
+	var sr := 0.0
+	var sg := 0.0
+	var sb := 0.0
+	var i := 0
+	while i + 3 < n:
+		var dr := int(pb[i]) - int(pa[i])
+		var dg := int(pb[i + 1]) - int(pa[i + 1])
+		var db := int(pb[i + 2]) - int(pa[i + 2])
+		var abs_dr := absi(dr)
+		var abs_dg := absi(dg)
+		var abs_db := absi(db)
+		var abs_sum := abs_dr + abs_dg + abs_db
+		sum_abs += abs_sum
+		if abs_sum > 12:
+			changed += 1
+			sr += dr
+			sg += dg
+			sb += db
+		samples += 1
+		i += stride
+	var mean_abs := sum_abs / maxf(1.0, samples * 3.0)
+	var changed_frac := changed / maxf(1.0, samples)
+	var avg_r := sr / maxf(1.0, changed)
+	var avg_g := sg / maxf(1.0, changed)
+	var avg_b := sb / maxf(1.0, changed)
+	return {
+		"samples": samples, "changed": changed,
+		"mean_abs": mean_abs, "changed_frac": changed_frac,
+		"avg_r": avg_r, "avg_g": avg_g, "avg_b": avg_b,
+	}
+
+func run() -> void:
+	scene = load("res://src/main.tscn").instantiate()
+	root.add_child(scene)
+	current_scene = scene
+	player = scene.get_node("Player")
+	events = scene.WorldEvents
+	ui = scene.get_node("MainGameUI")
+	cycle = scene.DayCycleNode
+	for _i in range(900):
+		await physics_frame
+		if player.is_on_floor():
+			break
+	if Time.get_ticks_msec() - start_ms > 60000:
+		_fail("world settle timeout")
+		quit(1)
+		return
+	scene.get_node("SpawnManager/SpawnTimer").stop()
+	for npc in get_nodes_in_group("npc"):
+		npc.visible = false
+		npc.set_physics_process(false)
+	for enemy in get_nodes_in_group("enemy"):
+		enemy.queue_free()
+	player.Health = 100000
+	player.HealthMax = 100000
+	player.set_physics_process(false)
+	scene.SetWorldDifficulty("Classic")
+	cycle.TimeFrozen = true
+	cycle.CurrentDepth = 0
+	events.set_process(false)
+	ui.set_process(false)
+	ui.visible = false
+
+	# Fixed camera overlooking forest terrain and sky.
+	var cam := Camera3D.new()
+	scene.add_child(cam)
+	cam.global_position = player.global_position + Vector3(1.2, 2.0, 3.4)
+	cam.look_at(player.global_position + Vector3(0.0, 4.5, 0.0), Vector3.UP)
+	cam.fov = 70.0
+	cam.current = true
+	events.AutoWeatherEnabled = false
+	events.StopRain(true)
+	events.StopSandstorm()
+	events.SetSandstormZoneForTest(false)
+	events.SetBlizzardForTest(false)
+	events.SetWindForTest(0.35, 0.35)
+	events.GfxQualityOverrideForTest = 1.0
+	events.SetCloudBackgroundForTest(0.0, 0.0)
+	events.SetNumCloudsForTest(0, 0)
+	events.SnowCoverageOverrideForTest = -1.0
+	await create_timer(0.4).timeout
+
+	# ── Aurora off/on equivalence ────────────────────────────────────────────
+	cycle.SetMinutes(0.0)
+	cycle.SetMoonPhaseForTest(0)
+	cycle.SetMoonTypeForTest(1)
+	var celestial_dir: Vector3 = cycle.SkyBackdrop.CelestialDirection
+	cam.look_at(cam.global_position + celestial_dir.normalized() * 10.0, Vector3.UP)
+	await create_timer(0.3).timeout
+	events.SnowTileCountOverrideForTest = 0
+	events.ResetAuroraOverlayForTest()
+	events.AdvanceWeatherOverlayForTest(0.016)
+	await _wait_frames(4)
+	var aurora_off := await _capture()
+	events.SnowTileCountOverrideForTest = 6000
+	events.SetAuroraGlobalSecondsForTest(27.0)
+	events.ResetAuroraOverlayForTest()
+	events.AdvanceWeatherOverlayForTest(0.016)
+	events.AdvanceWeatherOverlayForTest(5.0)
+	await _wait_frames(6)
+	var aurora_on := await _capture()
+	_save(aurora_off, "r72_aurora_off")
+	_save(aurora_on, "r72_aurora_on")
+	var aurora_stats := _diff_stats(aurora_off, aurora_on)
+	print("WEATHER_SHADER_EQUIV AURORA active=%s draw=%s opacity=%.3f changed=%d mean_abs=%.4f changed_frac=%.4f avg_rgb=(%.2f,%.2f,%.2f)" % [
+		str(events.AuroraActive), str(events.AuroraSkyBackdropDrawEnabledForTest),
+		float(events.AuroraOverlayOpacityForTest), int(aurora_stats["changed"]),
+		float(aurora_stats["mean_abs"]), float(aurora_stats["changed_frac"]),
+		float(aurora_stats["avg_r"]), float(aurora_stats["avg_g"]), float(aurora_stats["avg_b"])])
+	if not bool(events.AuroraSkyBackdropDrawEnabledForTest):
+		_fail("Aurora viewport draw must be enabled in the on frame")
+	if float(aurora_stats["mean_abs"]) <= 0.02:
+		_fail("Aurora on/off mean_abs difference too small")
+	if float(aurora_stats["changed_frac"]) <= 0.002:
+		_fail("Aurora must change a measurable sky pixel fraction")
+	if float(aurora_stats["changed"]) > 0 and float(aurora_stats["avg_g"]) + float(aurora_stats["avg_b"]) <= float(aurora_stats["avg_r"]) * 1.05:
+		_fail("Aurora on-frame delta must lean cyan/blue (G+B > R)")
+
+	# ── HeatDistortion off/on equivalence ────────────────────────────────────
+	events.SnowTileCountOverrideForTest = 0
+	events.ResetAuroraOverlayForTest()
+	events.AdvanceWeatherOverlayForTest(0.016)
+	cycle.SetMinutes(600.0)
+	cycle.ForceVisualBiomeForTest("Desert")
+	cam.global_position = player.global_position + Vector3(1.2, 2.0, 3.4)
+	cam.look_at(player.global_position + Vector3(0.0, 2.2, 0.0), Vector3.UP)
+	await _wait_frames(4)
+	ui.RefreshIngameEffectOverlaysForTest()
+	if not bool(ui.HeatOverlayActiveForTest):
+		_fail("HeatDistortion overlay must be active in desert surface scene")
+	var heat_node: Control = ui.HeatOverlayNodeForTest
+	if heat_node == null:
+		_fail("HeatDistortion overlay node missing")
+		quit(1)
+		return
+	heat_node.visible = false
+	await _wait_frames(3)
+	var heat_off := await _capture()
+	heat_node.visible = true
+	await _wait_frames(3)
+	var heat_on := await _capture()
+	_save(heat_off, "r72_heat_off")
+	_save(heat_on, "r72_heat_on")
+	var heat_stats := _diff_stats(heat_off, heat_on)
+	print("WEATHER_SHADER_EQUIV HEAT intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+		float(events.HeatDistortionIntensity), str(ui.HeatOverlayActiveForTest),
+		int(heat_stats["changed"]), float(heat_stats["mean_abs"]),
+		float(heat_stats["changed_frac"])])
+	if float(heat_stats["mean_abs"]) <= 0.01:
+		_fail("HeatDistortion on/off mean_abs difference too small")
+	if float(heat_stats["changed_frac"]) <= 0.005:
+		_fail("HeatDistortion must visibly perturb a measurable pixel fraction")
+
+	if failed:
+		quit(1)
+		return
+	print("WEATHER_SHADER_EQUIV PASS")
+	scene.queue_free()
+	await create_timer(0.2).timeout
+	quit(0)

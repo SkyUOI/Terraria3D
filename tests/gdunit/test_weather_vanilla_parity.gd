@@ -1060,6 +1060,70 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	left_fixture.queue_free()
 	right_fixture.queue_free()
 	await get_tree().process_frame
+	# Round 72: SceneMetrics monolith detection from real PlacedHouseItem fixtures.
+	var near_monolith := fountain_local + Vector3(-8.0, 0.0, 0.0)
+	var shim_fixture = events.SpawnMonolithForTest("ShimmerMonolith", near_monolith, false)
+	assert_object(shim_fixture).is_not_null()
+	await get_tree().process_frame
+	events.SetBlizzardForTest(false)
+	assert_int(events.EffectiveShimmerMonolithState).override_failure_message(
+		"Inactive ShimmerMonolith fixture must report state 0").is_equal(0)
+	shim_fixture.set_meta("monolith_active", true)
+	events.SetBlizzardForTest(false)
+	assert_int(events.EffectiveShimmerMonolithState).override_failure_message(
+		"Active ShimmerMonolith fixture must report state 1").is_equal(1)
+	# UpdateShimmer consumes real active ShimmerMonolith state (state 1 enables).
+	events.ResetShimmerSceneStateForTest()
+	events.AdvanceShimmerAlphaForTest(1.0 / 60.0)
+	assert_float(float(events.ShimmerAlpha)).override_failure_message(
+		"Active ShimmerMonolith must enable ShimmerAlpha +0.025/tick").is_equal_approx(0.025, 0.001)
+	shim_fixture.set_meta("monolith_active", false)
+	events.SetBlizzardForTest(false)
+	assert_int(events.EffectiveShimmerMonolithState).is_equal(0)
+	shim_fixture.queue_free()
+	await get_tree().process_frame
+	var far_shimmer = events.SpawnMonolithForTest("ShimmerMonolith",
+		fountain_local + Vector3(120.0, 0.0, 0.0), true)
+	assert_object(far_shimmer).is_not_null()
+	await get_tree().process_frame
+	events.SetBlizzardForTest(false)
+	assert_int(events.EffectiveShimmerMonolithState).override_failure_message(
+		"Out-of-scan monolith must not affect SceneMetrics").is_equal(0)
+	far_shimmer.queue_free()
+	await get_tree().process_frame
+	for pair in [["VortexMonolith", 0], ["NebulaMonolith", 1],
+			["StardustMonolith", 2], ["SolarMonolith", 3], ["VoidMonolith", 4]]:
+		var monolith = events.SpawnMonolithForTest(str(pair[0]), near_monolith, true)
+		assert_object(monolith).is_not_null()
+		await get_tree().process_frame
+		events.SetBlizzardForTest(false)
+		assert_int(events.ActiveMonolithType).override_failure_message(
+			"%s must set ActiveMonolithType %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
+		monolith.queue_free()
+		await get_tree().process_frame
+		events.SetBlizzardForTest(false)
+		assert_int(events.ActiveMonolithType).is_equal(-1)
+	for monolith_id in ["BloodMoonMonolith", "CRTMonolith", "RetroMonolith",
+			"NoirMonolith", "PartyMonolith"]:
+		var mono = events.SpawnMonolithForTest(str(monolith_id), near_monolith, true)
+		assert_object(mono).is_not_null()
+		await get_tree().process_frame
+		events.SetBlizzardForTest(false)
+		match str(monolith_id):
+			"BloodMoonMonolith":
+				assert_bool(bool(events.BloodMoonMonolithActive)).is_true()
+			"CRTMonolith":
+				assert_bool(bool(events.CRTMonolithActive)).is_true()
+			"RetroMonolith":
+				assert_bool(bool(events.RetroMonolithActive)).is_true()
+			"NoirMonolith":
+				assert_bool(bool(events.NoirMonolithActive)).is_true()
+			"PartyMonolith":
+				assert_int(int(events.PartyMonolithCount)).is_equal(1)
+		mono.queue_free()
+		await get_tree().process_frame
+		events.SetBlizzardForTest(false)
+	events.ResetShimmerSceneStateForTest()
 	await Helper.dispose_world(self, world)
 
 
@@ -3141,6 +3205,8 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(aurora_shader_code.contains("noise_tex")).is_true()
 	assert_bool(aurora_shader_code.contains("shape_tex")).is_true()
 	assert_bool(aurora_shader_code.contains("smoothstep(0.0, 0.22, UV.y)")).is_true()
+	assert_bool(aurora_shader_code.contains("uniform vec3 u_color")).is_true()
+	assert_bool(aurora_shader_code.contains("uniform float u_opacity")).is_true()
 	# Non-weather SceneState Graveyard: VisualIntensity >= 0.5 suppresses Aurora
 	# (SceneState: !isNight ? ... && Main.GraveyardVisualIntensity < 0.5f).
 	var graveyard = world.Graveyard
@@ -3447,7 +3513,8 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_object(ui.HeatOverlayNoiseForTest).is_not_null()
 	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("noise_tex")).is_true()
 	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("texture(noise_tex")).is_true()
-	for uniform_name in ["u_time", "u_intensity", "u_screen_resolution", "u_image_size0"]:
+	for uniform_name in ["u_time", "u_intensity", "u_screen_resolution", "u_image_size0",
+			"u_color", "u_secondary_color", "u_opacity"]:
 		assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
 			"FilterHeatDistortion shader must mirror vanilla ScreenShaderData uniform %s" % uniform_name).is_true()
 	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(

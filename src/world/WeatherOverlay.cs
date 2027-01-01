@@ -272,11 +272,16 @@ public partial class WeatherOverlay : Control
                 uniform sampler2D noise_tex : repeat_enable, filter_linear;
                 uniform sampler2D shape_tex : repeat_enable, filter_linear;
                 uniform float u_time = 0.0;
+                uniform vec3 u_color = vec3(1.0);
+                uniform vec3 u_secondary_color = vec3(1.0);
+                uniform float u_opacity = 1.0;
                 void fragment() {
                     // VertexStrip texcoords: UV.x = progress along ribbon, UV.y = 0 at
                     // lower edge..1 at upper edge. COLOR is the vertex HSL color scaled
                     // by vanilla num28. Aurora shape/noise use vanilla Extra_287/286.
                     vec4 base = COLOR;
+                    base.rgb *= u_color;
+                    base.a *= u_opacity;
                     float n1 = texture(noise_tex, vec2(UV.x * 4.0 + u_time * 0.030, UV.y * 2.0 - u_time * 0.040)).r;
                     float n2 = texture(noise_tex, vec2(UV.x * 7.0 - u_time * 0.022, UV.y * 3.5 + u_time * 0.026)).r;
                     float wisp = smoothstep(0.18, 0.88, n1 * 0.6 + n2 * 0.5);
@@ -296,6 +301,9 @@ public partial class WeatherOverlay : Control
             _auroraMaterial.SetShaderParameter("noise_tex", _auroraNoiseTexture);
         if (_auroraShapeTexture != null)
             _auroraMaterial.SetShaderParameter("shape_tex", _auroraShapeTexture);
+        _auroraMaterial.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
+        _auroraMaterial.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
+        _auroraMaterial.SetShaderParameter("u_opacity", 1f);
         _auroraViewport = new SubViewport
         {
             Name = "AuroraSkyViewport",

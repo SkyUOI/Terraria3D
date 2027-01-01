@@ -182,9 +182,17 @@ public sealed class WorldSiteStreamer
                     if (!existingChests.Contains(k2))
                     {
                         main.AddStructureChestInternal(k2, new Vector3I(cx, surf - 87, cz),
-                            (Pick(seed, 0x2002u, "Extractinator", "MagicMirror", "SandstorminaBottle"), 1),
+                            (Pick(seed, 0x2003u, "AncientChisel", "SandBoots", "MysticCoilSnake", "MagicConch"), 1),
                             ("Sandstone", 30), ("GoldCoin", 8));
                         existingChests.Add(k2);
+                    }
+                    string k3 = $"{prefix}:UndergroundDesertDeep";
+                    if (!existingChests.Contains(k3))
+                    {
+                        main.AddStructureChestInternal(k3, new Vector3I(cx - 8, surf - 98, cz - 5),
+                            (Pick(seed, 0x2004u, "ThunderSpear", "ThunderStaff", "CatBast"), 1),
+                            ("Sandstone", 30), ("GoldCoin", 8));
+                        existingChests.Add(k3);
                     }
                     main.AddStructureTorchInternal(new Vector3I(cx - 4, surf - 10, cz - 2));
                     main.AddStructureTorchInternal(new Vector3I(cx + 4, surf - 10, cz + 2));

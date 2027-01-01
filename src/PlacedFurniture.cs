@@ -606,6 +606,7 @@ public partial class PlacedChest : Node3D
         ["LivingTree"] = "LivingWoodChest",
         ["Pyramid"] = "GoldChest",
         ["UndergroundDesert"] = "DesertChest",
+        ["UndergroundDesertDeep"] = "DesertChest",
         ["MushroomCave"] = "MushroomChest",
         ["JungleIvyChest1"] = "IvyChest",
         ["JungleIvyChest2"] = "IvyChest",

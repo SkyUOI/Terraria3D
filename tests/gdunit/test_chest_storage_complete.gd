@@ -178,6 +178,8 @@ func test_world_structure_chests_are_storage_and_open_with_right_click() -> void
 		"Shadow": "ShadowChest",
 		"MushroomCave": "MushroomChest",
 		"JungleIvyChest1": "IvyChest",
+		"UndergroundDesert": "DesertChest",
+		"UndergroundDesertDeep": "DesertChest",
 	}
 	for removed_key in ["Beehive", "MarbleCave", "GraniteCave"]:
 		assert_bool(chests.has(removed_key)).override_failure_message(

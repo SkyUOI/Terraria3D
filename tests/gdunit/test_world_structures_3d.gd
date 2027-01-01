@@ -191,7 +191,34 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	assert_int(int(ant_counts.get("HardenedSand", 0))).is_greater(50)
 	assert_int(int(ant_counts.get("Sandstone", 0))).is_greater(100)
 	assert_int(int(ant_counts.get("AmberStoneBlock", 0))).is_greater(5)
-	_assert_chest_grounded_with_any(world, chests, "UndergroundDesert", ["Extractinator", "MagicMirror", "SandstorminaBottle"])
+	var desert_shallow_pool := ["AncientChisel", "SandBoots", "MysticCoilSnake", "MagicConch"]
+	var desert_deep_pool := ["ThunderSpear", "ThunderStaff", "CatBast"]
+	_assert_chest_grounded_with_any(world, chests, "UndergroundDesert", desert_shallow_pool)
+	_assert_chest_grounded_with_any(world, chests, "UndergroundDesertDeep", desert_deep_pool)
+	var desert_seed := int(world.WorldSeed)
+	if chests.has("UndergroundDesert"):
+		var shallow_expected := str(world.UndergroundDesertChestPrimaryForTest(desert_seed, false))
+		assert_int(int(chests["UndergroundDesert"].CountItem(shallow_expected))).override_failure_message(
+			"UndergroundDesert shallow primary should match vanilla shallow group helper").is_equal(1)
+		for old_item in ["Extractinator", "MagicMirror", "SandstorminaBottle"]:
+			assert_int(int(chests["UndergroundDesert"].CountItem(str(old_item)))).override_failure_message(
+				"Old stand-in item must be removed from UndergroundDesert: " + str(old_item)).is_equal(0)
+	if chests.has("UndergroundDesertDeep"):
+		var deep_expected := str(world.UndergroundDesertChestPrimaryForTest(desert_seed, true))
+		assert_int(int(chests["UndergroundDesertDeep"].CountItem(deep_expected))).override_failure_message(
+			"UndergroundDesertDeep primary should match vanilla deep group helper").is_equal(1)
+		for old_item in ["Extractinator", "MagicMirror", "SandstorminaBottle"]:
+			assert_int(int(chests["UndergroundDesertDeep"].CountItem(str(old_item)))).override_failure_message(
+				"Old stand-in item must be removed from UndergroundDesertDeep: " + str(old_item)).is_equal(0)
+	var desert_seen := {}
+	for helper_seed in range(0, 64):
+		for deep in [false, true]:
+			var item_id := str(world.UndergroundDesertChestPrimaryForTest(helper_seed, deep))
+			assert_bool(desert_shallow_pool.has(item_id) or desert_deep_pool.has(item_id)).is_true()
+			desert_seen[item_id] = true
+	for item_id in desert_shallow_pool + desert_deep_pool:
+		assert_bool(desert_seen.has(item_id)).override_failure_message(
+			"Underground Desert group pool never produced " + str(item_id)).is_true()
 
 	# 7. Enchanted Sword Shrine: vertical discovery shaft + flower grotto + breakable pedestal (no chest).
 	var sw_site: Vector2i = progress.SwordShrineSite

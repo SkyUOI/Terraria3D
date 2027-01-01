@@ -565,9 +565,12 @@ internal static partial class WorldFeatures
                     else
                         data[idx] = wy > antCy + 6 ? hardenedSand : sandstone;
                 }
-        // Solid Underground Desert chest alcove
+        // Solid Underground Desert shallow chest alcove
         FillBox(data, origin, size, cx - 3, cx + 3, antCy - 2, antCy - 2, cz - 3, cz + 3, sandstone);
         FillBox(data, origin, size, cx - 2, cx + 2, antCy - 1, antCy + 2, cz - 2, cz + 2, 0);
+        // Deep Underground Desert chest alcove (vanilla deep primary group)
+        FillBox(data, origin, size, cx - 10, cx - 5, top - 99, top - 99, cz - 7, cz - 2, sandstone);
+        FillBox(data, origin, size, cx - 9, cx - 6, top - 98, top - 95, cz - 6, cz - 3, 0);
     }
 
     /// <summary>

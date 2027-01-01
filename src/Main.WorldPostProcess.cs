@@ -32,6 +32,20 @@ public partial class Main
     private static int ChestRollRange(int seed, uint salt, int min, int maxInclusive) =>
         min + (int)(WorldPlan.HashSeed(seed, salt) % (uint)(maxInclusive - min + 1));
 
+    // Vanilla WorldGen.AddBuriedChest Underground Desert (tile 467 style 10) primary groups:
+    // shallow [4056 AncientChisel, 4055 SandBoots, 4262 MysticCoilSnake, 4263 MagicConch] vs
+    // deep [4061 ThunderSpear, 4062 ThunderStaff, 4276 CatBast] (WorldGen.cs:30077-30110).
+    internal static string UndergroundDesertChestPrimaryForSeed(int seed, bool deep)
+    {
+        string[] pool = deep
+            ? ["ThunderSpear", "ThunderStaff", "CatBast"]
+            : ["AncientChisel", "SandBoots", "MysticCoilSnake", "MagicConch"];
+        return PickVanillaLoot(seed, deep ? 0xB003u : 0xB002u, pool);
+    }
+
+    public string UndergroundDesertChestPrimaryForTest(int seed, bool deep) =>
+        UndergroundDesertChestPrimaryForSeed(seed, deep);
+
     internal static string RandomSurfaceChestPrimaryForSeed(int seed, int chest) => chest < 3
         ? SurfaceChestPrimaryForSeed(seed, chest)
         : PickVanillaLoot(seed, 0x5200u + (uint)chest * 13u, SurfaceChestPrimaryPool);
@@ -500,9 +514,17 @@ public partial class Main
         if (!existingChests.Contains("UndergroundDesert"))
         {
             AddStructureChest("UndergroundDesert", new Vector3I(pyx, pyTop - 87, pyz),
-                (PickVanillaLoot(0xB002u, "Extractinator", "MagicMirror", "SandstorminaBottle"), 1),
+                (UndergroundDesertChestPrimaryForSeed(WorldPlan.Seed, deep: false), 1),
                 ("Sandstone", 30), ("RecallPotion", 3), ("GoldCoin", 6));
             AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
+            existingChests.Add("UndergroundDesert");
+        }
+        if (!existingChests.Contains("UndergroundDesertDeep"))
+        {
+            AddStructureChest("UndergroundDesertDeep", new Vector3I(pyx - 8, pyTop - 98, pyz - 5),
+                (UndergroundDesertChestPrimaryForSeed(WorldPlan.Seed, deep: true), 1),
+                ("Sandstone", 30), ("RecallPotion", 3), ("GoldCoin", 6));
+            existingChests.Add("UndergroundDesertDeep");
         }
 
         // Enchanted Sword Shrine sword-in-stone pedestal (vanilla tile 187 style 17,

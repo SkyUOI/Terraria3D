@@ -482,7 +482,13 @@ public partial class PlacedHouseItem
     internal bool TakeSmallDecor(Main main)
     {
         if (IsQueuedForDeletion()) return false;
-        string dropItemId = FurnitureId == WaterBoltBookFurnitureId ? "WaterBolt" : FurnitureId;
+        string dropItemId = FurnitureId switch
+        {
+            WaterBoltBookFurnitureId => "WaterBolt",
+            SwordShrinePedestalFurnitureId =>
+                main.Player?.RollSwordShrinePedestalDrop() ?? "EnchantedSword",
+            _ => FurnitureId,
+        };
         Vector3 dropPosition = GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.4f);
         var net = main.Network;
         if (IsSyncedFurniture(FurnitureId))

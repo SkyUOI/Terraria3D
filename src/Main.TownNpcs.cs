@@ -1235,7 +1235,7 @@ public partial class Main
     /// Per-cell placed small decor (e.g. dungeon WaterBoltBook/Book) with position
     /// deduplication so every outer Dungeon site can host its own breakable copy.
     /// </summary>
-    internal void AddStructureSmallDecorAtInternal(string itemId, Vector3I voxelPos) =>
+    internal bool AddStructureSmallDecorAtInternal(string itemId, Vector3I voxelPos) =>
         AddDungeonEntrancePropAt(itemId, voxelPos);
 
     private void AddStructureBannerAt(string bannerId, Vector3I top, string supportBlock)

@@ -20,6 +20,21 @@ public partial class Player
     public int LastAshCascadeBrokenCount { get; private set; }
     public int LastAshBallProjectileCount { get; private set; }
 
+    /// <summary>Deterministic WorldGen.KillTile_GetItemDrops case 187 roll (-1 = random).</summary>
+    public int SwordShrineDropRollOverrideForTest { get; set; } = -1;
+
+    /// <summary>
+    /// Vanilla KillTile_GetItemDrops case 187 (frameX 918..970): Main.rand.Next(30) == 0
+    /// drops Terragrim (4144), otherwise EnchantedSword (989).
+    /// </summary>
+    internal string RollSwordShrinePedestalDrop()
+    {
+        int roll = SwordShrineDropRollOverrideForTest >= 0
+            ? SwordShrineDropRollOverrideForTest % 30
+            : GD.RandRange(0, 29);
+        return roll == 0 ? "Terragrim" : "EnchantedSword";
+    }
+
     private static readonly Vector3I[] KillTileFaceDirs =
         [Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right, Vector3I.Forward, Vector3I.Back];
 

@@ -76,7 +76,7 @@ public partial class ChestStorageCompleteTests
             ("Dungeon", "GoldChest"), ("DungeonPink", "PinkDungeonChest"), ("DungeonGreen", "GreenDungeonChest"),
             ("JungleTemple", "LihzahrdChest"), ("LihzahrdAltar", "LihzahrdChest"),
             ("Shadow", "ShadowChest"), ("Crimson", "CrimsonChest"), ("LivingTree", "LivingWoodChest"),
-            ("Pyramid", "GoldChest"), ("UndergroundDesert", "DesertChest"), ("SwordShrine", "GoldChest"),
+            ("Pyramid", "GoldChest"), ("UndergroundDesert", "DesertChest"),
             ("MushroomCave", "MushroomChest"), ("Beehive", "HoneyChest"), ("MarbleCave", "MarbleChest"),
             ("GraniteCave", "GraniteChest"), ("SpiderCave", "WebCoveredChest"),
             ("OceanWest", "WaterChest"), ("OceanEast", "WaterChest"), ("ShadowHell", "ShadowChest"),

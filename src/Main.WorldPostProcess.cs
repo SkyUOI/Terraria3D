@@ -266,14 +266,23 @@ public partial class Main
             AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
         }
 
-        // Enchanted Sword Shrine Chest (90% EnchantedSword / 10% Terragrim per vanilla 1.4.6.2).
+        // Enchanted Sword Shrine sword-in-stone pedestal (vanilla tile 187 style 17,
+        // KillTile_GetItemDrops case 187: Main.rand.Next(30)==0 -> Terragrim else EnchantedSword).
+        // Vanilla has no chest in the shrine; the pedestal itself is the only loot source.
         int swx = WorldFeatures.SwordShrineCenterX, swz = WorldFeatures.SwordShrineCenterZ;
         int swTop = WorldFeatures.SwordShrineSurfaceY;
-        if (!existingChests.Contains("SwordShrine"))
+        var swordPedestalPos = new Vector3I(swx, swTop - 35, swz);
+        bool swordPedestalPresent = false;
+        foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
+            if (node is PlacedHouseItem existing && GodotObject.IsInstanceValid(existing) &&
+                !existing.IsQueuedForDeletion() && existing.VoxelPos == swordPedestalPos)
+            {
+                swordPedestalPresent = true;
+                break;
+            }
+        if (!swordPedestalPresent)
         {
-            string sword = (WorldPlan.HashSeed(WorldPlan.Seed, 0x570Du) % 10u) == 0 ? "Terragrim" : "EnchantedSword";
-            AddStructureChest("SwordShrine", new Vector3I(swx, swTop - 35, swz),
-                (sword, 1), ("GoldCoin", 5));
+            AddDungeonEntrancePropAt(PlacedHouseItem.SwordShrinePedestalFurnitureId, swordPedestalPos);
             AddStructureTorch(new Vector3I(swx - 2, swTop - 34, swz));
         }
 
@@ -585,13 +594,13 @@ public partial class Main
             AddStructureTorch(torches[i]);
     }
 
-    private void AddDungeonEntrancePropAt(string itemId, Vector3I voxelPos)
+    private bool AddDungeonEntrancePropAt(string itemId, Vector3I voxelPos)
     {
-        if (Terrain == null || !PlacedHouseItem.HasModel(itemId)) return;
+        if (Terrain == null || !PlacedHouseItem.HasModel(itemId)) return false;
         foreach (Node node in GetTree().GetNodesInGroup("placed_furniture"))
             if (node is PlacedHouseItem existing && GodotObject.IsInstanceValid(existing) &&
                 !existing.IsQueuedForDeletion() && existing.VoxelPos == voxelPos)
-                return;
+                return false;
         Vector3 worldPos = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0.0f, 0.5f));
         var cells = PlacedHouseItem.FloorSize(itemId);
         if (cells.X > 0 && cells.X % 2 == 0)
@@ -602,6 +611,7 @@ public partial class Main
             VoxelPos = voxelPos,
             Position = worldPos,
         });
+        return true;
     }
 
     /// <summary>

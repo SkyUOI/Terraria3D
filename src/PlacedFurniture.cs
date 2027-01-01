@@ -527,7 +527,6 @@ public partial class PlacedChest : Node3D
         ["LivingTree"] = "LivingWoodChest",
         ["Pyramid"] = "GoldChest",
         ["UndergroundDesert"] = "DesertChest",
-        ["SwordShrine"] = "GoldChest",
         ["MushroomCave"] = "MushroomChest",
         ["Beehive"] = "HoneyChest",
         ["MarbleCave"] = "MarbleChest",
@@ -1271,6 +1270,8 @@ public partial class PlacedHouseItem : Node3D
     private const string ItemModelDirectory = "res://src/items/models/";
     /// <summary>Vanilla tile 50 frameX=90 (Books, style 5) Water Bolt book drops WaterBolt.</summary>
     internal const string WaterBoltBookFurnitureId = "WaterBoltBook";
+    /// <summary>Vanilla tile 187 style 17 breakable Enchanted Sword Shrine sword pedestal.</summary>
+    internal const string SwordShrinePedestalFurnitureId = "SwordShrinePedestal";
     private static readonly Dictionary<string, string> ItemModelAliases = new(StringComparer.Ordinal)
     {
         ["Book"] = "Book",
@@ -1329,6 +1330,7 @@ public partial class PlacedHouseItem : Node3D
         // WaterBoltBook variant is world-only and drops WaterBolt when broken.
         foreach (string id in ItemModelAliases.Keys)
             Models.Add(id);
+        Models.Add(SwordShrinePedestalFurnitureId);
     }
 
     public static bool HasModel(string id) => Models.Contains(id);
@@ -1622,6 +1624,11 @@ public partial class PlacedHouseItem : Node3D
 
         bool wooden = FurnitureId is "WoodenTable" or "WoodenChair" or "WoodenDoor" or "WoodPlatform";
         var scene = wooden ? LocalAssets.Scene($"res://src/furniture/{ModelKey}.glb") : null;
+        if (FurnitureId == SwordShrinePedestalFurnitureId)
+        {
+            BuildSwordShrinePedestalVisual();
+            return;
+        }
         if (MeshFor(FurnitureId) is { } mesh)
         {
             // Eight logical pixels per tile. Chairs and toilets are authored in left profile.
@@ -1865,6 +1872,63 @@ public partial class PlacedHouseItem : Node3D
         main.AddChild(monolith);
         monolith.SetEchoMonolithActive(active);
         return monolith;
+    }
+
+    /// <summary>
+    /// Vanilla Enchanted Sword Shrine tile 187 style 17: a damaged sword stuck in a stone
+    /// pedestal. Built from the authored EnchantedSword item mesh plus a small layered
+    /// stone base so it reads at the same 8px-per-tile furniture scale as other props.
+    /// </summary>
+    private void BuildSwordShrinePedestalVisual()
+    {
+        var stone = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.43f, 0.44f, 0.47f),
+            Roughness = 0.9f,
+        };
+        var darkStone = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.25f, 0.26f, 0.29f),
+            Roughness = 0.94f,
+        };
+        AddChild(new MeshInstance3D
+        {
+            Name = "PedestalFoot",
+            Mesh = new BoxMesh { Size = new Vector3(0.46f, 0.10f, 0.38f) },
+            Position = new Vector3(0f, 0.05f, 0f),
+            MaterialOverride = darkStone,
+        });
+        AddChild(new MeshInstance3D
+        {
+            Name = "PedestalStone",
+            Mesh = new BoxMesh { Size = new Vector3(0.34f, 0.18f, 0.28f) },
+            Position = new Vector3(0f, 0.19f, 0f),
+            MaterialOverride = stone,
+        });
+        AddChild(new MeshInstance3D
+        {
+            Name = "PedestalChipLeft",
+            Mesh = new BoxMesh { Size = new Vector3(0.10f, 0.08f, 0.10f) },
+            Position = new Vector3(-0.17f, 0.04f, 0.10f),
+            MaterialOverride = stone,
+        });
+        AddChild(new MeshInstance3D
+        {
+            Name = "PedestalChipRight",
+            Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.06f, 0.08f) },
+            Position = new Vector3(0.18f, 0.03f, -0.09f),
+            MaterialOverride = stone,
+        });
+        var swordMesh = GD.Load<ArrayMesh>($"{ItemModelDirectory}EnchantedSword.res");
+        if (swordMesh == null) return;
+        AddChild(new MeshInstance3D
+        {
+            Name = "PedestalSword",
+            Mesh = swordMesh,
+            Position = new Vector3(0f, 0.19f, 0f),
+            Rotation = new Vector3(0f, Mathf.DegToRad(-30f), Mathf.DegToRad(72f)),
+            Scale = Vector3.One * 0.030f,
+        });
     }
 
     /// <summary>

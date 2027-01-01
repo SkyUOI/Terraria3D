@@ -11,7 +11,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # 3. Expanded 3-wing Dungeon (118, -26: Blue/Pink/Green catacombs + 3 Gold Chests)
 # 4. Subterranean Jungle Temple (-90, -70: buried deep underground, NO surface ziggurat, Golem Altar Hall)
 # 5. Desert Pyramid (-74, 82) + Underground Desert Antlion Cavern (HardenedSand/Amber)
-# 6. Enchanted Sword Shrine (64, 34: 1-block discovery shaft + flower grotto + EnchantedSword/Terragrim)
+# 6. Enchanted Sword Shrine (64, 34: 1-block discovery shaft + flower grotto + breakable SwordShrinePedestal)
 # 7. Underground Glowing Mushroom Biome (32, 72: MushroomGrass + GlowingMushroomBlock + MushroomCave chest)
 # 8. Underground Beehive (-74, -40: HiveBlock + HoneyBlock + JungleHiveHoney + Beehive chest)
 # 9. Marble Cave, Granite Cave, Spider Cave (CobwebBlock webs), Underwater Ocean Chests
@@ -193,12 +193,27 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	assert_int(int(ant_counts.get("AmberStoneBlock", 0))).is_greater(5)
 	_assert_chest_grounded_with_any(world, chests, "UndergroundDesert", ["Extractinator", "MagicMirror", "SandstorminaBottle"])
 
-	# 7. Enchanted Sword Shrine: vertical discovery shaft + flower grotto + EnchantedSword/Terragrim.
+	# 7. Enchanted Sword Shrine: vertical discovery shaft + flower grotto + breakable pedestal (no chest).
 	var sw_site: Vector2i = progress.SwordShrineSite
 	var sw_top: int = int(world.SwordShrineSurfaceY)
 	var shrine := _assert_deterministic_overlap(world, Vector3i(sw_site.x - 8, sw_top - 39, sw_site.y - 8), Vector3i(17, 14, 17), "SwordShrine")
 	assert_int(int(_count_ids(progress, shrine).get("Grass", 0))).is_greater(10)
-	_assert_chest_grounded_with_any(world, chests, "SwordShrine", ["EnchantedSword", "Terragrim"])
+	assert_bool(chests.has("SwordShrine")).override_failure_message(
+		"SwordShrine must not use a stand-in Gold Chest").is_false()
+	var sword_pedestals: Array = []
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "SwordShrinePedestal":
+			sword_pedestals.append(node)
+	assert_int(sword_pedestals.size()).override_failure_message(
+		"Missing breakable SwordShrinePedestal in shrine grotto").is_equal(1)
+	if sword_pedestals.size() == 1:
+		var pedestal = sword_pedestals[0]
+		var pv: Vector3i = pedestal.VoxelPos
+		var probe := _gen(world, pv - Vector3i(1, 1, 1), Vector3i(3, 3, 3))
+		assert_int(int(probe.get_voxel(1, 1, 1, 0))).override_failure_message(
+			"SwordShrinePedestal cell must be air").is_equal(0)
+		assert_int(int(probe.get_voxel(1, 0, 1, 0))).override_failure_message(
+			"SwordShrinePedestal must sit on the grass mound").is_greater(0)
 
 	# 8. Underground Glowing Mushroom Biome: MushroomGrass + GlowingMushroomBlock + MushroomCave chest.
 	var mu_site: Vector2i = progress.MushroomSite

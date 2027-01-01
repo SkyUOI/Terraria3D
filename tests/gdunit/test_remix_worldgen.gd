@@ -296,10 +296,18 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 	assert_bool(chests.has("Adventure")).override_failure_message(
 		"Vanilla worldgen must not create dev-cheat Adventure chest").is_false()
 	for key in ["Surface1", "Surface2", "Surface3", "Dungeon", "JungleTemple",
-			"LihzahrdAltar", "LivingTree", "Pyramid", "SwordShrine", "MushroomCave",
+			"LihzahrdAltar", "LivingTree", "Pyramid", "MushroomCave",
 			"Beehive", "MarbleCave", "GraniteCave", "SpiderCave", "OceanWest", "OceanEast",
 			"ShadowHell"]:
 		_assert_chest_grounded(world, chests, key)
+	assert_bool(chests.has("SwordShrine")).override_failure_message(
+		"Remix SwordShrine must not keep stand-in Gold Chest").is_false()
+	var remix_sword_pedestals := 0
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "SwordShrinePedestal":
+			remix_sword_pedestals += 1
+	assert_int(remix_sword_pedestals).override_failure_message(
+		"Remix SwordShrine must place breakable SwordShrinePedestal").is_equal(1)
 	if chests.has("Surface1"):
 		assert_int(int(chests["Surface1"].VoxelPos.y)).override_failure_message(
 			"Surface chests must relocate to the Remix surface band").is_between(playable - 6, playable + 6)

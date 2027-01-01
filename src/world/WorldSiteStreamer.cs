@@ -211,15 +211,11 @@ public sealed class WorldSiteStreamer
                 }
             case WorldSiteKind.SwordShrine:
                 {
-                    string k = $"{prefix}:SwordShrine";
-                    if (!existingChests.Contains(k))
-                    {
-                        string sword = (WorldPlan.HashSeed(seed, 0x3001u) % 10u) == 0 ? "Terragrim" : "EnchantedSword";
-                        main.AddStructureChestInternal(k, new Vector3I(cx, surf - 35, cz),
-                            (sword, 1), ("GoldCoin", 5));
-                        existingChests.Add(k);
-                    }
-                    main.AddStructureTorchInternal(new Vector3I(cx - 2, surf - 34, cz));
+                    // Vanilla shrine has no chest: the breakable tile 187 sword pedestal is
+                    // the sole source of EnchantedSword / Terragrim.
+                    if (main.AddStructureSmallDecorAtInternal(PlacedHouseItem.SwordShrinePedestalFurnitureId,
+                            new Vector3I(cx, surf - 35, cz)))
+                        main.AddStructureTorchInternal(new Vector3I(cx - 2, surf - 34, cz));
                     break;
                 }
             case WorldSiteKind.GlowingMushroom:

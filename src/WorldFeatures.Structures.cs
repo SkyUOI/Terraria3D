@@ -604,7 +604,7 @@ internal static partial class WorldFeatures
                     int idx = ((wz - origin.Z) * size.X + (wx - origin.X)) * size.Y + (wy - origin.Y);
                     data[idx] = wy <= cy - 3 ? dirt : (ushort)0;
                 }
-        // Central grassy mound for the Enchanted Sword Shrine chest
+        // Central grassy mound for the Enchanted Sword Shrine sword-in-stone pedestal
         FillBox(data, origin, size, cx - 2, cx + 2, cy - 3, cy - 2, cz - 2, cz + 2, dirt);
         FillBox(data, origin, size, cx - 2, cx + 2, cy - 2, cy - 2, cz - 2, cz + 2, grass);
         if (flower != 0)

@@ -146,6 +146,10 @@ public sealed class WorldSiteStreamer
                     }
                     // Seed stained glass windows, wrought-iron fences, doors, braziers, lanterns & torches.
                     main.ApplyDungeonEntranceDetailsInternal(site);
+                    // Vanilla DungeonGenerateBook: Blue vault floor Books tile 50 style 5
+                    // (WaterBoltBook) breaks into WaterBolt instead of a chest stand-in.
+                    main.AddStructureSmallDecorAtInternal(PlacedHouseItem.WaterBoltBookFurnitureId,
+                        new Vector3I(cx + 2, anchor - 17, cz + 2));
                     // Each outer Dungeon has its own independent Old Man until THIS Dungeon's curse is lifted.
                     main.EnsureDungeonOldMan(site);
                     break;

@@ -42,15 +42,17 @@ public partial class Main
         }
 
         // Vanilla Dungeon Gold Chests across all 3 catacomb wings (1 primary weapon/accessory + ShadowKey/Bones/Potions).
-        // Vanilla WaterBolt is dropped by Dungeon bookshelf tile 50 frameX=90 / tile 707; since
-        // those breakable bookshelf tiles are not placed yet, keep WaterBolt fixed in the first chest.
+        // Vanilla WaterBolt is dropped by Dungeon Books tile 50 frameX=90 (style 5,
+        // BooksEcho 707) instead of being guaranteed in a chest; the compressed 3D dungeon
+        // places one breakable WaterBoltBook on the Blue vault table (and one per outer
+        // streamed Dungeon) so the drop uses the real tile break path.
         int dTop = WorldFeatures.DungeonTopY;
         int dcx = WorldFeatures.DungeonCenterX, dcz = WorldFeatures.DungeonCenterZ;
         if (!existingChests.Contains("Dungeon"))
         {
             var dungeonLoot = new List<(string ItemId, int Amount)>
             {
-                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 0), 1), ("WaterBolt", 1),
+                (DungeonChestPrimaryForSeed(WorldPlan.Seed, 0), 1),
                 ("ShadowKey", 1), ("Bone", 25), ("HealingPotion", 4), ("GoldCoin", 6),
             };
             if (DungeonChestSilverBracerForSeed(WorldPlan.Seed, 0)) dungeonLoot.Add(("SilverBracer", 1));
@@ -149,6 +151,12 @@ public partial class Main
         ];
         foreach (var site in furnitureSites)
             AddStructureFurnitureAt(site.Id, new Vector3I(site.X, site.Y, site.Z));
+        // Vanilla DungeonGlobalBookshelves / DungeonGenerateBook: Books tile 50 frameX=90
+        // (style 5) drops WaterBolt; normal styles drop Book. Sit them on the vault tables.
+        AddDungeonEntrancePropAt(PlacedHouseItem.WaterBoltBookFurnitureId,
+            new Vector3I(dcx + 4, dTop - 15, dcz + 4));
+        AddDungeonEntrancePropAt("Book", new Vector3I(pvx + 3, dTop - 35, pvz + 4));
+        AddDungeonEntrancePropAt("Book", new Vector3I(gvx + 2, dTop - 57, gvz + 4));
         // These deterministic decoration arrays use absolute normal-surface coordinates;
         // skip them in Remix worlds rather than leaving floating props at old heights.
         if (!WorldPlan.RemixTerrainActive)

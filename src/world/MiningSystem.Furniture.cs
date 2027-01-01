@@ -64,6 +64,7 @@ public partial class MiningSystem
         "Ghoulder" => 715,
         "BoulderThatSpawnsPet" => 716,
         "TNTBarrel" => 654,
+        "Book" or "WaterBoltBook" => 50,
         "DemonAltarReplica" or "CrimsonAltarReplica" => 695,
         _ => 0,
     };

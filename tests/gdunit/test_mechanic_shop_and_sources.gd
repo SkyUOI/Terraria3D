@@ -7,8 +7,9 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 #   NPC_Head_8 bestiary icon, vanilla name Town.MechanicNames.Nancy, localized greeting.
 # - Vanilla Chest.SetupShop case 8: 30-item stock order, prices and purchasing, plus
 #   Mechanic's Snow/Underground biome preferences and Goblin Tinkerer/Arm Dislike relations.
-# - Removed-recipe sources: Dungeon chest Water Bolt, Skyware chest Starfury, and the
-#   Clothier Voodoo Doll / Guide Voodoo Doll / Slime Staff Bestiary drop rows.
+# - Removed-recipe sources: breakable Dungeon WaterBoltBook (tile 50 style 5 -> WaterBolt),
+#   Skyware chest Starfury, and the Clothier Voodoo Doll / Guide Voodoo Doll / Slime Staff
+#   Bestiary drop rows.
 
 const MECHANIC_DEFAULT := [
 	"Wrench", "BlueWrench", "GreenWrench", "YellowWrench", "WireCutter", "Wire",
@@ -285,15 +286,18 @@ func test_removed_recipe_chest_and_bestiary_sources() -> void:
 	var ui: Control = holder[2]
 	await _close_ui(ui)
 
-	# 1. Dungeon chest Water Bolt and Skyware chest Starfury.
+	# 1. Breakable Dungeon WaterBoltBook and Skyware chest Starfury.
 	var chests := {}
 	for node in get_tree().get_nodes_in_group("placed_chest"):
 		if is_instance_valid(node) and str(node.ChestKey) in ["Dungeon", "Skyware"]:
 			chests[str(node.ChestKey)] = node
 	assert_bool(chests.has("Dungeon")).override_failure_message("Missing Dungeon structure chest").is_true()
-	if chests.has("Dungeon"):
-		assert_bool(chests["Dungeon"].CountItem("WaterBolt") >= 1).override_failure_message(
-			"Dungeon chest should contain Water Bolt").is_true()
+	var waterbolt_books := 0
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "WaterBoltBook":
+			waterbolt_books += 1
+	assert_bool(waterbolt_books >= 1).override_failure_message(
+		"Dungeon must place a breakable WaterBoltBook source").is_true()
 	assert_bool(chests.has("Skyware")).override_failure_message("Missing Skyware floating island chest").is_true()
 	if chests.has("Skyware"):
 		assert_bool(chests["Skyware"].CountItem("Starfury") >= 1).override_failure_message(

@@ -1268,10 +1268,20 @@ public partial class PlacedHouseItem : Node3D
     private Enemy? _trainingDummy;
 
     private const string ModelDirectory = "res://src/furniture/placed/";
+    private const string ItemModelDirectory = "res://src/items/models/";
+    /// <summary>Vanilla tile 50 frameX=90 (Books, style 5) Water Bolt book drops WaterBolt.</summary>
+    internal const string WaterBoltBookFurnitureId = "WaterBoltBook";
+    private static readonly Dictionary<string, string> ItemModelAliases = new(StringComparer.Ordinal)
+    {
+        ["Book"] = "Book",
+        [WaterBoltBookFurnitureId] = "WaterBolt",
+    };
     private static readonly HashSet<string> Models = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, ArrayMesh> MeshCache = new(StringComparer.Ordinal);
 
     private static readonly Dictionary<string, int> EquippedCues = new(StringComparer.Ordinal);
+
+    internal static bool IsBookFurniture(string? id) => id is "Book" or WaterBoltBookFurnitureId;
 
     internal static bool IsMusicBox(string? id) =>
         id != null && id.StartsWith("MusicBox", StringComparison.Ordinal) && HasModel(id);
@@ -1313,6 +1323,12 @@ public partial class PlacedHouseItem : Node3D
                     ? new ItemType(id, ItemCategory.Accessory, 1)
                     : new ItemType(id, ItemCategory.Block, 9999)); // Item.CommonMaxStack
         }
+        // Vanilla tile 50 Books (style 5 WaterBolt) shares the authored item meshes; keep
+        // them out of the .res directory scan so test_placed_models' file-based census and
+        // item registration stay stable. Book already exists as an inventory item; the
+        // WaterBoltBook variant is world-only and drops WaterBolt when broken.
+        foreach (string id in ItemModelAliases.Keys)
+            Models.Add(id);
     }
 
     public static bool HasModel(string id) => Models.Contains(id);
@@ -1323,7 +1339,10 @@ public partial class PlacedHouseItem : Node3D
     {
         if (!HasModel(id)) return null;
         if (MeshCache.TryGetValue(id, out var cached)) return cached;
-        var mesh = GD.Load<ArrayMesh>($"{ModelDirectory}{id}.res");
+        string path = ItemModelAliases.TryGetValue(id, out string? alias)
+            ? $"{ItemModelDirectory}{alias}.res"
+            : $"{ModelDirectory}{id}.res";
+        var mesh = GD.Load<ArrayMesh>(path);
         if (mesh != null) MeshCache[id] = mesh;
         return mesh;
     }
@@ -1606,11 +1625,14 @@ public partial class PlacedHouseItem : Node3D
         if (MeshFor(FurnitureId) is { } mesh)
         {
             // Eight logical pixels per tile. Chairs and toilets are authored in left profile.
+            // Item-model book meshes are held-item scale; shrink to a 16px vanilla tile.
+            float modelScale = Constants.BlockSize / 8f;
+            if (IsBookFurniture(FurnitureId)) modelScale *= 0.45f;
             var visual = new MeshInstance3D
             {
                 Name = "FurnitureModel",
                 Mesh = mesh,
-                Scale = Vector3.One * (Constants.BlockSize / 8f),
+                Scale = Vector3.One * modelScale,
                 Rotation = IsSideSeat(FurnitureId)
                     ? Vector3.Up * (Mathf.Pi / 2f) : Vector3.Zero,
             };

@@ -3,9 +3,9 @@ extends GdUnitTestSuite
 const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 
 # Regression for WORLD-DUNGEON-CHEST-LOOT-VANILLA-SOURCES:
-# - Dungeon chest restores WaterBolt (vanilla Dungeon bookshelf tile 50 frameX=90 /
-#   tile 707 drop; bookshelf breakable tiles not placed yet) so the Mechanic source
-#   regression test and real source path stay intact.
+# - Vanilla WaterBolt comes from Dungeon Books tile 50 frameX=90 (style 5, tile 707),
+#   not a fixed Dungeon chest entry; the compressed dungeon places a breakable
+#   WaterBoltBook on the Blue vault table and each outer Dungeon floor.
 # - The 3 catacomb Gold Chests carry one primary from the vanilla dungeon pool,
 #   including MagicMissile in the Green wing pool, and match the shared seed helper.
 # - Vanilla WorldGen.GetDungeonLootAndChestStyle: 155 Muramasa, 156 CobaltShield,
@@ -71,9 +71,16 @@ func test_dungeon_chests_restore_water_bolt_and_include_magic_missile_source() -
 	var wing1 := ["BlueMoon", "Handgun", "Valor"]
 	var wing2 := ["CobaltShield", "AquaScepter", "Muramasa", "MagicMissile"]
 
-	# WaterBolt source regression (mechanic shop removed-recipe source).
+	# WaterBolt source moved from a fixed chest entry to the breakable Books tile 50
+	# style 5 (WaterBoltBook) placed on the Blue vault table.
 	assert_int(int(dungeon.CountItem("WaterBolt"))).override_failure_message(
-		"Dungeon chest must restore guaranteed WaterBolt").is_equal(1)
+		"Dungeon chest must not hardcode WaterBolt").is_equal(0)
+	var waterbolt_books: Array = []
+	for node in get_tree().get_nodes_in_group("placed_furniture"):
+		if is_instance_valid(node) and str(node.FurnitureId) == "WaterBoltBook":
+			waterbolt_books.append(node)
+	assert_int(waterbolt_books.size()).override_failure_message(
+		"Compressed Dungeon must place one breakable WaterBoltBook").is_equal(1)
 	assert_int(int(dungeon.CountItem("ShadowKey"))).override_failure_message(
 		"Dungeon chest must keep ShadowKey").is_equal(1)
 	assert_int(int(dungeon.CountItem("Bone"))).override_failure_message(

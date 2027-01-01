@@ -482,21 +482,21 @@ public partial class PlacedHouseItem
     internal bool TakeSmallDecor(Main main)
     {
         if (IsQueuedForDeletion()) return false;
+        string dropItemId = FurnitureId == WaterBoltBookFurnitureId ? "WaterBolt" : FurnitureId;
+        Vector3 dropPosition = GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.4f);
         var net = main.Network;
         if (IsSyncedFurniture(FurnitureId))
         {
             if (net is { SessionActive: true, IsClient: true })
                 return net.RequestFurnitureRemove(VoxelPos, FurnitureId);
-            if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1,
-                    GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.4f)) == null)
+            if (main.SpawnManager.SpawnDroppedItem(dropItemId, 1, dropPosition) == null)
                 return false;
             if (net is { SessionActive: true, IsHosting: true })
                 net.NotifyHostFurnitureRemoved(VoxelPos, FurnitureId);
             QueueFree();
             return true;
         }
-        if (main.SpawnManager.SpawnDroppedItem(FurnitureId, 1,
-                GlobalPosition + Vector3.Up * (Constants.BlockSize * 0.4f)) == null)
+        if (main.SpawnManager.SpawnDroppedItem(dropItemId, 1, dropPosition) == null)
             return false;
         QueueFree();
         return true;

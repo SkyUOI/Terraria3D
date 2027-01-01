@@ -6,7 +6,8 @@ namespace Terraria3D.entities.enemies;
 
 /// <summary>
 /// Vanilla AI_022 hovering flyers for NPC 75 Pixie, NPC 182 Floaty Gross,
-/// NPC 316 Ghost and NPC 253 Reaper (NPC.cs aiStyle 22 block 20875-21333).
+/// NPC 316 Ghost, NPC 253 Reaper and NPC 82 Wraith (NPC.cs aiStyle 22 block
+/// 20880-21338).
 /// noGravity flight with an anchor-based ai[2] cycle (60 ticks near anchor,
 /// then -200..0 retreat), collision bounce -0.4 X / -0.25 Y, forward tile
 /// column scan for ground/wall flags, per-type horizontal caps (Pixie 3,
@@ -25,6 +26,7 @@ public partial class Enemy
         IceElemental,
         IchorSticker,
         Poltergeist,
+        Wraith,
     }
 
     public const float Ai022Pixel = 0.03125f;
@@ -67,6 +69,7 @@ public partial class Enemy
     public const float Ai022GastropodHalfHeightPx = 10f;
     public const float Ai022IceElementalHalfHeightPx = 20f;
     public const float Ai022IchorStickerHalfHeightPx = 28f;
+    public const float Ai022WraithHalfHeightPx = 22f;
     public const float Ai022GastropodChargeThreshold = 120f;
     public const float Ai022GastropodFireCycle = 32f;
     public const float Ai022GastropodCooldownEnd = 64f;
@@ -156,7 +159,7 @@ public partial class Enemy
     private void ConfigureAi022()
     {
         _ai022Active = TypeId is "Pixie" or "FloatyGross" or "Ghost" or "Reaper" or
-            "Gastropod" or "IceElemental" or "IchorSticker";
+            "Gastropod" or "IceElemental" or "IchorSticker" or "Wraith";
         if (!_ai022Active) return;
         _ai022Kind = TypeId switch
         {
@@ -167,9 +170,11 @@ public partial class Enemy
             "Gastropod" => Ai022Kind.Gastropod,
             "IceElemental" => Ai022Kind.IceElemental,
             "IchorSticker" => Ai022Kind.IchorSticker,
+            "Wraith" => Ai022Kind.Wraith,
             _ => Ai022Kind.Pixie,
         };
-        _ai022NoTileCollide = _ai022Kind is Ai022Kind.FloatyGross or Ai022Kind.Ghost or Ai022Kind.Reaper;
+        _ai022NoTileCollide = _ai022Kind is Ai022Kind.FloatyGross or Ai022Kind.Ghost or
+            Ai022Kind.Reaper or Ai022Kind.Wraith;
         _ai022HalfHeightPx = _ai022Kind switch
         {
             Ai022Kind.Pixie => Ai022PixieHalfHeightPx,
@@ -178,6 +183,7 @@ public partial class Enemy
             Ai022Kind.Reaper => Ai022ReaperHalfHeightPx,
             Ai022Kind.Gastropod => Ai022GastropodHalfHeightPx,
             Ai022Kind.IceElemental => Ai022IceElementalHalfHeightPx,
+            Ai022Kind.Wraith => Ai022WraithHalfHeightPx,
             _ => Ai022IchorStickerHalfHeightPx,
         };
         Ai022ShotsFired = 0;

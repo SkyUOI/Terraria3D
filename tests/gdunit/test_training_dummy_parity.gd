@@ -75,11 +75,13 @@ func test_target_dummy_place_immortal_hits_recoil_dps_and_break_drop() -> void:
 	var cell := base + Vector3i(4, 4, 4)
 	var tool = world.Terrain.get_voxel_tool()
 	var stone := int(world.GetBlockModel("Stone"))
-	# Clear a room and build the two support columns for the 2x3 TargetDummy tile.
-	for x in range(0, 2):
-		tool.set_voxel(cell + Vector3i(x, -1, 0), stone)
-		for y in range(0, 4):
-			tool.set_voxel(cell + Vector3i(x, y, 0), 0)
+	# Build a clear platform around the 2x3 TargetDummy tile so nearby sloped terrain
+	# cannot push its physics body during the settle check.
+	for x in range(-2, 4):
+		for z in range(-2, 3):
+			tool.set_voxel(cell + Vector3i(x, -1, z), stone)
+			for y in range(0, 6):
+				tool.set_voxel(cell + Vector3i(x, y, z), 0)
 	await get_tree().process_frame
 
 	player.ClearMainInventory()

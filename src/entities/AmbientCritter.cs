@@ -33,6 +33,8 @@ public partial class AmbientCritter : Entity
         _model3d = AttachCritterModel(this, out _modelBaseY);
         if (IsAi024Type(TypeId))
             InitializeAi024Runtime();
+        else if (IsAi112Type(TypeId))
+            InitializeAi112Runtime();
         else if (IsGrasshopperType(TypeId))
             InitializeGrasshopperRuntime();
         else if (IsAi064Type(TypeId))
@@ -281,6 +283,12 @@ public partial class AmbientCritter : Entity
         {
             base._PhysicsProcess(delta);
             AdvanceAi024Runtime(dt);
+            return;
+        }
+        if (_isAi112)
+        {
+            if (!TickEntityBaseStatus(dt)) return;
+            AdvanceAi112Runtime(dt);
             return;
         }
         if (_isGrasshopper)

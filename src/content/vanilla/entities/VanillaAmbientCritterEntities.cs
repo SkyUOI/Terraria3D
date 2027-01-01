@@ -27,7 +27,8 @@ internal static class VanillaAmbientCritterEntities
             RegisterCritter(mod, grebe);
         // Vanilla bird spawn variants NPC 297 Blue Jay / 298 Cardinal (AI_024 alternates).
         foreach (var alt in CritterCatalog.AlternateForms)
-            if (alt.TypeId is "BirdBlue" or "BirdRed")
+            if (alt.TypeId is "BirdBlue" or "BirdRed" or
+                "FairyCritterPink" or "FairyCritterGreen" or "FairyCritterBlue")
                 RegisterCritter(mod, alt);
     }
 

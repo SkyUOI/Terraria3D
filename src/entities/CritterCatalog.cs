@@ -180,6 +180,14 @@ public static class CritterCatalog
         // Vanilla golden critter alternate: NPC 442 GoldBird (AI_024, catch item 2889).
         C("GoldBird", "GoldBird", 442, 6, 14, 14, true, [], [],
             weight: 1),
+        // Vanilla underground fairy critters NPC 583/584/585 (AI_112, catch items
+        // 4068/4069/4070); natural spawn requires Mystic Log fairyLog event.
+        C("FairyCritterPink", "FairyCritterPink", 583, 4, 18, 20, true, [], [],
+            weight: 1),
+        C("FairyCritterGreen", "FairyCritterGreen", 584, 4, 18, 20, true, [], [],
+            weight: 1),
+        C("FairyCritterBlue", "FairyCritterBlue", 585, 4, 18, 20, true, [], [],
+            weight: 1),
         // Vanilla Aether critter: NPC 677 Shimmerfly (AI_064, catch item 5350).
         C("Shimmerfly", "Shimmerfly", 677, 4, 10, 10, true, [], [],
             weight: 1),

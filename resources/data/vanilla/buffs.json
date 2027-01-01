@@ -509,6 +509,21 @@
         "healthRegenPerSec": 2
       }
     },
+    "RapidHealing": {
+      "name": "Rapid Healing",
+      "category": "Buff",
+      "defaultDuration": 5,
+      "cancelable": false,
+      "effects": {
+        "healthRegenPerSec": 2
+      }
+    },
+    "TitaniumStorm": {
+      "name": "Titanium Barrier",
+      "category": "Buff",
+      "defaultDuration": 10,
+      "cancelable": false
+    },
     "CoolWhip": {
       "name": "A Nice Buff",
       "category": "Buff",

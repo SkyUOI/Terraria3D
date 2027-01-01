@@ -88,6 +88,7 @@ public partial class Player
             AdjustRemainingPotionSickness(pStone);
         }
         TickSnakeBandReset(dt);
+        TickHardmodeArmorSetEffects(dt);
         TrimActiveWhipTags(Equipment.MaxTagEffects);
         TickCelestialAccessoryEffects();
         TickSurvivalAccessories(dt);

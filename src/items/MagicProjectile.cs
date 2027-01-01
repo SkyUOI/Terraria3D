@@ -1093,9 +1093,12 @@ public partial class MagicProjectile : Node3D
                                 rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
                         else
                         {
+                            // Vanilla TryDoingOnHitEffects excludes Projectile 614
+                            // (Stardust Cell counter shot) from Player.OnHit.
                             victim.ReceiveDamage(appliedDamage, kb, Knockback, Kind, playerAttack: true,
                                 respectInvincibility: !bypassGlobalIFrame, crit: hitCrit,
-                                rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration);
+                                rollDamageVariance: ApplyDamageVariance, armorPenetration: ArmorPenetration,
+                                triggerOnHit: SpriteName != "Projectile_614");
                             if (whipTagPlan != null)
                                 OwnerPlayer!.ApplyWhipTagHitEffects(victim, this,
                                     baseDamageBeforeTagProcs, whipTagPlan);

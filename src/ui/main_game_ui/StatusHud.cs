@@ -107,6 +107,8 @@ public partial class MainGameUi
         ["BallistaPanic"] = (205, "BallistaPanic"),
         ["CoolWhip"] = (312, "CoolWhipPlayerBuff"),
         ["CobWhip"] = (365, "CobWhipPlayerBuff"),
+        ["RapidHealing"] = (58, "RapidHealing"),
+        ["TitaniumStorm"] = (306, "TitaniumStorm"),
         ["ScytheWhip"] = (311, "ScytheWhipPlayerBuff"),
         ["SwordWhip"] = (308, "SwordWhipPlayerBuff"),
         ["ThornWhip"] = (314, "ThornWhipPlayerBuff"),

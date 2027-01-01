@@ -348,10 +348,13 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     internal void ReceiveDamage(int amount, Vector3 knockbackDirection, float knockbackForce, DamageType type,
         bool playerAttack, bool respectInvincibility = true, bool crit = false,
         bool rollDamageVariance = false, int armorPenetration = 0, string? attackerName = null,
-        float invincibilitySeconds = -1f)
+        float invincibilitySeconds = -1f, bool triggerOnHit = true)
     {
         if (Health == null || IsDead || DamageImmune) return;
 
+        int lifeBeforeHit = Health.CurrentHealth;
+        Vector3 hitCenter = GlobalPosition + Vector3.Up * 0.7f;
+        bool titaniumStormBlockedTarget = TypeId == "TargetDummy" || SpawnedFromStatue;
         string? remoteAttacker = playerAttack
             ? (GetTree()?.CurrentScene as Main)?.Network?.BannerAttacker
             : null;
@@ -397,7 +400,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             if (playerAttack && Player != null && GodotObject.IsInstanceValid(Player) &&
                 type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
                 Player.RecordInfoDamage(actualDmg);
-            if (actualDmg > 0 && !IsDead && playerAttack && Player != null &&
+            if (actualDmg > 0 && !IsDead && triggerOnHit && playerAttack && Player != null &&
                 GodotObject.IsInstanceValid(Player) &&
                 type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
                 Player.NotifyStardustCellOnPlayerHit(this, actualDmg);
@@ -424,6 +427,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             if (playerAttack && !IsDead && Player != null && GodotObject.IsInstanceValid(Player) &&
                 Player.HasCatalystBandEffect)
                 ApplyEntityDebuff("AcceleratePoisons", 300f / 60f);
+            // Vanilla Player.OnHit (called by TryDoingOnHitEffects / melee hit) runs for
+            // player-owned damage when the victim had more than 5 life before the hit.
+            if (triggerOnHit && lifeBeforeHit > 5 && playerAttack && Player != null &&
+                GodotObject.IsInstanceValid(Player) &&
+                type is DamageType.Melee or DamageType.Ranged or DamageType.Magic or DamageType.Summon)
+                Player.NotifyHardmodeArmorSetOnHit(titaniumStormBlockedTarget, hitCenter);
         }
     }
 

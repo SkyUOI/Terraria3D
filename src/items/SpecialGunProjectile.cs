@@ -402,9 +402,12 @@ public partial class SpecialGunProjectile : Node3D
         if (!_hitIds.Add(target.GetInstanceId())) return;
         Vector3 dir = Velocity.LengthSquared() > 0.0001f ? Velocity.Normalized() : Vector3.Forward;
         int before = target.Health?.CurrentHealth ?? 0;
+        // Vanilla TryDoingOnHitEffects excludes Projectile 729 (Super Star Slash)
+        // from Player.OnHit.
         target.ReceiveDamage(Damage, dir, Knockback, Kind, playerAttack: true,
             respectInvincibility: false, crit: DamageCalculator.RollHitCrit(Crit, CritChance), rollDamageVariance: ApplyDamageVariance,
-            armorPenetration: ArmorPenetration);
+            armorPenetration: ArmorPenetration,
+            triggerOnHit: ProjectileId != SpecialGunCatalog.SuperStarSlashProjectileId);
         int after = target.Health?.CurrentHealth ?? 0;
         if (after < before)
         {

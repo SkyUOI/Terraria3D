@@ -227,6 +227,7 @@ public class Equipment
     /// <summary>Cumulative speed bonus from equipment (including Quick-style prefixes).</summary>
     public float TotalSpeedBonus => ComputeBonus(i => i.SpeedBonus) +
         SumAccessoryPrefix(info => info.MoveSpeedBonus) + (HasNinjaSet ? 0.20f : 0f) +
+        (HasAdamantiteMeleeSet ? 0.20f : 0f) +
         (_werewolfTransform ? 0.05f : 0f) +
         (HasAccessory("TerrasparkBoots") ? 0.08f : 0f);
 
@@ -320,9 +321,11 @@ public class Equipment
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus + (SkyStoneActive ? 0.10f : 0f);
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0);
     public float TotalMeleeDamageBonus => ComputeBonus(i => i.MeleeDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MeleeDamageBonus + (SkyStoneActive ? 0.10f : 0f) + (_werewolfTransform ? 0.051f : 0f);
-    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0) + (_werewolfTransform ? 2 : 0);
+    public int TotalMeleeCritBonus => ComputeBonus(i => i.MeleeCritBonus) + (HasMythrilMeleeSet ? 10 : 0) + _buffEffects.CritBonus + _buffEffects.MeleeCritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0) + (_werewolfTransform ? 2 : 0);
     public int AccessoryPrefixCritBonus => (int)SumAccessoryPrefix(info => info.AllCritBonus);
-    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) + _buffEffects.MeleeSpeedBonus +
+    public float TotalMeleeSpeedBonus => ComputeBonus(i => i.MeleeSpeedBonus) +
+        (HasCobaltMeleeSet ? 0.15f : 0f) + (HasAdamantiteMeleeSet ? 0.20f : 0f) +
+        _buffEffects.MeleeSpeedBonus +
         SumAccessoryPrefix(info => info.MeleeSpeedBonus) + (SkyStoneActive ? 0.10f : 0f) +
         (_werewolfTransform ? 0.051f : 0f);
     public float TotalLifeRegenBonus => ComputeBonus(i => i.LifeRegenBonus) +
@@ -474,8 +477,13 @@ public class Equipment
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);
     public float TotalWhipRangeBonus => ComputeBonus(i => i.WhipRangeBonus);
-    public float TotalManaCostReduction => ComputeBonus(i => i.ManaCostReduction);
+    public float TotalManaCostReduction => ComputeBonus(i => i.ManaCostReduction) +
+        (HasCobaltCasterSet ? 0.14f : 0f) +
+        (HasMythrilCasterSet ? 0.17f : 0f) +
+        (HasAdamantiteCasterSet ? 0.19f : 0f);
     public float TotalAmmoSaveChance => ComputeBonusExcludingQuivers(i => i.AmmoSaveChance) +
+        (HasCobaltRangedSet || HasMythrilRangedSet ? 0.20f : 0f) +
+        (HasAdamantiteRangedSet ? 0.25f : 0f) +
         _buffEffects.AmmoSaveChance;
 
     /// <summary>Whether the player currently has a specific accessory equipped in an unlocked slot.</summary>
@@ -631,6 +639,50 @@ public class Equipment
         BodyArmor?.ItemId == "NebulaBreastplate" && LegsArmor?.ItemId == "NebulaLeggings";
     public bool HasStardustSet => HeadArmor?.ItemId == "StardustHelmet" &&
         BodyArmor?.ItemId == "StardustBreastplate" && LegsArmor?.ItemId == "StardustLeggings";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Cobalt*/Mythril*/Adamantite* (ArmorSetBonuses.cs 499-507).</summary>
+    public bool HasCobaltSet => BodyArmor?.ItemId == "CobaltBreastplate" &&
+        LegsArmor?.ItemId == "CobaltLeggings" &&
+        (HeadArmor?.ItemId is "CobaltHat" or "CobaltHelmet" or "CobaltMask");
+    public bool HasCobaltCasterSet => HasCobaltSet && HeadArmor?.ItemId == "CobaltHat";
+    public bool HasCobaltMeleeSet => HasCobaltSet && HeadArmor?.ItemId == "CobaltHelmet";
+    public bool HasCobaltRangedSet => HasCobaltSet && HeadArmor?.ItemId == "CobaltMask";
+
+    public bool HasMythrilSet => BodyArmor?.ItemId == "MythrilChainmail" &&
+        LegsArmor?.ItemId == "MythrilGreaves" &&
+        (HeadArmor?.ItemId is "MythrilHood" or "MythrilHelmet" or "MythrilHat");
+    public bool HasMythrilCasterSet => HasMythrilSet && HeadArmor?.ItemId == "MythrilHood";
+    public bool HasMythrilMeleeSet => HasMythrilSet && HeadArmor?.ItemId == "MythrilHelmet";
+    public bool HasMythrilRangedSet => HasMythrilSet && HeadArmor?.ItemId == "MythrilHat";
+
+    public bool HasAdamantiteSet => BodyArmor?.ItemId == "AdamantiteBreastplate" &&
+        LegsArmor?.ItemId == "AdamantiteLeggings" &&
+        (HeadArmor?.ItemId is "AdamantiteHeadgear" or "AdamantiteHelmet" or "AdamantiteMask");
+    public bool HasAdamantiteCasterSet => HasAdamantiteSet && HeadArmor?.ItemId == "AdamantiteHeadgear";
+    public bool HasAdamantiteMeleeSet => HasAdamantiteSet && HeadArmor?.ItemId == "AdamantiteHelmet";
+    public bool HasAdamantiteRangedSet => HasAdamantiteSet && HeadArmor?.ItemId == "AdamantiteMask";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Palladium (1205/1206/1207 + 1208 + 1209).</summary>
+    public bool HasPalladiumSet => BodyArmor?.ItemId == "PalladiumBreastplate" &&
+        LegsArmor?.ItemId == "PalladiumLeggings" &&
+        (HeadArmor?.ItemId is "PalladiumMask" or "PalladiumHelmet" or "PalladiumHeadgear");
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Orichalcum (1210/1211/1212 + 1213 + 1214).</summary>
+    public bool HasOrichalcumSet => BodyArmor?.ItemId == "OrichalcumBreastplate" &&
+        LegsArmor?.ItemId == "OrichalcumLeggings" &&
+        (HeadArmor?.ItemId is "OrichalcumMask" or "OrichalcumHelmet" or "OrichalcumHeadgear");
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Titanium (1215/1216/1217 + 1218 + 1219).</summary>
+    public bool HasTitaniumSet => BodyArmor?.ItemId == "TitaniumBreastplate" &&
+        LegsArmor?.ItemId == "TitaniumLeggings" &&
+        (HeadArmor?.ItemId is "TitaniumMask" or "TitaniumHelmet" or "TitaniumHeadgear");
+
+    /// <summary>Vanilla Player.onHitRegen (Palladium full set).</summary>
+    public bool OnHitRegen => HasPalladiumSet;
+    /// <summary>Vanilla Player.onHitPetal (Orichalcum full set).</summary>
+    public bool OnHitPetal => HasOrichalcumSet;
+    /// <summary>Vanilla Player.onHitTitaniumStorm (Titanium full set).</summary>
+    public bool OnHitTitaniumStorm => HasTitaniumSet;
 
     private int ComputeDefense()
     {

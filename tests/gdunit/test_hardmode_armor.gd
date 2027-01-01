@@ -6,9 +6,9 @@ const SETS := {
 	"Cobalt": {
 		"bar": "CobaltBar",
 		"helmets": {
-			"CobaltHat": {"def": 3, "mana": 40, "magic_dmg": 0.10, "magic_crit": 9},
-			"CobaltHelmet": {"def": 14, "speed": 0.10, "melee_dmg": 0.15},
-			"CobaltMask": {"def": 5, "ranged_dmg": 0.10, "ranged_crit": 10},
+			"CobaltHat": {"def": 3, "mana": 40, "magic_dmg": 0.10, "magic_crit": 9, "mana_red": 0.14},
+			"CobaltHelmet": {"def": 14, "speed": 0.10, "melee_dmg": 0.15, "melee_spd": 0.15},
+			"CobaltMask": {"def": 5, "ranged_dmg": 0.10, "ranged_crit": 10, "ammo_save": 0.20},
 		},
 		"head_cost": 10,
 		"body": "CobaltBreastplate",
@@ -36,9 +36,9 @@ const SETS := {
 	"Mythril": {
 		"bar": "MythrilBar",
 		"helmets": {
-			"MythrilHood": {"def": 3, "mana": 60, "magic_dmg": 0.15},
-			"MythrilHelmet": {"def": 16, "melee_crit": 8, "melee_dmg": 0.10},
-			"MythrilHat": {"def": 6, "ranged_dmg": 0.12, "ranged_crit": 7},
+			"MythrilHood": {"def": 3, "mana": 60, "magic_dmg": 0.15, "mana_red": 0.17},
+			"MythrilHelmet": {"def": 16, "melee_crit": 18, "melee_dmg": 0.10},
+			"MythrilHat": {"def": 6, "ranged_dmg": 0.12, "ranged_crit": 7, "ammo_save": 0.20},
 		},
 		"head_cost": 10,
 		"body": "MythrilChainmail",
@@ -66,9 +66,9 @@ const SETS := {
 	"Adamantite": {
 		"bar": "AdamantiteBar",
 		"helmets": {
-			"AdamantiteHeadgear": {"def": 4, "mana": 80, "magic_dmg": 0.12, "magic_crit": 12},
-			"AdamantiteHelmet": {"def": 22, "melee_crit": 7, "melee_dmg": 0.14},
-			"AdamantiteMask": {"def": 8, "ranged_dmg": 0.14, "ranged_crit": 10},
+			"AdamantiteHeadgear": {"def": 4, "mana": 80, "magic_dmg": 0.12, "magic_crit": 12, "mana_red": 0.19},
+			"AdamantiteHelmet": {"def": 22, "melee_crit": 7, "melee_dmg": 0.14, "melee_spd": 0.20, "speed": 0.20},
+			"AdamantiteMask": {"def": 8, "ranged_dmg": 0.14, "ranged_crit": 10, "ammo_save": 0.25},
 		},
 		"head_cost": 12,
 		"body": "AdamantiteBreastplate",

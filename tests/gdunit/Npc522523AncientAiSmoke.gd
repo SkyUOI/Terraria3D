@@ -155,7 +155,7 @@ func test_ai100_ai101_cultist_ancient_light_and_doom_runtime() -> void:
 			assert_bool(doom.Npc523Finished).is_true()
 			assert_int(int(doom.Npc523ProjectileSpawns)).is_equal(4)
 			assert_bool(doom.is_queued_for_deletion()).is_true()
-			await get_tree().process_frame
+			# Four Projectile_593 hazards spawn synchronously during the runtime tick.
 			assert_int(_count_hazards("Projectile_593")).override_failure_message(
 				"Ancient Doom should spawn four Projectile_593 hazards").is_equal(4)
 			var shot := _find_hazard("Projectile_593")

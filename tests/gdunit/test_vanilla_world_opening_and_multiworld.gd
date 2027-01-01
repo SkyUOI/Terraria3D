@@ -68,6 +68,9 @@ func _spawn_named_world(
 	if DisplayServer.get_name() == "headless":
 		viewer.requires_visuals = false
 	get_tree().root.add_child(world)
+	# Starter Guide/OldMan spawn synchronously in Main._Ready; stop the natural
+	# spawn timer immediately so slow player settling cannot add extras.
+	world.get_node("SpawnManager/SpawnTimer").stop()
 	world.HalloweenSeasonOverrideForTest = 0
 	world.XMasSeasonOverrideForTest = 0
 	get_tree().current_scene = world

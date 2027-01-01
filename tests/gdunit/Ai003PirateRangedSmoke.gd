@@ -91,7 +91,9 @@ func test_pirate_deadeye_215_captain_216_ai003_ranged() -> void:
 	var stone: int = world.GetBlockModel("Stone")
 	_fill_box(tool, Vector3i(cx - 12, fy - 1, cz - 8), Vector3i(cx + 12, fy, cz + 8), stone)
 	_fill_box(tool, Vector3i(cx - 12, fy + 1, cz - 8), Vector3i(cx + 12, fy + 7, cz + 8), 0)
-	for _f in range(8):
+	# Let the threaded voxel mesher upload the arena floor collision before the AI
+	# ground probe and line-of-sight raycasts run.
+	for _f in range(60):
 		await get_tree().process_frame
 		await get_tree().physics_frame
 	var top_center: Vector3 = terrain.to_global(Vector3(cx + 0.5, fy + 1.0, cz + 0.5))

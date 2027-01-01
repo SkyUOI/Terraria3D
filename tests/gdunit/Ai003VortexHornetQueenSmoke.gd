@@ -37,7 +37,9 @@ func _orbit_projectiles(sprite: String) -> Array:
 	return out
 
 func _settle_voxels() -> void:
-	for _f in range(10):
+	# Voxel collision is remeshed on a worker thread; wait long enough that a loaded
+	# host still uploads the arena floor before AI_003 ground probes run.
+	for _f in range(60):
 		await get_tree().process_frame
 		await get_tree().physics_frame
 	await get_tree().create_timer(0.15).timeout

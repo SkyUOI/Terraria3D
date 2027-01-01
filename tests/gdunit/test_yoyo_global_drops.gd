@@ -78,6 +78,11 @@ func _kill_spawn_at(world: Node, type_id: String, pos: Vector3, roll: int) -> bo
 	enemy.global_position = pos
 	enemy.YoyoDropRollOverride = roll
 	enemy.Health.Kill()
+	# The drop spawns synchronously at the victim; move the player out of pickup range
+	# before awaiting frames so the surface Snow/Jungle kills are not auto-collected.
+	if world.has_node("Player"):
+		var player: Node3D = world.get_node("Player")
+		player.global_position += Vector3.UP * 120.0
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	return true

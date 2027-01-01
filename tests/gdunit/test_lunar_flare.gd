@@ -116,9 +116,10 @@ func test_lunar_flare_spawns_three_authentic_falling_flares_and_aoe_damages_enem
 	assert_int(target_b.Health.CurrentHealth).override_failure_message("Lunar Flare AoE missed nearby second target").is_less(before_b)
 	var dealt_a: int = before_a - int(target_a.Health.CurrentHealth)
 	var dealt_b: int = before_b - int(target_b.Health.CurrentHealth)
-	# 100 magic (no crit) - defense 20/2 = 90 per flare burst.
-	assert_int(dealt_a).override_failure_message("Lunar Flare damage too low: %d" % dealt_a).is_greater_equal(85)
-	assert_int(dealt_b).override_failure_message("Lunar Flare AoE damage too low: %d" % dealt_b).is_greater_equal(85)
+	# 100 base magic damage rolls vanilla Main.DamageVar ±15% before defense (min 85),
+	# then VortexHornet defense 20 * 0.5 = 10 -> 75..105 per flare burst.
+	assert_int(dealt_a).override_failure_message("Lunar Flare damage too low: %d" % dealt_a).is_greater_equal(75)
+	assert_int(dealt_b).override_failure_message("Lunar Flare AoE damage too low: %d" % dealt_b).is_greater_equal(75)
 
 	var free_deadline := Engine.get_physics_frames() + 200
 	while Engine.get_physics_frames() < free_deadline and get_tree().get_nodes_in_group("lunar_flare_projectile").size() > 0:

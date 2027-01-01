@@ -164,7 +164,8 @@ func _wait_transition(boss: Node, property_name: String, max_frames: int = 140) 
 
 
 func _assert_reflected_hazard(hazard: Node, player: Node, source_pos: Vector3,
-		expected_damage: int, old_speed: float, expected_life: float) -> void:
+		expected_damage: int, old_speed: float, expected_life: float,
+		reflected_gravity: float = 0.0) -> void:
 	assert_object(hazard).override_failure_message("Missing reflected hazard").is_not_null()
 	if hazard == null:
 		return
@@ -176,9 +177,12 @@ func _assert_reflected_hazard(hazard: Node, player: Node, source_pos: Vector3,
 	assert_float(float(hazard.LifeSeconds)).override_failure_message(
 		"Reflected hazard must preserve source life").is_between(expected_life - 0.1, expected_life + 0.1)
 	var speed := float(hazard.Velocity.length())
+	# Reflection preserves speed at conversion time; vanilla gravity then accelerates
+	# the hazard over the wait frames before this assertion runs.
+	var speed_tolerance := 0.45 + absf(reflected_gravity) * 0.15
 	assert_float(speed).override_failure_message(
 		"Reflected speed must equal old speed %.3f (got %.3f)" % [old_speed, speed]
-		).is_between(maxf(0.0, old_speed - 0.45), old_speed + 0.45)
+		).is_between(maxf(0.0, old_speed - speed_tolerance), old_speed + speed_tolerance)
 	var owner_center: Vector3 = player.global_position + Vector3(0.0, 0.75, 0.0)
 	var toward_owner: Vector3 = owner_center - hazard.global_position
 	if toward_owner.length_squared() > 0.0001:
@@ -272,7 +276,7 @@ func test_mechdusa_eye_transition_reflection_and_phase2_no_reflect() -> void:
 	var harrow := _find_hazard("Projectile_1")
 	_assert_reflected_hazard(hmagic, player, source_pos, magic_damage / 4, magic_speed, 2.5)
 	_assert_reflected_hazard(hgun, player, source_pos, gun_damage / 4, gun_speed, 1.75)
-	_assert_reflected_hazard(harrow, player, source_pos, arrow_damage / 4, arrow_speed, 6.0)
+	_assert_reflected_hazard(harrow, player, source_pos, arrow_damage / 4, arrow_speed, 6.0, 12.0)
 	if hmagic != null:
 		assert_str(str(hmagic.SpriteName)).is_equal("Projectile_700")
 		assert_int(int(hmagic.SpriteFrames)).is_equal(4)

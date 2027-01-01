@@ -291,6 +291,12 @@ func test_wind_grid_player_push():
 	await get_tree().create_timer(0.10).timeout
 	assert_bool(absf(float(banner.BannerWind)) > 0.01).is_true()
 	assert_bool(float(banner.BannerWind) > 0.0).is_true()
-	await get_tree().create_timer(1.05).timeout
+	# Wait for the 60-tick wind-grid lifetime to age out; low-FPS frames advance at
+	# most 4 grid ticks each, so wait on the tick counter instead of wall time.
+	var stopped_tick := int(player.BannerWindTick)
+	for _i in range(240):
+		await get_tree().process_frame
+		if int(player.BannerWindTick) >= stopped_tick + 66:
+			break
 	assert_float(banner.BannerWind).is_zero()
 	await Helper.dispose_world(self,world)

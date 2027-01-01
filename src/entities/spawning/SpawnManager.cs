@@ -86,6 +86,18 @@ public partial class SpawnManager : Node3D
     [Export]
     public float SafeZoneRadius { get; set; } = 31f;
 
+    /// <summary>Vanilla NPC.GetSpawnArea horizontal expansion (scope / Binoculars / Sniper Rifle).</summary>
+    public float EffectiveSpawnHorizontalRange =>
+        SpawnHorizontalRange + (Player?.ScopeSpawnHorizontalIncrease ?? 0f);
+
+    /// <summary>Vanilla NPC.GetSpawnArea vertical expansion (scope / Binoculars / Sniper Rifle).</summary>
+    public float EffectiveSpawnVerticalRange =>
+        SpawnVerticalRange + (Player?.ScopeSpawnVerticalIncrease ?? 0f);
+
+    /// <summary>Vanilla NPC.GetSpawnArea safeRangeX expansion (same delta as horizontal spawn extent).</summary>
+    public float EffectiveSafeZoneRadius =>
+        SafeZoneRadius + (Player?.ScopeSpawnHorizontalIncrease ?? 0f);
+
     /// <summary>Entities farther than this despawn in world units.</summary>
     [Export]
     public float DespawnRange { get; set; } = 60f;
@@ -400,9 +412,9 @@ public partial class SpawnManager : Node3D
                 for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
                 {
                     float palAngle = (float)GD.RandRange(0, Mathf.Tau);
-                    float palDistance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+                    float palDistance = (float)GD.RandRange(EffectiveSafeZoneRadius, EffectiveSpawnHorizontalRange);
                     var palCenter = Target.GlobalPosition + new Vector3(Mathf.Cos(palAngle), 0, Mathf.Sin(palAngle)) * palDistance;
-                    var palHit = tool.Raycast(palCenter + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+                    var palHit = tool.Raycast(palCenter + Vector3.Up * EffectiveSpawnVerticalRange, Vector3.Down, 2 * EffectiveSpawnVerticalRange);
                     if (palHit == null) continue;
                     var palPos = Terrain.ToGlobal((Vector3)palHit.Position + new Vector3(0.5f, 1, 0.5f));
                     SpawnEntity(palType, palPos + Vector3.Up * 0.6f);
@@ -433,9 +445,9 @@ public partial class SpawnManager : Node3D
             if (!CanSpawnType(typeId)) continue;
             if (!IsWeatherAllowedForSpawn(typeId)) continue;
             float angle = (float)GD.RandRange(0, Mathf.Tau);
-            float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+            float distance = (float)GD.RandRange(EffectiveSafeZoneRadius, EffectiveSpawnHorizontalRange);
             var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
-            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            var hit = tool.Raycast(center + Vector3.Up * EffectiveSpawnVerticalRange, Vector3.Down, 2 * EffectiveSpawnVerticalRange);
             if (hit == null) continue;
             var pos = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
             SpawnEntity(typeId, pos + Vector3.Up * (EntityRegistry.Get(typeId).IsFlying ? 3 : 0.6f));
@@ -450,9 +462,9 @@ public partial class SpawnManager : Node3D
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
             float angle = (float)GD.RandRange(0, Mathf.Tau);
-            float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+            float distance = (float)GD.RandRange(EffectiveSafeZoneRadius, EffectiveSpawnHorizontalRange);
             var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
-            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            var hit = tool.Raycast(center + Vector3.Up * EffectiveSpawnVerticalRange, Vector3.Down, 2 * EffectiveSpawnVerticalRange);
             if (hit == null) continue;
             var pos = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
             return SpawnBossAt("DungeonGuardian", pos + Vector3.Up * 1.5f) != null;
@@ -497,9 +509,9 @@ public partial class SpawnManager : Node3D
         for (int attempt = 0; attempt < MaxSpawnAttempts; attempt++)
         {
             float angle = (float)GD.RandRange(0, Mathf.Tau);
-            float distance = (float)GD.RandRange(SafeZoneRadius, SpawnHorizontalRange);
+            float distance = (float)GD.RandRange(EffectiveSafeZoneRadius, EffectiveSpawnHorizontalRange);
             var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
-            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            var hit = tool.Raycast(center + Vector3.Up * EffectiveSpawnVerticalRange, Vector3.Down, 2 * EffectiveSpawnVerticalRange);
             if (hit == null) continue;
             var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1, 0.5f));
             if (SpawnGraveyardCritter(typeId, ground) != null) return true;

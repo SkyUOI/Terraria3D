@@ -3375,7 +3375,7 @@
     },
     "Binoculars": {
       "displayName": "Binoculars",
-      "category": "Accessory",
+      "category": "Tool",
       "maxStack": 1,
       "icon": "Item_1299",
       "price": 150000,

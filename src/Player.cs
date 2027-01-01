@@ -783,6 +783,7 @@ public partial class Player : CharacterBody3D, IDamageable
         _camera3D.Current = true;
         _camera3D.Position = Vector3.Up * FirstPersonEyeHeight;
         _camera3D.RotationDegrees = new Vector3(-12, 0, 0);
+        InitializeScopePanCamera();
         SpecialEquip = new SpecialEquipmentController { Name = "SpecialEquipmentController", Player = this };
         AddChild(SpecialEquip);
         RainbowBoulderPet = new RainbowBoulderPetCompanion { Name = "RainbowBoulderPet", OwnerPlayer = this };
@@ -827,6 +828,7 @@ public partial class Player : CharacterBody3D, IDamageable
         UpdateBannerBuff(dt);
         if (_downTapWindow > 0f) _downTapWindow = Math.Max(0f, _downTapWindow - dt);
         UpdateLunarArmorState(dt);
+        UpdateScopePan(dt);
         if (_useCooldown > 0f) _useCooldown = Math.Max(0f, _useCooldown - dt);
         TickClockworkAssaultRifle(dt);
         TickBiomeChestWeapons(dt);
@@ -1209,19 +1211,34 @@ public partial class Player : CharacterBody3D, IDamageable
         base._Input(@event);
         if (@event is InputEventMouseMotion mouseMotion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
+            if (IsScopePanCapturingMouse())
+            {
+                AddScopePanPointerMotion(mouseMotion.Relative);
+                return;
+            }
             float yawDelta = Mathf.DegToRad(-mouseMotion.Relative.X * RotateSenX * GameSettings.Sensitivity);
             // While seated the body faces the chair; mouse yaw turns the camera in place
             // and is folded back into player yaw on SitUp.
             if (IsSitting && _camera3D != null)
-                _camera3D.RotateY(yawDelta);
+                RotateCameraBaseYawRadians(yawDelta);
             else
                 RotateY(yawDelta);
-            _camera3D.RotateX(Mathf.DegToRad(-mouseMotion.Relative.Y * RotateSenY * GameSettings.Sensitivity));
-            var tmpX = Mathf.Clamp(_camera3D.Rotation.X, Mathf.DegToRad(-89), Mathf.DegToRad(89));
-            _camera3D.Rotation = new Vector3(tmpX, _camera3D.Rotation.Y, 0);
+            RotateCameraBasePitchRadians(
+                Mathf.DegToRad(-mouseMotion.Relative.Y * RotateSenY * GameSettings.Sensitivity));
         }
         else if (@event is InputEventMouseButton mouseButton)
         {
+            bool rightButton = mouseButton.ButtonIndex == MouseButton.Right;
+            if (rightButton)
+            {
+                if (mouseButton.Pressed)
+                    _scopePanRightSuppressed = true;
+                else
+                {
+                    _scopePanRightSuppressed = false;
+                    _scopePanPointer = Vector2.Zero;
+                }
+            }
             if (_mainGameUi.BlocksWorldInput) return;
             if (HasBuff("Stoned") &&
                 mouseButton.ButtonIndex is MouseButton.Left or MouseButton.Right)
@@ -1308,6 +1325,8 @@ public partial class Player : CharacterBody3D, IDamageable
                 GetViewport().SetInputAsHandled();
                 return;
             }
+            if (rightButton)
+                _scopePanRightSuppressed = false;
             if (mouseButton.ButtonIndex == MouseButton.Left && !_mainGameUi.PointInUi(point) && _useCooldown <= 0f)
             {
                 _main.MouseInGame();

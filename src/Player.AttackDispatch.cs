@@ -90,6 +90,10 @@ public partial class Player
         if (type == null) return;
         string? selectedId = selected.ItemId;
 
+        // Vanilla Binoculars (1299) is a held tool, not an accessory and has no use action;
+        // it only drives panning and the expanded spawn area while selected.
+        if (selectedId == VanillaScopeRules.BinocularsItemId) return;
+
         // Smart Cursor item steps that use the resolved highlight instead of the camera ray
         // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).
         if (TryUseSmartCursorSpecialAction(selected)) return;

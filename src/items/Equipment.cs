@@ -347,6 +347,12 @@ public class Equipment
         EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
             "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
 
+    /// <summary>Vanilla Player.UpdateEquips scope accessory ids 1300 / 1858 / 4005.</summary>
+    public bool HasScopeAccessory =>
+        HasAccessory(VanillaScopeRules.RifleScopeItemId) ||
+        HasAccessory(VanillaScopeRules.SniperScopeItemId) ||
+        HasAccessory(VanillaScopeRules.ReconScopeItemId);
+
     /// <summary>Vanilla 1.4.6.2 sentry-sling accessories (items 6172/6175/6176/6177) allow carrying sentries.</summary>
     public bool HasSentryBackpack => EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
         "HeavySling" or "ScoutSling" or "TemplarSling" or "RoyalGuardHarness");

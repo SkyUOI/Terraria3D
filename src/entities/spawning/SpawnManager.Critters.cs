@@ -244,7 +244,7 @@ public partial class SpawnManager
             float angle = (float)GD.RandRange(0.0, Mathf.Tau);
             float distance = (float)GD.RandRange(6.0, 16.0);
             var center = Target.GlobalPosition + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
-            var hit = tool.Raycast(center + Vector3.Up * SpawnVerticalRange, Vector3.Down, 2 * SpawnVerticalRange);
+            var hit = tool.Raycast(center + Vector3.Up * EffectiveSpawnVerticalRange, Vector3.Down, 2 * EffectiveSpawnVerticalRange);
             if (hit == null) continue;
             ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
             return true;

@@ -100,7 +100,7 @@ public partial class Player
         GlobalPosition = new Vector3(floor.X, floor.Y + FeetOffsetY, floor.Z);
         Rotation = new Vector3(0f, PlacedHouseItem.SeatFacingYaw(chair), 0f);
         if (_camera3D != null)
-            _camera3D.Rotation = new Vector3(_camera3D.Rotation.X, 0f, 0f);
+            ResetCameraBaseYaw();
         _sittingChair = chair;
         SittingOnToilet = PlacedHouseItem.IsToiletSeat(chair.FurnitureId);
         IsSitting = true;
@@ -121,10 +121,10 @@ public partial class Player
         SittingOnToilet = false;
         if (_camera3D != null)
         {
-            float camYaw = _camera3D.Rotation.Y;
+            float camYaw = CameraBaseYawRadians;
             if (Mathf.Abs(camYaw) > 0.00001f)
                 Rotation = new Vector3(0f, Rotation.Y + camYaw, 0f);
-            _camera3D.Rotation = new Vector3(_camera3D.Rotation.X, 0f, 0f);
+            ResetCameraBaseYaw();
         }
         ApplySittingView();
         if (ThirdPersonView) RefreshAppearance();

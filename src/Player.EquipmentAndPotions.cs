@@ -349,6 +349,7 @@ public partial class Player
     {
         if (_camera3D == null) return;
         _camera3D.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(37.5f)) / GameSettings.CameraZoom));
+        ApplyScopePanCameraPose();
     }
 
     private void EnsureThirdPersonModelUpright()
@@ -373,7 +374,7 @@ public partial class Player
         if (_camera3D != null)
         {
             ApplySittingView();
-            _camera3D.RotationDegrees = new Vector3(thirdPerson ? -14f : -12f, _camera3D.RotationDegrees.Y, 0f);
+            SetCameraBasePitchDegrees(thirdPerson ? -14f : -12f);
         }
         if (thirdPerson)
             RefreshAppearance();

@@ -703,6 +703,8 @@ public partial class Main
         _cultistRitualTablet = tablet;
         _cultistRitualBossSpawned = false;
         _cultistRitualTabletShatterLeft = 0f;
+        var tabletEnemy = tablet as entities.enemies.Enemy;
+        tabletEnemy?.MarkAi083ExternalRitual();
         (string Type, Vector3 Offset)[] slots =
         [
             ("CultistArcherBlue", new Vector3(-2.2f, 0f, -1.4f)),
@@ -719,6 +721,13 @@ public partial class Main
                 return false;
             }
             _cultistRitualCultists.Add(spawned);
+            if (spawned is entities.enemies.Enemy follower && tabletEnemy != null)
+            {
+                if (slot.Type == "CultistDevote")
+                    tabletEnemy.BindAi083Devotee(follower);
+                else
+                    tabletEnemy.BindAi083Archer(follower);
+            }
         }
         GD.Print("[World] Cultist ritual has appeared at the Dungeon entrance.");
         return true;
@@ -744,8 +753,25 @@ public partial class Main
         var boss = SpawnManager.SpawnBossAt("LunaticCultist", pos);
         if (boss == null) return;
         _cultistRitualBossSpawned = true;
-        // Vanilla Tablet shatters after 300 ticks (5 s) once the Cultist is summoned.
-        _cultistRitualTabletShatterLeft = 5f;
+        // Vanilla AI_083 Tablet sets ai[0] = -1 and shatters after 300 ticks
+        // itself, spawning the Projectile 526-era dust bursts.
+        if (_cultistRitualTablet is entities.enemies.Enemy tabletEnemy)
+            tabletEnemy.NotifyAi083BossSpawned();
+    }
+
+    internal void NotifyCultistRitualBossSpawnedByTablet()
+    {
+        _cultistRitualBossSpawned = true;
+        _cultistRitualTabletShatterLeft = 0f;
+    }
+
+    internal void NotifyCultistTabletDestroyed(entities.Entity tablet)
+    {
+        if (_cultistRitualTablet == tablet)
+            _cultistRitualTablet = null;
+        _cultistRitualTabletShatterLeft = 0f;
+        // Vanilla CultistRitual.TabletDestroyed(): respawn delay 43200 ticks.
+        _cultistRitualDelayTicks = 43200.0;
     }
 
     private void UpdateCultistRitual(float dt)
@@ -784,7 +810,13 @@ public partial class Main
         if (tabletAlive && !_cultistRitualBossSpawned)
         {
             if (CultistRitualCultistsAlive == 0)
-                SpawnLunaticCultistFromRitual(_cultistRitualTablet!.GlobalPosition);
+            {
+                if (_cultistRitualTablet is entities.enemies.Enemy tabletEnemy &&
+                    tabletEnemy.Ai083BossSpawned)
+                    _cultistRitualBossSpawned = true;
+                else
+                    SpawnLunaticCultistFromRitual(_cultistRitualTablet!.GlobalPosition);
+            }
             return;
         }
         if (_cultistRitualBossSpawned)

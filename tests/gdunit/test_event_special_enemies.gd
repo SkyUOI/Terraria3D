@@ -69,7 +69,8 @@ func _spawn_world() -> Array:
 func _spawn_enemy(world: Node, player: CharacterBody3D, type_id: String) -> Node:
 	world.SpawnManager.MaxSpawns = 200
 	world.SpawnManager.SpawnMinion(type_id, player.global_position + Vector3(8.0, 1.0, 8.0))
-	await get_tree().process_frame
+	# Freeze immediately: CultistDevote 438 has no bound Tablet when spawned
+	# standalone and dies on its first AI_083 tick (vanilla master index -1).
 	for node in get_tree().get_nodes_in_group("enemy"):
 		if is_instance_valid(node) and str(node.TypeId) == type_id:
 			if node.has_node("Ai"): node.get_node("Ai").set_physics_process(false)

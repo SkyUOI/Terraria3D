@@ -106,6 +106,8 @@ public partial class Enemy : Entity
         }
         if (TypeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed")
             ConfigurePalworldDistressed();
+        if (TypeId is "CultistTablet" or "CultistDevote")
+            ConfigureAi083();
         if (PendingGuardTarget != null && GodotObject.IsInstanceValid(PendingGuardTarget))
         {
             _palGuardTarget = PendingGuardTarget;
@@ -411,6 +413,10 @@ public partial class Enemy : Entity
             _fish016JustHit = true;
         if (_palDistressed)
             PlayPalDistressedSound("pain");
+        if (_ai083Active && _ai083Kind == Ai083ActorKind.Devotee)
+            _ai083JustHit = true;
+        if (TypeId is "CultistDevote" or "CultistArcherBlue" or "CultistArcherWhite")
+            NotifyAi083LinkedMasterHit();
         if (_ai026Kind != Ai026Kind.None)
             _ai026JustHit = true;
         if (_ai003GhoulActive)
@@ -1177,6 +1183,15 @@ public partial class Enemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (_isWormSegment) return;
+        if (_ai083Active && !IsDead)
+        {
+            // Vanilla AI_083 cultist ritual actors (Tablet 437 / Devotee 438).
+            TickAi083((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            _model3d?.Update((float)delta);
+            base._PhysicsProcess(delta);
+            return;
+        }
         if (_ai113BalloonSlave)
         {
             // Tethered Windy Balloon slave (NPC ai[0] == -999): balloon owns motion.

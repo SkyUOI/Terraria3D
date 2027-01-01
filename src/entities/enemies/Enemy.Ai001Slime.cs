@@ -83,6 +83,7 @@ public partial class Enemy
         Shimmer,
         HoppinJack,
         BoundTownSlimeOld,
+        Grasshopper,
     }
 
     public struct Ai001SlimeState
@@ -120,6 +121,8 @@ public partial class Enemy
         public bool ExpandedLineOfSight;
         /// <summary>Current health fraction for Hoppin Jack 304 charge bonus.</summary>
         public float LifeFraction;
+        /// <summary>Grasshopper 377/446: solid tile one tile above body center (NPC.cs 51970).</summary>
+        public bool HeadBlocked;
         public Func<int, int>? NextInt;
     }
 
@@ -218,6 +221,7 @@ public partial class Enemy
         "ShimmerSlime" => Ai001SlimeKind.Shimmer,
         "HoppinJack" => Ai001SlimeKind.HoppinJack,
         "BoundTownSlimeOld" => Ai001SlimeKind.BoundTownSlimeOld,
+        "Grasshopper" or "GoldGrasshopper" => Ai001SlimeKind.Grasshopper,
         _ => Ai001SlimeKind.None,
     };
 
@@ -238,6 +242,7 @@ public partial class Enemy
         Ai001SlimeKind.Crimslime => 1f,
         Ai001SlimeKind.Rainbow => 2f,
         Ai001SlimeKind.Golden => 3f,
+        Ai001SlimeKind.Grasshopper => 3f,
         _ => 0f,
     };
 
@@ -762,6 +767,22 @@ public partial class Enemy
                         FlipAi001Heading(ref state);
                         state.FlippedThisTick = false;
                     }
+                }
+                if (kind == Ai001SlimeKind.Grasshopper)
+                {
+                    // NPC.cs 51962-51974: grasshopper hops scale vy*0.9 and vx*0.6;
+                    // fleeing (flag3) reverses direction/velocity; a solid tile
+                    // immediately above the 14x10 body clamps upward vy to -(16-10)
+                    // screen px = +6 Godot up px.
+                    state.VelocityPx.Y *= 0.9f;
+                    horizontal *= 0.6f;
+                    if (ctx.ChaseAllowed)
+                    {
+                        FlipAi001Heading(ref state);
+                        horizontal = -horizontal;
+                    }
+                    if (ctx.HeadBlocked && state.VelocityPx.Y + 10f > 16f)
+                        state.VelocityPx.Y = 16f - 10f;
                 }
                 state.VelocityPx.X = horizontal.X;
                 state.VelocityPx.Z = horizontal.Z;

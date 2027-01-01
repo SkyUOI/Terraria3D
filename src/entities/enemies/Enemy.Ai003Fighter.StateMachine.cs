@@ -49,6 +49,9 @@ public partial class Enemy
         state.TwinklePopperSpawnTriggered = false;
         state.TwinklePopperSpawnOffsetPx = Vector3.Zero;
         state.TwinklePopperSpawnVelocityPx = Vector3.Zero;
+        state.StargazerShotTriggered = false;
+        state.StargazerShotVelocityPx = Vector3.Zero;
+        state.StargazerShotOriginOffsetPx = Vector3.Zero;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -815,6 +818,13 @@ public partial class Enemy
             // block only while ai2<=0
             // (LunarEnemy.StepLunarAi003TwinklePopperTick).
         }
+        else if (profile.HasStardustStargazer)
+        {
+            // 411 is excluded from AI_003 movement branches (NPC.cs
+            // 49234/49828); its 2/.5/.8 movement runs inside the ranged
+            // block while ai2<=0 or ai1 outside [120,240)
+            // (LunarEnemy.StepLunarAi003StargazerTick).
+        }
         else if (profile.HasVampire)
         {
             // NPC.cs 48610-48634: speed-6 branch with facing-relative velocity
@@ -1285,6 +1295,18 @@ public partial class Enemy
             lateral = horizontal - heading * along;
         }
 
+        if (profile.HasStardustStargazer)
+        {
+            state = LunarEnemy.StepLunarAi003StargazerTick(
+                state, in ctx, justHit);
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f)
+                heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
+        }
+
         if (profile.HasEyezor || profile.HasIceGolem)
         {
             if (justHit)
@@ -1690,8 +1712,20 @@ public partial class Enemy
                     (profile.HasVortexHornetHover ||
                         profile.HasVortexRifleman) &&
                     state.Ai2 == 1f;
+                // NPC.cs 59318-59322 flips 411's spriteDirection to
+                // -direction while ai1 is in [120,240); wall/step jumps in
+                // NPC.cs 50656 test velocity against spriteDirection instead
+                // of direction, so sprinting during that window only jumps
+                // while moving opposite the target direction.
+                bool stargazerBackwardFacing =
+                    profile.HasStardustStargazer &&
+                    state.Ai1 >= Ai003FighterStargazerAttackWindowStartTicks &&
+                    state.Ai1 < Ai003FighterStargazerAttackWindowEndTicks;
                 bool movingForward = !profile.NoJump &&
-                    !vortexHornetHovering && along > 0.0001f;
+                    !vortexHornetHovering &&
+                    (stargazerBackwardFacing
+                        ? along < -0.0001f
+                        : along > 0.0001f);
                 if (movingForward)
                 {
                     // Wall / obstacle jumps (NPC.cs 50660-50700).

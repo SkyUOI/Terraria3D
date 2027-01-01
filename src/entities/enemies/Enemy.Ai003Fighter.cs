@@ -94,6 +94,7 @@ public partial class Enemy
         public bool HasVortexRifleman; // 425 special hover/jump/volley branch
         public bool HasNebulaPredictor; // 424 ranged attack branch
         public bool HasTwinklePopper; // 409 ranged child-spawn branch
+        public bool HasStardustStargazer; // 411 ranged beam branch
         public bool HasSolarDrakanian; // 518 speed-5/.1/.95 profile
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
@@ -185,6 +186,9 @@ public partial class Enemy
         public bool TwinklePopperSpawnTriggered;
         public Vector3 TwinklePopperSpawnOffsetPx;
         public Vector3 TwinklePopperSpawnVelocityPx;
+        public bool StargazerShotTriggered;
+        public Vector3 StargazerShotVelocityPx;
+        public Vector3 StargazerShotOriginOffsetPx;
     }
 
     public struct Ai003FighterContext
@@ -292,6 +296,10 @@ public partial class Enemy
         // attack start/fire aim vector (NPC.cs 50083 / 50309).
         public Vector2 TwinklePopperAimJitterPx;
         public bool TwinklePopperTargetHidden;
+        // Vanilla screen-space aim jitter (X right, Y down) in px for 411's
+        // attack start/fire aim vector (NPC.cs 50083 / 50309).
+        public Vector2 StargazerAimJitterPx;
+        public bool StargazerTargetHidden;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -549,6 +557,23 @@ public partial class Enemy
     public const float Ai003FighterTwinklePopperAttackDecay = 0.9f;
     public const float Ai003FighterTwinklePopperChildSpawnUpPx = 11f;
     public const float Ai003FighterTwinklePopperChildLaunchUpPx = 6f;
+    // StardustStargazer 411 (NPC.cs 49828-50418; Projectile 537 AI_084).
+    public const float Ai003FighterStargazerMaxSpeedPx = 2f;
+    public const float Ai003FighterStargazerAccelPx = 0.5f;
+    public const float Ai003FighterStargazerDrag = 0.8f;
+    public const float Ai003FighterStargazerAttackCycleTicks = 330f;
+    public const float Ai003FighterStargazerFireTick = 220f;
+    public const float Ai003FighterStargazerJustHitCooldownTicks = 30f;
+    public const float Ai003FighterStargazerAttackWindowStartTicks = 120f;
+    public const float Ai003FighterStargazerAttackWindowEndTicks = 240f;
+    public const float Ai003FighterStargazerAttackRangePx = 700f;
+    public const float Ai003FighterStargazerAttackSlow = 0.5f;
+    public const float Ai003FighterStargazerAttackLead = 0.1f;
+    public const float Ai003FighterStargazerAttackJitterPx = 40f;
+    public const float Ai003FighterStargazerAttackDecay = 0.9f;
+    public const float Ai003FighterStargazerShotSpeedPx = 1f;
+    public const float Ai003FighterStargazerDayDiscourageStartTicks = 90f;
+    public const float Ai003FighterStargazerDayDiscourageEndTicks = 180f;
     // SolarDrakanian / SolarSpearman 518 (NPC.cs 49145-49188).
     public const float Ai003FighterSolarDrakanianMaxSpeedPx = 5f;
     public const float Ai003FighterSolarDrakanianAccelPx = 0.1f;
@@ -853,6 +878,7 @@ public partial class Enemy
             bool vortexRifleman = false,
             bool nebulaPredictor = false,
             bool twinklePopper = false,
+            bool stardustStargazer = false,
             bool solarDrakanian = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
@@ -918,6 +944,7 @@ public partial class Enemy
                 HasVortexRifleman = vortexRifleman,
                 HasNebulaPredictor = nebulaPredictor,
                 HasTwinklePopper = twinklePopper,
+                HasStardustStargazer = stardustStargazer,
                 HasSolarDrakanian = solarDrakanian,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
@@ -1151,6 +1178,22 @@ public partial class Enemy
                     martianBusyAction: true,
                     skipStuckWhileAttacking: true,
                     twinklePopper: true),
+
+            // StardustStargazer 411 (Stargazer/StardustSoldier, Lunar Events):
+            // flag8=false no door, flag10 disabled while ai2>0, busy-action
+            // true, speed 2/.5/.8 inside the 330-tick ranged block while
+            // ai2<=0 or ai1 outside [120,240), fire Projectile 537 at
+            // ai1==220, and day-discouraged only while 90<=ai1<180
+            // (NotDiscouraged 50825 special case).
+            "LunarEnemy_411" or "StardustStargazer" or "Stargazer" or
+                "StardustSoldier" =>
+                P(Ai003FighterStargazerMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false,
+                    accel: Ai003FighterStargazerAccelPx,
+                    drag: Ai003FighterStargazerDrag,
+                    martianBusyAction: true,
+                    skipStuckWhileAttacking: true,
+                    stardustStargazer: true),
 
             // SolarDrakanian / SolarSpearman 518 (Solar Pillar): speed-5
             // branch (accel .1, drag .95), flag8=true door push with

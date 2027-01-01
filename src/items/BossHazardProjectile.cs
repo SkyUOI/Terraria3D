@@ -885,6 +885,11 @@ public partial class BossHazardProjectile : Node3D
             StepTreeShakePhysics(dt);
             return;
         }
+        if (VanillaProjectile537)
+        {
+            StepVanillaProjectile537Runtime(dt);
+            return;
+        }
         if (_sandnadoMarker || _sandnadoColumn)
         {
             _sandnadoAccumulator += dt * 60f;

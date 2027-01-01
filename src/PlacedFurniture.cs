@@ -497,8 +497,81 @@ public partial class PlacedChest : Node3D
     }
 
     public bool IsTrappedChest => IsTrappedChestItem(ChestKey);
+    /// <summary>Vanilla chest key item id required to unlock this chest (empty when unlocked).</summary>
+    public string LockedKeyItemId { get; private set; } = string.Empty;
+    public bool IsLocked => !string.IsNullOrEmpty(LockedKeyItemId);
+    public int UnlockCount { get; private set; }
     internal static bool IsDresserItem(string id) =>
         id.EndsWith("Dresser", StringComparison.Ordinal) && PlacedHouseItem.HasModel(id);
+
+    internal static bool IsKnownLockKey(string keyItemId) => keyItemId is
+        "GoldenKey" or "ShadowKey" or "JungleKey" or "CorruptionKey" or "CrimsonKey" or
+        "HallowedKey" or "FrozenKey" or "DungeonDesertKey";
+
+    // Vanilla Chest.Unlock NPC.downedPlantBoss gate for dungeon biome chests.
+    internal static bool KeyRequiresPlantera(string keyItemId) => keyItemId is
+        "JungleKey" or "CorruptionKey" or "CrimsonKey" or "HallowedKey" or
+        "FrozenKey" or "DungeonDesertKey";
+
+    // Vanilla Player.TileInteractionsUse flag16 = num78 != 329: ShadowKey is reusable.
+    internal static bool KeyIsConsumedOnUnlock(string keyItemId) =>
+        !string.Equals(keyItemId, "ShadowKey", StringComparison.Ordinal);
+
+    /// <summary>Vanilla locked chest styles (Chest.cs IsLocked/Unlock + GetDungeonLootAndChestStyle).</summary>
+    internal static string LockedKeyForStructureChest(string chestKey)
+    {
+        string style = ChestStyleKey(chestKey);
+        return style switch
+        {
+            "JungleChest" => "JungleKey",
+            "CorruptionChest" => "CorruptionKey",
+            "CrimsonChest" => "CrimsonKey",
+            "HallowedChest" => "HallowedKey",
+            "FrozenChest" => "FrozenKey",
+            "DungeonDesertChest" => "DungeonDesertKey",
+            "ShadowHell" => "ShadowKey",
+            "Dungeon" or "DungeonPink" or "DungeonGreen" => "GoldenKey",
+            _ => string.Empty,
+        };
+    }
+
+    internal void ApplyGeneratedStructureLock(string chestKey)
+    {
+        string key = LockedKeyForStructureChest(chestKey);
+        if (key.Length > 0) LockedKeyItemId = key;
+    }
+
+    internal void ApplyLockedKey(string? keyItemId)
+    {
+        string key = keyItemId ?? string.Empty;
+        if (key.Length > 0 && !IsKnownLockKey(key)) return;
+        LockedKeyItemId = key;
+        if (IsLocked && IsOpen) SetOpen(false);
+    }
+
+    public bool CanUnlock(Main? main, Inventory? inventory)
+    {
+        if (!IsLocked) return true;
+        if (inventory == null) return false;
+        if (KeyRequiresPlantera(LockedKeyItemId) && main?.IsBossDefeated("Plantera") != true)
+            return false;
+        return inventory.HasItem(LockedKeyItemId, 1);
+    }
+
+    /// <summary>Vanilla Chest.Unlock + Player key lookup/consume with unlock sound cue type 22.</summary>
+    public bool TryUnlock(Main? main, Inventory? inventory)
+    {
+        if (!IsLocked) return true;
+        if (!CanUnlock(main, inventory)) return false;
+        string key = LockedKeyItemId;
+        if (KeyIsConsumedOnUnlock(key))
+            inventory!.ConsumeItem(key, 1);
+        LockedKeyItemId = string.Empty;
+        if (IsOpen) SetOpen(false);
+        SoundManager.PlayLegacyNamedCue("Unlock", GlobalPosition);
+        UnlockCount++;
+        return true;
+    }
 
     internal static bool IsTrappedChestItem(string id) =>
         !string.IsNullOrEmpty(id) && PlacedHouseItem.MeshFor(id)?.HasMeta("trapped_chest") == true;
@@ -607,6 +680,7 @@ public partial class PlacedChest : Node3D
     internal void SetOpen(bool open)
     {
         if (IsTrappedChest) return;
+        if (open && IsLocked) return;
         IsOpen = open;
         SetPhysicsProcess(Animated);
     }
@@ -1344,6 +1418,9 @@ public partial class PlacedHouseItem : Node3D
         string path = ItemModelAliases.TryGetValue(id, out string? alias)
             ? $"{ItemModelDirectory}{alias}.res"
             : $"{ModelDirectory}{id}.res";
+        // Procedural multi-part models (e.g. SwordShrinePedestal) have no .res asset;
+        // avoid logging a missing-resource error when probing their item metadata.
+        if (!ResourceLoader.Exists(path)) return null;
         var mesh = GD.Load<ArrayMesh>(path);
         if (mesh != null) MeshCache[id] = mesh;
         return mesh;

@@ -1186,6 +1186,7 @@ public partial class Main
             Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
             Facing = PlacedChest.IsDresserItem(chestKey) ? 0 : PlacedChest.DefaultStructureFacing(chestKey, voxelPos),
         };
+        chest.ApplyGeneratedStructureLock(chestKey);
         foreach (var (itemId, amount) in items)
             chest.AddItem(itemId, amount);
         AddChild(chest);

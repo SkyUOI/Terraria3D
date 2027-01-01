@@ -310,12 +310,15 @@ public partial class MainGameUi : Control
     /// <summary>Vanilla has no locked-chest chat line; keep the denial feedback out of the chat monitor.</summary>
     public string LastChestLockDeniedMessage { get; private set; } = string.Empty;
 
-    public void OpenChest(PlacedChest chest)
+    public bool OpenChest(PlacedChest chest)
     {
+        if (chest == null) return false;
+        var main = Player?.MainScene;
+        if (chest.IsLocked && !chest.CanUnlock(main, Player?.Inventory)) return false;
         if (PylonMenuOpen) ClosePylonPanel();
         if (IsTalking) EndConversation();
         if (_openChest != null && _openChest != chest) SetPlayerInventoryOpen(false);
-        var net = Player?.MainScene?.Network;
+        var net = main?.Network;
         if (net != null && net.SessionActive)
         {
             string key = net.ChestKeyFor(chest);
@@ -325,19 +328,28 @@ public partial class MainGameUi : Control
                 {
                     LastChestLockDeniedMessage = string.Format(
                         Tr("Main.Terraria3D.Chest.LockedBy"), net.LastChestLockDeniedHolder);
-                    return;
+                    return false;
+                }
+                if (chest.IsLocked)
+                {
+                    if (!chest.TryUnlock(main, Player?.Inventory))
+                    {
+                        net.ReleaseHostChestLock(key, 1);
+                        return false;
+                    }
+                    net.NotifyChestLockStateChanged(chest);
                 }
                 OpenChestNow(chest, key);
+                return true;
             }
-            else
-            {
-                _pendingChest = chest;
-                _pendingChestKey = key;
-                net.RequestChestLockRemote(key);
-            }
-            return;
+            _pendingChest = chest;
+            _pendingChestKey = key;
+            net.RequestChestLockRemote(key);
+            return true;
         }
+        if (chest.IsLocked && !chest.TryUnlock(main, Player?.Inventory)) return false;
         OpenChestNow(chest, string.Empty);
+        return true;
     }
 
     private void OpenChestNow(PlacedChest chest, string key)
@@ -364,7 +376,18 @@ public partial class MainGameUi : Control
             {
                 if (chest != null && IsInstanceValid(chest) && Player != null &&
                     Player.GlobalPosition.DistanceSquaredTo(chest.GlobalPosition) <= 8f * 8f)
+                {
+                    if (chest.IsLocked)
+                    {
+                        if (!chest.TryUnlock(Player.MainScene, Player.Inventory))
+                        {
+                            net.ReleaseChestLockKey(key);
+                            continue;
+                        }
+                        net.RequestChestUnlockRemote(chest);
+                    }
                     OpenChestNow(chest, key);
+                }
                 else
                     net.ReleaseChestLockKey(key);
             }

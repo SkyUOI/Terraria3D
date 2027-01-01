@@ -1158,10 +1158,11 @@ public partial class Player : CharacterBody3D, IDamageable
             float t = Mathf.Abs(direction.Z) > 0.0001f
                 ? (chest.GlobalPosition.Z - from.Z) / direction.Z : from.DistanceTo(chest.Bounds.GetCenter());
             if (chest.IsDresser && (from + direction * Mathf.Clamp(t, 0f, chestReach)).Y < chest.GlobalPosition.Y + Constants.BlockSize)
+            {
                 _mainGameUi.OpenDresser(chest);
-            else
-                _mainGameUi.OpenChest(chest);
-            return true;
+                return true;
+            }
+            return _mainGameUi.OpenChest(chest);
         }
         if (hit != null)
             range = Mathf.Min(range, hit.Distance);

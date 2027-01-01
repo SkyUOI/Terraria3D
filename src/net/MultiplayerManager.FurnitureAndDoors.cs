@@ -176,6 +176,7 @@ public partial class MultiplayerManager
         public int Z { get; set; }
         public int Facing { get; set; }
         public bool IsOpen { get; set; }
+        public string? LockedKey { get; set; }
         public List<ChestNetSlot> Slots { get; set; } = new();
     }
 
@@ -206,6 +207,7 @@ public partial class MultiplayerManager
         Z = chest.VoxelPos.Z,
         Facing = chest.Facing,
         IsOpen = chest.IsOpen,
+        LockedKey = chest.IsLocked ? chest.LockedKeyItemId : null,
         Slots = CaptureChestSlots(chest),
     };
 
@@ -289,6 +291,7 @@ public partial class MultiplayerManager
                     chest.Slots[s.Slot] = new ItemStack(s.ItemId!, s.Amount, s.PrefixId);
         chest.IsNetworkProxy = proxy;
         chest.SetFacing(state.Facing);
+        chest.ApplyLockedKey(state.LockedKey);
         chest.SetOpen(state.IsOpen);
         chest.MarkNetworkSlotsSynced();
     }
@@ -307,6 +310,33 @@ public partial class MultiplayerManager
         if (ConnectedPeers.Count <= 1) return;
         Rpc(nameof(ClientChestSyncState), SerializeChestState(chest));
         ChestSpawnPacketsSent++;
+    }
+
+    /// <summary>Host hook after unlocking a generated locked chest; mirrors the new unlocked state.</summary>
+    public void NotifyChestLockStateChanged(PlacedChest chest)
+    {
+        if (!IsHosting || chest == null || !GodotObject.IsInstanceValid(chest)) return;
+        if (ConnectedPeers.Count > 1)
+            Rpc(nameof(ClientChestSyncState), SerializeChestState(chest));
+    }
+
+    public void RequestChestUnlockRemote(PlacedChest chest)
+    {
+        if (!SessionActive || IsHosting || chest == null) return;
+        RpcId(1, nameof(ServerNotifyChestUnlocked), chest.NetworkKey);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ServerNotifyChestUnlocked(string key)
+    {
+        if (!IsHosting || MainScene == null || string.IsNullOrEmpty(key)) return;
+        long sender = Multiplayer.GetRemoteSenderId();
+        if (sender <= 1 || !ConnectedPeers.Contains(sender)) return;
+        var chest = FindStorageChest(key);
+        if (chest == null || !chest.IsLocked) return;
+        chest.ApplyLockedKey(string.Empty);
+        if (ConnectedPeers.Count > 1)
+            Rpc(nameof(ClientChestSyncState), SerializeChestState(chest));
     }
 
     private void SendChestSnapshotToPeer(long peerId)
@@ -552,7 +582,7 @@ public partial class MultiplayerManager
         ChestOpenRequestsReceived++;
         if (!_chestLocks.TryGetValue(key, out long holder) || holder != sender) return;
         var chest = FindStorageChest(key);
-        if (chest == null) return;
+        if (chest == null || chest.IsLocked) return;
         chest.SetOpen(open);
         HostBroadcastChestOpen(key, open);
     }
@@ -575,7 +605,7 @@ public partial class MultiplayerManager
         ChestRemoveRequestsReceived++;
         var chest = FindStorageChest(key);
         bool reject = chest == null ||
-            (!chest.Animated && !chest.IsDresser) || chest.IsOpen ||
+            (!chest.Animated && !chest.IsDresser) || chest.IsOpen || chest.IsLocked ||
             Array.Exists(chest.Slots, slot => !slot.IsEmpty) ||
             (_chestLocks.TryGetValue(key, out long holder) && holder != 0);
         if (!reject)

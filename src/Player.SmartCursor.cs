@@ -263,10 +263,11 @@ public partial class Player
         if (chest.IsTrappedChest) return chest.TriggerTrappedChest(_main!);
         if (_mainGameUi == null) return false;
         if (chest.IsDresser)
+        {
             _mainGameUi.OpenDresser(chest);
-        else
-            _mainGameUi.OpenChest(chest);
-        return true;
+            return true;
+        }
+        return _mainGameUi.OpenChest(chest);
     }
 
     private bool TriggerSmartInteractSwitch(WiringSystem.WiredDevice device)

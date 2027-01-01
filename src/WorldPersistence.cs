@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Godot;
 using Terraria3D.items;
 using Terraria3D.world;
@@ -545,6 +546,7 @@ public sealed class WorldPersistence
                                 ? PlacedChest.NormalizeFacing(ch.Facing.Value)
                                 : PlacedChest.DefaultStructureFacing(ch.ChestKey ?? string.Empty, new Vector3I(ch.Vx, ch.Vy, ch.Vz)),
                     };
+                    chest.ApplyLockedKey(ch.LockedKey);
                     if (ch.Items != null)
                     {
                         foreach (var item in ch.Items)
@@ -1133,6 +1135,7 @@ public sealed class WorldPersistence
                         Vy = ch.VoxelPos.Y,
                         Vz = ch.VoxelPos.Z,
                         Facing = ch.Facing,
+                        LockedKey = ch.IsLocked ? ch.LockedKeyItemId : null,
                     };
                     for (int i = 0; i < PlacedChest.SlotCount; i++)
                     {
@@ -1654,6 +1657,8 @@ public sealed class WorldPersistence
         public int Vy { get; set; }
         public int Vz { get; set; }
         public int? Facing { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? LockedKey { get; set; }
         public List<ChestItemDto> Items { get; set; } = new();
     }
 

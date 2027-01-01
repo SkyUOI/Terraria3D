@@ -194,6 +194,7 @@ public partial class WeatherOverlay : Control
     public bool AuroraViewportReadyForTest => _auroraViewport != null && _auroraLayer != null;
     public bool AuroraSkyBackdropDrawEnabledForTest { get; private set; }
     public Vector2I AuroraViewportSizeForTest => _auroraViewport?.Size ?? Vector2I.Zero;
+    public Vector2 AuroraMoonNormalizedPositionForTest => _lastAuroraMoonNormalizedPosition;
     public int AuroraRibbonCountForCurrentPhase
     {
         get
@@ -354,6 +355,9 @@ public partial class WeatherOverlay : Control
     {
         bool shouldDraw = AuroraShouldDrawNow(out _);
         AuroraSkyBackdropDrawEnabledForTest = shouldDraw;
+        _lastAuroraMoonNormalizedPosition = shouldDraw
+            ? ComputeAuroraMoonNormalizedPosition(viewport)
+            : new Vector2(-10f, -10f);
         if (_auroraViewport != null)
         {
             int w = Mathf.Max(1, Mathf.RoundToInt(viewport.X));
@@ -372,6 +376,46 @@ public partial class WeatherOverlay : Control
         }
         var backdrop = Manager?.MainScene?.DayCycleNode?.SkyBackdrop;
         backdrop?.SetAuroraOverlay(_auroraViewport?.GetTexture(), shouldDraw);
+    }
+
+    public float AuroraFullMoonOcclusionForVirtualPointForTest(Vector2 virtualPoint)
+    {
+        Vector2 moonPx = _lastAuroraMoonNormalizedPosition * new Vector2(1920f, 1080f);
+        float distance = virtualPoint.DistanceTo(moonPx);
+        return AuroraRemap(distance, 29f, 60f, 0f, 1f);
+    }
+
+    /// <summary>Actual projected moon position for AuroraSky full-moon clip:
+    /// sky-dome celestial direction transformed by the active Camera3D into the same
+    /// 1920x1080 virtual reference coordinates used by DrawAuroraSky ribbons.</summary>
+    private Vector2 ComputeAuroraMoonNormalizedPosition(Vector2 viewport)
+    {
+        var camera = Manager?.MainScene?.GetViewport()?.GetCamera3D();
+        Vector3 direction = Manager?.MainScene?.DayCycleNode?.SkyBackdrop?.CelestialDirection
+            ?? Vector3.Zero;
+        if (camera == null || !GodotObject.IsInstanceValid(camera) ||
+            viewport.X <= 0f || viewport.Y <= 0f || direction.LengthSquared() < 0.0001f)
+            return new Vector2(-10f, -10f);
+        direction = direction.Normalized();
+        Vector3 forward = (-camera.GlobalTransform.Basis.Z).Normalized();
+        if (direction.Dot(forward) <= 0.01f)
+            return new Vector2(-10f, -10f);
+        Vector3 worldPoint = camera.GlobalPosition + direction * 500f;
+        if (camera.IsPositionBehind(worldPoint))
+            return new Vector2(-10f, -10f);
+        Vector2 actualPixel = camera.UnprojectPosition(worldPoint);
+        var cameraViewport = camera.GetViewport();
+        Vector2 actualSize = cameraViewport != null
+            ? cameraViewport.GetVisibleRect().Size : viewport;
+        if (actualSize.X <= 0f || actualSize.Y <= 0f)
+            return new Vector2(-10f, -10f);
+        Vector2 logicalPixel = new(
+            actualPixel.X / actualSize.X * viewport.X,
+            actualPixel.Y / actualSize.Y * viewport.Y);
+        float scale = viewport.X / 1920f;
+        if (scale <= 0f) return new Vector2(-10f, -10f);
+        Vector2 virtualPixel = logicalPixel / scale;
+        return new Vector2(virtualPixel.X / 1920f, virtualPixel.Y / 1080f);
     }
 
     /// <summary>Vanilla AuroraSky.ModifyTileColor: when opacity > 0 and MoonPhase !=
@@ -564,6 +608,7 @@ public partial class WeatherOverlay : Control
     private float _auroraOpacity;
     private float _auroraGlobalSeconds;
     private Color _lastAuroraSkyColor = Colors.Black;
+    private Vector2 _lastAuroraMoonNormalizedPosition = new(-10f, -10f);
     private SubViewport? _auroraViewport;
     private Control? _auroraLayer;
     private ShaderMaterial? _auroraMaterial;
@@ -1071,18 +1116,6 @@ public partial class WeatherOverlay : Control
         return new Color(r / 255f, g / 255f, b / 255f, a / 255f);
     }
 
-    /// <summary>Normalized 1920x1080 reference position of the moon for the full-moon
-    /// Aurora clip (vanilla DrawSunAndMoon horizontal sweep + quadratic height arc).
-    /// SceneArea totalWidth/bgTopY are approximated by the 1920x1080 virtual canvas.</summary>
-    private static Vector2 ComputeAuroraMoonNormalizedPosition(float vanillaTime)
-    {
-        float t = Mathf.Clamp(vanillaTime / 32400f, 0f, 1f);
-        const float moonWidth = 70f;
-        float xPx = t * (1920f + moonWidth * 2f) - moonWidth;
-        float yPx = (float)Math.Pow(Math.Abs(t * 2.0 - 1.0), 2.0) * 250f + 180f;
-        return new Vector2(xPx / 1920f, yPx / 1080f);
-    }
-
     /// <summary>Port of AuroraSky.DrawAuroraSky vertex/ribbon geometry and colors.
     /// Draws the vanilla 141-pair ribbons with per-vertex quantized HSV colors.</summary>
     private void DrawAuroraSky(Vector2 viewport)
@@ -1105,10 +1138,10 @@ public partial class WeatherOverlay : Control
         float num4 = flag4 ? 0.5f : 1f;
         float saturation = AuroraSaturationForMoonPhase(moonPhase);
 
-        float vanillaTime = AuroraVanillaNightTime(minutes);
         float num5 = _auroraGlobalSeconds / 60f;
         Vector2 vector = new(1920f, 1080f);
-        Vector2 moon = ComputeAuroraMoonNormalizedPosition(vanillaTime);
+        Vector2 moon = ComputeAuroraMoonNormalizedPosition(viewport);
+        _lastAuroraMoonNormalizedPosition = moon;
         float screenScale = viewport.X / vector.X;
         if (screenScale <= 0f || _auroraLayer == null) return;
 

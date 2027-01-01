@@ -96,6 +96,10 @@ public partial class DayCycle : Node
     public Color UnmodifiedColorOfTheSkies { get; private set; } = Colors.White;
     /// <summary>Vanilla Main.tileColor = ApplyColorOfTheSkiesToTiles(ColorOfTheSkies).</summary>
     public Color TileColor => WeatherOverlay.ComputeTileColorFromSkies(ColorOfTheSkies);
+    /// <summary>NextHorizonRenderer.CloudsEnd HorizonClouds UseColor(tileColor):
+    /// (day ? sunColor : moonColor) with AuroraSky.ModifyTileColor(..., 1f).</summary>
+    public Color HorizonCloudTint { get; private set; } = Colors.White;
+    public float HorizonCloudStrength { get; private set; }
     public TerrariaSkyBackdrop? SkyBackdrop => _backdrop;
     public string ActiveVisualBiome => _currentVisualBiome;
 
@@ -361,6 +365,60 @@ public partial class DayCycle : Node
             Mathf.Clamp(tintedTile.B / Mathf.Max(baseTile.B, 1f / 255f), 0f, 4f),
             1f);
         BlockPalette.SetTileColorTint(ratio);
+    }
+
+    /// <summary>HorizonHelper.GetCelestialBodyColors + NextHorizonRenderer.CloudsEnd:
+    /// sunColor=(255,246,204); moonColor=MoonColors[0]*(abs(4-phase)/4), then
+    /// AuroraSky.ModifyTileColor(color, 1f); strength = visibility*max(sunset,sunrise)
+    /// (night floor celestialVisibility*0.15) * (1-cloudBGAlpha).</summary>
+    private void ComputeHorizonCloudTint(float cloudAlpha, float rainAtmo, float eclipse,
+        float cloudBgAlpha, out Color tint, out float strength)
+    {
+        bool dayTime = !IsNight;
+        Color sunColor = new(255f / 255f, 246f / 255f, 204f / 255f, 1f);
+        Color moonBase = new(230f / 255f, 235f / 255f, 255f / 255f, 1f);
+        float moonStrength = Mathf.Clamp(Mathf.Abs(4f - MoonPhase) / 4f, 0f, 1f);
+        Color moonColor = new(moonBase.R * moonStrength, moonBase.G * moonStrength,
+            moonBase.B * moonStrength, 1f);
+        Color baseColor = dayTime ? sunColor : moonColor;
+        tint = GetParent() is Main { WorldEvents: { } events }
+            ? events.ApplyAuroraSkyTileColor(baseColor, 1f)
+            : baseColor;
+
+        float timeTicks = dayTime
+            ? (float)((Minutes - 270.0) * 60.0)
+            : (float)((Minutes >= 1170.0 ? Minutes - 1170.0 : Minutes + 270.0) * 60.0);
+        float celestialVisibility = dayTime
+            ? Mathf.Clamp(timeTicks / 3600f, 0f, 1f) *
+              Mathf.Clamp((54000f - timeTicks) / 1800f, 0f, 1f)
+            : Mathf.Clamp(timeTicks / 3600f, 0f, 1f) *
+              Mathf.Clamp((32400f - timeTicks) / 1800f, 0f, 1f);
+        float dens = Mathf.Clamp(1f - cloudAlpha, 0f, 1f);
+        float atmoFactor = Mathf.Clamp(rainAtmo, 0f, 1f) * dens * dens;
+        float sunrise = atmoFactor;
+        float sunset = atmoFactor;
+        if (dayTime)
+        {
+            sunrise *= Mathf.Clamp(timeTicks / 2700f, 0f, 1f) *
+                Mathf.Clamp((10800f - timeTicks) / 7200f, 0f, 1f);
+            float sunsetIn = Mathf.Clamp((timeTicks - 43200f) / 7200f, 0f, 1f);
+            float sunsetOut = Mathf.Clamp((54000f - timeTicks) / 3600f, 0f, 1f);
+            sunset *= sunsetIn * sunsetOut * sunsetOut;
+            if (eclipse > 0.001f)
+            {
+                sunrise = 0f;
+                sunset = 0f;
+            }
+        }
+        else
+        {
+            sunrise = 0f;
+            sunset = 0f;
+        }
+        float num = Mathf.Max(sunset, sunrise) * celestialVisibility;
+        if (!dayTime) num = Mathf.Max(num, celestialVisibility * 0.15f);
+        num *= Mathf.Clamp(1f - cloudBgAlpha, 0f, 1f);
+        strength = Mathf.Clamp(num, 0f, 1f);
     }
 
     // Main.cs background RGB reductions at full influence, in normalized color space.
@@ -672,7 +730,12 @@ public partial class DayCycle : Node
         float cloudAlpha = GetParent() is Main { WorldEvents: { } weatherEvents }
             ? Mathf.Clamp(weatherEvents.CloudAlpha, 0f, 1f)
             : (RainActive ? 1f : 0f);
-        float rainAtmo = CurrentDepth == DepthLayer.Surface ? 1f : 0.15f;
+        // Vanilla Main.atmo (UpdateAtmosphereTransparencyToSkyColor): continuous
+        // row-based surface transparency maintained by WorldEventManager; fall back
+        // to the local depth approximation only when no weather manager is present.
+        float rainAtmo = GetParent() is Main { WorldEvents: { } atmoEvents }
+            ? Mathf.Clamp(atmoEvents.CurrentRainAtmo, 0f, 1f)
+            : (CurrentDepth == DepthLayer.Surface ? 1f : 0.15f);
         float rainDim = Mathf.Clamp(1f - cloudAlpha * 0.9f * rainAtmo, 0f, 1f);
         ColorOfTheSkies = ComputeColorOfTheSkies(cloudAlpha, rainAtmo, eclipse);
         _light.RotationDegrees = new Vector3(-phase * 180, -65, 0);
@@ -790,6 +853,10 @@ public partial class DayCycle : Node
 
         float windSpeed = GetParent() is Main { WorldEvents: { } events } ? events.WindSpeedCurrent : 0f;
         float cloudBgAlpha = GetParent() is Main { WorldEvents: { } bgEvents } ? bgEvents.CloudBackgroundAlpha : 0f;
+        ComputeHorizonCloudTint(cloudAlpha, rainAtmo, eclipse, cloudBgAlpha,
+            out Color horizonCloudTint, out float horizonCloudStrength);
+        HorizonCloudTint = horizonCloudTint;
+        HorizonCloudStrength = horizonCloudStrength;
         _backdrop?.UpdateAtmosphere(
             delta,
             _currentVisualBiome,
@@ -810,6 +877,7 @@ public partial class DayCycle : Node
             windSpeed,
             cloudBgAlpha,
             snapBackdrop);
+        _backdrop?.SetHorizonCloudTint(HorizonCloudTint, HorizonCloudStrength);
 
         // Sync seamless shader-space aerial haze & flora wind across all voxel materials.
         Color hazeColor = CurrentDepth switch

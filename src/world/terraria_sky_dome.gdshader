@@ -57,6 +57,8 @@ uniform float night_amount = 0.0;
 uniform float twilight_amount = 0.0;
 uniform vec3 twilight_color = vec3(1.0, 0.56, 0.34);
 uniform vec3 cloud_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 horizon_cloud_color = vec3(1.0, 1.0, 1.0);
+uniform float horizon_cloud_strength = 0.0;
 uniform float cloud_opacity = 0.96;
 uniform float cloud_scroll_far = 0.0;
 uniform float cloud_scroll_near = 0.0;
@@ -185,11 +187,16 @@ void fragment() {
 	}
 
 	// 4. Layered drifting vanilla pixel-art clouds (Cloud_0..21.png): distant layer.
+	// NextHorizonRenderer.CloudsEnd applies HorizonClouds UseColor(tileColor) where
+	// tileColor = celestial color * AuroraSky.ModifyTileColor(..., 1f).
+	vec3 horizon_cloud_mod = mix(vec3(1.0), horizon_cloud_color,
+		clamp(horizon_cloud_strength, 0.0, 1.0));
 	if (!is_underworld && cloud_opacity > 0.005 && dir.y > -0.02 && dir.y < 0.72) {
 		float cloud_v = clamp(1.0 - (dir.y + 0.02) / 0.66, 0.0, 1.0);
 		float zenith_fade = smoothstep(0.70, 0.44, dir.y) * smoothstep(-0.02, 0.04, dir.y);
 		vec4 cf = texture(clouds_far, vec2(fract(az * 2.0 + cloud_scroll_far), cloud_v));
-		col = mix(col, cf.rgb * cloud_color, cf.a * zenith_fade * cloud_opacity * 0.85);
+		col = mix(col, cf.rgb * cloud_color * horizon_cloud_mod,
+			cf.a * zenith_fade * cloud_opacity * 0.85);
 	}
 
 	// 4b. Main.DrawSurfaceBG cloudBG[0]/[1] overcast layers in exact vanilla order:
@@ -225,7 +232,8 @@ void fragment() {
 		float cloud_v = clamp(1.0 - (dir.y + 0.02) / 0.66, 0.0, 1.0);
 		float zenith_fade = smoothstep(0.70, 0.44, dir.y) * smoothstep(-0.02, 0.04, dir.y);
 		vec4 cn = texture(clouds_near, vec2(fract(az * 2.0 + cloud_scroll_near), cloud_v));
-		col = mix(col, cn.rgb * cloud_color, cn.a * zenith_fade * cloud_opacity * 0.98);
+		col = mix(col, cn.rgb * cloud_color * horizon_cloud_mod,
+			cn.a * zenith_fade * cloud_opacity * 0.98);
 	}
 
 	// 5. 360-degree layered vanilla biome horizon panorama (Background_*.png)

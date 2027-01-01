@@ -127,6 +127,13 @@ public partial class TerrariaSkyBackdrop : Node3D
     /// before sun/clouds/panorama, so 3D terrain occludes it like vanilla sky.</summary>
     public bool HasAuroraTexture => _auroraTexture != null;
     public float AuroraOverlayStrength => _auroraOverlayStrength;
+    /// <summary>Current sky dome sun/moon direction (world space), used by AuroraSky
+    /// full-moon occlusion mask and horizon cloud tinting.</summary>
+    public Vector3 CelestialDirection { get; private set; } = new(0.25f, 0.68f, -0.68f);
+    /// <summary>NextHorizonRenderer.CloudsEnd horizon cloud shader color:
+    /// (day ? sunColor : moonColor) modified by AuroraSky.ModifyTileColor(..., 1f).</summary>
+    public Color HorizonCloudTint { get; private set; } = Colors.White;
+    public float HorizonCloudStrength { get; private set; }
     /// <summary>Overcast cloudBG[0]/[1] composited inside the sky dome DrawSurfaceBG pass.</summary>
     public bool OvercastLayer2DReady => _material != null && HasOvercastTextures;
     public bool OvercastLayerVisible => _overcastVisible;
@@ -229,6 +236,9 @@ public partial class TerrariaSkyBackdrop : Node3D
         mat.SetShaderParameter("aurora_strength", _auroraOverlayStrength);
         if (_auroraTexture != null)
             mat.SetShaderParameter("aurora_tex", _auroraTexture);
+        mat.SetShaderParameter("horizon_cloud_color",
+            new Vector3(HorizonCloudTint.R, HorizonCloudTint.G, HorizonCloudTint.B));
+        mat.SetShaderParameter("horizon_cloud_strength", HorizonCloudStrength);
 
         for (int i = 0; i < _moons.Length; i++)
             _moons[i] = LoadStyleTex($"Moon_{i}");
@@ -300,6 +310,7 @@ public partial class TerrariaSkyBackdrop : Node3D
         float cloudBackgroundAlpha,
         bool snapTransition = false)
     {
+        CelestialDirection = celestialDir.Normalized();
         if (depth == DepthLayer.Underworld)
             targetBiome = "Underworld";
         if (!_panoramas.ContainsKey(targetBiome) && Array.IndexOf(SupportedBiomes, targetBiome) < 0)
@@ -637,6 +648,19 @@ public partial class TerrariaSkyBackdrop : Node3D
             _auroraOverlayStrength = strength;
             _material?.SetShaderParameter("aurora_strength", strength);
         }
+    }
+
+    /// <summary>NextHorizonRenderer.CloudsEnd: HorizonClouds UseColor(tileColor) with
+    /// AuroraSky.ModifyTileColor(..., 1f), gated by vanilla celestial visibility * (1-
+    /// cloudBGAlpha) in the sky dome cloud layers.</summary>
+    public void SetHorizonCloudTint(Color tint, float strength)
+    {
+        HorizonCloudTint = tint;
+        HorizonCloudStrength = Mathf.Clamp(strength, 0f, 1f);
+        if (_material == null) return;
+        _material.SetShaderParameter("horizon_cloud_color",
+            new Vector3(tint.R, tint.G, tint.B));
+        _material.SetShaderParameter("horizon_cloud_strength", HorizonCloudStrength);
     }
 
     public void SetMoonStyle(int style)

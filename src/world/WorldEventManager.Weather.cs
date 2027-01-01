@@ -896,6 +896,14 @@ public partial class WorldEventManager
         MainScene?.DayCycleNode?.SkyBackdrop?.HasAuroraTexture == true;
     public float SkyBackdropAuroraStrengthForTest =>
         MainScene?.DayCycleNode?.SkyBackdrop?.AuroraOverlayStrength ?? 0f;
+    public Vector2 AuroraMoonNormalizedPositionForTest =>
+        _weatherOverlay?.AuroraMoonNormalizedPositionForTest ?? new Vector2(-10f, -10f);
+    public float AuroraFullMoonOcclusionForVirtualPointForTest(Vector2 virtualPoint) =>
+        _weatherOverlay?.AuroraFullMoonOcclusionForVirtualPointForTest(virtualPoint) ?? 1f;
+    public Color SkyBackdropHorizonCloudTintForTest =>
+        MainScene?.DayCycleNode?.SkyBackdrop?.HorizonCloudTint ?? Colors.White;
+    public float SkyBackdropHorizonCloudStrengthForTest =>
+        MainScene?.DayCycleNode?.SkyBackdrop?.HorizonCloudStrength ?? 0f;
     public Color ApplyAuroraTileColorForTest(Color color, float intensity) =>
         _weatherOverlay?.ApplyAuroraTileColor(color, intensity) ?? color;
     public Color ApplyAuroraSkyTileColor(Color color, float intensity) =>

@@ -3001,6 +3001,81 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(quarter_mod.is_equal_approx(base_tile_color)).override_failure_message(
 		"QuarterAtLeft must not apply AuroraSky.ModifyTileColor").is_true()
 	cycle.SetMoonPhaseForTest(0)
+	# 1c-4. Full-moon occlusion mask uses the actual projected celestial body
+	# (sky-dome celestial direction projected through the active camera), not a path fake.
+	cycle.SetMinutes(0.0)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	var cam: Camera3D = world.get_viewport().get_camera_3d()
+	assert_object(cam).is_not_null()
+	var celestial_dir: Vector3 = world.DayCycleNode.SkyBackdrop.CelestialDirection
+	assert_float(celestial_dir.length()).is_greater(0.5)
+	var saved_cam_xform: Transform3D = cam.global_transform
+	var up_ref := Vector3.UP if absf(celestial_dir.normalized().y) < 0.95 else Vector3.RIGHT
+	cam.look_at(cam.global_position + celestial_dir.normalized() * 10.0, up_ref)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	var moon_norm: Vector2 = events.AuroraMoonNormalizedPositionForTest
+	var actual_vp: Vector2 = cam.get_viewport().get_visible_rect().size
+	var aurora_vp: Vector2i = events.AuroraViewportSizeForTest
+	var projected_px: Vector2 = cam.unproject_position(
+		cam.global_position + celestial_dir.normalized() * 500.0)
+	var scale_px: float = float(aurora_vp.x) / 1920.0
+	var logical_px := Vector2(
+		projected_px.x / maxf(actual_vp.x, 1.0) * float(aurora_vp.x),
+		projected_px.y / maxf(actual_vp.y, 1.0) * float(aurora_vp.y))
+	var expected_moon_norm := Vector2(
+		logical_px.x / maxf(scale_px, 0.0001) / 1920.0,
+		logical_px.y / maxf(scale_px, 0.0001) / 1080.0)
+	assert_float(moon_norm.x).override_failure_message(
+		"Full-moon mask position must use actual camera-projected celestial direction").is_equal_approx(
+			expected_moon_norm.x, 0.001)
+	assert_float(moon_norm.y).is_equal_approx(expected_moon_norm.y, 0.001)
+	var moon_virtual := moon_norm * Vector2(1920.0, 1080.0)
+	assert_float(events.AuroraFullMoonOcclusionForVirtualPointForTest(moon_virtual)).is_equal_approx(
+		0.0, 0.001)
+	assert_float(events.AuroraFullMoonOcclusionForVirtualPointForTest(
+		moon_virtual + Vector2(45.0, 0.0))).is_equal_approx((45.0 - 29.0) / 31.0, 0.01)
+	assert_float(events.AuroraFullMoonOcclusionForVirtualPointForTest(
+		moon_virtual + Vector2(100.0, 0.0))).is_equal_approx(1.0, 0.001)
+	# Looking away from the moon disables the mask at the previous position.
+	cam.look_at(cam.global_position - celestial_dir.normalized() * 10.0, up_ref)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	assert_bool(events.AuroraMoonNormalizedPositionForTest.is_equal_approx(
+		Vector2(-10.0, -10.0))).is_true()
+	assert_float(events.AuroraFullMoonOcclusionForVirtualPointForTest(moon_virtual)).is_equal_approx(
+		1.0, 0.001)
+	cam.global_transform = saved_cam_xform
+	events.AdvanceWeatherOverlayForTest(0.016)
+	# 1c-5. NextHorizonRenderer.CloudsEnd horizon cloud tint = celestial body color
+	# modified by AuroraSky.ModifyTileColor(..., 1f), with vanilla visibility strength.
+	cycle.SetMoonPhaseForTest(0)
+	cycle.SetMinutes(0.0)
+	var moon_base_full := Color(230.0 / 255.0, 235.0 / 255.0, 255.0 / 255.0, 1.0)
+	var expected_horizon_full: Color = events.ApplyAuroraTileColorForTest(moon_base_full, 1.0)
+	assert_bool(cycle.HorizonCloudTint.is_equal_approx(expected_horizon_full)).override_failure_message(
+		"Horizon cloud tint must be moonColor * Aurora ModifyTileColor(1.0); got %s vs %s" % [
+			str(cycle.HorizonCloudTint), str(expected_horizon_full)]).is_true()
+	assert_bool(not cycle.HorizonCloudTint.is_equal_approx(moon_base_full)).is_true()
+	assert_bool(events.SkyBackdropHorizonCloudTintForTest.is_equal_approx(
+		expected_horizon_full)).is_true()
+	var expected_horizon_strength := 0.15 * (1.0 - clampf(
+		float(events.CloudBackgroundAlpha), 0.0, 1.0))
+	assert_float(cycle.HorizonCloudStrength).override_failure_message(
+		"Midnight full-moon celestial visibility floor is 0.15*(1-cloudBGAlpha)").is_equal_approx(
+			expected_horizon_strength, 0.001)
+	assert_float(events.SkyBackdropHorizonCloudStrengthForTest).is_equal_approx(
+		expected_horizon_strength, 0.001)
+	var sky_shader_clouds := FileAccess.get_file_as_string("res://src/world/terraria_sky_dome.gdshader")
+	assert_bool(sky_shader_clouds.contains("uniform vec3 horizon_cloud_color")).is_true()
+	assert_bool(sky_shader_clouds.contains("uniform float horizon_cloud_strength")).is_true()
+	# QuarterAtLeft moon strength = abs(4-3)/4 = 0.25 and ModifyTileColor skips phase 3.
+	cycle.SetMoonPhaseForTest(3)
+	cycle.SetMinutes(0.0)
+	var quarter_moon_base := Color(moon_base_full.r * 0.25, moon_base_full.g * 0.25,
+		moon_base_full.b * 0.25, 1.0)
+	assert_bool(cycle.HorizonCloudTint.is_equal_approx(quarter_moon_base)).override_failure_message(
+		"QuarterAtLeft horizon cloud tint must equal unmodified 0.25-strength moon color").is_true()
+	cycle.SetMoonPhaseForTest(0)
+	cycle.SetMinutes(0.0)
 	# 1d. Deactivate fades out 0.5/s and only clears active when opacity < 0.
 	events.SetRain(true)
 	events.SetBlizzardForTest(true)

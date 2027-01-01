@@ -69,6 +69,7 @@ public partial class MainGameUi
         ["JunimoPet"] = (345, "JunimoPet"),
         ["BabyEater"] = (45, "BabyEater"),
         ["BabyFaceMonster"] = (154, "BabyFaceMonster"),
+        ["BatOfLight"] = (213, "BatOfLight"),
         ["RainbowBoulderPet"] = (382, "RainbowBoulderPet"),
         ["Warmth"] = (124, "Warmth"),
         ["Thorns"] = (14, "Thorns"),

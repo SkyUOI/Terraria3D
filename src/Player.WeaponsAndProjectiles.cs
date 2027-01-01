@@ -250,6 +250,7 @@ public partial class Player
             "VampireFrogStaff" => "VampireFrog",
             "StormTigerStaff" => "DesertTiger",
             "AbigailsFlower" => "Abigail",
+            "SanguineStaff" => "SanguineBat",
             _ => "BabySlime",
         };
         int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;
@@ -265,6 +266,8 @@ public partial class Player
         };
         _main.AddChild(minion);
         _activeMinions.Add(minion);
+        if (staffId == "SanguineStaff")
+            SyncSanguineStaffBuff();
         if (playSound && !TryPlayItemUseSound(staffId))
             SoundManager.PlayMagic();
         return minion;

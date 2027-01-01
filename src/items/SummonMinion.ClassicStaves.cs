@@ -31,7 +31,7 @@ public partial class SummonMinion
 {
     private const float ClassicPxWorld = 0.5f / 16f;
 
-    public bool IsClassicStaffMinion => MinionKind is "BabySlime" or "Imp" or "Retanimini" or "Spazmamini";
+    public bool IsClassicStaffMinion => MinionKind is "BabySlime" or "Imp" or "Retanimini" or "Spazmamini" or "SanguineBat";
 
     public int VanillaProjectileId => MinionKind switch
     {
@@ -39,6 +39,7 @@ public partial class SummonMinion
         "Imp" => 375,
         "Retanimini" => 387,
         "Spazmamini" => 388,
+        "SanguineBat" => 755,
         _ => 0,
     };
 
@@ -121,6 +122,11 @@ public partial class SummonMinion
                 spriteName = "Projectile_388";
                 frames = 3;
                 MinionSlotCost = 0;
+                break;
+            case "SanguineBat":
+                spriteName = "Projectile_755";
+                frames = 5;
+                MinionSlotCost = 1;
                 break;
             default:
                 return;
@@ -207,6 +213,9 @@ public partial class SummonMinion
             case "Retanimini":
             case "Spazmamini":
                 TickTwinMinion();
+                break;
+            case "SanguineBat":
+                TickSanguineBat();
                 break;
         }
         ApplyClassicFrame();

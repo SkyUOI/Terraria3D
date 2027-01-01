@@ -106,6 +106,7 @@ public static class CommandLookups
         [205] = "BallistaPanic",
         [206] = "WellFed2",
         [207] = "WellFed3",
+        [213] = "BatOfLight",
         [257] = "Lucky",
         [311] = "ScytheWhip",
         [332] = "NeutralHunger",

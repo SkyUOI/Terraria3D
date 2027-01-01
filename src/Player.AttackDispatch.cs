@@ -293,7 +293,7 @@ public partial class Player
         int weaponCritBonus = SelectedItemCriticalBonus;
         int weaponArmorPenetration = SelectedItemPrefixArmorPenetration;
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff" or "StardustCellStaff" or "StardustDragonStaff" or "BabyBirdStaff" or "VampireFrogStaff" or "StormTigerStaff" or "AbigailsFlower")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff" or "StardustCellStaff" or "StardustDragonStaff" or "BabyBirdStaff" or "VampireFrogStaff" or "StormTigerStaff" or "AbigailsFlower" or "SanguineStaff")
         {
             // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 22 for
             // Hornet Staff (Item 2364), 36 ticks for the rest.

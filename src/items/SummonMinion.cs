@@ -92,6 +92,7 @@ public partial class SummonMinion : Node3D
         "MiniTwin" => "RangedLaser",
         "Retanimini" => "RetinaLaser",
         "Spazmamini" => "SpazmaCharge",
+        "SanguineBat" => "BatOfLightSwoop",
         "Xeno" => "RangedHomingLaser",
         "Raven" => "SwoopMelee",
         "Terraprisma" => "DashMelee",

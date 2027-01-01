@@ -47,6 +47,12 @@
       "defaultDuration": 5,
       "cancelable": false
     },
+    "BatOfLight": {
+      "name": "Sanguine Bat",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
     "Battle": {
       "name": "Battle",
       "category": "Buff",

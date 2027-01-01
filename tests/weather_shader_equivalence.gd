@@ -107,6 +107,7 @@ func run() -> void:
 	cycle.CurrentDepth = 0
 	events.set_process(false)
 	ui.set_process(false)
+	cycle.set_process(false)
 	ui.visible = false
 
 	# Fixed camera overlooking forest terrain and sky.
@@ -133,7 +134,8 @@ func run() -> void:
 	cycle.SetMoonPhaseForTest(0)
 	cycle.SetMoonTypeForTest(1)
 	var celestial_dir: Vector3 = cycle.SkyBackdrop.CelestialDirection
-	cam.look_at(cam.global_position + celestial_dir.normalized() * 10.0, Vector3.UP)
+	var look_up := Vector3.RIGHT if absf(celestial_dir.normalized().y) > 0.95 else Vector3.UP
+	cam.look_at(cam.global_position + celestial_dir.normalized() * 10.0, look_up)
 	await create_timer(0.3).timeout
 	events.SnowTileCountOverrideForTest = 0
 	events.ResetAuroraOverlayForTest()

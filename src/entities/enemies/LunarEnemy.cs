@@ -47,6 +47,7 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi074();
         ConfigureLunarAi003Larva();
         ConfigureLunarAi003Hornet();
+        ConfigureLunarAi003Rifleman();
         ConfigureLunarAi003HornetQueen();
         ConfigureLunarAi003Solenian();
         ConfigureLunarAi003VortexSoldier();
@@ -95,6 +96,12 @@ public partial class LunarEnemy : Entity
         }
 
         if (TryTickLunarAi003Hornet(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi003Rifleman(dt))
         {
             _model3d?.Update(dt);
             return;

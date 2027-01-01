@@ -91,6 +91,7 @@ public partial class Enemy
         public bool HasRockGolem;
         public bool HasVortexHornetHover; // 427 special hover/jump branch
         public bool HasVortexHornetQueen; // 426 special hover/attack branch
+        public bool HasVortexRifleman; // 425 special hover/jump/volley branch
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -114,6 +115,7 @@ public partial class Enemy
         public bool HasGigaZapper;
         public bool HasMartianBusyAction;
         public bool SkipStuckWhileAttacking;
+        public bool SkipStuckCounter; // vanilla flag9 (425 reuses ai3 as timer)
         public bool MartianRangedDoubleJitter;
         public bool HasMartianWalkerAim;
         public float MartianRangedFireSpeedPx;
@@ -165,6 +167,12 @@ public partial class Enemy
         public bool VortexHornetQueenShotTriggered;
         public Vector3 VortexHornetQueenShotVelocityPx;
         public Vector3 VortexHornetQueenShotOffsetPx;
+        public bool VortexRiflemanShotTriggered;
+        public Vector3 VortexRiflemanShotOriginOffsetPx;
+        public Vector3 VortexRiflemanShotVelocity0Px;
+        public Vector3 VortexRiflemanShotVelocity1Px;
+        public Vector3 VortexRiflemanShotVelocity2Px;
+        public Vector3 VortexRiflemanShotVelocity3Px;
     }
 
     public struct Ai003FighterContext
@@ -249,6 +257,14 @@ public partial class Enemy
         public Vector2 VortexHornetQueenFireJitterPx;
         public Vector2 VortexHornetQueenHitboxSamplePx;
         public bool VortexHornetQueenTargetHidden;
+        // Player bottom minus NPC bottom in px, Godot Y-up (vanilla screen
+        // delta negated) for 425 hover vertical steering (NPC.cs 49363).
+        public float VerticalBottomDeltaPx;
+        // Vanilla screen-space jitter (X right, Y down) in px for the 2nd-4th
+        // Projectile 577 spread shots (Utils.RandomVector2(-0.8, 0.8)).
+        public Vector2 VortexRiflemanShotJitter1Px;
+        public Vector2 VortexRiflemanShotJitter2Px;
+        public Vector2 VortexRiflemanShotJitter3Px;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -449,6 +465,28 @@ public partial class Enemy
     public const float Ai003FighterVortexHornetQueenMuzzleUpPx = 12f;
     public const float Ai003FighterVortexHornetQueenChaseLenienceTicks = 15f;
     public const float Ai003FighterVortexHornetQueenChaseDescentPx = 0.1f;
+    // VortexRifleman / Storm Diver 425 (NPC.cs 49341-49466).
+    public const float Ai003FighterVortexRiflemanMaxSpeedPx = 6f;
+    public const float Ai003FighterVortexRiflemanGravityPx = 0.1f;
+    public const float Ai003FighterVortexRiflemanHoverOffsetPx = 300f;
+    public const float Ai003FighterVortexRiflemanHoverDeadzonePx = 20f;
+    public const float Ai003FighterVortexRiflemanHoverDamp = 0.9f;
+    public const float Ai003FighterVortexRiflemanHoverAccelPx = 0.3f;
+    public const float Ai003FighterVortexRiflemanHoverMaxSpeedPx = 7f;
+    public const float Ai003FighterVortexRiflemanHoverVerticalDamp = 0.8f;
+    public const float Ai003FighterVortexRiflemanHoverMaxVerticalSpeedPx = 8f;
+    public const float Ai003FighterVortexRiflemanJumpUpPx = 5f;
+    public const float Ai003FighterVortexRiflemanJumpTargetAbovePx = 128f;
+    public const float Ai003FighterVortexRiflemanSeparationWidthPx = 30f;
+    public const float Ai003FighterVortexRiflemanSeparationPushPx = 0.15f;
+    public const float Ai003FighterVortexRiflemanAimRangePx = 800f;
+    public const float Ai003FighterVortexRiflemanAimTimerMax = 30f;
+    public const float Ai003FighterVortexRiflemanAimCycleEnd = 40f;
+    public const float Ai003FighterVortexRiflemanCooldownReset = -150f;
+    public const float Ai003FighterVortexRiflemanInitialAi3 = -120f;
+    public const float Ai003FighterVortexRiflemanMuzzleForwardPx = 30f;
+    public const float Ai003FighterVortexRiflemanMuzzleDownPx = 2f;
+    public const float Ai003FighterVortexRiflemanFireFallbackSpeedPx = 20f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -746,6 +784,7 @@ public partial class Enemy
             bool rockGolem = false,
             bool vortexHornet = false,
             bool vortexHornetQueen = false,
+            bool vortexRifleman = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -763,6 +802,7 @@ public partial class Enemy
             bool gigaZapper = false,
             bool martianBusyAction = false,
             bool skipStuckWhileAttacking = false,
+            bool skipStuckCounter = false,
             bool martianRangedDoubleJitter = false,
             bool martianWalkerAim = false,
             float martianRangedFireSpeed = 11f,
@@ -806,6 +846,7 @@ public partial class Enemy
                 HasRockGolem = rockGolem,
                 HasVortexHornetHover = vortexHornet,
                 HasVortexHornetQueen = vortexHornetQueen,
+                HasVortexRifleman = vortexRifleman,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -828,6 +869,7 @@ public partial class Enemy
                 HasGigaZapper = gigaZapper,
                 HasMartianBusyAction = martianBusyAction,
                 SkipStuckWhileAttacking = skipStuckWhileAttacking,
+                SkipStuckCounter = skipStuckCounter,
                 MartianRangedDoubleJitter = martianRangedDoubleJitter,
                 HasMartianWalkerAim = martianWalkerAim,
                 MartianRangedFireSpeedPx = martianRangedFireSpeed,
@@ -999,6 +1041,18 @@ public partial class Enemy
                     martianBusyAction: true,
                     skipStuckWhileAttacking: true,
                     vortexHornetQueen: true),
+
+            // VortexRifleman 425 (Storm Diver, Lunar Events): speed-6 branch
+            // (.07 accel, .8 overspeed drag), flag8=false no door, flag9=true
+            // skips the generic stuck counter (ai3 is the -150..40 attack
+            // timer), NotDiscouraged always true (DespawnEncouragement case
+            // 425), busy-action idle skip while ai2>0, and the special
+            // hover/jump/4x Projectile 577 branch in
+            // LunarEnemy.StepLunarAi003RiflemanTick.
+            "LunarEnemy_425" or "VortexRifleman" or "StormDiver" =>
+                P(Ai003FighterVortexRiflemanMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false, martianBusyAction: true,
+                    vortexRifleman: true, skipStuckCounter: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

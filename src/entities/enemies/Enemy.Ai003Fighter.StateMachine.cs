@@ -34,6 +34,12 @@ public partial class Enemy
         state.GigaZapperShotTriggered = false;
         state.RangedShotVelocityPx = Vector3.Zero;
         state.RangedShotOffsetPx = Vector3.Zero;
+        state.VortexRiflemanShotTriggered = false;
+        state.VortexRiflemanShotOriginOffsetPx = Vector3.Zero;
+        state.VortexRiflemanShotVelocity0Px = Vector3.Zero;
+        state.VortexRiflemanShotVelocity1Px = Vector3.Zero;
+        state.VortexRiflemanShotVelocity2Px = Vector3.Zero;
+        state.VortexRiflemanShotVelocity3Px = Vector3.Zero;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -584,7 +590,8 @@ public partial class Enemy
 
         // Vanilla updates ai[3] before TargetClosest/idle logic (NPC.cs 48353-48383).
         float stuckThreshold = Ai003StuckThresholdTicks(profile);
-        if (!(profile.SkipStuckWhileAttacking && state.Ai2 > 0f))
+        if (!profile.SkipStuckCounter &&
+            !(profile.SkipStuckWhileAttacking && state.Ai2 > 0f))
         {
             bool wrongWay = grounded && Horizontal3(state.VelocityPx).Dot(state.Heading) < -0.01f;
             if (!ctx.MovedHorizontally || state.Ai3 >= stuckThreshold || wrongWay)
@@ -1015,7 +1022,7 @@ public partial class Enemy
                 profile.HasClown || profile.HasCrab || profile.HasSwampThing ||
                 profile.HasFrankenstein || profile.HasFaceMonster ||
                 profile.HasLihzahrdCrawler || profile.HasChaosElemental ||
-                profile.HasMedusa
+                profile.HasMedusa || profile.HasVortexRifleman
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;
@@ -1078,6 +1085,20 @@ public partial class Enemy
                 along = horizontal.Dot(heading);
                 state.Ai2 = 1f;
             }
+        }
+
+        // VortexRifleman 425 (NPC.cs 49341-49466): airborne 300px hover
+        // steering, jump trigger, neighbor separation, localAI3 timer and
+        // 4x Projectile 577 volley request.
+        if (profile.HasVortexRifleman)
+        {
+            state = LunarEnemy.StepLunarAi003RiflemanTick(state, in ctx);
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f)
+                heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
         }
 
         // VortexHornet 427 (NPC.cs 49467-49527): rotation, airborne hover
@@ -1619,7 +1640,9 @@ public partial class Enemy
                 }
 
                 bool vortexHornetHovering =
-                    profile.HasVortexHornetHover && state.Ai2 == 1f;
+                    (profile.HasVortexHornetHover ||
+                        profile.HasVortexRifleman) &&
+                    state.Ai2 == 1f;
                 bool movingForward = !profile.NoJump &&
                     !vortexHornetHovering && along > 0.0001f;
                 if (movingForward)
@@ -1796,6 +1819,11 @@ public partial class Enemy
             // UpdateNPC_UpdateGravity type 426 branch (gravity .1, maxFall 3).
             appliedGravity = Ai003FighterVortexHornetQueenGravityPx;
             maxFall = Ai003FighterVortexHornetQueenMaxFallPx;
+        }
+        else if (profile.HasVortexRifleman && state.Ai2 == 1f)
+        {
+            // UpdateNPC_UpdateGravity type 425 ai2==1 branch (.1, maxFall 10).
+            appliedGravity = Ai003FighterVortexRiflemanGravityPx;
         }
         else if (profile.HasVortexHornetHover && state.Ai2 == 1f)
         {

@@ -604,6 +604,12 @@ public partial class LunarEnemy
             _lunarAi003HornetQueenState.VelocityPx = Velocity / scale;
             Velocity = Vector3.Zero;
         }
+        if (_lunarAi003RiflemanActive)
+        {
+            float scale = Enemy.Ai003FighterPixel * 60f;
+            _lunarAi003RiflemanState.VelocityPx = Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
         base.OnDamage(amount, knockbackDir, knockbackForce);
     }
 

@@ -179,10 +179,18 @@ func run_host():
 		return fail("Host BluePaint was not consumed.")
 
 	# 3. Client Player Paintbrush applies GlowPaint coating while preserving RedPaint color.
-	if not await _wait_until(func(): return _block_request_state(1, 1, 1), 120.0,
-			"Host never applied client GlowPaint coating request."):
+	# The client immediately proceeds to PaintScraper clear after receiving the host's
+	# GlowPaint state broadcast, so the transient (1,1) state can already be cleared by
+	# the time a 0.05s poll runs. Accepted requests always broadcast monotonic telemetry;
+	# step 4 checks the final cleared state.
+	var block_states_sent_before := int(net.PaintBlockStatePacketsSent)
+	if not await _wait_until(func(): return int(net.PaintBlockRequestsReceived) >= 1 and int(net.PaintBlockStatePacketsSent) >= block_states_sent_before + 1, 120.0,
+			"Host never applied client GlowPaint coating request (req=%d stateSent=%d color=%d coating=%d model=%d cell=%s)." % [
+				int(net.PaintBlockRequestsReceived), int(net.PaintBlockStatePacketsSent),
+				int(player.BlockPaintColorForTest(block_cell)), int(player.BlockPaintCoatingForTest(block_cell)),
+				int(world.GetVoxelModel(block_cell)), str(block_cell)]):
 		return
-	if int(net.PaintBlockStatePacketsSent) < 1:
+	if int(net.PaintBlockStatePacketsSent) < block_states_sent_before + 1:
 		return fail("Host did not broadcast block paint state.")
 
 	# 4. Client PaintScraper clears the block paint.

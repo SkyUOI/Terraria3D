@@ -215,7 +215,11 @@ func run_client():
 
 	# 3. Host PaintScraper clears the wall paint; client mirror updates.
 	if not await _wait_until(_wall_scrape_mirrored, 120.0,
-			"Client did not mirror host wall scraper clear."):
+			"Client did not mirror host wall scraper clear (wallColor=%d coat=%d overlay=%d statesRecv=%d cell=%s)." % [
+				int(player.WallPaintColorForTest(wall_cell, Vector3i.BACK)),
+				int(player.WallPaintCoatingForTest(wall_cell, Vector3i.BACK)),
+				int(player.PaintOverlayWallCountForTest),
+				int(net.PaintWallStatePacketsReceived), str(wall_cell)]):
 		return
 
 	# 4. Host breaks painted block (after repaint): client mirror clears block paint/overlay.

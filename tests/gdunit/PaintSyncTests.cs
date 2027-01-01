@@ -73,7 +73,9 @@ public partial class PaintSyncTests
             }
             string hostLog = hostOut.ToString();
             AssertBool(hostExited).OverrideFailureMessage($"Paint host timed out:\n{hostLog}").IsTrue();
-            AssertInt(hostProc.ExitCode).OverrideFailureMessage(hostLog).IsEqual(0);
+            AssertInt(hostProc.ExitCode)
+                .OverrideFailureMessage($"{hostLog}\n---CLIENT---\n{client.Output}")
+                .IsEqual(0);
             AssertInt(client.ExitCode).OverrideFailureMessage(client.Output).IsEqual(0);
             AssertBool(ProcessTestHelper.ErrorLineRegex.IsMatch(hostLog))
                 .OverrideFailureMessage($"Paint host error:\n{hostLog}")

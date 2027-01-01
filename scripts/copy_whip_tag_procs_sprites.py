@@ -12,8 +12,10 @@ DEST = ROOT / "resources" / "images"
 
 SPRITES = [
     "Projectile_916.png",  # Dark Harvest black lightning (6-frame 22x132; existing copy kept current)
-    "Projectile_918.png",  # Firecracker fire explosion (5-frame 24x24 horizontal sheet)
+    "Projectile_918.png",  # Firecracker fire explosion (single-frame 120x24 flash)
+    "Projectile_1037.png",  # Starcrash MeteorWhip falling meteor (single-frame 36x36)
     "Projectile_1038.png",  # Vulgar Display of Flower petal (8-frame 18x160)
+    "Projectile_1039.png",  # Constellation whip star (single-frame 36x36)
     "Projectile_1045.png",  # Possession Moon Lord whip proc (4-frame 18x72)
 ]
 

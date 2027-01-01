@@ -21,6 +21,10 @@ internal sealed class WhipTagProcPlan
     public bool Flower;
     public bool Eel;
     public bool Possession;
+    public bool SwordWhip;
+    public bool Meteor;
+    public bool ConstellationTagged;
+    public int MeteorDamage;
     public int FirecrackerExplosionDamage;
     public int FlowerPetalCount;
     public int FlowerPetalDamage;
@@ -55,9 +59,20 @@ internal sealed class WhipTagProcPlan
 /// - Possession (MoonLordWhip 5480): TagDamage 25 / 10% crit / 4s; proc enabled on
 ///   whip hit; on proc spawns Projectile 1045 (20 damage, 50 armor pen) which chains
 ///   twice more (3 total hits).
+/// - Durendal (SwordWhip 4678): TagDamage 9 / 4s, buff 308 +25% whip speed; proc
+///   enabled on whip hit; next minion/sentry hit adds +30 flat damage and emits the
+///   TrueExcalibur sparkle burst, consuming the proc.
+/// - Starcrash (MeteorWhip 5476): TagDamage 2 / 4s; proc enabled on whip hit; next
+///   minion/sentry hit spawns Projectile 1037 meteor with damage (int)(calcDamage *
+///   1.33), which falls from 280px above the target and explodes on impact.
+/// - Constellation (ConstellationWhip 5479): TagDamage 15 / 15% crit / 8s; every
+///   tagged minion/sentry hit enables proc on the target; the next Constellation
+///   whip hit with an active proc spawns 6 Projectile 1039 stars along the whip
+///   swing (damage (int)(whipDamage * 2 * 0.22) each) and clears all tag-5479 procs.
 /// 3D mapping: all 2D pixel distances convert with 16 px = 0.5 world units;
 /// Eel lightning uses WhipLightningArcVisual cylinder beams; Firecracker / Flower
-/// / Possession projectiles use authentic sprites on fixed-Y HD2D billboards;
+/// / Possession / Starcrash / Constellation projectiles use authentic sprites on
+/// fixed-Y HD2D billboards; 2D radial/curl planes map to horizontal XZ planes;
 /// entity centers use GlobalPosition + 0.7 Y (project convention). Tag meta keys
 /// mirror the existing whip tag stack (expire = now + duration * durationMult)
 /// and add per-target proc keys invalidated by expiry/eviction/consumption.
@@ -74,11 +89,16 @@ public partial class Player
     public const int WhipEelPerTargetFlatDamage = 50;
     public const int WhipPossessionDamage = 20;
     public const int WhipPossessionMaxChain = 2;
+    public const int WhipSwordWhipFlatDamage = 30;
+    public const float WhipMeteorDamageMultiplier = 1.33f;
+    public const int WhipMeteorSpawnDistancePx = 280;
+    public const int WhipConstellationStarCount = 6;
+    public const float WhipConstellationStarDamageMultiplier = 0.44f;
     public const float WhipTagPxWorld = 0.5f / 16f;
 
     private static readonly HashSet<string> WhipProcEnabledItems = new()
     {
-        "FireWhip", "FlowerWhip", "EelWhip", "MoonLordWhip",
+        "SwordWhip", "FireWhip", "MeteorWhip", "FlowerWhip", "EelWhip", "MoonLordWhip",
     };
 
     public int WhipTagProcTotal { get; private set; }
@@ -94,6 +114,13 @@ public partial class Player
     public int MoonLordWhipProcSpawns { get; private set; }
     public int MoonLordWhipProcChainSpawns { get; private set; }
     public int MoonLordWhipProcHits { get; private set; }
+    public int SwordWhipProcs { get; private set; }
+    public int MeteorWhipProcs { get; private set; }
+    public int MeteorSpawns { get; private set; }
+    public int ConstellationProcs { get; private set; }
+    public int ConstellationTriggerCount { get; private set; }
+    public int ConstellationStarSpawns { get; private set; }
+    public int ConstellationLastStarCount { get; private set; }
     public int WhipProcSoundCount { get; private set; }
     public int WhipProcLastChainCount { get; private set; }
     public int WhipProcLastAddedFlatDamage { get; private set; }
@@ -119,6 +146,13 @@ public partial class Player
         MoonLordWhipProcSpawns = 0;
         MoonLordWhipProcChainSpawns = 0;
         MoonLordWhipProcHits = 0;
+        SwordWhipProcs = 0;
+        MeteorWhipProcs = 0;
+        MeteorSpawns = 0;
+        ConstellationProcs = 0;
+        ConstellationTriggerCount = 0;
+        ConstellationStarSpawns = 0;
+        ConstellationLastStarCount = 0;
         WhipProcSoundCount = 0;
         WhipProcLastChainCount = 0;
         WhipProcLastAddedFlatDamage = 0;
@@ -160,7 +194,7 @@ public partial class Player
 
     /// <summary>Called by ApplyWhipTagToTarget after the tag metadata is set.</summary>
     private void EnableWhipTagProcForTarget(Node target, string itemId, float expire,
-        int generation)
+        int generation, bool fromWhipHit = true)
     {
         if (target == null || !GodotObject.IsInstanceValid(target)) return;
         if (itemId == "ScytheWhip")
@@ -169,7 +203,16 @@ public partial class Player
             target.SetMeta("scythe_whip_tagged", true);
             target.SetMeta("scythe_whip_tag_expire", expire);
         }
-        if (!WhipProcEnabledItems.Contains(itemId)) return;
+        if (itemId == "ConstellationWhip")
+        {
+            // Vanilla WhipTagEffect_Constellation enables its proc from OnTaggedHit
+            // (minion/sentry hit), not from the whip projectile itself.
+            if (fromWhipHit) return;
+        }
+        else if (!WhipProcEnabledItems.Contains(itemId))
+        {
+            return;
+        }
         target.SetMeta("whip_tag_proc_" + itemId, true);
         target.SetMeta("whip_tag_proc_expire_" + itemId, expire);
         target.SetMeta("whip_tag_proc_gen_" + itemId, generation);
@@ -306,6 +349,26 @@ public partial class Player
                         plan.ProcsToConsume.Add(itemId);
                     }
                     break;
+                case "SwordWhip":
+                    if (IsWhipProcActiveOnTarget(target, itemId, now))
+                    {
+                        plan.SwordWhip = true;
+                        plan.AddedFlatDamage += WhipSwordWhipFlatDamage;
+                        plan.ProcsToConsume.Add(itemId);
+                    }
+                    break;
+                case "MeteorWhip":
+                    if (IsWhipProcActiveOnTarget(target, itemId, now))
+                    {
+                        plan.Meteor = true;
+                        plan.MeteorDamage = Math.Max(1,
+                            (int)((float)baseDamage * WhipMeteorDamageMultiplier));
+                        plan.ProcsToConsume.Add(itemId);
+                    }
+                    break;
+                case "ConstellationWhip":
+                    plan.ConstellationTagged = true;
+                    break;
                 case "MoonLordWhip":
                     if (IsWhipProcActiveOnTarget(target, itemId, now))
                     {
@@ -363,6 +426,9 @@ public partial class Player
         if (plan.Rainbow) SpawnKaleidoscopeProc(source, target);
         if (plan.Firecracker) SpawnFirecrackerExplosion(target, plan);
         if (plan.Flower) SpawnFlowerPetals(target, plan);
+        if (plan.SwordWhip) SpawnSwordWhipProc(target);
+        if (plan.Meteor) SpawnMeteorWhipProc(target, plan);
+        if (plan.ConstellationTagged) EnableConstellationProcOnTarget(target);
         if (plan.Possession) SpawnPossessionProc(target);
         for (int i = 0; i < plan.ProcsToConsume.Count; i++)
             ConsumeWhipProcOnTarget(target, plan.ProcsToConsume[i]);
@@ -370,6 +436,161 @@ public partial class Player
 
     private Main? GetWhipProcMain() =>
         _main ?? (IsInsideTree() ? GetTree()?.CurrentScene as Main : null);
+
+    private void SpawnSwordWhipProc(Entity target)
+    {
+        var main = GetWhipProcMain();
+        if (main != null)
+        {
+            Vector3 pos = target.GlobalPosition + Vector3.Up * 0.7f;
+            // Vanilla WhipTagEffect_SwordWhip.MegaSlash requests TrueExcalibur at
+            // a random point in the target hitbox (red/pink PrettySparkle pair).
+            entities.bosses.DeerclopsDustBurst.Spawn(main, pos, 4,
+                new Color(1.0f, 0.1f, 0.34f), 2.2f, 0.4f, 0.28f, 0.055f,
+                "whip_tag_true_excalibur_proc");
+            entities.bosses.DeerclopsDustBurst.Spawn(main, pos, 3,
+                new Color(1.0f, 0.55f, 0.82f), 1.6f, 0.35f, 0.26f, 0.045f,
+                "whip_tag_true_excalibur_proc");
+        }
+        SwordWhipProcs++;
+        WhipTagProcTotal++;
+    }
+
+    private void SpawnMeteorWhipProc(Entity target, WhipTagProcPlan plan)
+    {
+        var main = GetWhipProcMain();
+        if (main == null) return;
+        Vector3 center = target.GlobalPosition + Vector3.Up * 0.7f;
+        // Vanilla WhipTagEffect_Starcrash.SpawnMeteorWhipMeteorOn:
+        // spawn 8*35=280px above target, rotated +-45deg, velocity toward target
+        // at 8px/update. 3D chooses a random azimuth around Up.
+        float distance = WhipMeteorSpawnDistancePx * WhipTagPxWorld;
+        float lateral = distance * MathF.Sin(MathF.PI / 4f);
+        float vertical = distance * MathF.Cos(MathF.PI / 4f);
+        float azimuth = GD.Randf() * Mathf.Tau;
+        Vector3 spawn = center + new Vector3(Mathf.Cos(azimuth) * lateral,
+            vertical, Mathf.Sin(azimuth) * lateral);
+        Vector3 dir = center - spawn;
+        if (dir.LengthSquared() < 1e-5f) dir = Vector3.Down;
+        dir = dir.Normalized();
+        var meteor = new WhipMeteorProjectile
+        {
+            Name = "WhipMeteor1037",
+            OwnerPlayer = this,
+            Damage = Math.Max(1, plan.MeteorDamage),
+            Knockback = 0f,
+            TargetEntity = target,
+            VelocityPxPerUpdate = dir * WhipMeteorProjectile.SpeedPxPerUpdate,
+        };
+        main.AddChild(meteor);
+        meteor.GlobalPosition = spawn;
+        MeteorWhipProcs++;
+        MeteorSpawns++;
+        WhipTagProcTotal++;
+    }
+
+    private void EnableConstellationProcOnTarget(Entity target)
+    {
+        // Vanilla WhipTagEffect_Constellation.OnTaggedHit:
+        // owner.TagEffectStack.TryEnableProcOnNPC(5479, npcHit).
+        var info = GetWhipTagInfo("ConstellationWhip");
+        double now = Time.GetTicksMsec() * 0.001 + WhipTagTimeOffsetForTest;
+        float expire = (float)(now + info.DurationSeconds *
+            Equipment.TagEffectDurationMultiplier);
+        int generation = _whipTagGenerations.TryGetValue("ConstellationWhip", out int g)
+            ? g : 0;
+        EnableWhipTagProcForTarget(target, "ConstellationWhip", expire, generation,
+            fromWhipHit: false);
+        ConstellationProcs++;
+    }
+
+    /// <summary>
+    /// Vanilla Projectile.cs 12152-12157: a Constellation whip hit (projectile
+    /// 1034) on a target with an active 5479 proc spawns the whip-path stars and
+    /// calls TagEffectStack.RemoveAllProcs(5479). Called from AttackDispatch once
+    /// per whip hit target.
+    /// </summary>
+    public bool TryTriggerConstellationWhipProc(Node targetNode, int whipDamage,
+        float knockback)
+    {
+        if (targetNode is not Entity target || !GodotObject.IsInstanceValid(target))
+            return false;
+        double now = Time.GetTicksMsec() * 0.001 + WhipTagTimeOffsetForTest;
+        if (!IsWhipProcActiveOnTarget(target, "ConstellationWhip", now)) return false;
+        // ConstellationWhip_SpawnConstellationStarsTowards(targetNPC, damage * 2):
+        // starDamage = (int)((damage * 2) * 0.22f).
+        int starDamage = Math.Max(1,
+            (int)((float)whipDamage * 2f * 0.22f));
+        int spawned = SpawnConstellationStars(target, starDamage, knockback);
+        ClearAllWhipTagProcs("ConstellationWhip");
+        ConstellationTriggerCount++;
+        WhipTagProcTotal++;
+        return spawned > 0;
+    }
+
+    private int SpawnConstellationStars(Entity target, int starDamage, float knockback)
+    {
+        var main = GetWhipProcMain();
+        if (main == null) return 0;
+        Vector3 start = GlobalPosition + Vector3.Up * 1.0f;
+        Vector3 end = target.GlobalPosition + Vector3.Up * 0.7f;
+        Vector3 delta = end - start;
+        if (delta.LengthSquared() < 1e-4f) delta = Vector3.Forward;
+        Vector3 dir = delta.Normalized();
+        Vector3 side = Vector3.Up.Cross(dir);
+        if (side.LengthSquared() < 0.01f) side = Vector3.Right;
+        side = side.Normalized();
+        int spawned = 0;
+        // Vanilla FillWhipControlPoints uses 20 segments for projectile 1034;
+        // ConstellationWhip_SpawnConstellationStarsTowards loops i=2,5,8,11,14,17.
+        for (int i = 2; i < 20 - 1; i += 3)
+        {
+            float t = i / 20f;
+            Vector3 point = start + delta * t +
+                Vector3.Up * (MathF.Sin(t * MathF.PI) * 0.22f) +
+                side * (MathF.Sin(t * MathF.PI * 2f) * 0.10f);
+            float speedPx = 1f + (GD.Randf() * 2f - 1f) * 3f;
+            var star = new WhipConstellationStarProjectile
+            {
+                Name = $"WhipConstellationStar1039_{spawned}",
+                OwnerPlayer = this,
+                Damage = starDamage,
+                Knockback = knockback,
+                InitialTarget = target,
+                Ai1 = 0.02f + 0.09f * GD.Randf(),
+                VelocityPxPerUpdate = side * speedPx,
+            };
+            main.AddChild(star);
+            star.GlobalPosition = point;
+            spawned++;
+        }
+        ConstellationStarSpawns += spawned;
+        ConstellationLastStarCount = spawned;
+        return spawned;
+    }
+
+    private void ClearAllWhipTagProcs(string itemId)
+    {
+        // Vanilla TagEffectStack.RemoveAllProcs(tagType).
+        if (!IsInsideTree()) return;
+        var tree = GetTree();
+        if (tree == null) return;
+        string enabledKey = "whip_tag_proc_" + itemId;
+        string expireKey = "whip_tag_proc_expire_" + itemId;
+        foreach (string groupName in new[]
+        {
+            "enemy", "boss", "boss_part", "boss_minion", "lunar_enemy",
+            "moon_event_enemy", "npc",
+        })
+        {
+            foreach (Node node in tree.GetNodesInGroup(groupName))
+            {
+                if (node == null || !GodotObject.IsInstanceValid(node)) continue;
+                if (node.HasMeta(enabledKey)) node.SetMeta(enabledKey, false);
+                if (node.HasMeta(expireKey)) node.SetMeta(expireKey, 0.0);
+            }
+        }
+    }
 
     private void SpawnDarkHarvestLightning(Entity target, float tagDamageMultiplier)
     {

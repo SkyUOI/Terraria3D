@@ -665,8 +665,14 @@ public partial class Player
                 "TheHorsemansBlade" => 26f / 60f,
                 "ChristmasTreeSword" => 23f / 60f,
                 "NorthPole" => 0.50f,
+                // Vanilla DefaultToWhip useTime: 4678 Durendal 28, 4679 Morning Star 35,
+                // 4680 Dark Harvest 27 (ScytheWhip), 5473 Cobwhip 35, all others 30.
+                "SwordWhip" => 28f / 60f,
+                "MaceWhip" or "CobWhip" => 35f / 60f,
                 "ScytheWhip" => 27f / 60f,
-                "FireWhip" or "RainbowWhip" or "FlowerWhip" or "EelWhip" or "MoonLordWhip" => 30f / 60f,
+                "LeatherWhip" or "CoolWhip" or "FireWhip" or "ThornWhip" or "RainbowWhip" or
+                "BoneWhip" or "CorruptWhip" or "CrimsonWhip" or "MeteorWhip" or "FlowerWhip" or
+                "EelWhip" or "ConstellationWhip" or "MoonLordWhip" or "SlimeWhip" => 30f / 60f,
                 // Guided/homing core magic staves: vanilla useTime / 60.
                 "MagicMissile" => 22f / 60f,
                 "RainbowRod" => 25f / 60f,
@@ -1114,6 +1120,10 @@ public partial class Player
                         // Vanilla TagEffectStack.TryApplyTagToNPC (per-player maxTagEffects
                         // stack; keeps per-target timers for multiple stacked whip tags).
                         ApplyWhipTagToTarget(collider, selected.ItemId!);
+                        if (selected.ItemId == "ConstellationWhip" &&
+                            target is Entity constellationTarget)
+                            TryTriggerConstellationWhipProc(constellationTarget, damage,
+                                meleeKnockback);
                         whipHitsThisSwing++;
                     }
 

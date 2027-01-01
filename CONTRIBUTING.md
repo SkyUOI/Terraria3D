@@ -94,6 +94,8 @@ dotnet run --project /path/to/terraria-decompile-tool/src/TerrariaDecompileTool 
 
 3. Verify that `vanilla-source/decompiled/Terraria/Main.cs` and `vanilla-source/decompiled/Terraria/Localization/Content/en-US/Main.json` are accessible locally, and verify `git status` does not show `vanilla-source/`.
 
+   The tool also extracts and disassembles the vanilla D3D9 shaders into `vanilla-source/decompiled/Terraria/Content/` (`PixelShader`/`TileShader`/`ScreenShader`): each file has a `.effect` (raw extracted shader data) and a `.disasm` (fxc-style disassembly with CTAB constant tables). Use these as the authoritative reference when replicating vanilla rendering effects (e.g. screen tint/saturation passes in `PixelShader`); pass `--no-shaders` to skip.
+
 ### Keeping NPC base stats in sync after a vanilla update
 
 When `vanilla-source/` is replaced with a newer Terraria build (for example 1.4.6.3), regenerate the entity tables instead of hand-checking `resources/data/vanilla/entities.json`:

@@ -368,9 +368,11 @@ public partial class LunarEnemy
         if (orb == null) return;
         orb.ArcGravity = 0f;
         orb.DragPerSecond = 0f;
-        orb.HomingDelaySeconds = Ai097OrbHomingDelaySeconds;
-        orb.HomingTargetSpeed = Ai097OrbHomingSpeedPx * Ai097Pixel * 60f;
-        orb.HomingTurnRatePerSecond = Ai097OrbHomingTurnRate;
+        orb.HomingDelaySeconds = 0f;
+        orb.HomingTargetSpeed = 0f;
+        orb.HomingTurnRatePerSecond = 0f;
+        orb.VanillaProjectile574 = true;
+        orb.ParentEntity = this;
         Ai097OrbsSpawned++;
     }
 

@@ -129,6 +129,15 @@ public partial class BossHazardProjectile : Node3D
     /// <summary>Vanilla Projectile 836 Dandelion Seed AI_112 motion mode.</summary>
     public bool VanillaProjectile836 { get; set; }
     public bool VanillaProjectile539 { get; set; }
+    public bool VanillaProjectile574 { get; set; }
+    public bool Vanilla576Marker { get; set; }
+    public float Vanilla574Ai0 => _vanilla574State.Ai0;
+    public float Vanilla574VelocityXPx => _vanilla574State.VelocityXPx;
+    public float Vanilla574VelocityYScreenPx => _vanilla574State.VelocityYScreenPx;
+    public float Vanilla574Rotation => _vanilla574State.Rotation;
+    public int Vanilla574Frame => _vanilla574State.Frame;
+    public bool Vanilla574ParentKilled => _vanilla574ParentKilled;
+    public int Vanilla574ShotsFired => _vanilla574ShotsFired;
     public float Vanilla539Ai0 => _vanilla539State.Ai0;
     public float Vanilla539VelocityXPx => _vanilla539State.VelocityXPx;
     public float Vanilla539VelocityYScreenPx => _vanilla539State.VelocityYScreenPx;
@@ -380,6 +389,14 @@ public partial class BossHazardProjectile : Node3D
     private Vector3 _vanilla539LastParentPos;
     private bool _vanilla539Launched;
     private bool _vanilla539ParentLost;
+    private bool _vanilla574Initialized;
+    private float _vanilla574Accumulator;
+    private NebulaOrbAi102.State _vanilla574State;
+    private readonly NebulaOrbAi102.Events _vanilla574Events = new();
+    private bool _vanilla574HasParentPos;
+    private Vector3 _vanilla574LastParentPos;
+    private bool _vanilla574ParentKilled;
+    private int _vanilla574ShotsFired;
     private OmniLight3D? _light;
     private Hd2dSprite? _sprite;
     private Node3D? _model3d;
@@ -986,6 +1003,8 @@ public partial class BossHazardProjectile : Node3D
             StepVanillaProjectile836(dt);
         if (VanillaProjectile539)
             StepVanillaProjectile539(dt);
+        if (VanillaProjectile574)
+            StepVanillaProjectile574(dt);
         if (VanillaProjectile538 && !StepVanillaProjectile538(dt))
             return;
         if (VanillaProjectile573)
@@ -1034,7 +1053,8 @@ public partial class BossHazardProjectile : Node3D
             }
         }
         GlobalPosition = next;
-        if (!VanillaProjectile836 && !VanillaProjectile539 && _model3d != null &&
+        if (!VanillaProjectile836 && !VanillaProjectile539 &&
+            !VanillaProjectile574 && !Vanilla576Marker && _model3d != null &&
             GodotObject.IsInstanceValid(_model3d))
             _model3d.RotateY(dt * 2.2f);
 
@@ -1462,6 +1482,138 @@ public partial class BossHazardProjectile : Node3D
         var timer = new Timer { WaitTime = 0.24f, OneShot = true, Autostart = true };
         flash.AddChild(timer);
         timer.Timeout += flash.QueueFree;
+    }
+
+    private bool HasTerrainLineOfSight(Vector3 from, Vector3 to)
+    {
+        var space = GetWorld3D()?.DirectSpaceState;
+        if (space == null) return true;
+        _excludeRids.Clear();
+        if (TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer))
+            _excludeRids.Add(TargetPlayer.GetRid());
+        _rayQuery.From = from;
+        _rayQuery.To = to;
+        _rayQuery.Exclude = _excludeRids;
+        var hit = space.IntersectRay(_rayQuery);
+        return hit.Count == 0 ||
+            hit["collider"].AsGodotObject() is Entity;
+    }
+
+    /// <summary>Vanilla Projectile 574 AI_102 parent-follow and cyclic 576 firing.</summary>
+    private void StepVanillaProjectile574(float dt)
+    {
+        if (_vanilla574ParentKilled) return;
+        float pixel = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        if (!_vanilla574Initialized)
+        {
+            _vanilla574Initialized = true;
+            _vanilla574State = new NebulaOrbAi102.State
+            {
+                VelocityXPx = Velocity.X / (pixel * 60f),
+                VelocityYScreenPx = -Velocity.Y / (pixel * 60f),
+            };
+        }
+        _vanilla574Accumulator += dt * 60f;
+        int steps = (int)_vanilla574Accumulator;
+        if (steps <= 0) return;
+        _vanilla574Accumulator -= steps;
+        if (steps > 8) steps = 8;
+        var parent = ParentEntity as entities.enemies.LunarEnemy;
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        for (int step = 0; step < steps; step++)
+        {
+            bool parentActive = parent != null &&
+                GodotObject.IsInstanceValid(parent) &&
+                !parent.IsQueuedForDeletion() &&
+                !parent.IsDead &&
+                parent.TypeId == "NebulaBrain";
+            Vector3 parentPos = parentActive && parent != null
+                ? parent.GlobalPosition
+                : GlobalPosition;
+            float parentMoveX = 0f;
+            float parentMoveY = 0f;
+            if (parentActive)
+            {
+                if (!_vanilla574HasParentPos)
+                {
+                    _vanilla574HasParentPos = true;
+                    _vanilla574LastParentPos = parentPos;
+                }
+                else if (step == 0)
+                {
+                    Vector3 delta = parentPos - _vanilla574LastParentPos;
+                    parentMoveX = delta.X / pixel;
+                    parentMoveY = -delta.Y / pixel;
+                    _vanilla574LastParentPos = parentPos;
+                }
+            }
+            bool targetActive = TargetPlayer != null &&
+                GodotObject.IsInstanceValid(TargetPlayer);
+            Vector3 targetCenter = targetActive && TargetPlayer != null
+                ? TargetPlayer.GlobalPosition + Vector3.Up * 0.7f
+                : GlobalPosition;
+            bool canHit = targetActive && TargetPlayer != null &&
+                !TargetPlayer.IsDead &&
+                HasTerrainLineOfSight(GlobalPosition, targetCenter);
+            var ctx = new NebulaOrbAi102.Context
+            {
+                ParentActive = parentActive,
+                ParentCenterXPx = parentPos.X / pixel,
+                ParentCenterYScreenPx = -parentPos.Y / pixel,
+                ParentMoveXPx = parentMoveX,
+                ParentMoveYScreenPx = parentMoveY,
+                SelfCenterXPx = GlobalPosition.X / pixel,
+                SelfCenterYScreenPx = -GlobalPosition.Y / pixel,
+                TargetAvailable = targetActive,
+                TargetCenterXPx = targetCenter.X / pixel,
+                TargetCenterYScreenPx = -targetCenter.Y / pixel,
+                CanHitTarget = canHit,
+            };
+            _vanilla574State = NebulaOrbAi102.Step(
+                _vanilla574State, ctx, _vanilla574Events,
+                (min, max) => GD.RandRange(min, max - 1));
+            if (_vanilla574Events.ParentKilled)
+            {
+                _vanilla574ParentKilled = true;
+                QueueFree();
+                return;
+            }
+            if (_vanilla574Events.FollowShiftXPx != 0f ||
+                _vanilla574Events.FollowShiftYScreenPx != 0f)
+            {
+                GlobalPosition += new Vector3(
+                    _vanilla574Events.FollowShiftXPx * pixel,
+                    -_vanilla574Events.FollowShiftYScreenPx * pixel, 0f);
+            }
+            if (_vanilla574Events.Fire576)
+                SpawnVanilla576(main, pixel, _vanilla574Events.LaunchVelocityXPx,
+                    _vanilla574Events.LaunchVelocityYScreenPx);
+        }
+        Velocity = new Vector3(
+            _vanilla574State.VelocityXPx * pixel * 60f,
+            -_vanilla574State.VelocityYScreenPx * pixel * 60f, 0f);
+    }
+
+    private void SpawnVanilla576(Main? main, float pixel, float vxPx, float vyScreenPx)
+    {
+        if (main?.SpawnManager == null) return;
+        string diff = main.WorldDifficulty ?? "Classic";
+        int damage = diff is "Expert" or "Master" or "Legendary"
+            ? NebulaOrbAi102.ExpertDamage
+            : NebulaOrbAi102.ClassicDamage;
+        int updateSteps = NebulaOrbAi102.SpawnedExtraUpdates + 1;
+        Vector3 worldVelocity = new(
+            vxPx * updateSteps * pixel * 60f,
+            -vyScreenPx * updateSteps * pixel * 60f, 0f);
+        var projectile = main.SpawnManager.SpawnHostileProjectile(
+            GlobalPosition, worldVelocity, new Color(0.7f, 0.3f, 0.9f),
+            damage, 0.18f, NebulaOrbAi102.SpawnedLifeTicks / 60f,
+            TargetPlayer, "", 1, pixel, 0f, false, "NebulaBrain", this);
+        if (projectile == null) return;
+        projectile.Vanilla576Marker = true;
+        projectile.ArcGravity = 0f;
+        projectile.DragPerSecond = 0f;
+        _vanilla574ShotsFired++;
     }
 
     /// <summary>Vanilla Projectile 539 AI_102 parent-follow then launch steering.</summary>

@@ -86,8 +86,13 @@ func test_ai097_nebula_brain_orb_spawn_teleport_and_vanish() -> void:
 		assert_int(int(orb.Damage)).is_equal(65)
 		assert_float(float(orb.LifeSeconds)).is_equal_approx(10.0, 0.01)
 		assert_int(int(orb.SpriteFrames)).is_equal(2)
-		assert_float(float(orb.HomingDelaySeconds)).is_equal_approx(3.0, 0.01)
-		assert_float(float(orb.HomingTargetSpeed)).is_equal_approx(15.0, 0.05)
+		assert_bool(bool(orb.VanillaProjectile574)).override_failure_message(
+			"Projectile 574 should run vanilla AI_102 follow/fire mode").is_true()
+		assert_object(orb.ParentEntity).override_failure_message(
+			"Projectile 574 must reference parent Nebula Brain 420").is_same(brain)
+		assert_float(float(orb.HomingDelaySeconds)).is_equal_approx(0.0, 0.01)
+		assert_float(float(orb.HomingTargetSpeed)).is_equal_approx(0.0, 0.05)
+		assert_float(float(orb.HomingTurnRatePerSecond)).is_equal_approx(0.0, 0.1)
 		assert_bool(bool(orb.DisableTerrainCollision)).is_true()
 		assert_float(orb.Velocity.length()).is_greater(0.0)
 		assert_float(orb.Velocity.y).is_less_equal(0.0001)

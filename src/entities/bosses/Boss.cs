@@ -147,21 +147,7 @@ public partial class Boss : Entity
     private MeshInstance3D? _queenGemMesh;
 
     // Betsy (NPC 551) vanilla AI_110 state machine state.
-    private float _betsyBaseDamage;
-    private int _betsyBaseDefense;
     private bool _betsyStatsCaptured;
-    private int _betsyState;
-    private float _betsyStateTimer;
-    private int _betsyAttackIndex;
-    private Vector3 _betsyVelocity;
-    private Vector3 _betsyFacing = Vector3.Right;
-    private Vector3 _betsyDashDirection = Vector3.Forward;
-    private Vector3 _betsyFireballDirection = Vector3.Forward;
-    private Vector3 _betsyBreathDirection = Vector3.Right;
-    private bool _betsyFlameSpawned;
-    private int _betsyFireballsThisVolley;
-    private int _betsySubPhase;
-    private int _betsySubTimer;
     private float _betsyAnimClock;
     private int _betsyLastFrame = -1;
     private MeshInstance3D? _betsyWingLeft;
@@ -410,8 +396,8 @@ public partial class Boss : Entity
     public int DeerclopsTeleports { get; private set; }
     public float DeerclopsTimeLeftTicks => _deerTimeLeftTicks;
     public float DeerclopsHalfHeight => _deerHalfHeight;
-    public int BetsyState => _betsyState;
-    public int BetsyAttackIndex => _betsyAttackIndex;
+    public int BetsyState => _ai110Active ? (int)_ai110State.Ai0 : 0;
+    public int BetsyAttackIndex => _ai110Active ? (int)_ai110State.Ai3 : 0;
     public string LastBetsyAttack { get; private set; } = string.Empty;
     public int BetsyAttackCount { get; private set; }
     public int BetsyFireballsSpawned { get; private set; }
@@ -419,9 +405,16 @@ public partial class Boss : Entity
     public int BetsyWyvernsSpawned { get; private set; }
     public int BetsyCircleAttacks { get; private set; }
     public int BetsyWingFrame => _betsyWingFrame;
-    public Vector3 BetsyFacingDirection => _betsyBreathDirection;
-    public Vector3 BetsyBreathOrigin => GlobalPosition + _betsyFacing * (102f * 0.03125f) - Vector3.Up * (30f * 0.03125f);
-    public int BetsyAttackCycleIndex { get => _betsyAttackIndex; set => _betsyAttackIndex = value; }
+    public Vector3 BetsyFacingDirection => Ai110BreathDirection3D();
+    public Vector3 BetsyBreathOrigin => Ai110BreathOrigin3D();
+    public int BetsyAttackCycleIndex
+    {
+        get => BetsyAttackIndex;
+        set
+        {
+            if (_ai110Active) _ai110State.Ai3 = value;
+        }
+    }
     public bool IsCelestialPillar => BossCatalog.IsCelestialPillar(TypeId);
     public int MaxShieldStrength => BossCatalog.CelestialShieldMax;
     public int ShieldStrength { get; private set; }
@@ -819,17 +812,7 @@ public partial class Boss : Entity
             CollisionMask = 0;
             CollisionLayer = 1;
             CaptureBetsyBaseStats();
-            _betsyState = 0;
-            _betsyStateTimer = 0f;
-            _betsyAttackIndex = 0;
-            _betsyVelocity = Vector3.Zero;
-            _betsyFacing = FlatTowardPlayer();
-            _betsySubPhase = 0;
-            _betsySubTimer = 0;
-            _betsyFlameSpawned = false;
-            _betsyFireballsThisVolley = 0;
-            _betsyLastFrame = -1;
-            _betsyWingFrame = -1;
+            InitializeAi110Betsy();
             SetupBetsyWings();
             UpdateBetsyWings();
             MainSprite?.ShowFrame(0);

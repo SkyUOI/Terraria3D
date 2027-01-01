@@ -213,6 +213,8 @@ public partial class BloodMoonFishingEnemy : Entity
         enemy.GlobalPosition = worldPos;
         if (npcId == 618)
             enemy.InitializeAi117(worldPos);
+        if (npcId == 619)
+            enemy.InitializeAi005Squid(worldPos);
         if (npcId == 621)
             enemy.InitializeBloodEelTrail(worldPos);
         if (flying)
@@ -331,7 +333,7 @@ public partial class BloodMoonFishingEnemy : Entity
                 TickFlyingFish(dt, to, dist);
                 break;
             case BloodMoonBehavior.FlyingSquid:
-                TickBloodSquid(dt, targetCenter, dist);
+                TickAi005BloodSquid(dt);
                 break;
             case BloodMoonBehavior.GroundShark:
                 TickHemogoblinShark(dt, targetCenter, to, dist);
@@ -394,48 +396,7 @@ public partial class BloodMoonFishingEnemy : Entity
         }
     }
 
-    // ── NPC 619 Blood Squid (AI_005 special) ─────────────────────────
-    private void TickBloodSquid(float dt, Vector3 targetCenter, float dist)
-    {
-        if (_state == 1)
-        {
-            _stateTimer -= dt;
-            Velocity *= Mathf.Exp(-dt * 2.1f);
-            if (_stateTimer <= 0f)
-                _state = 0;
-            MoveAndSlide();
-            return;
-        }
-        Vector3 hover = targetCenter + new Vector3(
-            Mathf.Cos(_animClock * 1.25f + 0.4f) * 3.2f,
-            5.9f,
-            Mathf.Sin(_animClock * 1.25f + 0.4f) * 3.2f);
-        Vector3 toHover = hover - GlobalPosition;
-        Vector3 desired = toHover.LengthSquared() > 0.0004f
-            ? toHover.Normalized() * Mathf.Min(MoveSpeed, toHover.Length() * 2.4f)
-            : Vector3.Zero;
-        Velocity = Velocity.Lerp(desired, 1f - Mathf.Exp(-dt * 3f));
-        MoveAndSlide();
-        _attackCooldown -= dt;
-        if (_attackCooldown <= 0f)
-        {
-            _attackCooldown = 2.0f;
-            if (dist < 12.5f)
-            {
-                FireBloodSquidShot(targetCenter);
-                _state = 1;
-                _stateTimer = 0.28f;
-                Velocity = -toHover.Normalized() * 6f + Vector3.Up * 2.2f;
-            }
-        }
-        _trailTimer -= dt;
-        if (_trailTimer <= 0f)
-        {
-            _trailTimer = 0.42f;
-            SpawnDust(1, DustColor(NpcId), 1.0f, 0.07f);
-        }
-    }
-
+    // ── NPC 619 Blood Squid (exact AI_005 special branch in Ai005Squid partial) ──
     private void FireBloodSquidShot(Vector3 targetCenter)
     {
         var main = GetTree()?.CurrentScene as Main;
@@ -657,6 +618,8 @@ public partial class BloodMoonFishingEnemy : Entity
         PlaySoundVariant(Data.HitSound);
         HurtSoundCount++;
         SpawnDust(2, DustColor(NpcId), 1.0f, 0.075f);
+        if (NpcId == 619)
+            _ai005SquidJustHit = true;
     }
 
     protected override bool ShouldPlayDefaultNpcHitSound => false;

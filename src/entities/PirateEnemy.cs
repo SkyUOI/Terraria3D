@@ -131,6 +131,7 @@ public partial class PirateEnemy : enemies.Enemy
     public float GhostAlpha => _ghostState.Alpha;
     public Vector3 PirateGhostVelocityPx => _ghostState.VelocityPx;
     public int GhostSpawnSoundCount { get; private set; }
+    public int GhostDespawnHitSoundCount { get; private set; }
     public bool GhostDespawned => _ghostSilentDespawn;
     public int AttackDamage { get; private set; }
     public int ShotDamage { get; private set; }
@@ -623,6 +624,14 @@ public partial class PirateEnemy : enemies.Enemy
         var main = GetTree()?.CurrentScene as Main;
         if (_ghostSilentDespawn)
         {
+            // Vanilla AI_122 invalid-target branch calls StrikeNPCNoInteraction(9999):
+            // NPC_Hit_1, HitEffect 50x dust 180 (scale 1.4 noGravity), checkDead
+            // NPC_Killed_6, without player interaction/rewards.
+            PlayEnemySound(HitSoundForNpc(NpcId));
+            GhostDespawnHitSoundCount++;
+            PlayEnemySound(DeathSoundForNpc(NpcId));
+            DeathSoundCount++;
+            SpawnDust(50, 180, 2.2f, 1.4f, true);
             main?.Network?.NotifyEntityDied(this);
             QueueFree();
             return;

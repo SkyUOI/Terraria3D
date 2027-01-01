@@ -134,10 +134,12 @@ func test_pirate_ghost_ai122_chase_fade_separation_and_despawn() -> void:
 	assert_float(float(ghost.GhostAlpha)).is_equal_approx(255.0, 0.001)
 	assert_bool(bool(ghost.GhostDespawned)).override_failure_message(
 		"Alpha 255 with no target should trigger 9999 no-interaction despawn").is_true()
+	assert_int(int(ghost.GhostDespawnHitSoundCount)).override_failure_message(
+		"StrikeNPCNoInteraction despawn should play NPC_Hit_1").is_equal(1)
 	assert_int(int(ghost.DeathSoundCount)).override_failure_message(
-		"Silent fade despawn should not play death sound").is_equal(0)
+		"StrikeNPCNoInteraction despawn checkDead should play NPC_Killed_6").is_equal(1)
 	assert_int(int(ghost.DustBurstsSpawned)).override_failure_message(
-		"Silent fade despawn should not spawn death dust").is_equal(0)
+		"StrikeNPCNoInteraction death HitEffect should spawn 50x dust 180").is_equal(1)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(not is_instance_valid(ghost) or ghost.is_queued_for_deletion()).override_failure_message(

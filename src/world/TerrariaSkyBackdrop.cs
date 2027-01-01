@@ -49,6 +49,8 @@ public partial class TerrariaSkyBackdrop : Node3D
 
     private MeshInstance3D? _dome;
     private ShaderMaterial? _material;
+    private Texture2D? _auroraTexture;
+    private float _auroraOverlayStrength;
     private readonly Dictionary<string, Texture2D> _panoramas = new(StringComparer.Ordinal);
     private readonly Texture2D?[] _moons = new Texture2D?[9];
 
@@ -121,6 +123,10 @@ public partial class TerrariaSkyBackdrop : Node3D
     public float StormBackgroundOverlayColorBoost { get; private set; } = 1.4f;
     public float StormBackgroundOverlayOpacityScale { get; private set; } = 0.2f;
     public bool HasOvercastTextures { get; private set; }
+    /// <summary>AuroraSky ribbon viewport texture composited inside the sky dome
+    /// before sun/clouds/panorama, so 3D terrain occludes it like vanilla sky.</summary>
+    public bool HasAuroraTexture => _auroraTexture != null;
+    public float AuroraOverlayStrength => _auroraOverlayStrength;
     /// <summary>Overcast cloudBG[0]/[1] composited inside the sky dome DrawSurfaceBG pass.</summary>
     public bool OvercastLayer2DReady => _material != null && HasOvercastTextures;
     public bool OvercastLayerVisible => _overcastVisible;
@@ -220,6 +226,9 @@ public partial class TerrariaSkyBackdrop : Node3D
         mat.SetShaderParameter("overcast_near_camera_offset", OvercastNearCameraOffset);
         if (LoadStyleTex("Sun") is { } sun)
             mat.SetShaderParameter("sun_texture", sun);
+        mat.SetShaderParameter("aurora_strength", _auroraOverlayStrength);
+        if (_auroraTexture != null)
+            mat.SetShaderParameter("aurora_tex", _auroraTexture);
 
         for (int i = 0; i < _moons.Length; i++)
             _moons[i] = LoadStyleTex($"Moon_{i}");
@@ -609,6 +618,25 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("storm_overlay_opacity_scale", StormBackgroundOverlayOpacityScale);
         _material.SetShaderParameter("storm_overlay_sky_tint",
             new Vector3(skyTint.R, skyTint.G, skyTint.B));
+    }
+
+    /// <summary>Assigns the offscreen AuroraSky ribbon texture (WeatherOverlay
+    /// SubViewport) and whether DrawAuroraSky currently passes night/moon-phase gates.
+    /// The sky dome shader samples it with SCREEN_UV at the correct sky layer behind
+    /// all 3D terrain instead of drawing a top-level screen overlay.</summary>
+    public void SetAuroraOverlay(Texture2D? texture, bool enabled)
+    {
+        if (texture != null && !ReferenceEquals(_auroraTexture, texture))
+        {
+            _auroraTexture = texture;
+            _material?.SetShaderParameter("aurora_tex", texture);
+        }
+        float strength = enabled && _auroraTexture != null ? 1f : 0f;
+        if (!Mathf.IsEqualApprox(strength, _auroraOverlayStrength))
+        {
+            _auroraOverlayStrength = strength;
+            _material?.SetShaderParameter("aurora_strength", strength);
+        }
     }
 
     public void SetMoonStyle(int style)

@@ -191,6 +191,9 @@ public partial class WeatherOverlay : Control
     public Texture2D? AuroraNoiseTextureForTest => _auroraNoiseTexture;
     public Texture2D? AuroraShapeTextureForTest => _auroraShapeTexture;
     public bool AuroraLayerReadyForTest => _auroraLayer != null && _auroraMaterial != null;
+    public bool AuroraViewportReadyForTest => _auroraViewport != null && _auroraLayer != null;
+    public bool AuroraSkyBackdropDrawEnabledForTest { get; private set; }
+    public Vector2I AuroraViewportSizeForTest => _auroraViewport?.Size ?? Vector2I.Zero;
     public int AuroraRibbonCountForCurrentPhase
     {
         get
@@ -288,24 +291,112 @@ public partial class WeatherOverlay : Control
             _auroraMaterial.SetShaderParameter("noise_tex", _auroraNoiseTexture);
         if (_auroraShapeTexture != null)
             _auroraMaterial.SetShaderParameter("shape_tex", _auroraShapeTexture);
+        _auroraViewport = new SubViewport
+        {
+            Name = "AuroraSkyViewport",
+            Size = new Vector2I(512, 512),
+            TransparentBg = true,
+            Disable3D = true,
+            HandleInputLocally = false,
+            RenderTargetClearMode = SubViewport.ClearMode.Always,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        AddChild(_auroraViewport);
         _auroraLayer = new Control
         {
             Name = "AuroraSkyLayer",
             MouseFilter = MouseFilterEnum.Ignore,
-            ShowBehindParent = true,
             Material = _auroraMaterial,
+            Position = Vector2.Zero,
+            Size = new Vector2(512f, 512f),
         };
-        AddChild(_auroraLayer);
-        MoveChild(_auroraLayer, 0);
+        _auroraViewport.AddChild(_auroraLayer);
         _auroraLayer.Draw += DrawAuroraLayer;
     }
 
     private void DrawAuroraLayer()
     {
         if (_auroraLayer == null) return;
-        Vector2 viewport = Size;
+        Vector2 viewport = _auroraLayer.Size;
+        if (viewport.X <= 1f || viewport.Y <= 1f) viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
         DrawAuroraSky(viewport);
+    }
+
+    /// <summary>Current-frame AuroraSky.Draw gate: night, moon-phase drawable, and
+    /// effective night-edge opacity > 0.01. Also refreshes vanilla _lastSkyColor used
+    /// by AuroraSky.ModifyTileColor from the first ribbon sample point (i=0, num9=19).</summary>
+    private bool AuroraShouldDrawNow(out float drawOpacity)
+    {
+        drawOpacity = 0f;
+        var cycle = Manager?.MainScene?.DayCycleNode;
+        if (cycle == null || !cycle.IsNight || _auroraOpacity <= 0f) return false;
+        drawOpacity = ComputeAuroraDrawOpacity((float)cycle.Minutes, _auroraOpacity);
+        if (drawOpacity <= 0.01f) return false;
+        int phase = NormalizeMoonPhase(cycle.MoonPhase);
+        if (AuroraRibbonCountForMoonPhase(phase) == 0) return false;
+        _lastAuroraSkyColor = ComputeAuroraSampleSkyColor(phase);
+        return true;
+    }
+
+    private Color ComputeAuroraSampleSkyColor(int moonPhase)
+    {
+        float num5 = _auroraGlobalSeconds / 60f;
+        float num10 = 19f / 140f;
+        float hue = (float)((double)num5 +
+            Math.Cos((double)num10 * Math.PI * 2.0) * 0.1) % 1f;
+        return AuroraHslToRgb(hue, AuroraSaturationForMoonPhase(moonPhase), 0.5f);
+    }
+
+    /// <summary>Updates the offscreen Aurora viewport and hands its texture to the
+    /// sky dome, which composites it behind 3D terrain instead of over the world.</summary>
+    private void UpdateAuroraViewport(Vector2 viewport)
+    {
+        bool shouldDraw = AuroraShouldDrawNow(out _);
+        AuroraSkyBackdropDrawEnabledForTest = shouldDraw;
+        if (_auroraViewport != null)
+        {
+            int w = Mathf.Max(1, Mathf.RoundToInt(viewport.X));
+            int h = Mathf.Max(1, Mathf.RoundToInt(viewport.Y));
+            var desired = new Vector2I(w, h);
+            if (_auroraViewport.Size != desired) _auroraViewport.Size = desired;
+            if (_auroraLayer != null)
+            {
+                _auroraLayer.Size = new Vector2(w, h);
+                _auroraLayer.Visible = shouldDraw;
+                if (shouldDraw) _auroraLayer.QueueRedraw();
+            }
+            _auroraViewport.RenderTargetUpdateMode = shouldDraw
+                ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+            _auroraMaterial?.SetShaderParameter("u_time", _auroraGlobalSeconds);
+        }
+        var backdrop = Manager?.MainScene?.DayCycleNode?.SkyBackdrop;
+        backdrop?.SetAuroraOverlay(_auroraViewport?.GetTexture(), shouldDraw);
+    }
+
+    /// <summary>Vanilla AuroraSky.ModifyTileColor: when opacity > 0 and MoonPhase !=
+    /// QuarterAtLeft, lerp tileColor toward _lastSkyColor (alpha 255) by opacity*intensity.</summary>
+    public Color ApplyAuroraTileColor(Color tileColor, float intensity)
+    {
+        if (_auroraOpacity <= 0f) return tileColor;
+        int phase = NormalizeMoonPhase(Manager?.MainScene?.DayCycleNode?.MoonPhase ?? 0);
+        if (phase == 3) return tileColor; // QuarterAtLeft
+        Color last = _lastAuroraSkyColor;
+        last.A = 1f;
+        return tileColor.Lerp(last, Mathf.Clamp(_auroraOpacity * intensity, 0f, 1f));
+    }
+
+    /// <summary>Vanilla Main.ApplyColorOfTheSkiesToTiles:
+    /// channel = (R + G + B + 7*channel) / 10 in byte space.</summary>
+    public static Color ComputeTileColorFromSkies(Color skies)
+    {
+        int r = Mathf.Clamp(Mathf.RoundToInt(skies.R * 255f), 0, 255);
+        int g = Mathf.Clamp(Mathf.RoundToInt(skies.G * 255f), 0, 255);
+        int b = Mathf.Clamp(Mathf.RoundToInt(skies.B * 255f), 0, 255);
+        int tr = (r + g + b + r * 7) / 10;
+        int tg = (r + g + b + g * 7) / 10;
+        int tb = (r + g + b + b * 7) / 10;
+        return new Color(tr / 255f, tg / 255f, tb / 255f, 1f);
     }
 
     private void UpdateAuroraState(float dt)
@@ -473,6 +564,7 @@ public partial class WeatherOverlay : Control
     private float _auroraOpacity;
     private float _auroraGlobalSeconds;
     private Color _lastAuroraSkyColor = Colors.Black;
+    private SubViewport? _auroraViewport;
     private Control? _auroraLayer;
     private ShaderMaterial? _auroraMaterial;
     private Texture2D? _auroraNoiseTexture;
@@ -645,6 +737,7 @@ public partial class WeatherOverlay : Control
             Size = viewport;
         }
         UpdateAuroraState(dt);
+        UpdateAuroraViewport(viewport);
         bool stormEffects = GameSettings.StormEffects;
         bool blizzard = stormEffects && Manager.BlizzardActive;
         float outsideWeather = Mathf.Clamp(Manager.OutsideWeatherEffectIntensity, 0f, 1f);
@@ -911,11 +1004,6 @@ public partial class WeatherOverlay : Control
         }
         SnowDustCount = snowCountAfter;
         SandDustCount = sandCountAfter;
-        if (_auroraLayer != null)
-        {
-            _auroraLayer.Size = viewport;
-            _auroraMaterial?.SetShaderParameter("u_time", _auroraGlobalSeconds);
-        }
         bool hasVisuals = blizzard || sandstorm || windy || slimeRain || eclipse || party ||
             _auroraActive ||
             BlizzardSkyOpacity > 0.001f || SandstormSkyOpacity > 0.001f ||
@@ -926,10 +1014,7 @@ public partial class WeatherOverlay : Control
             Manager.ActiveStormLightningWindupParticleCount > 0 ||
             _particles.Count > 0;
         if (hasVisuals || _hadVisuals)
-        {
             QueueRedraw();
-            _auroraLayer?.QueueRedraw();
-        }
         _hadVisuals = hasVisuals;
     }
 

@@ -18,6 +18,7 @@ uniform float far_sun_min_y = 32.0;
 uniform vec3 sun_light = vec3(1.0, 0.98, 0.94);
 uniform vec3 ambient_light = vec3(0.018, 0.022, 0.032);
 uniform vec3 sun_direction = vec3(0.0, -1.0, 0.0);
+uniform vec3 tile_color_tint = vec3(1.0);
 uniform sampler2D biome_tint_map : source_color, filter_linear, repeat_disable;
 uniform bool biome_tint_enabled = false;
 uniform vec2 biome_tint_origin = vec2(0.0);
@@ -120,6 +121,7 @@ void fragment() {
 	// Subtle micro-contrast only; primary variation now comes from authentic 3-variant vanilla tiles.
 	vec3 base = pixel * COLOR.rgb * mix(0.98, 1.02, variation);
 	vec3 shaded = base * light;
+	shaded *= tile_color_tint;
 	if (horizon_fog_strength > 0.001) {
 		float dist = length(world_position - CAMERA_POSITION_WORLD);
 		float fog_t = smoothstep(horizon_fog_start, horizon_fog_end, dist) * horizon_fog_strength;

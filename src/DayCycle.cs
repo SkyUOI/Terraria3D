@@ -92,6 +92,10 @@ public partial class DayCycle : Node
     public Color SkyHorizonColorForTest => _sky?.SkyHorizonColor ?? Colors.Black;
     /// <summary>Vanilla Main.ColorOfTheSkies for current time/biome/weather (surface tint).</summary>
     public Color ColorOfTheSkies { get; private set; } = Colors.White;
+    /// <summary>ColorOfTheSkies before AuroraSky.ModifyTileColor(0.08f), for parity tests.</summary>
+    public Color UnmodifiedColorOfTheSkies { get; private set; } = Colors.White;
+    /// <summary>Vanilla Main.tileColor = ApplyColorOfTheSkiesToTiles(ColorOfTheSkies).</summary>
+    public Color TileColor => WeatherOverlay.ComputeTileColorFromSkies(ColorOfTheSkies);
     public TerrariaSkyBackdrop? SkyBackdrop => _backdrop;
     public string ActiveVisualBiome => _currentVisualBiome;
 
@@ -328,13 +332,35 @@ public partial class DayCycle : Node
         }
         if (WorldPlan.RemixTerrainActive)
             c = new Color(1f / 255f, 1f / 255f, 1f / 255f, 1f);
-        float lightning = GetParent() is Main { WorldEvents: { } events }
-            ? Mathf.Clamp(events.LightningFlash, 0f, 1f)
+        // Vanilla Main.SetBackColor: HorizonRenderer.ModifyHorizonLight then
+        // AuroraSky.ModifyTileColor(ref bgColorToSet, 0.08f) before ColorOfTheSkies.
+        Color baseSkies = c;
+        if (GetParent() is Main { WorldEvents: { } events })
+            c = events.ApplyAuroraSkyTileColor(c, 0.08f);
+        UnmodifiedColorOfTheSkies = baseSkies;
+        UpdateAuroraBlockTileTint(baseSkies, c);
+        float lightning = GetParent() is Main { WorldEvents: { } lightningEvents }
+            ? Mathf.Clamp(lightningEvents.LightningFlash, 0f, 1f)
             : 0f;
         if (lightning > 0f)
             c = new Color(Mathf.Lerp(c.R, 1f, lightning), Mathf.Lerp(c.G, 1f, lightning),
                 Mathf.Lerp(c.B, 1f, lightning), 1f);
         return c;
+    }
+
+    /// <summary>Main.ApplyColorOfTheSkiesToTiles + tileColor ratio for 3D block tint.
+    /// Baseline (no aurora) maps to ratio 1,1,1; Aurora ModifyTileColor(0.08)
+    /// shifts the ratio toward _lastSkyColor exactly as Main.tileColor would.</summary>
+    private void UpdateAuroraBlockTileTint(Color baseSkies, Color tintedSkies)
+    {
+        Color baseTile = WeatherOverlay.ComputeTileColorFromSkies(baseSkies);
+        Color tintedTile = WeatherOverlay.ComputeTileColorFromSkies(tintedSkies);
+        Color ratio = new(
+            Mathf.Clamp(tintedTile.R / Mathf.Max(baseTile.R, 1f / 255f), 0f, 4f),
+            Mathf.Clamp(tintedTile.G / Mathf.Max(baseTile.G, 1f / 255f), 0f, 4f),
+            Mathf.Clamp(tintedTile.B / Mathf.Max(baseTile.B, 1f / 255f), 0f, 4f),
+            1f);
+        BlockPalette.SetTileColorTint(ratio);
     }
 
     // Main.cs background RGB reductions at full influence, in normalized color space.

@@ -2902,8 +2902,72 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	cycle.SetMoonPhaseForTest(0)
 	assert_int(int(events.AuroraOverlayRibbonCountForTest)).is_equal(3)
 	assert_bool(bool(events.AuroraLayerReadyForTest)).is_true()
+	assert_bool(bool(events.AuroraViewportReadyForTest)).is_true()
 	assert_object(events.AuroraNoiseTextureForTest).is_not_null()
 	assert_object(events.AuroraShapeTextureForTest).is_not_null()
+	# 1c-2. Aurora ribbons render into an offscreen SubViewport sampled by the sky
+	# dome behind 3D terrain (not a top-level overlay above the world).
+	events.SetAuroraGlobalSecondsForTest(27.0)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	assert_bool(bool(events.AuroraSkyBackdropDrawEnabledForTest)).is_true()
+	assert_bool(bool(events.SkyBackdropAuroraTextureReadyForTest)).is_true()
+	assert_float(float(events.SkyBackdropAuroraStrengthForTest)).is_equal_approx(1.0, 0.0001)
+	assert_int(events.AuroraViewportSizeForTest.x).is_greater(0)
+	assert_int(events.AuroraViewportSizeForTest.y).is_greater(0)
+	var sky_shader := FileAccess.get_file_as_string("res://src/world/terraria_sky_dome.gdshader")
+	assert_bool(sky_shader.contains("uniform sampler2D aurora_tex")).is_true()
+	assert_bool(sky_shader.contains("texture(aurora_tex, SCREEN_UV)")).is_true()
+	# QuarterAtLeft (phase 3) must not sample/draw the aurora backdrop.
+	cycle.SetMoonPhaseForTest(3)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	assert_bool(bool(events.AuroraSkyBackdropDrawEnabledForTest)).is_false()
+	assert_float(float(events.SkyBackdropAuroraStrengthForTest)).is_equal_approx(0.0, 0.0001)
+	cycle.SetMoonPhaseForTest(0)
+	events.AdvanceWeatherOverlayForTest(0.016)
+	assert_bool(bool(events.AuroraSkyBackdropDrawEnabledForTest)).is_true()
+	assert_float(float(events.SkyBackdropAuroraStrengthForTest)).is_equal_approx(1.0, 0.0001)
+	# 1c-3. AuroraSky.ModifyTileColor: Lerp(tileColor, _lastSkyColor, opacity*intensity)
+	# except QuarterAtLeft; SetBackColor applies it to ColorOfTheSkies at 0.08.
+	var last_sky_color: Color = events.AuroraOverlayLastSkyColorForTest
+	var last_opaque := Color(last_sky_color.r, last_sky_color.g, last_sky_color.b, 1.0)
+	var base_tile_color := Color(0.5, 0.4, 0.3, 1.0)
+	var expected_mod_008 := base_tile_color.lerp(last_opaque, 0.08)
+	var actual_mod_008: Color = events.ApplyAuroraTileColorForTest(base_tile_color, 0.08)
+	assert_float(actual_mod_008.r).is_equal_approx(expected_mod_008.r, 0.0001)
+	assert_float(actual_mod_008.g).is_equal_approx(expected_mod_008.g, 0.0001)
+	assert_float(actual_mod_008.b).is_equal_approx(expected_mod_008.b, 0.0001)
+	var expected_mod_1 := base_tile_color.lerp(last_opaque, 1.0)
+	var actual_mod_1: Color = events.ApplyAuroraTileColorForTest(base_tile_color, 1.0)
+	assert_bool(actual_mod_1.is_equal_approx(expected_mod_1)).is_true()
+	cycle.SetMinutes(0.0)
+	var base_skies: Color = cycle.UnmodifiedColorOfTheSkies
+	var expected_tinted_skies: Color = events.ApplyAuroraTileColorForTest(base_skies, 0.08)
+	assert_bool(cycle.ColorOfTheSkies.is_equal_approx(expected_tinted_skies)).override_failure_message(
+		"ColorOfTheSkies must include AuroraSky.ModifyTileColor(0.08)").is_true()
+	var base_tile_mapped: Color = events.ComputeTileColorFromSkiesForTest(base_skies)
+	var tinted_tile_mapped: Color = events.ComputeTileColorFromSkiesForTest(cycle.ColorOfTheSkies)
+	var tint_ratio: Color = events.BlockTileColorTintForTest
+	assert_float(tint_ratio.r).is_equal_approx(
+		tinted_tile_mapped.r / maxf(base_tile_mapped.r, 1.0 / 255.0), 0.01)
+	assert_float(tint_ratio.g).is_equal_approx(
+		tinted_tile_mapped.g / maxf(base_tile_mapped.g, 1.0 / 255.0), 0.01)
+	assert_float(tint_ratio.b).is_equal_approx(
+		tinted_tile_mapped.b / maxf(base_tile_mapped.b, 1.0 / 255.0), 0.01)
+	assert_bool(absf(tint_ratio.r - 1.0) + absf(tint_ratio.g - 1.0) +
+		absf(tint_ratio.b - 1.0) > 0.05).override_failure_message(
+			"Active aurora must tint 3D block tile color away from neutral white").is_true()
+	for block_shader_path in ["res://src/block_atlas.gdshader",
+			"res://src/block_atlas_cutout.gdshader",
+			"res://src/block_inactive.gdshader",
+			"res://src/block_voxel_prop.gdshader"]:
+		var block_shader := FileAccess.get_file_as_string(block_shader_path)
+		assert_bool(block_shader.contains("uniform vec3 tile_color_tint")).is_true()
+		assert_bool(block_shader.contains("shaded *= tile_color_tint")).is_true()
+	cycle.SetMoonPhaseForTest(3)
+	var quarter_mod: Color = events.ApplyAuroraTileColorForTest(base_tile_color, 0.08)
+	assert_bool(quarter_mod.is_equal_approx(base_tile_color)).override_failure_message(
+		"QuarterAtLeft must not apply AuroraSky.ModifyTileColor").is_true()
+	cycle.SetMoonPhaseForTest(0)
 	# 1d. Deactivate fades out 0.5/s and only clears active when opacity < 0.
 	events.SetRain(true)
 	events.SetBlizzardForTest(true)
@@ -2919,6 +2983,13 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	events.AdvanceWeatherOverlayForTest(0.05)
 	assert_bool(events.AuroraOverlayActiveForTest).is_false()
 	assert_float(events.AuroraOverlayOpacityForTest).is_equal_approx(0.0, 0.001)
+	assert_bool(bool(events.AuroraSkyBackdropDrawEnabledForTest)).is_false()
+	assert_float(float(events.SkyBackdropAuroraStrengthForTest)).is_equal_approx(0.0, 0.0001)
+	cycle.SetMinutes(0.0)
+	var reset_tint: Color = events.BlockTileColorTintForTest
+	assert_float(reset_tint.r).is_equal_approx(1.0, 0.001)
+	assert_float(reset_tint.g).is_equal_approx(1.0, 0.001)
+	assert_float(reset_tint.b).is_equal_approx(1.0, 0.001)
 	events.SetRain(false)
 	events.SetBlizzardForTest(false)
 	events.SetRain(true)

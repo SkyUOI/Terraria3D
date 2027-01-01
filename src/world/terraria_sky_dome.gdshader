@@ -25,6 +25,10 @@ uniform float overcast_near_camera_offset = 0.5;
 uniform vec3 overcast_tint = vec3(1.0, 1.0, 1.0);
 uniform sampler2D sun_texture : source_color, filter_nearest, repeat_disable;
 uniform sampler2D moon_texture : source_color, filter_nearest, repeat_disable;
+// AuroraSky ribbon viewport texture (WeatherOverlay SubViewport) drawn into the sky
+// layer before sun/moon/clouds/panoramas, so terrain occludes it naturally.
+uniform sampler2D aurora_tex : source_color, filter_linear, repeat_disable;
+uniform float aurora_strength = 0.0;
 uniform sampler2D pano_primary : source_color, filter_nearest, repeat_enable;
 uniform sampler2D pano_secondary : source_color, filter_nearest, repeat_enable;
 // Vanilla Overlays.Scene[Sandstorm/Blizzard] SimpleOverlay Landscape branch
@@ -139,6 +143,13 @@ void fragment() {
 	// 2. Twinkling night stars
 	if (!is_underworld) {
 		col += sample_stars(dir, az);
+	}
+
+	// 2b. AuroraSky ribbons rendered offscreen by WeatherOverlay; composited in the
+	// sky layer behind terrain, sun/moon, clouds and horizon panoramas.
+	if (!is_underworld && aurora_strength > 0.001 && underground_dim < 0.95) {
+		vec4 aurora = texture(aurora_tex, SCREEN_UV);
+		col += aurora.rgb * aurora_strength;
 	}
 
 	// 3. Authentic vanilla Sun.png & Moon_0..8.png celestial disc

@@ -887,6 +887,22 @@ public partial class WorldEventManager
     public float AuroraOverlayOpacityForTest => _weatherOverlay?.AuroraOpacity ?? 0f;
     public Color AuroraOverlayLastSkyColorForTest =>
         _weatherOverlay?.AuroraLastSkyColor ?? Colors.Black;
+    public bool AuroraSkyBackdropDrawEnabledForTest =>
+        _weatherOverlay?.AuroraSkyBackdropDrawEnabledForTest ?? false;
+    public bool AuroraViewportReadyForTest => _weatherOverlay?.AuroraViewportReadyForTest ?? false;
+    public Vector2I AuroraViewportSizeForTest =>
+        _weatherOverlay?.AuroraViewportSizeForTest ?? Vector2I.Zero;
+    public bool SkyBackdropAuroraTextureReadyForTest =>
+        MainScene?.DayCycleNode?.SkyBackdrop?.HasAuroraTexture == true;
+    public float SkyBackdropAuroraStrengthForTest =>
+        MainScene?.DayCycleNode?.SkyBackdrop?.AuroraOverlayStrength ?? 0f;
+    public Color ApplyAuroraTileColorForTest(Color color, float intensity) =>
+        _weatherOverlay?.ApplyAuroraTileColor(color, intensity) ?? color;
+    public Color ApplyAuroraSkyTileColor(Color color, float intensity) =>
+        _weatherOverlay?.ApplyAuroraTileColor(color, intensity) ?? color;
+    public Color ComputeTileColorFromSkiesForTest(Color skies) =>
+        WeatherOverlay.ComputeTileColorFromSkies(skies);
+    public Color BlockTileColorTintForTest => BlockPalette.TileColorTintForTest;
     public bool AuroraLayerReadyForTest => _weatherOverlay?.AuroraLayerReadyForTest ?? false;
     public Texture2D? AuroraNoiseTextureForTest => _weatherOverlay?.AuroraNoiseTextureForTest;
     public Texture2D? AuroraShapeTextureForTest => _weatherOverlay?.AuroraShapeTextureForTest;

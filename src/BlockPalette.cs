@@ -888,6 +888,20 @@ internal static partial class BlockPalette
         }
     }
 
+    private static Color _tileColorTint = Colors.White;
+    public static Color TileColorTintForTest => _tileColorTint;
+
+    /// <summary>AuroraSky.ModifyTileColor / Main.tileColor ratio applied to block
+    /// materials. The ratio is 1,1,1 when no sky tint is active and encodes the
+    /// vanilla lerp toward Aurora _lastSkyColor when the aurora is visible.</summary>
+    public static void SetTileColorTint(Color tint)
+    {
+        _tileColorTint = tint;
+        var value = new Vector3(tint.R, tint.G, tint.B);
+        foreach (var material in LightingMaterials)
+            material.SetShaderParameter("tile_color_tint", value);
+    }
+
     /// <summary>Update wind speed for gentle vanilla TilesSwayInWind flora animation.</summary>
     public static void SetWindSpeed(float windSpeed)
     {

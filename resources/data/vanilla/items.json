@@ -11819,7 +11819,7 @@
     },
     "DivingHelmet": {
       "displayName": "Diving Helmet",
-      "category": "Accessory",
+      "category": "Armor",
       "maxStack": 1,
       "defense": 2,
       "icon": "Item_268",
@@ -43492,7 +43492,7 @@
     },
     "SuspiciousLookingTentacle": {
       "displayName": "SuspiciousLookingTentacle",
-      "category": "Accessory",
+      "category": "Tool",
       "maxStack": 1,
       "icon": "Item_3577",
       "price": 500000,

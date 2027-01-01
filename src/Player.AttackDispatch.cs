@@ -93,6 +93,14 @@ public partial class Player
         // Vanilla Binoculars (1299) is a held tool, not an accessory and has no use action;
         // it only drives panning and the expanded spawn area while selected.
         if (selectedId == VanillaScopeRules.BinocularsItemId) return;
+        // Vanilla Suspicious Looking Tentacle (3577): useStyle 4, useTime/Animation 20,
+        // Item8; summons the buff-190 light pet (the 3D light pet follows while held).
+        if (selectedId == "SuspiciousLookingTentacle")
+        {
+            PlayItemUseOrSound(selectedId, "Item_8");
+            _useCooldown = Mathf.Max(_useCooldown, 20f / 60f);
+            return;
+        }
 
         // Smart Cursor item steps that use the resolved highlight instead of the camera ray
         // (Staff of Regrowth, grass seeds, Lawn Mower, Actuation Rod, paint tools).

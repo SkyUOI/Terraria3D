@@ -410,6 +410,9 @@ public partial class Player
     }
 
     public bool IsLightPetVisible() => SpecialEquip?.GetNodeOrNull<Node3D>("ShadowOrbPet")?.Visible == true;
+    public bool IsTentacleLightPetVisible() => SpecialEquip?.TentacleLightPetVisible == true;
+    public bool HasRainbowCursorEffect => Equipment.HasRainbowCursor;
+    public bool HasDivingHelmetEffect => Equipment.HasDivingHelmetEffect;
 
     private float QuiverVelocityMultiplier => Equipment.HasMagicQuiver ? 1.1f : 1f;
     private float QuiverKnockbackMultiplier => Equipment.HasMagicQuiver ? 1.1f : 1f;

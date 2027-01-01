@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Terraria3D;
@@ -348,11 +349,21 @@ public static class GameSettings
             DisplayServer.WindowSetVsyncMode(VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
     }
 
-    public static void ApplyCursor()
+    private static Image? _cursorShapeImage;
+    private static Image? _cursorOutlineImage;
+    private static Color _lastAppliedCursorColor = new(-1f, -1f, -1f, -1f);
+    public static Color LastAppliedCursorColorForTest => _lastAppliedCursorColor;
+
+    public static void ApplyCursor() => ApplyCursor(CursorColor);
+
+    /// <summary>Apply the vanilla composed cursor with an explicit fill color (Rainbow Cursor
+    /// override uses HSL(hue=GlobalTimeWrappedHourly * 0.25 % 1, s=1, l=0.5)).</summary>
+    public static void ApplyCursor(Color fillColor)
     {
+        _lastAppliedCursorColor = fillColor;
         if (DisplayServer.GetName() == "headless") return;
-        var shape = LocalAssets.RawImage("UI/Cursor_0");
-        var outline = LocalAssets.RawImage("UI/Cursor_11");
+        var shape = _cursorShapeImage ??= LocalAssets.RawImage("UI/Cursor_0");
+        var outline = _cursorOutlineImage ??= LocalAssets.RawImage("UI/Cursor_11");
         if (shape == null || outline == null) return;
         using var cursor = (Image)outline.Duplicate();
         using var fill = (Image)shape.Duplicate();
@@ -364,11 +375,49 @@ public static class GameSettings
             }
         for (int y = 0; y < fill.GetHeight(); y++)
             for (int x = 0; x < fill.GetWidth(); x++)
-                fill.SetPixel(x, y, fill.GetPixel(x, y) * CursorColor);
+                fill.SetPixel(x, y, fill.GetPixel(x, y) * fillColor);
         cursor.BlendRect(fill, new Rect2I(Vector2I.Zero, fill.GetSize()), new Vector2I(2, 2));
         var texture = ImageTexture.CreateFromImage(cursor);
         Input.SetCustomMouseCursor(texture, Input.CursorShape.Arrow, new Vector2(2, 2));
         Input.SetCustomMouseCursor(texture, Input.CursorShape.PointingHand, new Vector2(2, 2));
+    }
+
+    public static Color RainbowCursorColor(float globalTimeWrappedHourly)
+    {
+        float hue = globalTimeWrappedHourly * 0.25f % 1f;
+        if (hue < 0f) hue += 1f;
+        return HslToRgb(hue, 1f, 0.5f);
+    }
+
+    private static Color HslToRgb(float hue, float saturation, float luminosity)
+    {
+        byte r, g, b;
+        if (saturation == 0f)
+        {
+            byte v = (byte)Math.Round((double)luminosity * 255.0);
+            r = g = b = v;
+        }
+        else
+        {
+            double t2 = luminosity < 0.5f
+                ? luminosity * (1.0 + saturation)
+                : luminosity + saturation - luminosity * saturation;
+            double t1 = 2.0 * luminosity - t2;
+            r = (byte)Math.Round(Hue2Rgb(hue + 1.0 / 3.0, t1, t2) * 255.0);
+            g = (byte)Math.Round(Hue2Rgb(hue, t1, t2) * 255.0);
+            b = (byte)Math.Round(Hue2Rgb(hue - 1.0 / 3.0, t1, t2) * 255.0);
+        }
+        return new Color(r / 255f, g / 255f, b / 255f, 1f);
+    }
+
+    private static double Hue2Rgb(double c, double t1, double t2)
+    {
+        if (c < 0.0) c += 1.0;
+        if (c > 1.0) c -= 1.0;
+        if (6.0 * c < 1.0) return t1 + (t2 - t1) * 6.0 * c;
+        if (2.0 * c < 1.0) return t2;
+        if (3.0 * c < 2.0) return t1 + (t2 - t1) * (2.0 / 3.0 - c) * 6.0;
+        return t1;
     }
 
     private static void DetectSystemLanguage()

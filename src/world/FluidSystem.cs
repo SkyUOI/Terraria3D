@@ -1516,11 +1516,8 @@ public partial class FluidSystem : Node3D
         _ => -1,
     };
 
-    private bool PlayerHasDivingHelmet(Player player) =>
-        player.Equipment.HasAccessory("DivingHelmet") ||
-        player.Equipment.HasAccessory("DivingGear") ||
-        player.Equipment.HasAccessory("JellyfishDivingGear") ||
-        player.Equipment.HasAccessory("ArcticDivingGear");
+    /// <summary>Vanilla Player.UpdateEquips accDivingHelm: Diving Helmet or diving gear breathes 42 ticks per bubble.</summary>
+    public bool PlayerHasDivingHelmet(Player player) => player.Equipment.HasDivingHelmetEffect;
 
     /// <summary>Apply fluid physics &amp; status effects to the player every physics tick.</summary>
     public FluidType ProcessPlayerFluid(Player player, float dt)

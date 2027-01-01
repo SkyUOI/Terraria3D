@@ -779,6 +779,7 @@ public partial class MainGameUi : Control
         UpdateAchievementAdvisor();
         if (Player != null)
         {
+            UpdateRainbowCursor((float)delta);
             StepInventoryPulse((float)delta);
             StepCraftingStripAnimation((float)delta);
             Hearts.SetVitals(Player.Health, Player.HealthMax, Player.EffectiveMaxHealth);

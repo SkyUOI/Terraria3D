@@ -348,6 +348,35 @@ public class Equipment
         EnumerateActiveAccessories().Any(a => a != null && !a.IsEmpty && a.ItemId is
             "ApprenticeScarf" or "SquireShield" or "HuntressBuckler" or "MonkBelt");
 
+    /// <summary>Vanilla Player.UpdateEquips accDivingHelm: Diving Helmet head armor (268),
+    /// Diving Gear (394), Jellyfish Diving Gear (1860), Arctic Diving Gear (1861).</summary>
+    public bool HasDivingHelmetEffect =>
+        HeadArmor?.ItemId == "DivingHelmet" ||
+        HasAccessory("DivingGear") ||
+        HasAccessory("JellyfishDivingGear") ||
+        HasAccessory("ArcticDivingGear");
+
+    /// <summary>Vanilla Player.UpdateVisibleAccessory item 5075 sets hasRainbowCursor while
+    /// visible in a functional (not hidden) or vanity accessory slot.</summary>
+    public bool HasRainbowCursor
+    {
+        get
+        {
+            for (int i = 0; i < Accessories.Length; i++)
+            {
+                if (!IsAccessorySlotUsable(i) || HiddenAccessories[i]) continue;
+                var acc = Accessories[i];
+                if (!acc.IsEmpty && acc.ItemId == "RainbowCursor") return true;
+            }
+            for (int i = 0; i < VanityAccessories.Length; i++)
+            {
+                var acc = VanityAccessories[i];
+                if (!acc.IsEmpty && acc.ItemId == "RainbowCursor") return true;
+            }
+            return false;
+        }
+    }
+
     /// <summary>Vanilla Player.UpdateEquips first functional wingSlot found in active accessory slots.</summary>
     public bool TryGetActiveWing(out WingDefinition wing)
     {

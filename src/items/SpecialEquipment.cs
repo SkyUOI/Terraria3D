@@ -388,6 +388,16 @@ public partial class SpecialEquipmentController : Node3D
     // Light Pet state
     private Node3D _lightPetNode = null!;
     private float _petClock;
+    private Node3D _tentacleLightPetNode = null!;
+    private Hd2dSprite? _tentacleLightPetSprite;
+    private bool _tentacleLightPetPlaced;
+    private int _tentacleLightPetFrame;
+    private float _tentacleLightPetFrameCounter;
+    public bool TentacleLightPetVisible => _tentacleLightPetSprite?.Visible == true;
+    public string TentacleLightPetSpriteName => _tentacleLightPetSprite?.SpriteName ?? string.Empty;
+    public int TentacleLightPetFrameCount => _tentacleLightPetSprite?.TotalFrames ?? 4;
+    public int TentacleLightPetFrame => _tentacleLightPetFrame;
+    public Vector3 TentacleLightPetPosition => _tentacleLightPetNode?.GlobalPosition ?? Vector3.Zero;
 
     // Radio Thing (vanilla monolith 733 shader) viewport overlay.
     private CanvasLayer? _radioOverlay;
@@ -578,6 +588,10 @@ public partial class SpecialEquipmentController : Node3D
             ShadowEnabled = false,
         });
         AddChild(_lightPetNode);
+
+        // 3b. Suspicious Looking Tentacle Light Pet (vanilla Projectile 650, AI_124,
+        // 4-frame Projectile_650 sheet 32x42, 4-tick frame delay when speed > 6 px/tick).
+        SetupTentacleLightPet();
 
         // 4. Radio Thing (TileID 733 monolith) vanilla Sepia screen filter.
         _radioOverlay = new CanvasLayer
@@ -2096,7 +2110,7 @@ public partial class SpecialEquipmentController : Node3D
         if (IsMounted)
             UpdateMountVisualPositions();
 
-        // 3. Update Shadow Orb Light Pet
+        // 3. Update Shadow Orb and Suspicious Looking Tentacle Light Pets
         bool hasLightPet = HasItemOrEquip(Player.Equipment.LightPet, "ShadowOrb");
         _lightPetNode.Visible = hasLightPet;
         if (hasLightPet)
@@ -2108,6 +2122,7 @@ public partial class SpecialEquipmentController : Node3D
             else
                 _lightPetNode.GlobalPosition = _lightPetNode.GlobalPosition.Lerp(target, dt * 5f);
         }
+        UpdateTentacleLightPet(dt);
 
         // 4. Deerclops parity companions, Eyebrella rain, Radio Thing monolith + sepia.
         UpdateDeerclopsParity(dt);
@@ -2117,6 +2132,94 @@ public partial class SpecialEquipmentController : Node3D
         UpdateJunimoPet(dt);
         UpdateBossPets(dt);
         UpdateDeadCellsSwarmPet(dt);
+    }
+
+    private void SetupTentacleLightPet()
+    {
+        _tentacleLightPetNode = new Node3D { Name = "SuspiciousTentaclePet", Visible = false };
+        _tentacleLightPetSprite = new Hd2dSprite
+        {
+            Name = "SuspiciousTentacleSprite",
+            SpriteName = "Projectile_650",
+            TotalFrames = 4,
+            SheetColumns = 1,
+            SheetRows = 4,
+            IdleFrame = 0,
+            WalkStartFrame = 0,
+            WalkFrameCount = 4,
+            AnimationFps = 15f,
+            PixelWorldSize = 0.03125f,
+            BottomOffsetY = -42f * 0.03125f * 0.5f,
+            AlwaysAnimate = false,
+            Visible = false,
+        };
+        _tentacleLightPetSprite.AddChild(new OmniLight3D
+        {
+            Name = "TentacleLight",
+            LightColor = new Color(0.5f, 0.9f, 1.0f),
+            LightEnergy = 2.4f,
+            OmniRange = 11.0f,
+            ShadowEnabled = false,
+        });
+        _tentacleLightPetNode.AddChild(_tentacleLightPetSprite);
+        AddChild(_tentacleLightPetNode);
+        _tentacleLightPetNode.TopLevel = true;
+        _tentacleLightPetSprite.SetProcess(false);
+    }
+
+    private void UpdateTentacleLightPet(float dt)
+    {
+        if (Player == null || _tentacleLightPetNode == null || _tentacleLightPetSprite == null) return;
+        bool active = HasItemOrEquip(Player.Equipment.LightPet, "SuspiciousLookingTentacle");
+        if (_tentacleLightPetSprite.Visible != active)
+        {
+            _tentacleLightPetSprite.Visible = active;
+            _tentacleLightPetSprite.SetProcess(false);
+        }
+        _tentacleLightPetNode.Visible = active;
+        if (!active)
+        {
+            _tentacleLightPetFrame = 0;
+            _tentacleLightPetFrameCounter = 0f;
+            _tentacleLightPetPlaced = false;
+            _tentacleLightPetSprite.ShowFrame(0);
+            return;
+        }
+
+        Vector3 right = Player.GlobalTransform.Basis.X;
+        if (right.LengthSquared() < 0.001f) right = Vector3.Right;
+        right = right.Normalized();
+        // Vanilla AI_124 Projectile 650 target: MountedCenter + (30*direction, -20) px.
+        Vector3 target = Player.GlobalPosition + right * (30f * 0.03125f) + Vector3.Up * (20f * 0.03125f);
+        float ticks = Mathf.Clamp(dt * 60f, 0f, 4f);
+        Vector3 current = _tentacleLightPetNode.GlobalPosition;
+        float dist = target.DistanceTo(current);
+        float stepSpeedPx = 0f;
+        if (!_tentacleLightPetPlaced || dist > 31.25f)
+        {
+            current = target;
+            _tentacleLightPetPlaced = true;
+        }
+        else if (dist > 0.125f)
+        {
+            current += (target - current) * (1f - Mathf.Pow(0.9f, ticks));
+            stepSpeedPx = dist / 0.03125f * 0.1f;
+        }
+        else
+        {
+            current = target;
+        }
+        _tentacleLightPetNode.GlobalPosition = current;
+        if (stepSpeedPx > 6f)
+        {
+            _tentacleLightPetFrameCounter += ticks;
+            while (_tentacleLightPetFrameCounter >= 4f)
+            {
+                _tentacleLightPetFrameCounter -= 4f;
+                _tentacleLightPetFrame = (_tentacleLightPetFrame + 1) % 4;
+            }
+        }
+        _tentacleLightPetSprite.ShowFrame(_tentacleLightPetFrame);
     }
 
     private bool HasItemOrEquip(ItemStack equipSlot, string itemId) =>

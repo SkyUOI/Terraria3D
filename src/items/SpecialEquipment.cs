@@ -131,6 +131,11 @@ public partial class SpecialEquipmentController : Node3D
         ["ChilletIgnis"] = new(3f, 6.5f, 0.32f, 8.01f, 0.5f, AllDamageBonus: 0.1f),
         ["TrustyChillet"] = new(3f, 9f, 0.32f, 8.1f, 0.5f, AllDamageBonus: 0.1f),
         ["TrustyChilletIgnis"] = new(3f, 9f, 0.32f, 8.1f, 0.5f, AllDamageBonus: 0.1f),
+        // Vanilla Mount.Initialize mounts[12] Cute Fishron (Shrimpy Truffle):
+        // runSpeed 2, dashSpeed 1, acceleration 0.2, jumpSpeed 3, fallDamage 0,
+        // usesHover, flightTimeMax/fatigueMax 320, blockExtraJumps; +15% damage and
+        // doubled speed only while MountFishronSpecial is active.
+        ["CuteFishron"] = new(2f, 1f, 0.2f, 3f, 0f, 0, BlockExtraJumps: true, Hover: true, FlightTimeMax: 320),
     };
 
     private static readonly Dictionary<string, string> MountItemKinds = new()
@@ -146,6 +151,7 @@ public partial class SpecialEquipmentController : Node3D
         ["SpookyWoodMountItem"] = "SpookyWood",
         ["SantankMountItem"] = "Santank",
         ["QueenSlimeMountSaddle"] = "Pillion",
+        ["ShrimpyTruffle"] = "CuteFishron",
         ["WallOfFleshGoatMountItem"] = "Goat",
         ["GolfCart"] = "GolfCart",
         ["PaintedHorseSaddle"] = "PaintedHorse",
@@ -202,6 +208,7 @@ public partial class SpecialEquipmentController : Node3D
     public bool IsPillionMount => IsMounted && ActiveMountKind == "Pillion";
     public int ActiveMountType => !IsMounted ? -1 : ActiveMountKind switch
     {
+        "CuteFishron" => CuteFishronMountId,
         "Chillet" => 62,
         "ChilletIgnis" => 63,
         "TrustyChillet" => 64,
@@ -211,9 +218,16 @@ public partial class SpecialEquipmentController : Node3D
     public bool IsChilletMount => ActiveMountType is >= 62 and <= 65;
     public bool IsMinecartMount => IsMounted && CurrentMountStats.IsMinecart;
     public float MountJumpScale => IsMounted ? CurrentMountStats.JumpSpeed / 5.01f : 1f;
-    public float MountAccelerationMetersPerSecond2 => IsMounted ? CurrentMountStats.Acceleration * 60f : 4.8f;
+    public float MountAccelerationMetersPerSecond2 => IsMounted
+        ? CurrentMountStats.Acceleration * 60f *
+            (ActiveMountKind == "CuteFishron" && !IsCuteFishronSpecial ? 0.5f : 1f)
+        : 4.8f;
     public float MountFallDamageMultiplier => IsMounted ? CurrentMountStats.FallDamage : 1f;
-    public float MountAllDamageBonus => IsMounted ? CurrentMountStats.AllDamageBonus : 0f;
+    public float MountAllDamageBonus => IsMounted
+        ? (ActiveMountKind == "CuteFishron"
+            ? (IsCuteFishronSpecial ? CuteFishronSpecialDamageBonus : 0f)
+            : CurrentMountStats.AllDamageBonus)
+        : 0f;
     public int MountExtraFallBlocks => IsMounted ? CurrentMountStats.ExtraFall : 0;
     public bool MountConstantJump => IsMounted && CurrentMountStats.ConstantJump;
     public bool MountBlocksExtraJumps => IsMounted && CurrentMountStats.BlockExtraJumps;
@@ -613,6 +627,7 @@ public partial class SpecialEquipmentController : Node3D
         AddChild(_radioOverlay);
         SetupDeerclopsParity();
         SetupMoonEventCompanions();
+        SetupCuteFishronMount();
         SetupBetsyPet();
         SetupJunimoPet();
         SetupBossPets();
@@ -963,12 +978,13 @@ public partial class SpecialEquipmentController : Node3D
         {
             string mountSound = kind switch
             {
-                "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" => "Item_25",
+                "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" or "CuteFishron" => "Item_25",
                 "Scutlix" => "Item_90",
                 _ => "Double_Jump",
             };
             SoundManager.PlayLegacyNamedCue(mountSound);
         }
+        UpdateCuteFishronMount(0f);
         return true;
     }
 
@@ -1000,6 +1016,7 @@ public partial class SpecialEquipmentController : Node3D
         ["ChilletIgnis"] = "PalworldPetChilletIgnis",
         ["TrustyChillet"] = "PalworldMountTrustyChillet",
         ["TrustyChilletIgnis"] = "PalworldMountTrustyChilletIgnis",
+        ["CuteFishron"] = "ShrimpyTruffle",
     };
 
     private string KindForMountItem(string? itemId)
@@ -1056,7 +1073,7 @@ public partial class SpecialEquipmentController : Node3D
         string[] accessoryOrder =
         [
             "PirateShipMountItem", "PirateMinecart", "CosmicCarKey", "BrainScrambler",
-            "QueenSlimeMountSaddle", "SlimySaddle", "HoneyedGoggles", "BlessedApple",
+            "QueenSlimeMountSaddle", "ShrimpyTruffle", "SlimySaddle", "HoneyedGoggles", "BlessedApple",
             "WitchBroom", "ReindeerBells", "SpookyWoodMountItem", "SantankMountItem",
             "WallOfFleshGoatMountItem", "GolfCart", "PaintedHorseSaddle", "MajesticHorseSaddle",
             "DarkHorseSaddle", "WolfMountItem", "RatMountItem", "RollerSkatesBlueMountItem",
@@ -1116,6 +1133,7 @@ public partial class SpecialEquipmentController : Node3D
         bool scutlix = IsMounted && ActiveMountKind == "Scutlix";
         bool chillet = IsMounted && ActiveMountKind is "Chillet" or "TrustyChillet";
         bool chilletIgnis = IsMounted && ActiveMountKind is "ChilletIgnis" or "TrustyChilletIgnis";
+        bool cuteFishron = IsMounted && ActiveMountKind == "CuteFishron";
         if (_slimeMountMesh != null)
             _slimeMountMesh.Visible = false;
         if (_slimeMountSprite != null) _slimeMountSprite.Visible = slime;
@@ -1132,6 +1150,7 @@ public partial class SpecialEquipmentController : Node3D
         if (_scutlixMountSprite != null) _scutlixMountSprite.Visible = scutlix;
         if (_chilletMountSprite != null) _chilletMountSprite.Visible = chillet;
         if (_chilletIgnisMountSprite != null) _chilletIgnisMountSprite.Visible = chilletIgnis;
+        if (_cuteFishronMountSprite != null) _cuteFishronMountSprite.Visible = cuteFishron;
         UpdateMountVisualPositions();
         ApplyMoonEventMountVisuals();
     }
@@ -1160,6 +1179,7 @@ public partial class SpecialEquipmentController : Node3D
         if (_scutlixMountSprite?.Visible == true) _scutlixMountSprite.GlobalPosition = MountSpritePosition(p, 54f, 0.06f);
         if (_chilletMountSprite?.Visible == true) _chilletMountSprite.GlobalPosition = MountSpritePosition(p, 76f, 0.06f);
         if (_chilletIgnisMountSprite?.Visible == true) _chilletIgnisMountSprite.GlobalPosition = MountSpritePosition(p, 76f, 0.06f);
+        if (_cuteFishronMountSprite?.Visible == true) _cuteFishronMountSprite.GlobalPosition = MountSpritePosition(p, 78f, 0.08f);
         UpdateMinecartSlopeVisual();
     }
 
@@ -1324,7 +1344,7 @@ public partial class SpecialEquipmentController : Node3D
         PirateShipFlightTicks = Mathf.Max(0f, ticks);
     }
 
-    /// <summary>Hover flight for Bee / UFO / Witch Broom (vanilla Mount.Hover).</summary>
+    /// <summary>Hover flight for Bee / UFO / Witch Broom / Cute Fishron (vanilla Mount.Hover).</summary>
     public void UpdateMountHover(float dt, bool onFloor, bool jumpHeld, bool downHeld, ref Vector3 velocity)
     {
         if (!IsHoverMount) return;
@@ -1336,28 +1356,30 @@ public partial class SpecialEquipmentController : Node3D
             PirateShipFlightTicks = maxFuel;
             MountFatigue = 0f;
         }
+        // Vanilla Mount.Hover: type 12 non-special halves hover acceleration.
+        float hoverAccelScale = ActiveMountKind == "CuteFishron" && !IsCuteFishronSpecial ? 0.5f : 1f;
         bool canThrust = ignoreFatigue || PirateShipFlightTicks > 0f;
         if (jumpHeld && canThrust)
         {
-            velocity.Y = Mathf.MoveToward(velocity.Y, 5.6f, 30f * dt);
+            velocity.Y = Mathf.MoveToward(velocity.Y, 5.6f, 30f * hoverAccelScale * dt);
             MountHoverThrusting = true;
             if (!ignoreFatigue)
                 PirateShipFlightTicks = Mathf.Max(0f, PirateShipFlightTicks - dt * 60f);
         }
         else if (downHeld)
         {
-            velocity.Y = Mathf.MoveToward(velocity.Y, -6f, 30f * dt);
+            velocity.Y = Mathf.MoveToward(velocity.Y, -6f, 30f * hoverAccelScale * dt);
             MountHoverThrusting = false;
         }
         else if (!ignoreFatigue && PirateShipFlightTicks <= 0f)
         {
             MountFatigue = Mathf.Min(320f, MountFatigue + dt * 60f);
-            velocity.Y = Mathf.MoveToward(velocity.Y, -2.2f, 12f * dt);
+            velocity.Y = Mathf.MoveToward(velocity.Y, -2.2f, 12f * hoverAccelScale * dt);
             MountHoverThrusting = false;
         }
         else
         {
-            velocity.Y = Mathf.MoveToward(velocity.Y, 0f, 36f * dt);
+            velocity.Y = Mathf.MoveToward(velocity.Y, 0f, 36f * hoverAccelScale * dt);
             MountHoverThrusting = false;
         }
     }
@@ -1376,6 +1398,8 @@ public partial class SpecialEquipmentController : Node3D
             else if (ActiveMountKind == "Pillion")
                 raw += 2f;
         }
+        if (ActiveMountKind == "CuteFishron" && !IsCuteFishronSpecial)
+            raw *= 0.5f;
         return raw;
     }
 
@@ -2106,7 +2130,8 @@ public partial class SpecialEquipmentController : Node3D
             }
         }
 
-        // 2. Update Mount visuals.
+        // 2. Update Mount visuals and Cute Fishron special counter.
+        UpdateCuteFishronMount(dt);
         if (IsMounted)
             UpdateMountVisualPositions();
 

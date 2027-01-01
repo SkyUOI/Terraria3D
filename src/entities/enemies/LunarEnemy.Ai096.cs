@@ -75,6 +75,7 @@ public partial class LunarEnemy
         _ai096State = default;
         _ai096TickAccumulator = 0f;
         Ai096ProjectilesFired = 0;
+        CollisionMask = 1;
     }
 
     private static void Ai096SteerAxis(ref float velocity, float desired, float accel)
@@ -192,7 +193,25 @@ public partial class LunarEnemy
         _ai096State = StepAi096State(_ai096State, ctx);
         if (_ai096State.SpawnProjectile && target != null)
             SpawnAi096Projectile(target, _ai096State.ProjectileVelocityPx);
-        GlobalPosition += _ai096State.VelocityPx * Ai096Pixel;
+        Vector3 motion = _ai096State.VelocityPx * Ai096Pixel;
+        if (CollisionMask != 0)
+        {
+            var collision = MoveAndCollide(motion);
+            if (collision != null)
+            {
+                Vector3 normal = collision.GetNormal();
+                if (Mathf.Abs(normal.X) > 0.01f)
+                    _ai096State.VelocityPx.X *= -0.5f;
+                if (Mathf.Abs(normal.Y) > 0.01f)
+                    _ai096State.VelocityPx.Y *= -0.5f;
+                if (Mathf.Abs(normal.Z) > 0.01f)
+                    _ai096State.VelocityPx.Z *= -0.5f;
+            }
+        }
+        else
+        {
+            GlobalPosition += motion;
+        }
     }
 
     private void SpawnAi096Projectile(Player target, Vector3 velocityPx)
@@ -220,9 +239,11 @@ public partial class LunarEnemy
         if (projectile == null) return;
         projectile.ArcGravity = 0f;
         projectile.DragPerSecond = 0f;
-        projectile.HomingDelaySeconds = Ai096ProjectileHomingDelaySeconds;
-        projectile.HomingTargetSpeed = Ai096ProjectileHomingSpeedPx * Ai096Pixel * 60f;
-        projectile.HomingTurnRatePerSecond = Ai096ProjectileHomingTurnRate;
+        projectile.HomingDelaySeconds = 0f;
+        projectile.HomingTargetSpeed = 0f;
+        projectile.HomingTurnRatePerSecond = 0f;
+        projectile.VanillaProjectile539 = true;
+        projectile.ParentEntity = this;
         Ai096ProjectilesFired++;
     }
 

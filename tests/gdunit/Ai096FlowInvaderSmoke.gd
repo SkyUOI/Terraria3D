@@ -92,9 +92,13 @@ func test_ai096_flow_invader_hover_steering_and_projectile_539_spawn() -> void:
 		assert_int(int(orb.Damage)).is_equal(60)
 		assert_float(float(orb.LifeSeconds)).is_equal_approx(10.0, 0.01)
 		assert_int(int(orb.SpriteFrames)).is_equal(4)
-		assert_float(float(orb.HomingDelaySeconds)).is_equal_approx(3.5, 0.01)
-		assert_float(float(orb.HomingTargetSpeed)).is_equal_approx(30.0, 0.05)
-		assert_float(float(orb.HomingTurnRatePerSecond)).is_equal_approx(1000.0, 0.1)
+		assert_bool(bool(orb.VanillaProjectile539)).override_failure_message(
+			"Projectile 539 should run vanilla AI_102 parent-follow/launch mode").is_true()
+		assert_object(orb.ParentEntity).override_failure_message(
+			"Projectile 539 must reference parent NPC 407").is_same(invader)
+		assert_float(float(orb.HomingDelaySeconds)).is_equal_approx(0.0, 0.01)
+		assert_float(float(orb.HomingTargetSpeed)).is_equal_approx(0.0, 0.05)
+		assert_float(float(orb.HomingTurnRatePerSecond)).is_equal_approx(0.0, 0.1)
 		assert_float(float(orb.ArcGravity)).is_equal_approx(0.0, 0.0001)
 		assert_float(orb.Velocity.length()).is_greater(0.0)
 		assert_float(orb.Velocity.y).is_less_equal(0.0001)

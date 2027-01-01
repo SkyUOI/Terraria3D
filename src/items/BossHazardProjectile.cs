@@ -38,6 +38,8 @@ public partial class BossHazardProjectile : Node3D
     /// such as traps must never receive banner damage reduction.</summary>
     public string BannerSource { get; set; } = "";
     public Player? TargetPlayer { get; set; }
+    /// <summary>Owning NPC node for vanilla parent-follow projectiles (AI_102 539).</summary>
+    public Node? ParentEntity { get; set; }
     /// <summary>Host-assigned network id for multiplayer mirroring (0 = not networked).</summary>
     public long NetId { get; set; }
     /// <summary>True on clients for display-only mirrors spawned by the host snapshot/RPC.</summary>
@@ -126,6 +128,14 @@ public partial class BossHazardProjectile : Node3D
     public float Vanilla538Alpha => _vanilla538Alpha;
     /// <summary>Vanilla Projectile 836 Dandelion Seed AI_112 motion mode.</summary>
     public bool VanillaProjectile836 { get; set; }
+    public bool VanillaProjectile539 { get; set; }
+    public float Vanilla539Ai0 => _vanilla539State.Ai0;
+    public float Vanilla539VelocityXPx => _vanilla539State.VelocityXPx;
+    public float Vanilla539VelocityYScreenPx => _vanilla539State.VelocityYScreenPx;
+    public float Vanilla539Rotation => _vanilla539State.Rotation;
+    public int Vanilla539Frame => _vanilla539State.Frame;
+    public bool Vanilla539Launched => _vanilla539Launched;
+    public bool Vanilla539ParentLost => _vanilla539ParentLost;
     public float Vanilla836VelocityXPx => _vanilla836State.VelocityXPx;
     public float Vanilla836VelocityYScreenPx => _vanilla836State.VelocityYScreenPx;
     public float Vanilla836Rotation => _vanilla836State.Rotation;
@@ -362,6 +372,14 @@ public partial class BossHazardProjectile : Node3D
     private float _vanilla836Accumulator;
     private DandelionSeedAi112.State _vanilla836State;
     private bool _vanilla836FirstTickDust;
+    private bool _vanilla539Initialized;
+    private float _vanilla539Accumulator;
+    private StardustSeedAi102.State _vanilla539State;
+    private readonly StardustSeedAi102.Events _vanilla539Events = new();
+    private bool _vanilla539HasParentPos;
+    private Vector3 _vanilla539LastParentPos;
+    private bool _vanilla539Launched;
+    private bool _vanilla539ParentLost;
     private OmniLight3D? _light;
     private Hd2dSprite? _sprite;
     private Node3D? _model3d;
@@ -966,6 +984,8 @@ public partial class BossHazardProjectile : Node3D
             StepVanillaProjectile1001(dt);
         if (VanillaProjectile836)
             StepVanillaProjectile836(dt);
+        if (VanillaProjectile539)
+            StepVanillaProjectile539(dt);
         if (VanillaProjectile538 && !StepVanillaProjectile538(dt))
             return;
         if (VanillaProjectile573)
@@ -1014,7 +1034,7 @@ public partial class BossHazardProjectile : Node3D
             }
         }
         GlobalPosition = next;
-        if (!VanillaProjectile836 && _model3d != null &&
+        if (!VanillaProjectile836 && !VanillaProjectile539 && _model3d != null &&
             GodotObject.IsInstanceValid(_model3d))
             _model3d.RotateY(dt * 2.2f);
 
@@ -1442,6 +1462,88 @@ public partial class BossHazardProjectile : Node3D
         var timer = new Timer { WaitTime = 0.24f, OneShot = true, Autostart = true };
         flash.AddChild(timer);
         timer.Timeout += flash.QueueFree;
+    }
+
+    /// <summary>Vanilla Projectile 539 AI_102 parent-follow then launch steering.</summary>
+    private void StepVanillaProjectile539(float dt)
+    {
+        float pixel = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        if (!_vanilla539Initialized)
+        {
+            _vanilla539Initialized = true;
+            _vanilla539State = new StardustSeedAi102.State
+            {
+                VelocityXPx = Velocity.X / (pixel * 60f),
+                VelocityYScreenPx = -Velocity.Y / (pixel * 60f),
+            };
+        }
+        _vanilla539Accumulator += dt * 60f;
+        int steps = (int)_vanilla539Accumulator;
+        if (steps <= 0) return;
+        _vanilla539Accumulator -= steps;
+        if (steps > 8) steps = 8;
+        var parent = ParentEntity as entities.enemies.LunarEnemy;
+        for (int step = 0; step < steps; step++)
+        {
+            bool parentActive = parent != null &&
+                GodotObject.IsInstanceValid(parent) &&
+                !parent.IsQueuedForDeletion() &&
+                parent.TypeId == "StardustFlowInvader";
+            Vector3 parentPos = parentActive && parent != null
+                ? parent.GlobalPosition
+                : GlobalPosition;
+            float parentMoveX = 0f;
+            float parentMoveY = 0f;
+            if (parentActive)
+            {
+                if (!_vanilla539HasParentPos)
+                {
+                    _vanilla539HasParentPos = true;
+                    _vanilla539LastParentPos = parentPos;
+                }
+                else if (step == 0)
+                {
+                    Vector3 delta = parentPos - _vanilla539LastParentPos;
+                    parentMoveX = delta.X / pixel;
+                    parentMoveY = -delta.Y / pixel;
+                    _vanilla539LastParentPos = parentPos;
+                }
+            }
+            bool targetActive = TargetPlayer != null &&
+                GodotObject.IsInstanceValid(TargetPlayer);
+            Vector3 targetCenter = targetActive && TargetPlayer != null
+                ? TargetPlayer.GlobalPosition + Vector3.Up * 0.7f
+                : parentPos;
+            var ctx = new StardustSeedAi102.Context
+            {
+                ParentActive = parentActive,
+                ParentCenterXPx = parentPos.X / pixel,
+                ParentCenterYScreenPx = -parentPos.Y / pixel,
+                ParentMoveXPx = parentMoveX,
+                ParentMoveYScreenPx = parentMoveY,
+                SelfCenterXPx = GlobalPosition.X / pixel,
+                SelfCenterYScreenPx = -GlobalPosition.Y / pixel,
+                TargetCenterXPx = targetCenter.X / pixel,
+                TargetCenterYScreenPx = -targetCenter.Y / pixel,
+            };
+            _vanilla539State = StardustSeedAi102.Step(
+                _vanilla539State, ctx, _vanilla539Events,
+                (min, max) => GD.RandRange(min, max - 1));
+            if (_vanilla539Events.FollowShiftXPx != 0f ||
+                _vanilla539Events.FollowShiftYScreenPx != 0f)
+            {
+                GlobalPosition += new Vector3(
+                    _vanilla539Events.FollowShiftXPx * pixel,
+                    -_vanilla539Events.FollowShiftYScreenPx * pixel, 0f);
+            }
+            if (_vanilla539Events.ParentLost)
+                _vanilla539ParentLost = true;
+            if (_vanilla539Events.Launched)
+                _vanilla539Launched = true;
+        }
+        Velocity = new Vector3(
+            _vanilla539State.VelocityXPx * pixel * 60f,
+            -_vanilla539State.VelocityYScreenPx * pixel * 60f, 0f);
     }
 
     /// <summary>Vanilla Projectile 836 AI_112 wind/target steering.</summary>

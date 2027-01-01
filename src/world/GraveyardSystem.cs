@@ -40,6 +40,8 @@ public partial class GraveyardSystem : Node
     public int GraveyardTileCount { get; private set; }
     public bool ZoneActive { get; private set; }
     public float VisualIntensity { get; private set; }
+    /// <summary>Test hook to pin SceneState GraveyardVisualIntensity without placing furniture.</summary>
+    public float VisualIntensityOverrideForTest { get; set; } = -1f;
     public float FilterProgress { get; private set; }
     /// <summary>Normalized screen-space center corresponding to vanilla UseTargetPosition(metrics.Center).</summary>
     public Vector2 FilterTargetPosition { get; private set; } = new(0.5f, 0.5f);
@@ -146,9 +148,17 @@ public partial class GraveyardSystem : Node
     {
         float target = Mathf.Clamp(
             (GraveyardTileCount - TileMin) / (float)(TileMax - TileMin), 0f, 1f);
-        float rate = target > VisualIntensity ? VisualUpPerTick : VisualDownPerTick;
-        // SceneState calls MoveTowards once per 60 Hz tick.
-        VisualIntensity = Mathf.MoveToward(VisualIntensity, target, rate * Math.Max(0f, delta) * 60f);
+        if (VisualIntensityOverrideForTest >= 0f)
+        {
+            VisualIntensity = Mathf.Clamp(VisualIntensityOverrideForTest, 0f, 1f);
+        }
+        else
+        {
+            float rate = target > VisualIntensity ? VisualUpPerTick : VisualDownPerTick;
+            // SceneState calls MoveTowards once per 60 Hz tick.
+            VisualIntensity = Mathf.MoveToward(VisualIntensity, target,
+                rate * Math.Max(0f, delta) * 60f);
+        }
         FilterProgress = Mathf.Lerp(0f, FilterMaxProgress, VisualIntensity);
         UpdateFilterTargetPosition();
         if (_filterMaterial != null)

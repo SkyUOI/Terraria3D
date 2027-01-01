@@ -191,6 +191,7 @@ public partial class WeatherOverlay : Control
     public Texture2D? AuroraNoiseTextureForTest => _auroraNoiseTexture;
     public Texture2D? AuroraShapeTextureForTest => _auroraShapeTexture;
     public bool AuroraLayerReadyForTest => _auroraLayer != null && _auroraMaterial != null;
+    public string AuroraShaderCodeForTest => _auroraMaterial?.Shader?.Code ?? string.Empty;
     public bool AuroraViewportReadyForTest => _auroraViewport != null && _auroraLayer != null;
     public bool AuroraSkyBackdropDrawEnabledForTest { get; private set; }
     public Vector2I AuroraViewportSizeForTest => _auroraViewport?.Size ?? Vector2I.Zero;
@@ -281,7 +282,10 @@ public partial class WeatherOverlay : Control
                     float wisp = smoothstep(0.18, 0.88, n1 * 0.6 + n2 * 0.5);
                     vec2 shape_uv = vec2(UV.x + (n1 - 0.5) * 0.04, UV.y);
                     float rays = texture(shape_tex, shape_uv).r;
-                    float mask = rays * (0.20 + 0.95 * wisp);
+                    // Soft vertical ribbon edges (UV.y 0 lower .. 1 upper) approximate
+                    // the compiled Aurora pass's anti-aliased curtain silhouette.
+                    float edge = smoothstep(0.0, 0.22, UV.y) * smoothstep(1.0, 0.78, UV.y);
+                    float mask = rays * (0.20 + 0.95 * wisp) * mix(0.30, 1.0, edge);
                     COLOR.rgb = base.rgb * mask * 0.95;
                     COLOR.a = clamp(base.a * mask * 1.4, 0.0, 1.0);
                 }

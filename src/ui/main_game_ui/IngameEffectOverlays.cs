@@ -69,7 +69,8 @@ public partial class MainGameUi
                         vec2 n2 = texture(noise_tex, SCREEN_UV * vec2(1.35, 1.75) - t * 1.7).rg * 2.0 - 1.0;
                         float strength = u_intensity > 0.0 ? u_intensity : heat_strength;
                         vec2 offset = (n1 + n2) * 0.5 * vec2(0.0042, 0.0060) * strength;
-                        COLOR = texture(screen_texture, SCREEN_UV + offset);
+                        COLOR = texture(screen_texture,
+                            clamp(SCREEN_UV + offset, vec2(0.0), vec2(1.0)));
                     }
                     """,
             };

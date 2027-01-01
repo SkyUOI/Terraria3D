@@ -876,6 +876,45 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	assert_int(desert_sand).override_failure_message(
 		"DesertSandTileCount must subtract OceanSandTileCount with clamp 0").is_equal(
 			maxi(0, raw_sand - ocean_sand))
+	assert_bool(bool(events.SceneZoneBeach)).override_failure_message(
+		"Player above mapped oceanLevel inside ocean band must have ZoneBeach").is_true()
+	# Vanilla AggregateTileCounts exact Jungle/Mushroom tile lists (60/61/62/74/225/226
+	# and 70/71/72/528); Mud (59) is not a Jungle zone tile.
+	var mix_base := center + Vector3i(30, 25, 0)
+	var mix_cells := [mix_base, mix_base + Vector3i(1, 0, 0),
+		mix_base + Vector3i(2, 0, 0), mix_base + Vector3i(3, 0, 0),
+		mix_base + Vector3i(4, 0, 0), mix_base + Vector3i(5, 0, 0)]
+	for mc in mix_cells:
+		for dz in [-1, 0, 1]:
+			tool.set_voxel(mc + Vector3i(0, 0, dz), 0)
+	events.SetBlizzardForTest(false)
+	var base_jungle := int(events.PlayerJungleTileCount)
+	var base_mushroom := int(events.PlayerMushroomTileCount)
+	tool.set_voxel(mix_cells[0], int(world.GetBlockModel("JungleGrass"))) # TileID 60
+	tool.set_voxel(mix_cells[1], int(world.GetBlockModel("HiveBlock"))) # TileID 225
+	tool.set_voxel(mix_cells[2], int(world.GetBlockModel("Mud"))) # TileID 59 (not jungle)
+	tool.set_voxel(mix_cells[3], int(world.GetBlockModel("MushroomGrass"))) # TileID 70
+	tool.set_voxel(mix_cells[4], int(world.GetBlockModel("GlowingMushroomBlock"))) # TileID 72
+	tool.set_voxel(mix_cells[5], int(world.GetBlockModel("MushroomPlants"))) # TileID 71
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerJungleTileCount)).override_failure_message(
+		"JungleTileCount must count TileID 60 and 225 but not Mud 59").is_equal(base_jungle + 2)
+	assert_int(int(events.PlayerMushroomTileCount)).override_failure_message(
+		"MushroomTileCount must count TileID 70/71/72").is_equal(base_mushroom + 3)
+	# Vanilla ZoneBeach = oceanDepths(x,y): same ocean X band below oceanLevel is not beach.
+	var deep_y := probe_y - 120
+	assert_bool(bool(events.IsOceanSandVoxelForTest(ocean_x, deep_y, 0))).override_failure_message(
+		"Deep ocean-band row below oceanLevel must not be oceanDepths").is_false()
+	player.global_position = terrain.to_global(Vector3(ocean_x, deep_y, 0))
+	for _i in range(60):
+		await get_tree().physics_frame
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(events.SceneZoneBeach)).override_failure_message(
+		"Deep player below mapped oceanLevel must not have ZoneBeach").is_false()
+	player.global_position = terrain.to_global(Vector3(ocean_x, probe_y, 0))
+	for _i in range(30):
+		await get_tree().physics_frame
+	events.SetBlizzardForTest(false)
 	# 3D slab nearest-slice sampling: center Z has priority, then -Z, then +Z.
 	assert_int(int(events.ResolveNearestSliceModelForTest(3, 5, 7))).is_equal(3)
 	assert_int(int(events.ResolveNearestSliceModelForTest(0, 5, 7))).is_equal(5)
@@ -2746,6 +2785,28 @@ func test_background_style_desert_variants_transitions_and_gfx_quality() -> void
 		player.global_position = saved_pos
 		assert_int(events.PreferredBackgroundStyleForTest()).override_failure_message(
 			"Biome %s must prefer bgStyle %d" % [pair[0], pair[1]]).is_equal(int(pair[1]))
+	# Mixed SceneMetrics biome priority overrides the visual biome label:
+	# ZoneGlowshroom > ZoneDesert > ZoneHallow > ZoneCorrupt > ZoneCrimson >
+	# ZoneJungle > ZoneSnow > forest treeX variants (vanilla branch order).
+	cycle.ForceVisualBiomeForTest("Forest")
+	events.ClearSceneMetricsTileCountsForTest()
+	events.SetSceneMetricsMixedTileCountsForTest(140, 0, 0, 0)
+	assert_bool(bool(events.SceneZoneJungle)).is_true()
+	assert_int(events.PreferredBackgroundStyleForTest()).is_equal(3)
+	events.SetSceneMetricsMixedTileCountsForTest(139, 0, 0, 0)
+	assert_bool(bool(events.SceneZoneJungle)).is_false()
+	assert_bool(events.PreferredBackgroundStyleForTest() != 3).is_true()
+	events.SetSceneMetricsMixedTileCountsForTest(140, 100, 0, 0)
+	assert_bool(bool(events.SceneZoneGlowshroom)).is_true()
+	assert_int(events.PreferredBackgroundStyleForTest()).override_failure_message(
+		"ZoneGlowshroom must outrank ZoneJungle/ZoneDesert/ZoneHallow").is_equal(9)
+	events.SetSceneMetricsMixedTileCountsForTest(140, 99, 0, 0)
+	assert_bool(events.PreferredBackgroundStyleForTest() != 9).is_true()
+	events.SetSceneMetricsMixedTileCountsForTest(0, 0, 28, 12)
+	assert_bool(bool(events.SceneZoneGraveyard)).is_true()
+	assert_int(int(events.EffectiveSunflowerTileCount)).is_equal(12)
+	events.ClearSceneMetricsMixedTileCountsForTest()
+	assert_bool(bool(events.SceneZoneGraveyard)).is_false()
 
 	# Vanilla AggregateTileCounts normalizes Evil/Blood/Holy overlap.
 	var norm_counts: Vector3i = events.NormalizeSceneMetricCountsForTest(500, 400, 300)
@@ -2960,6 +3021,30 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(bool(events.AuroraViewportReadyForTest)).is_true()
 	assert_object(events.AuroraNoiseTextureForTest).is_not_null()
 	assert_object(events.AuroraShapeTextureForTest).is_not_null()
+	var aurora_shader_code := str(events.AuroraShaderCodeForTest)
+	assert_bool(aurora_shader_code.contains("noise_tex")).is_true()
+	assert_bool(aurora_shader_code.contains("shape_tex")).is_true()
+	assert_bool(aurora_shader_code.contains("smoothstep(0.0, 0.22, UV.y)")).is_true()
+	# Non-weather SceneState Graveyard: VisualIntensity >= 0.5 suppresses Aurora
+	# (SceneState: !isNight ? ... && Main.GraveyardVisualIntensity < 0.5f).
+	var graveyard = world.Graveyard
+	assert_object(graveyard).is_not_null()
+	graveyard.VisualIntensityOverrideForTest = 0.5
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_float(float(graveyard.VisualIntensity)).is_equal_approx(0.5, 0.001)
+	assert_float(float(graveyard.FilterProgress)).is_equal_approx(0.375, 0.001)
+	assert_bool(bool(events.AuroraActive)).override_failure_message(
+		"GraveyardVisualIntensity >= 0.5 must suppress Aurora Active gate").is_false()
+	graveyard.VisualIntensityOverrideForTest = 0.49
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(bool(events.AuroraActive)).override_failure_message(
+		"GraveyardVisualIntensity < 0.5 must permit Aurora").is_true()
+	graveyard.VisualIntensityOverrideForTest = 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	graveyard.VisualIntensityOverrideForTest = -1.0
 	# 1c-2. Aurora ribbons render into an offscreen SubViewport sampled by the sky
 	# dome behind 3D terrain (not a top-level overlay above the world).
 	events.SetAuroraGlobalSecondsForTest(27.0)
@@ -3249,6 +3334,9 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	for uniform_name in ["u_time", "u_intensity", "u_screen_resolution", "u_image_size0"]:
 		assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
 			"FilterHeatDistortion shader must mirror vanilla ScreenShaderData uniform %s" % uniform_name).is_true()
+	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(
+		"clamp(SCREEN_UV + offset")).override_failure_message(
+		"HeatDistortion UV offset must clamp to screen bounds").is_true()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))
 	assert_float(events.HeatDistortionIntensity).override_failure_message(
 		">=120 rows into bottom band must clamp to intensity 2").is_equal_approx(2.0, 0.01)

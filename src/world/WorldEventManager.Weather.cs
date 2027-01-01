@@ -466,7 +466,10 @@ public partial class WorldEventManager
         // Vanilla Main.GetPreferredBGStyleForPlayer order: ZoneBeach, ZoneGlowshroom,
         // ZoneDesert, ZoneHallow, ZoneCorrupt, ZoneCrimson, ZoneJungle, ZoneSnow,
         // then forest WorldGen.treeX[] variants 0 / 10 / 11 / 12.
-        if (biome is "Ocean" or "Beach" || WorldPlan.IsInOceanBandVoxelX(local.X))
+        bool beachZone = SceneZoneBeach ||
+            ((biome is "Ocean" or "Beach") &&
+                (Cycle == null || Cycle.CurrentDepth == DepthLayer.Surface));
+        if (beachZone)
         {
             if (SceneZoneHallow || biome == "Hallow") return 6;
             if (SceneZoneCorrupt || biome == "Corruption")
@@ -474,7 +477,8 @@ public partial class WorldEventManager
             if (SceneZoneCrimson || biome == "Crimson") return 8;
             return EffectiveHoneyBlockCount <= 400 ? 4 : 3;
         }
-        if (biome is "GlowingMushroom" or "Mushroom" or "Glowshroom") return 9;
+        if (SceneZoneGlowshroom || biome is "GlowingMushroom" or "Mushroom" or "Glowshroom")
+            return 9;
         bool desertZone = _playerInDesertBiome || biome == "Desert";
         if (desertZone)
         {
@@ -488,8 +492,9 @@ public partial class WorldEventManager
         if (SceneZoneCorrupt || biome == "Corruption")
             return EffectiveBloodTileCount <= EffectiveEvilTileCount ? 1 : 8;
         if (SceneZoneCrimson || biome == "Crimson") return 8;
-        if (biome == "Jungle") return 3;
-        if (biome is "Snow" or "Tundra" or "Ice" || _playerInSnowBiome) return 7;
+        if (SceneZoneJungle || biome == "Jungle") return 3;
+        if (SceneZoneSnow || biome is "Snow" or "Tundra" or "Ice" || _playerInSnowBiome)
+            return 7;
         float half = WorldPlan.IsBounded ? WorldPlan.BoundHalfX : WorldPlan.MacroHalfX * 3f;
         float normalizedX = (local.X + half) / (2f * half);
         var treeBounds = ComputeForestTreeBoundaries();
@@ -573,6 +578,15 @@ public partial class WorldEventManager
     private int _rawBloodTileCount;
     private int _rawHolyTileCount;
     private int _rawHoneyTileCount;
+    private int _playerJungleTileCount;
+    private int _playerMushroomTileCount;
+    private int _playerGraveyardTileCount;
+    private int _playerSunflowerTileCount;
+    private int _rawJungleTileCount;
+    private int _rawMushroomTileCount;
+    private int _rawGraveyardTileCount;
+    private int _rawSunflowerTileCount;
+    private bool _sceneMetricsPlayerInOceanDepth;
     private bool _playerBehindBackwall;
     private float _outsideWeatherEffectIntensityBackingValue = 1.1f;
     private static readonly Vector3I[] WallFaceNormals =
@@ -583,13 +597,24 @@ public partial class WorldEventManager
     public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
     public int PlayerRawSandTileCount => _playerRawSandTileCount;
     public int PlayerOceanSandTileCount => _playerOceanSandTileCount;
+    public int PlayerJungleTileCount => _playerJungleTileCount;
+    public int PlayerMushroomTileCount => _playerMushroomTileCount;
+    public int PlayerGraveyardTileCount => _playerGraveyardTileCount;
+    public int PlayerSunflowerTileCount => _playerSunflowerTileCount;
     public const int CorruptionTileThreshold = 300;
     public const int CrimsonTileThreshold = 300;
     public const int HallowTileThreshold = 125;
+    public const int JungleTileThreshold = 140;
+    public const int MushroomTileThreshold = 100;
+    public const int GraveyardTileThreshold = 28;
     public int EvilTileCountOverrideForTest { get; set; } = -1;
     public int BloodTileCountOverrideForTest { get; set; } = -1;
     public int HolyTileCountOverrideForTest { get; set; } = -1;
     public int HoneyBlockCountOverrideForTest { get; set; } = -1;
+    public int JungleTileCountOverrideForTest { get; set; } = -1;
+    public int MushroomTileCountOverrideForTest { get; set; } = -1;
+    public int GraveyardTileCountOverrideForTest { get; set; } = -1;
+    public int SunflowerTileCountOverrideForTest { get; set; } = -1;
     public int EffectiveEvilTileCount => EvilTileCountOverrideForTest >= 0
         ? EvilTileCountOverrideForTest : _playerEvilTileCount;
     public int EffectiveBloodTileCount => BloodTileCountOverrideForTest >= 0
@@ -598,9 +623,23 @@ public partial class WorldEventManager
         ? HolyTileCountOverrideForTest : _playerHolyTileCount;
     public int EffectiveHoneyBlockCount => HoneyBlockCountOverrideForTest >= 0
         ? HoneyBlockCountOverrideForTest : _playerHoneyBlockCount;
+    public int EffectiveJungleTileCount => JungleTileCountOverrideForTest >= 0
+        ? JungleTileCountOverrideForTest : _playerJungleTileCount;
+    public int EffectiveMushroomTileCount => MushroomTileCountOverrideForTest >= 0
+        ? MushroomTileCountOverrideForTest : _playerMushroomTileCount;
+    public int EffectiveGraveyardTileCount => GraveyardTileCountOverrideForTest >= 0
+        ? GraveyardTileCountOverrideForTest : _playerGraveyardTileCount;
+    public int EffectiveSunflowerTileCount => SunflowerTileCountOverrideForTest >= 0
+        ? SunflowerTileCountOverrideForTest : _playerSunflowerTileCount;
     public bool SceneZoneCorrupt => EffectiveEvilTileCount >= CorruptionTileThreshold;
     public bool SceneZoneCrimson => EffectiveBloodTileCount >= CrimsonTileThreshold;
     public bool SceneZoneHallow => EffectiveHolyTileCount >= HallowTileThreshold;
+    public bool SceneZoneSnow => EffectiveSnowTileCount >= SnowTileThreshold;
+    public bool SceneZoneGlowshroom => EffectiveMushroomTileCount >= MushroomTileThreshold;
+    public bool SceneZoneJungle => EffectiveJungleTileCount >= JungleTileThreshold &&
+        (Cycle == null || Cycle.CurrentDepth != DepthLayer.Underworld);
+    public bool SceneZoneGraveyard => EffectiveGraveyardTileCount >= GraveyardTileThreshold;
+    public bool SceneZoneBeach => _sceneMetricsPlayerInOceanDepth;
     public void SetSceneMetricsTileCountsForTest(int evil, int blood, int holy, int honey)
     {
         EvilTileCountOverrideForTest = Mathf.Max(0, evil);
@@ -614,6 +653,21 @@ public partial class WorldEventManager
         BloodTileCountOverrideForTest = -1;
         HolyTileCountOverrideForTest = -1;
         HoneyBlockCountOverrideForTest = -1;
+    }
+    public void SetSceneMetricsMixedTileCountsForTest(int jungle, int mushroom,
+        int graveyard, int sunflower = 0)
+    {
+        JungleTileCountOverrideForTest = Mathf.Max(0, jungle);
+        MushroomTileCountOverrideForTest = Mathf.Max(0, mushroom);
+        GraveyardTileCountOverrideForTest = Mathf.Max(0, graveyard);
+        SunflowerTileCountOverrideForTest = Mathf.Max(0, sunflower);
+    }
+    public void ClearSceneMetricsMixedTileCountsForTest()
+    {
+        JungleTileCountOverrideForTest = -1;
+        MushroomTileCountOverrideForTest = -1;
+        GraveyardTileCountOverrideForTest = -1;
+        SunflowerTileCountOverrideForTest = -1;
     }
     public Vector3I NormalizeSceneMetricCountsForTest(int evil, int blood, int holy)
     {
@@ -906,6 +960,8 @@ public partial class WorldEventManager
         WeatherOverlay.ComputeTileColorFromSkies(skies);
     public Color BlockTileColorTintForTest => BlockPalette.TileColorTintForTest;
     public bool AuroraLayerReadyForTest => _weatherOverlay?.AuroraLayerReadyForTest ?? false;
+    public string AuroraShaderCodeForTest =>
+        _weatherOverlay?.AuroraShaderCodeForTest ?? string.Empty;
     public Texture2D? AuroraNoiseTextureForTest => _weatherOverlay?.AuroraNoiseTextureForTest;
     public Texture2D? AuroraShapeTextureForTest => _weatherOverlay?.AuroraShapeTextureForTest;
     public int AuroraOverlayRibbonCountForTest =>
@@ -1806,6 +1862,11 @@ public partial class WorldEventManager
         _rawBloodTileCount = 0;
         _rawHolyTileCount = 0;
         _rawHoneyTileCount = 0;
+        _rawJungleTileCount = 0;
+        _rawMushroomTileCount = 0;
+        _rawGraveyardTileCount = 0;
+        _rawSunflowerTileCount = 0;
+        _sceneMetricsPlayerInOceanDepth = false;
         _rainSnowCoverage = 0f;
         var terrain = MainScene?.Terrain;
         if (terrain == null || player == null || !GodotObject.IsInstanceValid(player)) return;
@@ -1843,6 +1904,16 @@ public partial class WorldEventManager
         _playerBloodTileCount = blood;
         _playerHolyTileCount = holy;
         _playerHoneyBlockCount = _rawHoneyTileCount;
+        _playerJungleTileCount = _rawJungleTileCount;
+        _playerMushroomTileCount = _rawMushroomTileCount;
+        _playerGraveyardTileCount = Math.Max(0,
+            _rawGraveyardTileCount - _rawSunflowerTileCount / 2);
+        _playerSunflowerTileCount = _rawSunflowerTileCount;
+        var scanPlayerCell = new Vector3I(
+            Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        _sceneMetricsPlayerInOceanDepth = IsOceanDepthVoxel(
+            scanPlayerCell.X, scanPlayerCell.Y, scanPlayerCell.Z);
         // Vanilla SceneMetrics.BehindBackwall = tile.wall > 0 at the player tile.
         // 3D mapping: any background wall face adjacent to the player's voxel cell.
         _playerBehindBackwall = false;
@@ -1899,6 +1970,7 @@ public partial class WorldEventManager
     }
 
     private static sbyte[] _sceneMetricClassByModel = new sbyte[4096];
+    private static int[] _sceneMetricTileIdByModel = new int[4096];
     private static byte[] _sceneMetricClassKnown = new byte[4096];
 
     /// <summary>Vanilla SceneMetrics.AggregateTileCounts tile lists mapped to BlockPalette TileID:
@@ -1913,11 +1985,13 @@ public partial class WorldEventManager
             int next = Math.Max(_sceneMetricClassByModel.Length, 4096);
             while (next <= modelIndex) next *= 2;
             Array.Resize(ref _sceneMetricClassByModel, next);
+            Array.Resize(ref _sceneMetricTileIdByModel, next);
             Array.Resize(ref _sceneMetricClassKnown, next);
         }
         if (_sceneMetricClassKnown[modelIndex] == 0)
         {
             int tileId = Blocks.TileId(Blocks.Id(modelIndex));
+            _sceneMetricTileIdByModel[modelIndex] = tileId;
             sbyte flags = 0;
             switch (tileId)
             {
@@ -1973,6 +2047,36 @@ public partial class WorldEventManager
         if ((flags & 2) != 0) _rawHolyTileCount++;
         if ((flags & 4) != 0) _rawEvilTileCount++;
         if ((flags & 8) != 0) _rawBloodTileCount++;
+        if (modelIndex <= 0 || modelIndex >= _sceneMetricTileIdByModel.Length) return;
+        int tileId = _sceneMetricTileIdByModel[modelIndex];
+        // Vanilla SceneMetrics.AggregateTileCounts exact tile lists:
+        // Jungle 60/61/62/74/225 (+226 non-remix); Mushroom 70/71/72/528;
+        // Graveyard tombstone 85 minus half Sunflower(27); Sunflower tracked too.
+        switch (tileId)
+        {
+            case 60:
+            case 61:
+            case 62:
+            case 74:
+            case 225:
+                _rawJungleTileCount++;
+                break;
+            case 226:
+                if (!WorldPlan.RemixTerrainActive) _rawJungleTileCount++;
+                break;
+            case 70:
+            case 71:
+            case 72:
+            case 528:
+                _rawMushroomTileCount++;
+                break;
+            case 85:
+                _rawGraveyardTileCount++;
+                break;
+            case 27:
+                _rawSunflowerTileCount++;
+                break;
+        }
     }
 
     private void TallySandstormPaletteModel(int modelIndex)
@@ -2502,6 +2606,9 @@ public partial class WorldEventManager
         if (fluids == null) return false;
         Rect2 probe = WetProbeRect(position);
         // Static fluid volumes (oceans, lakes, test boxes, explicit underworld lava).
+        // 3D static volumes have no vanilla 2D per-tile liquid array, so this is the
+        // deliberate irreconcilable mapping: exact world-AABB clipping against the
+        // wet probe; simulation cells below use explicit 16px tile-grid mapping.
         foreach (var volume in fluids.Volumes)
         {
             if (volume.Type == FluidType.None) continue;
@@ -3073,6 +3180,11 @@ public partial class WorldEventManager
                 _playerBloodTileCount = 0;
                 _playerHolyTileCount = 0;
                 _playerHoneyBlockCount = 0;
+                _playerJungleTileCount = 0;
+                _playerMushroomTileCount = 0;
+                _playerGraveyardTileCount = 0;
+                _playerSunflowerTileCount = 0;
+                _sceneMetricsPlayerInOceanDepth = false;
                 _playerBehindBackwall = false;
                 _rainSnowCoverage = 0f;
             }

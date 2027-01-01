@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Terraria3D.audio;
 
@@ -41,6 +42,8 @@ public partial class Enemy
         public bool PlayIntroSound;
         public float Alpha;
         public int Dust228Count;
+        public int Dust27Count;
+        public int Dust27Attempts;
     }
 
     public struct Ai086StepContext
@@ -61,6 +64,9 @@ public partial class Enemy
     public const float Ai086AlphaFadePerTick = 30f;
     public const int Ai086IntroDust228Count = 2;
     public const int Ai086PerTickDust228Count = 1;
+    public const int Ai086FirstBurstDust27 = 20;
+    public const int Ai086IntroDust27PerCycle = 20;
+    public const int Ai086Dust27 = 27;
 
     public readonly record struct Ai086Spec(
         float AccelX,
@@ -94,6 +100,8 @@ public partial class Enemy
     public float Ai086Alpha => _ai086State.Alpha;
     public int Ai086Dust228SpawnedTotal { get; private set; }
     public int Ai086DustBurstTicks { get; private set; }
+    public int Ai086Dust27SpawnedTotal { get; private set; }
+    public int Ai086Dust27BurstTicks { get; private set; }
 
     public static Ai086Spec GetAi086Spec(Ai086Kind kind) => kind switch
     {
@@ -130,6 +138,8 @@ public partial class Enemy
         Ai086IntroSoundsPlayed = 0;
         Ai086Dust228SpawnedTotal = 0;
         Ai086DustBurstTicks = 0;
+        Ai086Dust27SpawnedTotal = 0;
+        Ai086Dust27BurstTicks = 0;
         IsFlying = true;
         CollisionMask = 0; // noTileCollide
         if (Health != null)
@@ -155,10 +165,12 @@ public partial class Enemy
 
     /// <summary>One fixed 60 Hz AI_086 tick (pure).</summary>
     public static Ai086State StepAi086State(Ai086State state, Ai086Kind kind,
-        Ai086StepContext ctx)
+        Ai086StepContext ctx, Func<int, int, int>? nextInt = null)
     {
         state.PlayIntroSound = false;
         state.Dust228Count = 0;
+        state.Dust27Count = 0;
+        state.Dust27Attempts = 0;
         if (kind == Ai086Kind.None) return state;
         if (state.Alpha > 0f)
             state.Alpha = Mathf.Max(0f, state.Alpha - Ai086AlphaFadePerTick);
@@ -179,10 +191,30 @@ public partial class Enemy
                 state.PlayIntroSound = true;
                 Ai086FaceTarget(ref state, toPlayer, ctx.TargetAvailable);
                 state.VelocityPx += state.Heading * Ai086IntroBoostPx;
+                if (kind == Ai086Kind.ShadowFlameApparition)
+                    state.Dust27Count += Ai086FirstBurstDust27;
             }
             state.LocalAi0 += 1f;
             if (kind == Ai086Kind.AncientCultistSquidhead)
                 state.Dust228Count += Ai086IntroDust228Count;
+            else if (kind == Ai086Kind.ShadowFlameApparition)
+            {
+                float num1275 = 1f - state.LocalAi0 / Ai086IntroTicks;
+                float num1276 = num1275 * Ai086IntroDust27PerCycle;
+                if (num1276 > 0f)
+                {
+                    int attempts = (int)MathF.Ceiling(num1276);
+                    state.Dust27Attempts += attempts;
+                    if (nextInt != null)
+                    {
+                        for (int i = 0; i < attempts; i++)
+                        {
+                            if (nextInt(0, 5) == 0)
+                                state.Dust27Count++;
+                        }
+                    }
+                }
+            }
         }
 
         if (state.Ai0 == 0f)
@@ -315,7 +347,8 @@ public partial class Enemy
             TargetAvailable = targetAvailable,
             SeparationDeltaPx = separation,
         };
-        _ai086State = StepAi086State(_ai086State, _ai086Kind, ctx);
+        _ai086State = StepAi086State(_ai086State, _ai086Kind, ctx,
+            (min, max) => GD.RandRange(min, max - 1));
         if (_ai086State.PlayIntroSound)
         {
             SoundManager.PlayMagic(GlobalPosition);
@@ -332,6 +365,18 @@ public partial class Enemy
                 Terraria3D.entities.VanillaDustBurst.Spawn(main, GlobalPosition,
                     228, _ai086State.Dust228Count, 1.4f, 0.8f, 0.7f, 2f,
                     "ancient_vision_dust", true);
+            }
+        }
+        if (_ai086State.Dust27Count > 0)
+        {
+            Ai086Dust27SpawnedTotal += _ai086State.Dust27Count;
+            Ai086Dust27BurstTicks++;
+            var main = Player?.MainScene;
+            if (main != null && main.Network?.IsClient != true)
+            {
+                Terraria3D.entities.VanillaDustBurst.Spawn(main, GlobalPosition,
+                    Ai086Dust27, _ai086State.Dust27Count, 1.8f, 0.8f, 0.7f, 1f,
+                    "shadowflame_apparition_dust", true);
             }
         }
         GlobalPosition += _ai086State.VelocityPx * Ai086Pixel;
@@ -359,6 +404,8 @@ public partial class Enemy
         Ai086IntroSoundsPlayed = 0;
         Ai086Dust228SpawnedTotal = 0;
         Ai086DustBurstTicks = 0;
+        Ai086Dust27SpawnedTotal = 0;
+        Ai086Dust27BurstTicks = 0;
     }
 
     public void SetAi086StateForTest(float ai0, float ai1, float localAi0,

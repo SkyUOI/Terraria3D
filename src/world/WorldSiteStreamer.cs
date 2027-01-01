@@ -226,43 +226,17 @@ public sealed class WorldSiteStreamer
                 }
             case WorldSiteKind.Beehive:
                 {
-                    string k = $"{prefix}:Beehive";
-                    if (!existingChests.Contains(k))
-                    {
-                        main.AddStructureChestInternal(k, new Vector3I(cx + 4, anchor - 3, cz),
-                            (Pick(seed, 0x5001u, "AnkletoftheWind", "FeralClaws", "Boomstick", "StaffofRegrowth", "FiberglassFishingPole"), 1),
-                            ("HoneyBlock", 20), ("GoldCoin", 6));
-                        existingChests.Add(k);
-                    }
+                    // Vanilla HiveBiome has no chest; only the honey pool is streamed.
                     main.FluidSystem?.AddVolume($"{prefix}:Honey", FluidType.Honey,
                         main.Terrain.ToGlobal(new Vector3(cx + 0.5f, anchor - 5.2f, cz + 0.5f)),
                         new Vector3(11f * Constants.BlockSize - 0.12f, 2.6f * Constants.BlockSize - 0.06f, 11f * Constants.BlockSize - 0.12f));
                     break;
                 }
             case WorldSiteKind.MarbleCave:
-                {
-                    string k = $"{prefix}:MarbleCave";
-                    if (!existingChests.Contains(k))
-                    {
-                        main.AddStructureChestInternal(k, new Vector3I(cx, anchor - 3, cz),
-                            (Pick(seed, 0x6001u, "MagicMirror", "BandOfRegeneration", "FlareGun"), 1),
-                            ("Marble", 40), ("GoldCoin", 6));
-                        existingChests.Add(k);
-                    }
-                    break;
-                }
             case WorldSiteKind.GraniteCave:
-                {
-                    string k = $"{prefix}:GraniteCave";
-                    if (!existingChests.Contains(k))
-                    {
-                        main.AddStructureChestInternal(k, new Vector3I(cx, anchor - 4, cz),
-                            (Pick(seed, 0x7001u, "HermesBoots", "CloudInABottle", "ShoeSpikes"), 1),
-                            ("Granite", 40), ("GoldCoin", 6));
-                        existingChests.Add(k);
-                    }
-                    break;
-                }
+                // Vanilla Marble/Granite biomes place no chests; their cavern loot comes from
+                // random cave/cabin chests.
+                break;
             case WorldSiteKind.SpiderCave:
                 {
                     string k = $"{prefix}:SpiderCave";

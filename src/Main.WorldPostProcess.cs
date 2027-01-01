@@ -73,6 +73,28 @@ public partial class Main
     internal static string RandomOceanCaveChestPrimaryForSeed(int seed, int chest) =>
         PickVanillaLoot(seed, 0x7003u + (uint)chest * 23u, OceanCaveChestPrimaryPool);
 
+    // Vanilla WorldGen.GetNextJungleChestItem (Ivy Chest tile 21 style 10 in Mahogany Living
+    // Trees / Jungle shrines): cycle FeralClaws/AnkletoftheWind/StaffofRegrowth/Boomstick with
+    // 1/15 FiberglassFishingPole and 1/20 FlowerBoots overrides.
+    internal static string JungleIvyChestPrimaryForSeed(int seed, int chest)
+    {
+        uint cycleSalt = 0x1A11u + (uint)chest * 41u;
+        uint rare1 = WorldPlan.HashSeed(seed, cycleSalt);
+        if (rare1 % 15u == 0u) return "FiberglassFishingPole";
+        uint rare2 = WorldPlan.HashSeed(seed, 0x1A12u + (uint)chest * 41u);
+        if (rare2 % 20u == 0u) return "FlowerBoots";
+        return (chest % 4) switch
+        {
+            0 => "FeralClaws",
+            1 => "AnkletoftheWind",
+            2 => "StaffofRegrowth",
+            _ => "Boomstick",
+        };
+    }
+
+    public string JungleIvyChestPrimaryForTest(int seed, int chest) =>
+        JungleIvyChestPrimaryForSeed(seed, chest);
+
     public string RandomSurfaceChestPrimaryForTest(int seed, int chest) =>
         RandomSurfaceChestPrimaryForSeed(seed, chest);
     public string RandomCaveChestPrimaryForTest(int seed, int chest, bool deep) =>
@@ -158,6 +180,17 @@ public partial class Main
             };
             AddRandomCaveChestLoot(loot, seed, i, site.DeepBranch);
             AddStructureChest(site.Key, new Vector3I(site.X, site.Y, site.Z), loot.ToArray());
+            existingChests.Add(site.Key);
+        }
+
+        var ivySites = WorldFeatures.GetJungleIvyChestSites();
+        for (int i = 0; i < ivySites.Length; i++)
+        {
+            var site = ivySites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            AddStructureChest(site.Key, new Vector3I(site.X, site.Y, site.Z),
+                (JungleIvyChestPrimaryForSeed(seed, i), 1),
+                ("HealingPotion", 4), ("GoldCoin", 6));
             existingChests.Add(site.Key);
         }
 
@@ -513,38 +546,8 @@ public partial class Main
             AddStructureTorch(new Vector3I(mux + 3, mucy - 3, muz + 2));
         }
 
-        // Underground Jungle Beehive / Shrine Chest.
-        int hx = WorldFeatures.HiveCenterX, hz = WorldFeatures.HiveCenterZ, hcy = WorldFeatures.HiveCenterY;
-        if (!existingChests.Contains("Beehive"))
-        {
-            AddStructureChest("Beehive", new Vector3I(hx + 4, hcy - 3, hz),
-                (PickVanillaLoot(0x9001u, "AnkletoftheWind", "FeralClaws", "Boomstick", "StaffofRegrowth", "FiberglassFishingPole"), 1),
-                ("BottledHoney", 5), ("Hive", 25), ("GoldCoin", 6));
-            AddStructureTorch(new Vector3I(hx - 2, hcy - 2, hz));
-            AddStructureTorch(new Vector3I(hx + 2, hcy - 2, hz));
-        }
-
-        // Marble Cave Gold Chest (1 vanilla cavern primary + Marble).
-        int mx = WorldFeatures.MarbleCenterX, mz = WorldFeatures.MarbleCenterZ, mcy = WorldFeatures.MarbleCenterY;
-        if (!existingChests.Contains("MarbleCave"))
-        {
-            AddStructureChest("MarbleCave", new Vector3I(mx, mcy - 3, mz),
-                (PickVanillaLoot(0x8001u, "MagicMirror", "BandOfRegeneration", "FlareGun"), 1),
-                ("Marble", 40), ("RecallPotion", 3), ("GoldCoin", 6));
-            AddStructureTorch(new Vector3I(mx - 4, mcy - 2, mz - 2));
-            AddStructureTorch(new Vector3I(mx + 4, mcy - 2, mz + 2));
-        }
-
-        // Granite Cave Gold Chest (1 vanilla cavern primary + Granite).
-        int gx = WorldFeatures.GraniteCenterX, gz = WorldFeatures.GraniteCenterZ, gcy = WorldFeatures.GraniteCenterY;
-        if (!existingChests.Contains("GraniteCave"))
-        {
-            AddStructureChest("GraniteCave", new Vector3I(gx, gcy - 4, gz),
-                (PickVanillaLoot(0x8002u, "HermesBoots", "CloudInABottle", "ShoeSpikes"), 1),
-                ("Granite", 40), ("RecallPotion", 3), ("GoldCoin", 6));
-            AddStructureTorch(new Vector3I(gx - 3, gcy - 3, gz - 2));
-            AddStructureTorch(new Vector3I(gx + 3, gcy - 3, gz + 2));
-        }
+        // Vanilla HiveBiome, MarbleBiome and GraniteBiome place no chests themselves; their
+        // cavern/Ivy item pools now come from random cave/cabin chests and Jungle Ivy Chests.
 
         // Spider Cave Web Covered Chest (vanilla WebSlinger + potions).
         int sx = WorldFeatures.SpiderCenterX, sz = WorldFeatures.SpiderCenterZ, scy = WorldFeatures.SpiderCenterY;

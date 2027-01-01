@@ -77,8 +77,8 @@ public partial class ChestStorageCompleteTests
             ("JungleTemple", "LihzahrdChest"), ("LihzahrdAltar", "LihzahrdChest"),
             ("Shadow", "ShadowChest"), ("Crimson", "CrimsonChest"), ("LivingTree", "LivingWoodChest"),
             ("Pyramid", "GoldChest"), ("UndergroundDesert", "DesertChest"),
-            ("MushroomCave", "MushroomChest"), ("Beehive", "HoneyChest"), ("MarbleCave", "MarbleChest"),
-            ("GraniteCave", "GraniteChest"), ("SpiderCave", "WebCoveredChest"),
+            ("MushroomCave", "MushroomChest"), ("JungleIvyChest1", "IvyChest"),
+            ("SpiderCave", "WebCoveredChest"),
             ("OceanWest", "WaterChest"), ("OceanEast", "WaterChest"), ("ShadowHell", "ShadowChest"),
             ("JungleTemple:1,0:JungleTemple", "LihzahrdChest"), ("Dungeon:2,-1:DungeonPink", "PinkDungeonChest"),
             ("GlowingMushroom:-1,3:MushroomCave", "MushroomChest"), ("SkyIsland:4,2:Skyware", "SkywareChest"),
@@ -102,6 +102,11 @@ public partial class ChestStorageCompleteTests
         AssertBool(PlacedChest.IsStorageChestKey("LihzahrdAltar")).IsTrue();
         AssertString(PlacedChest.DropItemId("LihzahrdAltar")).IsEqual("LihzahrdChest");
         AssertString(PlacedChest.StorageModelId("JungleTemple:1,0:LihzahrdAltar")).IsEqual("LihzahrdChest");
+        foreach (string removed in new[] { "Beehive", "MarbleCave", "GraniteCave" })
+            AssertBool(PlacedChest.IsStructureChestKey(removed))
+                .OverrideFailureMessage($"{removed} non-vanilla stand-in key must be removed").IsFalse();
+        AssertBool(PlacedChest.IsStructureChestKey("JungleIvyChest1"))
+            .OverrideFailureMessage("JungleIvyChest1 must resolve as storage structure key").IsTrue();
         AssertBool(PlacedChest.IsStorage("Fake_Chest")).IsFalse();
     }
 

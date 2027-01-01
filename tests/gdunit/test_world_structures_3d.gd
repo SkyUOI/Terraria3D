@@ -13,7 +13,7 @@ const Helper = preload("res://tests/gdunit/world_test_helper.gd")
 # 5. Desert Pyramid (-74, 82) + Underground Desert Antlion Cavern (HardenedSand/Amber)
 # 6. Enchanted Sword Shrine (64, 34: 1-block discovery shaft + flower grotto + breakable SwordShrinePedestal)
 # 7. Underground Glowing Mushroom Biome (32, 72: MushroomGrass + GlowingMushroomBlock + MushroomCave chest)
-# 8. Underground Beehive (-74, -40: HiveBlock + HoneyBlock + JungleHiveHoney + Beehive chest)
+# 8. Underground Beehive (-74, -40: HiveBlock + HoneyBlock + JungleHiveHoney; vanilla HiveBiome has no chest)
 # 9. Marble Cave, Granite Cave, Spider Cave (CobwebBlock webs), Underwater Ocean Chests
 # 10. Underworld Ruined Obsidian Fortress + Hellforge + Lava Sea + natural LifeCrystalBlock hearts
 
@@ -224,7 +224,11 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	assert_int(int(mush_counts.get("GlowingMushroomBlock", 0))).is_greater(20)
 	_assert_chest_grounded_with_any(world, chests, "MushroomCave", ["CloudInABottle", "BandOfRegeneration", "ShoeSpikes"])
 
-	# 9. Underground Beehive: authentic HiveBlock shell + HoneyBlock + Honey pool + Beehive chest.
+	# 9. Underground Beehive: authentic HiveBlock shell + HoneyBlock + Honey pool.
+	# Vanilla HiveBiome generates no chest; Beehive/MarbleCave/GraniteCave stand-ins are removed.
+	for removed_key in ["Beehive", "MarbleCave", "GraniteCave"]:
+		assert_bool(chests.has(removed_key)).override_failure_message(
+			"Non-vanilla %s stand-in chest must be removed" % removed_key).is_false()
 	var h_site: Vector2i = progress.HiveSite
 	var hcy: int = int(world.HiveCenterY)
 	var hive := _assert_deterministic_overlap(world, Vector3i(h_site.x - 11, hcy - 9, h_site.y - 11), Vector3i(23, 19, 23), "Beehive")
@@ -233,16 +237,48 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	assert_int(int(hive_counts.get("HoneyBlock", 0))).is_greater(20)
 	var honey_pos: Vector3 = world.Terrain.to_global(Vector3(float(h_site.x) + 0.5, hcy - 5.2, float(h_site.y) + 0.5))
 	assert_int(int(world.FluidSystem.GetFluidTypeAt(honey_pos))).is_equal(3)
-	_assert_chest_grounded_with_any(world, chests, "Beehive", ["AnkletoftheWind", "FeralClaws", "Boomstick", "StaffofRegrowth", "FiberglassFishingPole"])
+
+	# Vanilla Ivy Chests (tile 21 style 10 / GetNextJungleChestItem) replace the Beehive
+	# stand-in primary pool inside Underground Jungle caves.
+	var ivy_pool := ["FeralClaws", "AnkletoftheWind", "StaffofRegrowth", "Boomstick",
+		"FiberglassFishingPole", "FlowerBoots"]
+	var seed := int(world.WorldSeed)
+	for i in 5:
+		var ivy_key := "JungleIvyChest%d" % (i + 1)
+		_assert_chest_grounded_with_any(world, chests, ivy_key, ivy_pool)
+		if chests.has(ivy_key):
+			var expected_ivy := str(world.JungleIvyChestPrimaryForTest(seed, i))
+			assert_int(int(chests[ivy_key].CountItem(expected_ivy))).override_failure_message(
+				"%s primary should match GetNextJungleChestItem helper %s" % [ivy_key, expected_ivy]).is_equal(1)
+	var ivy_seen := {}
+	for helper_seed in range(0, 64):
+		for i in 5:
+			var picked_ivy := str(world.JungleIvyChestPrimaryForTest(helper_seed, i))
+			assert_bool(ivy_pool.has(picked_ivy)).override_failure_message(
+				"Ivy chest helper produced unexpected item " + picked_ivy).is_true()
+			ivy_seen[picked_ivy] = true
+	for item_id in ivy_pool:
+		assert_bool(ivy_seen.has(item_id)).override_failure_message(
+			"GetNextJungleChestItem pool never produced " + str(item_id)).is_true()
 
 	# 10. Marble Cave, Granite Cave, Spider Cave (CobwebBlock webs).
+	# Vanilla Marble/Granite biomes generate no chests; their former stand-in primaries are
+	# now covered by the random underground/cavern branch B/C chest pools.
+	var cave_seen := {}
+	for helper_seed in range(0, 32):
+		for i in 8:
+			for deep in [false, true]:
+				cave_seen[str(world.RandomCaveChestPrimaryForTest(helper_seed, i, deep))] = true
+	for item_id in ["MagicMirror", "BandOfRegeneration", "FlareGun",
+			"HermesBoots", "CloudInABottle", "ShoeSpikes"]:
+		assert_bool(cave_seen.has(item_id)).override_failure_message(
+			"Random cave branch B/C pool never produced " + str(item_id)).is_true()
 	var m_site: Vector2i = progress.MarbleSite
 	var mcy: int = int(world.MarbleCenterY)
 	var marble := _assert_deterministic_overlap(world, Vector3i(m_site.x - 14, mcy - 7, m_site.y - 11), Vector3i(29, 15, 23), "MarbleCave")
 	var marble_counts := _count_ids(progress, marble)
 	assert_int(int(marble_counts.get("Marble", 0))).is_greater(100)
 	assert_int(int(marble_counts.get("MarbleBlock", 0))).is_greater(50)
-	_assert_chest_grounded_with_any(world, chests, "MarbleCave", ["MagicMirror", "BandOfRegeneration", "FlareGun"])
 
 	var g_site: Vector2i = progress.GraniteSite
 	var gcy: int = int(world.GraniteCenterY)
@@ -250,7 +286,6 @@ func test_subterranean_temple_pyramid_shrine_mushroom_caves_ocean_and_hell() -> 
 	var granite_counts := _count_ids(progress, granite)
 	assert_int(int(granite_counts.get("Granite", 0))).is_greater(100)
 	assert_int(int(granite_counts.get("GraniteBlock", 0))).is_greater(30)
-	_assert_chest_grounded_with_any(world, chests, "GraniteCave", ["HermesBoots", "CloudInABottle", "ShoeSpikes"])
 
 	var s_site: Vector2i = progress.SpiderSite
 	var scy: int = int(world.SpiderCenterY)

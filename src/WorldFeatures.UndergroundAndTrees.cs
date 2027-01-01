@@ -328,6 +328,7 @@ internal static partial class WorldFeatures
     private static string _randomChestSiteSignature = string.Empty;
     private static (string Key, int X, int Z)[] _randomSurfaceChestSites = Array.Empty<(string, int, int)>();
     private static RandomChestSiteInfo[] _randomCaveChestSites = Array.Empty<RandomChestSiteInfo>();
+    private static RandomChestSiteInfo[] _jungleIvyChestSites = Array.Empty<RandomChestSiteInfo>();
     private static RandomChestSiteInfo[] _cabinChestSites = Array.Empty<RandomChestSiteInfo>();
     private static RandomChestSiteInfo[] _randomUnderworldChestSites = Array.Empty<RandomChestSiteInfo>();
     private static RandomChestSiteInfo[] _oceanCaveChestSites = Array.Empty<RandomChestSiteInfo>();
@@ -344,6 +345,7 @@ internal static partial class WorldFeatures
             if (_randomChestSiteSignature == signature) return;
             _randomSurfaceChestSites = ComputeRandomSurfaceChestSites();
             _randomCaveChestSites = ComputeRandomCaveChestSites();
+            _jungleIvyChestSites = ComputeJungleIvyChestSites(_randomCaveChestSites);
             _cabinChestSites = ComputeCabinChestSites();
             _randomUnderworldChestSites = ComputeRandomUnderworldChestSites();
             _oceanCaveChestSites = ComputeOceanCaveChestSites();
@@ -363,6 +365,13 @@ internal static partial class WorldFeatures
     {
         EnsureRandomChestSiteCache();
         return _randomCaveChestSites;
+    }
+
+    /// <summary>Vanilla WorldGen.ChestsInJungleShrines: Ivy Chests inside Underground Jungle caves.</summary>
+    public static RandomChestSiteInfo[] GetJungleIvyChestSites()
+    {
+        EnsureRandomChestSiteCache();
+        return _jungleIvyChestSites;
     }
 
     public static RandomChestSiteInfo[] GetCabinChestSites()
@@ -524,6 +533,13 @@ internal static partial class WorldFeatures
         return false;
     }
 
+    private static bool IsTooCloseToChestSites(RandomChestSiteInfo[] sites, int x, int z, int spacing)
+    {
+        foreach (var site in sites)
+            if (Math.Abs(site.X - x) <= spacing && Math.Abs(site.Z - z) <= spacing) return true;
+        return false;
+    }
+
     private static bool IsValidRandomCaveColumn(int x, int z)
     {
         if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) return false;
@@ -573,6 +589,62 @@ internal static partial class WorldFeatures
                     int rockDepth = GetRockLayerDepth(x, z);
                     bool deep = depth >= rockDepth;
                     string key = $"CaveGold{result.Count + 1}:Pyramid";
+                    result.Add(new RandomChestSiteInfo(key, x, y, z, deep));
+                    placed = true;
+                    break;
+                }
+                if (placed) break;
+            }
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>
+    /// Vanilla WorldGen.ChestsInJungleShrines Ivy Chests: five deterministic Underground Jungle
+    /// cave chest anchors supply GetNextJungleChestItem's pool now that Beehive no longer hosts
+    /// a non-vanilla HoneyChest stand-in.
+    /// </summary>
+    private static RandomChestSiteInfo[] ComputeJungleIvyChestSites(RandomChestSiteInfo[] caveSites)
+    {
+        const int target = 5;
+        var result = new List<RandomChestSiteInfo>(target);
+        int minX = -WorldPlan.MacroHalfX + 8;
+        int maxX = WorldPlan.MacroHalfX - 10;
+        int minZ = -WorldPlan.MacroHalfZ + 8;
+        int maxZ = WorldPlan.MacroHalfZ - 10;
+        for (int col = 0; col < 8000 && result.Count < target; col++)
+        {
+            uint h1 = Hash(col, 0x1A01, 23);
+            int x = minX + (int)(h1 % (uint)(maxX - minX));
+            uint h2 = Hash((int)(h1 >> 9), 0x1A02, 31);
+            int z = minZ + (int)(h2 % (uint)(maxZ - minZ));
+            if (BiomeDetector.GetGenerationBiome(x, z) != "Jungle") continue;
+            if (!IsValidRandomCaveColumn(x, z)) continue;
+            int normalTop = BiomeDetector.GetSurfaceHeight(x, z);
+            int minDepth = WorldPlan.RemixTerrainActive ? WorldPlan.RemixSurfaceGroundDepth + 8 : 18;
+            int maxDepth = WorldPlan.RemixTerrainActive
+                ? WorldPlan.RemixMushroomHighDepth - 6
+                : Math.Min(370, Math.Max(140, WorldPlan.UnderworldBaseDepth - 80));
+            maxDepth = Math.Min(maxDepth, normalTop - WorldPlan.MinWorldY - 3);
+            if (maxDepth <= minDepth) continue;
+            int startDepth = minDepth + (int)(Hash(col, 0x1A03, 43) % (uint)(maxDepth - minDepth + 1));
+            for (int pass = 0; pass < 2 && result.Count < target; pass++)
+            {
+                int from = pass == 0 ? startDepth : minDepth;
+                int to = pass == 0 ? maxDepth : startDepth - 1;
+                bool placed = false;
+                for (int depth = from; depth <= to; depth++)
+                {
+                    if (!WorldPlan.RemixTerrainActive && depth >= 395) break;
+                    int y = normalTop - depth;
+                    if (y <= WorldPlan.MinWorldY + 2) break;
+                    if (!IsValidChestFloor(x, y, z)) continue;
+                    if (IsInsideUndergroundCabin(x, y, z) || IsInsideUndergroundCabin(x + 1, y + 1, z + 1)) continue;
+                    if (IsTooCloseToChestSites(result, x, z, 8)) continue;
+                    if (IsTooCloseToChestSites(caveSites, x, z, 8)) continue;
+                    int rockDepth = GetRockLayerDepth(x, z);
+                    bool deep = depth >= rockDepth;
+                    string key = $"JungleIvyChest{result.Count + 1}";
                     result.Add(new RandomChestSiteInfo(key, x, y, z, deep));
                     placed = true;
                     break;
@@ -793,15 +865,6 @@ internal static partial class WorldFeatures
                 case WorldSiteKind.GlowingMushroom:
                     ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
                     break;
-                case WorldSiteKind.Beehive:
-                    ClearReservedCell(data, origin, size, s.X + 4, s.AnchorY - 3, s.Z);
-                    break;
-                case WorldSiteKind.MarbleCave:
-                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 3, s.Z);
-                    break;
-                case WorldSiteKind.GraniteCave:
-                    ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
-                    break;
                 case WorldSiteKind.SpiderCave:
                     ClearReservedCell(data, origin, size, s.X, s.AnchorY - 3, s.Z);
                     break;
@@ -825,6 +888,8 @@ internal static partial class WorldFeatures
                     for (int dz = 0; dz < 2; dz++)
                         ClearReservedCell(data, origin, size, scx + dx, GetPlayableSurfaceY(scx, scz) + dy, scz + dz);
         foreach (var site in GetRandomCaveChestSites())
+            ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);
+        foreach (var site in GetJungleIvyChestSites())
             ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);
         foreach (var site in GetCabinChestSites())
             ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);

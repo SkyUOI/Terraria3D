@@ -297,9 +297,13 @@ func test_remix_layers_underworld_spawn_structures_mushroom_and_ocean() -> void:
 		"Vanilla worldgen must not create dev-cheat Adventure chest").is_false()
 	for key in ["Surface1", "Surface2", "Surface3", "Dungeon", "JungleTemple",
 			"LihzahrdAltar", "LivingTree", "Pyramid", "MushroomCave",
-			"Beehive", "MarbleCave", "GraniteCave", "SpiderCave", "OceanWest", "OceanEast",
-			"ShadowHell"]:
+			"SpiderCave", "OceanWest", "OceanEast", "ShadowHell"]:
 		_assert_chest_grounded(world, chests, key)
+	for removed_key in ["Beehive", "MarbleCave", "GraniteCave"]:
+		assert_bool(chests.has(removed_key)).override_failure_message(
+			"Remix world must not keep non-vanilla %s stand-in chest" % removed_key).is_false()
+	for i in 5:
+		_assert_chest_grounded(world, chests, "JungleIvyChest%d" % (i + 1))
 	assert_bool(chests.has("SwordShrine")).override_failure_message(
 		"Remix SwordShrine must not keep stand-in Gold Chest").is_false()
 	var remix_sword_pedestals := 0

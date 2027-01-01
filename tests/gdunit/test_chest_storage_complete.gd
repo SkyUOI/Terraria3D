@@ -177,7 +177,11 @@ func test_world_structure_chests_are_storage_and_open_with_right_click() -> void
 		"JungleTemple": "LihzahrdChest",
 		"Shadow": "ShadowChest",
 		"MushroomCave": "MushroomChest",
+		"JungleIvyChest1": "IvyChest",
 	}
+	for removed_key in ["Beehive", "MarbleCave", "GraniteCave"]:
+		assert_bool(chests.has(removed_key)).override_failure_message(
+			"Non-vanilla structure chest key must be removed: " + removed_key).is_false()
 	for key in expected.keys():
 		assert_bool(chests.has(key)).override_failure_message("Missing structure chest " + key).is_true()
 		if not chests.has(key):

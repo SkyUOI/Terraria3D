@@ -1155,6 +1155,31 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 		filter_mono.queue_free()
 		await get_tree().process_frame
 		events.SetBlizzardForTest(false)
+	# Round 74: vanilla CloseEnoughTo*Tower (WithinRangeOfNPC(517/422/507/493, 4000px))
+	# suppresses celestial monolith filters; 4000px = 125 world units.
+	var tower_mono = events.SpawnMonolithForTest("VortexMonolith", near_monolith, true)
+	assert_object(tower_mono).is_not_null()
+	await get_tree().process_frame
+	events.SetBlizzardForTest(false)
+	assert_bool(bool(events.SceneStateVortexMonolithFilterActive)).is_true()
+	var pillar = world.SpawnManager.SpawnBossAt("SolarPillar",
+		player.global_position + Vector3(10.0, 0.0, 0.0))
+	assert_object(pillar).is_not_null()
+	assert_bool(bool(events.CloseEnoughToSolarTower)).override_failure_message(
+		"SolarPillar within 4000px (125 world units) must set CloseEnoughToSolarTower").is_true()
+	assert_bool(bool(events.CloseEnoughToVortexTower)).is_false()
+	assert_bool(bool(events.SceneStateVortexMonolithFilterActive)).override_failure_message(
+		"Any close celestial tower must suppress celestial monolith filters").is_false()
+	pillar.global_position = player.global_position + Vector3(200.0, 0.0, 0.0)
+	assert_bool(bool(events.CloseEnoughToSolarTower)).override_failure_message(
+		"SolarPillar beyond 4000px must not suppress monolith filters").is_false()
+	assert_bool(bool(events.SceneStateVortexMonolithFilterActive)).is_true()
+	pillar.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	tower_mono.queue_free()
+	await get_tree().process_frame
+	events.SetBlizzardForTest(false)
 	# WaterDistortion active gate = GameSettings.WaveQuality > 0 and vanilla intensity formula.
 	var old_wave_quality := int(events.WaveQualityForTest)
 	events.SetWaveQualityForTest(0)
@@ -3581,6 +3606,29 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(
 		"clamp(SCREEN_UV + offset")).override_failure_message(
 		"HeatDistortion UV offset must clamp to screen bounds").is_true()
+	# Round 74: real screen-space WaterDistortion overlay gated by WaveQuality > 0
+	# and driven by SceneStateWaterDistortionIntensity.
+	var old_wave_quality := int(events.WaveQualityForTest)
+	events.SetWaveQualityForTest(0)
+	ui.RefreshIngameEffectOverlaysForTest()
+	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
+		"WaterDistortion overlay hidden when WaveQuality == 0").is_false()
+	events.SetWaveQualityForTest(3)
+	ui.RefreshIngameEffectOverlaysForTest()
+	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
+		"WaterDistortion overlay active when WaveQuality > 0").is_true()
+	assert_float(float(ui.WaterOverlayIntensityForTest)).override_failure_message(
+		"WaterDistortion overlay must receive SceneStateWaterDistortionIntensity").is_equal_approx(
+			float(events.SceneStateWaterDistortionIntensity), 0.001)
+	assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains("screen_texture")).is_true()
+	assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains("noise_tex")).is_true()
+	assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains("clamp(uv + offset")).is_true()
+	for uniform_name in ["u_time", "u_intensity", "u_wind", "u_rain",
+			"u_screen_resolution", "u_image_size0", "u_color", "u_opacity"]:
+		assert_bool(str(ui.WaterOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
+			"FilterWaterDistortion shader must expose ScreenShaderData uniform %s" % uniform_name).is_true()
+	events.SetWaveQualityForTest(old_wave_quality)
+	ui.RefreshIngameEffectOverlaysForTest()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))
 	assert_float(events.HeatDistortionIntensity).override_failure_message(
 		">=120 rows into bottom band must clamp to intensity 2").is_equal_approx(2.0, 0.01)

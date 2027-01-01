@@ -2693,11 +2693,45 @@ public partial class WorldEventManager
             return Mathf.Clamp(num2, 0f, 2.5f);
         }
     }
-    public bool SceneStateVortexMonolithFilterActive => ActiveMonolithType == 0;
-    public bool SceneStateNebulaMonolithFilterActive => ActiveMonolithType == 1;
-    public bool SceneStateStardustMonolithFilterActive => ActiveMonolithType == 2;
-    public bool SceneStateSolarMonolithFilterActive => ActiveMonolithType == 3;
-    public bool SceneStateMoonLordMonolithFilterActive => ActiveMonolithType == 4;
+    /// <summary>Vanilla SceneMetrics.CloseEnoughTo*Tower: WithinRangeOfNPC(type, 4000px).
+    /// Celestial Pillar bosses map to NPC 517/422/507/493; 1 vanilla pixel = 0.5/16
+    /// world units (PlayerMovementRules.PixelWorldSize), so 4000px = 125 world units.</summary>
+    private bool WithinRangeOfCelestialPillar(string typeId, float rangePx = 4000f)
+    {
+        var main = MainScene;
+        var bosses = main?.SpatialIndex?.ActiveBosses;
+        var player = main?.Player;
+        if (bosses == null || player == null || !GodotObject.IsInstanceValid(player))
+            return false;
+        float rangeWorld = rangePx * PlayerMovementRules.PixelWorldSize;
+        float rangeSq = rangeWorld * rangeWorld;
+        for (int i = bosses.Count - 1; i >= 0; i--)
+        {
+            var boss = bosses[i];
+            if (boss == null || !GodotObject.IsInstanceValid(boss) || boss.IsDead) continue;
+            if (boss.TypeId != typeId) continue;
+            if (boss.GlobalPosition.DistanceSquaredTo(player.GlobalPosition) <= rangeSq)
+                return true;
+        }
+        return false;
+    }
+    public bool CloseEnoughToSolarTower => WithinRangeOfCelestialPillar("SolarPillar");
+    public bool CloseEnoughToVortexTower => WithinRangeOfCelestialPillar("VortexPillar");
+    public bool CloseEnoughToNebulaTower => WithinRangeOfCelestialPillar("NebulaPillar");
+    public bool CloseEnoughToStardustTower => WithinRangeOfCelestialPillar("StardustPillar");
+    public bool CloseEnoughToAnyCelestialTower =>
+        CloseEnoughToSolarTower || CloseEnoughToVortexTower ||
+        CloseEnoughToNebulaTower || CloseEnoughToStardustTower;
+    public bool SceneStateVortexMonolithFilterActive =>
+        ActiveMonolithType == 0 && !CloseEnoughToAnyCelestialTower;
+    public bool SceneStateNebulaMonolithFilterActive =>
+        ActiveMonolithType == 1 && !CloseEnoughToAnyCelestialTower;
+    public bool SceneStateStardustMonolithFilterActive =>
+        ActiveMonolithType == 2 && !CloseEnoughToAnyCelestialTower;
+    public bool SceneStateSolarMonolithFilterActive =>
+        ActiveMonolithType == 3 && !CloseEnoughToAnyCelestialTower;
+    public bool SceneStateMoonLordMonolithFilterActive =>
+        ActiveMonolithType == 4 && !CloseEnoughToAnyCelestialTower;
     public bool SceneStateBloodMoonFilterActive => IsBloodMoon || BloodMoonMonolithActive;
     public bool SceneStateCrtFilterActive => CRTMonolithActive;
     public bool SceneStateRetroFilterActive => RetroMonolithActive;
@@ -2945,9 +2979,14 @@ public partial class WorldEventManager
         if (fluids == null) return false;
         Rect2 probe = WetProbeRect(position);
         // Static fluid volumes (oceans, lakes, test boxes, explicit underworld lava).
-        // 3D static volumes have no vanilla 2D per-tile liquid array, so this is the
-        // deliberate irreconcilable mapping: exact world-AABB clipping against the
-        // wet probe; simulation cells below use explicit 16px tile-grid mapping.
+        // FORMAL IRRECONCILABLE MAPPING: vanilla Collision.WetCollision iterates a 2D
+        // tile array and tests each tile's 16x16 liquid rectangle (256 liquid units ->
+        // height/offset). 3D FluidSystem static volumes are continuous world-space AABBs
+        // with no per-tile liquid array or 16px lattice, so no faithful inverse per-tile
+        // lookup exists without inventing liquid levels. The chosen faithful 3D mapping
+        // is exact world-AABB clipping against the vanilla inner 2x1px wet probe, then
+        // validating the clipped interior point through the 3D fluid backend; simulation
+        // cells (which do have per-cell liquid levels) use explicit 16px tile-grid cells.
         foreach (var volume in fluids.Volumes)
         {
             if (volume.Type == FluidType.None) continue;

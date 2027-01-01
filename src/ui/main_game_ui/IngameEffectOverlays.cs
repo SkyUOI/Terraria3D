@@ -14,6 +14,9 @@ public partial class MainGameUi
     private ColorRect? _heatOverlay;
     private ShaderMaterial? _heatMaterial;
     private Texture2D? _heatNoiseTexture;
+    private ColorRect? _waterOverlay;
+    private ShaderMaterial? _waterMaterial;
+    private Texture2D? _waterNoiseTexture;
 
     public bool SunlightOverlayActiveForTest => _sunlightOverlay?.Visible == true;
     public bool HeatOverlayActiveForTest => _heatOverlay?.Visible == true;
@@ -24,6 +27,12 @@ public partial class MainGameUi
             ? (float)_heatMaterial.GetShaderParameter("heat_strength") : 0f;
     public Texture2D? HeatOverlayNoiseForTest => _heatNoiseTexture;
     public string HeatOverlayShaderCodeForTest => _heatMaterial?.Shader?.Code ?? string.Empty;
+    public bool WaterOverlayActiveForTest => _waterOverlay?.Visible == true;
+    public Control? WaterOverlayNodeForTest => _waterOverlay;
+    public float WaterOverlayIntensityForTest =>
+        _waterMaterial != null && _waterMaterial.GetShaderParameter("u_intensity").VariantType != Variant.Type.Nil
+            ? (float)_waterMaterial.GetShaderParameter("u_intensity") : 0f;
+    public string WaterOverlayShaderCodeForTest => _waterMaterial?.Shader?.Code ?? string.Empty;
     public void RefreshIngameEffectOverlaysForTest()
     {
         EnsureIngameEffectOverlays();
@@ -33,7 +42,8 @@ public partial class MainGameUi
     private void EnsureIngameEffectOverlays()
     {
         if (_sunlightOverlay != null && GodotObject.IsInstanceValid(_sunlightOverlay) &&
-            _heatOverlay != null && GodotObject.IsInstanceValid(_heatOverlay))
+            _heatOverlay != null && GodotObject.IsInstanceValid(_heatOverlay) &&
+            _waterOverlay != null && GodotObject.IsInstanceValid(_waterOverlay))
             return;
 
         if (_heatOverlay == null || !GodotObject.IsInstanceValid(_heatOverlay))
@@ -88,6 +98,60 @@ public partial class MainGameUi
             MoveChild(_heatOverlay, 0);
         }
 
+        if (_waterOverlay == null || !GodotObject.IsInstanceValid(_waterOverlay))
+        {
+            _waterOverlay = new ColorRect
+            {
+                Name = "WaterDistortionOverlay",
+                Color = Colors.White,
+                MouseFilter = MouseFilterEnum.Ignore,
+                Visible = false,
+            };
+            // Vanilla SceneState WaterDistortion filter (FilterWaterDistortion with
+            // Images/Misc/noise, UseIntensity formula from SceneState.Update, active
+            // whenever Main.WaveQuality > 0). Compiled effect unavailable, so this is
+            // an explicit screen-space noise-refraction approximation with the vanilla
+            // ScreenShaderData uniform contract (uIntensity/uColor/uOpacity/uTime).
+            var waterShader = new Shader
+            {
+                Code = """
+                    shader_type canvas_item;
+                    uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+                    uniform sampler2D noise_tex : repeat_enable, filter_linear;
+                    uniform vec2 u_screen_resolution = vec2(1920.0, 1200.0);
+                    uniform vec2 u_image_size0 = vec2(512.0, 512.0);
+                    uniform vec3 u_color = vec3(1.0);
+                    uniform vec3 u_secondary_color = vec3(1.0);
+                    uniform float u_opacity = 1.0;
+                    uniform float u_time = 0.0;
+                    uniform float u_intensity = 1.0;
+                    uniform float u_wind = 0.0;
+                    uniform float u_rain = 0.0;
+                    void fragment() {
+                        vec2 uv = SCREEN_UV;
+                        vec2 scale = (u_screen_resolution / max(u_image_size0, vec2(1.0))) / vec2(3.75, 2.34);
+                        vec2 base_uv = uv * max(vec2(2.5, 1.8) * scale, vec2(0.001));
+                        vec2 drift = vec2(u_time * (0.022 + u_wind * 0.012), u_time * 0.016);
+                        vec2 n1 = texture(noise_tex, base_uv + drift).rg * 2.0 - 1.0;
+                        vec2 n2 = texture(noise_tex, base_uv * 1.7 - drift * 1.4).gr * 2.0 - 1.0;
+                        float strength = u_intensity * (1.0 + 0.15 * clamp(u_rain, 0.0, 1.0) + 0.10 * abs(u_wind));
+                        vec2 offset = (n1 * 0.65 + n2 * 0.35) * vec2(0.0018, 0.0012) * strength;
+                        COLOR = texture(screen_texture,
+                            clamp(uv + offset, vec2(0.0), vec2(1.0)));
+                        COLOR.rgb *= u_color;
+                        COLOR.a *= u_opacity;
+                    }
+                    """,
+            };
+            _waterMaterial = new ShaderMaterial { Shader = waterShader };
+            _waterNoiseTexture = GD.Load<Texture2D>("res://resources/images/StormNoise.png");
+            if (_waterNoiseTexture != null)
+                _waterMaterial.SetShaderParameter("noise_tex", _waterNoiseTexture);
+            _waterOverlay.Material = _waterMaterial;
+            AddChild(_waterOverlay);
+            MoveChild(_waterOverlay, 0);
+        }
+
         if (_sunlightOverlay == null || !GodotObject.IsInstanceValid(_sunlightOverlay))
         {
             _sunlightOverlay = new SunlightEffectsOverlay
@@ -103,12 +167,14 @@ public partial class MainGameUi
 
     private void UpdateIngameEffectOverlays()
     {
-        if (_sunlightOverlay == null || _heatOverlay == null) return;
+        if (_sunlightOverlay == null || _heatOverlay == null || _waterOverlay == null) return;
         Vector2 viewport = GetViewportRect().Size;
         _sunlightOverlay.Position = Vector2.Zero;
         _sunlightOverlay.Size = viewport;
         _heatOverlay.Position = Vector2.Zero;
         _heatOverlay.Size = viewport;
+        _waterOverlay.Position = Vector2.Zero;
+        _waterOverlay.Size = viewport;
 
         var cycle = Player?.MainScene?.DayCycleNode;
         bool surfaceDay = cycle != null && cycle.CurrentDepth == DepthLayer.Surface && !cycle.IsNight;
@@ -121,6 +187,25 @@ public partial class MainGameUi
         float heatIntensity = MathF.Max(0f, events?.HeatDistortionIntensity ?? 0f);
         // Exact SceneState: filter.IsHidden = num8 <= 0.
         _heatOverlay.Visible = heatIntensity > 0f;
+        // Vanilla SceneState ManageSpecialBiomeVisuals("WaterDistortion",
+        // Main.WaveQuality > 0) + UpdateWaterDistortion intensity formula.
+        bool waterActive = events?.SceneStateWaterDistortionActive == true;
+        float waterIntensity = MathF.Max(0f, events?.SceneStateWaterDistortionIntensity ?? 1f);
+        _waterOverlay.Visible = waterActive && waterIntensity > 0.001f;
+        if (_waterMaterial != null)
+        {
+            _waterMaterial.SetShaderParameter("u_intensity", waterIntensity);
+            _waterMaterial.SetShaderParameter("u_screen_resolution", viewport);
+            _waterMaterial.SetShaderParameter("u_image_size0",
+                _waterNoiseTexture != null ? _waterNoiseTexture.GetSize() : new Vector2(512f, 512f));
+            _waterMaterial.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
+            _waterMaterial.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
+            _waterMaterial.SetShaderParameter("u_opacity", 1f);
+            _waterMaterial.SetShaderParameter("u_time",
+                (float)(Time.GetTicksMsec() / 1000.0) % 3600f);
+            _waterMaterial.SetShaderParameter("u_wind", events?.WindSpeedCurrent ?? 0f);
+            _waterMaterial.SetShaderParameter("u_rain", Math.Clamp(events?.MaxRaining ?? 0f, 0f, 1f));
+        }
         if (_heatMaterial != null)
         {
             _heatMaterial.SetShaderParameter("heat_strength", heatIntensity);

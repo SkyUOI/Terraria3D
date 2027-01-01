@@ -127,6 +127,9 @@ func run() -> void:
 	events.SetCloudBackgroundForTest(0.0, 0.0)
 	events.SetNumCloudsForTest(0, 0)
 	events.SnowCoverageOverrideForTest = -1.0
+	# Isolate Aurora/Heat comparisons from screen-space WaterDistortion.
+	events.SetWaveQualityForTest(0)
+	ui.RefreshIngameEffectOverlaysForTest()
 	await create_timer(0.4).timeout
 
 	# ── Aurora off/on equivalence ────────────────────────────────────────────
@@ -149,8 +152,8 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(5.0)
 	await _wait_frames(6)
 	var aurora_on := await _capture()
-	_save(aurora_off, "r73_aurora_off")
-	_save(aurora_on, "r73_aurora_on")
+	_save(aurora_off, "r74_aurora_off")
+	_save(aurora_on, "r74_aurora_on")
 	var aurora_stats := _diff_stats(aurora_off, aurora_on)
 	print("WEATHER_SHADER_EQUIV AURORA active=%s draw=%s opacity=%.3f changed=%d mean_abs=%.4f changed_frac=%.4f avg_rgb=(%.2f,%.2f,%.2f)" % [
 		str(events.AuroraActive), str(events.AuroraSkyBackdropDrawEnabledForTest),
@@ -170,7 +173,7 @@ func run() -> void:
 	events.AdvanceWeatherOverlayForTest(0.016)
 	await _wait_frames(4)
 	var aurora_shift := await _capture()
-	_save(aurora_shift, "r73_aurora_shift")
+	_save(aurora_shift, "r74_aurora_shift")
 	var aurora_time_stats := _diff_stats(aurora_on, aurora_shift)
 	print("WEATHER_SHADER_EQUIV AURORA_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(aurora_time_stats["changed"]), float(aurora_time_stats["mean_abs"]),
@@ -201,8 +204,8 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_on := await _capture()
-	_save(heat_off, "r73_heat_off")
-	_save(heat_on, "r73_heat_on")
+	_save(heat_off, "r74_heat_off")
+	_save(heat_on, "r74_heat_on")
 	var heat_stats := _diff_stats(heat_off, heat_on)
 	print("WEATHER_SHADER_EQUIV HEAT intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		float(events.HeatDistortionIntensity), str(ui.HeatOverlayActiveForTest),
@@ -218,7 +221,7 @@ func run() -> void:
 	heat_node.visible = true
 	await _wait_frames(3)
 	var heat_shift := await _capture()
-	_save(heat_shift, "r73_heat_shift")
+	_save(heat_shift, "r74_heat_shift")
 	var heat_time_stats := _diff_stats(heat_on, heat_shift)
 	print("WEATHER_SHADER_EQUIV HEAT_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 		int(heat_time_stats["changed"]), float(heat_time_stats["mean_abs"]),
@@ -234,13 +237,56 @@ func run() -> void:
 		heat_material.set_shader_parameter("heat_strength", 1.0)
 		await _wait_frames(3)
 		var heat_half := await _capture()
-		_save(heat_half, "r73_heat_half_intensity")
+		_save(heat_half, "r74_heat_half_intensity")
 		var heat_half_stats := _diff_stats(heat_on, heat_half)
 		print("WEATHER_SHADER_EQUIV HEAT_INTENSITY changed=%d mean_abs=%.4f changed_frac=%.4f" % [
 			int(heat_half_stats["changed"]), float(heat_half_stats["mean_abs"]),
 			float(heat_half_stats["changed_frac"])])
 		if float(heat_half_stats["mean_abs"]) <= 0.02:
 			_fail("HeatDistortion intensity scaling must change distortion amplitude")
+
+	# ── Screen-space WaterDistortion off/on/time equivalence ────────────────
+	cycle.ForceVisualBiomeForTest("Forest")
+	events.SetWaveQualityForTest(3)
+	ui.RefreshIngameEffectOverlaysForTest()
+	if not bool(events.SceneStateWaterDistortionActive):
+		_fail("WaveQuality > 0 must activate SceneStateWaterDistortion")
+	if not bool(ui.WaterOverlayActiveForTest):
+		_fail("WaterDistortion overlay must be active when WaveQuality > 0")
+	var water_node: Control = ui.WaterOverlayNodeForTest
+	if water_node == null:
+		_fail("WaterDistortion overlay node missing")
+		quit(1)
+		return
+	water_node.visible = false
+	await _wait_frames(3)
+	var water_off := await _capture()
+	_save(water_off, "r74_water_off")
+	water_node.visible = true
+	await _wait_frames(3)
+	var water_on := await _capture()
+	_save(water_on, "r74_water_on")
+	var water_stats := _diff_stats(water_off, water_on)
+	print("WEATHER_SHADER_EQUIV WATER intensity=%.3f active=%s changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+		float(ui.WaterOverlayIntensityForTest), str(ui.WaterOverlayActiveForTest),
+		int(water_stats["changed"]), float(water_stats["mean_abs"]),
+		float(water_stats["changed_frac"])])
+	if float(water_stats["mean_abs"]) <= 0.002:
+		_fail("WaterDistortion on/off mean_abs difference too small")
+	if float(water_stats["changed_frac"]) <= 0.0005:
+		_fail("WaterDistortion must perturb a measurable pixel fraction")
+	await create_timer(0.25).timeout
+	ui.RefreshIngameEffectOverlaysForTest()
+	water_node.visible = true
+	await _wait_frames(3)
+	var water_shift := await _capture()
+	_save(water_shift, "r74_water_shift")
+	var water_time_stats := _diff_stats(water_on, water_shift)
+	print("WEATHER_SHADER_EQUIV WATER_TIME changed=%d mean_abs=%.4f changed_frac=%.4f" % [
+		int(water_time_stats["changed"]), float(water_time_stats["mean_abs"]),
+		float(water_time_stats["changed_frac"])])
+	if float(water_time_stats["mean_abs"]) <= 0.002:
+		_fail("WaterDistortion temporal drift must change rendered pixels")
 
 	if failed:
 		quit(1)

@@ -187,12 +187,20 @@ public partial class WeatherOverlay : Control
     public bool AuroraSkyLeaving => _auroraLeaving;
     public float AuroraOpacity => _auroraOpacity;
     public Color AuroraLastSkyColor => _lastAuroraSkyColor;
-    public int AuroraLastPolygonCount { get; private set; }
+    public int AuroraLastPolygonCount =>
+        _auroraLayerPolygonCounts[0] + _auroraLayerPolygonCounts[1] +
+        _auroraLayerPolygonCounts[2];
     public Texture2D? AuroraNoiseTextureForTest => _auroraNoiseTexture;
     public Texture2D? AuroraShapeTextureForTest => _auroraShapeTexture;
     public bool AuroraLayerReadyForTest => _auroraLayer != null && _auroraMaterial != null;
     public string AuroraShaderCodeForTest => _auroraMaterial?.Shader?.Code ?? string.Empty;
     public bool AuroraViewportReadyForTest => _auroraViewport != null && _auroraLayer != null;
+    public bool AuroraRibbonLayersReadyForTest =>
+        _auroraLayers[0] != null && _auroraLayers[1] != null && _auroraLayers[2] != null;
+    public Vector4 AuroraShaderSpecificDataForRibbonForTest(int index) =>
+        index >= 0 && index < _auroraMaterials.Length && _auroraMaterials[index] != null
+            ? (Vector4)_auroraMaterials[index]!.GetShaderParameter("u_shader_specific_data")
+            : Vector4.Zero;
     public bool AuroraSkyBackdropDrawEnabledForTest { get; private set; }
     public Vector2I AuroraViewportSizeForTest => _auroraViewport?.Size ?? Vector2I.Zero;
     public Vector2 AuroraMoonNormalizedPositionForTest => _lastAuroraMoonNormalizedPosition;
@@ -239,6 +247,33 @@ public partial class WeatherOverlay : Control
         NormalizeMoonPhase(moonPhase) is 2 or 7 ? 0.5f : 1f;
     private static int NormalizeMoonPhase(int moonPhase) => ((moonPhase % 8) + 8) % 8;
 
+    /// <summary>Vanilla AuroraSky.DrawAuroraSky per-ribbon UseShaderSpecificData.</summary>
+    public static Vector4 AuroraShaderSpecificDataForMoonPhase(int moonPhase, int ribbonIndex)
+    {
+        int phase = NormalizeMoonPhase(moonPhase);
+        bool flag = phase == 0; // Full
+        bool flag2 = phase is 2 or 4 or 7; // HalfAtLeft / Empty / ThreeQuartersAtRight
+        bool flag3 = phase is 2 or 7;
+        bool flag4 = flag3;
+        bool flag5 = phase is 1 or 5; // ThreeQuartersAtLeft / QuarterAtRight
+        var specificData = new Vector4(0f, 0f, 0f, 0f);
+        if (ribbonIndex == 0) specificData.Y = 0f;
+        if (ribbonIndex == 1) specificData.Y = 0.7f;
+        if (ribbonIndex == 2) specificData.Y = 0.8f;
+        if (flag4) specificData.X = 0.3f;
+        if (flag2)
+        {
+            if (ribbonIndex != 0) specificData.Y = 0.4f + ribbonIndex * 0.2f;
+            if (!flag3) specificData.Z = 0.2f;
+        }
+        if (flag && ribbonIndex != 0) specificData.Y = 0.4f;
+        if (flag5 && ribbonIndex == 0) specificData.Y = 0.3f;
+        if (flag5 && ribbonIndex == 1) specificData.Y = 0.5f;
+        if (flag && ribbonIndex == 0) specificData.Y = 0.5f;
+        if (flag2 && ribbonIndex == 0) specificData.Y = 0.7f;
+        return specificData;
+    }
+
     /// <summary>Vanilla Main.time for the current cycle clock: day 0..54000, night 0..32400.</summary>
     public static float AuroraVanillaNightTime(float minutes)
     {
@@ -272,38 +307,61 @@ public partial class WeatherOverlay : Control
                 uniform sampler2D noise_tex : repeat_enable, filter_linear;
                 uniform sampler2D shape_tex : repeat_enable, filter_linear;
                 uniform float u_time = 0.0;
+                uniform vec4 u_shader_specific_data = vec4(0.0);
                 uniform vec3 u_color = vec3(1.0);
                 uniform vec3 u_secondary_color = vec3(1.0);
                 uniform float u_opacity = 1.0;
+
+                float aurora_saturate(float x) {
+                    return clamp(x, 0.0, 1.0);
+                }
+
                 void fragment() {
-                    // VertexStrip texcoords: UV.x = progress along ribbon, UV.y = 0 at
-                    // lower edge..1 at upper edge. COLOR is the vertex HSL color scaled
-                    // by vanilla num28. Aurora shape/noise use vanilla Extra_287/286.
-                    vec4 base = COLOR;
-                    base.rgb *= u_color;
-                    base.a *= u_opacity;
-                    float n1 = texture(noise_tex, vec2(UV.x * 4.0 + u_time * 0.030, UV.y * 2.0 - u_time * 0.040)).r;
-                    float n2 = texture(noise_tex, vec2(UV.x * 7.0 - u_time * 0.022, UV.y * 3.5 + u_time * 0.026)).r;
-                    float wisp = smoothstep(0.18, 0.88, n1 * 0.6 + n2 * 0.5);
-                    vec2 shape_uv = vec2(UV.x + (n1 - 0.5) * 0.04, UV.y);
-                    float rays = texture(shape_tex, shape_uv).r;
-                    // Soft vertical ribbon edges (UV.y 0 lower .. 1 upper) approximate
-                    // the compiled Aurora pass's anti-aliased curtain silhouette.
-                    float edge = smoothstep(0.0, 0.22, UV.y) * smoothstep(1.0, 0.78, UV.y);
-                    float mask = rays * (0.20 + 0.95 * wisp) * mix(0.30, 1.0, edge);
-                    COLOR.rgb = base.rgb * mask * 0.95;
-                    COLOR.a = clamp(base.a * mask * 1.4, 0.0, 1.0);
+                    // Exact port of vanilla PixelShader.effect shader 5 (Aurora pass)
+                    // and its PRES block (PixelShader.effect shader 5 @ 0x23fc):
+                    //   r1.x = 2*uTime + uShaderSpecificData.y
+                    //   oc0..oc3.x = (-0.01, 0.01, -0.02, 0.02) * r1.x
+                    float preshader_phase = 2.0 * u_time + u_shader_specific_data.y;
+                    float c0 = -0.01 * preshader_phase;
+                    float c1 = 0.01 * preshader_phase;
+                    float c2 = -0.02 * preshader_phase;
+                    float c3 = 0.02 * preshader_phase;
+                    float progress = UV.x;
+                    float width_ratio = UV.y; // VertexStrip t0.y / t0.z
+                    float zdist = progress + u_shader_specific_data.y;
+                    // 20x and 6x noise taps on Extra_286, shape on Extra_287.
+                    vec2 uv_hi = vec2(zdist * 20.0 + c2, c3);
+                    vec2 uv_lo = vec2(zdist * 6.0 + c0, c1);
+                    vec2 uv_shape = vec2(progress, width_ratio);
+                    float hi = texture(noise_tex, uv_hi).r;
+                    float lo = texture(noise_tex, uv_lo).r;
+                    float shape = texture(shape_tex, uv_shape).r;
+                    float hi3 = hi * hi * hi;
+                    float shape_mask = aurora_saturate(hi3 * -0.7 + 1.0);
+                    float spec = u_shader_specific_data.y;
+                    float l1 = mix(width_ratio + 0.1, 1.0, shape_mask);
+                    float base1 = l1 + spec * (1.0 - l1);
+                    float scaled_width = width_ratio * spec;
+                    float l1b = mix(scaled_width, 1.0, base1);
+                    float factor1 = l1b * 0.9 + 0.1;
+                    float lo4 = lo * lo;
+                    lo4 *= lo4;
+                    float band2 = max(1.0 - lo4, 0.0);
+                    float base2 = band2 + spec * (1.0 - band2);
+                    float l2b = mix(scaled_width, 1.0, base2);
+                    float factor2 = l2b * 0.7 + 0.3;
+                    float width_band = aurora_saturate(width_ratio * 3.0);
+                    float shape_pow = pow(shape, 1.2);
+                    float factor = factor1 * factor2 * width_band * shape_pow;
+                    vec3 vertex_rgb = COLOR.rgb;
+                    vec3 bright = vertex_rgb +
+                        clamp(vertex_rgb * u_shader_specific_data.x, vec3(0.0), vec3(1.0));
+                    // Vanilla oC0.w = 0 with an additive sky blend state; Godot blend_add
+                    // multiplies source by alpha, so emit alpha 1.0 to add the exact RGB.
+                    COLOR = vec4(factor * bright, 1.0);
                 }
                 """,
         };
-        _auroraMaterial = new ShaderMaterial { Shader = shader };
-        if (_auroraNoiseTexture != null)
-            _auroraMaterial.SetShaderParameter("noise_tex", _auroraNoiseTexture);
-        if (_auroraShapeTexture != null)
-            _auroraMaterial.SetShaderParameter("shape_tex", _auroraShapeTexture);
-        _auroraMaterial.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
-        _auroraMaterial.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
-        _auroraMaterial.SetShaderParameter("u_opacity", 1f);
         _auroraViewport = new SubViewport
         {
             Name = "AuroraSkyViewport",
@@ -315,25 +373,49 @@ public partial class WeatherOverlay : Control
             RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
         };
         AddChild(_auroraViewport);
-        _auroraLayer = new Control
+        for (int i = 0; i < _auroraLayers.Length; i++)
         {
-            Name = "AuroraSkyLayer",
-            MouseFilter = MouseFilterEnum.Ignore,
-            Material = _auroraMaterial,
-            Position = Vector2.Zero,
-            Size = new Vector2(512f, 512f),
-        };
-        _auroraViewport.AddChild(_auroraLayer);
-        _auroraLayer.Draw += DrawAuroraLayer;
+            var material = new ShaderMaterial { Shader = shader };
+            ConfigureAuroraMaterial(material);
+            var layer = new Control
+            {
+                Name = i == 0 ? "AuroraSkyLayer" : $"AuroraSkyLayer{i}",
+                MouseFilter = MouseFilterEnum.Ignore,
+                Material = material,
+                Position = Vector2.Zero,
+                Size = new Vector2(512f, 512f),
+            };
+            _auroraViewport.AddChild(layer);
+            _auroraLayers[i] = layer;
+            _auroraMaterials[i] = material;
+            int ribbonIndex = i;
+            layer.Draw += () => DrawAuroraLayer(ribbonIndex);
+        }
+        _auroraLayer = _auroraLayers[0];
+        _auroraMaterial = _auroraMaterials[0];
     }
 
-    private void DrawAuroraLayer()
+    private void ConfigureAuroraMaterial(ShaderMaterial material)
     {
-        if (_auroraLayer == null) return;
-        Vector2 viewport = _auroraLayer.Size;
+        if (_auroraNoiseTexture != null)
+            material.SetShaderParameter("noise_tex", _auroraNoiseTexture);
+        if (_auroraShapeTexture != null)
+            material.SetShaderParameter("shape_tex", _auroraShapeTexture);
+        material.SetShaderParameter("u_color", new Vector3(1f, 1f, 1f));
+        material.SetShaderParameter("u_secondary_color", new Vector3(1f, 1f, 1f));
+        material.SetShaderParameter("u_opacity", 1f);
+        material.SetShaderParameter("u_shader_specific_data", Vector4.Zero);
+    }
+
+    private void DrawAuroraLayer(int ribbonIndex)
+    {
+        var layer = ribbonIndex >= 0 && ribbonIndex < _auroraLayers.Length
+            ? _auroraLayers[ribbonIndex] : null;
+        if (layer == null) return;
+        Vector2 viewport = layer.Size;
         if (viewport.X <= 1f || viewport.Y <= 1f) viewport = Size;
         if (viewport.X <= 0f || viewport.Y <= 0f) return;
-        DrawAuroraSky(viewport);
+        DrawAuroraSky(ribbonIndex, viewport);
     }
 
     /// <summary>Current-frame AuroraSky.Draw gate: night, moon-phase drawable, and
@@ -376,15 +458,25 @@ public partial class WeatherOverlay : Control
             int h = Mathf.Max(1, Mathf.RoundToInt(viewport.Y));
             var desired = new Vector2I(w, h);
             if (_auroraViewport.Size != desired) _auroraViewport.Size = desired;
-            if (_auroraLayer != null)
+            int phase = NormalizeMoonPhase(
+                Manager?.MainScene?.DayCycleNode?.MoonPhase ?? 0);
+            int ribbonCount = AuroraRibbonCountForMoonPhase(phase);
+            for (int i = 0; i < _auroraLayers.Length; i++)
             {
-                _auroraLayer.Size = new Vector2(w, h);
-                _auroraLayer.Visible = shouldDraw;
-                if (shouldDraw) _auroraLayer.QueueRedraw();
+                var layer = _auroraLayers[i];
+                var material = _auroraMaterials[i];
+                if (layer == null || material == null) continue;
+                bool visible = shouldDraw && i < ribbonCount;
+                layer.Size = new Vector2(w, h);
+                layer.Visible = visible;
+                material.SetShaderParameter("u_time", _auroraGlobalSeconds);
+                material.SetShaderParameter("u_shader_specific_data",
+                    AuroraShaderSpecificDataForMoonPhase(phase, i));
+                if (visible) layer.QueueRedraw();
+                else _auroraLayerPolygonCounts[i] = 0;
             }
             _auroraViewport.RenderTargetUpdateMode = shouldDraw
                 ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-            _auroraMaterial?.SetShaderParameter("u_time", _auroraGlobalSeconds);
         }
         var backdrop = Manager?.MainScene?.DayCycleNode?.SkyBackdrop;
         backdrop?.SetAuroraOverlay(_auroraViewport?.GetTexture(), shouldDraw);
@@ -507,7 +599,8 @@ public partial class WeatherOverlay : Control
     public void SetAuroraGlobalSecondsForTest(float seconds)
     {
         _auroraGlobalSeconds = ((seconds % 3600f) + 3600f) % 3600f;
-        _auroraMaterial?.SetShaderParameter("u_time", _auroraGlobalSeconds);
+        for (int i = 0; i < _auroraMaterials.Length; i++)
+            _auroraMaterials[i]?.SetShaderParameter("u_time", _auroraGlobalSeconds);
     }
     public void ClearWeatherParticlesForTest() => _particles.Clear();
     public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity,
@@ -624,6 +717,9 @@ public partial class WeatherOverlay : Control
     private SubViewport? _auroraViewport;
     private Control? _auroraLayer;
     private ShaderMaterial? _auroraMaterial;
+    private readonly Control?[] _auroraLayers = new Control?[3];
+    private readonly ShaderMaterial?[] _auroraMaterials = new ShaderMaterial?[3];
+    private readonly int[] _auroraLayerPolygonCounts = new int[3];
     private Texture2D? _auroraNoiseTexture;
     private Texture2D? _auroraShapeTexture;
     private int _boltSeed = 17;
@@ -1128,9 +1224,10 @@ public partial class WeatherOverlay : Control
         return new Color(r / 255f, g / 255f, b / 255f, a / 255f);
     }
 
-    /// <summary>Port of AuroraSky.DrawAuroraSky vertex/ribbon geometry and colors.
-    /// Draws the vanilla 141-pair ribbons with per-vertex quantized HSV colors.</summary>
-    private void DrawAuroraSky(Vector2 viewport)
+    /// <summary>Port of AuroraSky.DrawAuroraSky vertex/ribbon geometry and colors for
+    /// one ribbon layer; each ribbon has its own ShaderMaterial carrying vanilla
+    /// UseShaderSpecificData (one shader Apply per ribbon in vanilla).</summary>
+    private void DrawAuroraSky(int ribbonIndex, Vector2 viewport)
     {
         var cycle = Manager?.MainScene?.DayCycleNode;
         if (cycle == null || !cycle.IsNight || _auroraOpacity <= 0f) return;
@@ -1140,6 +1237,9 @@ public partial class WeatherOverlay : Control
         int moonPhase = NormalizeMoonPhase(cycle.MoonPhase);
         int ribbonCount = AuroraRibbonCountForMoonPhase(moonPhase);
         if (ribbonCount == 0) return;
+        if (ribbonIndex < 0 || ribbonIndex >= ribbonCount) return;
+        var layer = _auroraLayers[ribbonIndex];
+        if (layer == null) return;
 
         bool flag = moonPhase == 0; // Full
         bool flag2 = moonPhase is 2 or 4 or 7; // HalfAtLeft / Empty / ThreeQuartersAtRight
@@ -1155,7 +1255,7 @@ public partial class WeatherOverlay : Control
         Vector2 moon = ComputeAuroraMoonNormalizedPosition(viewport);
         _lastAuroraMoonNormalizedPosition = moon;
         float screenScale = viewport.X / vector.X;
-        if (screenScale <= 0f || _auroraLayer == null) return;
+        if (screenScale <= 0f) return;
 
         int auroraPolygonCount = 0;
         Vector2 prevV = default, prevV2 = default;
@@ -1163,34 +1263,19 @@ public partial class WeatherOverlay : Control
         Color prevColor = default, prevColor2 = default;
         bool hasPrev = false;
 
-        for (int i = 0; i < ribbonCount; i++)
+        int i = ribbonIndex;
         {
             int num6 = 140;
             float num7 = 2.5f;
             float num8 = 0f;
             float luminosity = 1f;
-            Vector4 specificData = new(0f, 0f, 0f, 0f);
-            if (i == 0) specificData.Y = 0f;
-            if (i == 1) specificData.Y = 0.7f;
-            if (i == 2) specificData.Y = 0.8f;
-            if (flag4)
-            {
-                luminosity = 1f;
-                specificData.X = 0.3f;
-            }
+            // Specific data was uploaded to this ribbon's material in UpdateAuroraViewport.
+            if (flag4) luminosity = 1f;
             if (flag2)
             {
                 num7 = 1f;
                 num8 += 0.33f;
-                if (i != 0) specificData.Y = 0.4f + i * 0.2f;
-                if (!flag3) specificData.Z = 0.2f;
             }
-            if (flag && i != 0) specificData.Y = 0.4f;
-            if (flag5 && i == 0) specificData.Y = 0.3f;
-            if (flag5 && i == 1) specificData.Y = 0.5f;
-            if (flag && i == 0) specificData.Y = 0.5f;
-            if (flag2 && i == 0) specificData.Y = 0.7f;
-            _ = specificData;
             _ = num7;
 
             hasPrev = false;
@@ -1398,7 +1483,7 @@ public partial class WeatherOverlay : Control
                 Color vertexColor2 = AuroraScaleColor(color2, num28);
                 if (hasPrev)
                 {
-                    _auroraLayer.DrawPolygon(
+                    layer.DrawPolygon(
                         new Vector2[] { prevV, prevV2, screenV2, screenV },
                         new Color[] { prevColor, prevColor2, vertexColor2, vertexColor },
                         new Vector2[] { prevUv, prevUv2, uvV2, uvV },
@@ -1414,7 +1499,7 @@ public partial class WeatherOverlay : Control
                 hasPrev = true;
             }
         }
-        AuroraLastPolygonCount = auroraPolygonCount;
+        _auroraLayerPolygonCounts[ribbonIndex] = auroraPolygonCount;
     }
 
     private void DrawStormLightningStrikes()
@@ -1596,7 +1681,10 @@ public partial class WeatherOverlay : Control
     /// Map the active 3D camera into the side-view screenPosition pixel space vanilla
     /// ScreenShaderData derives from Main.screenPosition (16 px per tile, Y downward).
     /// </summary>
-    private Vector2 ResolveStormNoiseRawScreenPosition(Vector2 viewport)
+    private Vector2 ResolveStormNoiseRawScreenPosition(Vector2 viewport) =>
+        ResolveVanillaScreenPosition(viewport);
+
+    public Vector2 ResolveVanillaScreenPosition(Vector2 viewport)
     {
         var main = Manager?.MainScene;
         var cam = IsInsideTree() ? GetViewport()?.GetCamera3D() : null;

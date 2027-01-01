@@ -161,6 +161,15 @@ public partial class WorldEventManager
     public float StormNoiseFilterColorBoost => _weatherOverlay?.StormNoiseFilterColorBoost ?? 0f;
     public float StormNoiseFilterFeather => _weatherOverlay?.StormNoiseFilterFeather ?? 0f;
     public float StormNoiseFilterVignetteOffset => _weatherOverlay?.StormNoiseFilterVignetteOffset ?? 0f;
+    /// <summary>Vanilla ScreenShaderData.Apply uScreenPosition = UnscaledScreenPosition -
+    /// Main.offScreenRange under the shared 3D camera->vanilla pixel mapping.</summary>
+    public Vector2 ResolveVanillaScreenPositionForShader(Vector2 viewport)
+    {
+        Vector2 raw = _weatherOverlay?.ResolveVanillaScreenPosition(viewport) ??
+            new Vector2(-viewport.X * 0.5f, -viewport.Y * 0.5f);
+        return raw - new Vector2(WeatherOverlay.VanillaOffScreenRange,
+            WeatherOverlay.VanillaOffScreenRange);
+    }
     /// <summary>Vanilla SceneState.outsideWeatherEffectIntensity (0 inside backwall .. 1 outside).</summary>
     public float OutsideWeatherEffectIntensity { get; private set; } = 1f;
     public bool PlayerBehindBackwall => _playerBehindBackwall;
@@ -1043,10 +1052,16 @@ public partial class WorldEventManager
         WeatherOverlay.ComputeTileColorFromSkies(skies);
     public Color BlockTileColorTintForTest => BlockPalette.TileColorTintForTest;
     public bool AuroraLayerReadyForTest => _weatherOverlay?.AuroraLayerReadyForTest ?? false;
+    public bool AuroraRibbonLayersReadyForTest =>
+        _weatherOverlay?.AuroraRibbonLayersReadyForTest ?? false;
     public string AuroraShaderCodeForTest =>
         _weatherOverlay?.AuroraShaderCodeForTest ?? string.Empty;
     public Texture2D? AuroraNoiseTextureForTest => _weatherOverlay?.AuroraNoiseTextureForTest;
     public Texture2D? AuroraShapeTextureForTest => _weatherOverlay?.AuroraShapeTextureForTest;
+    public Vector4 AuroraShaderSpecificDataForRibbonForTest(int index) =>
+        _weatherOverlay?.AuroraShaderSpecificDataForRibbonForTest(index) ?? Vector4.Zero;
+    public Vector4 AuroraShaderSpecificDataForMoonPhaseForTest(int phase, int ribbonIndex) =>
+        WeatherOverlay.AuroraShaderSpecificDataForMoonPhase(phase, ribbonIndex);
     public int AuroraOverlayRibbonCountForTest =>
         _weatherOverlay?.AuroraRibbonCountForCurrentPhase ?? 0;
     public float AuroraOverlaySaturationForTest =>

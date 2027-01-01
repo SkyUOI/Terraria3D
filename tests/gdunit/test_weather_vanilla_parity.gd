@@ -3290,9 +3290,36 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	var aurora_shader_code := str(events.AuroraShaderCodeForTest)
 	assert_bool(aurora_shader_code.contains("noise_tex")).is_true()
 	assert_bool(aurora_shader_code.contains("shape_tex")).is_true()
-	assert_bool(aurora_shader_code.contains("smoothstep(0.0, 0.22, UV.y)")).is_true()
+	# Round 76: exact PixelShader.effect shader 5 (Aurora) + PRES block.
+	assert_bool(bool(events.AuroraRibbonLayersReadyForTest)).is_true()
 	assert_bool(aurora_shader_code.contains("uniform vec3 u_color")).is_true()
 	assert_bool(aurora_shader_code.contains("uniform float u_opacity")).is_true()
+	assert_bool(aurora_shader_code.contains("u_shader_specific_data")).is_true()
+	for key in ["2.0 * u_time + u_shader_specific_data.y",
+			"-0.01 * preshader_phase", "0.01 * preshader_phase",
+			"-0.02 * preshader_phase", "0.02 * preshader_phase",
+			"zdist * 20.0 + c2", "zdist * 6.0 + c0",
+			"hi3 * -0.7 + 1.0", "1.0 - lo4", "pow(shape, 1.2)",
+			"l1b * 0.9 + 0.1", "l2b * 0.7 + 0.3",
+			"aurora_saturate(width_ratio * 3.0)",
+			"clamp(vertex_rgb * u_shader_specific_data.x"]:
+		assert_bool(aurora_shader_code.contains(key)).override_failure_message(
+			"Aurora shader missing PixelShader.effect shader 5 / PRES formula: %s" % key).is_true()
+	# Vanilla AuroraSky.DrawAuroraSky per-ribbon UseShaderSpecificData.
+	var full_sd0: Vector4 = events.AuroraShaderSpecificDataForMoonPhaseForTest(0, 0)
+	var full_sd1: Vector4 = events.AuroraShaderSpecificDataForMoonPhaseForTest(0, 1)
+	var half_left_sd0: Vector4 = events.AuroraShaderSpecificDataForMoonPhaseForTest(2, 0)
+	var half_left_sd1: Vector4 = events.AuroraShaderSpecificDataForMoonPhaseForTest(2, 1)
+	var empty_sd2: Vector4 = events.AuroraShaderSpecificDataForMoonPhaseForTest(4, 2)
+	assert_bool(full_sd0.is_equal_approx(Vector4(0.0, 0.5, 0.0, 0.0))).is_true()
+	assert_bool(full_sd1.is_equal_approx(Vector4(0.0, 0.4, 0.0, 0.0))).is_true()
+	assert_bool(half_left_sd0.is_equal_approx(Vector4(0.3, 0.7, 0.0, 0.0))).is_true()
+	assert_bool(half_left_sd1.is_equal_approx(Vector4(0.3, 0.6, 0.0, 0.0))).is_true()
+	assert_bool(empty_sd2.is_equal_approx(Vector4(0.0, 0.8, 0.2, 0.0))).is_true()
+	# Every ribbon layer has its own material carrying the vanilla specific data.
+	events.AdvanceWeatherOverlayForTest(0.016)
+	assert_bool(events.AuroraShaderSpecificDataForRibbonForTest(1).is_equal_approx(
+		Vector4(0.0, 0.4, 0.0, 0.0))).is_true()
 	# Non-weather SceneState Graveyard: VisualIntensity >= 0.5 suppresses Aurora
 	# (SceneState: !isNight ? ... && Main.GraveyardVisualIntensity < 0.5f).
 	var graveyard = world.Graveyard
@@ -3597,15 +3624,30 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_float(float(ui.HeatOverlayStrengthForTest)).override_failure_message(
 		"FilterHeatDistortion must receive raw intensity 1.0").is_equal_approx(1.0, 0.01)
 	assert_object(ui.HeatOverlayNoiseForTest).is_not_null()
-	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("noise_tex")).is_true()
-	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("texture(noise_tex")).is_true()
-	for uniform_name in ["u_time", "u_intensity", "u_screen_resolution", "u_image_size0",
-			"u_color", "u_secondary_color", "u_opacity"]:
-		assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
+	var heat_shader_code := str(ui.HeatOverlayShaderCodeForTest)
+	assert_bool(heat_shader_code.contains("noise_tex")).is_true()
+	assert_bool(heat_shader_code.contains("texture(noise_tex")).is_true()
+	# Round 76: exact ScreenShader.effect shader 10 (FilterHeatDistortion) + PRES.
+	for uniform_name in ["u_time", "u_intensity", "u_screen_resolution", "u_screen_position",
+			"u_image_size1", "u_opacity", "heat_strength"]:
+		assert_bool(heat_shader_code.contains(uniform_name)).override_failure_message(
 			"FilterHeatDistortion shader must mirror vanilla ScreenShaderData uniform %s" % uniform_name).is_true()
-	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(
-		"clamp(SCREEN_UV + offset")).override_failure_message(
-		"HeatDistortion UV offset must clamp to screen bounds").is_true()
+	for key in ["noise_uv.y * 0.5 - 0.04 * u_time",
+			"noise_uv.y * 0.5 + 0.04 * u_time",
+			"n_r1 - n_r0 - vec2(0.5)",
+			"u_opacity * strength / max(u_screen_resolution, vec2(1.0))",
+			"clamp(t0 + offset, vec2(0.0), vec2(1.0))"]:
+		assert_bool(heat_shader_code.contains(key)).override_failure_message(
+			"FilterHeatDistortion shader missing ScreenShader.effect shader 10 / PRES formula: %s" % key).is_true()
+	var heat_noise_size: Vector2 = ui.HeatOverlayNoiseForTest.get_size()
+	assert_bool(ui.HeatOverlayImageSize1ForTest.is_equal_approx(heat_noise_size)).override_failure_message(
+		"uImageSize1 must be vanilla noise texture size %s, got %s" % [str(heat_noise_size),
+			str(ui.HeatOverlayImageSize1ForTest)]).is_true()
+	var heat_screen_pos: Vector2 = ui.HeatOverlayScreenPositionForTest
+	var expected_screen_pos: Vector2 = events.ResolveVanillaScreenPositionForShader(
+		ui.get_viewport_rect().size)
+	assert_bool(heat_screen_pos.is_equal_approx(expected_screen_pos)).override_failure_message(
+		"uScreenPosition must use the 3D camera->vanilla screen mapping").is_true()
 	# Round 74: real screen-space WaterDistortion overlay gated by WaveQuality > 0
 	# and driven by SceneStateWaterDistortionIntensity.
 	var old_wave_quality := int(events.WaveQualityForTest)
@@ -3632,10 +3674,13 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
 		"clamp(SCREEN_UV + combined_offset")).is_true()
 	for uniform_name in ["heat_strength", "u_intensity", "water_intensity",
-			"u_wind", "u_rain", "u_time", "u_screen_resolution", "u_image_size0",
-			"u_color", "u_opacity"]:
+			"u_wind", "u_rain", "u_time", "u_screen_resolution", "u_screen_position",
+			"u_image_size0", "u_image_size1", "u_opacity"]:
 		assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
 			"Combined shader missing uniform %s" % uniform_name).is_true()
+	assert_bool(str(ui.CombinedOverlayShaderCodeForTest).contains(
+		"hn1 - hn0 - vec2(0.5)")).override_failure_message(
+		"Combined shader must use the exact FilterHeatDistortion offset").is_true()
 	assert_float(float(ui.WaterOverlayIntensityForTest)).override_failure_message(
 		"WaterDistortion overlay must receive SceneStateWaterDistortionIntensity").is_equal_approx(
 			float(events.SceneStateWaterDistortionIntensity), 0.001)

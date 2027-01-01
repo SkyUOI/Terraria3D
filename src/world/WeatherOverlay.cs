@@ -1768,28 +1768,22 @@ public partial class WeatherOverlay : Control
     /// relative to <paramref name="screenSize"/> with +Y down; depth is fixed at
     /// WeatherProjectionDepth world units ahead of the camera.</summary>
     public static bool TryProjectWeatherScreenPoint(Camera3D? camera, Vector2 screenSize,
-        Vector2 screenPoint, out Vector3 world)
+        Vector2 screenPoint, out Vector3 world) =>
+        WeatherPlaneMapping.TryProjectScreenPoint(camera, screenSize, screenPoint,
+            WeatherProjectionDepth, out world);
+
+    private WeatherPlaneMapping? CreateWeatherPlaneMapping()
     {
-        world = default;
-        if (camera == null || !GodotObject.IsInstanceValid(camera) ||
-            screenSize.X <= 0f || screenSize.Y <= 0f)
-            return false;
-        float depth = WeatherProjectionDepth;
-        float halfH = depth * Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
-        float halfW = halfH * (screenSize.X / screenSize.Y);
-        float ndcX = (screenPoint.X / screenSize.X) * 2f - 1f;
-        float ndcY = 1f - (screenPoint.Y / screenSize.Y) * 2f;
-        var local = new Vector3(ndcX * halfW, ndcY * halfH, -depth);
-        world = camera.GlobalTransform * local;
-        return true;
+        if (!TryGetWeatherProjection(out Camera3D camera, out Vector2 viewport)) return null;
+        return WeatherPlaneMapping.TryCreate(camera, Manager?.MainScene?.Terrain,
+            viewport, WeatherProjectionDepth);
     }
 
     private bool TryProjectScreenToWeatherWorld(Vector2 screenPoint, out Vector3 world)
     {
         world = default;
-        if (!TryGetWeatherProjection(out Camera3D camera, out Vector2 viewport))
-            return false;
-        return TryProjectWeatherScreenPoint(camera, viewport, screenPoint, out world);
+        var mapping = CreateWeatherPlaneMapping();
+        return mapping != null && mapping.TryScreenToWorld(screenPoint, out world);
     }
 
     public Vector3 ProjectSnowScreenPointWorldForTest(Vector2 screenPoint) =>
@@ -1798,13 +1792,8 @@ public partial class WeatherOverlay : Control
     private bool TryProjectSnowScreenPoint(Vector2 screenPoint, out Vector3I cell)
     {
         cell = default;
-        var terrain = Manager?.MainScene?.Terrain;
-        if (terrain == null || !TryProjectScreenToWeatherWorld(screenPoint, out Vector3 world))
-            return false;
-        Vector3 voxel = terrain.ToLocal(world);
-        cell = new Vector3I(
-            Mathf.FloorToInt(voxel.X), Mathf.FloorToInt(voxel.Y), Mathf.FloorToInt(voxel.Z));
-        return true;
+        var mapping = CreateWeatherPlaneMapping();
+        return mapping != null && mapping.TryScreenPointToCell(screenPoint, out cell);
     }
 
     private bool IsSnowSpawnBlockedAtScreen(Vector2 screenPoint, VoxelTool? tool)
@@ -1829,50 +1818,18 @@ public partial class WeatherOverlay : Control
         if (overrideValue == 0) return false;
         if (overrideValue == 1) return true;
         if (tool == null) return false;
-        var terrain = Manager?.MainScene?.Terrain;
-        if (terrain == null) return false;
+        var mapping = CreateWeatherPlaneMapping();
+        if (mapping == null) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): project all four
-        // corners of the 10x10 px screen rectangle onto the 3D weather plane and check
-        // every actual voxel cell strictly overlapped by its terrain-space AABB
-        // (matching vanilla max > cell && min < cell+1 rectangle overlap).
-        Vector2[] corners =
-        [
-            screenPoint + new Vector2(-5f, -5f),
-            screenPoint + new Vector2(5f, -5f),
-            screenPoint + new Vector2(-5f, 5f),
-            screenPoint + new Vector2(5f, 5f),
-        ];
-        Vector3 localMin = new(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        Vector3 localMax = new(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        foreach (Vector2 corner in corners)
+        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): exact 2D
+        // rectangle vs projected voxel-cell clipping through the unified mapping.
+        var cells = new List<Vector3I>(8);
+        mapping.CollectIntersectingCells(
+            new Rect2(screenPoint - new Vector2(5f, 5f), new Vector2(10f, 10f)), cells);
+        foreach (Vector3I cell in cells)
         {
-            if (!TryProjectScreenToWeatherWorld(corner, out Vector3 world)) continue;
-            Vector3 local = terrain.ToLocal(world);
-            localMin = localMin.Min(local);
-            localMax = localMax.Max(local);
-        }
-        if (float.IsInfinity(localMin.X)) return false;
-        int minX = Mathf.FloorToInt(localMin.X);
-        int maxX = Mathf.FloorToInt(localMax.X);
-        int minY = Mathf.FloorToInt(localMin.Y);
-        int maxY = Mathf.FloorToInt(localMax.Y);
-        int minZ = Mathf.FloorToInt(localMin.Z);
-        int maxZ = Mathf.FloorToInt(localMax.Z);
-        for (int x = minX; x <= maxX; x++)
-        {
-            if (!(localMax.X > x && localMin.X < x + 1f)) continue;
-            for (int y = minY; y <= maxY; y++)
-            {
-                if (!(localMax.Y > y && localMin.Y < y + 1f)) continue;
-                for (int z = minZ; z <= maxZ; z++)
-                {
-                    if (!(localMax.Z > z && localMin.Z < z + 1f)) continue;
-                    if (!WorldPlan.IsWithinWorldBounds(x, y, z)) continue;
-                    if (Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, y, z))))
-                        return true;
-                }
-            }
+            if (!WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z)) continue;
+            if (Blocks.IsSolidModel((int)tool.GetVoxel(cell))) return true;
         }
         return false;
     }
@@ -1888,6 +1845,20 @@ public partial class WeatherOverlay : Control
     public Vector3I ProjectSnowRawScreenPointVoxelForTest(Vector2 screenPoint) =>
         TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)
             ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+
+    public Godot.Collections.Array<Vector3I> SnowScreenRectCellsForTest(Vector2 center,
+        float width = 10f, float height = 10f)
+    {
+        var result = new Godot.Collections.Array<Vector3I>();
+        var mapping = CreateWeatherPlaneMapping();
+        if (mapping == null) return result;
+        var cells = new List<Vector3I>(8);
+        mapping.CollectIntersectingCells(
+            new Rect2(center - new Vector2(width, height) * 0.5f,
+                new Vector2(width, height)), cells);
+        foreach (Vector3I cell in cells) result.Add(cell);
+        return result;
+    }
 
     public bool IsSnowScreenPointBlockedForTest(Vector2 screenPoint)
     {

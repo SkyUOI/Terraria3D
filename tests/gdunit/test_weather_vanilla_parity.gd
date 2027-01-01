@@ -840,7 +840,7 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	var vanilla: Vector2i = events.VanillaZoneScanSizeForTest
 	assert_int(dims.x).is_equal(169)
 	assert_int(dims.y).is_equal(124)
-	assert_int(dims.z).is_equal(1)
+	assert_int(dims.z).is_equal(3)
 	assert_int(vanilla.x).is_equal(169)
 	assert_int(vanilla.y).is_equal(124)
 	# Vanilla AggregateTileCounts: DesertSandTileCount = max(0, SandTileCount -
@@ -876,6 +876,35 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	assert_int(desert_sand).override_failure_message(
 		"DesertSandTileCount must subtract OceanSandTileCount with clamp 0").is_equal(
 			maxi(0, raw_sand - ocean_sand))
+	# 3D slab nearest-slice sampling: center Z has priority, then -Z, then +Z.
+	assert_int(int(events.ResolveNearestSliceModelForTest(3, 5, 7))).is_equal(3)
+	assert_int(int(events.ResolveNearestSliceModelForTest(0, 5, 7))).is_equal(5)
+	assert_int(int(events.ResolveNearestSliceModelForTest(0, 0, 7))).is_equal(7)
+	var sampler_cell := center + Vector3i(10, 10, 0)
+	for dz in [-1, 0, 1]:
+		tool.set_voxel(sampler_cell + Vector3i(0, 0, dz), 0)
+	events.SetBlizzardForTest(false)
+	var baseline_snow := int(events.PlayerSnowTileCount)
+	var snow_model := int(world.GetBlockModel("Snow"))
+	var stone_model := int(world.GetBlockModel("Stone"))
+	# Snow at +Z is sampled when center Z is air.
+	tool.set_voxel(sampler_cell + Vector3i(0, 0, 1), snow_model)
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerSnowTileCount)).override_failure_message(
+		"SceneMetrics 3D slab must sample adjacent +Z slice when center is air").is_equal(
+			baseline_snow + 1)
+	# -Z Stone is nearer than +Z Snow (center still air) -> Snow not counted.
+	tool.set_voxel(sampler_cell + Vector3i(0, 0, -1), stone_model)
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerSnowTileCount)).override_failure_message(
+		"SceneMetrics nearest-slice priority must prefer -Z over +Z").is_equal(
+			baseline_snow)
+	# Center Snow takes priority over both neighbors.
+	tool.set_voxel(sampler_cell, snow_model)
+	events.SetBlizzardForTest(false)
+	assert_int(int(events.PlayerSnowTileCount)).override_failure_message(
+		"SceneMetrics nearest-slice priority must prefer center Z").is_equal(
+			baseline_snow + 1)
 	await Helper.dispose_world(self, world)
 
 
@@ -2188,6 +2217,10 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	tool.set_voxel(box_corner_cell, int(world.GetBlockModel("Stone")))
 	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(box_probe)).override_failure_message(
 		"10x10 px collision box must hit a solid corner cell even when center is air").is_true()
+	var snow_rect_cells: Array = events.SnowScreenRectCellsForTest(box_probe, 10.0, 10.0)
+	assert_bool(snow_rect_cells.has(box_corner_cell)).override_failure_message(
+		"Unified 2D weather rect mapping must list the overlapped corner voxel cell").is_true()
+	assert_bool(snow_rect_cells.has(box_center_cell)).is_true()
 	tool.set_voxel(box_corner_cell, 0)
 	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(box_probe)).is_false()
 

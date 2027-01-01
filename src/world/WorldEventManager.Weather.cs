@@ -942,6 +942,10 @@ public partial class WorldEventManager
         _weatherOverlay?.IsSnowScreenPointBlockedForTest(screenPoint) ?? false;
     public bool IsSnowSolidCollisionAtScreenForTest(Vector2 screenPoint) =>
         _weatherOverlay?.IsSnowSolidCollisionAtScreenForTest(screenPoint) ?? false;
+    public Godot.Collections.Array<Vector3I> SnowScreenRectCellsForTest(Vector2 center,
+        float width = 10f, float height = 10f) =>
+        _weatherOverlay?.SnowScreenRectCellsForTest(center, width, height) ??
+        new Godot.Collections.Array<Vector3I>();
     public bool SpawnSnowParticleForTest() => _weatherOverlay?.SpawnSnowParticleForTest() ?? false;
     public void ClearWeatherParticlesForTest() => _weatherOverlay?.ClearWeatherParticlesForTest();
     public void AddSnowParticleForTest(Vector2 position, float scale, Vector2 velocity) =>
@@ -1725,9 +1729,20 @@ public partial class WorldEventManager
     /// <summary>Vanilla SceneMetrics.ZoneScanSize (169x124 tiles) mapped to the player's local Z slice.</summary>
     public const int SceneMetricsScanWidth = 169;
     public const int SceneMetricsScanHeight = 124;
+    /// <summary>3D sampling slab depth across local Z (±1 voxel around the player).
+    /// Each 2D sample column resolves to the nearest non-empty Z slice (center first,
+    /// then -Z, then +Z), preserving vanilla 169x124 tile-count thresholds while
+    /// accounting for blocks slightly in front/behind the player plane.</summary>
+    public const int SceneMetricsScanDepth = 3;
     public const int SceneMetricsSampleRadiusXZ = 16;
     public const int SceneMetricsSampleRadiusY = 9;
-    public Vector3I SceneMetricsSampleDimensionsForTest => new(SceneMetricsScanWidth, SceneMetricsScanHeight, 1);
+    public Vector3I SceneMetricsSampleDimensionsForTest =>
+        new(SceneMetricsScanWidth, SceneMetricsScanHeight, SceneMetricsScanDepth);
+    public static int ResolveNearestSliceModel(int centerModel, int minusModel,
+        int plusModel) =>
+        centerModel != 0 ? centerModel : minusModel != 0 ? minusModel : plusModel;
+    public int ResolveNearestSliceModelForTest(int centerModel, int minusModel,
+        int plusModel) => ResolveNearestSliceModel(centerModel, minusModel, plusModel);
     public Vector2I VanillaZoneScanSizeForTest => new(SceneMetricsScanWidth, SceneMetricsScanHeight);
     public int SceneMetricsSampleRadiusXZForTest => SceneMetricsSampleRadiusXZ;
     public int SceneMetricsSampleRadiusYForTest => SceneMetricsSampleRadiusY;
@@ -1759,20 +1774,26 @@ public partial class WorldEventManager
         using var tool = terrain.GetVoxelTool();
         if (tool == null) return;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        var size = new Vector3I(SceneMetricsScanWidth, SceneMetricsScanHeight, 1);
-        var origin = center - new Vector3I(SceneMetricsScanWidth / 2, SceneMetricsScanHeight / 2, 0);
+        var size = new Vector3I(SceneMetricsScanWidth, SceneMetricsScanHeight,
+            SceneMetricsScanDepth);
+        var origin = center - new Vector3I(SceneMetricsScanWidth / 2,
+            SceneMetricsScanHeight / 2, SceneMetricsScanDepth / 2);
         using var buffer = new VoxelBuffer();
         buffer.Create(size.X, size.Y, size.Z);
         tool.Copy(origin, buffer, 1, withMetadata: false);
-        var counts = BiomeDetector.CountZoneBlocks(buffer);
+        using var projected = new VoxelBuffer();
+        projected.Create(SceneMetricsScanWidth, SceneMetricsScanHeight, 1);
+        ProjectNearestSlice(buffer, projected);
+        var counts = BiomeDetector.CountZoneBlocks(projected);
         _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
         _playerRawSandTileCount = counts.GetValueOrDefault("Desert", 0);
-        _playerOceanSandTileCount = CountOceanSandTiles(buffer, origin);
+        _playerOceanSandTileCount = CountOceanSandTiles(projected,
+            new Vector3I(origin.X, origin.Y, center.Z));
         // Vanilla SceneMetrics.AggregateTileCounts:
         // DesertSandTileCount = Math.Max(0, SandTileCount - OceanSandTileCount).
         _playerDesertSandTileCount = Math.Max(0,
             _playerRawSandTileCount - _playerOceanSandTileCount);
-        CountSandstormPaletteTiles(buffer);
+        CountSandstormPaletteTiles(projected);
         int evil = _rawEvilTileCount;
         int blood = _rawBloodTileCount;
         int holy = _rawHolyTileCount;
@@ -1956,6 +1977,78 @@ public partial class WorldEventManager
             for (int y = 0; y < size.Y; ++y)
                 for (int x = 0; x < size.X; ++x)
                     TallySandstormPaletteModel((int)buffer.GetVoxel(x, y, z, channel));
+    }
+
+    /// <summary>Collapses a 3D scan slab (W x H x 3, local Z index 0=-1, 1=0,
+    /// 2=+1 around the player) into a 2D tile plane by taking the nearest non-empty
+    /// Z slice per column: center first, then -Z, then +Z.</summary>
+    private static void ProjectNearestSlice(VoxelBuffer slab, VoxelBuffer projected)
+    {
+        Vector3I size = slab.GetSize();
+        int w = size.X, h = size.Y, d = size.Z;
+        if (w <= 0 || h <= 0 || d <= 0) return;
+        const VoxelBuffer.ChannelId channelId = VoxelBuffer.ChannelId.ChannelType;
+        uint channel = (uint)channelId;
+        int plane = w * h;
+        int total = plane * d;
+        var depth = slab.GetChannelDepth(channel);
+        if (depth == VoxelBuffer.Depth.Depth16Bit)
+        {
+            byte[] raw = slab.GetChannelAsByteArray(channelId);
+            if (raw.Length >= total * 2)
+            {
+                ReadOnlySpan<ushort> models = MemoryMarshal.Cast<byte, ushort>(
+                    raw.AsSpan(0, total * 2));
+                int centerBase = plane;
+                int minusBase = 0;
+                int plusBase = plane * 2;
+                for (int i = 0; i < plane; i++)
+                {
+                    int model = ResolveNearestSliceModel(
+                        models[centerBase + i], models[minusBase + i],
+                        models[plusBase + i]);
+                    if (model == 0) continue;
+                    int x = i % w;
+                    int y = i / w;
+                    projected.SetVoxel((ulong)model, x, y, 0, channel);
+                }
+                return;
+            }
+        }
+        else if (depth == VoxelBuffer.Depth.Depth8Bit)
+        {
+            byte[] raw = slab.GetChannelAsByteArray(channelId);
+            int n = Math.Min(raw.Length, total);
+            if (n >= total)
+            {
+                int centerBase = plane;
+                int minusBase = 0;
+                int plusBase = plane * 2;
+                for (int i = 0; i < plane; i++)
+                {
+                    int model = ResolveNearestSliceModel(raw[centerBase + i],
+                        raw[minusBase + i], raw[plusBase + i]);
+                    if (model == 0) continue;
+                    int x = i % w;
+                    int y = i / w;
+                    projected.SetVoxel((ulong)model, x, y, 0, channel);
+                }
+                return;
+            }
+        }
+        int centerZ = d / 2;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int centerModel = (int)slab.GetVoxel(x, y, centerZ, channel);
+                int minusModel = centerZ > 0
+                    ? (int)slab.GetVoxel(x, y, centerZ - 1, channel) : 0;
+                int plusModel = centerZ + 1 < d
+                    ? (int)slab.GetVoxel(x, y, centerZ + 1, channel) : 0;
+                int model = ResolveNearestSliceModel(centerModel, minusModel, plusModel);
+                if (model != 0)
+                    projected.SetVoxel((ulong)model, x, y, 0, channel);
+            }
     }
 
     /// <summary>Vanilla GenVars oceanLevel = (worldSurface + rockLayer)/2 + 40 maps to
@@ -2207,8 +2300,12 @@ public partial class WorldEventManager
 
     private bool TryProjectRainScreenPoint(Vector2 screenPoint, Vector2 screenSize,
         out Vector3 world) =>
-        WeatherOverlay.TryProjectWeatherScreenPoint(GetRainCamera(), screenSize,
-            screenPoint, out world);
+        WeatherPlaneMapping.TryProjectScreenPoint(GetRainCamera(), screenSize,
+            screenPoint, WeatherOverlay.WeatherProjectionDepth, out world);
+
+    private WeatherPlaneMapping? CreateRainPlaneMapping(Vector2 screenSize) =>
+        WeatherPlaneMapping.TryCreate(GetRainCamera(), MainScene?.Terrain, screenSize,
+            WeatherOverlay.WeatherProjectionDepth);
 
     private bool TryProjectWorldRainScreen(Vector3 world, Vector2 screenSize,
         out Vector2 screenPoint)
@@ -2234,77 +2331,30 @@ public partial class WorldEventManager
     private static Rect2 WetProbeRect(Vector2 position) =>
         new(position.X, position.Y + 1f, 2f, 1f);
 
-    private bool TryCollectRainScreenRectCells(Vector2 origin, float width, float height,
-        Vector2 screenSize, List<Vector3I> cells)
-    {
-        var terrain = MainScene?.Terrain;
-        if (terrain == null) return false;
-        Vector2[] corners =
-        [
-            origin,
-            origin + new Vector2(width, 0f),
-            origin + new Vector2(0f, height),
-            origin + new Vector2(width, height),
-        ];
-        Vector3 localMin = new(float.PositiveInfinity, float.PositiveInfinity,
-            float.PositiveInfinity);
-        Vector3 localMax = new(float.NegativeInfinity, float.NegativeInfinity,
-            float.NegativeInfinity);
-        foreach (Vector2 corner in corners)
-        {
-            if (!TryProjectRainScreenPoint(corner, screenSize, out Vector3 world))
-                return false;
-            Vector3 local = terrain.ToLocal(world);
-            localMin = localMin.Min(local);
-            localMax = localMax.Max(local);
-        }
-        if (float.IsInfinity(localMin.X)) return false;
-        int minX = Mathf.FloorToInt(localMin.X);
-        int maxX = Mathf.FloorToInt(localMax.X);
-        int minY = Mathf.FloorToInt(localMin.Y);
-        int maxY = Mathf.FloorToInt(localMax.Y);
-        int minZ = Mathf.FloorToInt(localMin.Z);
-        int maxZ = Mathf.FloorToInt(localMax.Z);
-        for (int x = minX; x <= maxX; x++)
-        {
-            // Vanilla collision uses strict rectangle overlap (max > tile, min < cell+1).
-            if (!(localMax.X > x && localMin.X < x + 1f)) continue;
-            for (int y = minY; y <= maxY; y++)
-            {
-                if (!(localMax.Y > y && localMin.Y < y + 1f)) continue;
-                for (int z = minZ; z <= maxZ; z++)
-                {
-                    if (!(localMax.Z > z && localMin.Z < z + 1f)) continue;
-                    if (!WorldPlan.IsWithinWorldBounds(x, y, z)) continue;
-                    cells.Add(new Vector3I(x, y, z));
-                }
-            }
-        }
-        return true;
-    }
-
     public Godot.Collections.Array<Vector3I> RainScreenRectVoxelCellsForTest(
         Vector2 origin, float width = 2f, float height = 2f)
     {
-        var scan = new List<Vector3I>();
-        TryCollectRainScreenRectCells(origin, width, height, GetRainScreenPlaneSize(), scan);
         var result = new Godot.Collections.Array<Vector3I>();
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        if (mapping == null) return result;
+        var scan = new List<Vector3I>(8);
+        mapping.CollectIntersectingCells(
+            new Rect2(origin, new Vector2(width, height)), scan);
         foreach (Vector3I cell in scan) result.Add(cell);
         return result;
     }
 
-    /// <summary>Vanilla Collision.SolidCollision(position, 2, 2) mapped to actual world
-    /// voxel cells: project the 2x2 px screen rectangle onto the camera weather plane,
-    /// enumerate terrain cells strictly overlapped by its local AABB, and query the
-    /// existing 3D solid model helper at each mapped cell center.</summary>
-    private bool IsRainScreenSolidCollision(Vector2 position, Vector2 screenSize,
+    /// <summary>Vanilla Collision.SolidCollision(position, 2, 2) mapped through the
+    /// unified WeatherPlaneMapping: exact 2D screen rect vs voxel-cell clipping
+    /// (no projected AABB over-inclusion), then query the existing 3D solid backend.</summary>
+    private bool IsRainScreenSolidCollision(Vector2 position, WeatherPlaneMapping mapping,
         VoxelTool? tool)
     {
         var terrain = MainScene?.Terrain;
         if (terrain == null || tool == null) return false;
         var cells = new List<Vector3I>(8);
-        if (!TryCollectRainScreenRectCells(position, 2f, 2f, screenSize, cells))
-            return false;
+        mapping.CollectIntersectingCells(
+            new Rect2(position, new Vector2(2f, 2f)), cells);
         foreach (Vector3I cell in cells)
         {
             Vector3 cellWorld = terrain.ToGlobal(new Vector3(
@@ -2314,39 +2364,85 @@ public partial class WorldEventManager
         return false;
     }
 
-    /// <summary>Vanilla Collision.WetCollision(position, 2, 2) mapped to the camera
-    /// weather plane: probe the vanilla inner 2x1 px rectangle at (position.X,
-    /// position.Y + 1) with interior sample points and re-use the existing 3D fluid
-    /// world query (static volumes + partial simulation-cell liquid surface height).</summary>
-    private bool IsRainScreenWetCollision(Vector2 position, Vector2 screenSize)
+    /// <summary>Vanilla Collision.WetCollision(position, 2, 2): exact inner 2x1 px
+    /// screen rectangle (x, y+1) clipped against fluid volume/simulation-cell world
+    /// bounds and the global lava half-space; the existing 3D fluid query validates
+    /// the clipped intersection point (including partial simulation-cell height).</summary>
+    private bool IsRainScreenWetCollision(Vector2 position, WeatherPlaneMapping mapping)
     {
+        var fluids = MainScene?.FluidSystem;
+        if (fluids == null) return false;
         Rect2 probe = WetProbeRect(position);
-        // 3x2 interior samples cover the exact 2x1 px wet probe without touching boundaries.
-        for (int iy = 0; iy < 2; iy++)
+        // Static fluid volumes (oceans, lakes, test boxes, explicit underworld lava).
+        foreach (var volume in fluids.Volumes)
         {
-            float y = probe.Position.Y + (iy + 0.5f) * probe.Size.Y / 2f;
-            for (int ix = 0; ix < 3; ix++)
+            if (volume.Type == FluidType.None) continue;
+            if (mapping.TryIntersectRectWithWorldBounds(probe, volume.Bounds,
+                    out Vector3 worldPoint) &&
+                IsRainDropWetAtWorld(worldPoint))
+                return true;
+        }
+        // Simulation cells exactly overlapped by the wet probe rect.
+        var terrain = MainScene?.Terrain;
+        if (terrain != null)
+        {
+            var cells = new List<Vector3I>(8);
+            mapping.CollectIntersectingCells(probe, cells);
+            float scaleY = terrain.GlobalTransform.Basis.Y.Length();
+            foreach (Vector3I cell in cells)
             {
-                float x = probe.Position.X + (ix + 0.5f) * probe.Size.X / 3f;
-                if (!TryProjectRainScreenPoint(new Vector2(x, y), screenSize,
-                        out Vector3 world))
-                    return false;
-                if (IsRainDropWetAtWorld(world)) return true;
+                Vector3 centerWorld = terrain.ToGlobal(new Vector3(
+                    cell.X + 0.5f, cell.Y + 0.5f, cell.Z + 0.5f));
+                int level = fluids.GetSimulationLevelAt(centerWorld);
+                if (level <= 0) continue;
+                float frac = level / (float)FluidSystem.MaxCellLevel;
+                float surfaceWorldHeight = FluidSystem.CellSize *
+                    Mathf.Clamp(0.25f + 0.75f * frac, 0.25f, 1f) * 0.96f;
+                float localTop = cell.Y + (scaleY > 0.0001f
+                    ? surfaceWorldHeight / scaleY
+                    : surfaceWorldHeight / FluidSystem.CellSize);
+                Vector3 worldMin = new(float.PositiveInfinity, float.PositiveInfinity,
+                    float.PositiveInfinity);
+                Vector3 worldMax = new(float.NegativeInfinity, float.NegativeInfinity,
+                    float.NegativeInfinity);
+                for (int ix = 0; ix <= 1; ix++)
+                    for (int iy = 0; iy <= 1; iy++)
+                        for (int iz = 0; iz <= 1; iz++)
+                        {
+                            Vector3 corner = terrain.ToGlobal(new Vector3(
+                                cell.X + ix, iy == 0 ? cell.Y : localTop, cell.Z + iz));
+                            worldMin = worldMin.Min(corner);
+                            worldMax = worldMax.Max(corner);
+                        }
+                var bounds = new Aabb(worldMin, worldMax - worldMin);
+                if (mapping.TryIntersectRectWithWorldBounds(probe, bounds,
+                        out Vector3 wetPoint) &&
+                    IsRainDropWetAtWorld(wetPoint))
+                    return true;
             }
         }
+        // FluidSystem global lava sea below local Y thresholds.
+        float lavaMaxY = WorldPlan.RemixTerrainActive ? -206.5f : -85f;
+        if (mapping.TryIntersectRectWithWorldMaxY(probe, lavaMaxY, out Vector3 lavaPoint) &&
+            IsRainDropWetAtWorld(lavaPoint))
+            return true;
         return false;
     }
 
     public bool IsRainSolidCollisionAtScreenForTest(Vector2 position)
     {
         using var tool = MainScene?.Terrain?.GetVoxelTool();
-        if (tool == null) return false;
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        if (tool == null || mapping == null) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        return IsRainScreenSolidCollision(position, GetRainScreenPlaneSize(), tool);
+        return IsRainScreenSolidCollision(position, mapping, tool);
     }
 
-    public bool IsRainWetCollisionAtScreenForTest(Vector2 position) =>
-        IsRainScreenWetCollision(position, GetRainScreenPlaneSize());
+    public bool IsRainWetCollisionAtScreenForTest(Vector2 position)
+    {
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        return mapping != null && IsRainScreenWetCollision(position, mapping);
+    }
 
     private void UpdateRainVisuals(float dt, Node3D player)
     {
@@ -2453,6 +2549,7 @@ public partial class WorldEventManager
         using var rainTool = rainTerrain?.GetVoxelTool();
         if (rainTool != null)
             rainTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+        var rainMapping = CreateRainPlaneMapping(screenSize);
         int renderIndex = 0;
         for (int i = 0; i < RainDropPoolSize; i++)
         {
@@ -2472,7 +2569,7 @@ public partial class WorldEventManager
             // not tunnelled; each sample is the exact 2x2 px screen rectangle mapped
             // to actual 3D world cells/fluid volumes via the existing world queries.
             if (!RainGroundCollisionDisabledForTest && rainTerrain != null &&
-                ticks > 0f && delta.LengthSquared() > 0.0000001f)
+                rainMapping != null && ticks > 0f && delta.LengthSquared() > 0.0000001f)
             {
                 int steps = 1;
                 if (nextProjected &&
@@ -2490,13 +2587,13 @@ public partial class WorldEventManager
                 {
                     float t = step / (float)steps;
                     Vector2 sampleScreen = previousScreen + delta * t;
-                    if (IsRainScreenSolidCollision(sampleScreen, screenSize, rainTool))
+                    if (IsRainScreenSolidCollision(sampleScreen, rainMapping, rainTool))
                     {
                         hitScreen = sampleScreen;
                         hitKind = 1;
                         break;
                     }
-                    if (IsRainScreenWetCollision(sampleScreen, screenSize))
+                    if (IsRainScreenWetCollision(sampleScreen, rainMapping))
                     {
                         hitScreen = sampleScreen;
                         hitKind = 2;

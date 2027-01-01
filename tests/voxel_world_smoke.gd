@@ -21,6 +21,10 @@ func check_world():
 	current_scene = world
 	terrain = world.get_node("Terrarin")
 	player = world.get_node("Player")
+	# Keep the player undisturbed by natural spawns while checking streamed floor collision.
+	world.get_node("SpawnManager/SpawnTimer").stop()
+	player.Health = 100000
+	player.HealthMax = 100000
 	if root.get_camera_3d() != player.get_node("FollowPlayer") or not terrain.scale.is_equal_approx(Vector3.ONE * 0.5):
 		return fail("The player camera or terrain scale is incorrect.")
 	var surface = generate(Vector3i(-25, 25, -23), Vector3i(50, 64, 48))

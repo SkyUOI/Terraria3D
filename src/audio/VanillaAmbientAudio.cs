@@ -346,7 +346,7 @@ public partial class VanillaAmbientAudio : Node
             float surfaceRow = events is not null
                 ? Mathf.Max(1f, events.GlobalWorldSurfaceRow)
                 : Mathf.Max(1f, WorldPlan.SkyCeilingY - surface);
-            float tileY = WorldPlan.SkyCeilingY - local.Y;
+            float tileY = WeatherPlaneMapping.WorldRowAtLocalY(local.Y);
             _atmo = ComputeAtmoFromRow(tileY, surfaceRow, WorldPlan.WorldSize);
         }
         catch

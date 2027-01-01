@@ -82,6 +82,10 @@ func test_target_dummy_place_immortal_hits_recoil_dps_and_break_drop() -> void:
 			tool.set_voxel(cell + Vector3i(x, -1, z), stone)
 			for y in range(0, 6):
 				tool.set_voxel(cell + Vector3i(x, y, z), 0)
+	# Let the threaded voxel mesher rebuild collision for the edited platform before
+	# spawning the physics body, otherwise the dummy free-falls through it.
+	for _i in range(45):
+		await get_tree().physics_frame
 	await get_tree().process_frame
 
 	player.ClearMainInventory()
@@ -90,6 +94,8 @@ func test_target_dummy_place_immortal_hits_recoil_dps_and_break_drop() -> void:
 	assert_bool(player.PlaceSelectedBlockAt(cell)).override_failure_message(
 		"TargetDummy placement should succeed on valid floor").is_true()
 	assert_int(player.CountInventoryItem("TargetDummy")).is_equal(0)
+	for _i in range(3):
+		await get_tree().physics_frame
 	await get_tree().process_frame
 
 	var furn: Node = null

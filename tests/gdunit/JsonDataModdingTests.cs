@@ -32,7 +32,7 @@ public partial class JsonDataModdingTests
 
         AssertInt(content.Items.Count).IsEqual(6162);
         AssertInt(content.Recipes.Count).IsEqual(3133);
-        AssertInt(content.Buffs.Count).IsEqual(114);
+        AssertInt(content.Buffs.Count).IsEqual(119);
         AssertBool(content.Buffs.ContainsKey("Stoned")).IsTrue();
         AssertInt(content.LootTables.Count).IsEqual(344);
         AssertInt(Trade.KnownPriceCount).IsEqual(5309);

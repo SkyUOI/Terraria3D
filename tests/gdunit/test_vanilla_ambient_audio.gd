@@ -188,7 +188,11 @@ func test_rain_and_wind_ambient_layers_follow_vanilla_weights_and_fades() -> voi
 	player.global_position = terrain.to_global(Vector3(player_local.x, atmo_boundary_y + 1.0, player_local.z))
 	ambient.ResetStateForTest()
 	ambient.TickForTest(0.0)
-	assert_float(float(ambient.LastAtmoForTest)).is_equal_approx(1.0 - 5.0 / global_surface_row, 0.002)
+	var tile_y := float(events.WorldRowAtLocalYForTest(atmo_boundary_y + 1.0))
+	var expected_atmo := clampf(
+		(tile_y - (65.0 + 10.0 * float(events.BackgroundLightningAtmoNumForTest()))) /
+			(global_surface_row / 5.0), 0.0, 1.0)
+	assert_float(float(ambient.LastAtmoForTest)).is_equal_approx(expected_atmo, 0.002)
 	player.global_position = terrain.to_global(Vector3(player_local.x, sky_ceiling - 5.0, player_local.z))
 	ambient.ResetStateForTest()
 	ambient.TickForTest(0.0)

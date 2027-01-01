@@ -98,10 +98,8 @@ func test_multiplayer_panel_team_icon_selector_matches_vanilla_assets() -> void:
 	if host_tab != null:
 		host_tab.emit_signal("pressed")
 		await get_tree().process_frame
-		var host_world := panel.find_child("HostWorldBtn", true, false) as Button
-		if host_world != null:
-			host_world.emit_signal("pressed")
-			await get_tree().process_frame
+		# Confirm host without selecting a world: this exercises the pending host/team
+		# state without starting the threaded main.tscn load (which would outlive the test).
 		var host_confirm := panel.find_child("HostConfirmBtn", true, false) as Button
 		assert_object(host_confirm).override_failure_message("Missing HostConfirmBtn").is_not_null()
 		if host_confirm != null:

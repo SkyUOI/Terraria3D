@@ -9,7 +9,7 @@ shader_type canvas_item;
 render_mode blend_disabled, unshaded;
 
 uniform sampler2D source_tex : filter_linear, repeat_disable;
-uniform sampler2D viscosity_tex : filter_linear, repeat_disable;
+uniform sampler2D viscosity_tex : source_color, filter_linear, repeat_disable;
 uniform vec2 u_image_size0 = vec2(480.0, 300.0);
 uniform float u_use_viscosity = 0.0;
 
@@ -41,7 +41,7 @@ void fragment() {
 
 	float exp_arg = z * -0.055141553;
 	float blue_scale = 1.0 - 0.05 * center.b;
-	float e = exp(exp_arg);
+	float e = exp2(exp_arg);
 	float new_c = blue_scale * (y * e - center_r);
 	float new_y = y * e;
 	new_y = 512.0 * (0.5 * new_y + 0.5) + 0.5;
@@ -55,7 +55,7 @@ void fragment() {
 	float viscosity = 0.0;
 	if (u_use_viscosity > 0.5) {
 		vec4 vis = texture(viscosity_tex, uv);
-		viscosity = vis.a > 0.01 ? vis.b : 0.0;
+		viscosity = vis.r > 0.01 ? vis.b : 0.0;
 	}
 	COLOR = vec4(red, green, viscosity, 1.0);
 }

@@ -45,7 +45,7 @@ public partial class FluidSystem : Node3D
     /// <summary>Dedicated render layer for lightweight fluid coverage/viscosity proxy
     /// meshes sampled by IngameEffectOverlays' WaterDistortion pipeline. The main camera
     /// excludes this layer; the coverage SubViewport camera renders only this layer.</summary>
-    public const uint FluidCoverageLayerMask = 1u << 1;
+    public const uint FluidCoverageLayerMask = 1u << 17;
 
     private readonly List<FluidVolume> _volumes = new();
     private float _honeyTickTimer;
@@ -810,9 +810,10 @@ public partial class FluidSystem : Node3D
         _ => 0f,
     };
 
-    /// <summary>3D-mapped fluid coverage/viscosity proxy material. Encodes the vanilla
-    /// VISCOSITY_MASK (water/shimmer 0, lava 200/255, honey 240/255) in blue; alpha 1
-    /// marks liquid coverage for the WaterDistortion shader.</summary>
+    /// <summary>3D-mapped fluid coverage/viscosity/depth proxy material. Red/green
+    /// encode normalized 16-bit linear view-space depth, blue encodes the vanilla
+    /// VISCOSITY_MASK (water/shimmer 0, lava 200/255, honey 240/255), alpha 1 marks
+    /// liquid coverage for the WaterDistortion coverage composite.</summary>
     private ShaderMaterial GetCoverageMaterial(FluidType type)
     {
         if (_coverageMaterials.TryGetValue(type, out var existing)) return existing;
@@ -822,17 +823,30 @@ public partial class FluidSystem : Node3D
                 shader_type spatial;
                 render_mode unshaded, cull_disabled;
                 uniform float viscosity = 0.0;
+                uniform float inv_depth_range = 0.0009765625;
                 void fragment() {
-                    ALBEDO = vec3(1.0, 1.0, viscosity);
-                    ALPHA = 1.0;
+                    float d = clamp(-VERTEX.z * inv_depth_range, 0.0, 1.0);
+                    float v = floor(d * 65535.0 + 0.5);
+                    float hi = floor(v / 256.0) / 255.0;
+                    float lo = mod(v, 256.0) / 255.0;
+                    ALBEDO = vec3(hi, lo, viscosity);
                 }
                 """,
         };
         float viscosity = CoverageViscosityMask(type);
         var mat = new ShaderMaterial { Shader = _coverageShader };
         mat.SetShaderParameter("viscosity", viscosity);
+        mat.SetShaderParameter("inv_depth_range", 1f / 1024f);
         _coverageMaterials[type] = mat;
         return mat;
+    }
+
+    /// <summary>Update proxy depth encoding range shared with the coverage composite.</summary>
+    public void SetCoverageDepthRange(float depthRange)
+    {
+        float inv = 1f / Mathf.Max(depthRange, 0.1f);
+        foreach (var material in _coverageMaterials.Values)
+            material.SetShaderParameter("inv_depth_range", inv);
     }
 
     public FluidType GetFluidAt(Vector3 worldPos)

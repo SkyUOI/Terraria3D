@@ -3652,17 +3652,24 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	# and driven by SceneStateWaterDistortionIntensity.
 	var old_wave_quality := int(events.WaveQualityForTest)
 	events.SetWaveQualityForTest(0)
-	ui.RefreshIngameEffectOverlaysForTest()
+	# Filter.Opacity fades out at 1/s, so run one full second before asserting hidden.
+	ui.StepIngameEffectOverlaysForTest(1.0)
+	assert_float(float(ui.WaterFilterOpacityForTest)).override_failure_message(
+		"Filter.Opacity fade-out 1/s reaches 0 after 1s").is_equal_approx(0.0, 0.001)
 	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
-		"WaterDistortion overlay hidden when WaveQuality == 0").is_false()
+		"WaterDistortion overlay hidden when WaveQuality == 0 and opacity 0").is_false()
 	assert_bool(bool(ui.CombinedOverlayActiveForTest)).override_failure_message(
 		"Combined Heat+Water overlay inactive when WaveQuality == 0").is_false()
 	events.SetWaveQualityForTest(3)
-	ui.RefreshIngameEffectOverlaysForTest()
+	ui.StepIngameEffectOverlaysForTest(1.0)
+	assert_float(float(ui.WaterFilterOpacityForTest)).override_failure_message(
+		"Filter.Opacity fade-in 1/s reaches 1 after 1s").is_equal_approx(1.0, 0.001)
 	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
 		"WaterDistortion overlay active when WaveQuality > 0").is_true()
 	assert_bool(bool(ui.CombinedOverlayActiveForTest)).override_failure_message(
 		"Simultaneous Heat+Water must use the single combined overlay pass").is_true()
+	assert_bool(bool(ui.WaterFeedbackUsePrevForTest)).override_failure_message(
+		"first active distortion step starts without previous feedback").is_false()
 	assert_bool(ui.HeatOverlayNodeForTest.visible).override_failure_message(
 		"Separate heat overlay hidden while combined pass active").is_false()
 	assert_bool(ui.WaterOverlayNodeForTest.visible).override_failure_message(
@@ -3699,11 +3706,29 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_bool(ui.WaterDistortionViewportSizeForTest == expected_quarter).override_failure_message(
 		"Water distortion target must be quarter resolution %s, got %s" % [
 			str(expected_quarter), str(ui.WaterDistortionViewportSizeForTest)]).is_true()
+	assert_bool(ui.WaterCoverageViewportSizeForTest == expected_quarter).is_true()
+	assert_bool(ui.WaterProxyViewportSizeForTest == expected_quarter).is_true()
 	assert_object(ui.WaterCoverageTextureForTest).is_not_null()
+	assert_object(ui.WaterCoverageProxyTextureForTest).is_not_null()
 	assert_object(ui.WaterDistortionTextureForTest).is_not_null()
+	assert_object(ui.WaterRippleTextureForTest).is_not_null()
+	assert_bool(ui.WaterRippleTextureForTest.get_size().is_equal_approx(
+		Vector2(64, 128))).is_true()
+	var depth_comp_code := str(ui.WaterCoveragePostShaderCodeForTest)
+	for key in ["hint_depth_texture", "proxy_tex", "u_inv_depth_range",
+			"u_occlusion_bias", "scene_depth", "proxy.b",
+			"POSITION = vec4(VERTEX.xy, 1.0, 1.0)"]:
+		assert_bool(depth_comp_code.contains(key)).override_failure_message(
+			"Water coverage depth composite missing %s" % key).is_true()
+	var feedback_code := str(ui.WaterFeedbackShaderCodeForTest)
+	for key in ["prev_tex", "u_scroll", "u_use_feedback", "UV - u_scroll",
+			"vec4(0.5, 0.5, 0.5, 1.0)"]:
+		assert_bool(feedback_code.contains(key)).override_failure_message(
+			"Water distortion feedback shader missing %s" % key).is_true()
 	for key in ["u_progress", "u_target_position", "u_image_offset",
 			"u_image_size1", "u_image_size2", "u_image_size3", "u_screen_position",
 			"u_intensity", "u_opacity", "dist_sample.r", "dist_sample.b",
+			"water_distorted.r", "water_original.r",
 			"noise_uv_a", "noise_uv_b", "water_distorted_uv", "water_original_uv",
 			"clamp(-dist_term, -0.3, 0.3)", "0.33333334", "one_minus_mask",
 			"u_heat_enabled", "heat_offset_for"]:
@@ -3716,7 +3741,8 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 			"FilterWaterDistortion shader must expose uniform %s" % uniform_name).is_true()
 	var water_proc_code := str(ui.WaterProcessorShaderCodeForTest)
 	for key in ["u_image_size0", "u_use_viscosity", "viscosity_tex",
-			"-0.055141553", "3.3333333", "512.0", "0.001953125"]:
+			"vis.r > 0.01 ? vis.b : 0.0",
+			"-0.055141553", "exp2(exp_arg)", "3.3333333", "512.0", "0.001953125"]:
 		assert_bool(water_proc_code.contains(key)).override_failure_message(
 			"WaterProcessor shader missing PixelShader shader 22 term: %s" % key).is_true()
 	var water_obj_code := str(ui.WaterDistortionObjectShaderCodeForTest)
@@ -3742,19 +3768,40 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_float(float(events.FluidCoverageViscosityMaskForTest(4))).is_equal_approx(0.0, 0.0001)
 	ui.ForceWaterProgressForTest(12.5)
 	assert_float(float(ui.WaterProgressForTest)).is_equal_approx(12.5, 0.001)
+	# Round 78: preserved feedback step + world-scroll offset + ripple texture queue.
+	ui.StepIngameEffectOverlaysForTest(0.016)
+	assert_bool(bool(ui.WaterFeedbackUsePrevForTest)).override_failure_message(
+		"subsequent distortion step must sample previous processed target").is_true()
 	var ripple_count_before := int(ui.WaterRippleInjectionCountForTest)
 	ui.InjectWaterRippleForTest(Vector2(32, 32), 1.0)
 	assert_int(int(ui.WaterRippleInjectionCountForTest)).is_equal(ripple_count_before + 1)
+	assert_int(int(ui.WaterRippleQueueSizeForTest)).is_equal(1)
+	ui.StepIngameEffectOverlaysForTest(0.016)
+	assert_int(int(ui.WaterRippleQueueSizeForTest)).is_equal(0)
+	assert_int(int(ui.WaterRippleDrawCountForTest)).override_failure_message(
+		"queued ripple must be drawn into distortion source target").is_greater_equal(1)
 	ui.ClearWaterRipplesForTest()
-	events.SetWaveQualityForTest(max(1, min(2, old_wave_quality if old_wave_quality > 0 else 2)))
-	ui.RefreshIngameEffectOverlaysForTest()
-	if int(events.WaveQualityForTest) >= 3:
-		assert_float(float(ui.WaterProcessorUseViscosityForTest)).is_equal_approx(1.0, 0.0001)
-	elif int(events.WaveQualityForTest) == 2:
-		assert_float(float(ui.WaterProcessorUseViscosityForTest)).override_failure_message(
-			"WaveQuality < 3 must disable the viscosity filter pass").is_equal_approx(0.0, 0.0001)
+	# Filter.Opacity fade out 1/s, retaining last intensity while fading; then fade in.
+	events.SetWaveQualityForTest(0)
+	ui.StepIngameEffectOverlaysForTest(0.25)
+	assert_float(float(ui.WaterFilterOpacityForTest)).is_equal_approx(0.75, 0.001)
+	assert_float(float(ui.WaterOverlayOpacityUniformForTest)).is_equal_approx(0.75, 0.001)
+	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
+		"fading filter remains visible while CombinedOpacity > 0").is_true()
+	ui.StepIngameEffectOverlaysForTest(0.75)
+	assert_float(float(ui.WaterFilterOpacityForTest)).is_equal_approx(0.0, 0.001)
+	assert_bool(bool(ui.WaterOverlayActiveForTest)).override_failure_message(
+		"WaterDistortion overlay hidden after Filter.Opacity reaches 0").is_false()
+	events.SetWaveQualityForTest(2)
+	ui.StepIngameEffectOverlaysForTest(1.0)
+	assert_float(float(ui.WaterFilterOpacityForTest)).is_equal_approx(1.0, 0.001)
+	assert_float(float(ui.WaterProcessorUseViscosityForTest)).override_failure_message(
+		"WaveQuality < 3 must disable the viscosity filter pass").is_equal_approx(0.0, 0.0001)
+	events.SetWaveQualityForTest(3)
+	ui.StepIngameEffectOverlaysForTest(0.016)
+	assert_float(float(ui.WaterProcessorUseViscosityForTest)).is_equal_approx(1.0, 0.0001)
 	events.SetWaveQualityForTest(old_wave_quality)
-	ui.RefreshIngameEffectOverlaysForTest()
+	ui.StepIngameEffectOverlaysForTest(0.016)
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))
 	assert_float(events.HeatDistortionIntensity).override_failure_message(
 		">=120 rows into bottom band must clamp to intensity 2").is_equal_approx(2.0, 0.01)

@@ -110,8 +110,10 @@ void fragment() {
 	vec4 water_original = texture(water_tex, water_original_uv);
 	vec4 screen_original = sample_water_screen(t0);
 
-	float w_dist = min(water_distorted.a * 100.0, 1.0);
-	float w_orig = min(water_original.a * 100.0, 1.0);
+	// 3D-mapped coverage target stores visible liquid coverage in R (vanilla
+	// waterTarget alpha in the 2D pipeline).
+	float w_dist = min(water_distorted.r * 100.0, 1.0);
+	float w_orig = min(water_original.r * 100.0, 1.0);
 	float w_diff = w_dist - w_orig;
 	float w_sum = min((w_dist + w_orig) * 100.0, 1.0);
 	float mask = clamp(abs(w_diff) *

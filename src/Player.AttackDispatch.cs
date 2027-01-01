@@ -389,6 +389,14 @@ public partial class Player
                 TryUseShadowFlameKnife(baseDamage, weaponCritBonus);
                 return;
             }
+            // Biome chest melee weapons: Vampire Knives (1569 / Projectile 304)
+            // and Scourge of the Corruptor (1571 / Projectile 306).
+            if (selected.ItemId is "VampireKnives" or "ScourgeoftheCorruptor")
+            {
+                if (TryUseVanillaBiomeChestMeleeWeapon(selected.ItemId, baseDamage, weaponCritBonus))
+                    PlayItemUseOrSwing(selected);
+                return;
+            }
             // Daybreak (3543 / Projectile 636) reusable thrown solar spear.
             if (selected.ItemId == "DayBreak")
             {

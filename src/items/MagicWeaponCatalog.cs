@@ -11,6 +11,7 @@ public enum MagicHazardKind
     ClingerWall,
     MagnetSphere,
     ShadowbeamBeam,
+    RainbowGun,
 }
 
 /// <summary>
@@ -556,6 +557,21 @@ public static class MagicWeaponCatalog
                 CollisionRadius = 5f * WorldUnitsPerPixel, DieOnTerrain = false,
                 SpriteName = "Projectile_837", SpriteFrames = 3, SpriteColumns = 1, SpriteRows = 3,
                 SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 20f,
+            },
+
+            // Item 1260 Rainbow Gun: mana 20, useTime/useAnimation 40, shoot 250,
+            // shootSpeed 16, damage 45, knockBack 2.5, UseSound Item67. Projectile 250
+            // (aiStyle 46) is the controller that spawns Projectile 251 trail segments;
+            // handled by Player.BiomeChestWeapons + RainbowGunProjectile.
+            new()
+            {
+                ItemId = "RainbowGun", Knockback = 2.5f, ManaCost = 20, UseTimeTicks = 40,
+                ProjectileId = 250, Color = new Color(1f, 1f, 1f), Pierce = -1,
+                ShootSpeedPxPerTick = 16f, ExtraUpdates = 0, LifeSeconds = 2400f / 60f,
+                CollisionRadius = 0.55f, DieOnTerrain = false,
+                HazardKind = MagicHazardKind.RainbowGun,
+                SpriteName = "Projectile_251", SpriteFrames = 1,
+                SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 8f,
             },
 
             // Item 3105 Toxic Flask: mana 30, shoot 510, shootSpeed 14, useTime 45.

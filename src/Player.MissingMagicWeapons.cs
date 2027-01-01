@@ -45,6 +45,11 @@ public partial class Player
             SpawnStaffOfEarth(def, baseDamage);
             return true;
         }
+        if (def.ItemId == "RainbowGun")
+        {
+            SpawnRainbowGun(def, baseDamage);
+            return true;
+        }
 
         if (def.HazardKind == MagicHazardKind.ShadowbeamBeam)
         {

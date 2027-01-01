@@ -1044,7 +1044,8 @@ public partial class Enemy
                 profile.HasClown || profile.HasCrab || profile.HasSwampThing ||
                 profile.HasFrankenstein || profile.HasFaceMonster ||
                 profile.HasLihzahrdCrawler || profile.HasChaosElemental ||
-                profile.HasMedusa || profile.HasVortexRifleman
+                profile.HasMedusa || profile.HasVortexRifleman ||
+                profile.HasSolarDrakanian
                 ? state.VelocityPx.Y == 0f
                 : grounded && state.VelocityPx.Y == 0f;
             bool overspeed = along > maxSpeed || along < -maxSpeed;

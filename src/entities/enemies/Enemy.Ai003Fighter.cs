@@ -94,6 +94,7 @@ public partial class Enemy
         public bool HasVortexRifleman; // 425 special hover/jump/volley branch
         public bool HasNebulaPredictor; // 424 ranged attack branch
         public bool HasTwinklePopper; // 409 ranged child-spawn branch
+        public bool HasSolarDrakanian; // 518 speed-5/.1/.95 profile
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -548,6 +549,10 @@ public partial class Enemy
     public const float Ai003FighterTwinklePopperAttackDecay = 0.9f;
     public const float Ai003FighterTwinklePopperChildSpawnUpPx = 11f;
     public const float Ai003FighterTwinklePopperChildLaunchUpPx = 6f;
+    // SolarDrakanian / SolarSpearman 518 (NPC.cs 49145-49188).
+    public const float Ai003FighterSolarDrakanianMaxSpeedPx = 5f;
+    public const float Ai003FighterSolarDrakanianAccelPx = 0.1f;
+    public const float Ai003FighterSolarDrakanianDrag = 0.95f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -848,6 +853,7 @@ public partial class Enemy
             bool vortexRifleman = false,
             bool nebulaPredictor = false,
             bool twinklePopper = false,
+            bool solarDrakanian = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -912,6 +918,7 @@ public partial class Enemy
                 HasVortexRifleman = vortexRifleman,
                 HasNebulaPredictor = nebulaPredictor,
                 HasTwinklePopper = twinklePopper,
+                HasSolarDrakanian = solarDrakanian,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -1144,6 +1151,17 @@ public partial class Enemy
                     martianBusyAction: true,
                     skipStuckWhileAttacking: true,
                     twinklePopper: true),
+
+            // SolarDrakanian / SolarSpearman 518 (Solar Pillar): speed-5
+            // branch (accel .1, drag .95), flag8=true door push with
+            // flag25=false, flag10 stuck counter, normal flag5 jumps, and
+            // daytime surface-discouraged (not in NotDiscouraged cases).
+            "LunarEnemy_518" or "SolarDrakanian" or "SolarSpearman" or
+                "Drakanian" =>
+                P(Ai003FighterSolarDrakanianMaxSpeedPx,
+                    accel: Ai003FighterSolarDrakanianAccelPx,
+                    drag: Ai003FighterSolarDrakanianDrag,
+                    solarDrakanian: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

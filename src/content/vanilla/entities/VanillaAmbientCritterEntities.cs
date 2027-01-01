@@ -25,6 +25,10 @@ internal static class VanillaAmbientCritterEntities
         // Base AI_007 waterfowl forms reached by AI_068 Transform(type - 1) on landing.
         if (CritterCatalog.TryGetByType("Grebe", out var grebe))
             RegisterCritter(mod, grebe);
+        // Vanilla bird spawn variants NPC 297 Blue Jay / 298 Cardinal (AI_024 alternates).
+        foreach (var alt in CritterCatalog.AlternateForms)
+            if (alt.TypeId is "BirdBlue" or "BirdRed")
+                RegisterCritter(mod, alt);
     }
 
     private static void RegisterCritter(TerrariaMod mod, CritterInfo info)

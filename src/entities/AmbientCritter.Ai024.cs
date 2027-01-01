@@ -6,8 +6,9 @@ using Terraria3D.world;
 namespace Terraria3D.entities;
 
 /// <summary>
-/// Vanilla AI_024 (NPC.cs 21406-21576) for critter birds and owls: GoldBird 442,
-/// Owl 611, parrots/cockatiels 671-675 and OwlMimic 689. Pure state math uses
+/// Vanilla AI_024 (NPC.cs 21406-21576) for critter birds and owls: Bird 74,
+/// Blue Jay (BirdBlue) 297, Cardinal (BirdRed) 298, GoldBird 442, Owl 611,
+/// parrots/cockatiels 671-675 and OwlMimic 689. Pure state math uses
 /// vanilla screen-space pixels (X right, Y down). The runtime maps X to world X
 /// and screen Y to -world Y (2D side-view plane); Z stays fixed.
 /// BirdThatCanPoop set (NPCID.Sets): 442 and 671..675 use Projectile 1080.
@@ -67,12 +68,15 @@ public partial class AmbientCritter
     }
 
     public static bool IsAi024NpcId(int npcId) =>
-        npcId is 442 or 611 or 671 or 672 or 673 or 674 or 675 or 689;
+        npcId is 74 or 297 or 298 or 442 or 611 or 671 or 672 or 673 or 674 or 675 or 689;
 
     public static bool IsAi024Type(string typeId) => Ai024NpcId(typeId) != 0;
 
     public static int Ai024NpcId(string typeId) => typeId switch
     {
+        "Bird" => 74,
+        "BirdBlue" => 297,
+        "BirdRed" => 298,
         "GoldBird" => 442,
         "Owl" => 611,
         "ScarletMacaw" => 671,

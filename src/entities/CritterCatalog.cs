@@ -170,6 +170,13 @@ public static class CritterCatalog
             day: true, weight: 10),
         C("Grebe", "Grebe2", 609, 15, 28, 22, true, ["Desert"], Surface,
             day: true, weight: 8),
+        // Vanilla bird color variants rolled by AI_024 spawn branches (NPC.cs
+        // 1888-1905/1958-1974/3141-3177: Next(4) 0=297 Blue Jay, 1=298 Cardinal,
+        // default=74 Bird): catch items 2016 BlueJay / 2017 Cardinal.
+        C("BlueJay", "BirdBlue", 297, 5, 14, 14, true, ["Forest", "Snow", "Hallow"], Surface,
+            day: true, weight: 10),
+        C("Cardinal", "BirdRed", 298, 5, 14, 14, true, ["Forest", "Snow", "Hallow"], Surface,
+            day: true, weight: 10),
         // Vanilla golden critter alternate: NPC 442 GoldBird (AI_024, catch item 2889).
         C("GoldBird", "GoldBird", 442, 6, 14, 14, true, [], [],
             weight: 1),
@@ -259,6 +266,22 @@ public static class CritterCatalog
     private static readonly Dictionary<string, CritterInfo> ByItem = BuildByItem();
 
     /// <summary>
+    /// Vanilla NPC.SpawnAnNPC bird branch variant roll (NPC.cs 1888-1905,
+    /// 1958-1974, 3141-3177): Main.rand.Next(4) -> 0 Blue Jay (297),
+    /// 1 Cardinal (298), default Bird (74).
+    /// </summary>
+    public static string BirdVariantForRoll(int roll)
+    {
+        int r = ((roll % 4) + 4) % 4;
+        return r switch
+        {
+            0 => "BirdBlue",
+            1 => "BirdRed",
+            _ => "Bird",
+        };
+    }
+
+    /// <summary>
     /// Vanilla NPC.FishTransformationDuringRain:
     /// 55 Goldfish -> 230 GoldfishWalker when dry during rain, 230 -> 55 when wet;
     /// 592 GoldGoldfish -> 593 GoldGoldfishWalker when dry during rain, 593 -> 592 when wet.
@@ -304,6 +327,11 @@ public static class CritterCatalog
             byItem.TryAdd(info.ItemId, info);
         }
         foreach (var info in CalmDayCritters)
+        {
+            if (string.IsNullOrEmpty(info.ItemId)) continue;
+            byItem.TryAdd(info.ItemId, info);
+        }
+        foreach (var info in AlternateForms)
         {
             if (string.IsNullOrEmpty(info.ItemId)) continue;
             byItem.TryAdd(info.ItemId, info);

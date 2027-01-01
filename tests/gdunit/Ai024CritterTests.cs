@@ -75,7 +75,12 @@ public partial class Ai024CritterTests
         AssertBool(AmbientCritter.IsAi024Type("Toucan")).IsTrue();
         AssertBool(AmbientCritter.IsAi024Type("YellowCockatiel")).IsTrue();
         AssertBool(AmbientCritter.IsAi024Type("GrayCockatiel")).IsTrue();
-        AssertBool(AmbientCritter.IsAi024Type("Bird")).IsFalse();
+        AssertBool(AmbientCritter.IsAi024Type("Bird")).IsTrue();
+        AssertBool(AmbientCritter.IsAi024Type("BirdBlue")).IsTrue();
+        AssertBool(AmbientCritter.IsAi024Type("BirdRed")).IsTrue();
+        AssertInt(AmbientCritter.Ai024NpcId("Bird")).IsEqual(74);
+        AssertInt(AmbientCritter.Ai024NpcId("BirdBlue")).IsEqual(297);
+        AssertInt(AmbientCritter.Ai024NpcId("BirdRed")).IsEqual(298);
         AssertInt(AmbientCritter.Ai024NpcId("GoldBird")).IsEqual(442);
         AssertInt(AmbientCritter.Ai024NpcId("Owl")).IsEqual(611);
         AssertInt(AmbientCritter.Ai024NpcId("ScarletMacaw")).IsEqual(671);
@@ -84,6 +89,9 @@ public partial class Ai024CritterTests
         AssertInt(AmbientCritter.Ai024NpcId("YellowCockatiel")).IsEqual(674);
         AssertInt(AmbientCritter.Ai024NpcId("GrayCockatiel")).IsEqual(675);
         AssertInt(AmbientCritter.Ai024NpcId("OwlMimic")).IsEqual(689);
+        AssertFloat(AmbientCritter.Ai024MaxSpeedPx(74)).IsEqual(3f);
+        AssertFloat(AmbientCritter.Ai024MaxSpeedPx(297)).IsEqual(3f);
+        AssertFloat(AmbientCritter.Ai024MaxSpeedPx(298)).IsEqual(3f);
         AssertFloat(AmbientCritter.Ai024MaxSpeedPx(442)).IsEqual(3f);
         AssertFloat(AmbientCritter.Ai024MaxSpeedPx(611)).IsEqual(3f);
         AssertFloat(AmbientCritter.Ai024MaxSpeedPx(671)).IsEqual(4f);
@@ -95,11 +103,18 @@ public partial class Ai024CritterTests
         AssertBool(AmbientCritter.IsOwlOrMimic(611)).IsTrue();
         AssertBool(AmbientCritter.IsOwlOrMimic(689)).IsTrue();
         AssertBool(AmbientCritter.IsOwlOrMimic(442)).IsFalse();
+        AssertBool(AmbientCritter.IsBirdThatCanPoop(74)).IsFalse();
+        AssertBool(AmbientCritter.IsBirdThatCanPoop(297)).IsFalse();
+        AssertBool(AmbientCritter.IsBirdThatCanPoop(298)).IsFalse();
         AssertBool(AmbientCritter.IsBirdThatCanPoop(442)).IsTrue();
         AssertBool(AmbientCritter.IsBirdThatCanPoop(671)).IsTrue();
         AssertBool(AmbientCritter.IsBirdThatCanPoop(675)).IsTrue();
         AssertBool(AmbientCritter.IsBirdThatCanPoop(611)).IsFalse();
         AssertBool(AmbientCritter.IsBirdThatCanPoop(689)).IsFalse();
+        AssertFloat(AmbientCritter.Ai024NpcWidthPx(74)).IsEqual(14f);
+        AssertFloat(AmbientCritter.Ai024NpcHeightPx(74)).IsEqual(14f);
+        AssertFloat(AmbientCritter.Ai024NpcWidthPx(297)).IsEqual(14f);
+        AssertFloat(AmbientCritter.Ai024NpcHeightPx(298)).IsEqual(14f);
         AssertFloat(AmbientCritter.Ai024NpcWidthPx(442)).IsEqual(14f);
         AssertFloat(AmbientCritter.Ai024NpcHeightPx(442)).IsEqual(14f);
         AssertFloat(AmbientCritter.Ai024NpcWidthPx(611)).IsEqual(18f);
@@ -321,6 +336,66 @@ public partial class Ai024CritterTests
             442, Ctx(poopCondition: true, poopRoll: false));
         AssertBool(noRoll.SpawnsDropping).IsFalse();
         AssertInt(noRoll.LocalAi3).IsEqual(0);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void BirdFamilyCatalogVariantsAndSpawnRollMatchVanilla()
+    {
+        // Catch item / sheet metadata for 74 Bird, 297 Blue Jay, 298 Cardinal.
+        AssertBool(CritterCatalog.TryGetByType("Bird", out var bird)).IsTrue();
+        AssertString(bird.ItemId).IsEqual("Bird");
+        AssertInt(bird.Sheet).IsEqual(74);
+        AssertInt(bird.Frames).IsEqual(5);
+        AssertBool(bird.Flies).IsTrue();
+        AssertBool(CritterCatalog.TryGetByType("BirdBlue", out var blueJay)).IsTrue();
+        AssertString(blueJay.ItemId).IsEqual("BlueJay");
+        AssertInt(blueJay.Sheet).IsEqual(297);
+        AssertInt(blueJay.Frames).IsEqual(5);
+        AssertBool(CritterCatalog.TryGetByType("BirdRed", out var cardinal)).IsTrue();
+        AssertString(cardinal.ItemId).IsEqual("Cardinal");
+        AssertInt(cardinal.Sheet).IsEqual(298);
+        AssertInt(cardinal.Frames).IsEqual(5);
+        AssertBool(CritterCatalog.TryGetByItem("BlueJay", out var byBlueItem) &&
+            byBlueItem.TypeId == "BirdBlue").IsTrue();
+        AssertBool(CritterCatalog.TryGetByItem("Cardinal", out var byCardinalItem) &&
+            byCardinalItem.TypeId == "BirdRed").IsTrue();
+        // Catalog count stays unchanged (variants are AlternateForms, not All).
+        AssertInt(CritterCatalog.All.Length).IsEqual(42);
+
+        // Vanilla spawn branch Next(4): 0 -> 297, 1 -> 298, 2/3 -> 74.
+        AssertString(CritterCatalog.BirdVariantForRoll(0)).IsEqual("BirdBlue");
+        AssertString(CritterCatalog.BirdVariantForRoll(1)).IsEqual("BirdRed");
+        AssertString(CritterCatalog.BirdVariantForRoll(2)).IsEqual("Bird");
+        AssertString(CritterCatalog.BirdVariantForRoll(3)).IsEqual("Bird");
+
+        // Bird family uses AI_024 non-owl rules: 3 px cap, no poop, takeoff on
+        // inside-100px rect and flight acceleration; 297/298 share Bird behavior.
+        foreach (int npcId in new[] { 74, 297, 298 })
+        {
+            var takeoff = AmbientCritter.StepAi024State(State(ai0: 0, localAi0: 0,
+                direction: 1), npcId, Ctx(inside100: true));
+            AssertInt(takeoff.Ai0).IsEqual(1);
+            AssertInt(takeoff.Direction).IsEqual(-1);
+            AssertFloat(takeoff.VelocityYPx).IsEqual(-6f);
+            AssertBool(takeoff.NoGravity).IsFalse();
+
+            var flight = AmbientCritter.StepAi024State(State(ai0: 1, vx: 2.95f,
+                vy: 0f), npcId, Ctx());
+            AssertFloat(flight.VelocityXPx).IsEqual(3f);
+            AssertFloat(flight.VelocityYPx).IsEqualApprox(0.05f, 0.0001f);
+            AssertBool(flight.NoGravity).IsTrue();
+        }
+
+        // Bird/Blue Jay/Cardinal are not BirdThatCanPoop: no dropping even when
+        // the poop condition and roll are forced true.
+        foreach (int npcId in new[] { 74, 297, 298 })
+        {
+            var noPoop = AmbientCritter.StepAi024State(State(ai0: 1, localAi0: 1),
+                npcId, Ctx(poopCondition: true, poopRoll: true));
+            AssertBool(noPoop.SpawnsDropping).IsFalse();
+            AssertInt(noPoop.LocalAi3).IsEqual(0);
+        }
     }
 
     [TestCase]

@@ -291,8 +291,25 @@ public partial class SpawnManager
         return true;
     }
 
-    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0) =>
-        TryFindCritterGround(tool, out var ground) && SpawnAmbientCritter(typeId, ground, style) != null;
+    /// <summary>Deterministic override for vanilla bird variant Next(4): 0=BlueJay, 1=Cardinal, 2/3=Bird. -1=random.</summary>
+    public int BirdVariantRollOverrideForTest { get; set; } = -1;
+
+    public string PickBirdSpawnVariantForTest() => PickBirdSpawnVariant();
+
+    private string PickBirdSpawnVariant()
+    {
+        int roll = BirdVariantRollOverrideForTest >= 0
+            ? BirdVariantRollOverrideForTest
+            : GD.RandRange(0, 3);
+        return CritterCatalog.BirdVariantForRoll(roll);
+    }
+
+    private bool TrySpawnCritterOnGround(VoxelTool tool, string typeId, int style = 0)
+    {
+        if (typeId == "Bird")
+            typeId = PickBirdSpawnVariant();
+        return TryFindCritterGround(tool, out var ground) && SpawnAmbientCritter(typeId, ground, style) != null;
+    }
 
     /// <summary>Deterministic override for Truffle Worm critter roll (0 passes, 1 fails; -1 random 1/20).</summary>
     public int TruffleWormCritterRollOverrideForTest { get; set; } = -1;

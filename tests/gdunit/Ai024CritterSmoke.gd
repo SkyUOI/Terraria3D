@@ -197,6 +197,40 @@ func test_ai024_birds_owl_transform_flight_and_projectile1080_parity() -> void:
 		pooper.queue_free()
 	await _clear_combat()
 
+	# Bird family (74 Bird, 297 Blue Jay, 298 Cardinal) runs AI_024 through
+	# ambient catalog/alternate entries with vanilla catch items/sheets.
+	for variant in [["Bird", "Bird", "NPC_74"], ["BirdBlue", "BlueJay", "NPC_297"],
+			["BirdRed", "Cardinal", "NPC_298"]]:
+		var bbird = _spawn_critter(world, str(variant[0]), sky + Vector3(0.0, 1.0, 0.0))
+		assert_object(bbird).override_failure_message(
+			"%s should spawn through ambient catalog" % variant[0]).is_not_null()
+		if bbird != null:
+			assert_str(str(bbird.TypeId)).is_equal(str(variant[0]))
+			assert_str(str(bbird.CatchItemId)).is_equal(str(variant[1]))
+			assert_bool(bool(bbird.IsAi024ForTest)).is_true()
+			assert_int(int(bbird.Health.MaxHealth)).is_equal(5)
+			var bsprite = bbird.get_node_or_null("Hd2dSprite")
+			assert_object(bsprite).is_not_null()
+			if bsprite != null:
+				assert_str(str(bsprite.SpriteName)).is_equal(str(variant[2]))
+				assert_int(int(bsprite.TotalFrames)).is_equal(5)
+			bbird.SetAi024StateForTest(0, 0, 1, 0.0, 0.0, 0)
+			bbird.AdvanceAi024ForTest(1)
+			assert_int(int(bbird.Ai024Ai0)).is_equal(1)
+			assert_int(int(bbird.Ai024Direction)).is_equal(-1)
+			assert_float(float(bbird.Ai024VelocityYPx)).is_equal_approx(-5.7, 0.01)
+			bbird.queue_free()
+		await get_tree().process_frame
+
+	# Natural bird-pool spawn variant rolls: Next(4) 0->297, 1->298, 2/3->74.
+	world.SpawnManager.BirdVariantRollOverrideForTest = 0
+	assert_str(world.SpawnManager.PickBirdSpawnVariantForTest()).is_equal("BirdBlue")
+	world.SpawnManager.BirdVariantRollOverrideForTest = 1
+	assert_str(world.SpawnManager.PickBirdSpawnVariantForTest()).is_equal("BirdRed")
+	world.SpawnManager.BirdVariantRollOverrideForTest = 2
+	assert_str(world.SpawnManager.PickBirdSpawnVariantForTest()).is_equal("Bird")
+	world.SpawnManager.BirdVariantRollOverrideForTest = -1
+
 	# Real runtime physics loop: an auto-simulated ambient critter advances
 	# AI_024 ticks and starts flying without manual Advance calls.
 	var auto_bird = world.SpawnManager.SpawnAmbientCritterForTest(

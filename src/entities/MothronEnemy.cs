@@ -304,37 +304,56 @@ public partial class MothronEnemy : Entity
             _seedInitialized = true;
             _hatchTimerTicks = 0f;
         }
-        float ticks = dt * 60f;
+        if (dt <= 0f) return;
+        _ai089TickAccumulator += dt * 60f;
+        int steps = (int)_ai089TickAccumulator;
+        if (steps <= 0) return;
+        _ai089TickAccumulator -= steps;
+        if (steps > 8) steps = 8;
+
+        int threshold = IsExpertOrMaster(GetTree()?.CurrentScene as Main)
+            ? MothronEggHatchTicksExpert
+            : MothronEggHatchTicksClassic;
         bool grounded = IsOnFloor();
-        if (grounded)
+        var state = new MothronEggAi089State
         {
-            Vector3 v = Velocity;
-            v.X *= Mathf.Pow(0.9f, ticks);
-            v.Z *= Mathf.Pow(0.9f, ticks);
-            Velocity = v;
-        }
-        else
+            Ai0 = _hatchTimerTicks,
+            VelocityXPx = Velocity.X / MothronEggPixelToSpeed,
+            VelocityYScreenPx = -Velocity.Y / MothronEggPixelToSpeed,
+            Rotation = _eggRotationRadians,
+        };
+        bool jittered = false;
+        for (int i = 0; i < steps; i++)
         {
-            Vector3 v = Velocity;
-            v.X *= Mathf.Pow(0.99f, ticks);
-            v.Z *= Mathf.Pow(0.99f, ticks);
-            Velocity = v;
-            Velocity += GetGravity() * dt;
+            bool groundedNow = IsOnFloor();
+            var ctx = new MothronEggAi089Context
+            {
+                Grounded = groundedNow,
+                HatchTicksThreshold = threshold,
+                JustHitReductionTicks = 0f,
+                JitterRollP10To119 = GD.RandRange(-10, 119),
+                JitterRandomY20To40 = GD.RandRange(20, 40),
+                JitterRandomXNeg20To20 = GD.RandRange(-20, 20),
+            };
+            state = StepMothronEggAi089State(state, ctx);
+            if (state.JitteredThisTick) jittered = true;
+            if (state.Finished) break;
         }
-        int threshold = IsExpertOrMaster(GetTree()?.CurrentScene as Main) ? 600 : 900;
-        _hatchTimerTicks += ticks;
-        if (_hatchTimerTicks >= threshold)
+        _hatchTimerTicks = state.Ai0;
+        _eggRotationRadians = state.Rotation;
+        Velocity = new Vector3(
+            state.VelocityXPx * MothronEggPixelToSpeed,
+            -state.VelocityYScreenPx * MothronEggPixelToSpeed,
+            Velocity.Z * (grounded ? 0.9f : 0.99f));
+        if (jittered)
+            SpawnDust(2, null, 1.2f, 0.07f);
+        if (state.Finished)
         {
             HatchIntoMothronSpawn();
             return;
         }
-        if (grounded && Mathf.Abs(Velocity.X) < 0.2f && _hatchTimerTicks >= threshold * 0.75f &&
-            GD.Randf() < 0.08f)
-        {
-            // Vanilla 75%..100% hatch window: the egg starts jittering/hopping.
-            Velocity = new Vector3((float)GD.RandRange(-0.4, 0.4), (float)GD.RandRange(2.2, 3.4), 0f);
-            SpawnDust(2, null, 1.2f, 0.07f);
-        }
+        if (!grounded)
+            Velocity += GetGravity() * dt;
         MoveAndSlide();
     }
 
@@ -343,7 +362,7 @@ public partial class MothronEnemy : Entity
         var main = GetTree()?.CurrentScene as Main;
         if (main != null)
         {
-            var spawned = Spawn(main, 479, GlobalPosition, new Vector3(Velocity.X, Mathf.Max(Velocity.Y, 2f), Velocity.Z));
+            var spawned = Spawn(main, 479, GlobalPosition, Velocity);
             if (spawned?.Health != null && Health != null && Health.MaxHealth > 0)
             {
                 float ratio = Health.CurrentHealth / (float)Health.MaxHealth;
@@ -358,91 +377,62 @@ public partial class MothronEnemy : Entity
     // ── NPC 479 Baby Mothron (AI_090) ────────────────────────────────
     private void TickMothronSpawn(float dt)
     {
-        float ticks = dt * 60f;
-        if (!IsEclipseActive())
+        EnsureAi090State();
+        if (_state != _ai090State.Ai0)
+            _ai090State.Ai0 = _state;
+        if (dt <= 0f) return;
+        _ai090TickAccumulator += dt * 60f;
+        int steps = (int)_ai090TickAccumulator;
+        if (steps <= 0) return;
+        _ai090TickAccumulator -= steps;
+        if (steps > 8) steps = 8;
+        bool eclipse = IsEclipseActive() || IgnoreEclipseDespawnForTest;
+
+        for (int i = 0; i < steps; i++)
         {
-            if (!_isEscaping)
+            if (!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            _ai090State.Ai0 = _state;
+            _ai090State.Escaping = _isEscaping || _ai090State.Escaping;
+            _ai090State.VelocityPx = Velocity / PxTickToSpeed;
+            Vector3 siblingPush = ComputeSpawnSiblingPushPx();
+            Vector3 targetCenter = _target!.GlobalPosition + Vector3.Up * 0.85f;
+            Vector3 targetDeltaPx = (targetCenter - GlobalPosition) / PxWorld;
+            var ctx = new MothronSpawnAi090Context
             {
-                _isEscaping = true;
-                _stateTicks = 0f;
+                TargetDeltaPx = targetDeltaPx,
+                SiblingPushPx = siblingPush,
+                EclipseActive = eclipse,
+                BodySolid = MothronBodySolid(),
+            };
+            _ai090State = StepMothronSpawnAi090State(_ai090State, ctx);
+            if (_ai090State.SpawnDashedThisTick)
+            {
+                SwoopDashCount++;
+                LastAttackName = "ChargeDash";
             }
-            // EncourageDespawn: float upward and despawn once off-screen.
-            Velocity = new Vector3(Velocity.X, Mathf.Max(Velocity.Y - 0.2f * PxTickToSpeed * ticks, -8f * PxTickToSpeed), Velocity.Z);
-            _stateTicks += ticks;
-            GlobalPosition += Velocity * dt;
-            if (_stateTicks >= 120f || GlobalPosition.DistanceTo(_target!.GlobalPosition) > 45f)
+            _state = _ai090State.Ai0;
+            _isEscaping = _ai090State.Escaping;
+            _stateTicks = _ai090State.Escaping
+                ? _ai090State.EscapingTicks
+                : _ai090State.Ai1;
+            _stateAux = _ai090State.Escaping
+                ? _ai090State.Ai1
+                : _ai090State.Ai0 == 1
+                    ? _ai090State.Ai2
+                    : _ai090State.Ai1;
+            if (_ai090State.NoTileCollide)
+                CollisionMask = 0;
+            Velocity = _ai090State.VelocityPx * PxTickToSpeed;
+            GlobalPosition += _ai090State.VelocityPx * PxWorld;
+            if (_isEscaping &&
+                (_ai090State.EscapingTicks >= 120f ||
+                 (_target != null &&
+                  GlobalPosition.DistanceTo(_target.GlobalPosition) > 45f)))
+            {
                 QueueFree();
-            return;
+                return;
+            }
         }
-        Vector3 targetCenter = _target!.GlobalPosition + Vector3.Up * 0.85f;
-        Vector3 to = targetCenter - GlobalPosition;
-        float distPx = to.Length() / PxWorld;
-        float dist = to.Length();
-        switch (_state)
-        {
-            case 0:
-                {
-                    if (dist > 25f)
-                    {
-                        EnterState(1);
-                        break;
-                    }
-                    if (dist > 6.25f)
-                    {
-                        float speedPx = 5.5f + distPx / 100f + _stateAux / 15f;
-                        Velocity = Velocity.Lerp(to.Normalized() * speedPx * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 40f, ticks));
-                    }
-                    else if (Velocity.Length() > 2f * PxTickToSpeed)
-                    {
-                        Velocity *= Mathf.Pow(0.95f, ticks);
-                    }
-                    else if (Velocity.Length() < PxTickToSpeed)
-                    {
-                        Velocity *= Mathf.Pow(1.05f, ticks);
-                    }
-                    _stateAux += ticks;
-                    _stateTicks += ticks;
-                    if (_stateTicks >= 90f)
-                        EnterState(2);
-                    break;
-                }
-            case 1:
-                {
-                    _stateAux += ticks / 60f;
-                    float speedPx = 5.5f + _stateAux + distPx / 150f;
-                    Velocity = Velocity.Lerp(to.Normalized() * speedPx * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 35f, ticks));
-                    if (dist < 300f * PxWorld)
-                        EnterState(0);
-                    break;
-                }
-            case 2:
-                {
-                    Vector3 aim = to;
-                    aim.Y -= 8f * PxWorld;
-                    _stateAux += ticks;
-                    Velocity = Velocity.Lerp(aim.Normalized() * 9f * PxTickToSpeed, 1f - Mathf.Pow(1f - 1f / 8f, ticks));
-                    if (_stateAux > 10f)
-                    {
-                        Velocity = aim.Normalized() * 9f * PxTickToSpeed;
-                        SwoopDashCount++;
-                        LastAttackName = "ChargeDash";
-                        EnterState(21);
-                    }
-                    break;
-                }
-            case 21:
-                {
-                    Velocity *= Mathf.Pow(1.01f, ticks);
-                    _stateAux += ticks;
-                    if (_stateAux > 45f)
-                        EnterState(0);
-                    break;
-                }
-            default:
-                EnterState(0);
-                break;
-        }
-        GlobalPosition += Velocity * dt;
     }
 
     // ── NPC 477 Mothron (AI_088) ────────────────────────────────────
@@ -471,6 +461,8 @@ public partial class MothronEnemy : Entity
                 _ => Mathf.RoundToInt(_contactBase),
             };
         }
+        if (NpcId == 479)
+            InitializeAi090State(state);
     }
 
     public void ForceMothronAttackForTest(string kind)
@@ -482,6 +474,7 @@ public partial class MothronEnemy : Entity
                 IgnoreEclipseDespawnForTest = true;
                 EnterState(2);
                 _stateAux = 9f;
+                _ai090State.Ai1 = 9f;
                 ChargeCount++;
                 LastAttackName = "Charge";
             }

@@ -90,6 +90,7 @@ public partial class Enemy
         public bool HasGnome;
         public bool HasRockGolem;
         public bool HasVortexHornetHover; // 427 special hover/jump branch
+        public bool HasVortexHornetQueen; // 426 special hover/attack branch
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -161,6 +162,9 @@ public partial class Enemy
         public float WalkerAimTimer;
         public float WalkerAimAngle;
         public float Rotation; // VortexHornet 427 rotation = signed vx * 0.1
+        public bool VortexHornetQueenShotTriggered;
+        public Vector3 VortexHornetQueenShotVelocityPx;
+        public Vector3 VortexHornetQueenShotOffsetPx;
     }
 
     public struct Ai003FighterContext
@@ -239,6 +243,12 @@ public partial class Enemy
         public int GigaZapperCooldownRoll;
         public bool VortexHornetCenterLineOfSight;
         public IReadOnlyList<Vector3>? VortexHornetNeighborDeltasPx;
+        public Vector3 ToTargetCenterPx;
+        public Vector3 TargetVelocityPx;
+        public Vector2 VortexHornetQueenAttackJitterPx;
+        public Vector2 VortexHornetQueenFireJitterPx;
+        public Vector2 VortexHornetQueenHitboxSamplePx;
+        public bool VortexHornetQueenTargetHidden;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -409,6 +419,36 @@ public partial class Enemy
     public const float Ai003FighterVortexHornetSeparationWidthPx = 40f;
     public const float Ai003FighterVortexHornetSeparationPushPx = 0.05f;
     public const float Ai003FighterVortexHornetRotationFactor = 0.1f;
+    public const float Ai003FighterVortexHornetQueenMaxSpeedPx = 4f;
+    public const float Ai003FighterVortexHornetQueenAccelPx = 0.6f;
+    public const float Ai003FighterVortexHornetQueenDrag = 0.95f;
+    public const float Ai003FighterVortexHornetQueenHoverOffsetPx = 300f;
+    public const float Ai003FighterVortexHornetQueenHoverDeadzonePx = 40f;
+    public const float Ai003FighterVortexHornetQueenHoverDamp = 0.98f;
+    public const float Ai003FighterVortexHornetQueenHoverAccelPx = 0.2f;
+    public const float Ai003FighterVortexHornetQueenHoverMaxSpeedPx = 6f;
+    public const float Ai003FighterVortexHornetQueenJumpUpPx = 6f;
+    public const float Ai003FighterVortexHornetQueenJumpTargetAbovePx = 131f;
+    public const float Ai003FighterVortexHornetQueenFallDamp = 0.85f;
+    public const float Ai003FighterVortexHornetQueenFallDampMinUpPx = 0.4f;
+    public const float Ai003FighterVortexHornetQueenGravityPx = 0.1f;
+    public const float Ai003FighterVortexHornetQueenMaxFallPx = 3f;
+    public const float Ai003FighterVortexHornetQueenSeparationWidthPx = 50f;
+    public const float Ai003FighterVortexHornetQueenSeparationPushPx = 0.1f;
+    public const float Ai003FighterVortexHornetQueenAttackCycleTicks = 60f;
+    public const float Ai003FighterVortexHornetQueenFireTick = 59f;
+    public const float Ai003FighterVortexHornetQueenJustHitCooldownTicks = 30f;
+    public const float Ai003FighterVortexHornetQueenAttackRangePx = 700f;
+    public const float Ai003FighterVortexHornetQueenAttackSlow = 0.5f;
+    public const float Ai003FighterVortexHornetQueenAttackLead = 0.1f;
+    public const float Ai003FighterVortexHornetQueenAttackJitterPx = 40f;
+    public const float Ai003FighterVortexHornetQueenAttackDecay = 0.9f;
+    public const float Ai003FighterVortexHornetQueenFireSpeedPx = 7f;
+    public const float Ai003FighterVortexHornetQueenFireJitterPx = 9f;
+    public const float Ai003FighterVortexHornetQueenMuzzleForwardPx = 2f;
+    public const float Ai003FighterVortexHornetQueenMuzzleUpPx = 12f;
+    public const float Ai003FighterVortexHornetQueenChaseLenienceTicks = 15f;
+    public const float Ai003FighterVortexHornetQueenChaseDescentPx = 0.1f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -705,6 +745,7 @@ public partial class Enemy
             bool butcher = false, bool vampire = false, bool gnome = false,
             bool rockGolem = false,
             bool vortexHornet = false,
+            bool vortexHornetQueen = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -764,6 +805,7 @@ public partial class Enemy
                 HasGnome = gnome,
                 HasRockGolem = rockGolem,
                 HasVortexHornetHover = vortexHornet,
+                HasVortexHornetQueen = vortexHornetQueen,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -943,6 +985,20 @@ public partial class Enemy
                     accel: Ai003FighterVortexHornetAccelPx,
                     drag: Ai003FighterVortexHornetDrag,
                     vortexHornet: true),
+
+            // VortexHornetQueen 426 (Alien Queen, Lunar Events): flag8=false,
+            // flag10 disabled while ai2>0 (SkipStuckWhileAttacking), day
+            // discouraged (not in NotDiscouraged cases), busy-action idle skip
+            // while ai2>0, custom 4/.6/.95 speed and 60-tick attack cycle in
+            // LunarEnemy.StepLunarAi003HornetQueenTick.
+            "LunarEnemy_426" or "VortexHornetQueen" =>
+                P(Ai003FighterVortexHornetQueenMaxSpeedPx,
+                    doorPushAllowed: false,
+                    accel: Ai003FighterVortexHornetQueenAccelPx,
+                    drag: Ai003FighterVortexHornetQueenDrag,
+                    martianBusyAction: true,
+                    skipStuckWhileAttacking: true,
+                    vortexHornetQueen: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

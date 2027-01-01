@@ -780,7 +780,13 @@ public partial class Enemy
         float along = horizontal.Dot(heading);
         Vector3 lateral = horizontal - heading * along;
 
-        if (profile.HasVampire)
+        if (profile.HasVortexHornetQueen)
+        {
+            // 426 is excluded from all generic speed branches in AI_003
+            // (NPC.cs 49234/50358); LunarEnemy.StepLunarAi003HornetQueenTick
+            // owns its custom 4/.6/.95 movement and 60-tick attack block.
+        }
+        else if (profile.HasVampire)
         {
             // NPC.cs 48610-48634: speed-6 branch with facing-relative velocity
             // along the heading. Grounded movement opposite facing is dragged
@@ -1194,6 +1200,18 @@ public partial class Enemy
             }
             heading = Normalize3Heading(state.Heading);
             if (heading.LengthSquared() < 0.000001f) heading = Vector3.Right;
+            horizontal = Horizontal3(state.VelocityPx);
+            along = horizontal.Dot(heading);
+            lateral = horizontal - heading * along;
+        }
+
+        if (profile.HasVortexHornetQueen)
+        {
+            state = LunarEnemy.StepLunarAi003HornetQueenTick(
+                state, in ctx, justHit);
+            heading = Normalize3Heading(state.Heading);
+            if (heading.LengthSquared() < 0.000001f)
+                heading = Vector3.Right;
             horizontal = Horizontal3(state.VelocityPx);
             along = horizontal.Dot(heading);
             lateral = horizontal - heading * along;
@@ -1773,7 +1791,13 @@ public partial class Enemy
         // NPC.Update applies gravity after AI; resting grounded bodies cancel it.
         float appliedGravity = Ai003FighterGravityPx;
         float maxFall = Ai003FighterMaxFallPx;
-        if (profile.HasVortexHornetHover && state.Ai2 == 1f)
+        if (profile.HasVortexHornetQueen)
+        {
+            // UpdateNPC_UpdateGravity type 426 branch (gravity .1, maxFall 3).
+            appliedGravity = Ai003FighterVortexHornetQueenGravityPx;
+            maxFall = Ai003FighterVortexHornetQueenMaxFallPx;
+        }
+        else if (profile.HasVortexHornetHover && state.Ai2 == 1f)
         {
             // UpdateNPC_UpdateGravity type 427 ai2==1 branch.
             appliedGravity = Ai003FighterVortexHornetHoverGravityPx;

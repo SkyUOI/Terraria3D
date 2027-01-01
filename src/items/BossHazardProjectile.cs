@@ -369,7 +369,7 @@ public partial class BossHazardProjectile : Node3D
         "Projectile_128" or "Projectile_129" or "Projectile_177" => "Item_28",
         "Projectile_174" or "Projectile_176" or "Projectile_275" or "Projectile_276" or
             "Projectile_288" or "Projectile_472" or "Projectile_498" or "Projectile_572" or
-            "Projectile_676" or "Projectile_811" => "Item_17",
+            "Projectile_581" or "Projectile_676" or "Projectile_811" => "Item_17",
         "Projectile_682" => "DD2_LightningBugZap",
         "Projectile_180" or "Projectile_302" => "Item_11",
         "Projectile_240" => "Item_14",

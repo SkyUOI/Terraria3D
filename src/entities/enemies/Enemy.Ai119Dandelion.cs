@@ -22,7 +22,7 @@ public partial class Enemy
     public const int Ai119WindBladeFrames = 4;
     public const float Ai119WindBladePixel = 0.03125f;
     public const float Ai119WindBladeFps = 10f;
-    public const float Ai119WindBladeLifeSeconds = 6f;
+    public const float Ai119WindBladeLifeSeconds = 60f; // Projectile 836 default timeLeft 3600 ticks
     public const float Ai119WindBladeTargetSpeedPx = 2.2f;
 
     public struct Ai119State
@@ -171,7 +171,7 @@ public partial class Enemy
             if (vyTerraria > -3f)
                 vyTerraria = -3f;
             Vector3 origin = GlobalPosition +
-                new Vector3(offsetX, -offsetYDown, 0f) * Ai119Pixel;
+                new Vector3(offsetX + num3 * 6f, -offsetYDown, 0f) * Ai119Pixel;
             Vector3 velocityWorld = new Vector3(vxPx, -vyTerraria, 0f) * speedScale;
             var projectile = spawner.SpawnHostileProjectile(
                 origin,
@@ -190,9 +190,7 @@ public partial class Enemy
                 this);
             if (projectile != null)
             {
-                projectile.HomingDelaySeconds = 0f;
-                projectile.HomingTurnRatePerSecond = 1.2f;
-                projectile.HomingTargetSpeed = Ai119WindBladeTargetSpeedPx * speedScale;
+                projectile.VanillaProjectile836 = true;
                 Ai119ProjectilesSpawned++;
             }
         }

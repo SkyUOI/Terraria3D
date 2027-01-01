@@ -124,6 +124,15 @@ public partial class BossHazardProjectile : Node3D
     public bool VanillaProjectile538 { get; set; }
     public float Vanilla538Ai0 => _vanilla538Ai0;
     public float Vanilla538Alpha => _vanilla538Alpha;
+    /// <summary>Vanilla Projectile 836 Dandelion Seed AI_112 motion mode.</summary>
+    public bool VanillaProjectile836 { get; set; }
+    public float Vanilla836VelocityXPx => _vanilla836State.VelocityXPx;
+    public float Vanilla836VelocityYScreenPx => _vanilla836State.VelocityYScreenPx;
+    public float Vanilla836Rotation => _vanilla836State.Rotation;
+    public int Vanilla836Frame => _vanilla836State.Frame;
+    public int Vanilla836SpriteDirection => _vanilla836State.SpriteDirection;
+    public int Vanilla836Direction => _vanilla836State.Direction;
+    public bool Vanilla836FirstTickDust => _vanilla836FirstTickDust;
     /// <summary>Headless Horseman Projectile 1001 AI_194 component-wise homing pumpkin.</summary>
     public bool VanillaProjectile1001 { get; set; }
     public float Vanilla1001Rotation =>
@@ -349,6 +358,10 @@ public partial class BossHazardProjectile : Node3D
     private bool _vanilla1001Initialized;
     private float _vanilla1001Accumulator;
     private HorsemanPumpkinState _horsemanPumpkinState;
+    private bool _vanilla836Initialized;
+    private float _vanilla836Accumulator;
+    private DandelionSeedAi112.State _vanilla836State;
+    private bool _vanilla836FirstTickDust;
     private OmniLight3D? _light;
     private Hd2dSprite? _sprite;
     private Node3D? _model3d;
@@ -951,6 +964,8 @@ public partial class BossHazardProjectile : Node3D
         }
         if (VanillaProjectile1001)
             StepVanillaProjectile1001(dt);
+        if (VanillaProjectile836)
+            StepVanillaProjectile836(dt);
         if (VanillaProjectile538 && !StepVanillaProjectile538(dt))
             return;
         if (VanillaProjectile573)
@@ -999,7 +1014,8 @@ public partial class BossHazardProjectile : Node3D
             }
         }
         GlobalPosition = next;
-        if (_model3d != null && GodotObject.IsInstanceValid(_model3d))
+        if (!VanillaProjectile836 && _model3d != null &&
+            GodotObject.IsInstanceValid(_model3d))
             _model3d.RotateY(dt * 2.2f);
 
         if (Armed && TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
@@ -1426,6 +1442,60 @@ public partial class BossHazardProjectile : Node3D
         var timer = new Timer { WaitTime = 0.24f, OneShot = true, Autostart = true };
         flash.AddChild(timer);
         timer.Timeout += flash.QueueFree;
+    }
+
+    /// <summary>Vanilla Projectile 836 AI_112 wind/target steering.</summary>
+    private void StepVanillaProjectile836(float dt)
+    {
+        float pixel = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        if (!_vanilla836Initialized)
+        {
+            _vanilla836Initialized = true;
+            _vanilla836State = new DandelionSeedAi112.State
+            {
+                VelocityXPx = Velocity.X / (pixel * 60f),
+                VelocityYScreenPx = -Velocity.Y / (pixel * 60f),
+                SpriteDirection = 1,
+                Direction = 1,
+            };
+        }
+        _vanilla836Accumulator += dt * 60f;
+        int steps = (int)_vanilla836Accumulator;
+        if (steps <= 0) return;
+        _vanilla836Accumulator -= steps;
+        if (steps > 8) steps = 8;
+        var main = GetTree()?.CurrentScene as Main ?? TargetPlayer?.MainScene;
+        float wind = main?.WorldEvents?.WindSpeedCurrent ?? 0f;
+        for (int i = 0; i < steps; i++)
+        {
+            bool targetActive = TargetPlayer != null &&
+                GodotObject.IsInstanceValid(TargetPlayer);
+            bool targetAlive = targetActive && TargetPlayer != null &&
+                !TargetPlayer.IsDead;
+            float targetCenterX = targetActive && TargetPlayer != null
+                ? TargetPlayer.GlobalPosition.X / pixel
+                : GlobalPosition.X / pixel;
+            float targetCenterYScreen = targetActive && TargetPlayer != null
+                ? -(TargetPlayer.GlobalPosition.Y + 0.7f) / pixel
+                : -GlobalPosition.Y / pixel;
+            var ctx = new DandelionSeedAi112.Context
+            {
+                TargetActive = targetActive,
+                TargetAlive = targetAlive,
+                WindForVisuals = wind,
+                SeedCenterXPx = GlobalPosition.X / pixel,
+                SeedCenterYScreenPx = -GlobalPosition.Y / pixel,
+                TargetCenterXPx = targetCenterX,
+                TargetCenterYScreenPx = targetCenterYScreen,
+                TargetTopYScreenPx = targetCenterYScreen - 21f,
+            };
+            _vanilla836State = DandelionSeedAi112.Step(_vanilla836State, ctx);
+            if (_vanilla836State.FirstTickDust)
+                _vanilla836FirstTickDust = true;
+        }
+        Velocity = new Vector3(
+            _vanilla836State.VelocityXPx * pixel * 60f,
+            -_vanilla836State.VelocityYScreenPx * pixel * 60f, 0f);
     }
 
     /// <summary>Vanilla Projectile 538 AI_014 branch: tick-based grow/fade and gravity.</summary>

@@ -4731,8 +4731,8 @@
       "autoReuse": true
     },
     "BoneRattle": {
-      "displayName": "BoneRattle",
-      "category": "Weapon",
+      "displayName": "Bone Rattle",
+      "category": "Material",
       "maxStack": 1,
       "icon": "Item_3060",
       "price": 375000,
@@ -12718,8 +12718,8 @@
       "researchCount": 1
     },
     "EatersBone": {
-      "displayName": "EatersBone",
-      "category": "Accessory",
+      "displayName": "Eater's Bone",
+      "category": "Material",
       "maxStack": 1,
       "icon": "Item_994",
       "price": 375000,

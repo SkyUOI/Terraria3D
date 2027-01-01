@@ -29,6 +29,18 @@
         "arrowDamageBonus": 0.1
       }
     },
+    "BabyEater": {
+      "name": "Baby Eater",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
+    "BabyFaceMonster": {
+      "name": "Baby Face Monster",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
     "BallistaPanic": {
       "name": "Ballista Panic!",
       "category": "Buff",

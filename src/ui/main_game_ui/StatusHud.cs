@@ -67,6 +67,8 @@ public partial class MainGameUi
         ["GreaterLucky"] = (257, "Lucky"),
         ["TorchGodPotion"] = (376, "TorchGodPotion"),
         ["JunimoPet"] = (345, "JunimoPet"),
+        ["BabyEater"] = (45, "BabyEater"),
+        ["BabyFaceMonster"] = (154, "BabyFaceMonster"),
         ["RainbowBoulderPet"] = (382, "RainbowBoulderPet"),
         ["Warmth"] = (124, "Warmth"),
         ["Thorns"] = (14, "Thorns"),

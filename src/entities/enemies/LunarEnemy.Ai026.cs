@@ -645,6 +645,12 @@ public partial class LunarEnemy
             _lunarAi003DrakomireState.VelocityPx = Velocity / scale;
             Velocity = Vector3.Zero;
         }
+        if (_lunarAi006Active)
+        {
+            float scale = Enemy.Ai003FighterPixel * 60f;
+            _lunarAi006State.VelocityPx = Velocity / scale;
+            Velocity = Vector3.Zero;
+        }
         if (_lunarAi075Active)
         {
             Velocity = Vector3.Zero;

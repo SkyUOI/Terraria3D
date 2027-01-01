@@ -47,6 +47,7 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi095();
         ConfigureLunarAi096();
         ConfigureLunarAi097();
+        ConfigureLunarAi006MilkywayWeaver();
         ConfigureLunarAi026();
         ConfigureLunarAi085();
         ConfigureLunarAi039();
@@ -215,6 +216,12 @@ public partial class LunarEnemy : Entity
         }
 
         if (TryTickLunarAi097(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi006MilkywayWeaver(dt))
         {
             _model3d?.Update(dt);
             return;

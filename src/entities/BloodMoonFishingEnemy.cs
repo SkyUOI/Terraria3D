@@ -101,7 +101,6 @@ public partial class BloodMoonFishingEnemy : Entity
 
     private readonly List<Hd2dSprite> _eelSegments = [];
     private readonly List<Node3D?> _eelSegmentModels = [];
-    private readonly List<Vector3> _eelTrail = [];
     private float _attackCooldown = 0.9f;
     private float _retargetTimer;
     private Node3D? _target;
@@ -216,7 +215,10 @@ public partial class BloodMoonFishingEnemy : Entity
         if (npcId == 619)
             enemy.InitializeAi005Squid(worldPos);
         if (npcId == 621)
+        {
+            enemy.InitializeAi006BloodEel(worldPos);
             enemy.InitializeBloodEelTrail(worldPos);
+        }
         if (flying)
             enemy.CollisionMask = 0;
         main.Network?.TrackHostEntity(enemy);
@@ -339,7 +341,7 @@ public partial class BloodMoonFishingEnemy : Entity
                 TickHemogoblinShark(dt, targetCenter, to, dist);
                 break;
             case BloodMoonBehavior.FlyingEel:
-                TickBloodEel(dt, to, dist);
+                TickAi006BloodEel(dt);
                 break;
             case BloodMoonBehavior.Dreadnautilus:
                 TickDreadnautilus(dt, targetCenter, to, dist);
@@ -488,78 +490,6 @@ public partial class BloodMoonFishingEnemy : Entity
         LastAttackName = "HemogoblinShot";
         PlaySoundVariant("dd2_drakin_shot");
         SpawnDust(3, DustColor(NpcId), 1.6f, 0.085f);
-    }
-
-    // ── NPC 621-623 Blood Eel (AI_006 worm) ──────────────────────────
-    private void TickBloodEel(float dt, Vector3 to, float dist)
-    {
-        _ = dist;
-        Vector3 dir = to.LengthSquared() > 0.0001f ? to.Normalized() : Vector3.Zero;
-        Vector3 desired = dir * MoveSpeed;
-        Velocity = Velocity.Lerp(desired, 1f - Mathf.Exp(-dt * 3.2f));
-        MoveAndSlide();
-        if (_eelTrail.Count == 0)
-            InitializeBloodEelTrail(GlobalPosition);
-        _eelTrail.Insert(0, GlobalPosition);
-        while (_eelTrail.Count > 48)
-            _eelTrail.RemoveAt(_eelTrail.Count - 1);
-        UpdateBloodEelSegments();
-    }
-
-    private void InitializeBloodEelTrail(Vector3 origin)
-    {
-        if (_eelTrail.Count > 0) return;
-        Vector3 back = _target != null ? origin - _target.GlobalPosition : Vector3.Back;
-        back.Y = 0f;
-        back = back.LengthSquared() > 0.001f ? back.Normalized() : Vector3.Back;
-        for (int i = 0; i < 36; i++)
-            _eelTrail.Add(origin + back * (i * 0.52f));
-        UpdateBloodEelSegments();
-    }
-
-    private void UpdateBloodEelSegments()
-    {
-        if (_eelSegments.Count == 0 || _eelTrail.Count == 0) return;
-        const float spacing = 0.52f;
-        int segmentIndex = 0;
-        float targetDistance = spacing;
-        float travelled = 0f;
-        Vector3 previous = _eelTrail[0];
-        for (int t = 1; t < _eelTrail.Count && segmentIndex < _eelSegments.Count; t++)
-        {
-            Vector3 current = _eelTrail[t];
-            float step = previous.DistanceTo(current);
-            while (segmentIndex < _eelSegments.Count && travelled + step >= targetDistance)
-            {
-                float tAlpha = step <= 0.00001f ? 0f : (targetDistance - travelled) / step;
-                Vector3 point = previous.Lerp(current, Mathf.Clamp(tAlpha, 0f, 1f));
-                var segment = _eelSegments[segmentIndex];
-                if (GodotObject.IsInstanceValid(segment))
-                    segment.GlobalPosition = point + Vector3.Up * (Mathf.Sin(_animClock * 4.2f - segmentIndex * 0.62f) * 0.14f);
-                segmentIndex++;
-                targetDistance += spacing;
-            }
-            travelled += step;
-            previous = current;
-        }
-        if (segmentIndex < _eelSegments.Count)
-        {
-            Vector3 tailPoint = _eelTrail[^1];
-            for (; segmentIndex < _eelSegments.Count; segmentIndex++)
-            {
-                var segment = _eelSegments[segmentIndex];
-                if (GodotObject.IsInstanceValid(segment))
-                    segment.GlobalPosition = tailPoint;
-            }
-        }
-        for (int i = 0; i < _eelSegments.Count && i < _eelSegmentModels.Count; i++)
-        {
-            var seg = _eelSegments[i];
-            var model = _eelSegmentModels[i];
-            if (model == null || !GodotObject.IsInstanceValid(seg)) continue;
-            Vector3 lead = i == 0 ? GlobalPosition : _eelSegments[i - 1].GlobalPosition;
-            enemies.EnemyModel3D.OrientForwardZ(model, lead - seg.GlobalPosition);
-        }
     }
 
     private BossHazardProjectile? SpawnBloodProjectile(string name, string sprite, Vector3 origin,

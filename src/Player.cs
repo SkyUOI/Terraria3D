@@ -845,6 +845,7 @@ public partial class Player : CharacterBody3D, IDamageable
             TickNaturalHealthAndManaRegen(dt);
             UpdateVolatileGelatin(dt);
             UpdateBoneHelm(dt);
+            TickBoneGloveTimer(dt);
             UpdateMusicBoxRecording(dt);
         }
 

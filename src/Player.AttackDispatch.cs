@@ -34,8 +34,13 @@ public partial class Player
         string fallbackSound,
         float useVolumeDb = 0f)
     {
-        if (TryPlayItemUseSound(itemId, useVolumeDb)) return;
+        if (TryPlayItemUseSound(itemId, useVolumeDb))
+        {
+            TryTriggerBoneGloveOnItemUse(itemId);
+            return;
+        }
         SoundManager.PlayLegacyNamedCue(fallbackSound, GlobalPosition);
+        TryTriggerBoneGloveOnItemUse(itemId);
     }
 
     /// <summary>Positional variant of <see cref="PlayItemUseOrSound"/> for teleports that emit at two points.</summary>
@@ -52,6 +57,7 @@ public partial class Player
 
     private bool PlayItemUseOrSwing(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
     {
+        TryTriggerBoneGloveOnItemUse(selected.ItemId);
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
         // TheAxe plays its Item47 instrument note in the side-effect hook below.
         if (selected.ItemId == "TheAxe") return false;
@@ -61,6 +67,7 @@ public partial class Player
 
     private bool PlayItemUseOrBow(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
     {
+        TryTriggerBoneGloveOnItemUse(selected.ItemId);
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
         SoundManager.PlayBow();
         return false;
@@ -68,6 +75,7 @@ public partial class Player
 
     private bool PlayItemUseOrMagic(items.ItemStack selected, float useVolumeDb = 0f, float pitchOffset = 0f)
     {
+        TryTriggerBoneGloveOnItemUse(selected.ItemId);
         if (TryPlayItemUseSound(selected.ItemId, useVolumeDb, pitchOffset)) return true;
         SoundManager.PlayMagic();
         return false;
@@ -293,6 +301,7 @@ public partial class Player
                 ? 28f / 60f : selected.ItemId == "HornetStaff" ? 22f / 60f : 36f / 60f;
             _useCooldown = Mathf.Max(_useCooldown, summonUseTime);
             SpawnPlayerMinionCore(selected.ItemId, ComputeSummonDamage(baseDamage), playSound: true);
+            TryTriggerBoneGloveOnItemUse(selected.ItemId);
             return;
         }
         if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff" or "StaffoftheFrostHydra")
@@ -308,6 +317,7 @@ public partial class Player
             // Vanilla DD2 sentry staff useTime 30 ticks.
             _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
             TryUseDd2SentryTower(selected.ItemId, ComputeSummonDamage(baseDamage));
+            TryTriggerBoneGloveOnItemUse(selected.ItemId);
             return;
         }
         if (selected.ItemId is "EmptyBucket" or "WaterBucket" or "LavaBucket" or "HoneyBucket"

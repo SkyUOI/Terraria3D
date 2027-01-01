@@ -531,6 +531,33 @@ public static class MagicWeaponCatalog
                 InitialScale = 5f, SpritePixelWorldSize = 0.04f, SpriteFps = 8f,
             },
 
+            // Item 1296 Staff of Earth: mana 18, shoot 261, shootSpeed 12, useTime 24,
+            // Projectile 261 aiStyle 14: extraUpdates 1, 26x26 collision core, penetrate 6,
+            // bounces at -0.5x, gravity 0.2 px/update after 15 updates, 0.97 ground friction.
+            new()
+            {
+                ItemId = "StaffofEarth", Knockback = 7.5f, ManaCost = 18, UseTimeTicks = 24,
+                ProjectileId = 261, Color = new Color(0.75f, 0.55f, 0.30f), Pierce = 6,
+                ShootSpeedPxPerTick = 12f, ExtraUpdates = 1,
+                LifeSeconds = 3600f / (2f * 60f), CollisionRadius = 13f * WorldUnitsPerPixel,
+                DieOnTerrain = false,
+                SpriteName = "Projectile_261", SpriteFrames = 1, SpriteColumns = 1, SpriteRows = 1,
+                SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 8f,
+            },
+
+            // Item 1313 Book of Skulls: mana 18, shoot 837, shootSpeed 4.5, useTime 32.
+            // Projectile 837 aiStyle 1: timeLeft 480, penetrate 3, 300px acquire / 1000px
+            // homing, gravity after 15 updates, 33-tick solid-tile time drain.
+            new()
+            {
+                ItemId = "BookofSkulls", Knockback = 3.5f, ManaCost = 18, UseTimeTicks = 32,
+                ProjectileId = 837, Color = new Color(0.78f, 0.68f, 1.0f), Pierce = 3,
+                ShootSpeedPxPerTick = 4.5f, LifeSeconds = 480f / 60f,
+                CollisionRadius = 5f * WorldUnitsPerPixel, DieOnTerrain = false,
+                SpriteName = "Projectile_837", SpriteFrames = 3, SpriteColumns = 1, SpriteRows = 3,
+                SpritePixelWorldSize = WorldUnitsPerPixel, SpriteFps = 20f,
+            },
+
             // Item 3105 Toxic Flask: mana 30, shoot 510, shootSpeed 14, useTime 45.
             // Projectile 510 aiStyle 2: gravity 0.4 px/tick^2 and drag 0.97 after 20 ticks;
             // on Kill shatters into 20-30 gas clouds (Projectiles 511-513, aiStyle 92).

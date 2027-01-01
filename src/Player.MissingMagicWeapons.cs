@@ -35,6 +35,17 @@ public partial class Player
         if (Mana < manaCost) return false;
         Mana -= manaCost;
 
+        if (def.ItemId == "BookofSkulls")
+        {
+            SpawnBookOfSkulls(def, baseDamage);
+            return true;
+        }
+        if (def.ItemId == "StaffofEarth")
+        {
+            SpawnStaffOfEarth(def, baseDamage);
+            return true;
+        }
+
         if (def.HazardKind == MagicHazardKind.ShadowbeamBeam)
         {
             Vector3 forward = -_camera3D.GlobalBasis.Z.Normalized();

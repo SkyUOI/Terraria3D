@@ -4868,9 +4868,11 @@
       "autoReuse": true
     },
     "BookofSkulls": {
-      "displayName": "BookofSkulls",
-      "category": "Accessory",
+      "displayName": "Book of Skulls",
+      "category": "Weapon",
       "maxStack": 1,
+      "damage": 29,
+      "knockBack": 3.5,
       "icon": "Item_1313",
       "price": 75000,
       "autoReuse": true,

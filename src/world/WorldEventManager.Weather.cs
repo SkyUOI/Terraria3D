@@ -551,6 +551,7 @@ public partial class WorldEventManager
     private sealed class RainSplashParticle
     {
         public MeshInstance3D Node = null!;
+        public Vector2 ScreenPosition;
         public Vector2 VelocityPx;
         public float Scale;
         public float Alpha;
@@ -564,6 +565,8 @@ public partial class WorldEventManager
     private float _rainSnowCoverage;
     private int _playerSnowTileCount;
     private int _playerDesertSandTileCount;
+    private int _playerRawSandTileCount;
+    private int _playerOceanSandTileCount;
     private int _playerSandstormYellowTileCount;
     private int _playerSandstormPurpleTileCount;
     private int _playerSandstormCrimsonTileCount;
@@ -584,6 +587,8 @@ public partial class WorldEventManager
     public float RainSnowCoverage => _rainSnowCoverage;
     public int PlayerSnowTileCount => _playerSnowTileCount;
     public int PlayerDesertSandTileCount => _playerDesertSandTileCount;
+    public int PlayerRawSandTileCount => _playerRawSandTileCount;
+    public int PlayerOceanSandTileCount => _playerOceanSandTileCount;
     public const int CorruptionTileThreshold = 300;
     public const int CrimsonTileThreshold = 300;
     public const int HallowTileThreshold = 125;
@@ -1507,6 +1512,7 @@ public partial class WorldEventManager
         TryProjectRainScreenPoint(_rainDropScreenPosition[index], GetRainScreenPlaneSize(),
             out Vector3 world) ? world : Vector3.Zero;
     public Vector2 RainScreenPlaneSizeForTest => GetRainScreenPlaneSize();
+    public int OceanBandStartXForTest => WorldPlan.OceanStartX;
     public Rect2 RainWetProbeRectForTest(Vector2 position) =>
         WetProbeRect(position);
     public Vector3 ProjectRainScreenPointWorldForTest(Vector2 screenPoint) =>
@@ -1545,31 +1551,20 @@ public partial class WorldEventManager
         return SpawnRainDropAtScreenForTest(screenPosition, scale, type);
     }
 
-    private void SpawnRainSplashAtScreen(Vector2 dustScreenPosition, Vector2 rainVelocityPx)
-    {
-        Vector2 screenSize = GetRainScreenPlaneSize();
-        if (!TryProjectRainScreenPoint(dustScreenPosition, screenSize, out Vector3 dustWorld))
-            return;
-        // Visual billboard is centered 4px right/down from the vanilla dust top-left
-        // anchor (old 3D anchored mapping); keep the logical dust position exact.
-        Vector3 centerWorld = dustWorld;
-        if (TryProjectRainScreenPoint(dustScreenPosition + new Vector2(4f, 4f),
-                screenSize, out Vector3 projectedCenter))
-            centerWorld = projectedCenter;
-        SpawnRainSplashCore(dustWorld, centerWorld, rainVelocityPx, dustScreenPosition);
-    }
+    private void SpawnRainSplashAtScreen(Vector2 dustScreenPosition, Vector2 rainVelocityPx) =>
+        SpawnRainSplashCore(dustScreenPosition, rainVelocityPx);
 
     public void SpawnRainSplashForTest(Vector3 worldPosition, Vector2 rainVelocityPx)
     {
-        // Legacy test hook: treat worldPosition as the logical dust anchor.
-        Vector3 centerWorld = worldPosition +
-            new Vector3(4f, -4f, 0f) * PlayerMovementRules.PixelWorldSize;
-        SpawnRainSplashCore(worldPosition, centerWorld, rainVelocityPx,
-            new Vector2(float.NaN, float.NaN));
+        // Legacy world hook: convert world point to the logical dust screen anchor.
+        if (TryProjectWorldRainScreen(worldPosition, GetRainScreenPlaneSize(),
+                out Vector2 screenPosition))
+            SpawnRainSplashCore(screenPosition, rainVelocityPx);
+        else
+            SpawnRainSplashCore(new Vector2(640f, 360f), rainVelocityPx);
     }
 
-    private void SpawnRainSplashCore(Vector3 dustWorld, Vector3 centerWorld,
-        Vector2 rainVelocityPx, Vector2 dustScreenPosition)
+    private void SpawnRainSplashCore(Vector2 dustScreenPosition, Vector2 rainVelocityPx)
     {
         // Vanilla Rain.Update: rand.Next(100) < gfxQuality * 100f.
         float gfx = Mathf.Clamp(GfxQuality, 0f, 1f);
@@ -1581,6 +1576,9 @@ public partial class WorldEventManager
             return;
         }
         if (_rainSplashes.Count == 0) return;
+        Vector2 screenSize = GetRainScreenPlaneSize();
+        if (!TryProjectRainScreenPoint(dustScreenPosition, screenSize, out Vector3 dustWorld))
+            return;
         int index = _rainSplashCursor;
         _rainSplashCursor = (_rainSplashCursor + 1) % _rainSplashes.Count;
         var splash = _rainSplashes[index];
@@ -1595,16 +1593,13 @@ public partial class WorldEventManager
         vy = vy * 0.5f + 1f;
         vx = vx * 0.1f - rainVelocityPx.X * 0.025f;
         vy = vy * 0.1f - rainVelocityPx.Y * 0.025f - 2f;
+        splash.ScreenPosition = dustScreenPosition;
         splash.VelocityPx = new Vector2(vx, vy);
         splash.Scale = 0.6f;
         splash.Alpha = 38f;
         splash.Active = true;
         splash.Node.MaterialOverride = GetRainSplashMaterial(dustType, sub);
-        splash.Node.GlobalPosition = centerWorld;
-        splash.Node.Scale = Vector3.One *
-            (8f * splash.Scale * PlayerMovementRules.PixelWorldSize);
-        splash.Node.Transparency = Mathf.Clamp(splash.Alpha / 255f, 0f, 1f);
-        splash.Node.Visible = true;
+        RenderRainSplashVisual(splash, screenSize);
         LastRainSplashDustType = dustType;
         LastRainSplashInitialScale = splash.Scale;
         LastRainSplashInitialAlpha = splash.Alpha;
@@ -1614,20 +1609,47 @@ public partial class WorldEventManager
         RainSplashSpawnCount++;
     }
 
+    /// <summary>Projects the logical 2D dust screen position/scale onto the camera
+    /// weather plane. Vanilla dust is an 8x8 px sprite drawn at its top-left screen
+    /// position; the billboard center sits 4 px right/down on the same plane.</summary>
+    private void RenderRainSplashVisual(RainSplashParticle splash, Vector2 screenSize)
+    {
+        var camera = GetRainCamera();
+        if (camera == null)
+        {
+            splash.Node.Visible = false;
+            return;
+        }
+        Vector2 centerScreen = splash.ScreenPosition + new Vector2(4f, 4f);
+        if (!TryProjectRainScreenPoint(centerScreen, screenSize, out Vector3 centerWorld))
+        {
+            splash.Node.Visible = false;
+            return;
+        }
+        float halfH = WeatherOverlay.WeatherProjectionDepth *
+            Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
+        float worldPerPixel = 2f * halfH / Mathf.Max(1f, screenSize.Y);
+        splash.Node.GlobalPosition = centerWorld;
+        splash.Node.Scale = Vector3.One * (8f * splash.Scale * worldPerPixel);
+        splash.Node.Transparency = Mathf.Clamp(splash.Alpha / 255f, 0f, 1f);
+        splash.Node.Visible = true;
+    }
+
     private void UpdateRainSplashes(float dt)
     {
         float ticks = Mathf.Max(0f, dt * 60f);
         if (ticks <= 0f) return;
+        Vector2 screenSize = GetRainScreenPlaneSize();
         foreach (var splash in _rainSplashes)
         {
             if (!splash.Active) continue;
-            // Vanilla Dust.Update order: position += velocity; water-type branch
-            // (alpha +2, scale -0.005, alpha>255 => scale=0, Y clamp<=4, noGravity
-            // scale +0.03 / vx *=1.05 / vy +=0.15); non-304 vx*=0.99; generic
-            // fadeIn=0 scale -0.01; final noGravity velocity*=0.92, scale -0.04.
-            splash.Node.GlobalPosition +=
-                new Vector3(splash.VelocityPx.X, -splash.VelocityPx.Y, 0f) *
-                PlayerMovementRules.PixelWorldSize * ticks;
+            // Vanilla Dust.Update order: position += velocity in screen pixels;
+            // water-type branch (alpha +2, scale -0.005, alpha>255 => scale=0,
+            // Y clamp<=4, noGravity scale +0.03 / vx *=1.05 / vy +=0.15); non-304
+            // vx*=0.99; generic fadeIn=0 scale -0.01; final noGravity velocity*=0.92,
+            // scale -0.04. Logical update stays on the 2D weather plane; rendering is
+            // re-projected through the same camera plane every frame.
+            splash.ScreenPosition += splash.VelocityPx * ticks;
             splash.Alpha += 2f * ticks;
             splash.Scale -= 0.005f * ticks;
             if (splash.Alpha > 255f) splash.Scale = 0f;
@@ -1645,9 +1667,37 @@ public partial class WorldEventManager
                 splash.Node.Visible = false;
                 continue;
             }
-            splash.Node.Scale = Vector3.One *
-                (8f * splash.Scale * PlayerMovementRules.PixelWorldSize);
-            splash.Node.Transparency = Mathf.Clamp(splash.Alpha / 255f, 0f, 1f);
+            RenderRainSplashVisual(splash, screenSize);
+        }
+    }
+
+    public Vector2 FirstActiveRainSplashScreenPositionForTest
+    {
+        get
+        {
+            foreach (var splash in _rainSplashes)
+                if (splash.Active) return splash.ScreenPosition;
+            return Vector2.Zero;
+        }
+    }
+
+    public Vector2 FirstActiveRainSplashVelocityForTest
+    {
+        get
+        {
+            foreach (var splash in _rainSplashes)
+                if (splash.Active) return splash.VelocityPx;
+            return Vector2.Zero;
+        }
+    }
+
+    public Vector3 FirstActiveRainSplashNodeWorldPositionForTest
+    {
+        get
+        {
+            foreach (var splash in _rainSplashes)
+                if (splash.Active) return splash.Node.GlobalPosition;
+            return Vector3.Zero;
         }
     }
 
@@ -1670,6 +1720,8 @@ public partial class WorldEventManager
     {
         _playerSnowTileCount = 0;
         _playerDesertSandTileCount = 0;
+        _playerRawSandTileCount = 0;
+        _playerOceanSandTileCount = 0;
         _playerSandstormYellowTileCount = 0;
         _playerSandstormPurpleTileCount = 0;
         _playerSandstormCrimsonTileCount = 0;
@@ -1698,7 +1750,12 @@ public partial class WorldEventManager
         tool.Copy(origin, buffer, 1, withMetadata: false);
         var counts = BiomeDetector.CountZoneBlocks(buffer);
         _playerSnowTileCount = counts.GetValueOrDefault("Snow", 0);
-        _playerDesertSandTileCount = counts.GetValueOrDefault("Desert", 0);
+        _playerRawSandTileCount = counts.GetValueOrDefault("Desert", 0);
+        _playerOceanSandTileCount = CountOceanSandTiles(buffer, origin);
+        // Vanilla SceneMetrics.AggregateTileCounts:
+        // DesertSandTileCount = Math.Max(0, SandTileCount - OceanSandTileCount).
+        _playerDesertSandTileCount = Math.Max(0,
+            _playerRawSandTileCount - _playerOceanSandTileCount);
         CountSandstormPaletteTiles(buffer);
         int evil = _rawEvilTileCount;
         int blood = _rawBloodTileCount;
@@ -1883,6 +1940,85 @@ public partial class WorldEventManager
             for (int y = 0; y < size.Y; ++y)
                 for (int x = 0; x < size.X; ++x)
                     TallySandstormPaletteModel((int)buffer.GetVoxel(x, y, z, channel));
+    }
+
+    /// <summary>Vanilla GenVars oceanLevel = (worldSurface + rockLayer)/2 + 40 maps to
+    /// vanilla row units; WorldPlan ocean side bands map vanilla beachDistance=380
+    /// edge strips to the 3D X bands used by BiomeDetector ocean classification.</summary>
+    public bool IsOceanSandVoxelForTest(int vx, int vy, int vz) =>
+        IsOceanDepthVoxel(vx, vy, vz);
+
+    private bool IsOceanDepthVoxel(int vx, int vy, int vz)
+    {
+        if (!WorldPlan.IsInOceanBandVoxelX(vx)) return false;
+        int surface = BiomeDetector.GetPlayableSurfaceHeight(vx, vz);
+        int rockDepth = WorldFeatures.GetRockLayerDepth(vx, vz);
+        float rockLayerRow = WorldRowAtLocalY(surface - rockDepth);
+        float oceanLevelRow = (GlobalWorldSurfaceRow + rockLayerRow) * 0.5f + 40f;
+        return WorldRowAtLocalY(vy) <= oceanLevelRow;
+    }
+
+    private int CountOceanSandTiles(VoxelBuffer buffer, Vector3I origin)
+    {
+        Vector3I size = buffer.GetSize();
+        int total = size.X * size.Y * size.Z;
+        if (total <= 0) return 0;
+        bool overlapsOceanBand = false;
+        for (int x = 0; x < size.X; x++)
+        {
+            if (WorldPlan.IsInOceanBandVoxelX(origin.X + x))
+            {
+                overlapsOceanBand = true;
+                break;
+            }
+        }
+        if (!overlapsOceanBand) return 0;
+        int count = 0;
+        void CheckCell(int index, int model)
+        {
+            if (model <= 0) return;
+            // TileID groups 53/396/397/112/400/398/234/401/399/116/403/402 =
+            // vanilla TileID.Sets.isDesertBiomeSand (SandTileCount).
+            if (SandstormPaletteGroupForModel(model) < 0) return;
+            int plane = size.X * size.Y;
+            int z = index / plane;
+            int rem = index % plane;
+            int y = rem / size.X;
+            int x = rem % size.X;
+            if (IsOceanDepthVoxel(origin.X + x, origin.Y + y, origin.Z + z))
+                count++;
+        }
+        const VoxelBuffer.ChannelId channelId = VoxelBuffer.ChannelId.ChannelType;
+        var depth = buffer.GetChannelDepth((uint)channelId);
+        if (depth == VoxelBuffer.Depth.Depth16Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            if (raw.Length >= total * 2)
+            {
+                ReadOnlySpan<ushort> models = MemoryMarshal.Cast<byte, ushort>(
+                    raw.AsSpan(0, total * 2));
+                for (int i = 0; i < models.Length; i++) CheckCell(i, models[i]);
+                return count;
+            }
+        }
+        else if (depth == VoxelBuffer.Depth.Depth8Bit)
+        {
+            byte[] raw = buffer.GetChannelAsByteArray(channelId);
+            int n = Math.Min(raw.Length, total);
+            for (int i = 0; i < n; i++) CheckCell(i, raw[i]);
+            return count;
+        }
+        uint channel = (uint)channelId;
+        for (int z = 0; z < size.Z; z++)
+            for (int y = 0; y < size.Y; y++)
+                for (int x = 0; x < size.X; x++)
+                {
+                    int model = (int)buffer.GetVoxel(x, y, z, channel);
+                    if (model <= 0 || SandstormPaletteGroupForModel(model) < 0) continue;
+                    if (IsOceanDepthVoxel(origin.X + x, origin.Y + y, origin.Z + z))
+                        count++;
+                }
+        return count;
     }
 
     /// <summary>
@@ -2683,6 +2819,8 @@ public partial class WorldEventManager
             {
                 _playerSnowTileCount = 0;
                 _playerDesertSandTileCount = 0;
+                _playerRawSandTileCount = 0;
+                _playerOceanSandTileCount = 0;
                 _playerSandstormYellowTileCount = 0;
                 _playerSandstormPurpleTileCount = 0;
                 _playerSandstormCrimsonTileCount = 0;

@@ -833,7 +833,9 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	# Vanilla SceneMetrics.ZoneScanSize 169x124 is scanned exactly on the player's local Z slice.
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
+	var player: CharacterBody3D = holder[1]
 	var events = world.WorldEvents
+	var terrain = world.get_node("Terrarin")
 	var dims: Vector3i = events.SceneMetricsSampleDimensionsForTest
 	var vanilla: Vector2i = events.VanillaZoneScanSizeForTest
 	assert_int(dims.x).is_equal(169)
@@ -841,6 +843,39 @@ func test_scene_metrics_volume_mapping_and_thresholds() -> void:
 	assert_int(dims.z).is_equal(1)
 	assert_int(vanilla.x).is_equal(169)
 	assert_int(vanilla.y).is_equal(124)
+	# Vanilla AggregateTileCounts: DesertSandTileCount = max(0, SandTileCount -
+	# OceanSandTileCount), where oceanDepths covers the outer beachDistance=380 edge
+	# strips above GenVars.oceanLevel = (worldSurface + rockLayer)/2 + 40.
+	# Map to the 3D ocean band: sand placed in an ocean-band column above the mapped
+	# oceanLevel row counts as OceanSandTileCount and is subtracted from desert sand.
+	var ocean_x := int(events.OceanBandStartXForTest) + 8
+	var ocean_surface := int(events.SurfaceHeightAtColumnForTest(ocean_x, 0))
+	var probe_y := ocean_surface + 14
+	assert_bool(bool(events.IsOceanSandVoxelForTest(ocean_x, probe_y, 0))).override_failure_message(
+		"Ocean-band sand above mapped oceanLevel must count as ocean depth").is_true()
+	assert_bool(bool(events.IsOceanSandVoxelForTest(0, probe_y, 0))).override_failure_message(
+		"Inland sand must not count as OceanSandTileCount").is_false()
+	player.global_position = terrain.to_global(Vector3(ocean_x, probe_y, 0))
+	for _i in range(60):
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	var center: Vector3i = Vector3i(terrain.to_local(player.global_position).floor())
+	var tool = terrain.get_voxel_tool()
+	tool.channel = VoxelBuffer.CHANNEL_TYPE
+	for dx in range(-3, 3):
+		for dy in range(0, 6):
+			tool.set_voxel(center + Vector3i(dx, dy, 0),
+				int(world.GetBlockModel("Sand")))
+	events.SetBlizzardForTest(false)
+	var raw_sand := int(events.PlayerRawSandTileCount)
+	var ocean_sand := int(events.PlayerOceanSandTileCount)
+	var desert_sand := int(events.PlayerDesertSandTileCount)
+	assert_int(ocean_sand).override_failure_message(
+		"36 saltwater-band sand tiles must contribute to OceanSandTileCount").is_greater_equal(36)
+	assert_int(ocean_sand).is_less_equal(raw_sand)
+	assert_int(desert_sand).override_failure_message(
+		"DesertSandTileCount must subtract OceanSandTileCount with clamp 0").is_equal(
+			maxi(0, raw_sand - ocean_sand))
 	await Helper.dispose_world(self, world)
 
 
@@ -3061,6 +3096,9 @@ func test_rain_splash_dust_water_gfx_gate_and_billboard_lifecycle() -> void:
 	events.StopSandstorm()
 	events.SetSandstormZoneForTest(false)
 	events.ClearWeatherParticlesForTest()
+	events.RainViewportWidthOverrideForTest = 1920.0
+	events.GfxQualityOverrideForTest = 1.0
+	events.RainSplashRollOverrideForTest = -1
 
 	# Dust.dustWater(): 0/1/11/13 -> 33, 2..9 -> 98..105, 10 -> 123, 12 -> 288.
 	var expected := {
@@ -3079,12 +3117,12 @@ func test_rain_splash_dust_water_gfx_gate_and_billboard_lifecycle() -> void:
 	events.RainSplashRollOverrideForTest = 50
 	var spawn_before := int(events.RainSplashSpawnCount)
 	var rejected_before := int(events.RainSplashGfxRejectedCount)
-	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	events.SpawnRainSplashAtScreenForTest(Vector2(960.0, 540.0), Vector2(0.0, 14.0))
 	assert_int(events.RainSplashSpawnCount).is_equal(spawn_before)
 	assert_int(events.RainSplashGfxRejectedCount).is_equal(rejected_before + 1)
 
 	events.RainSplashRollOverrideForTest = 49
-	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	events.SpawnRainSplashAtScreenForTest(Vector2(960.0, 540.0), Vector2(0.0, 14.0))
 	assert_int(events.RainSplashSpawnCount).override_failure_message(
 		"gfxQuality 0.5 roll 49 < 50 must spawn splash").is_equal(spawn_before + 1)
 	assert_int(events.LastRainSplashDustType).is_equal(123)
@@ -3095,32 +3133,56 @@ func test_rain_splash_dust_water_gfx_gate_and_billboard_lifecycle() -> void:
 	assert_float(events.LastRainSplashVelocityPx.y).override_failure_message(
 		"Rain splash initial velocity.Y must follow Dust water + Rain.Update formula, got %.4f" %
 		float(events.LastRainSplashVelocityPx.y)).is_equal_approx(-2.25, 0.11)
+	# Splash logical anchor stays in screen-plane pixels and maps through the same
+	# camera weather plane as rain drops.
+	assert_bool(events.LastRainSplashScreenPosition.is_equal_approx(
+		Vector2(960.0, 540.0))).is_true()
+	var dust_world_expected: Vector3 = events.ProjectRainScreenPointWorldForTest(
+		Vector2(960.0, 540.0))
+	assert_bool(events.LastRainSplashWorldPosition.distance_to(dust_world_expected) < 0.001).override_failure_message(
+		"Splash world position must match camera-plane projection of logical dust screen anchor").is_true()
 
 	# gfxQuality 0 rejects every collision splash; gfxQuality 1 accepts roll 99.
 	events.GfxQualityOverrideForTest = 0.0
 	events.RainSplashRollOverrideForTest = 0
 	spawn_before = int(events.RainSplashSpawnCount)
-	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	events.SpawnRainSplashAtScreenForTest(Vector2(960.0, 540.0), Vector2(0.0, 14.0))
 	assert_int(events.RainSplashSpawnCount).is_equal(spawn_before)
 	events.GfxQualityOverrideForTest = 1.0
 	events.RainSplashRollOverrideForTest = 99
 	events.WaterStyleFountainOverrideForTest = 12
 	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(events.CurrentWaterStyleForTest).is_equal(12)
-	events.SpawnRainSplashForTest(Vector3.ZERO, Vector2(0.0, 14.0))
+	events.SpawnRainSplashAtScreenForTest(Vector2(960.0, 540.0), Vector2(0.0, 14.0))
 	assert_int(events.RainSplashSpawnCount).is_equal(spawn_before + 1)
 	assert_int(events.LastRainSplashDustType).is_equal(288)
 	assert_int(events.ActiveRainSplashCount).is_equal(2)
 
 	# Water dust lifecycle: net scale -0.025/tick, alpha +2/tick, 24-tick life.
+	# Motion must stay in screen-plane pixels: position += velocity (px/tick) and the
+	# billboard world position must re-project from the updated screen point.
+	var splash_screen_before: Vector2 = events.FirstActiveRainSplashScreenPositionForTest
+	var splash_velocity_before: Vector2 = events.FirstActiveRainSplashVelocityForTest
 	events.AdvanceRainSplashesForTest(1.0 / 60.0)
 	assert_int(events.ActiveRainSplashCount).is_equal(2)
+	var splash_screen_after: Vector2 = events.FirstActiveRainSplashScreenPositionForTest
+	assert_bool(splash_screen_after.is_equal_approx(
+		splash_screen_before + splash_velocity_before)).override_failure_message(
+			"Splash must move by velocity in screen-plane pixels, got %s -> %s vel %s" % [
+				str(splash_screen_before), str(splash_screen_after),
+				str(splash_velocity_before)]).is_true()
+	var splash_node_expected: Vector3 = events.ProjectRainScreenPointWorldForTest(
+		splash_screen_after + Vector2(4.0, 4.0))
+	assert_bool(events.FirstActiveRainSplashNodeWorldPositionForTest.distance_to(
+		splash_node_expected) < 0.001).override_failure_message(
+			"Splash billboard must be re-projected from its updated screen position").is_true()
 	events.AdvanceRainSplashesForTest(0.5)
 	assert_int(events.ActiveRainSplashCount).is_equal(0)
 
 	events.WaterStyleFountainOverrideForTest = -1
 	events.GfxQualityOverrideForTest = 1.0
 	events.RainSplashRollOverrideForTest = -1
+	events.RainViewportWidthOverrideForTest = -1.0
 	await Helper.dispose_world(self, world)
 
 

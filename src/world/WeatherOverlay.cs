@@ -1749,7 +1749,8 @@ public partial class WeatherOverlay : Control
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
         // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): project all four
         // corners of the 10x10 px screen rectangle onto the 3D weather plane and check
-        // every actual voxel cell overlapped by its terrain-space AABB.
+        // every actual voxel cell strictly overlapped by its terrain-space AABB
+        // (matching vanilla max > cell && min < cell+1 rectangle overlap).
         Vector2[] corners =
         [
             screenPoint + new Vector2(-5f, -5f),
@@ -1774,13 +1775,20 @@ public partial class WeatherOverlay : Control
         int minZ = Mathf.FloorToInt(localMin.Z);
         int maxZ = Mathf.FloorToInt(localMax.Z);
         for (int x = minX; x <= maxX; x++)
+        {
+            if (!(localMax.X > x && localMin.X < x + 1f)) continue;
             for (int y = minY; y <= maxY; y++)
+            {
+                if (!(localMax.Y > y && localMin.Y < y + 1f)) continue;
                 for (int z = minZ; z <= maxZ; z++)
                 {
+                    if (!(localMax.Z > z && localMin.Z < z + 1f)) continue;
                     if (!WorldPlan.IsWithinWorldBounds(x, y, z)) continue;
                     if (Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, y, z))))
                         return true;
                 }
+            }
+        }
         return false;
     }
 

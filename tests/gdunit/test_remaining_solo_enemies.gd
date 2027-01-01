@@ -15,7 +15,7 @@ const ENEMIES := {
 	"VileSpit": {"npc": 112, "frames": 1, "hp": 1, "def": 0, "dmg": 65, "kb": 0.00, "flying": true, "name_key": "VileSpit"},
 	"TruffleWormDigger": {"npc": 375, "frames": 4, "hp": 5, "def": 0, "dmg": 0, "kb": 0.00, "flying": true, "name_key": "TruffleWormDigger"},
 	"CultistTablet": {"npc": 437, "frames": 4, "hp": 400, "def": 0, "dmg": 0, "kb": 0.00, "flying": true, "name_key": "CultistTablet"},
-	"SolarFlare": {"npc": 516, "frames": 4, "hp": 1, "def": 0, "dmg": 100, "kb": 0.00, "flying": true, "name_key": "SolarFlare"},
+	"SolarFlare": {"npc": 516, "frames": 4, "hp": 1, "def": 0, "dmg": 100, "kb": 1.00, "flying": true, "name_key": "SolarFlare"},
 	"SolarGoop": {"npc": 519, "frames": 1, "hp": 1, "def": 0, "dmg": 120, "kb": 0.00, "flying": true, "name_key": "SolarGoop"},
 	"DD2AttackerTest": {"npc": 547, "frames": 1, "hp": 10, "def": 10, "dmg": 0, "kb": 1.00, "flying": true, "name_key": "DD2AttackerTest"},
 	"DD2SkeletonT3": {"npc": 567, "frames": 9, "hp": 480, "def": 22, "dmg": 70, "kb": 0.20, "flying": false, "name_key": "DD2SkeletonT1"},

@@ -96,6 +96,7 @@ public partial class Enemy
         public bool HasTwinklePopper; // 409 ranged child-spawn branch
         public bool HasStardustStargazer; // 411 ranged beam branch
         public bool HasSolarDrakanian; // 518 speed-5/.1/.95 profile
+        public bool HasSolarDrakomire; // 415 speed-4/.1/.95 profile
         public bool DoorPushAllowed; // vanilla flag8
         public bool DoorNeedsBloodMoon; // vanilla flag25 reset gate
         public bool BreaksDoorOnOpen; // GoblinPeon 26 kills the door instead of opening
@@ -578,6 +579,10 @@ public partial class Enemy
     public const float Ai003FighterSolarDrakanianMaxSpeedPx = 5f;
     public const float Ai003FighterSolarDrakanianAccelPx = 0.1f;
     public const float Ai003FighterSolarDrakanianDrag = 0.95f;
+    // Solar Drakomire 415 (NPC.cs 49145-49188).
+    public const float Ai003FighterSolarDrakomireMaxSpeedPx = 4f;
+    public const float Ai003FighterSolarDrakomireAccelPx = 0.1f;
+    public const float Ai003FighterSolarDrakomireDrag = 0.95f;
     public const float Ai003FighterSwampThingMaxSpeedPx = 3f;
     public const float Ai003FighterSwampThingReversalDrag = 0.99f;
     public const int Ai003FighterSwampThingAmbushRollMax = 239;
@@ -880,6 +885,7 @@ public partial class Enemy
             bool twinklePopper = false,
             bool stardustStargazer = false,
             bool solarDrakanian = false,
+            bool solarDrakomire = false,
             bool breaksDoorOnOpen = false,
             float doorProgressPerPush = Ai003FighterDoorProgressPerPush,
             bool goblinArmyDayExempt = false,
@@ -946,6 +952,7 @@ public partial class Enemy
                 HasTwinklePopper = twinklePopper,
                 HasStardustStargazer = stardustStargazer,
                 HasSolarDrakanian = solarDrakanian,
+                HasSolarDrakomire = solarDrakomire,
                 BreaksDoorOnOpen = breaksDoorOnOpen,
                 DoorProgressPerPush = doorProgressPerPush,
                 GoblinArmyDayExempt = goblinArmyDayExempt,
@@ -1205,6 +1212,20 @@ public partial class Enemy
                     accel: Ai003FighterSolarDrakanianAccelPx,
                     drag: Ai003FighterSolarDrakanianDrag,
                     solarDrakanian: true),
+
+            // Solar Drakomire 415 (Solar Pillar): speed-4 branch (accel .1,
+            // drag .95), flag8=false no door, flag10=true stuck counter,
+            // normal flag5 jumps, NotDiscouraged day immunity (case 415) and
+            // CanBeBusyWithAction (ai[2] > 0 rider/flare charge busy skip).
+            // Its vanilla pre-AI rider-hide and ai[2] charge/516-spawn branch
+            // lives in LunarEnemy.Ai003Drakomire.
+            "LunarEnemy_415" or "SolarDrakomire" or "Drakomire" =>
+                P(Ai003FighterSolarDrakomireMaxSpeedPx, dayImmune: true,
+                    doorPushAllowed: false,
+                    accel: Ai003FighterSolarDrakomireAccelPx,
+                    drag: Ai003FighterSolarDrakomireDrag,
+                    martianBusyAction: true,
+                    solarDrakomire: true),
 
             // Swamp Thing 166: speed 3/.07/.8 with grounded reversal x.99;
             // flag8=false; random ambush wait state via ai[2] negative.

@@ -25,6 +25,12 @@ public partial class LunarEnemy : Entity
     private bool _deathHandled;
     private EnemyModel3D? _model3d;
 
+    protected override bool ShouldPlayDefaultNpcHitSound =>
+        TypeId is not "SolarFlare";
+
+    protected override bool ShouldPlayDefaultNpcKillSound =>
+        TypeId is not "SolarFlare";
+
     public override void _Ready()
     {
         if (Health == null)
@@ -55,6 +61,9 @@ public partial class LunarEnemy : Entity
         ConfigureLunarAi003HornetQueen();
         ConfigureLunarAi003Solenian();
         ConfigureLunarAi003VortexSoldier();
+        ConfigureLunarAi003Drakomire();
+        ConfigureLunarAi075DrakomireRider();
+        ConfigureLunarAi009SolarFlare();
     }
 
     private void BuildTrail(LunarEnemyDefinition definition)
@@ -124,6 +133,24 @@ public partial class LunarEnemy : Entity
         }
 
         if (TryTickLunarAi003Stargazer(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi003Drakomire(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi075DrakomireRider(dt))
+        {
+            _model3d?.Update(dt);
+            return;
+        }
+
+        if (TryTickLunarAi009SolarFlare(dt))
         {
             _model3d?.Update(dt);
             return;

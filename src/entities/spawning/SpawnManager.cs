@@ -973,6 +973,13 @@ public partial class SpawnManager : Node3D
             SpawnEvilFlyer(typeId, position);
             return;
         }
+        if (typeId == "SolarFlare")
+        {
+            var flare = SpawnLunarEnemy(typeId, position, "");
+            if (flare != null)
+                flare.AddToGroup("enemy");
+            return;
+        }
         string snake = typeId.ToSnakeCase();
         string path = $"res://src/entities/enemies/{snake}.tscn";
         if (typeId is "PalworldCattivaDistressed" or "PalworldFoxsparksDistressed" or

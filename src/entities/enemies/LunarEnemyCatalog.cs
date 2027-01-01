@@ -135,6 +135,12 @@ public static class LunarEnemyCatalog
             1200, 10, 80, 4.5f, 1.0f, true, 2,
             TrailSprites: ["NPC_403", "NPC_403", "NPC_403", "NPC_403", "NPC_403", "NPC_403", "NPC_404"],
             TrailSpacing: 0.42f),
+
+        // Solar Drakomire 415 spawn projectile-like Solar Flare 516
+        // (NPC.cs 12982-12995 / aiStyle 9 18227-18350). Empty pillar id
+        // keeps it out of the pillar roster and kill-shield attribution.
+        new("SolarFlare", "Solar Flare", "", 516, "NPC_516", 4, 0.042f, 0.42f,
+            1, 0, 100, 3.0f, 0.0f, true, 2),
     ];
 
     private static readonly Dictionary<string, LunarEnemyDefinition> ById = All.ToDictionary(d => d.TypeId);

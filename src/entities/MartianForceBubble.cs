@@ -26,6 +26,9 @@ public partial class MartianForceBubble : Entity
     private float _flashRestoreTimer;
     private OmniLight3D? _light;
     private enemies.EnemyModel3D? _model3d;
+    private Ai072State _ai072State = new() { Active = true, Mode = Ai072Mode.Following };
+    private readonly Ai072Events _ai072Events = new();
+    private bool _vanishStarted;
 
     public static MartianForceBubble? Spawn(Main? main, MartianEnemy? owner, Vector3 worldPos)
     {
@@ -165,18 +168,26 @@ public partial class MartianForceBubble : Entity
                 RestoreBubbleMaterial(mat);
         }
         var owner = OwnerOfficer;
-        if (owner == null || !GodotObject.IsInstanceValid(owner) || owner.IsDead || owner.IsQueuedForDeletion())
+        bool ownerActive = owner != null && GodotObject.IsInstanceValid(owner) &&
+            !owner.IsDead && !owner.IsQueuedForDeletion();
+        var aiCtx = new Ai072Context
         {
-            var main = GetTree()?.CurrentScene as Main;
-            main?.Network?.NotifyEntityDied(this);
-            QueueFree();
+            OwnerActive = ownerActive,
+            OwnerTypeIsOfficer383 = owner != null && owner.NpcId == Ai072OwnerNpcId,
+        };
+        _ai072State = StepAi072(_ai072State, aiCtx, _ai072Events);
+        if (_ai072Events.Deactivate)
+        {
+            VanishWithOwner();
             return;
         }
+        if (_ai072Events.ZeroVelocity)
+            Velocity = Vector3.Zero;
         // 2D->3D mapping: vanilla draws the bubble centered on its officer (NPC.aiStyle 72
         // copies position = officer.Center). Because both Hd2dSprite billboards occupy the
         // same plane in 3D, bias the bubble ~0.12 units toward the active camera so the
         // alpha-blended glass reliably renders over the opaque officer without depth-fighting.
-        Vector3 center = owner.GlobalPosition;
+        Vector3 center = owner!.GlobalPosition;
         var camera = GetViewport()?.GetCamera3D();
         if (camera != null)
         {
@@ -193,6 +204,20 @@ public partial class MartianForceBubble : Entity
 
     protected override bool ShouldPlayDefaultNpcHitSound => false;
 
+    /// <summary>
+    /// Vanilla AI_072 owner-gone branch: life = 0, HitEffect() (70 dust 226), active = false.
+    /// No NPC death sound is played by the active=false path.
+    /// </summary>
+    public void VanishWithOwner()
+    {
+        if (_vanishStarted || IsDead) return;
+        _vanishStarted = true;
+        SpawnDust(Ai072DeathDustCount, 1.8f);
+        var main = GetTree()?.CurrentScene as Main;
+        main?.Network?.NotifyEntityDied(this);
+        QueueFree();
+    }
+
     public override void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
         base.OnDamage(amount, knockbackDir, knockbackForce);
@@ -201,7 +226,7 @@ public partial class MartianForceBubble : Entity
         SoundManager.PlayNpcHit(43, GlobalPosition);
         HurtSoundCount++;
         // Vanilla NPC 384 HitEffect: dust 226 count = dmg / lifeMax * 50, scale 0.5.
-        int count = Math.Max(1, (int)Math.Ceiling(amount / (double)Math.Max(1, Health.MaxHealth) * 50.0));
+        int count = Ai072HitDustCount(amount, Health.MaxHealth);
         SpawnDust(count, 1.2f);
     }
 
@@ -210,7 +235,7 @@ public partial class MartianForceBubble : Entity
         SoundManager.PlayNpcKill(45, GlobalPosition);
         DeathSoundCount++;
         // Vanilla NPC 384 death HitEffect: 70 dust 226, scale 0.5.
-        SpawnDust(70, 1.8f);
+        SpawnDust(Ai072DeathDustCount, 1.8f);
         if (OwnerOfficer != null && GodotObject.IsInstanceValid(OwnerOfficer))
             OwnerOfficer.NotifyForceBubbleDestroyed(this);
         var main = GetTree()?.CurrentScene as Main;

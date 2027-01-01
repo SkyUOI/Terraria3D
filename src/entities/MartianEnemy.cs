@@ -97,14 +97,15 @@ public partial class MartianEnemy : Entity
         _forceBubble != null && GodotObject.IsInstanceValid(_forceBubble) && !_forceBubble.IsDead &&
         !_forceBubble.IsQueuedForDeletion();
     public int ForceBubblesSpawned { get; private set; }
-    public float ForceBubbleRespawnTicks => _forceBubbleRespawnTicks;
+    public float ForceBubbleRespawnTicks => _forceBubbleState.LocalAi0;
 
     private float _attackTimer = 1.2f;
     private float _retargetTimer;
     private float _turretTimer = 1.8f;
     private Node3D? _target;
     private MartianForceBubble? _forceBubble;
-    private float _forceBubbleRespawnTicks;
+    private MartianForceBubble.OfficerBubbleState _forceBubbleState;
+    private readonly MartianForceBubble.OfficerBubbleEvents _forceBubbleEvents = new();
     private enemies.EnemyModel3D? _model3d;
 
     public static MartianEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
@@ -231,7 +232,7 @@ public partial class MartianEnemy : Entity
         }
         if (npcId == 383)
             // Vanilla NPC 383 creates NPC 384 on its first AI tick (ai[2] == 0, localAI[0] == 0).
-            enemy._forceBubbleRespawnTicks = 1f;
+            enemy._forceBubbleState = new MartianForceBubble.OfficerBubbleState();
         main.Network?.TrackHostEntity(enemy);
         return enemy;
     }
@@ -306,15 +307,33 @@ public partial class MartianEnemy : Entity
         if (bubble == null) return;
         _forceBubble = bubble;
         ForceBubblesSpawned++;
-        _forceBubbleRespawnTicks = 0f;
-        DamageImmune = true;
     }
 
-    private void StepForceBubbleRespawn(float dt)
+    private void TickOfficerBubble()
     {
-        _forceBubbleRespawnTicks = Mathf.Max(0f, _forceBubbleRespawnTicks - dt * 60f);
-        if (_forceBubbleRespawnTicks <= 0f)
-            SpawnForceBubbleInternal();
+        if (NpcId != 383) return;
+        var main = GetTree()?.CurrentScene as Main;
+        var ctx = new MartianForceBubble.OfficerBubbleContext
+        {
+            BubbleActive = HasForceBubble,
+            CanSpawn = main != null && main.Network?.IsClient != true,
+        };
+        _forceBubbleState = MartianForceBubble.StepOfficerBubble(
+            _forceBubbleState, ctx, _forceBubbleEvents);
+        if (_forceBubbleEvents.SpawnBubble)
+        {
+            SpawnForceBubbleInternal(main);
+            if (!HasForceBubble)
+            {
+                // Deployment failed (e.g. no scene/network client): mirror an inactive
+                // bubble slot so the next tick enters the 180-tick cooldown.
+                _forceBubbleState.BubbleSlotAssigned = false;
+                _forceBubbleState.LocalAi0 = -1f;
+                _forceBubbleState.Immune = false;
+                _forceBubbleEvents.Immune = false;
+            }
+        }
+        DamageImmune = _forceBubbleEvents.Immune;
     }
 
     public void NotifyForceBubbleDestroyed(MartianForceBubble bubble)
@@ -323,7 +342,14 @@ public partial class MartianEnemy : Entity
         _forceBubble = null;
         if (IsDead) return;
         DamageImmune = false;
-        _forceBubbleRespawnTicks = 180f;
+        // Vanilla 383 observes the dead slot on its next AI tick and starts
+        // localAI[0]=180 before decrementing to 179. Pre-arm the same 180 here
+        // so the next tick's decrement lands on 179 even if physics is paused
+        // (test/off-screen) and observers see the pending cooldown immediately.
+        _forceBubbleState.BubbleSlotAssigned = false;
+        _forceBubbleState.Immune = false;
+        if (_forceBubbleState.LocalAi0 == -1f)
+            _forceBubbleState.LocalAi0 = MartianForceBubble.Ai072RespawnCooldownTicks;
     }
 
     /// <summary>Deterministic test helper: advance the 180-tick Force Bubble respawn cooldown.</summary>
@@ -332,7 +358,7 @@ public partial class MartianEnemy : Entity
         if (NpcId != 383 || HasForceBubble) return;
         int steps = Mathf.Max(1, Mathf.CeilToInt(seconds * 60f));
         for (int i = 0; i < steps && !HasForceBubble; i++)
-            StepForceBubbleRespawn(1f / 60f);
+            TickOfficerBubble();
     }
 
     private void RefreshTarget()
@@ -350,8 +376,8 @@ public partial class MartianEnemy : Entity
     {
         if (!TickEntityBaseStatus((float)delta)) return;
         float dt = (float)delta;
-        if (NpcId == 383 && !HasForceBubble && _forceBubbleRespawnTicks > 0f)
-            StepForceBubbleRespawn(dt);
+        if (NpcId == 383)
+            TickOfficerBubble();
         if (NpcId == 387)
         {
             TickAi073Runtime(dt);
@@ -645,10 +671,7 @@ public partial class MartianEnemy : Entity
         if (_forceBubble != null && GodotObject.IsInstanceValid(_forceBubble))
         {
             if (!_forceBubble.IsDead && !_forceBubble.IsQueuedForDeletion())
-            {
-                main?.Network?.NotifyEntityDied(_forceBubble);
-                _forceBubble.QueueFree();
-            }
+                _forceBubble.VanishWithOwner();
         }
         _forceBubble = null;
         var events = main?.WorldEvents;

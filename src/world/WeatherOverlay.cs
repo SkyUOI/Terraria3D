@@ -1678,19 +1678,33 @@ public partial class WeatherOverlay : Control
         return viewport.X > 0f && viewport.Y > 0f;
     }
 
+    /// <summary>Shared camera-projected weather plane mapping used by snow/sand checks
+    /// and Rain.Update screen-plane 2x2px collision rectangles. Screen coordinates are
+    /// relative to <paramref name="screenSize"/> with +Y down; depth is fixed at
+    /// WeatherProjectionDepth world units ahead of the camera.</summary>
+    public static bool TryProjectWeatherScreenPoint(Camera3D? camera, Vector2 screenSize,
+        Vector2 screenPoint, out Vector3 world)
+    {
+        world = default;
+        if (camera == null || !GodotObject.IsInstanceValid(camera) ||
+            screenSize.X <= 0f || screenSize.Y <= 0f)
+            return false;
+        float depth = WeatherProjectionDepth;
+        float halfH = depth * Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
+        float halfW = halfH * (screenSize.X / screenSize.Y);
+        float ndcX = (screenPoint.X / screenSize.X) * 2f - 1f;
+        float ndcY = 1f - (screenPoint.Y / screenSize.Y) * 2f;
+        var local = new Vector3(ndcX * halfW, ndcY * halfH, -depth);
+        world = camera.GlobalTransform * local;
+        return true;
+    }
+
     private bool TryProjectScreenToWeatherWorld(Vector2 screenPoint, out Vector3 world)
     {
         world = default;
         if (!TryGetWeatherProjection(out Camera3D camera, out Vector2 viewport))
             return false;
-        float depth = WeatherProjectionDepth;
-        float halfH = depth * Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
-        float halfW = halfH * (viewport.X / viewport.Y);
-        float ndcX = (screenPoint.X / viewport.X) * 2f - 1f;
-        float ndcY = 1f - (screenPoint.Y / viewport.Y) * 2f;
-        var local = new Vector3(ndcX * halfW, ndcY * halfH, -depth);
-        world = camera.GlobalTransform * local;
-        return true;
+        return TryProjectWeatherScreenPoint(camera, viewport, screenPoint, out world);
     }
 
     public Vector3 ProjectSnowScreenPointWorldForTest(Vector2 screenPoint) =>

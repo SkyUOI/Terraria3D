@@ -3285,7 +3285,7 @@ func test_rain_multimesh_750_pool_and_continuous_atmo_world_rows() -> void:
 	await Helper.dispose_world(self, world)
 
 
-func test_rain_update_solid_and_wet_cell_collision_along_trajectory() -> void:
+func test_rain_update_solid_and_wet_screen_2x2px_rect_collision() -> void:
 	var holder: Array = await _spawn_world()
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
@@ -3298,108 +3298,218 @@ func test_rain_update_solid_and_wet_cell_collision_along_trajectory() -> void:
 	events.SetSandstormZoneForTest(false)
 	events.SetWindForTest(0.0, 0.0)
 	events.ClearWeatherParticlesForTest()
+	events.ClearRainDropsForTest()
+	events.RainViewportWidthOverrideForTest = 1920.0
 	events.RainGroundCollisionDisabledForTest = false
-	events.RainSplashRollOverrideForTest = -1
+	events.RainSplashRollOverrideForTest = 0
 	events.GfxQualityOverrideForTest = 1.0
 	events.SetShimmerAlphaForTest(0.0)
 	events.SnowCoverageOverrideForTest = -1.0
+	events.WaterStyleFountainOverrideForTest = -1
 	var tool = terrain.get_voxel_tool()
 	tool.channel = VoxelBuffer.CHANNEL_TYPE
-	var player_local: Vector3 = terrain.to_local(player.global_position)
-	var base_x := int(floor(player_local.x))
-	var base_y := int(floor(player_local.y)) + 10
-	var base_z := int(floor(player_local.z))
+	var screen_size: Vector2 = events.RainScreenPlaneSizeForTest
+	assert_float(screen_size.x).is_equal_approx(1920.0, 0.001)
+	assert_float(screen_size.y).is_equal_approx(1080.0, 0.001)
+	var fall_vel: Vector2 = events.RainFallVelocityPxPerTick
+	assert_bool(fall_vel.is_equal_approx(Vector2(0.0, 14.0))).is_true()
+	# Vanilla Collision.WetCollision(Position, 2, 2) inner probe geometry:
+	# rectangle (Position.X, Position.Y + 1, 2, 1).
+	var wet_rect: Rect2 = events.RainWetProbeRectForTest(Vector2(100.0, 200.0))
+	assert_bool(wet_rect.position.is_equal_approx(Vector2(100.0, 201.0))).is_true()
+	assert_bool(wet_rect.size.is_equal_approx(Vector2(2.0, 1.0))).is_true()
 
-	# 1. SolidCollision along trajectory: a large dt jumps across a 1-voxel-thick
-	# platform; sub-stepping along the segment must catch it before the endpoint.
-	var solid_cell := Vector3i(base_x, base_y, base_z)
-	for dy in range(0, 6):
-		tool.set_voxel(solid_cell + Vector3i(0, dy, 0), 0)
-	tool.set_voxel(solid_cell, int(world.GetBlockModel("Stone")))
-	var solid_world_center: Vector3 = terrain.to_global(
-		Vector3(solid_cell.x + 0.5, solid_cell.y + 0.5, solid_cell.z + 0.5))
-	var solid_top_y: float = terrain.to_global(
-		Vector3(solid_cell.x + 0.5, solid_cell.y + 1.0, solid_cell.z + 0.5)).y
-	var solid_spawn := Vector3(solid_world_center.x,
-		terrain.to_global(Vector3(solid_cell.x + 0.5, solid_cell.y + 4.0,
-			solid_cell.z + 0.5)).y, solid_world_center.z)
+	# 1. Vanilla Collision.SolidCollision(position, 2, 2): the 2x2 px screen
+	# rectangle is projected onto the camera weather plane and mapped to actual
+	# world voxel cells. Find a screen point whose 2x2 rect lies in one voxel.
+	var probe := Vector2.ZERO
+	var target_cell := Vector3i.ZERO
+	var found_probe := false
+	var base_probe := Vector2(screen_size.x * 0.5, screen_size.y * 0.35)
+	for shift in range(0, 600, 7):
+		var cand := base_probe + Vector2(float(shift % 120), float((shift / 120) * 11))
+		var c_center: Vector3i = events.ProjectRainScreenPointVoxelForTest(cand + Vector2(1.0, 1.0))
+		if c_center.x == -2147483648:
+			continue
+		var same_cell := true
+		for corner in [Vector2(0.0, 0.0), Vector2(2.0, 0.0), Vector2(0.0, 2.0), Vector2(2.0, 2.0)]:
+			if events.ProjectRainScreenPointVoxelForTest(cand + corner) != c_center:
+				same_cell = false
+				break
+		if same_cell:
+			probe = cand
+			target_cell = c_center
+			found_probe = true
+			break
+	assert_bool(found_probe).override_failure_message(
+		"Must find a screen point whose 2x2px rect maps into one actual voxel cell").is_true()
+	_clear_rain_screen_cells(tool, events, probe - fall_vel * 2.0, probe + fall_vel * 6.0, 4.0, 4.0)
+	assert_bool(events.IsRainSolidCollisionAtScreenForTest(probe)).override_failure_message(
+		"Cleared screen-plane air cells must not report SolidCollision").is_false()
+	tool.set_voxel(target_cell, int(world.GetBlockModel("Stone")))
+	assert_bool(events.IsRainSolidCollisionAtScreenForTest(probe)).override_failure_message(
+		"Solid voxel at the camera-projected 2x2px rect must trigger SolidCollision").is_true()
+	var rect_cells: Array = events.RainScreenRectVoxelCellsForTest(probe, 2.0, 2.0)
+	assert_bool(rect_cells.has(target_cell)).is_true()
+
+	# 2x2px rectangle overlap across a cell boundary: find a nearby screen origin
+	# whose 2x2 rect covers two cells, then place solid only in the far cell.
+	var multi_origin := probe
+	var multi_cells: Array = []
+	for axis in [Vector2(1.0, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0)]:
+		for step in range(1, 220):
+			for sign in [-1.0, 1.0]:
+				var cand2: Vector2 = probe + axis * sign * float(step)
+				var cells2: Array = events.RainScreenRectVoxelCellsForTest(cand2, 2.0, 2.0)
+				if cells2.size() >= 2:
+					multi_origin = cand2
+					multi_cells = cells2
+					break
+			if multi_cells.size() >= 2:
+				break
+		if multi_cells.size() >= 2:
+			break
+	assert_bool(multi_cells.size() >= 2).override_failure_message(
+		"2x2px rect must cover two voxel cells when centered near a cell boundary").is_true()
+	_clear_rain_screen_cells(tool, events, multi_origin - Vector2(6.0, 6.0),
+		multi_origin + Vector2(8.0, 8.0), 4.0, 4.0)
+	assert_bool(events.IsRainSolidCollisionAtScreenForTest(multi_origin)).is_false()
+	var far_cell: Vector3i = multi_cells[multi_cells.size() - 1]
+	tool.set_voxel(far_cell, int(world.GetBlockModel("Stone")))
+	assert_bool(events.IsRainSolidCollisionAtScreenForTest(multi_origin)).override_failure_message(
+		"2x2px SolidCollision rect must overlap the second mapped voxel cell").is_true()
+	tool.set_voxel(far_cell, 0)
+
+	# Restore only the target solid cell for drop/splash integration.
+	_clear_rain_screen_cells(tool, events, probe - fall_vel * 2.0, probe + fall_vel * 6.0, 4.0, 4.0)
+	tool.set_voxel(target_cell, int(world.GetBlockModel("Stone")))
 	events.ClearRainDropsForTest()
 	var splash_before := int(events.RainSplashSpawnCount)
-	var solid_drop := int(events.SpawnRainDropAtWorldForTest(solid_spawn, 1.0, 0))
+	var solid_drop := int(events.SpawnRainDropAtScreenForTest(probe - fall_vel, 1.0, 0))
 	assert_int(solid_drop).is_greater_equal(0)
-	assert_bool(events.RainDropVisibleForTest(solid_drop)).is_true()
-	events.AdvanceRainVisualsForTest(0.1)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
 	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
-		"Rain.Update must detect solid cell crossed between frame endpoints").is_equal(1)
+		"Rain.Update must detect mapped 2x2px SolidCollision").is_equal(1)
 	assert_bool(events.RainDropVisibleForTest(solid_drop)).is_false()
 	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
-	var solid_splash: Vector3 = events.LastRainSplashWorldPosition
-	assert_float(absf(solid_splash.y - solid_top_y)).override_failure_message(
-		"Solid rain splash must sit at platform top, got %.3f vs top %.3f" % [
-			solid_splash.y, solid_top_y]).is_less(0.35)
-	tool.set_voxel(solid_cell, 0)
+	# Vanilla Rain.Update: Dust.NewDust(position - velocity, 2, 2) with width 2
+	# resolves +4 jitter, then dust.position.X -= 2 and Y += 2 -> old position + (2,6).
+	var expected_dust_screen: Vector2 = probe - fall_vel + Vector2(2.0, 6.0)
+	assert_bool(events.LastRainSplashScreenPosition.is_equal_approx(expected_dust_screen)).override_failure_message(
+		"Splash logical dust screen position must be hit - velocity + (2,6), got %s vs %s" % [
+			str(events.LastRainSplashScreenPosition), str(expected_dust_screen)]).is_true()
+	var expected_dust_world: Vector3 = events.ProjectRainScreenPointWorldForTest(expected_dust_screen)
+	assert_bool(events.LastRainSplashWorldPosition.distance_to(expected_dust_world) < 0.001).override_failure_message(
+		"Splash world position must be the camera-plane mapped dust position").is_true()
 
-	# 2. WetCollision with a static FluidSystem volume: splash occurs on water top
-	# before the solid ground below and marks the hit as wet.
-	var wet_cell := Vector3i(base_x + 4, base_y, base_z)
-	for dy in range(-4, 6):
-		tool.set_voxel(wet_cell + Vector3i(0, dy, 0), 0)
-	var wet_center: Vector3 = terrain.to_global(
-		Vector3(wet_cell.x + 0.5, wet_cell.y + 0.5, wet_cell.z + 0.5))
-	var wet_size := Vector3(0.5, 0.5, 0.5) # 1x1x1 voxel in world units
-	world.FluidSystem.AddFluidBox("RainWetTest", 1, wet_center, wet_size)
-	var wet_top_y := wet_center.y + wet_size.y * 0.5
-	var wet_spawn := Vector3(wet_center.x, wet_top_y + 1.0, wet_center.z)
+	# 3. Aggregated-dt traversal still catches the solid cell when the endpoint is
+	# beyond the platform (sub-sampled <=0.5 voxel screen-plane trajectory).
 	events.ClearRainDropsForTest()
 	splash_before = int(events.RainSplashSpawnCount)
-	var wet_drop := int(events.SpawnRainDropAtWorldForTest(wet_spawn, 1.0, 0))
-	assert_int(wet_drop).is_greater_equal(0)
-	events.AdvanceRainVisualsForTest(0.1)
+	var tunnel_drop := int(events.SpawnRainDropAtScreenForTest(probe - fall_vel * 6.0, 1.0, 0))
+	assert_int(tunnel_drop).is_greater_equal(0)
+	events.AdvanceRainVisualsForTest(0.2)
 	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
-		"Rain.Update must detect WetCollision against fluid volume").is_equal(2)
+		"Rain.Update aggregated dt must not tunnel past the mapped 2x2px solid cell").is_equal(1)
+	assert_bool(events.RainDropVisibleForTest(tunnel_drop)).is_false()
+	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
+	tool.set_voxel(target_cell, 0)
+
+	# 4. Vanilla WetCollision(position, 2, 2) uses the inner 2x1 px rect at y+1.
+	# A fluid volume touching only the top 1px row must not collide; fluid on the
+	# inner probe must collide and mark the splash as wet.
+	var wet_probe := Vector2(screen_size.x * 0.25, screen_size.y * 0.35)
+	_clear_rain_screen_cells(tool, events, wet_probe - fall_vel, wet_probe + Vector2(4.0, 4.0), 4.0, 4.0)
+	assert_bool(events.IsRainSolidCollisionAtScreenForTest(wet_probe)).is_false()
+	var top_row_world: Vector3 = events.ProjectRainScreenPointWorldForTest(
+		wet_probe + Vector2(1.0, 0.5))
+	world.FluidSystem.AddFluidBox("RainScreenTopRowOnly", 1, top_row_world,
+		Vector3(0.002, 0.002, 0.002))
+	assert_bool(events.IsRainWetCollisionAtScreenForTest(wet_probe)).override_failure_message(
+		"WetCollision inner rect ignores the top 1px row of the 2x2px footprint").is_false()
+	var inner_world: Vector3 = events.ProjectRainScreenPointWorldForTest(
+		wet_probe + Vector2(1.0, 1.5))
+	world.FluidSystem.AddFluidBox("RainScreenInnerProbe", 1, inner_world,
+		Vector3(0.02, 0.02, 0.02))
+	assert_bool(events.IsRainWetCollisionAtScreenForTest(wet_probe)).override_failure_message(
+		"Fluid on the inner 2x1px wet probe must trigger WetCollision").is_true()
+	events.ClearRainDropsForTest()
+	splash_before = int(events.RainSplashSpawnCount)
+	var wet_drop := int(events.SpawnRainDropAtScreenForTest(wet_probe - fall_vel, 1.0, 0))
+	assert_int(wet_drop).is_greater_equal(0)
+	events.AdvanceRainVisualsForTest(1.0 / 60.0)
+	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
+		"Rain.Update must detect mapped 2x2px WetCollision").is_equal(2)
 	assert_bool(events.RainDropVisibleForTest(wet_drop)).is_false()
 	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
-	var wet_splash: Vector3 = events.LastRainSplashWorldPosition
-	assert_float(absf(wet_splash.y - wet_top_y)).override_failure_message(
-		"Wet rain splash must sit at fluid surface, got %.3f vs top %.3f" % [
-			wet_splash.y, wet_top_y]).is_less(0.35)
+	expected_dust_screen = wet_probe - fall_vel + Vector2(2.0, 6.0)
+	assert_bool(events.LastRainSplashScreenPosition.is_equal_approx(expected_dust_screen)).is_true()
 
-	# 3. Partial simulation cell: WetCollision uses liquid surface height within the
-	# cell (not the cell's top plane), matching vanilla tile.liquid geometry.
-	var sim_cell := Vector3i(base_x + 8, base_y, base_z)
-	for dy in range(-4, 6):
-		tool.set_voxel(sim_cell + Vector3i(0, dy, 0), 0)
+	# 5. Partial simulation cell: WetCollision still uses the liquid surface height
+	# within the cell. Find a mapped screen point whose inner probe lies at 40..50%
+	# of a cell; level 1 (~33% height) is dry while level 4 (~60% height) is wet.
+	var sim_probe := Vector2.ZERO
+	var sim_cell := Vector3i.ZERO
+	var found_sim := false
+	var sim_base := Vector2(screen_size.x * 0.75, screen_size.y * 0.35)
+	for dy in range(-160, 161, 2):
+		var cand_sim := sim_base + Vector2(0.0, float(dy))
+		var sim_world: Vector3 = events.ProjectRainScreenPointWorldForTest(
+			cand_sim + Vector2(1.0, 1.5))
+		var sim_local: Vector3 = terrain.to_local(sim_world)
+		var frac_y: float = sim_local.y - floorf(sim_local.y)
+		if frac_y < 0.40 or frac_y > 0.50:
+			continue
+		var cell_candidate := Vector3i(int(floor(sim_local.x)), int(floor(sim_local.y)), int(floor(sim_local.z)))
+		var same_cell := true
+		for iy in range(2):
+			for ix in range(3):
+				var sp := cand_sim + Vector2(1.0, 0.0) + Vector2(
+					(float(ix) + 0.5) * 2.0 / 3.0, (float(iy) + 0.5) * 1.0 / 2.0)
+				if events.ProjectRainScreenPointVoxelForTest(sp) != cell_candidate:
+					same_cell = false
+					break
+			if not same_cell:
+				break
+		if same_cell:
+			sim_probe = cand_sim
+			sim_cell = cell_candidate
+			found_sim = true
+			break
+	assert_bool(found_sim).override_failure_message(
+		"Must find a mapped 2x1px wet probe inside a single voxel cell at 40..50% height").is_true()
+	_clear_rain_screen_cells(tool, events, sim_probe - fall_vel, sim_probe + Vector2(4.0, 4.0), 4.0, 4.0)
+	world.FluidSystem.SetSimulationCell(sim_cell, 1, 1)
+	assert_bool(events.IsRainWetCollisionAtScreenForTest(sim_probe)).override_failure_message(
+		"Level 1 (~33% liquid surface) must be below the mapped 40..50% probe").is_false()
 	world.FluidSystem.SetSimulationCell(sim_cell, 1, 4)
-	var sim_center_xz: Vector3 = terrain.to_global(
-		Vector3(sim_cell.x + 0.5, sim_cell.y, sim_cell.z + 0.5))
-	var sim_cell_bottom_y: float = terrain.to_global(
-		Vector3(sim_cell.x + 0.5, sim_cell.y, sim_cell.z + 0.5)).y
-	var sim_frac := 4.0 / 8.0
-	var sim_top_y: float = (
-		sim_cell_bottom_y + 0.5 * clampf(0.25 + 0.75 * sim_frac, 0.25, 1.0) * 0.96)
-	var sim_spawn := Vector3(sim_center_xz.x, sim_top_y + 0.55, sim_center_xz.z)
-	events.ClearRainDropsForTest()
-	splash_before = int(events.RainSplashSpawnCount)
-	var sim_drop := int(events.SpawnRainDropAtWorldForTest(sim_spawn, 1.0, 0))
-	assert_int(sim_drop).is_greater_equal(0)
-	# 0.04s => 1.05 world fall; crosses the partial liquid surface but not the solid
-	# floor (cleared), so collision must occur at sim_top_y rather than cell top.
-	events.AdvanceRainVisualsForTest(0.04)
-	assert_int(events.LastRainCollisionKindForTest).override_failure_message(
-		"Partial simulation cell must report WetCollision").is_equal(2)
-	assert_bool(events.RainDropVisibleForTest(sim_drop)).is_false()
-	assert_int(events.RainSplashSpawnCount).is_equal(splash_before + 1)
-	var sim_splash: Vector3 = events.LastRainSplashWorldPosition
-	assert_float(absf(sim_splash.y - sim_top_y)).override_failure_message(
-		"Partial cell splash must sit at level-derived liquid top, got %.3f vs %.3f" % [
-			sim_splash.y, sim_top_y]).is_less(0.35)
+	assert_bool(events.IsRainWetCollisionAtScreenForTest(sim_probe)).override_failure_message(
+		"Level 4 (~60% liquid surface) must wet the mapped 40..50% probe").is_true()
 
 	events.ClearRainDropsForTest()
 	events.StopRain(true)
+	events.RainViewportWidthOverrideForTest = -1.0
 	events.RainGroundCollisionDisabledForTest = false
+	events.RainSplashRollOverrideForTest = -1
 	events.GfxQualityOverrideForTest = 1.0
 	events.SnowCoverageOverrideForTest = -1.0
 	await Helper.dispose_world(self, world)
+
+
+func _clear_rain_screen_cells(tool, events, from_screen: Vector2, to_screen: Vector2,
+		half_w: float = 2.0, half_h: float = 2.0) -> void:
+	var seen := {}
+	for i in range(25):
+		var p: Vector2 = from_screen.lerp(to_screen, float(i) / 24.0)
+		for off in [Vector2.ZERO, Vector2(half_w, 0.0), Vector2(0.0, half_h),
+				Vector2(half_w, half_h), Vector2(-half_w, -half_h),
+				Vector2(half_w, -half_h), Vector2(-half_w, half_h)]:
+			var c: Vector3i = events.ProjectRainScreenPointVoxelForTest(p + off)
+			if c.x == -2147483648 or c.y == -2147483648 or c.z == -2147483648:
+				continue
+			if not seen.has(c):
+				seen[c] = true
+				tool.set_voxel(c, 0)
 
 
 func _fill_palette_box(tool, origin: Vector3i, models: Array, sx: int, sy: int, sz: int) -> void:

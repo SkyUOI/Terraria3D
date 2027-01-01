@@ -273,152 +273,18 @@ public partial class Boss
     }
 
     /// <summary>
-    /// 3D adaptation of DD2 Dark Mage (AI_109 / NPC 564-565) and Ogre (AI_107 cases
-    /// 576-577): hover/chase, manual cast cycles with audible DD2 attack/heal/summon cues,
-    /// Projectile 675 bolts / 674 falling rocks, Ogre ground-pound 683 shockwaves + 676 rock
-    /// spits, dust bursts, and skeleton summons.
+    /// Old One's Army event bosses: Dark Mage 564/565 (AI_109) and Ogre 576/577
+    /// (AI_107 Ogre branch).
     /// </summary>
     private void TickOldOnesArmyBoss(float dt)
     {
-        if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
         if (TypeId is "DarkMage" or "DarkMageT3")
         {
             TickAi109DarkMage(dt);
             return;
         }
-        _dd2BossClock += dt;
-        _dd2BossDustTimer -= dt;
-        if (_dd2BossDustTimer <= 0f)
-        {
-            _dd2BossDustTimer = 0.8f;
-            Color trail = TypeId is "DarkMage" or "DarkMageT3"
-                ? new Color(0.62f, 0.34f, 1f) : new Color(1f, 0.56f, 0.28f);
-            SpawnDd2Dust(GlobalPosition + Vector3.Up * 0.2f, 2, trail, 1.0f);
-        }
-        Vector3 playerCenter = Player.GlobalPosition + Vector3.Up * 0.85f;
-        if (TypeId is "DarkMage" or "DarkMageT3")
-        {
-            Vector3 orbit = new(
-                Mathf.Sin(_dd2BossClock * 1.1f) * 4.6f,
-                3.2f + Mathf.Sin(_dd2BossClock * 1.7f) * 0.9f,
-                Mathf.Cos(_dd2BossClock * 1.1f) * 4.6f);
-            Vector3 target = Player.GlobalPosition + orbit;
-            GlobalPosition = GlobalPosition.Lerp(target, 1f - Mathf.Exp(-dt * 2.4f));
-            bool casting = _dd2BossCastTimer < 0.45f;
-            int darkFrame = casting ? Mathf.Clamp(11 + (int)(_dd2BossClock * 9f) % 10, 11, 20) : (int)(_dd2BossClock * 6f) % 9;
-            MainSprite?.ShowFrame(darkFrame);
-        }
-        else
-        {
-            Vector3 to = playerCenter - GlobalPosition;
-            Vector3 flat = new(to.X, 0f, to.Z);
-            float dist = flat.Length();
-            Vector3 dir = dist > 0.01f ? flat / dist : Vector3.Zero;
-            if (dist > 3.2f)
-                GlobalPosition += dir * (MoveSpeed * dt);
-            float targetY = Player.GlobalPosition.Y + 1.1f;
-            GlobalPosition = new Vector3(GlobalPosition.X,
-                Mathf.MoveToward(GlobalPosition.Y, targetY, 6f * dt), GlobalPosition.Z);
-            bool casting = _dd2BossCastTimer < 0.45f;
-            MainSprite?.ShowFrame(casting ? Mathf.Clamp(11 + (int)(_dd2BossClock * 9f) % 10, 11, 20)
-                : (int)(_dd2BossClock * 5f) % 10);
-        }
-
-        _dd2BossCastTimer -= dt;
-        if (_dd2BossCastTimer > 0f) return;
-        if (TypeId is "DarkMage" or "DarkMageT3")
-        {
-            _dd2BossCastTimer = 3.6f;
-            Vector3 origin = GlobalPosition + Vector3.Up * 0.4f;
-            Vector3 aim = playerCenter - origin;
-            if (aim.LengthSquared() > 0.001f) aim = aim.Normalized();
-            switch (_dd2BossAttackIndex++ % 3)
-            {
-                case 0:
-                    LastDd2BossAttack = "DarkMageBolt";
-                    // Projectile 675 plays tracked DD2_DarkMageAttack on its first tick at its center.
-                    Dd2BossAttackSoundCount++;
-                    SpawnDd2Projectile("DarkMageBolt", "Projectile_675", origin,
-                        aim * 11f, BetsyHazardDamage(40), 4.5f, 0.4f);
-                    SpawnDd2Dust(origin, 4, new Color(0.72f, 0.42f, 1f), 1.4f);
-                    break;
-                case 1:
-                    {
-                        LastDd2BossAttack = "DarkMageHeal";
-                        PlayDd2BossSound("dd2_dark_mage_cast_heal");
-                        Dd2BossAttackSoundCount++;
-                        if (Health != null && !Health.IsDead)
-                        {
-                            int heal = Mathf.Max(1, Health.MaxHealth / 20);
-                            Health.CurrentHealth = Mathf.Min(Health.MaxHealth, Health.CurrentHealth + heal);
-                        }
-                        for (int i = -1; i <= 1; i++)
-                        {
-                            Vector3 rockPos = Player.GlobalPosition + new Vector3(i * 2.4f, 5.2f, 0f);
-                            SpawnDd2Projectile("DarkMageFallingRock", "Projectile_674", rockPos,
-                                Vector3.Down * 16f, BetsyHazardDamage(30), 3.0f, 0.55f);
-                        }
-                        SpawnDd2Dust(GlobalPosition, 7, new Color(0.78f, 0.42f, 1f), 2.0f);
-                        break;
-                    }
-                default:
-                    {
-                        LastDd2BossAttack = "DarkMageSummon";
-                        PlayDd2BossSound("dd2_dark_mage_summon_skeleton");
-                        Dd2BossAttackSoundCount++;
-                        var main = MainScene;
-                        if (main != null)
-                        {
-                            for (int i = 0; i < 2; i++)
-                            {
-                                Vector3 spawn = GlobalPosition + new Vector3(i == 0 ? -2.2f : 2.2f, -0.4f, 0f);
-                                if (OldOnesArmyEnemy.Spawn(main, 566, spawn) != null)
-                                    Dd2BossSummons++;
-                            }
-                        }
-                        SpawnDd2Dust(GlobalPosition + Vector3.Down * 0.4f, 6, new Color(0.64f, 0.34f, 1f), 1.8f);
-                        break;
-                    }
-            }
-            Dd2BossAttacks++;
-        }
-        else
-        {
-            _dd2BossCastTimer = 3.8f;
-            Vector3 origin = GlobalPosition + Vector3.Up * 0.2f;
-            Vector3 aim = playerCenter - origin;
-            Vector3 flatAim = new(aim.X, 0f, aim.Z);
-            if (flatAim.LengthSquared() > 0.001f) flatAim = flatAim.Normalized();
-            switch (_dd2BossAttackIndex++ % 2)
-            {
-                case 0:
-                    {
-                        LastDd2BossAttack = "OgreGroundPound";
-                        PlayDd2BossSound("dd2_ogre_ground_pound");
-                        Dd2BossAttackSoundCount++;
-                        for (int i = -1; i <= 1; i++)
-                        {
-                            Vector3 dir = flatAim.Rotated(Vector3.Up, i * 0.35f);
-                            var shock = SpawnDd2Projectile("OgreQuake", "Projectile_683",
-                                new Vector3(GlobalPosition.X, Player.GlobalPosition.Y + 0.4f, GlobalPosition.Z),
-                                dir * 10f, BetsyHazardDamage(60), 2.0f, 0.55f);
-                            if (shock != null) shock.Scale = new Vector3(2.0f, 1.2f, 2.0f);
-                        }
-                        SpawnDd2Dust(GlobalPosition + Vector3.Down * 0.6f, 10, new Color(1f, 0.56f, 0.28f), 2.4f);
-                        break;
-                    }
-                default:
-                    LastDd2BossAttack = "OgreRockSpit";
-                    PlayDd2BossSound("dd2_ogre_spit");
-                    Dd2BossAttackSoundCount++;
-                    SpawnDd2Projectile("OgreRock", "Projectile_676", origin, aim.Normalized() * 11f,
-                        BetsyHazardDamage(40), 4.5f, 0.6f);
-                    SpawnDd2Dust(origin, 5, new Color(1f, 0.56f, 0.28f), 1.7f);
-                    break;
-            }
-            Dd2BossAttacks++;
-        }
-        Velocity = Vector3.Zero;
+        if (TypeId is "Ogre" or "OgreT3")
+            TickAi107Ogre(dt);
     }
 
     private void SpawnBetsyFireball()

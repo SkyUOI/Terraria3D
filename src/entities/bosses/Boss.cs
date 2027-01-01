@@ -58,6 +58,8 @@ public partial class Boss : Entity
             Health.Damaged += OnMoonLordCoreDamaged;
         if (TypeId is "DarkMage" or "DarkMageT3")
             InitializeAi109DarkMage();
+        if (TypeId is "Ogre" or "OgreT3")
+            InitializeAi107Ogre();
 
         GD.Print($"[Boss] {TypeId} spawned with {Phases.Length} phases");
     }
@@ -172,10 +174,6 @@ public partial class Boss : Entity
     private readonly List<BetsyWyvern> _betsyWyverns = [];
 
     // Old One's Army Tier 1 Dark Mage / Tier 2 Ogre event bosses.
-    private float _dd2BossClock;
-    private float _dd2BossCastTimer;
-    private int _dd2BossAttackIndex;
-    private float _dd2BossDustTimer;
     public int Dd2BossAttacks { get; private set; }
     public int Dd2BossSummons { get; private set; }
     public int Dd2BossProjectilesSpawned { get; private set; }
@@ -852,10 +850,6 @@ public partial class Boss : Entity
         {
             CollisionMask = 0;
             CollisionLayer = 1;
-            _dd2BossClock = 0f;
-            _dd2BossCastTimer = 1.8f;
-            _dd2BossAttackIndex = 0;
-            _dd2BossDustTimer = 0f;
             Dd2BossAttacks = 0;
             Dd2BossSummons = 0;
             Dd2BossProjectilesSpawned = 0;
@@ -1711,6 +1705,8 @@ public partial class Boss : Entity
             PlayDd2BossDamageSfx();
             if (TypeId is "DarkMage" or "DarkMageT3")
                 _ai109JustHit = true;
+            if (TypeId is "Ogre" or "OgreT3")
+                _ai107OgreJustHit = true;
         }
         else if (IsMoonEventBoss)
             PlayMoonEventDamageSfx();

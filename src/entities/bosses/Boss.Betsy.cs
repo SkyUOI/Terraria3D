@@ -281,6 +281,11 @@ public partial class Boss
     private void TickOldOnesArmyBoss(float dt)
     {
         if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return;
+        if (TypeId is "DarkMage" or "DarkMageT3")
+        {
+            TickAi109DarkMage(dt);
+            return;
+        }
         _dd2BossClock += dt;
         _dd2BossDustTimer -= dt;
         if (_dd2BossDustTimer <= 0f)

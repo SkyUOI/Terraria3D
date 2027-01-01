@@ -664,6 +664,9 @@ public partial class OldOnesArmyEnemy : Entity
             SpawnEnemyDust(9, 1.8f);
         }
         var main = GetTree()?.CurrentScene as Main;
+        if (NpcId is 552 or 553 or 554 &&
+            main?.WorldEvents?.ActiveInvasion == "OldOnesArmy")
+            Boss.AnnounceDd2GoblinDeath(GlobalPosition);
         main?.WorldEvents?.NotifyOldOnesArmyEnemyKilled(this);
         base.OnDeath();
     }

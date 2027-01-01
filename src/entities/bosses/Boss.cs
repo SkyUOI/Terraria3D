@@ -56,6 +56,8 @@ public partial class Boss : Entity
             ScaleDestroyerSegmentDamage(difficulty);
         if (TypeId == "MoonLord" && Health != null)
             Health.Damaged += OnMoonLordCoreDamaged;
+        if (TypeId is "DarkMage" or "DarkMageT3")
+            InitializeAi109DarkMage();
 
         GD.Print($"[Boss] {TypeId} spawned with {Phases.Length} phases");
     }
@@ -1705,7 +1707,11 @@ public partial class Boss : Entity
         if (TypeId == "Deerclops")
             PlayDeerclopsHitSfx();
         else if (TypeId is "DarkMage" or "DarkMageT3" or "Ogre" or "OgreT3" or "Betsy")
+        {
             PlayDd2BossDamageSfx();
+            if (TypeId is "DarkMage" or "DarkMageT3")
+                _ai109JustHit = true;
+        }
         else if (IsMoonEventBoss)
             PlayMoonEventDamageSfx();
         else if (TypeId == "MartianSaucer")

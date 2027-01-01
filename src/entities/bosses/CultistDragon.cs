@@ -5,33 +5,39 @@ namespace Terraria3D.entities.bosses;
 
 /// <summary>
 /// Phantasm Dragon summoned by a completed Lunatic Cultist clone ritual
-/// (vanilla NPC 454 head, 455-458 body, 459 tail). Vanilla AI_006_Worms spawns
-/// 30 trailing segments: 6 x 455, 21 x 456, then 457, 458, 459; each follower
-/// keeps vanilla 36 px link spacing behind its predecessor.
+/// (vanilla NPC 454 head, 455-458 body, 459 tail). AI_006_Worms spawns
+/// 30 trailing segments (6 x 455, 21 x 456, 457, 458, 459); each follower
+/// keeps the vanilla 36 px link spacing. Head steering, alpha immunity/fade
+/// and follower snap/fade are driven by the pure CultistDragon.Ai006.cs state.
 /// </summary>
 public partial class CultistDragon : BossPart
 {
-    private const int TrailingSegmentCount = 30;
-    private const float LinkSpacing = 36f * 0.03125f; // Vanilla AI_006 wire range for NPC 454-459.
+    private const int TrailingSegmentCount = Ai006TrailingSegments;
+    private const float LinkSpacing = Ai006LinkPx * Ai006Pixel;
 
     private readonly List<Hd2dSprite> _segments = [];
     private readonly List<Node3D?> _segmentModels = [];
-    private bool _segmentsInitialized;
+    private readonly List<Ai006FollowerState> _followerStates = [];
+    private Ai006HeadState _ai006HeadState = new()
+    {
+        Alpha = 255f,
+        DirectionSign = 1,
+        SpriteDirection = 1,
+    };
+    private bool _ai006Initialized;
 
     public int SegmentCount => _segments.Count;
+    public float CultistDragonHeadAlpha => _ai006HeadState.Alpha;
+    public bool CultistDragonHeadImmune => _ai006HeadState.ImmuneThisTick;
+    public float CultistDragonHeadRotation => _ai006HeadState.Rotation;
+    public Vector3 CultistDragonVelocityPx => new(
+        _ai006HeadState.VelocityXPx, _ai006HeadState.VelocityYScreenPx, 0f);
+    public float CultistDragonFrameCounter => _ai006HeadState.FrameCounter;
+    public float CultistDragonSegmentAlpha(int index) =>
+        index >= 0 && index < _followerStates.Count ? _followerStates[index].Alpha : 0f;
+    public static int CultistDragonTrailingNpcId(int index) => Ai006TrailingNpcId(index);
 
-    private static int VanillaTrailingNpcId(int index)
-    {
-        // Matches NPC.cs AI_006_Worms type 454 spawn loop.
-        if (index < 26 && (index - 2) % 4 == 0) return 455;
-        return index switch
-        {
-            27 => 457,
-            28 => 458,
-            29 => 459,
-            _ => 456,
-        };
-    }
+    private static int VanillaTrailingNpcId(int index) => Ai006TrailingNpcId(index);
 
     public override void _Ready()
     {
@@ -56,57 +62,101 @@ public partial class CultistDragon : BossPart
         }
     }
 
-    protected override void TickPart(float dt)
+    private void EnsureAi006Chain(Vector3 headPosition, Vector3 headVelocity)
     {
-        Vector3 playerCenter = PlayerCenter;
-        Vector3 target = playerCenter + new Vector3(
-            Mathf.Sin(_partClock * 1.2f) * 4.5f,
-            2.4f + Mathf.Sin(_partClock * 1.8f) * 1.0f,
-            Mathf.Cos(_partClock * 1.2f) * 4.5f);
-        Vector3 dir = target - GlobalPosition;
-        Velocity = dir.LengthSquared() > 0.01f
-            ? dir.Normalized() * Mathf.Min(MoveSpeed, dir.Length() * 2.2f)
-            : Vector3.Zero;
-
-        UpdateSegments();
-        if (PartSprite != null)
-            PartSprite.ShowFrame((int)(_partClock * 10f) % 3);
+        if (_ai006Initialized) return;
+        _ai006Initialized = true;
+        _followerStates.Clear();
+        Vector3 trailDirection = headVelocity.LengthSquared() > 0.01f
+            ? -headVelocity.Normalized()
+            : Vector3.Back;
+        const float px = Ai006Pixel;
+        for (int i = 0; i < _segments.Count; i++)
+        {
+            Vector3 pos = headPosition + trailDirection * (LinkSpacing * (i + 1));
+            _segments[i].Position = pos - headPosition;
+            _followerStates.Add(new Ai006FollowerState
+            {
+                Alpha = 255f,
+                PositionXPx = pos.X / px,
+                PositionYScreenPx = -pos.Y / px,
+                SpriteDirection = 1,
+            });
+        }
     }
 
-    private void UpdateSegments()
+    private void UpdateAi006Followers(float dt, Vector3 predictedHead)
     {
-        if (!_segmentsInitialized)
+        if (_followerStates.Count != _segments.Count) return;
+        const float px = Ai006Pixel;
+        float parentXPx = predictedHead.X / px;
+        float parentYScreenPx = -predictedHead.Y / px;
+        float parentAlpha = _ai006HeadState.Alpha;
+        float parentZ = predictedHead.Z;
+        Vector3 previousWorld = predictedHead;
+        for (int i = 0; i < _segments.Count; i++)
         {
-            Vector3 trailDir = Velocity.LengthSquared() > 0.01f
-                ? -Velocity.Normalized()
-                : Vector3.Back;
-            Vector3 pos = GlobalPosition;
-            foreach (var segment in _segments)
+            var state = _followerStates[i];
+            state = StepAi006Follower(state, parentAlpha, parentXPx,
+                parentYScreenPx, parentActive: true);
+            _followerStates[i] = state;
+            Vector3 pos = new(state.PositionXPx * px,
+                -state.PositionYScreenPx * px, parentZ);
+            // Segments are children of the moving head; store the local offset
+            // relative to the head's post-move position so the 36px chain stays exact.
+            _segments[i].Position = pos - predictedHead;
+            parentXPx = state.PositionXPx;
+            parentYScreenPx = state.PositionYScreenPx;
+            parentAlpha = state.Alpha;
+            parentZ = pos.Z;
+            if (_segmentModels[i] is { } model)
             {
-                pos += trailDir * LinkSpacing;
-                segment.GlobalPosition = pos;
+                Vector3 lead = i == 0 ? predictedHead : previousWorld;
+                enemies.EnemyModel3D.OrientForwardZ(model, lead - pos);
             }
-            _segmentsInitialized = true;
+            previousWorld = pos;
         }
-        else
-        {
-            // Vanilla AI_006 follower: each body/tail snaps to its predecessor at 36 px.
-            Vector3 previousPos = GlobalPosition;
-            foreach (var segment in _segments)
-            {
-                Vector3 toPrevious = previousPos - segment.GlobalPosition;
-                float distance = toPrevious.Length();
-                if (distance > 0.0001f)
-                    segment.GlobalPosition += toPrevious * ((distance - LinkSpacing) / distance);
-                previousPos = segment.GlobalPosition;
-            }
-        }
+    }
 
-        for (int i = 0; i < _segmentModels.Count; i++)
+    protected override void TickPart(float dt)
+    {
+        const float px = Ai006Pixel;
+        bool targetAvailable = Player != null && GodotObject.IsInstanceValid(Player);
+        bool targetAlive = targetAvailable && Player != null && !Player.IsDead;
+        Vector3 playerCenter = PlayerCenter;
+        float selfXPx = GlobalPosition.X / px;
+        float selfYScreenPx = -GlobalPosition.Y / px;
+        float playerXPx = playerCenter.X / px;
+        float playerYScreenPx = -playerCenter.Y / px;
+        var ctx = new Ai006HeadContext
         {
-            if (_segmentModels[i] == null) continue;
-            Vector3 lead = i == 0 ? GlobalPosition : _segments[i - 1].GlobalPosition;
-            enemies.EnemyModel3D.OrientForwardZ(_segmentModels[i], lead - _segments[i].GlobalPosition);
+            TargetAvailable = targetAvailable,
+            TargetAlive = targetAlive,
+            SelfCenterXPx = selfXPx,
+            SelfCenterYScreenPx = selfYScreenPx,
+            PlayerCenterXPx = playerXPx,
+            PlayerCenterYScreenPx = playerYScreenPx,
+            SelfTopYScreenPx = selfYScreenPx - 16f,
+            PlayerTopYScreenPx = playerYScreenPx - 21f,
+        };
+        _ai006HeadState = StepAi006Head(_ai006HeadState, ctx);
+        DamageImmune = _ai006HeadState.ImmuneThisTick;
+
+        float planarX = _ai006HeadState.VelocityXPx * px * 60f;
+        float planarY = -_ai006HeadState.VelocityYScreenPx * px * 60f;
+        float zVelocity = 0f;
+        if (targetAvailable)
+        {
+            float dz = playerCenter.Z - GlobalPosition.Z;
+            float maxZ = Ai006HeadMaxSpeedPx * px * 60f;
+            if (Mathf.Abs(dz) > 0.05f)
+                zVelocity = Mathf.Sign(dz) * Mathf.Min(maxZ, Mathf.Abs(dz) * 8f);
         }
+        Velocity = new Vector3(planarX, planarY, zVelocity);
+        Vector3 predictedHead = GlobalPosition + Velocity * dt;
+        EnsureAi006Chain(predictedHead, Velocity);
+        UpdateAi006Followers(dt, predictedHead);
+        if (PartSprite != null)
+            PartSprite.ShowFrame((int)_ai006HeadState.FrameCounter % 3);
     }
 }

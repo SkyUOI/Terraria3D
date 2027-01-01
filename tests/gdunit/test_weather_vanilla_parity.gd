@@ -1259,8 +1259,8 @@ func test_blizzard_audio_lightning_and_cloud_alpha_sky_darkening() -> void:
 	var before_triggers := int(events.LightningTriggerCount)
 	events.TriggerLightningForTest(true)
 	assert_int(int(events.LightningTriggerCount)).is_equal(before_triggers + 1)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Instant thunder delay is 1 tick; allow enough frames for sub-1-tick headless dt.
+	await get_tree().create_timer(0.1).timeout
 	assert_float(float(events.LightningFlash)).is_greater(0.02)
 	assert_int(int(events.ThunderSoundCueCount)).is_equal(before_thunder + 1)
 	events.SetLightningFlashForTest(0.0, false)
@@ -2163,10 +2163,19 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 		"Snow screen projection must lie on camera-facing weather plane at depth 4").is_equal_approx(
 			projection_depth, 0.001)
 	var projected_local: Vector3 = terrain.to_local(projected_world)
-	var expected_cell := Vector3i(floor(projected_local.x), floor(projected_local.y), floor(projected_local.z))
-	assert_bool(cell == expected_cell).override_failure_message(
-		"Snow screen point must map to the actual world X/Y/Z voxel cell, got %s vs %s" % [
-			str(cell), str(expected_cell)]).is_true()
+	# Explicit vanilla 16px tile-grid reconciliation: the screen point resolves to
+	# a vanilla world pixel -> tile index floor(worldPx/16) -> representative 3D voxel
+	# cell at the tile centre on the same camera weather plane.
+	var probe_tiles: Array = events.SnowScreenPointVanillaTileForTest(probe)
+	assert_int(probe_tiles.size()).override_failure_message(
+		"Snow screen point must resolve to one vanilla 16px tile").is_equal(1)
+	var probe_tile: Vector2i = probe_tiles[0]
+	var expected_tile_cell: Vector3i = events.SnowVanillaTileCellForTest(probe_tile)
+	assert_bool(cell == expected_tile_cell).override_failure_message(
+		"Snow spawn cell must be the explicit vanilla tile-centre voxel cell, got %s vs %s" % [
+			str(cell), str(expected_tile_cell)]).is_true()
+	var raw_cell := Vector3i(floor(projected_local.x), floor(projected_local.y), floor(projected_local.z))
+	assert_bool(raw_cell != Vector3i(-2147483648, -2147483648, -2147483648)).is_true()
 	var player_local: Vector3 = terrain.to_local(player.global_position)
 	if absf(camera_forward.z) > 0.1:
 		assert_bool(cell.z != int(floor(player_local.z))).override_failure_message(
@@ -2221,6 +2230,19 @@ func test_snowing_dust76_collision_wall_deerclops_and_player_fall() -> void:
 	assert_bool(snow_rect_cells.has(box_corner_cell)).override_failure_message(
 		"Unified 2D weather rect mapping must list the overlapped corner voxel cell").is_true()
 	assert_bool(snow_rect_cells.has(box_center_cell)).is_true()
+	var snow_rect_tiles: Array = events.SnowScreenRectVanillaTilesForTest(box_probe, 10.0, 10.0)
+	assert_bool(snow_rect_tiles.size() >= 1).override_failure_message(
+		"10x10px snow collision rect must enumerate at least one 16px tile").is_true()
+	var rect_tile_cells := {}
+	for tile in snow_rect_tiles:
+		for tc in events.SnowCellsForVanillaTileForTest(tile):
+			rect_tile_cells[tc] = true
+	for mapped_cell in snow_rect_cells:
+		assert_bool(rect_tile_cells.has(mapped_cell)).override_failure_message(
+			"Every tile-grid mapped voxel cell must belong to an overlapped 16px tile").is_true()
+	for tile_cell in rect_tile_cells.keys():
+		assert_bool(snow_rect_cells.has(tile_cell)).override_failure_message(
+			"Union of overlapped 16px tile cell footprints must equal the rect cell set").is_true()
 	tool.set_voxel(box_corner_cell, 0)
 	assert_bool(events.IsSnowSolidCollisionAtScreenForTest(box_probe)).is_false()
 
@@ -3047,6 +3069,10 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	events.AdvanceWeatherOverlayForTest(0.016)
 	# 1c-5. NextHorizonRenderer.CloudsEnd horizon cloud tint = celestial body color
 	# modified by AuroraSky.ModifyTileColor(..., 1f), with vanilla visibility strength.
+	assert_int(int(cycle.MoonType)).is_between(0, 8)
+	cycle.SetMoonTypeForTest(0)
+	assert_int(int(cycle.MoonType)).is_equal(0)
+	assert_int(int(cycle.SkyBackdrop.ActiveMoonStyleForTest)).is_equal(0)
 	cycle.SetMoonPhaseForTest(0)
 	cycle.SetMinutes(0.0)
 	var moon_base_full := Color(230.0 / 255.0, 235.0 / 255.0, 255.0 / 255.0, 1.0)
@@ -3074,6 +3100,23 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 		moon_base_full.b * 0.25, 1.0)
 	assert_bool(cycle.HorizonCloudTint.is_equal_approx(quarter_moon_base)).override_failure_message(
 		"QuarterAtLeft horizon cloud tint must equal unmodified 0.25-strength moon color").is_true()
+	# 1c-6. HorizonHelper.GetMoonColor MoonColors[moonType] palettes and sky Moon_i style.
+	var moon_palettes := [
+		Color(230.0 / 255.0, 235.0 / 255.0, 255.0 / 255.0, 1.0),
+		Color(250.0 / 255.0, 235.0 / 255.0, 160.0 / 255.0, 1.0),
+		Color(230.0 / 255.0, 255.0 / 255.0, 230.0 / 255.0, 1.0),
+		Color(160.0 / 255.0, 240.0 / 255.0, 255.0 / 255.0, 1.0),
+		Color(180.0 / 255.0, 255.0 / 255.0, 255.0 / 255.0, 1.0),
+	]
+	for moon_type in range(0, 5):
+		cycle.SetMoonTypeForTest(moon_type)
+		assert_bool(cycle.VanillaMoonColorForTest.is_equal_approx(moon_palettes[moon_type])).override_failure_message(
+			"MoonColors[%d] palette must come from HorizonHelper.GetMoonColor" % moon_type).is_true()
+		assert_int(int(cycle.SkyBackdrop.ActiveMoonStyleForTest)).is_equal(moon_type)
+	cycle.SetMoonTypeForTest(10)
+	assert_int(int(cycle.MoonType)).is_equal(1)
+	assert_int(int(cycle.SkyBackdrop.ActiveMoonStyleForTest)).is_equal(1)
+	cycle.SetMoonTypeForTest(0)
 	cycle.SetMoonPhaseForTest(0)
 	cycle.SetMinutes(0.0)
 	# 1d. Deactivate fades out 0.5/s and only clears active when opacity < 0.
@@ -3203,6 +3246,9 @@ func test_scene_state_aurora_heat_distortion_dust_density_and_auto_gfx() -> void
 	assert_object(ui.HeatOverlayNoiseForTest).is_not_null()
 	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("noise_tex")).is_true()
 	assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains("texture(noise_tex")).is_true()
+	for uniform_name in ["u_time", "u_intensity", "u_screen_resolution", "u_image_size0"]:
+		assert_bool(str(ui.HeatOverlayShaderCodeForTest).contains(uniform_name)).override_failure_message(
+			"FilterHeatDistortion shader must mirror vanilla ScreenShaderData uniform %s" % uniform_name).is_true()
 	player.global_position = terrain.to_global(Vector3(local_pos.x, bottom_threshold - 240.0 * local_per_row, local_pos.z))
 	assert_float(events.HeatDistortionIntensity).override_failure_message(
 		">=120 rows into bottom band must clamp to intensity 2").is_equal_approx(2.0, 0.01)
@@ -3559,6 +3605,32 @@ func test_rain_update_solid_and_wet_screen_2x2px_rect_collision() -> void:
 	var wet_rect: Rect2 = events.RainWetProbeRectForTest(Vector2(100.0, 200.0))
 	assert_bool(wet_rect.position.is_equal_approx(Vector2(100.0, 201.0))).is_true()
 	assert_bool(wet_rect.size.is_equal_approx(Vector2(2.0, 1.0))).is_true()
+	# Explicit 16px vanilla tile-grid mapping for the camera weather plane.
+	var tile_probe := Vector2(screen_size.x * 0.5, screen_size.y * 0.25)
+	var tile_list: Array = events.RainScreenPointVanillaTileForTest(tile_probe)
+	assert_int(tile_list.size()).override_failure_message(
+		"Rain screen point must map to one vanilla 16px tile").is_equal(1)
+	var mapped_tile_cell: Vector3i = events.RainVanillaTileCellForTest(tile_list[0])
+	assert_bool(mapped_tile_cell.x != -2147483648).override_failure_message(
+		"Vanilla tile index must map back to a 3D voxel cell").is_true()
+	var rect_tile_list: Array = events.RainScreenRectVanillaTilesForTest(tile_probe, 2.0, 2.0)
+	assert_bool(rect_tile_list.size() >= 1).is_true()
+	var rain_rect_cells: Array = events.RainScreenRectVoxelCellsForTest(tile_probe, 2.0, 2.0)
+	var rain_tile_cells := {}
+	for tile in rect_tile_list:
+		for tc in events.RainCellsForVanillaTileForTest(tile):
+			rain_tile_cells[tc] = true
+	for mapped_probe_cell in rain_rect_cells:
+		assert_bool(rain_tile_cells.has(mapped_probe_cell)).is_true()
+	# Vanilla Rain.MakeRain skips NewRain when the clamped tile is solid or has a wall.
+	_clear_rain_screen_cells(tool, events, tile_probe, tile_probe, 4.0, 4.0)
+	tool.set_voxel(mapped_tile_cell, 0)
+	assert_bool(events.IsRainSpawnBlockedAtScreenForTest(tile_probe)).is_false()
+	tool.set_voxel(mapped_tile_cell, int(world.GetBlockModel("Stone")))
+	assert_bool(events.IsRainSpawnBlockedAtScreenForTest(tile_probe)).override_failure_message(
+		"Rain.MakeRain must skip spawn when mapped tile has an active solid tile").is_true()
+	tool.set_voxel(mapped_tile_cell, 0)
+	assert_bool(events.IsRainSpawnBlockedAtScreenForTest(tile_probe)).is_false()
 
 	# 1. Vanilla Collision.SolidCollision(position, 2, 2): the 2x2 px screen
 	# rectangle is projected onto the camera weather plane and mapped to actual

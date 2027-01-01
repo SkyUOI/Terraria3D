@@ -12,6 +12,21 @@ public partial class DayCycle : Node
     public double Minutes { get; private set; } = 495;
     public int DayCount { get; private set; }
     public int MoonPhase { get; private set; }
+    /// <summary>Vanilla Main.moonType 0..8 (worldgen rand.Next(9)); selects the
+    /// Moon_0..8 texture and HorizonHelper moon color palette entry.</summary>
+    public int MoonType { get; private set; }
+    private static readonly Color[] MoonTypeColors =
+    {
+        new(230f / 255f, 235f / 255f, 255f / 255f, 1f),
+        new(250f / 255f, 235f / 255f, 160f / 255f, 1f),
+        new(230f / 255f, 255f / 255f, 230f / 255f, 1f),
+        new(160f / 255f, 240f / 255f, 255f / 255f, 1f),
+        new(180f / 255f, 255f / 255f, 255f / 255f, 1f),
+        new(230f / 255f, 255f / 255f, 230f / 255f, 1f),
+        new(255f / 255f, 180f / 255f, 255f / 255f, 1f),
+        new(255f / 255f, 200f / 255f, 180f / 255f, 1f),
+        new(225f / 255f, 180f / 255f, 255f / 255f, 1f),
+    };
     public bool IsNight => Minutes < 270 || Minutes >= 1170;
     public string FormattedClock
     {
@@ -44,8 +59,25 @@ public partial class DayCycle : Node
         MoonPhase = ((phase % 8) + 8) % 8;
     }
 
-    /// <summary>Test hook: set vanilla moon phase 0..7 (0 = new moon, 4 = full moon).</summary>
+    /// <summary>Test hook: set vanilla moon phase 0..7 (0 Full .. 4 Empty).</summary>
     public void SetMoonPhaseForTest(int phase) => SetMoonPhase(phase);
+
+    /// <summary>Vanilla Main.moonType is chosen once at worldgen (rand.Next(9)).
+    /// 3D worlds deterministically derive the same 0..8 style from WorldPlan.Seed.</summary>
+    private int DeterministicMoonType() =>
+        (int)(WorldPlan.HashSeed(WorldPlan.Seed, 0x9E37u) % 9u);
+
+    public void SetMoonType(int type)
+    {
+        MoonType = ((type % 9) + 9) % 9;
+        _backdrop?.SetMoonStyle(MoonType);
+    }
+
+    public void SetMoonTypeForTest(int type)
+    {
+        SetMoonType(type);
+        UpdateSky();
+    }
 
     private DirectionalLight3D _light;
     internal float SunEnergy => _light?.LightEnergy ?? 0f;
@@ -129,6 +161,8 @@ public partial class DayCycle : Node
         _environment.TonemapMode = Environment.ToneMapper.Linear;
         _backdrop = new TerrariaSkyBackdrop { Name = "TerrariaSkyBackdrop" };
         AddChild(_backdrop);
+        MoonType = DeterministicMoonType();
+        _backdrop.SetMoonStyle(MoonType);
         _audioEnabled = DisplayServer.GetName() != "headless";
         _day = Track("03 Overworld Day");
         _night = Track("01 Overworld Night");
@@ -367,6 +401,24 @@ public partial class DayCycle : Node
         BlockPalette.SetTileColorTint(ratio);
     }
 
+    /// <summary>Vanilla HorizonHelper.GetMoonColor: MoonColors[Main.moonType] with
+    /// pumpkin moon (255,225,180), snow/frost moon (220,220,255), then DrunkWorld
+    /// override (255,255,255) in vanilla order.</summary>
+    private Color GetVanillaMoonColor()
+    {
+        int type = Mathf.Clamp(MoonType, 0, MoonTypeColors.Length - 1);
+        Color color = MoonTypeColors[type];
+        bool pumpkin = GetParent() is Main { WorldEvents: { PumpkinMoonActive: true } };
+        bool snow = GetParent() is Main { WorldEvents: { FrostMoonActive: true } };
+        if (pumpkin) color = new Color(255f / 255f, 225f / 255f, 180f / 255f, 1f);
+        if (snow) color = new Color(220f / 255f, 220f / 255f, 255f / 255f, 1f);
+        if (WorldPlan.DrunkWorld)
+            color = Colors.White;
+        return color;
+    }
+
+    public Color VanillaMoonColorForTest => GetVanillaMoonColor();
+
     /// <summary>HorizonHelper.GetCelestialBodyColors + NextHorizonRenderer.CloudsEnd:
     /// sunColor=(255,246,204); moonColor=MoonColors[0]*(abs(4-phase)/4), then
     /// AuroraSky.ModifyTileColor(color, 1f); strength = visibility*max(sunset,sunrise)
@@ -376,7 +428,7 @@ public partial class DayCycle : Node
     {
         bool dayTime = !IsNight;
         Color sunColor = new(255f / 255f, 246f / 255f, 204f / 255f, 1f);
-        Color moonBase = new(230f / 255f, 235f / 255f, 255f / 255f, 1f);
+        Color moonBase = GetVanillaMoonColor();
         float moonStrength = Mathf.Clamp(Mathf.Abs(4f - MoonPhase) / 4f, 0f, 1f);
         Color moonColor = new(moonBase.R * moonStrength, moonBase.G * moonStrength,
             moonBase.B * moonStrength, 1f);
@@ -878,6 +930,7 @@ public partial class DayCycle : Node
             cloudBgAlpha,
             snapBackdrop);
         _backdrop?.SetHorizonCloudTint(HorizonCloudTint, HorizonCloudStrength);
+        _backdrop?.SetMoonStyle(MoonType);
 
         // Sync seamless shader-space aerial haze & flora wind across all voxel materials.
         Color hazeColor = CurrentDepth switch

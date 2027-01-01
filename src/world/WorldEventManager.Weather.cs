@@ -309,17 +309,11 @@ public partial class WorldEventManager
     /// <summary>Vanilla Terraria maxTilesY for the selected world size
     /// (Small 4200x1200, Medium 6400x1800, Large 8400x2400; Infinite uses
     /// the Medium core height 1800).</summary>
-    private static float VanillaMaxTilesY() => WorldPlan.WorldSize switch
-    {
-        "Small" => 1200f,
-        "Large" => 2400f,
-        _ => 1800f,
-    };
+    private static float VanillaMaxTilesY() => WeatherPlaneMapping.VanillaMaxTilesY();
 
     /// <summary>3D local voxel height of the bounded vertical world span mapped
     /// onto vanilla maxTilesY rows (top SkyCeilingY = row 0).</summary>
-    private static float VerticalSpanVoxels() =>
-        Mathf.Max(1f, WorldPlan.SkyCeilingY - WorldPlan.MinWorldY);
+    private static float VerticalSpanVoxels() => WeatherPlaneMapping.VerticalSpanVoxels();
 
     public float VanillaMaxTilesYForTest => VanillaMaxTilesY();
     public float VerticalSpanVoxelsForTest => VerticalSpanVoxels();
@@ -1495,20 +1489,59 @@ public partial class WorldEventManager
         }
     }
 
-    private void ResetRainDrop(int index)
+    private bool ResetRainDrop(int index, WeatherPlaneMapping? mapping, VoxelTool? tool)
     {
-        if (index < 0 || index >= RainDropPoolSize) return;
+        if (index < 0 || index >= RainDropPoolSize) return false;
         Vector2 viewport = GetRainScreenPlaneSize();
         // Vanilla Rain.MakeRain: X spans screenPosition.X - 600 .. + screenWidth + 600,
-        // shifted by -windSpeedCurrent * 15 * 40 px; Y is 20..100 px above screen top.
-        float x = (float)GD.RandRange(-600f, viewport.X + 600f) -
+        // shifted by -windSpeedCurrent * 15 * 40 - player.velocity.X * 40 px and start
+        // margin + |player.velocity.Y|*30 when rising; Y is 20..100 px above screen top.
+        float margin = 600f;
+        var player = MainScene?.Player;
+        if (player != null && GodotObject.IsInstanceValid(player) &&
+            player.Velocity.Y > 0.0001f)
+        {
+            float vyPx = player.Velocity.Y / PlayerMovementRules.PxPerTickToWorldPerSec;
+            margin += Mathf.Abs(vyPx) * 30f;
+        }
+        float x = (float)GD.RandRange(-margin, viewport.X + margin) -
             WindSpeedCurrent * 15f * 40f;
+        if (player != null && GodotObject.IsInstanceValid(player))
+        {
+            float vxPx = player.Velocity.X / PlayerMovementRules.PxPerTickToWorldPerSec;
+            x += vxPx * 40f;
+        }
         float y = -(float)GD.RandRange(20, 100);
-        _rainDropScreenPosition[index] = new Vector2(x, y);
+        Vector2 spawnScreen = new(x, y);
+        // Vanilla MakeRain tile lookup: num4 = (int)vector.X/16, num5 = (int)vector.Y/16,
+        // clamped to [0, maxTilesX-1] / [0, maxTilesY-1]; skip when active solid tile or
+        // wall (Remix ignores solid/wall). The explicit 16px tile index maps back to the
+        // representative 3D voxel cell at the camera weather plane.
+        if (!WorldPlan.RemixTerrainActive && mapping != null)
+        {
+            mapping.TryScreenPointToVanillaTile(spawnScreen, out Vector2I tile);
+            tile = new Vector2I(
+                Math.Clamp(tile.X, 0, WeatherPlaneMapping.VanillaMaxTilesX() - 1),
+                Math.Clamp(tile.Y, 0, WeatherPlaneMapping.VanillaMaxTilesY() - 1));
+            if (mapping.TryVanillaTileToCell(tile, out Vector3I cell))
+            {
+                if (HasAnyWallAtCell(cell)) return false;
+                var terrain = MainScene?.Terrain;
+                if (terrain != null && tool != null)
+                {
+                    tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+                    if (WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z) &&
+                        Blocks.IsSolidModel((int)tool.GetVoxel(cell)))
+                        return false;
+                }
+            }
+        }
+        _rainDropScreenPosition[index] = spawnScreen;
         // Vanilla Rain.NewRain/NewRainForced: per-drop scale 1 + rand(-20,21)*0.01
         // and type = Main.waterStyle * 3 + rand.Next(3) (Rain.png frames 0..41).
         _rainDropScale[index] = 1f + RollRange(-20, 21) * 0.01f;
         _rainDropType[index] = Mathf.Clamp(CurrentWaterStyle, 0, 13) * 3 + RollRange(0, 3);
+        return true;
     }
 
     /// <summary>Vanilla NPC.AnyDanger(quickBossNPCCheck: true) 3D subset.</summary>
@@ -2186,9 +2219,9 @@ public partial class WorldEventManager
     /// constants (worldSurface, rock layer, bottom 320-row band) keep vanilla
     /// row units instead of treating one voxel as one 2D tile row.</summary>
     public float WorldRowAtLocalY(float localY) =>
-        (WorldPlan.SkyCeilingY - localY) * VanillaMaxTilesY() / VerticalSpanVoxels();
+        WeatherPlaneMapping.WorldRowAtLocalY(localY);
     public float LocalYAtWorldRow(float row) =>
-        WorldPlan.SkyCeilingY - row * VerticalSpanVoxels() / VanillaMaxTilesY();
+        WeatherPlaneMapping.LocalYAtWorldRow(row);
 
     /// <summary>Vanilla Main.UpdateAtmosphereTransparencyToSkyColor formula:
     /// atmo = clamp((tileRow - (65 + 10*num)) / (worldSurface/5), 0, 1),
@@ -2346,10 +2379,97 @@ public partial class WorldEventManager
         var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
         if (mapping == null) return result;
         var scan = new List<Vector3I>(8);
-        mapping.CollectIntersectingCells(
+        mapping.CollectIntersectingCellsByTile(
             new Rect2(origin, new Vector2(width, height)), scan);
         foreach (Vector3I cell in scan) result.Add(cell);
         return result;
+    }
+
+    public Godot.Collections.Array<Vector2I> RainScreenRectVanillaTilesForTest(
+        Vector2 origin, float width = 2f, float height = 2f)
+    {
+        var result = new Godot.Collections.Array<Vector2I>();
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        if (mapping == null) return result;
+        var tiles = new List<Vector2I>(6);
+        mapping.CollectVanillaTilesForScreenRect(
+            new Rect2(origin, new Vector2(width, height)), tiles,
+            clampToSolidCollisionRange: true);
+        foreach (Vector2I tile in tiles) result.Add(tile);
+        return result;
+    }
+
+    public Godot.Collections.Array<Vector2I> RainScreenPointVanillaTileForTest(
+        Vector2 screenPoint)
+    {
+        var result = new Godot.Collections.Array<Vector2I>();
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        if (mapping != null && mapping.TryScreenPointToVanillaTile(screenPoint,
+                out Vector2I tile))
+            result.Add(tile);
+        return result;
+    }
+
+    public Vector3I RainVanillaTileCellForTest(Vector2I tile)
+    {
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        return mapping != null && mapping.TryVanillaTileToCell(tile, out Vector3I cell)
+            ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+    }
+
+    public Godot.Collections.Array<Vector3I> RainCellsForVanillaTileForTest(Vector2I tile)
+    {
+        var result = new Godot.Collections.Array<Vector3I>();
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        if (mapping == null) return result;
+        var cells = new List<Vector3I>(4);
+        mapping.CollectCellsForVanillaTile(tile, cells);
+        foreach (Vector3I cell in cells) result.Add(cell);
+        return result;
+    }
+
+    public Godot.Collections.Array<Vector2I> SnowScreenPointVanillaTileForTest(
+        Vector2 screenPoint) =>
+        _weatherOverlay?.SnowScreenPointVanillaTileForTest(screenPoint) ??
+            new Godot.Collections.Array<Vector2I>();
+
+    public Godot.Collections.Array<Vector2I> SnowScreenRectVanillaTilesForTest(
+        Vector2 center, float width = 10f, float height = 10f) =>
+        _weatherOverlay?.SnowScreenRectVanillaTilesForTest(center, width, height) ??
+            new Godot.Collections.Array<Vector2I>();
+
+    public Vector3I SnowVanillaTileCellForTest(Vector2I tile) =>
+        _weatherOverlay?.VanillaTileCellForTest(tile) ??
+            new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+
+    public Godot.Collections.Array<Vector3I> SnowCellsForVanillaTileForTest(Vector2I tile) =>
+        _weatherOverlay?.SnowCellsForVanillaTileForTest(tile) ??
+            new Godot.Collections.Array<Vector3I>();
+
+    public bool IsRainSpawnBlockedAtScreenForTest(Vector2 screenPoint)
+    {
+        var mapping = CreateRainPlaneMapping(GetRainScreenPlaneSize());
+        using var tool = MainScene?.Terrain?.GetVoxelTool();
+        if (mapping == null) return false;
+        if (!WorldPlan.RemixTerrainActive)
+        {
+            mapping.TryScreenPointToVanillaTile(screenPoint, out Vector2I tile);
+            tile = new Vector2I(
+                Math.Clamp(tile.X, 0, WeatherPlaneMapping.VanillaMaxTilesX() - 1),
+                Math.Clamp(tile.Y, 0, WeatherPlaneMapping.VanillaMaxTilesY() - 1));
+            if (mapping.TryVanillaTileToCell(tile, out Vector3I cell))
+            {
+                if (HasAnyWallAtCell(cell)) return true;
+                if (tool != null && MainScene?.Terrain != null)
+                {
+                    tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+                    if (WorldPlan.IsWithinWorldBounds(cell.X, cell.Y, cell.Z) &&
+                        Blocks.IsSolidModel((int)tool.GetVoxel(cell)))
+                        return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>Vanilla Collision.SolidCollision(position, 2, 2) mapped through the
@@ -2361,7 +2481,7 @@ public partial class WorldEventManager
         var terrain = MainScene?.Terrain;
         if (terrain == null || tool == null) return false;
         var cells = new List<Vector3I>(8);
-        mapping.CollectIntersectingCells(
+        mapping.CollectIntersectingCellsByTile(
             new Rect2(position, new Vector2(2f, 2f)), cells);
         foreach (Vector3I cell in cells)
         {
@@ -2395,7 +2515,7 @@ public partial class WorldEventManager
         if (terrain != null)
         {
             var cells = new List<Vector3I>(8);
-            mapping.CollectIntersectingCells(probe, cells);
+            mapping.CollectIntersectingCellsByTile(probe, cells);
             float scaleY = terrain.GlobalTransform.Basis.Y.Length();
             foreach (Vector3I cell in cells)
             {
@@ -2525,6 +2645,11 @@ public partial class WorldEventManager
         Vector2 screenSize = GetRainScreenPlaneSize();
         float ticks = Mathf.Max(0f, dt * 60f);
         _rainContainer.GlobalPosition = Vector3.Zero;
+        var weatherTerrain = MainScene?.Terrain;
+        using var weatherTool = weatherTerrain?.GetVoxelTool();
+        if (weatherTool != null)
+            weatherTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
+        var weatherMapping = CreateRainPlaneMapping(screenSize);
 
         // Vanilla MakeRain spawn attempts (ceil of float loop count per tick).
         // Existing drops are never trimmed when NewRain cap lowers: they keep
@@ -2541,7 +2666,7 @@ public partial class WorldEventManager
                     if (!_rainDropVisible[i]) { slot = i; break; }
                 }
                 if (slot < 0) break;
-                ResetRainDrop(slot);
+                if (!ResetRainDrop(slot, weatherMapping, weatherTool)) continue;
                 _rainDropVisible[slot] = true;
                 visibleCount++;
             }
@@ -2553,11 +2678,9 @@ public partial class WorldEventManager
         float tilt = Mathf.Atan2(fallVelocityPx.X, fallVelocityPx.Y);
         var camera = GetRainCamera();
         Basis cameraBasis = camera != null ? camera.GlobalBasis : Basis.Identity;
-        var rainTerrain = MainScene?.Terrain;
-        using var rainTool = rainTerrain?.GetVoxelTool();
-        if (rainTool != null)
-            rainTool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        var rainMapping = CreateRainPlaneMapping(screenSize);
+        var rainTerrain = weatherTerrain;
+        var rainTool = weatherTool;
+        var rainMapping = weatherMapping;
         int renderIndex = 0;
         for (int i = 0; i < RainDropPoolSize; i++)
         {
@@ -3442,13 +3565,7 @@ public partial class WorldEventManager
     /// </summary>
     private static float VanillaAtmoNum()
     {
-        float vanillaMaxTilesX = WorldPlan.WorldSize switch
-        {
-            "Small" => 4200f,
-            "Large" => 8400f,
-            _ => 6400f,
-        };
-        float num = vanillaMaxTilesX / 4200f;
+        float num = WeatherPlaneMapping.VanillaMaxTilesX() / 4200f;
         return num * num;
     }
 

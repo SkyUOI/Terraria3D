@@ -57,12 +57,18 @@ public partial class MainGameUi
                     shader_type canvas_item;
                     uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
                     uniform sampler2D noise_tex : repeat_enable, filter_linear;
+                    uniform vec2 u_screen_resolution = vec2(1920.0, 1080.0);
+                    uniform vec2 u_image_size0 = vec2(512.0, 512.0);
+                    uniform float u_time = 0.0;
+                    uniform float u_intensity = 0.0;
                     uniform float heat_strength = 0.0;
                     void fragment() {
-                        vec2 t = TIME * vec2(0.055, 0.04);
-                        vec2 n1 = texture(noise_tex, SCREEN_UV * vec2(2.1, 1.45) + t).rg * 2.0 - 1.0;
+                        vec2 t = u_time * vec2(0.055, 0.04);
+                        vec2 noise_scale = vec2(2.1, 1.45) * (u_screen_resolution / max(u_image_size0, vec2(1.0))) / vec2(3.75, 2.1);
+                        vec2 n1 = texture(noise_tex, SCREEN_UV * max(noise_scale, vec2(0.001)) + t).rg * 2.0 - 1.0;
                         vec2 n2 = texture(noise_tex, SCREEN_UV * vec2(1.35, 1.75) - t * 1.7).rg * 2.0 - 1.0;
-                        vec2 offset = (n1 + n2) * 0.5 * vec2(0.0042, 0.0060) * heat_strength;
+                        float strength = u_intensity > 0.0 ? u_intensity : heat_strength;
+                        vec2 offset = (n1 + n2) * 0.5 * vec2(0.0042, 0.0060) * strength;
                         COLOR = texture(screen_texture, SCREEN_UV + offset);
                     }
                     """,
@@ -110,7 +116,17 @@ public partial class MainGameUi
         // Exact SceneState: filter.IsHidden = num8 <= 0.
         _heatOverlay.Visible = heatIntensity > 0f;
         if (_heatMaterial != null)
+        {
             _heatMaterial.SetShaderParameter("heat_strength", heatIntensity);
+            // Vanilla ScreenShaderData.Apply uniforms: raw num8 intensity, screen
+            // resolution, image0 size, and GlobalTimeWrappedHourly-equivalent time.
+            _heatMaterial.SetShaderParameter("u_intensity", heatIntensity);
+            _heatMaterial.SetShaderParameter("u_screen_resolution", viewport);
+            _heatMaterial.SetShaderParameter("u_image_size0",
+                _heatNoiseTexture != null ? _heatNoiseTexture.GetSize() : new Vector2(512f, 512f));
+            _heatMaterial.SetShaderParameter("u_time",
+                (float)(Time.GetTicksMsec() / 1000.0) % 3600f);
+        }
     }
 }
 

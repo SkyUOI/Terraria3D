@@ -1826,6 +1826,13 @@ public partial class WeatherOverlay : Control
     {
         cell = default;
         var mapping = CreateWeatherPlaneMapping();
+        return mapping != null && mapping.TryScreenPointToTileCell(screenPoint, out cell);
+    }
+
+    private bool TryProjectSnowRawScreenPoint(Vector2 screenPoint, out Vector3I cell)
+    {
+        cell = default;
+        var mapping = CreateWeatherPlaneMapping();
         return mapping != null && mapping.TryScreenPointToCell(screenPoint, out cell);
     }
 
@@ -1854,10 +1861,12 @@ public partial class WeatherOverlay : Control
         var mapping = CreateWeatherPlaneMapping();
         if (mapping == null) return false;
         tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10): exact 2D
-        // rectangle vs projected voxel-cell clipping through the unified mapping.
+        // Vanilla Collision.SolidCollision(position - (5,5), 10, 10) via explicit
+        // 16px vanilla tile-index mapping: enumerate overlapped tile indices, map
+        // each 16x16 tile footprint back through the camera weather plane and clip
+        // it against local voxel cells.
         var cells = new List<Vector3I>(8);
-        mapping.CollectIntersectingCells(
+        mapping.CollectIntersectingCellsByTile(
             new Rect2(screenPoint - new Vector2(5f, 5f), new Vector2(10f, 10f)), cells);
         foreach (Vector3I cell in cells)
         {
@@ -1876,8 +1885,19 @@ public partial class WeatherOverlay : Control
             ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
 
     public Vector3I ProjectSnowRawScreenPointVoxelForTest(Vector2 screenPoint) =>
-        TryProjectSnowScreenPoint(screenPoint, out Vector3I cell)
+        TryProjectSnowRawScreenPoint(screenPoint, out Vector3I cell)
             ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+
+    public Godot.Collections.Array<Vector2I> SnowScreenPointVanillaTileForTest(
+        Vector2 screenPoint)
+    {
+        var result = new Godot.Collections.Array<Vector2I>();
+        var mapping = CreateWeatherPlaneMapping();
+        if (mapping != null && mapping.TryScreenPointToVanillaTile(screenPoint,
+                out Vector2I tile))
+            result.Add(tile);
+        return result;
+    }
 
     public Godot.Collections.Array<Vector3I> SnowScreenRectCellsForTest(Vector2 center,
         float width = 10f, float height = 10f)
@@ -1886,9 +1906,41 @@ public partial class WeatherOverlay : Control
         var mapping = CreateWeatherPlaneMapping();
         if (mapping == null) return result;
         var cells = new List<Vector3I>(8);
-        mapping.CollectIntersectingCells(
+        mapping.CollectIntersectingCellsByTile(
             new Rect2(center - new Vector2(width, height) * 0.5f,
                 new Vector2(width, height)), cells);
+        foreach (Vector3I cell in cells) result.Add(cell);
+        return result;
+    }
+
+    public Godot.Collections.Array<Vector2I> SnowScreenRectVanillaTilesForTest(
+        Vector2 center, float width = 10f, float height = 10f)
+    {
+        var result = new Godot.Collections.Array<Vector2I>();
+        var mapping = CreateWeatherPlaneMapping();
+        if (mapping == null) return result;
+        var tiles = new List<Vector2I>(6);
+        mapping.CollectVanillaTilesForScreenRect(
+            new Rect2(center - new Vector2(width, height) * 0.5f,
+                new Vector2(width, height)), tiles, clampToSolidCollisionRange: true);
+        foreach (Vector2I tile in tiles) result.Add(tile);
+        return result;
+    }
+
+    public Vector3I VanillaTileCellForTest(Vector2I tile)
+    {
+        var mapping = CreateWeatherPlaneMapping();
+        return mapping != null && mapping.TryVanillaTileToCell(tile, out Vector3I cell)
+            ? cell : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+    }
+
+    public Godot.Collections.Array<Vector3I> SnowCellsForVanillaTileForTest(Vector2I tile)
+    {
+        var result = new Godot.Collections.Array<Vector3I>();
+        var mapping = CreateWeatherPlaneMapping();
+        if (mapping == null) return result;
+        var cells = new List<Vector3I>(4);
+        mapping.CollectCellsForVanillaTile(tile, cells);
         foreach (Vector3I cell in cells) result.Add(cell);
         return result;
     }

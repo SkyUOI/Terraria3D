@@ -663,9 +663,13 @@ public partial class TerrariaSkyBackdrop : Node3D
         _material.SetShaderParameter("horizon_cloud_strength", HorizonCloudStrength);
     }
 
+    public int ActiveMoonStyleForTest => _activeMoonStyle;
+
     public void SetMoonStyle(int style)
     {
-        _activeMoonStyle = Math.Clamp(style, 0, _moons.Length - 1);
+        int clamped = Math.Clamp(style, 0, _moons.Length - 1);
+        if (clamped == _activeMoonStyle && _activeMoonStyle != 0) return;
+        _activeMoonStyle = clamped;
         if (_material != null && _moons[_activeMoonStyle] is { } tex)
             _material.SetShaderParameter("moon_texture", tex);
     }

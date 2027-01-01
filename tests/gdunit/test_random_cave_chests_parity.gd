@@ -141,14 +141,14 @@ func test_random_surface_cave_cabin_underworld_and_ocean_cave_chests() -> void:
 		_assert_chest_grounded(world, chest, str(key))
 
 	# 3. CaveHouse chests: one grounded chest inside each generated underground cabin.
-	# Compressed hashed cabin shells are bounded/clipped and skipped where a fixed structure
-	# or ocean strip overwrites them, so the intact count is below vanilla CaveHouseCount 35..40.
+	# Compressed hashed cabin shells search all interior corners to stay inside bounds and
+	# away from pots/LifeCrystals, matching vanilla CaveHouseCount 35..40.
 	var cabin_keys: Array = []
 	for key in chests.keys():
 		if str(key).begins_with("Cabin"):
 			cabin_keys.append(str(key))
 	assert_int(cabin_keys.size()).override_failure_message(
-		"Compressed hashed underground cabins must place chests, got %d" % cabin_keys.size()).is_between(20, 46)
+		"Compressed hashed underground cabins must place 35..40 chests, got %d" % cabin_keys.size()).is_between(35, 40)
 	for key in cabin_keys:
 		var chest = chests[key]
 		var index := _key_index(str(key), "Cabin")

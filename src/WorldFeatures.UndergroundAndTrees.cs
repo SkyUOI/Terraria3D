@@ -669,40 +669,56 @@ internal static partial class WorldFeatures
                 {
                     uint ch = Hash(cx, cy, cz);
                     if ((ch % 29u) != 0u) continue;
+                    if (IsNearUndergroundFixedSite(centerX, centerZ, 2)) continue;
+                    if (IsInsideAetherStructure(centerX, centerZ, 4)) continue;
+                    if (Math.Abs(centerX - DungeonCenterX) <= 60 && Math.Abs(centerZ - DungeonCenterZ) <= 40) continue;
                     int potLx = 12 + (int)((ch >> 8) % 7u);
                     int potLz = 12 + (int)((ch >> 16) % 7u);
-                    int lx = potLx >= 15 ? 11 : 18;
-                    int lz = potLz >= 15 ? 11 : 18;
-                    int x = (cx << 5) + lx;
-                    int z = (cz << 5) + lz;
+                    int preferredLx = potLx >= 15 ? 11 : 18;
+                    int preferredLz = potLz >= 15 ? 11 : 18;
                     int floorY = (cy << 4) + 4;
                     int y = floorY + 1;
-                    if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) continue;
-                    if (IsNearUndergroundFixedSite(centerX, centerZ, 10)) continue;
-                    if (IsInsideAetherStructure(centerX, centerZ, 12)) continue;
-                    if (Math.Abs(centerX - DungeonCenterX) <= 60 && Math.Abs(centerZ - DungeonCenterZ) <= 40) continue;
-                    bool cabinCellsActive = true;
-                    for (int dx = 0; dx < 2 && cabinCellsActive; dx++)
-                        for (int dz = 0; dz < 2; dz++)
-                        {
-                            int cellSurface = BiomeDetector.GetSurfaceHeight(x + dx, z + dz);
-                            int upperDepth = cellSurface - (y + 1);
-                            int supportDepth = cellSurface - (y - 1);
-                            if (upperDepth < 36 || supportDepth > 140)
+                    bool placed = false;
+                    for (int pass = 0; pass < 2 && !placed; pass++)
+                    {
+                        int minLx = pass == 0 ? preferredLx : 11;
+                        int maxLx = pass == 0 ? preferredLx : 18;
+                        int minLz = pass == 0 ? preferredLz : 11;
+                        int maxLz = pass == 0 ? preferredLz : 18;
+                        for (int lx = minLx; lx <= maxLx && !placed; lx++)
+                            for (int lz = minLz; lz <= maxLz; lz++)
                             {
-                                cabinCellsActive = false;
+                                if (pass == 1 && lx == preferredLx && lz == preferredLz) continue;
+                                if (potLx >= lx && potLx <= lx + 1 && potLz >= lz && potLz <= lz + 1) continue;
+                                int x = (cx << 5) + lx;
+                                int z = (cz << 5) + lz;
+                                if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) continue;
+                                bool cabinCellsActive = true;
+                                for (int dx = 0; dx < 2 && cabinCellsActive; dx++)
+                                    for (int dz = 0; dz < 2; dz++)
+                                    {
+                                        int cellSurface = BiomeDetector.GetSurfaceHeight(x + dx, z + dz);
+                                        int upperDepth = cellSurface - (y + 1);
+                                        int supportDepth = cellSurface - (y - 1);
+                                        if (upperDepth < 36 || supportDepth > 140)
+                                        {
+                                            cabinCellsActive = false;
+                                            break;
+                                        }
+                                    }
+                                if (!cabinCellsActive) continue;
+                                if (!IsValidChestFloor(x, y, z)) continue;
+                                int depth = surface - floorY;
+                                int rockDepth = GetRockLayerDepth(centerX, centerZ);
+                                bool deep = depth >= rockDepth;
+                                string biome = BiomeDetector.GetGenerationBiome(centerX, centerZ);
+                                string styleKey = biome == "Desert" ? "UndergroundDesert" : "Pyramid";
+                                string key = $"Cabin{result.Count}:{styleKey}";
+                                result.Add(new RandomChestSiteInfo(key, x, y, z, deep));
+                                placed = true;
                                 break;
                             }
-                        }
-                    if (!cabinCellsActive) continue;
-                    if (!IsValidChestFloor(x, y, z)) continue;
-                    int depth = surface - floorY;
-                    int rockDepth = GetRockLayerDepth(centerX, centerZ);
-                    bool deep = depth >= rockDepth;
-                    string biome = BiomeDetector.GetGenerationBiome(centerX, centerZ);
-                    string styleKey = biome == "Desert" ? "UndergroundDesert" : "Pyramid";
-                    string key = $"Cabin{result.Count}:{styleKey}";
-                    result.Add(new RandomChestSiteInfo(key, x, y, z, deep));
+                    }
                 }
             }
         }

@@ -219,6 +219,8 @@ public partial class BloodMoonFishingEnemy : Entity
             enemy.InitializeAi006BloodEel(worldPos);
             enemy.InitializeBloodEelTrail(worldPos);
         }
+        if (npcId == 620)
+            enemy.InitializeAi107Shark(worldPos);
         if (flying)
             enemy.CollisionMask = 0;
         main.Network?.TrackHostEntity(enemy);
@@ -314,6 +316,13 @@ public partial class BloodMoonFishingEnemy : Entity
         float dt = (float)delta;
         _animClock += dt;
         _model3d?.Update(dt);
+        if (NpcId == 620)
+        {
+            if (!_ai107SharkActive)
+                InitializeAi107Shark(GlobalPosition);
+            TickAi107Shark(dt);
+            return;
+        }
         _retargetTimer -= dt;
         if (_retargetTimer <= 1e-5f || _target == null || !GodotObject.IsInstanceValid(_target))
         {
@@ -550,6 +559,8 @@ public partial class BloodMoonFishingEnemy : Entity
         SpawnDust(2, DustColor(NpcId), 1.0f, 0.075f);
         if (NpcId == 619)
             _ai005SquidJustHit = true;
+        if (NpcId == 620)
+            _ai107SharkJustHit = true;
     }
 
     protected override bool ShouldPlayDefaultNpcHitSound => false;

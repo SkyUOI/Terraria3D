@@ -23,9 +23,12 @@ public partial class Boss
     private float _martianScrapTimer;
     private float _martianSweepOffsetX;
     private float _martianSweepDir = 1f;
+    private Ai075CoreState _saucerCore;
+    private readonly Ai075Events _saucerEvents = new();
 
     public bool IsMartianSaucerBoss => TypeId == "MartianSaucer";
     public int MartianSaucerState => _martianSaucerState;
+    public float MartianSaucerCoreRotation => _saucerCore.Rotation;
     public int MartianSaucerLoopTick => (int)Mathf.Floor(_martianLoopTicks);
     public bool MartianSaucerEnraged => _martianSaucerState == 2;
     public string LastMartianSaucerAttack { get; private set; } = string.Empty;
@@ -61,6 +64,7 @@ public partial class Boss
         IsFlying = true;
         Velocity = Vector3.Zero;
         _martianSaucerState = 0;
+        _saucerCore = new Ai075CoreState { Ai0 = 0, SpawnedParts = true };
         _martianLoopTicks = 0f;
         _martianSpinTicks = 0f;
         _martianLastAttackPhase = -1;
@@ -332,101 +336,239 @@ public partial class Boss
         MartianSaucerAttackCount++;
     }
 
+    private static int SaucerNextInt(int minInclusive, int maxExclusive) =>
+        GD.RandRange(minInclusive, maxExclusive - 1);
+
+    private static float SaucerNextFloat() => GD.Randf();
+
+    private static int SaucerPartUnitPartSide(int side) => side == 1 ? 1 : 0;
+
+    private (bool leftTurret, bool rightTurret, bool leftCannon, bool rightCannon)
+        MartianSaucerPartAliveFlags()
+    {
+        bool lt = false, rt = false, lc = false, rc = false;
+        foreach (var part in _parts)
+        {
+            if (part is not MartianSaucerPart sp || !GodotObject.IsInstanceValid(sp) ||
+                sp.IsDead || sp.IsQueuedForDeletion())
+                continue;
+            if (sp.IsTurret)
+            {
+                if (sp.IsRightSide) rt = true; else lt = true;
+            }
+            else
+            {
+                if (sp.IsRightSide) rc = true; else lc = true;
+            }
+        }
+        return (lt, rt, lc, rc);
+    }
+
     private void TickMartianSaucer(float dt)
     {
         if (!_martianSaucerInitialized) InitializeMartianSaucer();
         if (IsDead) return;
-        CheckMartianSaucerParts();
-        if (IsDead || _martianSaucerState == 3) return;
-
-        if (_martianSaucerState == 1)
+        const float px = Ai075Pixel;
+        bool hasPlayer = Player != null && GodotObject.IsInstanceValid(Player);
+        Vector3 playerCenter = hasPlayer
+            ? Player!.GlobalPosition + Vector3.Up * 0.8f
+            : GlobalPosition + Vector3.Down * 3f;
+        float bossCx = GlobalPosition.X / px;
+        float bossCy = -GlobalPosition.Y / px;
+        float targetCx = playerCenter.X / px;
+        float targetCy = -playerCenter.Y / px;
+        float distPx = new Vector2(targetCx - bossCx, targetCy - bossCy).Length();
+        var (leftTurret, rightTurret, leftCannon, rightCannon) = MartianSaucerPartAliveFlags();
+        bool allPartsDestroyed = !leftTurret && !rightTurret && !leftCannon && !rightCannon;
+        var coreCtx = new Ai075CoreContext
         {
-            _martianSpinTicks += dt * 60f;
-            Velocity = Vector3.Zero;
-            int spinFrame = 1 + ((int)(_martianSpinTicks / 10f) % 3);
-            MainSprite?.ShowFrame(Mathf.Clamp(spinFrame, 0, 3));
-            if (_martianSpinTicks >= 150f)
-            {
-                _martianSaucerState = 2;
-                _martianLoopTicks = 0f;
-                _martianLastAttackPhase = -1;
-                _martianScrapTimer = 0.3f;
-                LastMartianSaucerAttack = "Enraged";
-                MartianSaucerAttackCount++;
-                if (Player != null && GodotObject.IsInstanceValid(Player))
-                    _martianSweepDir = Player.GlobalPosition.X >= GlobalPosition.X ? 1f : -1f;
-                MainSprite?.ShowFrame(0);
-            }
+            ExpertMode = MainScene?.WorldDifficulty is "Expert" or "Master" or "Legendary",
+            TargetValid = hasPlayer,
+            TargetAlive = hasPlayer && !Player!.IsDead,
+            TargetDistancePx = distPx,
+            TargetRightOfBoss = targetCx > bossCx,
+            AllPartsDestroyed = allPartsDestroyed,
+            InWorldBounds = true,
+            BossCenterXPx = bossCx,
+            TargetCenterXPx = targetCx,
+        };
+        _saucerCore = StepAi075Core(_saucerCore, coreCtx, _saucerEvents);
+        _martianSaucerState = _saucerCore.Ai0;
+        _martianSpinTicks = _saucerCore.Ai1;
+        _martianLoopTicks = _saucerCore.Ai3;
+
+        if (_saucerEvents.CrashDeath)
+        {
+            DamageImmune = false;
+            _martianSaucerState = 3;
+            if (!IsDead && Health != null && !Health.IsDead)
+                Health.Kill();
             return;
         }
+        if (_saucerEvents.EnterSpin)
+        {
+            DamageImmune = false;
+            _martianSpinTicks = 0f;
+            LastMartianSaucerAttack = "Spin";
+            MartianSaucerAttackCount++;
+            MainSprite?.ShowFrame(1);
+        }
+        if (_saucerEvents.EnterEnraged)
+        {
+            DamageImmune = false;
+            _martianSaucerState = 2;
+            _martianLoopTicks = 0f;
+            _martianSweepOffsetX = 0f;
+            _martianSweepDir = targetCx >= bossCx ? 1f : -1f;
+            LastMartianSaucerAttack = "Enraged";
+            MartianSaucerAttackCount++;
+            MainSprite?.ShowFrame(0);
+        }
+        if (_saucerCore.Ai0 == 1)
+        {
+            DamageImmune = false;
+            Velocity = Vector3.Zero;
+            int spinFrame = 1 + ((int)(_saucerCore.Ai1 / 10f) % 3);
+            MainSprite?.ShowFrame(Mathf.Clamp(spinFrame, 0, 3));
+            return;
+        }
+        if (_saucerCore.Ai0 == -1 || _saucerCore.Ai0 == -2)
+        {
+            // NPC.cs 30520: screen velocity.Y -= 0.4 -> world upward climb.
+            GlobalPosition += Vector3.Up * (0.4f * px * 60f * dt);
+            Velocity = Vector3.Zero;
+            return;
+        }
+        if (_saucerCore.Ai0 == 3)
+            return;
 
-        if (_martianSaucerState == 0)
-            TickMartianSaucerNormal(dt);
-        else
-            TickMartianSaucerEnraged(dt);
+        // AI_075 body 392 + turrets 393 + cannons 394 append projectile events.
+        var bodyCtx = new Ai075BodyContext
+        {
+            CoreAlive = true,
+            CoreAi0 = _saucerCore.Ai0,
+            CoreAi3 = _saucerCore.Ai3,
+            CoreCenterXPx = bossCx,
+            CoreCenterYScreenPx = bossCy,
+            LeftTurretAlive = leftTurret,
+            RightTurretAlive = rightTurret,
+            LeftCannonAlive = leftCannon,
+            RightCannonAlive = rightCannon,
+        };
+        StepAi075Body(bodyCtx, _saucerEvents, SaucerNextInt, SaucerNextFloat);
+
+        foreach (var part in _parts)
+        {
+            if (part is not MartianSaucerPart sp || !GodotObject.IsInstanceValid(sp) ||
+                sp.IsDead || sp.IsQueuedForDeletion())
+                continue;
+            int side = sp.IsRightSide ? 1 : 0;
+            float partCx = sp.GlobalPosition.X / px;
+            float partCy = -sp.GlobalPosition.Y / px;
+            var state = new Ai075PartState
+            {
+                Ai2 = sp.Ai075Ai2,
+                Ai3 = sp.Ai075Ai3,
+                Rotation = sp.Ai075Rotation,
+            };
+            if (sp.IsTurret)
+            {
+                var tctx = new Ai075TurretContext
+                {
+                    CoreAi0 = _saucerCore.Ai0,
+                    CoreAi3 = _saucerCore.Ai3,
+                    CoreRotation = _saucerCore.Rotation,
+                    PartCenterXPx = partCx,
+                    PartCenterYScreenPx = partCy,
+                    TargetDeltaXPx = targetCx - partCx,
+                    TargetDeltaYScreenPx = targetCy - partCy,
+                };
+                state = StepAi075Turret(state, tctx, _saucerEvents, SaucerNextFloat);
+            }
+            else
+            {
+                var cctx = new Ai075CannonContext
+                {
+                    CoreAi0 = _saucerCore.Ai0,
+                    CoreAi3 = _saucerCore.Ai3,
+                    CoreRotation = _saucerCore.Rotation,
+                    Side = side,
+                    PartCenterXPx = partCx,
+                    PartCenterYScreenPx = partCy,
+                };
+                state = StepAi075Cannon(state, cctx, _saucerEvents, SaucerNextFloat);
+            }
+            sp.SetAi075PartState(state);
+        }
+
+        bool spawnedTurret = false;
+        bool spawnedCannon = false;
+        foreach (var shot in _saucerEvents.Projectiles)
+        {
+            Vector3 origin = new(shot.OriginXPx * px, -shot.OriginYScreenPx * px,
+                GlobalPosition.Z + 0.05f);
+            Vector3 velocity = new(shot.VelocityXPx * px * 60f,
+                -shot.VelocityYScreenPx * px * 60f, 0f);
+            int damage = MartianProjectileDamage(shot.DamageClassic, shot.DamageExpert);
+            switch (shot.ProjectileId)
+            {
+                case 447:
+                    SpawnMartianDeathrayHazard(damage);
+                    LastMartianSaucerAttack = _saucerCore.Ai0 == 2
+                        ? "EnragedDeathray" : "Deathray";
+                    MartianSaucerAttackCount++;
+                    break;
+                case 449:
+                    SpawnMartianSaucerProjectile("MartianSaucerLaser", origin, velocity,
+                        damage, "Projectile_449", 1, 0.075f, 0.28f, 3.6f);
+                    spawnedTurret = true;
+                    break;
+                case 448:
+                    SpawnMartianSaucerProjectile("MartianSaucerMissile", origin, velocity,
+                        damage, "Projectile_448", 6, 0.06f, 0.36f, 4.5f,
+                        homingDelay: 0.33f, homingTurnRate: 2.9f, homingSpeed: 19f);
+                    spawnedCannon = true;
+                    break;
+                case 450:
+                    SpawnMartianSaucerProjectile("MartianSaucerScrap", origin, velocity,
+                        damage, "Projectile_450", 5, 0.06f, 0.36f, 4.5f);
+                    MartianSaucerScrapSpawned++;
+                    PlayMartianSaucerAttackCue("Scrap");
+                    break;
+            }
+        }
+        if (spawnedTurret)
+        {
+            LastMartianSaucerAttack = "Turret";
+            MartianSaucerAttackCount++;
+            MartianSaucerTurretVolleys++;
+            PlayMartianSaucerAttackCue("Turret");
+        }
+        if (spawnedCannon)
+        {
+            LastMartianSaucerAttack = "Cannon";
+            MartianSaucerAttackCount++;
+            MartianSaucerCannonVolleys++;
+            PlayMartianSaucerAttackCue("Cannon");
+        }
+
+        if (_saucerCore.Ai0 == 0)
+            MoveMartianSaucerNormal(dt);
+        else if (_saucerCore.Ai0 == 2)
+            MoveMartianSaucerEnraged(dt, _saucerEvents.EnragedAttackPhase);
     }
 
-    private void TickMartianSaucerNormal(float dt)
+    private void MoveMartianSaucerNormal(float dt)
     {
-        float prevF = _martianLoopTicks;
-        _martianLoopTicks += dt * 60f;
-        if (_martianLoopTicks >= 600f)
-            _martianLoopTicks -= 600f;
-        int cur = (int)Mathf.Floor(_martianLoopTicks) % 600;
-        int phase = MartianState0AttackPhase(cur);
-
-        if (phase != _martianLastAttackPhase)
-        {
-            _martianLastAttackPhase = phase;
-            if (phase == 1)
-            {
-                LastMartianSaucerAttack = "Deathray";
-                MartianSaucerAttackCount++;
-                SpawnMartianDeathrayHazard(MartianProjectileDamage(50, 50));
-            }
-            else if (phase == 2)
-            {
-                LastMartianSaucerAttack = "Turret";
-                MartianSaucerAttackCount++;
-                _martianTurretTimer = 0f;
-            }
-            else if (phase == 3)
-            {
-                LastMartianSaucerAttack = "Cannon";
-                MartianSaucerAttackCount++;
-                _martianCannonTimer = 0f;
-            }
-        }
-
-        if (phase == 2)
-        {
-            _martianTurretTimer -= dt;
-            if (_martianTurretTimer <= 0f)
-            {
-                _martianTurretTimer += 6f / 60f;
-                FireMartianTurretVolley();
-            }
-        }
-        else if (phase == 3)
-        {
-            _martianCannonTimer -= dt;
-            if (_martianCannonTimer <= 0f)
-            {
-                _martianCannonTimer += 20f / 60f;
-                FireMartianCannonVolley();
-            }
-        }
-
-        TickMartianScrap(dt, phase != 0);
-
-        // Hover ~250 px above the player; during the deathray window the saucer sweeps
-        // horizontally across the player at 3.5 px/tick like vanilla ai[0] == 0 (num1171 1).
+        int phase = Ai075NormalPhaseForTick(_saucerCore.Ai3);
         Vector3 playerPos = Player != null && GodotObject.IsInstanceValid(Player)
             ? Player.GlobalPosition : GlobalPosition - Vector3.Up * 5f;
-        float speed;
         float targetY = 5.5f + Mathf.Sin(_specialTimer * 1.8f) * 0.25f;
+        float speed;
         if (phase == 1)
         {
+            if (_saucerCore.Ai2 != 0f)
+                _martianSweepDir = _saucerCore.Ai2 > 0f ? 1f : -1f;
             _martianSweepOffsetX += _martianSweepDir * 6.2f * dt;
             if (Mathf.Abs(_martianSweepOffsetX) > 7.2f)
             {
@@ -438,42 +580,20 @@ public partial class Boss
         else
         {
             _martianSweepOffsetX = Mathf.MoveToward(_martianSweepOffsetX, 0f, 4.5f * dt);
-            if (phase is 2 or 3)
+            if (phase is 3 or 4 or 5)
                 targetY += Mathf.Sin(_specialTimer * 2.4f) * 0.2f;
             speed = 7.5f;
         }
-        Vector3 target = playerPos + new Vector3(_martianSweepOffsetX, targetY, 0f);
-        MoveMartianSaucerToward(target, speed, dt);
+        MoveMartianSaucerToward(playerPos + new Vector3(_martianSweepOffsetX, targetY, 0f),
+            speed, dt);
         MainSprite?.ShowFrame(0);
     }
 
-    private void TriggerMartianEnragedDeathray()
+    private void MoveMartianSaucerEnraged(float dt, int attackPhase)
     {
-        LastMartianSaucerAttack = "EnragedDeathray";
-        MartianSaucerAttackCount++;
-        SpawnMartianDeathrayHazard(MartianProjectileDamage(80, 80));
-    }
-
-    private void TickMartianSaucerEnraged(float dt)
-    {
-        float prevF = _martianLoopTicks;
-        _martianLoopTicks += dt * 60f;
-        while (_martianLoopTicks >= 3600f)
-            _martianLoopTicks -= 3600f;
-        int prev = (int)Mathf.Floor(prevF) % 3600;
-        int cur = (int)Mathf.Floor(_martianLoopTicks) % 3600;
-        int prevFire = prev < 60 ? -1 : (prev - 60) / 120;
-        int curFire = cur < 60 ? -1 : (cur - 60) / 120;
-        if (curFire > prevFire)
-        {
-            if (Player != null && GodotObject.IsInstanceValid(Player))
-                _martianSweepDir = Player.GlobalPosition.X >= GlobalPosition.X ? 1f : -1f;
-            TriggerMartianEnragedDeathray();
-        }
-
-        bool attacking = cur % 120 >= 60;
-        TickMartianScrap(dt, true);
-
+        if (_saucerCore.Ai2 != 0f)
+            _martianSweepDir = _saucerCore.Ai2 > 0f ? 1f : -1f;
+        bool attacking = attackPhase == 1;
         Vector3 playerPos = Player != null && GodotObject.IsInstanceValid(Player)
             ? Player.GlobalPosition : GlobalPosition - Vector3.Up * 5f;
         float targetY = 5.7f + Mathf.Sin(_specialTimer * 2.1f) * 0.32f;
@@ -492,11 +612,19 @@ public partial class Boss
         }
         else
         {
+            _martianSweepOffsetX = Mathf.MoveToward(_martianSweepOffsetX, 0f, 4f * dt);
             target = playerPos + new Vector3(_martianSweepDir * 5.0f, targetY, 0f);
             speed = 9.0f;
         }
         MoveMartianSaucerToward(target, speed, dt);
         MainSprite?.ShowFrame(0);
+    }
+
+    private void TriggerMartianEnragedDeathray()
+    {
+        LastMartianSaucerAttack = "EnragedDeathray";
+        MartianSaucerAttackCount++;
+        SpawnMartianDeathrayHazard(MartianProjectileDamage(80, 80));
     }
 
     /// <summary>Test/showcase helper: force a specific Martian Saucer attack immediately.</summary>
@@ -512,6 +640,7 @@ public partial class Boss
                 if (_martianSaucerState == 0)
                 {
                     _martianLoopTicks = 20f;
+                    _saucerCore.Ai3 = 20f;
                     _martianLastAttackPhase = 1;
                 }
                 LastMartianSaucerAttack = "Deathray";
@@ -523,6 +652,7 @@ public partial class Boss
                 if (_martianSaucerState == 0)
                 {
                     _martianLoopTicks = 280f;
+                    _saucerCore.Ai3 = 280f;
                     _martianLastAttackPhase = 2;
                 }
                 LastMartianSaucerAttack = "Turret";
@@ -535,6 +665,7 @@ public partial class Boss
                 if (_martianSaucerState == 0)
                 {
                     _martianLoopTicks = 440f;
+                    _saucerCore.Ai3 = 440f;
                     _martianLastAttackPhase = 3;
                 }
                 LastMartianSaucerAttack = "Cannon";
@@ -561,6 +692,7 @@ public partial class Boss
                 if (_martianSaucerState == 0)
                 {
                     _martianLoopTicks = 280f;
+                    _saucerCore.Ai3 = 280f;
                     _martianLastAttackPhase = 2;
                 }
                 LastMartianSaucerAttack = "Turret";
@@ -575,7 +707,10 @@ public partial class Boss
     public void SkipMartianSaucerSpinForTest()
     {
         if (_martianSaucerState == 1)
+        {
             _martianSpinTicks = 150f;
+            _saucerCore.Ai1 = 150f;
+        }
     }
 
     /// <summary>Test/showcase helper: destroy all parts and jump straight to the enraged phase.</summary>
@@ -593,6 +728,7 @@ public partial class Boss
             }
         }
         _martianSaucerState = 2;
+        _saucerCore = new Ai075CoreState { Ai0 = 2, SpawnedParts = true };
         _martianLoopTicks = 0f;
         _martianLastAttackPhase = -1;
         _martianSpinTicks = 150f;

@@ -12,6 +12,17 @@ public partial class MartianSaucerPart : BossPart
 {
     public bool IsTurret { get; set; }
     public bool IsRightSide { get; set; }
+    /// <summary>Vanilla turret/cannon AI_075 ai[2] aim angle and ai[3] core timer.</summary>
+    public float Ai075Ai2 { get; set; }
+    public float Ai075Ai3 { get; set; }
+    public float Ai075Rotation { get; set; }
+
+    public void SetAi075PartState(Boss.Ai075PartState state)
+    {
+        Ai075Ai2 = state.Ai2;
+        Ai075Ai3 = state.Ai3;
+        Ai075Rotation = state.Rotation;
+    }
 
     public override void _Ready()
     {
@@ -24,12 +35,12 @@ public partial class MartianSaucerPart : BossPart
     protected override void TickPart(float dt)
     {
         if (OwnerBoss == null || OwnerBoss.TypeId != "MartianSaucer") return;
-        float side = IsRightSide ? 1f : -1f;
-        float offsetX = (IsTurret ? 60f : 49f) * 0.03125f * side;
-        float offsetY = (IsTurret ? -29f : 13f) * 0.03125f;
-        float phase = (IsRightSide ? 0f : Mathf.Pi) + (IsTurret ? 0f : 1.2f);
-        float bob = Mathf.Sin(_partClock * 2.2f + phase) * 0.05f;
-        GlobalPosition = OwnerBoss.GlobalPosition + new Vector3(offsetX, offsetY + bob, 0.35f);
+        int side = IsRightSide ? 1 : 0;
+        var (offsetX, offsetY, _) = Boss.Ai075PartOffset(
+            IsTurret ? Boss.Ai075PartKind.Turret : Boss.Ai075PartKind.Cannon,
+            side, OwnerBoss.MartianSaucerCoreRotation);
+        const float px = Boss.Ai075Pixel;
+        GlobalPosition = OwnerBoss.GlobalPosition + new Vector3(offsetX * px, -offsetY * px, 0.35f);
         Velocity = Vector3.Zero;
     }
 

@@ -331,7 +331,8 @@ func test_pick_speed_equipment_cooldowns_animation_and_reach() -> void:
 	assert_bool(absf(float(player.PickSpeedMultiplier) - 0.8) < 0.0001).override_failure_message(
 		"Mining Shirt + Pants should give pickSpeed 0.8, got %f" % float(player.PickSpeedMultiplier)).is_true()
 
-	# Upgraded Mining Body + Legs: -0.1 each; Prospector Helmet head gives no pickSpeed.
+	# Upgraded Mining Body + Legs: -0.1 each; the full Prospector set (head 5588,
+	# body 5589, legs 5590) adds the vanilla ArmorSetBonuses.Mining -0.1 set bonus.
 	player.ClearEquippedGear()
 	player.GiveItem("UpgradedMiningBody", 1)
 	assert_bool(player.EquipSelectedArmor("UpgradedMiningBody")).is_true()
@@ -339,8 +340,8 @@ func test_pick_speed_equipment_cooldowns_animation_and_reach() -> void:
 	assert_bool(player.EquipSelectedArmor("UpgradedMiningLegs")).is_true()
 	player.GiveItem("UpgradedMiningHead", 1)
 	assert_bool(player.EquipSelectedArmor("UpgradedMiningHead")).is_true()
-	assert_bool(absf(float(player.PickSpeedMultiplier) - 0.8) < 0.0001).override_failure_message(
-		"Upgraded Mining Body + Legs should give pickSpeed 0.8").is_true()
+	assert_bool(absf(float(player.PickSpeedMultiplier) - 0.7) < 0.0001).override_failure_message(
+		"Upgraded Mining Body + Legs + Head full set should give pickSpeed 0.7, got %f" % float(player.PickSpeedMultiplier)).is_true()
 
 	# Ancient Chisel / Hand Of Creation each grant chiselSpeed -0.25 once (non-stacking).
 	player.ClearEquippedGear()

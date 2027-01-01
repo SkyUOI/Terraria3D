@@ -34,6 +34,7 @@ const SETS := {
 			"BeeBreastplate": {"icon": 2362, "stats": {"defense": 5, "max_minions": 1, "summon_dmg": 0.04}},
 			"BeeGreaves": {"icon": 2363, "stats": {"defense": 4, "summon_dmg": 0.05}},
 		},
+		"set_bonus": {"summon_dmg": 0.10},
 	},
 	"Necro": {
 		"order": ["NecroHelmet", "NecroBreastplate", "NecroGreaves"],
@@ -42,6 +43,7 @@ const SETS := {
 			"NecroBreastplate": {"icon": 152, "stats": {"defense": 7, "ranged_dmg": 0.05}},
 			"NecroGreaves": {"icon": 153, "stats": {"defense": 6, "ranged_dmg": 0.05}},
 		},
+		"set_bonus": {"ranged_crit": 10},
 	},
 	"Obsidian": {
 		"order": ["ObsidianHelm", "ObsidianShirt", "ObsidianPants"],
@@ -50,6 +52,7 @@ const SETS := {
 			"ObsidianShirt": {"icon": 3267, "stats": {"defense": 6, "max_minions": 1}},
 			"ObsidianPants": {"icon": 3268, "stats": {"defense": 5, "summon_dmg": 0.08}},
 		},
+		"set_bonus": {"summon_dmg": 0.15, "whip_range": 0.30},
 	},
 	"Spooky": {
 		"order": ["SpookyHelmet", "SpookyBreastplate", "SpookyLeggings"],
@@ -58,6 +61,7 @@ const SETS := {
 			"SpookyBreastplate": {"icon": 1833, "stats": {"defense": 11, "max_minions": 2, "summon_dmg": 0.11}},
 			"SpookyLeggings": {"icon": 1834, "stats": {"defense": 10, "speed": 0.2, "max_minions": 1, "summon_dmg": 0.11}},
 		},
+		"set_bonus": {"summon_dmg": 0.25},
 	},
 	"Tiki": {
 		"order": ["TikiMask", "TikiShirt", "TikiPants"],
@@ -66,6 +70,7 @@ const SETS := {
 			"TikiShirt": {"icon": 1160, "stats": {"defense": 17, "max_minions": 1, "summon_dmg": 0.1}},
 			"TikiPants": {"icon": 1161, "stats": {"defense": 12, "max_minions": 1, "summon_dmg": 0.1}},
 		},
+		"set_bonus": {"max_minions": 1, "whip_range": 0.20},
 	},
 	"Fossil": {
 		"order": ["FossilHelm", "FossilShirt", "FossilPants"],
@@ -147,6 +152,9 @@ func _close(actual: float, expected: float, message: String, epsilon: float = 0.
 
 func _sum_stats(set_data: Dictionary) -> Dictionary:
 	var total := {}
+	var set_bonus: Dictionary = set_data.get("set_bonus", {})
+	for key in set_bonus:
+		total[key] = set_bonus[key]
 	for piece in set_data["order"]:
 		var stats: Dictionary = set_data["pieces"][piece]["stats"]
 		for key in stats:

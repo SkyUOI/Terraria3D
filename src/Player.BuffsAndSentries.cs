@@ -204,7 +204,8 @@ public partial class Player
     /// and Player.CapAttackSpeeds caps the total at 3x.
     /// </summary>
     public float WhipSpeedBonus => (Buffs.HasBuff("SwordWhip") ? 0.25f : 0f) +
-        (Buffs.HasBuff("ScytheWhip") ? 0.35f : 0f) + (Buffs.HasBuff("ThornWhip") ? 0.12f : 0f);
+        (Buffs.HasBuff("ScytheWhip") ? 0.35f : 0f) + (Buffs.HasBuff("ThornWhip") ? 0.12f : 0f) +
+        (Equipment.HasObsidianOutlawSet ? 0.15f : 0f);
     public float WhipSpeedMultiplier => MathF.Min(3f, 1f + WhipSpeedBonus);
     public float LifeRegenBonus => Equipment.TotalLifeRegenBonus;
     public float ManaCostMultiplier => Mathf.Max(0.05f, 1f - Equipment.TotalManaCostReduction);

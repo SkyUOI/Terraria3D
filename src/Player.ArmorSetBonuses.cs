@@ -59,6 +59,14 @@ public partial class Player
     public bool HasPalladiumSetEquipped => Equipment.HasPalladiumSet;
     public bool HasOrichalcumSetEquipped => Equipment.HasOrichalcumSet;
     public bool HasTitaniumSetEquipped => Equipment.HasTitaniumSet;
+    public bool HasTikiSetEquipped => Equipment.HasTikiSet;
+    public bool HasSpookySetEquipped => Equipment.HasSpookySet;
+    public bool HasBeeSetEquipped => Equipment.HasBeeSet;
+    public bool HasObsidianOutlawSetEquipped => Equipment.HasObsidianOutlawSet;
+    public bool HasJungleSetEquipped => Equipment.HasJungleSet;
+    public bool HasNecroSetEquipped => Equipment.HasNecroSet;
+    public bool HasFossilSetEquipped => Equipment.HasFossilSet;
+    public bool HasMiningSetEquipped => Equipment.HasMiningSet;
 
     public int HardmodeArmorPalladiumProcs { get; private set; }
     public int HardmodeArmorOrichalcumPetalsSpawned { get; private set; }

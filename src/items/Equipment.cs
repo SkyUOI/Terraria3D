@@ -257,6 +257,8 @@ public class Equipment
                 reduction += 0.1f;
             if (HasChiselSpeed)
                 reduction += 0.25f;
+            if (HasMiningSet)
+                reduction += 0.1f;
             if (SkyStoneActive)
                 reduction += 0.15f;
             return reduction;
@@ -316,7 +318,8 @@ public class Equipment
     public float TotalRangedDamageBonus => ComputeBonusExcludingQuivers(i => i.RangedDamageBonus) +
         (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + (SkyStoneActive ? 0.10f : 0f);
     public int TotalRangedCritBonus => ComputeBonus(i => i.RangedCritBonus) +
-        (HasHarpyCharm ? 5 : 0) + (HasSharpBarb ? 8 : 0) + (SkyStoneActive ? 2 : 0) +
+        (HasHarpyCharm ? 5 : 0) + (HasSharpBarb ? 8 : 0) + (HasNecroSet ? 10 : 0) +
+        (SkyStoneActive ? 2 : 0) +
         _buffEffects.CritBonus + AccessoryPrefixCritBonus;
     public float TotalMagicDamageBonus => ComputeBonus(i => i.MagicDamageBonus) + (HasPumpkinSet ? 0.10f : 0f) + _buffEffects.DamageMultiplier + _buffEffects.MagicDamageBonus + (SkyStoneActive ? 0.10f : 0f);
     public int TotalMagicCritBonus => ComputeBonus(i => i.MagicCritBonus) + (HasWizardRobeSet ? 10 : 0) + _buffEffects.CritBonus + AccessoryPrefixCritBonus + (SkyStoneActive ? 2 : 0);
@@ -471,18 +474,23 @@ public class Equipment
         HasAccessory("StarCloak") ? "StarCloak" : null;
 
     public float TotalSummonDamageBonus => ComputeBonus(i => i.SummonDamageBonus) + (HasDd2Accessory ? 0.10f : 0f) +
-        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) + _buffEffects.DamageMultiplier +
+        (HasPumpkinSet ? 0.10f : 0f) + (HasSpiderSet ? 0.12f : 0f) +
+        (HasSpookySet ? 0.25f : 0f) + (HasBeeSet ? 0.10f : 0f) +
+        (HasObsidianOutlawSet ? 0.15f : 0f) + _buffEffects.DamageMultiplier +
         _buffEffects.SummonDamageBonus + (SkyStoneActive ? 0.10f : 0f);
-    public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus) + _buffEffects.MaxMinionsBonus;
+    public int TotalMaxMinionsBonus => ComputeBonus(i => i.MaxMinionsBonus) + (HasTikiSet ? 1 : 0) +
+        _buffEffects.MaxMinionsBonus;
     public int TotalMaxTurretsBonus => ComputeBonus(i => i.MaxTurretsBonus) +
         (HasDd2Accessory ? 1 : 0) + (HasAnyDd2FullSet ? 1 : 0);
-    public float TotalWhipRangeBonus => ComputeBonus(i => i.WhipRangeBonus);
+    public float TotalWhipRangeBonus => ComputeBonus(i => i.WhipRangeBonus) +
+        (HasTikiSet ? 0.2f : 0f) + (HasObsidianOutlawSet ? 0.3f : 0f);
     public float TotalManaCostReduction => ComputeBonus(i => i.ManaCostReduction) +
         (HasCobaltCasterSet ? 0.14f : 0f) +
         (HasMythrilCasterSet ? 0.17f : 0f) +
-        (HasAdamantiteCasterSet ? 0.19f : 0f);
+        (HasAdamantiteCasterSet ? 0.19f : 0f) +
+        (HasJungleSet ? 0.16f : 0f);
     public float TotalAmmoSaveChance => ComputeBonusExcludingQuivers(i => i.AmmoSaveChance) +
-        (HasCobaltRangedSet || HasMythrilRangedSet ? 0.20f : 0f) +
+        (HasCobaltRangedSet || HasMythrilRangedSet || HasFossilSet ? 0.20f : 0f) +
         (HasAdamantiteRangedSet ? 0.25f : 0f) +
         _buffEffects.AmmoSaveChance;
 
@@ -639,6 +647,43 @@ public class Equipment
         BodyArmor?.ItemId == "NebulaBreastplate" && LegsArmor?.ItemId == "NebulaLeggings";
     public bool HasStardustSet => HeadArmor?.ItemId == "StardustHelmet" &&
         BodyArmor?.ItemId == "StardustBreastplate" && LegsArmor?.ItemId == "StardustLeggings";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Tiki (1159, 1160, 1161).</summary>
+    public bool HasTikiSet => HeadArmor?.ItemId == "TikiMask" &&
+        BodyArmor?.ItemId == "TikiShirt" && LegsArmor?.ItemId == "TikiPants";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Spooky (1832, 1833, 1834).</summary>
+    public bool HasSpookySet => HeadArmor?.ItemId == "SpookyHelmet" &&
+        BodyArmor?.ItemId == "SpookyBreastplate" && LegsArmor?.ItemId == "SpookyLeggings";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Bee (2361, 2362, 2363).</summary>
+    public bool HasBeeSet => HeadArmor?.ItemId == "BeeHeadgear" &&
+        BodyArmor?.ItemId == "BeeBreastplate" && LegsArmor?.ItemId == "BeeGreaves";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.ObsidianOutlaw (3266, 3267, 3268).</summary>
+    public bool HasObsidianOutlawSet => HeadArmor?.ItemId == "ObsidianHelm" &&
+        BodyArmor?.ItemId == "ObsidianShirt" && LegsArmor?.ItemId == "ObsidianPants";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Jungle (head/body/legs accept normal 228/229/230 or Ancient Cobalt 960/961/962 per slot).</summary>
+    public bool HasJungleSet =>
+        (HeadArmor?.ItemId is "JungleHat" or "AncientCobaltHelmet") &&
+        (BodyArmor?.ItemId is "JungleShirt" or "AncientCobaltBreastplate") &&
+        (LegsArmor?.ItemId is "JunglePants" or "AncientCobaltLeggings");
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Necro (head 151 or 959 AncientNecroHelmet, body 152, legs 153).</summary>
+    public bool HasNecroSet =>
+        (HeadArmor?.ItemId is "NecroHelmet" or "AncientNecroHelmet") &&
+        BodyArmor?.ItemId == "NecroBreastplate" && LegsArmor?.ItemId == "NecroGreaves";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Fossil (3374, 3375, 3376).</summary>
+    public bool HasFossilSet => HeadArmor?.ItemId == "FossilHelm" &&
+        BodyArmor?.ItemId == "FossilShirt" && LegsArmor?.ItemId == "FossilPants";
+
+    /// <summary>Vanilla ArmorSetBonuses.Benefits.Mining (head 88/5588/4008, body 410/5589, legs 411/5590).</summary>
+    public bool HasMiningSet =>
+        (HeadArmor?.ItemId is "MiningHelmet" or "UpgradedMiningHead" or "UltrabrightHelmet") &&
+        (BodyArmor?.ItemId is "MiningShirt" or "UpgradedMiningBody") &&
+        (LegsArmor?.ItemId is "MiningPants" or "UpgradedMiningLegs");
 
     /// <summary>Vanilla ArmorSetBonuses.Benefits.Cobalt*/Mythril*/Adamantite* (ArmorSetBonuses.cs 499-507).</summary>
     public bool HasCobaltSet => BodyArmor?.ItemId == "CobaltBreastplate" &&

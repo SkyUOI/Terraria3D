@@ -116,6 +116,8 @@ public partial class Enemy
         public bool HasScarecrowHop;
         public bool HasSpinningNutcrackerSpeed;
         public bool HasMartianRanged;
+        public bool HasPirateRanged;
+        public int PirateRangedTypeId;
         public bool HasMartianEngineer;
         public bool HasMartianCloseJump;
         public bool HasGigaZapper;
@@ -156,6 +158,8 @@ public partial class Enemy
         public bool WasWet; // ZombieMerman 586 was swimming last tick
         public bool TransformationTriggered; // Lihzahrd 198 -> LihzahrdCrawler 199
         public float LocalAi1; // DesertScorpionWalk 530 wall-transform cooldown
+        public float LocalAi2; // Pirate Captain 216 burst count >=20 heavy gate
+        public bool PirateRangedHeavyShot;
         public bool WallTransformRequested; // 530 -> DesertScorpionWall 531
         public bool ChaosTeleportRequested;
         public bool MedusaGazeApplied;
@@ -302,6 +306,11 @@ public partial class Enemy
         // attack start/fire aim vector (NPC.cs 50083 / 50309).
         public Vector2 StargazerAimJitterPx;
         public bool StargazerTargetHidden;
+        public bool PirateTargetHidden;
+        public int PirateStartJitterXPx;
+        public int PirateStartJitterYScreenPx;
+        public int PirateFireJitterXPx;
+        public int PirateFireJitterYScreenPx;
     }
 
     public const float Ai003FighterPixel = 0.03125f;
@@ -814,6 +823,8 @@ public partial class Enemy
     public float Ai003DoorProgressPerPush => _ai003FighterProfile.DoorProgressPerPush;
     public bool Ai003GoblinArmyDayExempt => _ai003FighterProfile.GoblinArmyDayExempt;
     public bool Ai003PirateInvasionDayExempt => _ai003FighterProfile.PirateInvasionDayExempt;
+    public bool Ai003HasPirateRanged => _ai003FighterProfile.HasPirateRanged;
+    public int Ai003PirateRangedTypeId => _ai003FighterProfile.PirateRangedTypeId;
     public Vector3 Ai003FighterDisplayVelocity => _ai003FighterDisplayVelocity;
     public int Ai003LihzahrdTransforms => _ai003FighterLihzahrdTransforms;
     public int Ai003DesertScorpionWallTransforms =>
@@ -902,6 +913,8 @@ public partial class Enemy
             bool scarecrowHop = false,
             bool spinningNutcrackerSpeed = false,
             bool martianRanged = false,
+            bool pirateRanged = false,
+            int pirateRangedTypeId = 0,
             bool martianEngineer = false,
             bool martianCloseJump = false,
             bool gigaZapper = false,
@@ -975,6 +988,8 @@ public partial class Enemy
                 HasScarecrowHop = scarecrowHop,
                 HasSpinningNutcrackerSpeed = spinningNutcrackerSpeed,
                 HasMartianRanged = martianRanged,
+                HasPirateRanged = pirateRanged,
+                PirateRangedTypeId = pirateRangedTypeId,
                 HasMartianEngineer = martianEngineer,
                 HasMartianCloseJump = martianCloseJump,
                 HasGigaZapper = gigaZapper,
@@ -1309,6 +1324,26 @@ public partial class Enemy
             "PirateEnemy_212" => P(2f, pirateInvasionDayExempt: true),
             "PirateEnemy_213" => P(3f, lamiaSteering: true,
                 pirateInvasionDayExempt: true),
+
+            // Pirate invasion ranged crew (NPC.cs 9588-9624, 49828-50427):
+            // Deadeye 214 2/.09/.8 cycle50 fire25 speed10 proj180 25 dmg;
+            // Crossbower 215 1.5/.08/.8 cycle90 fire45 speed14 proj82 35 dmg;
+            // Captain 216 1/.07/.8 cycle9 normal (speed9 proj180 30) then
+            // localAI2>=20 heavy cycle180-20*localAI3 min60 (speed15 proj240
+            // 100 dmg). flag8=false (no door push), day-discouraged normally,
+            // Pirate invasionType 3 exempt, busy action while drawing.
+            "PirateEnemy_214" => P(2f, doorPushAllowed: false,
+                accel: 0.09f, drag: 0.8f, pirateRanged: true,
+                pirateRangedTypeId: 214, pirateInvasionDayExempt: true,
+                martianBusyAction: true, skipStuckWhileAttacking: true),
+            "PirateEnemy_215" => P(1.5f, doorPushAllowed: false,
+                accel: 0.08f, drag: 0.8f, pirateRanged: true,
+                pirateRangedTypeId: 215, pirateInvasionDayExempt: true,
+                martianBusyAction: true, skipStuckWhileAttacking: true),
+            "PirateEnemy_216" => P(1f, doorPushAllowed: false,
+                accel: 0.07f, drag: 0.8f, pirateRanged: true,
+                pirateRangedTypeId: 216, pirateInvasionDayExempt: true,
+                martianBusyAction: true, skipStuckWhileAttacking: true),
 
             // Rock Golem 631: 1.5-branch override 0.9 px/tick, accel .07,
             // drag .8, flag8=false; ai[2] 0..100 charge/rock state machine,

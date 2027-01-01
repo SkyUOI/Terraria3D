@@ -581,6 +581,8 @@ public partial class PirateEnemy : enemies.Enemy
         AttackCount++;
     }
 
+    public void NotifyPirateAiAttackFired() => AttackCount++;
+
     /// <summary>Test/showcase helper: fire the normal projectile immediately.</summary>
     public void ForceAttackNowForTest()
     {

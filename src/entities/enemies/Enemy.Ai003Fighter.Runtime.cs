@@ -869,7 +869,8 @@ public partial class Enemy
             _ai003FighterProfile.HasSwampThing ||
             _ai003FighterProfile.HasMedusa ||
             _ai003FighterProfile.HasGnome ||
-            _ai003FighterProfile.HasRockGolem)
+            _ai003FighterProfile.HasRockGolem ||
+            _ai003FighterProfile.HasPirateRanged)
         {
             if (targetValid && target != null)
             {
@@ -976,6 +977,16 @@ public partial class Enemy
             gnomeCeilingBlocked = Ai003GnomeCeilingBlocked(main, halfHeight);
         }
 
+        int pirateFireJitterX = 0;
+        int pirateFireJitterY = 0;
+        if (_ai003FighterProfile.HasPirateRanged)
+        {
+            int range = PirateFireJitterRange(
+                _ai003FighterProfile.PirateRangedTypeId,
+                _ai003FighterState.LocalAi2 >= 20f);
+            pirateFireJitterX = GD.RandRange(-range, range);
+            pirateFireJitterY = GD.RandRange(-range, range);
+        }
         var ctx = new Ai003FighterContext
         {
             TargetHeading = targetHeading,
@@ -1031,6 +1042,14 @@ public partial class Enemy
             TargetHasStoned = targetHasStoned,
             TargetCreativeGodMode = targetCreativeGodMode,
             RemixWorld = WorldPlan.RemixTerrainActive,
+            PirateTargetHidden = targetValid && target != null &&
+                target.Stealth <= 0.0001f && target.UseCooldownRemaining <= 0f,
+            PirateStartJitterXPx = _ai003FighterProfile.HasPirateRanged
+                ? GD.RandRange(-40, 40) : 0,
+            PirateStartJitterYScreenPx = _ai003FighterProfile.HasPirateRanged
+                ? GD.RandRange(-40, 40) : 0,
+            PirateFireJitterXPx = pirateFireJitterX,
+            PirateFireJitterYScreenPx = pirateFireJitterY,
             GnomeShouldTurnToStone = gnomeShouldTurnToStone,
             GnomeGroundSolid = gnomeGroundSolid,
             GnomeFurnitureFits = gnomeFurnitureFits,
@@ -1090,7 +1109,9 @@ public partial class Enemy
         ApplyAi003VisualAlpha();
         if (_ai003FighterState.ShotTriggered && main?.SpawnManager != null)
         {
-            if (_ai003FighterProfile.HasNailheadVolley)
+            if (_ai003FighterProfile.HasPirateRanged)
+                SpawnAi003PirateRangedShot(main);
+            else if (_ai003FighterProfile.HasNailheadVolley)
                 SpawnAi003NailheadVolley(main);
             else if (_ai003FighterProfile.HasEyezor)
                 SpawnAi003EyezorShot(main);
@@ -1359,6 +1380,77 @@ public partial class Enemy
         spawner.SpawnMinion("ChatteringTeethBomb", Ai003ClownSpitOrigin());
         if (Ai003ChatteringTeethBombCount() > before)
             _ai003FighterClownTeethSpawned++;
+    }
+
+    private static int PirateFireJitterRange(int pirateTypeId, bool captainHeavy)
+    {
+        if (pirateTypeId == 214) return 45;
+        if (pirateTypeId == 215) return 40;
+        if (pirateTypeId == 216 && !captainHeavy) return 50;
+        return 40;
+    }
+
+    private void SpawnAi003PirateRangedShot(Main main)
+    {
+        var spawner = main.SpawnManager;
+        if (spawner == null) return;
+        int ptype = _ai003FighterProfile.PirateRangedTypeId;
+        bool heavy = _ai003FighterState.PirateRangedHeavyShot;
+        string sprite;
+        int baseDamage;
+        if (ptype == 214)
+        {
+            sprite = "Projectile_180";
+            baseDamage = 25;
+        }
+        else if (ptype == 215)
+        {
+            sprite = "Projectile_82";
+            baseDamage = 35;
+        }
+        else
+        {
+            sprite = heavy ? "Projectile_240" : "Projectile_180";
+            baseDamage = heavy ? 100 : 30;
+        }
+        string difficulty = main.WorldDifficulty ?? "Classic";
+        float projMult = difficulty switch
+        {
+            "Journey" => 0.5f,
+            "Expert" => 2f,
+            "Master" or "Legendary" => 3f,
+            _ => 1f,
+        };
+        int damage = System.Math.Max(1, (int)(baseDamage * projMult));
+        Vector3 velocityPx = _ai003FighterState.RangedShotVelocityPx;
+        Vector3 origin = GlobalPosition +
+            _ai003FighterState.RangedShotOffsetPx * Ai003FighterPixel;
+        Vector3 worldVelocity = velocityPx * (Ai003FighterPixel * 60f);
+        Color color = sprite == "Projectile_240"
+            ? new Color(0.45f, 0.45f, 0.48f)
+            : new Color(1f, 0.62f, 0.28f);
+        float radius = sprite == "Projectile_240" ? 0.42f
+            : sprite == "Projectile_82" ? 0.3f : 0.26f;
+        float pixel = sprite switch
+        {
+            "Projectile_82" => 0.045f,
+            "Projectile_180" or "Projectile_240" => 0.06f,
+            _ => 0.05f,
+        };
+        int frames = sprite == "Projectile_82" ? 4 : 1;
+        var proj = spawner.SpawnHostileProjectile(origin, worldVelocity, color,
+            damage, radius, 4.5f, Player, sprite, frames, pixel, 12f, true,
+            TypeId, this);
+        if (proj == null) return;
+        proj.AddToGroup("pirate_projectile");
+        if (this is entities.PirateEnemy pirate)
+            pirate.NotifyPirateAiAttackFired();
+    }
+
+    public void SetAi003LocalAiForTest(float localAi2, float localAi3)
+    {
+        _ai003FighterState.LocalAi2 = localAi2;
+        _ai003FighterState.LocalAi3 = localAi3;
     }
 
     private void SpawnAi003IceGolemShot(Main main)

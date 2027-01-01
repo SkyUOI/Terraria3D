@@ -55,8 +55,9 @@ public partial class Ai003PirateMeleeTests
         AssertBool(corsair.PirateInvasionDayExempt).IsTrue();
         AssertBool(corsair.HasLamiaSteering).IsTrue();
 
-        // Unrelated profiles remain unaffected.
-        AssertBool(Enemy.ResolveAi003FighterProfile("PirateEnemy_214").Valid).IsFalse();
+        // Ranged crew 214+ use their own ranged flag; Parrot remains unaffected.
+        AssertBool(Enemy.ResolveAi003FighterProfile("PirateEnemy_214").Valid).IsTrue();
+        AssertBool(Enemy.ResolveAi003FighterProfile("PirateEnemy_214").HasPirateRanged).IsTrue();
         AssertBool(Enemy.ResolveAi003FighterProfile("PirateEnemy_252").Valid).IsFalse();
     }
 

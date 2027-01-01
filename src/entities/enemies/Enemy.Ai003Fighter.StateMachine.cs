@@ -52,6 +52,7 @@ public partial class Enemy
         state.StargazerShotTriggered = false;
         state.StargazerShotVelocityPx = Vector3.Zero;
         state.StargazerShotOriginOffsetPx = Vector3.Zero;
+        state.PirateRangedHeavyShot = false;
         if (!profile.Valid) return state;
 
         if (profile.HasGnome && ctx.GnomeShouldTurnToStone &&
@@ -1030,6 +1031,12 @@ public partial class Enemy
             // Vanilla excludes 381/382 from the generic movement chain and runs
             // their 2/.5/.8 movement inside the ranged block below.
         }
+        else if (profile.HasPirateRanged)
+        {
+            // Vanilla excludes Pirate ranged crew 214/215/216 from the generic
+            // movement chain (NPC.cs 49234) and runs their speed branch inside
+            // the ranged block below.
+        }
         else
         {
             if (profile.HasButcher)
@@ -1482,6 +1489,147 @@ public partial class Enemy
                 state.Ai2 = Ai003FighterMartianGigaBaseCooldownTicks +
                     roll * Ai003FighterMartianGigaCooldownStepTicks;
                 state.GigaZapperShotTriggered = true;
+            }
+        }
+
+        if (profile.HasPirateRanged)
+        {
+            // NPC.cs 49828-50427: Pirate Deadeye 214 / Crossbower 215 /
+            // Captain 216 ranged branch. Attack timer/decrement, justHit reset,
+            // cycle 50/90 or Captain 9 normal -> 180-20*burst min60 heavy after
+            // localAI2>=20, fire at cycle/2 with speed 10/14/9/15, lead/jitter,
+            // projectile 180/82/240 and 214 extra 1.5x spawn offset, ai2 1..5
+            // direction code, drawing x*0.9, start-attack 10/.1 lead +-40 with
+            // range 500/650/700 and x*0.5, then ai2<=0 movement branch.
+            int ptype = profile.PirateRangedTypeId;
+            if (state.Ai1 > 0f) state.Ai1 -= 1f;
+            bool flag20 = false;
+            if (justHit)
+            {
+                flag20 = state.Ai2 > 0f;
+                state.Ai1 = 30f;
+                state.Ai2 = 0f;
+            }
+            int cycle = 70;
+            bool flag21 = false;
+            if (ptype == 214) cycle = 50;
+            else if (ptype == 215) cycle = 90;
+            else if (ptype == 216)
+            {
+                if (state.LocalAi2 >= 20f)
+                {
+                    flag21 = true;
+                    if (flag20) state.LocalAi3 += 1f;
+                    int burst = (int)state.LocalAi3;
+                    cycle = Mathf.Max(60, 180 - burst * 20);
+                }
+                else
+                {
+                    cycle = 9;
+                }
+            }
+            int fireTick = cycle / 2;
+            Vector3 rangeAxis = targetHeading.LengthSquared() > 0.000001f
+                ? targetHeading : heading;
+            if (rangeAxis.LengthSquared() < 0.000001f) rangeAxis = Vector3.Right;
+            Vector3 toTargetPx = rangeAxis * ctx.HorizontalDistanceToTargetPx +
+                Vector3.Up * ctx.VerticalCenterDeltaPx;
+            float dx = toTargetPx.Dot(rangeAxis);
+            float dyScreen = -toTargetPx.Y;
+            if (state.Ai2 > 0f)
+            {
+                if (ctx.TargetValid && targetHeading.LengthSquared() > 0.000001f)
+                {
+                    SetAi003Heading(ref state, targetHeading);
+                    heading = Normalize3Heading(state.Heading);
+                }
+                if (state.Ai1 == fireTick)
+                {
+                    if (ptype == 216) state.LocalAi2 += 1f;
+                    float speed = 11f;
+                    if (ptype == 214) speed = 10f;
+                    else if (ptype == 215) speed = 14f;
+                    else if (ptype == 216) speed = flag21 ? 15f : 9f;
+                    float lead;
+                    if (ptype == 215) lead = Mathf.Abs(dx) * 0.08f;
+                    else if (ptype == 214 || (ptype == 216 && !flag21)) lead = 0f;
+                    else lead = Mathf.Abs(dx) * 0.1f;
+                    float fx = dx + ctx.PirateFireJitterXPx;
+                    float fyScreen = dyScreen - lead + ctx.PirateFireJitterYScreenPx;
+                    float len = Mathf.Sqrt(fx * fx + fyScreen * fyScreen);
+                    Vector3 velPx;
+                    if (len > 0.000001f)
+                    {
+                        velPx = rangeAxis * (fx / len * speed) +
+                            Vector3.Up * (-(fyScreen / len * speed));
+                    }
+                    else
+                    {
+                        velPx = rangeAxis * speed;
+                    }
+                    state.RangedShotVelocityPx = velPx;
+                    state.RangedShotOffsetPx = velPx * (ptype == 214 ? 2.5f : 1f);
+                    state.ShotTriggered = true;
+                    state.PirateRangedHeavyShot = ptype == 216 && flag21;
+                    state.Ai2 = Ai003FighterMartianRangedDirectionCode(fx, fyScreen);
+                }
+                if (state.VelocityPx.Y != 0f || state.Ai1 <= 0f)
+                {
+                    state.Ai2 = 0f;
+                    state.Ai1 = 0f;
+                }
+                else
+                {
+                    Vector3 drawSlowed = Horizontal3(state.VelocityPx) * 0.9f;
+                    state.VelocityPx.X = drawSlowed.X;
+                    state.VelocityPx.Z = drawSlowed.Z;
+                }
+            }
+            if (state.Ai2 <= 0f && state.VelocityPx.Y == 0f &&
+                state.Ai1 <= 0f && ctx.TargetValid && !ctx.PirateTargetHidden &&
+                ctx.AttackLineOfSight)
+            {
+                float leadStart = Mathf.Abs(dx) * 0.1f;
+                float ax = dx + ctx.PirateStartJitterXPx;
+                float ayScreen = dyScreen - leadStart + ctx.PirateStartJitterYScreenPx;
+                float aimDistance = Mathf.Sqrt(ax * ax + ayScreen * ayScreen);
+                float maxRange = ptype == 214 ? 500f : ptype == 215 ? 650f : 700f;
+                if (aimDistance < maxRange)
+                {
+                    Vector3 slowed = Horizontal3(state.VelocityPx) * 0.5f;
+                    state.VelocityPx.X = slowed.X;
+                    state.VelocityPx.Z = slowed.Z;
+                    state.Ai2 = Ai003FighterMartianRangedDirectionCode(ax, ayScreen);
+                    state.Ai1 = cycle;
+                }
+            }
+            if (state.Ai2 <= 0f)
+            {
+                heading = Normalize3Heading(state.Heading);
+                if (heading.LengthSquared() < 0.000001f) heading = rangeAxis;
+                horizontal = Horizontal3(state.VelocityPx);
+                along = horizontal.Dot(heading);
+                lateral = horizontal - heading * along;
+                bool overSpeed = along > maxSpeed || along < -maxSpeed;
+                if (overSpeed)
+                {
+                    if (state.VelocityPx.Y == 0f)
+                    {
+                        along *= drag;
+                        lateral *= drag;
+                    }
+                }
+                else if (along < maxSpeed)
+                {
+                    along = Mathf.Min(maxSpeed, along + accel);
+                }
+                if (state.VelocityPx.Y == 0f && !overSpeed &&
+                    lateral.LengthSquared() > 0.00000001f)
+                    lateral *= drag;
+                horizontal = heading * along + lateral;
+                state.VelocityPx.X = horizontal.X;
+                state.VelocityPx.Z = horizontal.Z;
+                along = horizontal.Dot(heading);
             }
         }
 

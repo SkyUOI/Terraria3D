@@ -110,6 +110,10 @@ public partial class Enemy : Entity
             ConfigureAi083();
         if (TypeId == "ExplosiveBunny")
             InitializeAi007CritterRuntime();
+        if (TypeId == "TruffleWormDigger")
+            ConfigureAi006TruffleDigger();
+        if (TypeId == "DD2AttackerTest")
+            ConfigureAi104();
         if (PendingGuardTarget != null && GodotObject.IsInstanceValid(PendingGuardTarget))
         {
             _palGuardTarget = PendingGuardTarget;
@@ -1187,6 +1191,21 @@ public partial class Enemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (_isWormSegment) return;
+        if (_ai104Active)
+        {
+            // Vanilla AI_104 (NPC.cs 34412-34414): active=false on first tick.
+            _ai104Active = StepAi104State(_ai104Active);
+            QueueFree();
+            return;
+        }
+        if (_ai006DiggerActive && !IsDead)
+        {
+            TickAi006TruffleDigger((float)delta);
+            if (!IsInsideTree() || IsQueuedForDeletion()) return;
+            TickEntityBaseStatus((float)delta);
+            _model3d?.Update((float)delta);
+            return;
+        }
         if (_isAi007Critter && !IsDead)
         {
             // Vanilla AI_007_TownEntities Explosive Bunny 614 runtime.

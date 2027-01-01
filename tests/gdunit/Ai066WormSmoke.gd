@@ -153,12 +153,20 @@ func test_ai066_worms_speeds_glow_truffle_transform_and_maggot_graveyard_ai() ->
 		assert_str(str(truffle.LastTransformTo)).is_equal("TruffleWormDigger")
 		assert_float(truffle.global_position.y).is_equal_approx(before_y - 16.0 * 0.03125, 0.001)
 		assert_bool(truffle.is_queued_for_deletion()).is_true()
-		await get_tree().process_frame
-		await get_tree().process_frame
 		var digger = _find_enemy("TruffleWormDigger")
+		if digger != null:
+			# Freeze immediately: AI_006 TruffleWormDigger now integrates flee
+			# velocity on its first physics tick, which would shift this spawn
+			# position assertion if left running during the frame awaits.
+			digger.set_physics_process(false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if digger == null:
+			digger = _find_enemy("TruffleWormDigger")
 		assert_object(digger).override_failure_message(
 			"TruffleWorm transform should spawn TruffleWormDigger enemy 375").is_not_null()
 		if digger != null:
+			assert_bool(bool(digger.IsAi006TruffleDigger)).is_true()
 			assert_float(digger.global_position.y).is_equal_approx(before_y - 0.5, 0.05)
 			digger.queue_free()
 			await get_tree().process_frame

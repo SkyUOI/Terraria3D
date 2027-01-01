@@ -318,6 +318,420 @@ internal static partial class WorldFeatures
         : 190;
 
     /// <summary>
+    /// A deterministic world-scattered chest anchor (vanilla SurfaceChests / CaveChestCount /
+    /// CaveHouse chest / UnderworldChestCount / ocean-cave treasure). DeepBranch selects the
+    /// vanilla AddBuriedChest branch B (upper underground) vs C (cavern) pool.
+    /// </summary>
+    public readonly record struct RandomChestSiteInfo(string Key, int X, int Y, int Z, bool DeepBranch);
+
+    private static readonly object RandomChestSiteSync = new();
+    private static string _randomChestSiteSignature = string.Empty;
+    private static (string Key, int X, int Z)[] _randomSurfaceChestSites = Array.Empty<(string, int, int)>();
+    private static RandomChestSiteInfo[] _randomCaveChestSites = Array.Empty<RandomChestSiteInfo>();
+    private static RandomChestSiteInfo[] _cabinChestSites = Array.Empty<RandomChestSiteInfo>();
+    private static RandomChestSiteInfo[] _randomUnderworldChestSites = Array.Empty<RandomChestSiteInfo>();
+    private static RandomChestSiteInfo[] _oceanCaveChestSites = Array.Empty<RandomChestSiteInfo>();
+
+    private static string CurrentRandomChestSiteSignature() =>
+        $"{_seed}:{WorldPlan.WorldSize}:{WorldPlan.IsBounded}:{WorldPlan.RemixTerrainActive}:{WorldPlan.DrunkWorld}:{WorldPlan.HorizontalScale}:{WorldPlan.VerticalScale}";
+
+    private static void EnsureRandomChestSiteCache()
+    {
+        string signature = CurrentRandomChestSiteSignature();
+        if (_randomChestSiteSignature == signature) return;
+        lock (RandomChestSiteSync)
+        {
+            if (_randomChestSiteSignature == signature) return;
+            _randomSurfaceChestSites = ComputeRandomSurfaceChestSites();
+            _randomCaveChestSites = ComputeRandomCaveChestSites();
+            _cabinChestSites = ComputeCabinChestSites();
+            _randomUnderworldChestSites = ComputeRandomUnderworldChestSites();
+            _oceanCaveChestSites = ComputeOceanCaveChestSites();
+            _randomChestSiteSignature = signature;
+        }
+    }
+
+    /// <summary>Vanilla WorldGen.SurfaceChests: maxTilesX * 0.005 (Small 21 / Medium 32 / Large 42);
+    /// the 3 fixed near-spawn Surface1..3 stand-ins are the first entries.</summary>
+    public static (string Key, int X, int Z)[] GetRandomSurfaceChestSites()
+    {
+        EnsureRandomChestSiteCache();
+        return _randomSurfaceChestSites;
+    }
+
+    public static RandomChestSiteInfo[] GetRandomCaveChestSites()
+    {
+        EnsureRandomChestSiteCache();
+        return _randomCaveChestSites;
+    }
+
+    public static RandomChestSiteInfo[] GetCabinChestSites()
+    {
+        EnsureRandomChestSiteCache();
+        return _cabinChestSites;
+    }
+
+    public static RandomChestSiteInfo[] GetRandomUnderworldChestSites()
+    {
+        EnsureRandomChestSiteCache();
+        return _randomUnderworldChestSites;
+    }
+
+    public static RandomChestSiteInfo[] GetOceanCaveChestSites()
+    {
+        EnsureRandomChestSiteCache();
+        return _oceanCaveChestSites;
+    }
+
+    private static bool IsNearFixedSite(int x, int z, int extraRadius)
+    {
+        foreach (var site in WorldPlan.FixedSites)
+        {
+            int dx = x - site.X, dz = z - site.Z;
+            int radius = site.Radius + extraRadius;
+            if (dx * dx + dz * dz <= radius * radius) return true;
+        }
+        return false;
+    }
+
+    private static bool IsNearUndergroundFixedSite(int x, int z, int extraRadius)
+    {
+        foreach (var site in WorldPlan.FixedSites)
+        {
+            if (site.Id.StartsWith("Sky", StringComparison.Ordinal) ||
+                site.Id is "Pond" or "Spawn") continue;
+            int dx = x - site.X, dz = z - site.Z;
+            int radius = site.Radius + extraRadius;
+            if (dx * dx + dz * dz <= radius * radius) return true;
+        }
+        return false;
+    }
+
+    private static bool IsValidRandomSurfaceChestSite(int x, int z, List<(int X, int Z)> used)
+    {
+        if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) return false;
+        for (int dx = 0; dx < 2; dx++)
+            for (int dz = 0; dz < 2; dz++)
+            {
+                int cx = x + dx, cz = z + dz;
+                if (WorldPlan.IsInOceanBeachStrip(cx, cz) || WorldPlan.IsInOceanWaterStrip(cx, cz)) return false;
+            }
+        if (IsNearFixedSite(x, z, 4)) return false;
+        if (Math.Abs(x - DungeonCenterX) <= 52 && Math.Abs(z - DungeonCenterZ) <= 30) return false;
+        foreach (var (ux, uz) in used)
+            if (Math.Abs(x - ux) <= 10 && Math.Abs(z - uz) <= 10) return false;
+        int surface = GetPlayableSurfaceY(x, z);
+        if (surface < 8) return false;
+        for (int dx = 0; dx < 2; dx++)
+            for (int dz = 0; dz < 2; dz++)
+            {
+                int cx = x + dx, cz = z + dz;
+                if (GetPlayableSurfaceY(cx, cz) != surface) return false;
+                if (BaseBlock(cx, surface, cz) == 0) return false;
+                if (BaseBlock(cx, surface + 1, cz) != 0 || BaseBlock(cx, surface + 2, cz) != 0) return false;
+            }
+        return true;
+    }
+
+    private static (string Key, int X, int Z)[] ComputeRandomSurfaceChestSites()
+    {
+        int total = WorldPlan.WorldSize switch
+        {
+            "Small" => 21,
+            "Large" => 42,
+            _ => 32,
+        };
+        int extra = Math.Max(0, total - 3);
+        var result = new List<(string Key, int X, int Z)>(extra);
+        var used = new List<(int X, int Z)>();
+        foreach (var existing in GetSurfaceChestSites()) used.Add((existing.X, existing.Z));
+        int minX = -WorldPlan.MacroHalfX + 8;
+        int maxX = WorldPlan.MacroHalfX - 10;
+        int minZ = -WorldPlan.MacroHalfZ + 8;
+        int maxZ = WorldPlan.MacroHalfZ - 10;
+        uint attempt = 0;
+        for (int i = 0; i < extra; i++)
+        {
+            for (int tries = 0; tries < 8000; tries++, attempt++)
+            {
+                uint h1 = Hash((int)attempt, 0x5A01, i);
+                int x = minX + (int)(h1 % (uint)(maxX - minX));
+                uint h2 = Hash((int)(h1 >> 8), 0x5A02, i);
+                int z = minZ + (int)(h2 % (uint)(maxZ - minZ));
+                if (!IsValidRandomSurfaceChestSite(x, z, used)) continue;
+                result.Add(($"Surface{i + 4}", x, z));
+                used.Add((x, z));
+                break;
+            }
+        }
+        return result.ToArray();
+    }
+
+    private static bool IsInsideAetherStructure(int x, int z, int pad)
+    {
+        int radius = WorldPlan.AetherRadiusXZ + pad;
+        return Math.Abs(x - AetherCenterX) <= radius && Math.Abs(z - AetherCenterZ) <= radius;
+    }
+
+    private static bool OverlapsNaturalLifeCrystal(int x, int y, int z)
+    {
+        if (_lifeCrystal == 0 || _lifeCrystalPart == 0) return false;
+        for (int cz = z; cz <= z + 1; cz++)
+            for (int ax = x - 1; ax <= x + 1; ax++)
+                for (int ay = y - 1; ay <= y + 1; ay++)
+                {
+                    if ((Hash(ax, 1212, cz) % 71u) != 0u) continue;
+                    if (!LifeCrystalAnchorQualifies(ax, ay, cz)) continue;
+                    if (!LifeCrystalAnchorQualifies(ax - 1, ay, cz)) return true;
+                }
+        return false;
+    }
+
+    private static bool IsFallingBlockAt(int x, int y, int z)
+    {
+        ushort model = BaseBlock(x, y, z);
+        return model != 0 && FallingBlockSystem.IsFallingBlockId(Blocks.Id(model));
+    }
+
+    private static bool IsValidChestFloor(int x, int y, int z)
+    {
+        if (BaseBlock(x, y - 1, z) == 0 || BaseBlock(x, y, z) != 0 || BaseBlock(x, y + 1, z) != 0) return false;
+        if (IsFallingBlockAt(x, y + 2, z)) return false;
+        for (int dx = 0; dx < 2; dx++)
+            for (int dz = 0; dz < 2; dz++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int cx = x + dx, cz = z + dz;
+                if (BaseBlock(cx, y - 1, cz) == 0) return false;
+                if (BaseBlock(cx, y, cz) != 0 || BaseBlock(cx, y + 1, cz) != 0) return false;
+                if (IsFallingBlockAt(cx, y + 2, cz)) return false;
+            }
+        return !OverlapsNaturalLifeCrystal(x, y, z);
+    }
+
+    private static bool IsInsideUndergroundCabin(int x, int y, int z)
+    {
+        int cx = x >> 5, cy = y >> 4, cz = z >> 5;
+        if ((Hash(cx, cy, cz) % 29u) != 0u) return false;
+        int lx = x & 31, ly = y & 15, lz = z & 31;
+        return lx >= 9 && lx <= 21 && ly >= 4 && ly <= 9 && lz >= 9 && lz <= 21;
+    }
+
+    private static bool IsTooCloseToChestSites(List<RandomChestSiteInfo> sites, int x, int z, int spacing)
+    {
+        foreach (var site in sites)
+            if (Math.Abs(site.X - x) <= spacing && Math.Abs(site.Z - z) <= spacing) return true;
+        return false;
+    }
+
+    private static bool IsValidRandomCaveColumn(int x, int z)
+    {
+        if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) return false;
+        if (WorldPlan.IsInOceanBeachStrip(x, z) || WorldPlan.IsInOceanWaterStrip(x, z)) return false;
+        if (IsNearUndergroundFixedSite(x, z, 6)) return false;
+        if (IsInsideAetherStructure(x, z, 8)) return false;
+        if (Math.Abs(x - DungeonCenterX) <= 26 && Math.Abs(z - DungeonCenterZ) <= 22) return false;
+        return true;
+    }
+
+    private static RandomChestSiteInfo[] ComputeRandomCaveChestSites()
+    {
+        int target = 35 + (int)(WorldPlan.HashSeed(WorldPlan.Seed, 0xC4E5u) % 6u);
+        var result = new List<RandomChestSiteInfo>(target);
+        int minX = -WorldPlan.MacroHalfX + 8;
+        int maxX = WorldPlan.MacroHalfX - 10;
+        int minZ = -WorldPlan.MacroHalfZ + 8;
+        int maxZ = WorldPlan.MacroHalfZ - 10;
+        for (int col = 0; col < 4000 && result.Count < target; col++)
+        {
+            uint h1 = Hash(col, 0xCA01, 17);
+            int x = minX + (int)(h1 % (uint)(maxX - minX));
+            uint h2 = Hash((int)(h1 >> 9), 0xCA02, 29);
+            int z = minZ + (int)(h2 % (uint)(maxZ - minZ));
+            if (!IsValidRandomCaveColumn(x, z)) continue;
+            int normalTop = BiomeDetector.GetSurfaceHeight(x, z);
+            int minDepth = WorldPlan.RemixTerrainActive ? WorldPlan.RemixSurfaceGroundDepth + 8 : 18;
+            int maxDepth = WorldPlan.RemixTerrainActive
+                ? WorldPlan.RemixMushroomHighDepth - 6
+                : Math.Min(370, Math.Max(140, WorldPlan.UnderworldBaseDepth - 80));
+            maxDepth = Math.Min(maxDepth, normalTop - WorldPlan.MinWorldY - 3);
+            if (maxDepth <= minDepth) continue;
+            int startDepth = minDepth + (int)(Hash(col, 0xCA03, 41) % (uint)(maxDepth - minDepth + 1));
+            for (int pass = 0; pass < 2 && result.Count < target; pass++)
+            {
+                int from = pass == 0 ? startDepth : minDepth;
+                int to = pass == 0 ? maxDepth : startDepth - 1;
+                bool placed = false;
+                for (int depth = from; depth <= to; depth++)
+                {
+                    if (!WorldPlan.RemixTerrainActive && depth >= 395) break;
+                    int y = normalTop - depth;
+                    if (y <= WorldPlan.MinWorldY + 2) break;
+                    if (!IsValidChestFloor(x, y, z)) continue;
+                    if (IsInsideUndergroundCabin(x, y, z) || IsInsideUndergroundCabin(x + 1, y + 1, z + 1)) continue;
+                    if (IsTooCloseToChestSites(result, x, z, 8)) continue;
+                    int rockDepth = GetRockLayerDepth(x, z);
+                    bool deep = depth >= rockDepth;
+                    string key = $"CaveGold{result.Count + 1}:Pyramid";
+                    result.Add(new RandomChestSiteInfo(key, x, y, z, deep));
+                    placed = true;
+                    break;
+                }
+                if (placed) break;
+            }
+        }
+        return result.ToArray();
+    }
+
+    private static RandomChestSiteInfo[] ComputeCabinChestSites()
+    {
+        var result = new List<RandomChestSiteInfo>();
+        int halfX = WorldPlan.BoundHalfX, halfZ = WorldPlan.BoundHalfZ;
+        for (int cx = -halfX >> 5; cx <= halfX >> 5; cx++)
+        {
+            for (int cz = -halfZ >> 5; cz <= halfZ >> 5; cz++)
+            {
+                int centerX = (cx << 5) + 15, centerZ = (cz << 5) + 15;
+                int surface = BiomeDetector.GetSurfaceHeight(centerX, centerZ);
+                for (int cy = (surface - 140) >> 4; cy <= (surface - 36) >> 4; cy++)
+                {
+                    uint ch = Hash(cx, cy, cz);
+                    if ((ch % 29u) != 0u) continue;
+                    int potLx = 12 + (int)((ch >> 8) % 7u);
+                    int potLz = 12 + (int)((ch >> 16) % 7u);
+                    int lx = potLx >= 15 ? 11 : 18;
+                    int lz = potLz >= 15 ? 11 : 18;
+                    int x = (cx << 5) + lx;
+                    int z = (cz << 5) + lz;
+                    int floorY = (cy << 4) + 4;
+                    int y = floorY + 1;
+                    if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) continue;
+                    if (IsNearUndergroundFixedSite(centerX, centerZ, 10)) continue;
+                    if (IsInsideAetherStructure(centerX, centerZ, 12)) continue;
+                    if (Math.Abs(centerX - DungeonCenterX) <= 60 && Math.Abs(centerZ - DungeonCenterZ) <= 40) continue;
+                    bool cabinCellsActive = true;
+                    for (int dx = 0; dx < 2 && cabinCellsActive; dx++)
+                        for (int dz = 0; dz < 2; dz++)
+                        {
+                            int cellSurface = BiomeDetector.GetSurfaceHeight(x + dx, z + dz);
+                            int upperDepth = cellSurface - (y + 1);
+                            int supportDepth = cellSurface - (y - 1);
+                            if (upperDepth < 36 || supportDepth > 140)
+                            {
+                                cabinCellsActive = false;
+                                break;
+                            }
+                        }
+                    if (!cabinCellsActive) continue;
+                    if (!IsValidChestFloor(x, y, z)) continue;
+                    int depth = surface - floorY;
+                    int rockDepth = GetRockLayerDepth(centerX, centerZ);
+                    bool deep = depth >= rockDepth;
+                    string biome = BiomeDetector.GetGenerationBiome(centerX, centerZ);
+                    string styleKey = biome == "Desert" ? "UndergroundDesert" : "Pyramid";
+                    string key = $"Cabin{result.Count}:{styleKey}";
+                    result.Add(new RandomChestSiteInfo(key, x, y, z, deep));
+                }
+            }
+        }
+        return result.ToArray();
+    }
+
+    private static bool IsNearProceduralHellHouse(int x, int z)
+    {
+        if (Math.Abs(x - HellFortCenterX) < 24 && Math.Abs(z - HellFortCenterZ) < 24) return true;
+        const int grid = 56;
+        int gx0 = x >= 0 ? x / grid : (x - grid + 1) / grid;
+        int gz0 = z >= 0 ? z / grid : (z - grid + 1) / grid;
+        for (int gz = gz0 - 1; gz <= gz0 + 1; gz++)
+            for (int gx = gx0 - 1; gx <= gx0 + 1; gx++)
+            {
+                uint h = Hash(gx, 666, gz);
+                if ((h % 3u) != 0u) continue;
+                int hx = gx * grid + 10 + (int)((h >> 4) % 36u);
+                int hz = gz * grid + 10 + (int)((h >> 12) % 36u);
+                if (Math.Abs(hx) > WorldPlan.UnderworldHellHouseHalfX) continue;
+                if (Math.Abs(x - hx) <= 10 && Math.Abs(z - hz) <= 10) return true;
+            }
+        return false;
+    }
+
+    private static RandomChestSiteInfo[] ComputeRandomUnderworldChestSites()
+    {
+        int target = 10 + (int)(WorldPlan.HashSeed(WorldPlan.Seed, 0x4E11u) % 6u);
+        var result = new List<RandomChestSiteInfo>(target);
+        int minX = -WorldPlan.MacroHalfX + 8;
+        int maxX = WorldPlan.MacroHalfX - 10;
+        int minZ = -WorldPlan.MacroHalfZ + 8;
+        int maxZ = WorldPlan.MacroHalfZ - 10;
+        for (int col = 0; col < 5000 && result.Count < target; col++)
+        {
+            uint h1 = Hash(col, 0x4E21, 5);
+            int x = minX + (int)(h1 % (uint)(maxX - minX));
+            uint h2 = Hash((int)(h1 >> 9), 0x4E22, 9);
+            int z = minZ + (int)(h2 % (uint)(maxZ - minZ));
+            if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) continue;
+            if (IsNearProceduralHellHouse(x, z)) continue;
+            int normalTop = BiomeDetector.GetSurfaceHeight(x, z);
+            int minDepth = 395;
+            int maxDepth = Math.Min(470, normalTop - WorldPlan.MinWorldY - 3);
+            if (maxDepth <= minDepth) continue;
+            int startDepth = minDepth + (int)(Hash(col, 0x4E23, 13) % (uint)(maxDepth - minDepth + 1));
+            for (int pass = 0; pass < 2 && result.Count < target; pass++)
+            {
+                int from = pass == 0 ? startDepth : minDepth;
+                int to = pass == 0 ? maxDepth : startDepth - 1;
+                bool placed = false;
+                for (int depth = from; depth <= to; depth++)
+                {
+                    int y = normalTop - depth;
+                    if (y <= WorldPlan.MinWorldY + 2) break;
+                    if (!IsValidChestFloor(x, y, z)) continue;
+                    if (IsTooCloseToChestSites(result, x, z, 10)) continue;
+                    string key = $"HellChest{result.Count + 1}:ShadowHell";
+                    result.Add(new RandomChestSiteInfo(key, x, y, z, true));
+                    placed = true;
+                    break;
+                }
+                if (placed) break;
+            }
+        }
+        return result.ToArray();
+    }
+
+    private static RandomChestSiteInfo[] ComputeOceanCaveChestSites()
+    {
+        var result = new List<RandomChestSiteInfo>(2);
+        int minAbs = WorldPlan.OceanWaterStartX + 4;
+        int maxAbs = WorldPlan.OceanOuterEndX - 4;
+        int span = Math.Max(1, maxAbs - minAbs);
+        int waterLevel = WorldPlan.RemixTerrainActive ? WorldPlan.RemixOceanWaterLevelY : WorldPlan.OceanWaterLevelY;
+        int maxZ = Math.Min(WorldPlan.MacroHalfZ + 10, 80);
+        for (int i = 0; i < 2; i++)
+        {
+            bool west = i == 0;
+            for (int tries = 0; tries < 200; tries++)
+            {
+                uint h = Hash(tries, 0x0CEA, i);
+                int absX = minAbs + (int)(h % (uint)span);
+                int x = west ? -absX : absX;
+                int z = (int)((h >> 12) % (uint)(maxZ * 2 + 1)) - maxZ;
+                if (!WorldPlan.IsWithinHorizontalBounds(x, z) || !WorldPlan.IsWithinHorizontalBounds(x + 1, z + 1)) continue;
+                if (!WorldPlan.IsInOceanWaterStrip(x, z) || !WorldPlan.IsInOceanWaterStrip(x + 1, z + 1)) continue;
+                if (Math.Abs(x - (west ? -OceanChestAbsX : OceanChestAbsX)) <= 4 && Math.Abs(z) <= 4) continue;
+                int seabed = GetPlayableSurfaceY(x, z);
+                int y = seabed + 1;
+                if (y > waterLevel - 3) continue;
+                if (!IsValidChestFloor(x, y, z)) continue;
+                string key = west ? "OceanCaveW:OceanWest" : "OceanCaveE:OceanEast";
+                result.Add(new RandomChestSiteInfo(key, x, y, z, false));
+                break;
+            }
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>
     /// Vanilla worldgen creates structure chests before foliage passes, so flora never
     /// occupies chest cells or the three clear air cells below hanging banners.
     /// Compressed 3D furnishing is instantiated at runtime after chunk generation; clear
@@ -404,6 +818,21 @@ internal static partial class WorldFeatures
         ClearReservedCell(data, origin, size, -oceanChestX, GetPlayableSurfaceY(-oceanChestX, 0) + 1, 0);
         ClearReservedCell(data, origin, size, oceanChestX, GetPlayableSurfaceY(oceanChestX, 0) + 1, 0);
 
+        // Vanilla random surface / cave / cabin / Underworld / ocean-cave chest footprints.
+        foreach (var (_, scx, scz) in GetRandomSurfaceChestSites())
+            for (int dx = 0; dx < 2; dx++)
+                for (int dy = 1; dy <= 2; dy++)
+                    for (int dz = 0; dz < 2; dz++)
+                        ClearReservedCell(data, origin, size, scx + dx, GetPlayableSurfaceY(scx, scz) + dy, scz + dz);
+        foreach (var site in GetRandomCaveChestSites())
+            ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);
+        foreach (var site in GetCabinChestSites())
+            ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);
+        foreach (var site in GetRandomUnderworldChestSites())
+            ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);
+        foreach (var site in GetOceanCaveChestSites())
+            ClearChestFootprintCells(data, origin, size, site.X, site.Y, site.Z);
+
         // Hanging banners are skipped in Remix worlds (see Main.EnsureStructureDecorations).
         if (!WorldPlan.RemixTerrainActive)
             foreach (var site in BannerWorldRules.Sites)
@@ -412,6 +841,15 @@ internal static partial class WorldFeatures
                 ClearReservedCell(data, origin, size, site.X, site.Y - 1, site.Z);
                 ClearReservedCell(data, origin, size, site.X, site.Y - 2, site.Z);
             }
+    }
+
+    private static void ClearChestFootprintCells(Span<ushort> data, Vector3I origin, Vector3I size,
+        int x, int y, int z)
+    {
+        for (int dx = 0; dx < 2; dx++)
+            for (int dy = 0; dy < 2; dy++)
+                for (int dz = 0; dz < 2; dz++)
+                    ClearReservedCell(data, origin, size, x + dx, y + dy, z + dz);
     }
 
     private static void ClearReservedCell(Span<ushort> data, Vector3I origin, Vector3I size,

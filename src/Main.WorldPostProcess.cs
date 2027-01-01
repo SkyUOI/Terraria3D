@@ -13,6 +13,196 @@ namespace Terraria3D;
 
 public partial class Main
 {
+    // Vanilla WorldGen.AddBuriedChest branch B (upper underground) / C (cavern) and
+    // branch D (Underworld) primary pools; see WorldGen.cs:30514-31137.
+    private static readonly string[] CaveChestBranchBPrimaryPool =
+        ["BandOfRegeneration", "MagicMirror", "CloudInABottle", "HermesBoots", "Mace", "ShoeSpikes"];
+    private static readonly string[] CaveChestBranchCPrimaryPool =
+        ["BandOfRegeneration", "MagicMirror", "CloudInABottle", "HermesBoots", "Mace", "ShoeSpikes", "FlareGun"];
+    private static readonly string[] HellChestPrimaryPool =
+        ["DarkLance", "Sunfury", "FlowerofFire", "Flamelash", "HellwingBow"];
+    private static readonly string[] HellChestRemixPrimaryPool =
+        ["DarkLance", "Sunfury", "UnholyTrident", "Flamelash", "HellwingBow"];
+    private static readonly string[] OceanCaveChestPrimaryPool =
+        ["WaterWalkingBoots", "BreathingReed", "Trident", "Flipper", "FloatingTube"];
+
+    private static bool ChestRoll(int seed, uint salt, uint denominator) =>
+        WorldPlan.HashSeed(seed, salt) % denominator == 0u;
+
+    private static int ChestRollRange(int seed, uint salt, int min, int maxInclusive) =>
+        min + (int)(WorldPlan.HashSeed(seed, salt) % (uint)(maxInclusive - min + 1));
+
+    internal static string RandomSurfaceChestPrimaryForSeed(int seed, int chest) => chest < 3
+        ? SurfaceChestPrimaryForSeed(seed, chest)
+        : PickVanillaLoot(seed, 0x5200u + (uint)chest * 13u, SurfaceChestPrimaryPool);
+
+    internal static string RandomCaveChestPrimaryForSeed(int seed, int chest, bool deep)
+    {
+        string[] pool = deep ? CaveChestBranchCPrimaryPool : CaveChestBranchBPrimaryPool;
+        return PickVanillaLoot(seed, 0xC400u + (uint)chest * 17u + (deep ? 1u : 0u), pool);
+    }
+
+    internal static string CabinChestPrimaryForSeed(int seed, int chest, bool deep)
+    {
+        string[] pool = deep ? CaveChestBranchCPrimaryPool : CaveChestBranchBPrimaryPool;
+        return PickVanillaLoot(seed, 0xC500u + (uint)chest * 19u + (deep ? 1u : 0u), pool);
+    }
+
+    private static string[] ShuffledHellChestItems(int seed)
+    {
+        string[] items = [.. (WorldPlan.RemixTerrainActive ? HellChestRemixPrimaryPool : HellChestPrimaryPool)];
+        uint state = WorldPlan.HashSeed(seed, 0x4E11u);
+        for (int i = items.Length - 1; i > 0; i--)
+        {
+            state = state * 1664525u + 1013904223u;
+            int j = (int)(state % (uint)(i + 1));
+            (items[i], items[j]) = (items[j], items[i]);
+        }
+        return items;
+    }
+
+    internal static string RandomUnderworldChestPrimaryForSeed(int seed, int chest)
+    {
+        string[] items = ShuffledHellChestItems(seed);
+        return items[((chest % items.Length) + items.Length) % items.Length];
+    }
+
+    internal static bool RandomShadowChestTreasureMagnetForSeed(int seed, int chest) =>
+        WorldPlan.HashSeed(seed, 0x4A20u + (uint)chest * 31u) % 5u == 0u;
+
+    internal static string RandomOceanCaveChestPrimaryForSeed(int seed, int chest) =>
+        PickVanillaLoot(seed, 0x7003u + (uint)chest * 23u, OceanCaveChestPrimaryPool);
+
+    public string RandomSurfaceChestPrimaryForTest(int seed, int chest) =>
+        RandomSurfaceChestPrimaryForSeed(seed, chest);
+    public string RandomCaveChestPrimaryForTest(int seed, int chest, bool deep) =>
+        RandomCaveChestPrimaryForSeed(seed, chest, deep);
+    public string CabinChestPrimaryForTest(int seed, int chest, bool deep) =>
+        CabinChestPrimaryForSeed(seed, chest, deep);
+    public string RandomUnderworldChestPrimaryForTest(int seed, int chest) =>
+        RandomUnderworldChestPrimaryForSeed(seed, chest);
+    public string RandomOceanCaveChestPrimaryForTest(int seed, int chest) =>
+        RandomOceanCaveChestPrimaryForSeed(seed, chest);
+
+    private static void AddRandomCaveChestLoot(List<(string ItemId, int Amount)> loot, int seed, int chest, bool deep)
+    {
+        uint salt = 0xCAFE0000u + (uint)chest * 97u + (deep ? 1u : 0u);
+        if (ChestRoll(seed, salt + 1u, 2))
+            loot.Add(("Torch", ChestRollRange(seed, salt + 2u, deep ? 15 : 10, deep ? 30 : 20)));
+        if (deep)
+        {
+            if (ChestRoll(seed, salt + 3u, 2))
+                loot.Add((ChestRoll(seed, salt + 4u, 2) ? "Torch" : "Glowstick",
+                    ChestRollRange(seed, salt + 5u, 15, 30)));
+            if (ChestRoll(seed, salt + 6u, 2))
+                loot.Add(("HealingPotion", ChestRollRange(seed, salt + 7u, 3, 5)));
+            if (ChestRoll(seed, salt + 8u, 2))
+                loot.Add(("RecallPotion", ChestRollRange(seed, salt + 9u, 2, 4)));
+            if (ChestRoll(seed, salt + 10u, 3))
+                loot.Add(("Dynamite", 1));
+            if (ChestRoll(seed, salt + 11u, 2))
+                loot.Add(("GoldCoin", ChestRollRange(seed, salt + 12u, 2, 4)));
+            if (ChestRoll(seed, salt + 13u, 15))
+                loot.Add(("Extractinator", 1));
+            if (ChestRoll(seed, salt + 14u, 20))
+                loot.Add(("LavaCharm", 1));
+            if (ChestRoll(seed, salt + 15u, 2))
+                loot.Add((PickVanillaLoot(seed, salt + 16u,
+                    "SpelunkerPotion", "FeatherfallPotion", "NightOwlPotion", "WaterWalkingPotion",
+                    "ArcheryPotion", "GravitationPotion"), ChestRollRange(seed, salt + 17u, 1, 2)));
+            if (ChestRoll(seed, salt + 18u, 2))
+                loot.Add(("GoldBar", ChestRollRange(seed, salt + 19u, 3, 10)));
+        }
+        else
+        {
+            if (ChestRoll(seed, salt + 3u, 2))
+                loot.Add(("LesserHealingPotion", ChestRollRange(seed, salt + 4u, 3, 5)));
+            if (ChestRoll(seed, salt + 5u, 2))
+                loot.Add(("RecallPotion", ChestRollRange(seed, salt + 6u, 3, 6)));
+            if (ChestRoll(seed, salt + 7u, 3))
+                loot.Add(("Rope", ChestRollRange(seed, salt + 8u, 50, 100)));
+            if (ChestRoll(seed, salt + 9u, 2))
+                loot.Add((ChestRoll(seed, salt + 10u, 2) ? "WoodenArrow" : "Shuriken",
+                    ChestRollRange(seed, salt + 11u, 25, 49)));
+            if (ChestRoll(seed, salt + 12u, 2))
+                loot.Add((ChestRoll(seed, salt + 13u, 2) ? "IronBar" : "SilverBar",
+                    ChestRollRange(seed, salt + 14u, 5, 14)));
+            if (ChestRoll(seed, salt + 15u, 15))
+                loot.Add(("Extractinator", 1));
+        }
+    }
+
+    private void PlaceRandomWorldChests(HashSet<string> existingChests)
+    {
+        int seed = WorldPlan.Seed;
+
+        var randomSurfaceSites = WorldFeatures.GetRandomSurfaceChestSites();
+        for (int i = 0; i < randomSurfaceSites.Length; i++)
+        {
+            var site = randomSurfaceSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            int sy = WorldFeatures.GetPlayableSurfaceY(site.X, site.Z) + 1;
+            AddStructureChest(site.Key, new Vector3I(site.X, sy, site.Z),
+                (RandomSurfaceChestPrimaryForSeed(seed, i + 3), 1));
+            existingChests.Add(site.Key);
+        }
+
+        var caveSites = WorldFeatures.GetRandomCaveChestSites();
+        for (int i = 0; i < caveSites.Length; i++)
+        {
+            var site = caveSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            var loot = new List<(string ItemId, int Amount)>
+            {
+                (RandomCaveChestPrimaryForSeed(seed, i, site.DeepBranch), 1),
+            };
+            AddRandomCaveChestLoot(loot, seed, i, site.DeepBranch);
+            AddStructureChest(site.Key, new Vector3I(site.X, site.Y, site.Z), loot.ToArray());
+            existingChests.Add(site.Key);
+        }
+
+        var cabinSites = WorldFeatures.GetCabinChestSites();
+        for (int i = 0; i < cabinSites.Length; i++)
+        {
+            var site = cabinSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            var loot = new List<(string ItemId, int Amount)>
+            {
+                (CabinChestPrimaryForSeed(seed, i, site.DeepBranch), 1),
+            };
+            AddRandomCaveChestLoot(loot, seed, 5000 + i, site.DeepBranch);
+            AddStructureChest(site.Key, new Vector3I(site.X, site.Y, site.Z), loot.ToArray());
+            existingChests.Add(site.Key);
+        }
+
+        var hellSites = WorldFeatures.GetRandomUnderworldChestSites();
+        for (int i = 0; i < hellSites.Length; i++)
+        {
+            var site = hellSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            var loot = new List<(string ItemId, int Amount)>
+            {
+                (RandomUnderworldChestPrimaryForSeed(seed, i), 1),
+                ("Hellstone", 20), ("HealingPotion", 4), ("GoldCoin", 10),
+            };
+            if (RandomShadowChestTreasureMagnetForSeed(seed, i))
+                loot.Add(("TreasureMagnet", 1));
+            AddStructureChest(site.Key, new Vector3I(site.X, site.Y, site.Z), loot.ToArray());
+            existingChests.Add(site.Key);
+        }
+
+        var oceanCaveSites = WorldFeatures.GetOceanCaveChestSites();
+        for (int i = 0; i < oceanCaveSites.Length; i++)
+        {
+            var site = oceanCaveSites[i];
+            if (existingChests.Contains(site.Key)) continue;
+            AddStructureChest(site.Key, new Vector3I(site.X, site.Y, site.Z),
+                (RandomOceanCaveChestPrimaryForSeed(seed, i), 1),
+                ("FlipperPotion", 2), ("GoldCoin", 5));
+            existingChests.Add(site.Key);
+        }
+    }
+
     private void EnsureStructureDecorations()
     {
         if (Terrain == null) return;
@@ -393,6 +583,7 @@ public partial class Main
             AddStructureTorch(new Vector3I(-3, sy + 2, 2));
             AddStructureTorch(new Vector3I(3, sy + 2, -2));
         }
+        PlaceRandomWorldChests(existingChests);
         EnsureSpecialSeedSources();
     }
 

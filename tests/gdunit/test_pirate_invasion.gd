@@ -568,6 +568,7 @@ func test_flying_dutchman_boss_parts_attacks_scaling_and_drops() -> void:
 	if boss == null:
 		return
 	await get_tree().physics_frame
+	await get_tree().physics_frame
 	assert_bool(bool(boss.IsPirateShipBoss)).is_true()
 	assert_int(int(boss.Health.MaxHealth)).override_failure_message(
 		"Flying Dutchman hull HP should be 50").is_equal(50)
@@ -588,11 +589,13 @@ func test_flying_dutchman_boss_parts_attacks_scaling_and_drops() -> void:
 	assert_int(int(boss.PirateShipPartsAlive)).is_equal(4)
 	var cannon_nodes = get_tree().get_nodes_in_group("pirate_ship_cannon")
 	assert_int(cannon_nodes.size()).is_equal(4)
+	# Vanilla AI_075 NPC 492 anchor: (-122 + 68*slot, -6) px screen-space,
+	# rotated by ship rotation. Screen Y down maps to -Godot Y, so -6 px is +6 px up.
 	var offsets := {
-		0: Vector3(-122.0 * 0.03125, 30.0 * 0.03125, 0.35),
-		1: Vector3(-54.0 * 0.03125, 30.0 * 0.03125, 0.35),
-		2: Vector3(14.0 * 0.03125, 30.0 * 0.03125, 0.35),
-		3: Vector3(82.0 * 0.03125, 30.0 * 0.03125, 0.35),
+		0: Vector3(-122.0 * 0.03125, 6.0 * 0.03125, 0.35),
+		1: Vector3(-54.0 * 0.03125, 6.0 * 0.03125, 0.35),
+		2: Vector3(14.0 * 0.03125, 6.0 * 0.03125, 0.35),
+		3: Vector3(82.0 * 0.03125, 6.0 * 0.03125, 0.35),
 	}
 	for part in cannon_nodes:
 		assert_str(str(part.TypeId)).is_equal("PirateShipCannon")

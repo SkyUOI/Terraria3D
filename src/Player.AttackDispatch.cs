@@ -234,6 +234,11 @@ public partial class Player
             SoundManager.PlayCoins();
             return;
         }
+        if (selected.ItemId == DeadCellsSwarmGrenadeItemId)
+        {
+            TryUseDeadCellsSwarmGrenade();
+            return;
+        }
         if (selected.ItemId == "HerbBag")
         {
             Inventory.RemoveItem(Inventory.SelectedIndex, 1);
@@ -293,7 +298,7 @@ public partial class Player
         int weaponCritBonus = SelectedItemCriticalBonus;
         int weaponArmorPenetration = SelectedItemPrefixArmorPenetration;
 
-        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff" or "StardustCellStaff" or "StardustDragonStaff" or "BabyBirdStaff" or "VampireFrogStaff" or "StormTigerStaff" or "AbigailsFlower" or "SanguineStaff" or "DeadCellsMushroomBoiSummonItem" or "ClayPotMinion")
+        if (selected.ItemId is "SlimeStaff" or "ImpStaff" or "HornetStaff" or "OpticStaff" or "PygmyStaff" or "TempestStaff" or "EmpressBlade" or "Smolstar" or "RavenStaff" or "PirateStaff" or "XenoStaff" or "SpiderStaff" or "FlinxStaff" or "DeadlySphereStaff" or "StardustCellStaff" or "StardustDragonStaff" or "BabyBirdStaff" or "VampireFrogStaff" or "StormTigerStaff" or "AbigailsFlower" or "SanguineStaff" or "DeadCellsMushroomBoiSummonItem" or "ClayPotMinion" or "ForbiddenMinion")
         {
             // Vanilla summon staff useTime: 28 ticks for Slime/Pygmy/Raven, 22 for
             // Hornet Staff (Item 2364), 36 ticks for the rest.
@@ -304,7 +309,7 @@ public partial class Player
             TryTriggerBoneGloveOnItemUse(selected.ItemId);
             return;
         }
-        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff" or "StaffoftheFrostHydra")
+        if (selected.ItemId is "MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff" or "StaffoftheFrostHydra" or "DeadCellsBarnacleSummonItem")
         {
             // Vanilla sentry staff useTime 30 ticks.
             _useCooldown = Mathf.Max(_useCooldown, 30f / 60f);
@@ -541,6 +546,13 @@ public partial class Player
                     Math.Max(0.25f, 1f + prefixSpeed);
                 _swingTimer = _swingDuration;
             }
+            if (selected.ItemId == DeadCellsKillingDeckItemId)
+            {
+                // Vanilla Item 5461: useAnimation 20 / useTime 20, magic prefix speed.
+                _swingDuration = KillingDeckUseTimeTicks / 60f /
+                    Math.Max(0.25f, 1f + prefixSpeed);
+                _swingTimer = _swingDuration;
+            }
             if (selected.ItemId is FlamethrowerItemId or HarpoonItemId)
             {
                 // Vanilla useAnimation 30, ranged prefix use-speed scaled.
@@ -600,6 +612,7 @@ public partial class Player
                 "Harpoon" => 30f / 60f,
                 "DeadCellsFlint" => 15f / 60f,
                 "LightningStrike" => 55f / 60f,
+                "DeadCellsKillingDeck" => 20f / 60f,
                 "FairyQueenMagicItem" => 2f / 60f,
                 "FairyQueenRangedItem" => 0.28f,
                 "SparkleGuitar" => 6f / 60f,
@@ -876,6 +889,15 @@ public partial class Player
             if (selected.ItemId == LightningStrikeItemId)
             {
                 if (TryCastLightningStrike(baseDamage, weaponCritBonus))
+                    PlayItemUseOrMagic(selected);
+                return;
+            }
+
+            // Killing Deck (5461 / Projectile 1024): killingCardFireType 0..3 cycles
+            // 1 card, forward+reverse, 6-card fan, recall burst.
+            if (selected.ItemId == DeadCellsKillingDeckItemId)
+            {
+                if (TryUseKillingDeck(baseDamage, weaponCritBonus))
                     PlayItemUseOrMagic(selected);
                 return;
             }

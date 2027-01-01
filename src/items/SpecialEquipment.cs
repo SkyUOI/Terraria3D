@@ -602,6 +602,7 @@ public partial class SpecialEquipmentController : Node3D
         SetupBetsyPet();
         SetupJunimoPet();
         SetupBossPets();
+        SetupDeadCellsSwarmPet();
     }
 
     public bool IsHookItemId(string? itemId) => itemId != null && HookSpecs.ContainsKey(itemId);
@@ -2115,6 +2116,7 @@ public partial class SpecialEquipmentController : Node3D
         UpdateBetsyPet(dt);
         UpdateJunimoPet(dt);
         UpdateBossPets(dt);
+        UpdateDeadCellsSwarmPet(dt);
     }
 
     private bool HasItemOrEquip(ItemStack equipSlot, string itemId) =>

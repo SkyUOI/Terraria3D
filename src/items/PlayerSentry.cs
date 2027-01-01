@@ -62,6 +62,7 @@ public partial class PlayerSentry : Node3D
         "HoundiusShootius" => "HoundiusShootius",
         "QueenSpider" => "QueenSpiderStaff",
         "FrostHydra" => "StaffoftheFrostHydra",
+        "Barnacle" => "DeadCellsBarnacleSummonItem",
         _ => "MoonlordTurretStaff",
     };
 
@@ -71,6 +72,7 @@ public partial class PlayerSentry : Node3D
         "HoundiusShootius" => "HoundiusShootius",
         "QueenSpider" => "QueenSpider",
         "FrostHydra" => "FrostHydra",
+        "Barnacle" => "Barnacle",
         _ => "LunarPortal",
     };
 
@@ -80,6 +82,7 @@ public partial class PlayerSentry : Node3D
         "HoundiusShootius" => "HoundiusShootiusSentry",
         "QueenSpider" => "QueenSpiderSentry",
         "FrostHydra" => "FrostHydraSentry",
+        "Barnacle" => "BarnacleSentry",
         _ => "LunarPortalSentry",
     };
 
@@ -95,6 +98,11 @@ public partial class PlayerSentry : Node3D
     {
         AddToGroup("player_sentry");
         SentryKind = NormalizeKind(SentryKind);
+        if (SentryKind == "Barnacle")
+        {
+            SetupBarnacleSentry();
+            return;
+        }
         if (SentryKind == "HoundiusShootius")
         {
             BuildHoundiusVisual();
@@ -326,6 +334,11 @@ public partial class PlayerSentry : Node3D
             return;
         }
         _clock += dt;
+        if (SentryKind == "Barnacle")
+        {
+            TickBarnaclePhysics(dt);
+            return;
+        }
         // Gentle hover bob around the placed position.
         if (_sprite != null)
             _sprite.Position = new Vector3(0f, Mathf.Sin(_clock * 2.4f) * 0.14f, 0f);
@@ -405,6 +418,11 @@ public partial class PlayerSentry : Node3D
     {
         if (!IsNetworkProxy) return;
         _houndiusAimTarget = targetCenter;
+        if (SentryKind == "Barnacle")
+        {
+            FireBarnacleShotAt(targetCenter, visualOnly: true);
+            return;
+        }
         if (SentryKind == "RainbowCrystal")
             FireRainbowBolts(targetCenter, true);
         else if (SentryKind == "HoundiusShootius")

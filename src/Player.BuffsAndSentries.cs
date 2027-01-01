@@ -411,6 +411,9 @@ public partial class Player
         // Lightning Strike (Item 6155): DefaultToStaff mana 30, shootSpeed 8,
         // shoot 1117, Projectile 1117 penetrate -1.
         "LightningStrike" => (30, new Color(60f / 255f, 120f / 255f, 1f), int.MaxValue, 8f * 0.03125f * 60f),
+        // Killing Deck (Item 5461): magic mana 8, Projectile 1024 (8-frame card,
+        // extraUpdates 1, shootSpeed 12 px/update -> 24 px/tick).
+        "DeadCellsKillingDeck" => (8, new Color(0.55f, 0.94f, 0.72f), int.MaxValue, 12f * 2f * 0.03125f * 60f),
         "ApprenticeStaffT3" => (14, new Color(0.95f, 0.72f, 0.25f), 1, 52.5f),
         "BookStaff" => (20, new Color(0.85f, 0.78f, 0.45f), 1, 41.25f),
         // Moon event magic weapons: vanilla item.mana 6/5/9.
@@ -709,7 +712,7 @@ public partial class Player
 
     private PlayerSentry? SpawnPlayerSentryInternal(string itemId, int damage, Vector3? position)
     {
-        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff" or "StaffoftheFrostHydra")) return null;
+        if (itemId is not ("MoonlordTurretStaff" or "RainbowCrystalStaff" or "HoundiusShootius" or "QueenSpiderStaff" or "StaffoftheFrostHydra" or "DeadCellsBarnacleSummonItem")) return null;
         var main = _main ?? GetTree()?.CurrentScene as Main;
         if (main == null) return null;
         string kind = itemId switch
@@ -718,10 +721,14 @@ public partial class Player
             "HoundiusShootius" => "HoundiusShootius",
             "QueenSpiderStaff" => "QueenSpider",
             "StaffoftheFrostHydra" => "FrostHydra",
+            "DeadCellsBarnacleSummonItem" => "Barnacle",
             _ => "LunarPortal",
         };
         int normalizedDamage = Math.Max(1, damage);
-        Vector3 spawnPosition = position ?? FindSentrySpawnPosition();
+        Vector3 spawnPosition = position ??
+            (itemId == "DeadCellsBarnacleSummonItem"
+                ? ResolveBarnacleSpawnPosition()
+                : FindSentrySpawnPosition());
         if (main.Network?.SessionActive == true)
             return main.Network.RequestSentrySummon(kind, normalizedDamage, spawnPosition, Math.Max(1, MaxSentryCount));
         EnsureSentrySlotAvailable();
@@ -733,6 +740,7 @@ public partial class Player
                 "HoundiusShootius" => "HoundiusShootiusSentry",
                 "QueenSpider" => "QueenSpiderSentry",
                 "FrostHydra" => "FrostHydraSentry",
+                "Barnacle" => "BarnacleSentry",
                 _ => "LunarPortalSentry",
             },
             OwnerPlayer = this,

@@ -253,9 +253,13 @@ public partial class Player
             "SanguineStaff" => "SanguineBat",
             "DeadCellsMushroomBoiSummonItem" => "MushroomBoi",
             "ClayPotMinion" => "ClayPot",
+            "ForbiddenMinion" => "ForbiddenMinion",
             _ => "BabySlime",
         };
         int spriteVariant = staffId == "SpiderStaff" ? NextSpiderMinionVariant() : 0;
+        Vector3 minionSpawnPos = staffId == "ForbiddenMinion"
+            ? ResolveCursorMinionSpawnPosition()
+            : GlobalPosition + new Vector3(1.2f, 1.0f, 0f);
         var minion = new SummonMinion
         {
             Name = $"Minion_{kind}_{_activeMinions.Count}",
@@ -264,7 +268,8 @@ public partial class Player
             SpriteVariant = spriteVariant,
             BaseDamage = baseDamage,
             SlotIndex = _activeMinions.Count,
-            Position = GlobalPosition + new Vector3(1.2f, 1.0f, 0f),
+            Position = minionSpawnPos,
+            ForbiddenInitialAi0 = staffId == "ForbiddenMinion" ? 45 : 0,
         };
         _main.AddChild(minion);
         _activeMinions.Add(minion);
@@ -279,6 +284,11 @@ public partial class Player
         {
             ClayBudStaffCastsForTest++;
             SyncDeadCellsMinionBuffs();
+        }
+        else if (staffId == "ForbiddenMinion")
+        {
+            ForbiddenRuinStaffCastsForTest++;
+            SyncForbiddenMinionBuff();
         }
         if (playSound && !TryPlayItemUseSound(staffId))
             SoundManager.PlayMagic();

@@ -793,6 +793,18 @@
       "category": "Debuff",
       "defaultDuration": 4,
       "cancelable": false
+    },
+    "DeadCellsSwarmBiter": {
+      "name": "Swarm Biter",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
+    },
+    "ForbiddenMinion": {
+      "name": "Forbidden Ruin",
+      "category": "Buff",
+      "defaultDuration": 0,
+      "cancelable": false
     }
   }
 }

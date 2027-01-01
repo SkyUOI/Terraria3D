@@ -74,6 +74,8 @@ public partial class MainGameUi
         ["DeadCellsMushroomBoiMinion"] = (355, "DeadCellsMushroomBoiMinion"),
         ["ClayPotMinion"] = (393, "ClayPotMinion"),
         ["BlueLightning"] = (399, "BlueLightning"),
+        ["DeadCellsSwarmBiter"] = (356, "DeadCellsSwarmBiter"),
+        ["ForbiddenMinion"] = (394, "ForbiddenMinion"),
         ["RainbowBoulderPet"] = (382, "RainbowBoulderPet"),
         ["Warmth"] = (124, "Warmth"),
         ["Thorns"] = (14, "Thorns"),

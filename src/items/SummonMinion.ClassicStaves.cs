@@ -31,7 +31,7 @@ public partial class SummonMinion
 {
     private const float ClassicPxWorld = 0.5f / 16f;
 
-    public bool IsClassicStaffMinion => MinionKind is "BabySlime" or "Imp" or "Retanimini" or "Spazmamini" or "SanguineBat" or "MushroomBoi" or "ClayPot";
+    public bool IsClassicStaffMinion => MinionKind is "BabySlime" or "Imp" or "Retanimini" or "Spazmamini" or "SanguineBat" or "MushroomBoi" or "ClayPot" or "ForbiddenMinion";
 
     public int VanillaProjectileId => MinionKind switch
     {
@@ -42,6 +42,7 @@ public partial class SummonMinion
         "SanguineBat" => 755,
         "MushroomBoi" => 1022,
         "ClayPot" => 1118,
+        "ForbiddenMinion" => 1119,
         _ => 0,
     };
 
@@ -140,6 +141,14 @@ public partial class SummonMinion
                 frames = 20;
                 MinionSlotCost = 1;
                 break;
+            case "ForbiddenMinion":
+                spriteName = "Projectile_1119";
+                frames = 9;
+                MinionSlotCost = 1;
+                _forbiddenAi0 = ForbiddenInitialAi0;
+                _forbiddenFrame = 0;
+                CurrentSpriteFrame = 0;
+                break;
             default:
                 return;
         }
@@ -211,10 +220,13 @@ public partial class SummonMinion
         if (OwnerPlayer == null || !GodotObject.IsInstanceValid(OwnerPlayer) || OwnerPlayer.IsDead)
         {
             bool wasDeadCells = IsDeadCellsMinion;
+            bool wasForbidden = MinionKind == "ForbiddenMinion";
             _classicDespawned = true;
             if (GodotObject.IsInstanceValid(this) && !IsQueuedForDeletion()) QueueFree();
             if (wasDeadCells && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
                 OwnerPlayer.SyncDeadCellsMinionBuffs();
+            if (wasForbidden && OwnerPlayer != null && GodotObject.IsInstanceValid(OwnerPlayer))
+                OwnerPlayer.SyncForbiddenMinionBuff();
             return;
         }
         SimulatedTicks++;
@@ -238,6 +250,9 @@ public partial class SummonMinion
                 break;
             case "ClayPot":
                 TickDeadCellsClayPot();
+                break;
+            case "ForbiddenMinion":
+                TickForbiddenMinion();
                 break;
         }
         ApplyClassicFrame();

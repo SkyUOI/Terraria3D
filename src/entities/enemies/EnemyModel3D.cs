@@ -278,6 +278,18 @@ public sealed class EnemyModel3D
         _root.Rotation = new Vector3(0f, _root.Rotation.Y, tiltRadians);
     }
 
+    /// <summary>
+    /// Apply a 2D screen-space roll (e.g. AI_023 sword weapon rotation or
+    /// AI_021 Blazing Wheel spin) to the model root while preserving yaw/pitch.
+    /// Update() preserves this Z roll while smoothing facing toward movement.
+    /// </summary>
+    public void SetRollRadians(float rollRadians)
+    {
+        if (!GodotObject.IsInstanceValid(_root)) return;
+        _root.Rotation = new Vector3(_root.Rotation.X, _root.Rotation.Y,
+            rollRadians);
+    }
+
     /// <summary>Per-instance opacity (0 invisible .. 1 opaque) for vanilla NPC alpha fades.</summary>
     public void SetOpacity(float opacity)
     {
@@ -329,7 +341,7 @@ public sealed class EnemyModel3D
             _root.Rotation = new Vector3(
                 Mathf.Lerp(_root.Rotation.X, pitch, blend),
                 Mathf.LerpAngle(_root.Rotation.Y, targetYaw, blend),
-                0f);
+                _root.Rotation.Z);
         }
 
         _phase += dt * (_isFlyingVisual ? 4.2f : horizSpeed > 0.15f ? 7.5f : 2.0f);

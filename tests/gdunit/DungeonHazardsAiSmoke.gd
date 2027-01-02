@@ -85,6 +85,12 @@ func test_spike_ball_ai020_and_blazing_wheel_ai021_runtime() -> void:
 	if wheel_sprite != null:
 		assert_str(str(wheel_sprite.SpriteName)).is_equal("NPC_72")
 		assert_int(int(wheel_sprite.TotalFrames)).is_equal(4)
+	var wheel_light = wheel.get_node_or_null("BlazingWheelLight")
+	assert_object(wheel_light).override_failure_message(
+		"BlazingWheel must have AI_021 warm light").is_not_null()
+	if wheel_light != null:
+		assert_bool(wheel_light.light_color.is_equal_approx(Color(0.9, 0.55, 0.2))).override_failure_message(
+			"BlazingWheel light RGB mismatch").is_true()
 
 	# SpikeBall test hook: just before launch -> one vertical tick -> launch tick.
 	spike.ResetSpikeBallStateForTest(1.0, 1.0, 1.0, 1.0, Vector3(0.0, -6.0, 0.0))
@@ -129,6 +135,25 @@ func test_spike_ball_ai020_and_blazing_wheel_ai021_runtime() -> void:
 	assert_float(wheel.global_position.y).override_failure_message(
 		"Blazing Wheel directionY=1 Terraria-down should move down in Godot").is_less(w0.y - 0.5)
 	assert_float(float(wheel.BlazingWheelRotationRadians)).is_greater(0.5)
+	var wheel_model = wheel.get_node_or_null("Enemy3dModel")
+	assert_object(wheel_model).override_failure_message(
+		"BlazingWheel visual model missing").is_not_null()
+	if wheel_model != null:
+		assert_float(wheel_model.rotation.z).override_failure_message(
+			"BlazingWheel model roll should match -rotation state").is_equal_approx(
+				-float(wheel.BlazingWheelRotationRadians), 0.001)
+
+	# SpikeBall AI_020 initial spawn offset +25px screen-down (Godot -Y),
+	# followed by the first vertical phase tick.
+	spike.global_position = arena
+	spike.ResetSpikeBallStateForTest(0.0, 1.0, 1.0, 0.0, Vector3.ZERO)
+	var spawn_y: float = spike.global_position.y
+	spike.set_physics_process(true)
+	await get_tree().physics_frame
+	spike.set_physics_process(false)
+	assert_float(float(spike.SpikeBallAi0)).is_greater(0.0)
+	assert_float(spike.global_position.y).override_failure_message(
+		"SpikeBall first tick must apply 25px downward spawn offset plus vertical velocity").is_less(spawn_y - 0.75)
 
 	await _free_enemies()
 	await Helper.dispose_world(self, world)

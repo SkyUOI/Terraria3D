@@ -62,6 +62,12 @@ func test_sword_projectile_ai023_cycle() -> void:
 	if sprite != null:
 		assert_str(str(sprite.SpriteName)).is_equal("NPC_84")
 		assert_int(int(sprite.TotalFrames)).is_equal(6)
+	var sword_light = sword.get_node_or_null("SwordProjectileLight")
+	assert_object(sword_light).override_failure_message(
+		"EnchantedSword must have AI_023 light").is_not_null()
+	if sword_light != null:
+		assert_bool(sword_light.light_color.is_equal_approx(Color(0.05, 0.2, 0.3))).override_failure_message(
+			"EnchantedSword AI_023 light color mismatch").is_true()
 
 	# 40 world units away (1280 px): aim 9 px/tick +X, center aligned vertically.
 	sword.global_position = player.global_position + Vector3(0.0, 30.0, 0.0)
@@ -76,6 +82,13 @@ func test_sword_projectile_ai023_cycle() -> void:
 	assert_float(float(sword.SwordProjectileRotationRadians)).is_equal_approx(PI / 4.0, 0.001)
 	assert_float(sword.global_position.x - start_pos.x).override_failure_message(
 		"Aim tick should move 9 px = 0.28125 world units").is_equal_approx(0.28125, 0.001)
+	var sword_model = sword.get_node_or_null("Enemy3dModel")
+	assert_object(sword_model).override_failure_message(
+		"EnchantedSword visual model missing").is_not_null()
+	if sword_model != null:
+		assert_float(sword_model.rotation.z).override_failure_message(
+			"AI_023 model roll should mirror rotation state").is_equal_approx(
+				-float(sword.SwordProjectileRotationRadians), 0.001)
 
 	# Dash decays 0.99/tick for 100 ticks, then stops and enters spin mode.
 	sword.AdvanceSwordProjectileForTest(99)
@@ -133,5 +146,12 @@ func test_sword_projectile_ai023_cycle() -> void:
 		if s != null:
 			assert_str(str(s.SpriteName)).is_equal(str(entry[1]))
 			assert_int(int(s.TotalFrames)).is_equal(int(entry[2]))
+		var l = weapon.get_node_or_null("SwordProjectileLight")
+		assert_object(l).override_failure_message(
+			"AI_023 light missing for " + str(entry[0])).is_not_null()
+		if l != null:
+			var expected_color := Color(0.2, 0.05, 0.3) if str(entry[0]) == "CursedHammer" else Color(0.3, 0.15, 0.05)
+			assert_bool(l.light_color.is_equal_approx(expected_color)).override_failure_message(
+				"AI_023 light color mismatch for " + str(entry[0])).is_true()
 
 	await Helper.dispose_world(self, world)

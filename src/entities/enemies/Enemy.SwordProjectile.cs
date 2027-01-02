@@ -21,6 +21,15 @@ public partial class Enemy
     public const int SwordProjectileSpinTicks = 120;
     public const float SwordProjectileSpinBaseRad = 0.1f;
     public const float SwordProjectileSpinRampRad = 0.4f;
+    public const float SwordProjectileCursedHammerLightR = 0.2f;
+    public const float SwordProjectileCursedHammerLightG = 0.05f;
+    public const float SwordProjectileCursedHammerLightB = 0.3f;
+    public const float SwordProjectileCrimsonAxeLightR = 0.3f;
+    public const float SwordProjectileCrimsonAxeLightG = 0.15f;
+    public const float SwordProjectileCrimsonAxeLightB = 0.05f;
+    public const float SwordProjectileEnchantedSwordLightR = 0.05f;
+    public const float SwordProjectileEnchantedSwordLightG = 0.2f;
+    public const float SwordProjectileEnchantedSwordLightB = 0.3f;
 
     public struct SwordProjectileState
     {
@@ -35,6 +44,7 @@ public partial class Enemy
     private SwordProjectileState _swordProjectileState;
     private float _swordProjectileTickAccumulator;
     private bool _swordProjectileJustHit;
+    private OmniLight3D? _swordProjectileLight;
 
     public bool IsSwordProjectile => _swordProjectileActive;
     public int SwordProjectileMode => _swordProjectileState.Mode;
@@ -52,6 +62,27 @@ public partial class Enemy
         IsFlying = true;
         // Vanilla SetDefaults aiStyle 23: noGravity = true, noTileCollide = true.
         CollisionMask = 0;
+        Color lightColor = TypeId switch
+        {
+            "CursedHammer" => new Color(SwordProjectileCursedHammerLightR,
+                SwordProjectileCursedHammerLightG,
+                SwordProjectileCursedHammerLightB),
+            "CrimsonAxe" => new Color(SwordProjectileCrimsonAxeLightR,
+                SwordProjectileCrimsonAxeLightG,
+                SwordProjectileCrimsonAxeLightB),
+            _ => new Color(SwordProjectileEnchantedSwordLightR,
+                SwordProjectileEnchantedSwordLightG,
+                SwordProjectileEnchantedSwordLightB),
+        };
+        _swordProjectileLight = new OmniLight3D
+        {
+            Name = "SwordProjectileLight",
+            LightColor = lightColor,
+            LightEnergy = 0.8f,
+            OmniRange = 4.0f,
+            ShadowEnabled = false,
+        };
+        AddChild(_swordProjectileLight);
         if (Ai != null)
         {
             Ai.SetPhysicsProcess(false);
@@ -141,6 +172,8 @@ public partial class Enemy
         bool justHit = _swordProjectileJustHit;
         _swordProjectileJustHit = false;
         _swordProjectileState = StepSwordProjectileState(_swordProjectileState, toTargetPx, justHit);
+        // Vanilla aiStyle 23 rotation is screen-space clockwise; map to -Z roll.
+        _model3d?.SetRollRadians(-_swordProjectileState.RotationRadians);
         // Vanilla noTileCollide: direct per-tick position integration.
         GlobalPosition += _swordProjectileState.VelocityPx * SwordProjectilePixel;
     }
@@ -150,6 +183,7 @@ public partial class Enemy
         _swordProjectileState = new SwordProjectileState { DirectionSign = 1 };
         _swordProjectileTickAccumulator = 0f;
         _swordProjectileJustHit = false;
+        _model3d?.SetRollRadians(0f);
     }
 
     public void SetSwordProjectileStateForTest(int mode, float timer, Vector3 velocityPx,

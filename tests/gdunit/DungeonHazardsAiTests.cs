@@ -16,6 +16,16 @@ public partial class DungeonHazardsAiTests
     [RequireGodotRuntime]
     public void SpikeBallInitVerticalPhaseLaunchAndBoundedLoop()
     {
+        // AI_020 first tick position.Y += height/2+8 = 34/2+8 = 25 px
+        // screen-down; screen-down maps to Godot -Y.
+        AssertFloat(Enemy.SpikeBallInitSpawnDownPx).IsEqual(25f);
+        AssertFloat(Enemy.SpikeBallInitSpawnDownWorld).IsEqualApprox(25f / 32f, 0.0001f);
+        var spawnOrigin = new Vector3(4f, 6f, 2f);
+        var spawnOffset = Enemy.ApplySpikeBallInitialSpawnOffset(spawnOrigin);
+        AssertFloat(spawnOffset.X).IsEqual(4f);
+        AssertFloat(spawnOffset.Y).IsEqualApprox(6f - 25f / 32f, 0.0001f);
+        AssertFloat(spawnOffset.Z).IsEqual(2f);
+
         var init = Enemy.InitializeSpikeBallState(1f, 1f);
         // Target on +X -> initial direction is opposite (-1), directionY=1 (down in Terraria).
         AssertFloat(init.Direction).IsEqual(-1f);
@@ -74,6 +84,10 @@ public partial class DungeonHazardsAiTests
     [RequireGodotRuntime]
     public void BlazingWheelInitRotationCollisionLatchAndVelocity()
     {
+        // AI_021 lighting color (0.9, 0.3+num308, 0.2) approximated static.
+        AssertFloat(Enemy.BlazingWheelLightR).IsEqual(0.9f);
+        AssertFloat(Enemy.BlazingWheelLightG).IsEqual(0.55f);
+        AssertFloat(Enemy.BlazingWheelLightB).IsEqual(0.2f);
         var state = Enemy.StepBlazingWheelState(default, 1f, collideX: false, collideY: false);
         AssertFloat(state.Direction).IsEqual(1f);
         AssertFloat(state.DirectionY).IsEqual(1f);

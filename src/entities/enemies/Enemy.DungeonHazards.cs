@@ -19,8 +19,13 @@ public partial class Enemy
     public const float DungeonHazardPixel = 0.03125f;
     public const float SpikeBallSpeedBasePx = 6f;
     public const float SpikeBallAccelBasePx = 0.2f;
+    public const float SpikeBallInitSpawnDownPx = 25f; // height 34 / 2 + 8
+    public const float SpikeBallInitSpawnDownWorld = SpikeBallInitSpawnDownPx * DungeonHazardPixel;
     public const float BlazingWheelSpeedPx = 6f;
     public const float BlazingWheelRotationStep = 0.13f;
+    public const float BlazingWheelLightR = 0.9f;
+    public const float BlazingWheelLightG = 0.55f;
+    public const float BlazingWheelLightB = 0.2f;
 
     public struct SpikeBallState
     {
@@ -47,6 +52,7 @@ public partial class Enemy
     private bool _blazingWheelActive;
     private BlazingWheelState _blazingWheelState;
     private float _blazingWheelTickAccumulator;
+    private OmniLight3D? _blazingWheelLight;
     private bool _blazingWheelCollideX;
     private bool _blazingWheelCollideY;
 
@@ -88,12 +94,34 @@ public partial class Enemy
         IsFlying = true;
         if (_spikeBallActive)
             CollisionMask = 0; // vanilla noTileCollide
+        if (_blazingWheelActive)
+        {
+            // Vanilla AI_021 Lighting.AddLight (NPC.cs 20877-20878): warm
+            // orange light centered on the wheel.
+            _blazingWheelLight = new OmniLight3D
+            {
+                Name = "BlazingWheelLight",
+                LightColor = new Color(BlazingWheelLightR,
+                    BlazingWheelLightG, BlazingWheelLightB),
+                LightEnergy = 0.8f,
+                OmniRange = 4.5f,
+                ShadowEnabled = false,
+            };
+            AddChild(_blazingWheelLight);
+        }
         if (Ai != null)
         {
             Ai.SetPhysicsProcess(false);
             Ai.SetProcess(false);
         }
     }
+
+    /// <summary>
+    /// Vanilla AI_020 first tick position.Y += height / 2 + 8 (NPC.cs 20770):
+    /// 34 / 2 + 8 = 25 px screen-down, which maps to Godot -Y.
+    /// </summary>
+    public static Vector3 ApplySpikeBallInitialSpawnOffset(Vector3 centerWorld) =>
+        centerWorld + new Vector3(0f, -SpikeBallInitSpawnDownWorld, 0f);
 
     /// <summary>Vanilla AI_020 first-tick initialization.</summary>
     public static SpikeBallState InitializeSpikeBallState(float targetSideSign, float scale)
@@ -193,6 +221,8 @@ public partial class Enemy
                     side = Mathf.Sign(Player.GlobalPosition.X - GlobalPosition.X);
                 float scale = 1f + GD.RandRange(0, 14) * 0.1f;
                 _spikeBallState = InitializeSpikeBallState(side, scale);
+                GlobalPosition =
+                    ApplySpikeBallInitialSpawnOffset(GlobalPosition);
             }
             else
             {
@@ -292,6 +322,8 @@ public partial class Enemy
                     _blazingWheelCollideY = true;
             }
         }
+        // Vanilla rotation is screen-space clockwise; map to Godot -Z roll.
+        _model3d?.SetRollRadians(-_blazingWheelState.RotationRadians);
     }
 
     public void ResetSpikeBallStateForTest(float ai0, float direction, float directionY,
@@ -335,5 +367,6 @@ public partial class Enemy
         _blazingWheelTickAccumulator = 0f;
         _blazingWheelCollideX = false;
         _blazingWheelCollideY = false;
+        _model3d?.SetRollRadians(0f);
     }
 }

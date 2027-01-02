@@ -10609,7 +10609,7 @@
     },
     "DarkMageBookMountItem": {
       "displayName": "DarkMageBookMountItem",
-      "category": "Material",
+      "category": "Accessory",
       "maxStack": 1,
       "icon": "Item_4796",
       "price": 250000,

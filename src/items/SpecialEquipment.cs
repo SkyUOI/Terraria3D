@@ -136,6 +136,10 @@ public partial class SpecialEquipmentController : Node3D
         // usesHover, flightTimeMax/fatigueMax 320, blockExtraJumps; +15% damage and
         // doubled speed only while MountFishronSpecial is active.
         ["CuteFishron"] = new(2f, 1f, 0.2f, 3f, 0f, 0, BlockExtraJumps: true, Hover: true, FlightTimeMax: 320),
+        // Vanilla Mount.Initialize mounts[48] DarkMageBook: runSpeed 8, dashSpeed 8,
+        // acceleration 0.2, jumpHeight 5/jumpSpeed 6, fallDamage 0, usesHover with
+        // 320-tick flight budget, 6-frame Extra_170 sheet.
+        ["DarkMageBook"] = new(8f, 8f, 0.2f, 6f, 0f, 0, BlockExtraJumps: true, Hover: true, FlightTimeMax: 320),
     };
 
     private static readonly Dictionary<string, string> MountItemKinds = new()
@@ -167,6 +171,7 @@ public partial class SpecialEquipmentController : Node3D
         ["PalworldPetChilletIgnis"] = "ChilletIgnis",
         ["PalworldMountTrustyChillet"] = "TrustyChillet",
         ["PalworldMountTrustyChilletIgnis"] = "TrustyChilletIgnis",
+        ["DarkMageBookMountItem"] = "DarkMageBook",
     };
 
     private static readonly HashSet<string> MinecartItemIds = new()
@@ -209,6 +214,7 @@ public partial class SpecialEquipmentController : Node3D
     public int ActiveMountType => !IsMounted ? -1 : ActiveMountKind switch
     {
         "CuteFishron" => CuteFishronMountId,
+        "DarkMageBook" => 48,
         "Chillet" => 62,
         "ChilletIgnis" => 63,
         "TrustyChillet" => 64,
@@ -274,6 +280,10 @@ public partial class SpecialEquipmentController : Node3D
     public bool ChilletIgnisMountVisible => _chilletIgnisMountSprite != null && _chilletIgnisMountSprite.Visible;
     public string ChilletIgnisMountSpriteName => _chilletIgnisMountSprite?.SpriteName ?? string.Empty;
     public int ChilletIgnisMountFrameCount => _chilletIgnisMountSprite?.TotalFrames ?? 0;
+    public bool IsDarkMageBookMount => IsMounted && ActiveMountKind == "DarkMageBook";
+    public bool DarkMageBookMountVisible => _darkMageBookMountSprite != null && _darkMageBookMountSprite.Visible;
+    public string DarkMageBookMountSpriteName => _darkMageBookMountSprite?.SpriteName ?? string.Empty;
+    public int DarkMageBookMountFrameCount => _darkMageBookMountSprite?.TotalFrames ?? 6;
     private MeshInstance3D _slimeMountMesh = null!;
     private Hd2dSprite? _slimeMountSprite;
     private Hd2dSprite? _pillionMountSprite;
@@ -288,6 +298,7 @@ public partial class SpecialEquipmentController : Node3D
     private Hd2dSprite? _scutlixMountSprite;
     private Hd2dSprite? _chilletMountSprite;
     private Hd2dSprite? _chilletIgnisMountSprite;
+    private Hd2dSprite? _darkMageBookMountSprite;
 
     // ── Minecart track state ────────────────────────────────────────────────────
     public const float TrackSurfaceLocalY = 0.145f;
@@ -579,6 +590,10 @@ public partial class SpecialEquipmentController : Node3D
         AddChild(_chilletMountSprite);
         _chilletIgnisMountSprite = CreateMoonMountSprite("ChilletIgnisMount", "Extra_302", 13, 76f, 8f);
         AddChild(_chilletIgnisMountSprite);
+        // Dark Mage's Tome (MountID.DarkMageBook = 48): vanilla Extra_170 sheet 62x180,
+        // 6 frames of 62x30 (runningFrameDelay 8 ticks).
+        _darkMageBookMountSprite = CreateMoonMountSprite("DarkMageBookMount", "Extra_170", 6, 30f, 8f);
+        AddChild(_darkMageBookMountSprite);
 
         // 3. Shadow Orb Light Pet
         _lightPetNode = new Node3D { Name = "ShadowOrbPet", Visible = false };
@@ -981,7 +996,7 @@ public partial class SpecialEquipmentController : Node3D
         {
             string mountSound = kind switch
             {
-                "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" or "CuteFishron" => "Item_25",
+                "UFO" or "WitchBroom" or "Reindeer" or "SpookyWood" or "Santank" or "Bee" or "CuteFishron" or "DarkMageBook" => "Item_25",
                 "Scutlix" => "Item_90",
                 _ => "Double_Jump",
             };
@@ -1020,6 +1035,7 @@ public partial class SpecialEquipmentController : Node3D
         ["TrustyChillet"] = "PalworldMountTrustyChillet",
         ["TrustyChilletIgnis"] = "PalworldMountTrustyChilletIgnis",
         ["CuteFishron"] = "ShrimpyTruffle",
+        ["DarkMageBook"] = "DarkMageBookMountItem",
     };
 
     private string KindForMountItem(string? itemId)
@@ -1078,6 +1094,7 @@ public partial class SpecialEquipmentController : Node3D
             "PirateShipMountItem", "PirateMinecart", "CosmicCarKey", "BrainScrambler",
             "QueenSlimeMountSaddle", "ShrimpyTruffle", "SlimySaddle", "HoneyedGoggles", "BlessedApple",
             "WitchBroom", "ReindeerBells", "SpookyWoodMountItem", "SantankMountItem",
+            "DarkMageBookMountItem",
             "WallOfFleshGoatMountItem", "GolfCart", "PaintedHorseSaddle", "MajesticHorseSaddle",
             "DarkHorseSaddle", "WolfMountItem", "RatMountItem", "RollerSkatesBlueMountItem",
             "RollerSkatesGreenMountItem", "RollerSkatesClassicMountItem", "RollerSkatesPartyMountItem",
@@ -1137,6 +1154,7 @@ public partial class SpecialEquipmentController : Node3D
         bool chillet = IsMounted && ActiveMountKind is "Chillet" or "TrustyChillet";
         bool chilletIgnis = IsMounted && ActiveMountKind is "ChilletIgnis" or "TrustyChilletIgnis";
         bool cuteFishron = IsMounted && ActiveMountKind == "CuteFishron";
+        bool darkMageBook = IsMounted && ActiveMountKind == "DarkMageBook";
         if (_slimeMountMesh != null)
             _slimeMountMesh.Visible = false;
         if (_slimeMountSprite != null) _slimeMountSprite.Visible = slime;
@@ -1154,6 +1172,7 @@ public partial class SpecialEquipmentController : Node3D
         if (_chilletMountSprite != null) _chilletMountSprite.Visible = chillet;
         if (_chilletIgnisMountSprite != null) _chilletIgnisMountSprite.Visible = chilletIgnis;
         if (_cuteFishronMountSprite != null) _cuteFishronMountSprite.Visible = cuteFishron;
+        if (_darkMageBookMountSprite != null) _darkMageBookMountSprite.Visible = darkMageBook;
         UpdateMountVisualPositions();
         ApplyMoonEventMountVisuals();
     }
@@ -1183,6 +1202,7 @@ public partial class SpecialEquipmentController : Node3D
         if (_chilletMountSprite?.Visible == true) _chilletMountSprite.GlobalPosition = MountSpritePosition(p, 76f, 0.06f);
         if (_chilletIgnisMountSprite?.Visible == true) _chilletIgnisMountSprite.GlobalPosition = MountSpritePosition(p, 76f, 0.06f);
         if (_cuteFishronMountSprite?.Visible == true) _cuteFishronMountSprite.GlobalPosition = MountSpritePosition(p, 78f, 0.08f);
+        if (_darkMageBookMountSprite?.Visible == true) _darkMageBookMountSprite.GlobalPosition = MountSpritePosition(p, 30f, 0.06f);
         UpdateMinecartSlopeVisual();
     }
 

@@ -119,12 +119,22 @@ func test_tortoise_shelly_ai039_walk_charge_stats_and_sprites() -> void:
 	assert_float(giant.TortoiseChargeHorizontalPx.length()).is_greater(1.0)
 	assert_int(int(giant.Health.Defense)).is_equal(60)
 	assert_int(int(giant.ContactDamage)).is_equal(160)
+	var giant_model = giant.get_node_or_null("Enemy3dModel")
+	assert_object(giant_model).override_failure_message(
+		"GiantTortoise model missing for AI_039 roll").is_not_null()
+	if giant_model != null:
+		assert_float(giant_model.rotation.z).override_failure_message(
+			"AI_039 model roll should mirror -RotationRadians").is_equal_approx(-0.6, 0.001)
 
-	# Returning through state 0 restores base defense/damage.
+	# Returning through state 0 restores base defense/damage and Classic
+	# knockback resistance (vanilla 0.3 -> repo inverted 0.7).
 	giant.SetTortoiseStateForTest(0.0, 0.0, 0.0)
 	giant.AdvanceTortoiseForTest(1)
 	assert_int(int(giant.Health.Defense)).is_equal(30)
 	assert_int(int(giant.ContactDamage)).is_equal(80)
+	assert_float(float(giant.Health.KnockbackResistance)).is_equal_approx(0.7, 0.001)
+	if giant_model != null:
+		assert_float(giant_model.rotation.z).is_equal_approx(0.0, 0.001)
 
 	# Expert charge damage is defDamage*2*0.9 = 144; defense still x2.
 	world.SetWorldDifficulty("Expert")
@@ -137,6 +147,7 @@ func test_tortoise_shelly_ai039_walk_charge_stats_and_sprites() -> void:
 	giant.SetTortoiseStateForTest(0.0, 0.0, 0.0)
 	giant.AdvanceTortoiseForTest(1)
 	assert_int(int(giant.ContactDamage)).is_equal(80)
+	assert_float(float(giant.Health.KnockbackResistance)).is_equal_approx(0.73, 0.001)
 	world.SetWorldDifficulty("Classic")
 
 	# Damage folds knockback into AI velocity and resets state to walking on next tick.
@@ -205,6 +216,59 @@ func test_tortoise_shelly_ai039_walk_charge_stats_and_sprites() -> void:
 		assert_float(float(shelly.TortoiseStateNumber)).is_equal(3.0)
 		shelly.AdvanceTortoiseForTest(1)
 		assert_int(int(shelly.Health.Defense)).is_equal(24)
-		assert_int(int(shelly.ContactDamage)).is_equal(32)
+		assert_int(int(shelly.ContactDamage)).override_failure_message(
+			"Giant Shelly charge uses vanilla num616 1.5 (16*1.5=24)").is_equal(24)
+
+	# Fresh Expert spawn: defDamage/defDefense must remain unscaled 80/30
+	# (charge damage 144, not 288) and knockback resistance x0.9.
+	world.SetWorldDifficulty("Expert")
+	await _clear_entities()
+	world.SpawnManager.SpawnMinion("GiantTortoise", ground_pos + Vector3(4.0, 0.2, 0.0))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var expert_giant: Node = _find_enemy("GiantTortoise")
+	assert_object(expert_giant).override_failure_message(
+		"Failed to spawn Expert GiantTortoise").is_not_null()
+	if expert_giant != null:
+		expert_giant.set_physics_process(false)
+		expert_giant.global_position = arena
+		player.global_position = arena + Vector3(4.0, 0.0, 0.0)
+		expert_giant.ResetTortoiseStateForTest()
+		expert_giant.SetTortoiseVelocityForTest(Vector3.ZERO)
+		expert_giant.AdvanceTortoiseForTest(1)
+		assert_int(int(expert_giant.ContactDamage)).override_failure_message(
+			"Expert state0 must use unscaled vanilla defDamage 80").is_equal(80)
+		assert_int(int(expert_giant.Health.Defense)).is_equal(30)
+		assert_float(float(expert_giant.Health.KnockbackResistance)).is_equal_approx(0.73, 0.001)
+		expert_giant.SetTortoiseStateForTest(3.0, 0.0, 0.0)
+		expert_giant.SetTortoiseVelocityForTest(Vector3.ZERO)
+		expert_giant.SetTortoiseHeadingForTest(1.0, 0.0)
+		expert_giant.AdvanceTortoiseForTest(1)
+		assert_int(int(expert_giant.ContactDamage)).override_failure_message(
+			"Expert GiantTortoise charge must be defDamage*2*0.9=144").is_equal(144)
+		assert_int(int(expert_giant.Health.Defense)).is_equal(60)
+
+	await _clear_entities()
+	world.SpawnManager.SpawnMinion("GiantShelly", ground_pos + Vector3(4.0, 0.2, 0.0))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var expert_shelly: Node = _find_enemy("GiantShelly")
+	assert_object(expert_shelly).override_failure_message(
+		"Failed to spawn Expert GiantShelly").is_not_null()
+	if expert_shelly != null:
+		expert_shelly.set_physics_process(false)
+		expert_shelly.global_position = arena
+		player.global_position = arena + Vector3(4.0, 0.0, 0.0)
+		expert_shelly.ResetTortoiseStateForTest()
+		expert_shelly.SetTortoiseVelocityForTest(Vector3.ZERO)
+		expert_shelly.AdvanceTortoiseForTest(1)
+		assert_int(int(expert_shelly.ContactDamage)).is_equal(16)
+		assert_float(float(expert_shelly.Health.KnockbackResistance)).is_equal_approx(0.325, 0.001)
+		expert_shelly.SetTortoiseStateForTest(3.0, 0.0, 0.0)
+		expert_shelly.SetTortoiseVelocityForTest(Vector3.ZERO)
+		expert_shelly.SetTortoiseHeadingForTest(1.0, 0.0)
+		expert_shelly.AdvanceTortoiseForTest(1)
+		assert_int(int(expert_shelly.ContactDamage)).override_failure_message(
+			"Expert Giant Shelly charge must be 16*1.5*0.9=21").is_equal(21)
 
 	await Helper.dispose_world(self, world)

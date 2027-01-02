@@ -22,6 +22,40 @@ public partial class TortoiseShellAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void ChargeRollDamageAndDifficultyKnockbackMatchVanilla()
+    {
+        // Giant Tortoise 153 / Ice Tortoise 154 defDamage 80/55: x2 normal,
+        // x1.8 (normal*0.9) in Expert/Master/Legendary.
+        AssertInt(Enemy.TortoiseChargeContactDamage(80, false, false)).IsEqual(160);
+        AssertInt(Enemy.TortoiseChargeContactDamage(80, false, true)).IsEqual(144);
+        AssertInt(Enemy.TortoiseChargeContactDamage(55, false, false)).IsEqual(110);
+        AssertInt(Enemy.TortoiseChargeContactDamage(55, false, true)).IsEqual(99);
+        // Giant Shelly 496/497 defDamage 16: num616 = 1.5 (not 2), x0.9 Expert.
+        AssertInt(Enemy.TortoiseChargeContactDamage(16, true, false)).IsEqual(24);
+        AssertInt(Enemy.TortoiseChargeContactDamage(16, true, true)).IsEqual(21);
+        // Solar Sroller 417 state 6 roll: 1.8x classic, 1.4x Expert+.
+        AssertInt(Enemy.TortoiseRollContactDamage(80, false)).IsEqual(144);
+        AssertInt(Enemy.TortoiseRollContactDamage(80, true)).IsEqual(112);
+        // GetKnockbackMultiplier_ScaledByDifficulty: Journey/Classic x1,
+        // Expert x0.9, Master/Legendary x0.8.
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.3f, "Classic"))
+            .IsEqualApprox(0.3f, 0.0001f);
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.3f, "Journey"))
+            .IsEqualApprox(0.3f, 0.0001f);
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.3f, "Expert"))
+            .IsEqualApprox(0.27f, 0.0001f);
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.3f, "Master"))
+            .IsEqualApprox(0.24f, 0.0001f);
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.75f, "Classic"))
+            .IsEqualApprox(0.75f, 0.0001f);
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.75f, "Expert"))
+            .IsEqualApprox(0.675f, 0.0001f);
+        AssertFloat(Enemy.TortoiseScaledKnockbackResist(0.75f, "Legendary"))
+            .IsEqualApprox(0.6f, 0.0001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void WalkSpeedsShellyWetAndDirectionReverse()
     {
         // Giant Tortoise inside 400 px: max 1 px/tick, .07 accel, 0.3 gravity.

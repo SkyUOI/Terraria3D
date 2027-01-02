@@ -67,6 +67,8 @@ func test_solar_sroller_ai039_walk_windup_roll_stats_and_runtime() -> void:
 	sroller.AdvanceLunarAi039ForTest(1)
 	assert_float(float(sroller.LunarAi039StateNumber)).is_equal(0.0)
 	assert_float(float(sroller.LunarAi039Timer)).is_equal_approx(1.0, 0.01)
+	assert_float(float(sroller.Health.KnockbackResistance)).override_failure_message(
+		"SolarSroller state0 applies vanilla 0.3 knockback resist (0.7 inverted)").is_equal_approx(0.7, 0.001)
 	var start_x: float = sroller.global_position.x
 	var start_dist := absf(player.global_position.x - sroller.global_position.x)
 	sroller.AdvanceLunarAi039ForTest(20)
@@ -97,6 +99,13 @@ func test_solar_sroller_ai039_walk_windup_roll_stats_and_runtime() -> void:
 	assert_int(int(sroller.ContactDamage)).is_equal(144)
 	assert_float(Vector3(sroller.LunarAi039VelocityPx).length()).is_greater(10.0)
 	assert_float(float(sroller.LunarAi039RotationRadians)).is_equal_approx(PI / 10.0, 0.001)
+	assert_float(float(sroller.Health.KnockbackResistance)).override_failure_message(
+		"SolarSroller state6 sets vanilla knockBackResist 0").is_equal_approx(1.0, 0.001)
+	var sroller_model = sroller.get_node_or_null("Enemy3dModel")
+	assert_object(sroller_model).override_failure_message(
+		"SolarSroller model missing for roll").is_not_null()
+	if sroller_model != null:
+		assert_float(sroller_model.rotation.z).is_equal_approx(-PI / 10.0, 0.001)
 
 	# Expert roll uses 1.4x base damage (80*1.4=112), defense remains 68.
 	world.SetWorldDifficulty("Expert")
@@ -113,9 +122,37 @@ func test_solar_sroller_ai039_walk_windup_roll_stats_and_runtime() -> void:
 	sroller.AdvanceLunarAi039ForTest(1)
 	assert_int(int(sroller.ContactDamage)).is_equal(80)
 	assert_int(int(sroller.Health.Defense)).is_equal(34)
+	assert_float(float(sroller.Health.KnockbackResistance)).is_equal_approx(0.7, 0.001)
+	if sroller_model != null:
+		assert_float(sroller_model.rotation.z).is_equal_approx(0.0, 0.001)
 	sroller.SetLunarAi039StateForTest(6.0, 1199.0, 3.0)
 	sroller.AdvanceLunarAi039ForTest(1)
 	assert_float(float(sroller.LunarAi039StateNumber)).is_equal(5.0)
 	assert_float(float(sroller.LunarAi039Timer)).is_equal(0.0)
+
+	# Fresh Expert spawn still uses unscaled defDamage/defDefense and applies
+	# Expert knockback scaling (0.3*0.9=0.27 -> inverted 0.73).
+	world.SetWorldDifficulty("Expert")
+	var expert_sroller = world.SpawnManager.SpawnLunarEnemy("SolarSroller",
+		arena + Vector3(8.0, 0.0, 0.0), "SolarPillar")
+	assert_object(expert_sroller).override_failure_message(
+		"Failed to spawn Expert SolarSroller").is_not_null()
+	if expert_sroller != null:
+		expert_sroller.set_physics_process(false)
+		expert_sroller.global_position = arena + Vector3(8.0, 0.0, 0.0)
+		player.global_position = expert_sroller.global_position + Vector3(4.0, 0.0, 0.0)
+		expert_sroller.ResetLunarAi039StateForTest()
+		expert_sroller.SetLunarAi039VelocityForTest(Vector3.ZERO)
+		expert_sroller.AdvanceLunarAi039ForTest(1)
+		assert_int(int(expert_sroller.ContactDamage)).override_failure_message(
+			"Expert SolarSroller state0 must use unscaled defDamage 80").is_equal(80)
+		assert_int(int(expert_sroller.Health.Defense)).is_equal(34)
+		assert_float(float(expert_sroller.Health.KnockbackResistance)).is_equal_approx(0.73, 0.001)
+		expert_sroller.SetLunarAi039StateForTest(6.0, 0.0, 3.0)
+		expert_sroller.SetLunarAi039VelocityForTest(Vector3.ZERO)
+		expert_sroller.SetLunarAi039HeadingForTest(1.0, 0.0)
+		expert_sroller.AdvanceLunarAi039ForTest(1)
+		assert_int(int(expert_sroller.ContactDamage)).is_equal(112)
+		assert_int(int(expert_sroller.Health.Defense)).is_equal(68)
 
 	await Helper.dispose_world(self, world)

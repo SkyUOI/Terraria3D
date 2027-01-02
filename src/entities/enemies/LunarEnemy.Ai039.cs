@@ -44,6 +44,12 @@ public partial class LunarEnemy
         IsFlying = false;
         _lunarAi039BaseContactDamage = ContactDamage;
         _lunarAi039BaseDefense = Health?.Defense ?? 0;
+        if (EntityRegistry.Exists(TypeId))
+        {
+            var data = EntityRegistry.Get(TypeId);
+            _lunarAi039BaseContactDamage = data.ContactDamage;
+            _lunarAi039BaseDefense = data.Defense;
+        }
         _lunarAi039State = default;
         _lunarAi039State.State = 0f;
         _lunarAi039State.Timer = 0f;
@@ -174,26 +180,36 @@ public partial class LunarEnemy
         return toTargetPx.Y < halfHeight + Enemy.TortoisePlayerHalfHeightPx;
     }
 
-    private void ApplyLunarAi039CombatStats(float preStepState, bool expert)
+    private void ApplyLunarAi039CombatStats(float preStepState,
+        string difficulty)
     {
+        bool expert = difficulty is "Expert" or "Master" or "Legendary";
         if (preStepState == 0f)
         {
             ContactDamage = _lunarAi039BaseContactDamage;
-            if (Health != null) Health.Defense = _lunarAi039BaseDefense;
+            if (Health != null)
+            {
+                Health.Defense = _lunarAi039BaseDefense;
+                float vanillaResist = Enemy.TortoiseScaledKnockbackResist(
+                    0.3f, difficulty);
+                Health.KnockbackResistance = 1f - vanillaResist;
+            }
         }
         else if (preStepState == 3f)
         {
-            ContactDamage = (int)(_lunarAi039BaseContactDamage *
-                (expert ? Enemy.TortoiseChargeDamageExpertScale
-                    : Enemy.TortoiseChargeDamageClassicScale));
+            ContactDamage = Enemy.TortoiseChargeContactDamage(
+                _lunarAi039BaseContactDamage, isShelly: false, expert);
             if (Health != null) Health.Defense = _lunarAi039BaseDefense * 2;
         }
         else if (preStepState == 6f)
         {
-            ContactDamage = (int)(_lunarAi039BaseContactDamage *
-                (expert ? Enemy.TortoiseSolarSrollerRollDamageExpertScale
-                    : Enemy.TortoiseSolarSrollerRollDamageClassicScale));
-            if (Health != null) Health.Defense = _lunarAi039BaseDefense * 2;
+            ContactDamage = Enemy.TortoiseRollContactDamage(
+                _lunarAi039BaseContactDamage, expert);
+            if (Health != null)
+            {
+                Health.Defense = _lunarAi039BaseDefense * 2;
+                Health.KnockbackResistance = 1f; // vanilla knockBackResist = 0
+            }
         }
     }
 
@@ -245,7 +261,8 @@ public partial class LunarEnemy
             GlobalPosition += Vector3.Down * (10f * Enemy.TortoisePixel);
         else if (wasRolled && !rolledUp)
             GlobalPosition += Vector3.Up * (10f * Enemy.TortoisePixel);
-        ApplyLunarAi039CombatStats(preStepState, expert);
+        ApplyLunarAi039CombatStats(preStepState, difficulty);
+        _model3d?.SetRollRadians(-_lunarAi039State.RotationRadians);
 
         Vector3 motion = _lunarAi039State.VelocityPx * Enemy.TortoisePixel;
         var collision = MoveAndCollide(motion);
@@ -294,6 +311,7 @@ public partial class LunarEnemy
         _lunarAi039Accumulator = 0f;
         _lunarAi039JustHit = false;
         _lunarAi039WallHitNext = false;
+        _model3d?.SetRollRadians(0f);
     }
 
     public void SetLunarAi039StateForTest(float state, float timer, float spin)

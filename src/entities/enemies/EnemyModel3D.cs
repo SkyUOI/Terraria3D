@@ -25,6 +25,7 @@ public sealed class EnemyModel3D
     private readonly Node3D? _wingL;
     private readonly Node3D? _wingR;
     private float _phase;
+    private float? _explicitRoll;
 
     private EnemyModel3D(Entity owner, Node3D root, float baseY, string id)
     {
@@ -285,6 +286,7 @@ public sealed class EnemyModel3D
     /// </summary>
     public void SetRollRadians(float rollRadians)
     {
+        _explicitRoll = rollRadians;
         if (!GodotObject.IsInstanceValid(_root)) return;
         _root.Rotation = new Vector3(_root.Rotation.X, _root.Rotation.Y,
             rollRadians);
@@ -400,7 +402,7 @@ public sealed class EnemyModel3D
             _root.Rotation = new Vector3(
                 _root.Rotation.X,
                 _root.Rotation.Y,
-                Mathf.Lerp(_root.Rotation.Z, roll, blend));
+                _explicitRoll ?? Mathf.Lerp(_root.Rotation.Z, roll, blend));
         }
     }
 }

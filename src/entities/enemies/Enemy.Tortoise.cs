@@ -46,6 +46,7 @@ public partial class Enemy
     public const float TortoiseChargeBlindSpeedPx = 6f;
     public const float TortoiseChargeBlindLiftPx = 10f;
     public const float TortoiseShellyChargeSpeedScale = 0.75f;
+    public const float TortoiseShellyChargeDamageFactor = 1.5f;
     public const float TortoiseChargeDamageClassicScale = 2f;
     public const float TortoiseChargeDamageExpertScale = 1.8f;
     public const float TortoiseChargeDefenseScale = 2f;
@@ -86,6 +87,38 @@ public partial class Enemy
     private int _tortoiseBaseContactDamage;
     private int _tortoiseBaseDefense;
 
+    /// <summary>
+    /// Vanilla AI_039 state 3 charge contact damage: num616 = 1.5 for Giant
+    /// Shelly 496/497 else 2; GetAttackDamage_LerpBetweenFinalValues(base*num616,
+    /// base*num616*0.9) yields the normal value in Classic/Journey and the
+    /// x0.9 Expert value in Expert/Master/Legendary.
+    /// </summary>
+    public static int TortoiseChargeContactDamage(int baseDamage,
+        bool isShelly, bool expert)
+    {
+        float factor = isShelly
+            ? TortoiseShellyChargeDamageFactor
+            : TortoiseChargeDamageClassicScale;
+        float damage = baseDamage * factor;
+        if (expert) damage *= 0.9f;
+        return (int)damage;
+    }
+
+    /// <summary>Vanilla AI_039 state 6 Solar Sroller contact damage 1.8x/1.4x.</summary>
+    public static int TortoiseRollContactDamage(int baseDamage, bool expert) =>
+        (int)(baseDamage * (expert
+            ? TortoiseSolarSrollerRollDamageExpertScale
+            : TortoiseSolarSrollerRollDamageClassicScale));
+
+    /// <summary>
+    /// Vanilla NPC.GetKnockbackMultiplier_ScaledByDifficulty(normal) =
+    /// normal * KnockbackToEnemiesMultiplier.Sample(difficulty).
+    /// </summary>
+    public static float TortoiseScaledKnockbackResist(float normalResist,
+        string? difficulty) =>
+        normalResist * NpcDifficultyScaling.KnockbackToEnemiesMultiplier(
+            NpcDifficultyScaling.DifficultyLevel(difficulty));
+
     public bool IsTortoise => _tortoiseActive;
     public bool IsShellyTortoise => _tortoiseIsShelly;
     public bool IsIceTortoise => _tortoiseIsIce;
@@ -106,8 +139,17 @@ public partial class Enemy
         if (!_tortoiseActive) return;
         _tortoiseIsShelly = TypeId is "GiantShelly" or "GiantShelly2";
         _tortoiseIsIce = TypeId == "IceTortoise";
+        // Vanilla AI_039 references defDamage/defDefense captured in SetDefaults
+        // before ScaleStats; Entity._Ready already applied difficulty scaling,
+        // so recover the unscaled Classic registry values.
         _tortoiseBaseContactDamage = ContactDamage;
         _tortoiseBaseDefense = Health?.Defense ?? 0;
+        if (EntityRegistry.Exists(TypeId))
+        {
+            var data = EntityRegistry.Get(TypeId);
+            _tortoiseBaseContactDamage = data.ContactDamage;
+            _tortoiseBaseDefense = data.Defense;
+        }
         _tortoiseState = default;
         _tortoiseState.State = 0f;
         _tortoiseState.Timer = 0f;
@@ -511,22 +553,36 @@ public partial class Enemy
         return toTargetPx.Y < halfHeight + TortoisePlayerHalfHeightPx;
     }
 
-    private void ApplyTortoiseCombatStats(float branchState, bool expert)
+    private void ApplyTortoiseCombatStats(float branchState, string difficulty)
     {
+        bool expert = difficulty is "Expert" or "Master" or "Legendary";
         if (branchState == 0f)
         {
             ContactDamage = _tortoiseBaseContactDamage;
             if (Health != null)
+            {
                 Health.Defense = _tortoiseBaseDefense;
+                float vanillaResist = TortoiseScaledKnockbackResist(
+                    _tortoiseIsShelly ? 0.75f : 0.3f, difficulty);
+                Health.KnockbackResistance = 1f - vanillaResist;
+            }
         }
         else if (branchState == 3f)
         {
-            float damageScale = expert
-                ? TortoiseChargeDamageExpertScale
-                : TortoiseChargeDamageClassicScale;
-            ContactDamage = (int)(_tortoiseBaseContactDamage * damageScale);
+            ContactDamage = TortoiseChargeContactDamage(
+                _tortoiseBaseContactDamage, _tortoiseIsShelly, expert);
             if (Health != null)
                 Health.Defense = (int)(_tortoiseBaseDefense * TortoiseChargeDefenseScale);
+        }
+        else if (branchState == 6f)
+        {
+            ContactDamage = TortoiseRollContactDamage(
+                _tortoiseBaseContactDamage, expert);
+            if (Health != null)
+            {
+                Health.Defense = (int)(_tortoiseBaseDefense * TortoiseChargeDefenseScale);
+                Health.KnockbackResistance = 1f; // vanilla knockBackResist = 0
+            }
         }
     }
 
@@ -582,7 +638,8 @@ public partial class Enemy
             _tortoiseIsShelly, canHit, wet, expert, justHit,
             _tortoiseWallHitNext, cliffAhead, grounded, overlap);
         _tortoiseWallHitNext = false;
-        ApplyTortoiseCombatStats(branchState, expert);
+        ApplyTortoiseCombatStats(branchState, difficulty);
+        _model3d?.SetRollRadians(-_tortoiseState.RotationRadians);
 
         Vector3 motion = _tortoiseState.VelocityPx * TortoisePixel;
         var collision = MoveAndCollide(motion);
@@ -631,6 +688,7 @@ public partial class Enemy
         _tortoiseTickAccumulator = 0f;
         _tortoiseJustHit = false;
         _tortoiseWallHitNext = false;
+        _model3d?.SetRollRadians(0f);
     }
 
     public void SetTortoiseStateForTest(float state, float timer, float spin)

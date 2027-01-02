@@ -103,6 +103,19 @@ func test_floating_eyes_wandering_eye_hungry_ii_and_pigron_ai002() -> void:
 	assert_bool(bool(demon.Ai002Discouraged)).override_failure_message(
 		"Demon Eye should be discouraged during daytime surface").is_true()
 	assert_int(int(demon.Ai002DirectionY)).is_equal(-1)
+	# Day/surface EncourageDespawn(10) is wired to vanilla CheckActive clock:
+	# near player awake reset leaves 750-1=749 and clears the flag.
+	assert_int(int(demon.AiDespawnTimeLeft)).override_failure_message(
+		"Discouraged DemonEye awake tick must reset timeLeft to 749").is_equal(749)
+	assert_bool(bool(demon.AiDespawnEncouraged)).is_false()
+	# Outside awake (~31.5wu) but inside active 126wu: Encourage caps to 10 then -1 => 9.
+	player.global_position = arena + Vector3(50.0, 0.0, 0.0)
+	demon.AdvanceAi002ForTest(1)
+	assert_bool(bool(demon.AiDespawnEncouraged)).override_failure_message(
+		"Discouraged DemonEye outside awake should keep EncourageDespawn flag").is_true()
+	assert_int(int(demon.AiDespawnTimeLeft)).override_failure_message(
+		"EncourageDespawn(10) then CheckActive decrement should yield 9").is_equal(9)
+	assert_bool(bool(demon.AiDespawnRemoved)).is_false()
 	world.DayCycleNode.SetMinutes(60.0)
 
 	# Wandering Eye (133): low-health threshold switches vertical accel 0.04 -> 0.1.

@@ -338,12 +338,39 @@ public partial class Enemy
         return state;
     }
 
+    private Vector2 Ai002BodyHalfExtentsWorld()
+    {
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (HitCollider?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f, box.Size.Y * 0.5f);
+        if (HitCollider?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(0.45f, 0.6f);
+    }
+
     private bool Ai002InWater()
     {
         var fluids = Player?.MainScene?.FluidSystem;
         if (fluids == null) return false;
-        if (fluids.GetFluidAt(GlobalPosition) == FluidType.Water) return true;
-        return fluids.GetFluidAt(GlobalPosition - Vector3.Up * 0.25f) == FluidType.Water;
+        // Vanilla Collision.WetCollision sets wet across the NPC body for any liquid.
+        Vector2 half = Ai002BodyHalfExtentsWorld();
+        float hx = Mathf.Max(0.05f, half.X * 0.9f);
+        float hy = Mathf.Max(0.05f, half.Y * 0.9f);
+        Vector3 center = GlobalPosition;
+        if (fluids.GetFluidAt(center) != FluidType.None) return true;
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sy = -1; sy <= 1; sy += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 probe = center + new Vector3(sx * hx, sy * hy, sz * hx);
+                    if (fluids.GetFluidAt(probe) != FluidType.None) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private bool Ai002CanHit(Player target, Vector3 from, Vector3 to)
@@ -415,9 +442,16 @@ public partial class Enemy
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepAi002Tick(target);
+            if (FinalizeAi002Despawn(target)) return;
         }
+    }
+
+    private bool FinalizeAi002Despawn(Player? target)
+    {
+        if (_ai002State.Discouraged) EncourageAiDespawn(10);
+        return StepAiDespawnClock(target);
     }
 
     private void StepAi002Tick(Player target)
@@ -522,8 +556,9 @@ public partial class Enemy
         if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepAi002Tick(target);
+            if (FinalizeAi002Despawn(target)) return;
         }
     }
 }

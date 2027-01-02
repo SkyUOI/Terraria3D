@@ -44,7 +44,10 @@ public partial class RemotePlayerAvatar : Node3D
     public bool MountVisualVisible => _mountVisuals.Count > 0 && _mountVisuals[0].Visible;
 
     public Vector3 TargetPosition => _targetPosition;
-    public bool UsesHd2d => _hasAppearance && _model?.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad") != null;
+    public bool UsesVoxelModel => _model != null && PlayerVoxelAppearance.HasVoxelModel(_model);
+    public bool UsesHd2d => !UsesVoxelModel && _hasAppearance && _model?.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad") != null;
+    public Color GetVoxelMaterialColorForTest(string materialName) =>
+        PlayerVoxelAppearance.TryGetMaterialColor(_model, materialName, out var color) ? color : Colors.Transparent;
     public string AppliedDyeId => _dyeId;
     public string HairDyeId => _hairDyeId;
     public int Team => _team;
@@ -113,7 +116,7 @@ public partial class RemotePlayerAvatar : Node3D
         };
         AddChild(_hookMesh);
         _lastPosition = _targetPosition;
-        if (_hasAppearance && _equipment != null && _model != null)
+        if (_model != null)
         {
             PlayerAppearance.ApplyEquipment(_model, _equipment, 0, _style, null, _dyeId);
             _lastFrame = 0;
@@ -310,32 +313,53 @@ public partial class RemotePlayerAvatar : Node3D
         {
             Vector3 deltaPos = GlobalPosition - _lastPosition;
             bool moving = new Vector2(deltaPos.X, deltaPos.Z).LengthSquared() > 0.0004f;
-            if (moving)
+            if (UsesVoxelModel)
             {
-                _walkClock += dt * 10f;
-                _model.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_walkClock)) * 0.06f, 0f);
+                _model.Position = _model.Position.Lerp(Vector3.Zero, Mathf.Clamp(dt * 10f, 0f, 1f));
+                if (moving)
+                    _walkClock += dt * 10f;
+                else
+                    _walkClock = 0f;
+                PlayerVoxelAppearance.ApplyPose(_model, _walkClock, moving, sitting: false);
+                if (_hasAppearance && _equipment != null && PlayerVoxelAppearance.IsAnimatedDyeActive(_model))
+                {
+                    int animFrame = moving ? PlayerAppearance.GetWalkFrame(_walkClock) : (int)((Time.GetTicksMsec() / 50UL) % 20UL);
+                    if (animFrame != _lastFrame)
+                    {
+                        _lastFrame = animFrame;
+                        PlayerAppearance.ApplyEquipment(_model, _equipment, animFrame, _style, null, _dyeId);
+                    }
+                }
             }
             else
             {
-                _model.Position = _model.Position.Lerp(Vector3.Zero, Mathf.Clamp(dt * 10f, 0f, 1f));
-            }
-
-            if (_hasAppearance && _equipment != null)
-            {
-                int frame = 0;
                 if (moving)
                 {
-                    _walkClock += dt * 4f;
-                    frame = PlayerAppearance.GetWalkFrame(_walkClock);
+                    _walkClock += dt * 10f;
+                    _model.Position = new Vector3(0f, Mathf.Abs(Mathf.Sin(_walkClock)) * 0.06f, 0f);
                 }
                 else
                 {
-                    _walkClock = 0f;
+                    _model.Position = _model.Position.Lerp(Vector3.Zero, Mathf.Clamp(dt * 10f, 0f, 1f));
                 }
-                if (frame != _lastFrame)
+
+                if (_hasAppearance && _equipment != null)
                 {
-                    _lastFrame = frame;
-                    PlayerAppearance.ApplyEquipment(_model, _equipment, frame, _style, null, _dyeId);
+                    int frame = 0;
+                    if (moving)
+                    {
+                        _walkClock += dt * 4f;
+                        frame = PlayerAppearance.GetWalkFrame(_walkClock);
+                    }
+                    else
+                    {
+                        _walkClock = 0f;
+                    }
+                    if (frame != _lastFrame)
+                    {
+                        _lastFrame = frame;
+                        PlayerAppearance.ApplyEquipment(_model, _equipment, frame, _style, null, _dyeId);
+                    }
                 }
             }
         }

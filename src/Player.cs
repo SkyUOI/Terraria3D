@@ -1071,10 +1071,58 @@ public partial class Player : CharacterBody3D, IDamageable
         SpawnVolatileGelatinBall(playerCenter, target.GlobalPosition + Vector3.Up * 0.7f);
     }
 
+    public bool UsesVoxelModel => PlayerVoxelAppearance.HasVoxelModel(PlayerModel);
+    public Color GetVoxelMaterialColorForTest(string materialName) =>
+        PlayerVoxelAppearance.TryGetMaterialColor(PlayerModel, materialName, out var color) ? color : Colors.Transparent;
+    public void ApplyVoxelPoseForTest(float walkPhase, bool moving, bool sitting) =>
+        PlayerVoxelAppearance.ApplyPose(PlayerModel, walkPhase, moving, sitting);
+    public void SetCharacterStyleColorsForTest(
+        string hairHex, string eyeHex, string skinHex, string shirtHex,
+        string undershirtHex, string pantsHex, string shoesHex)
+    {
+        if (Profile == null) return;
+        Profile.HairColorHex = hairHex;
+        Profile.EyeColorHex = eyeHex;
+        Profile.SkinColorHex = skinHex;
+        Profile.ShirtColorHex = shirtHex;
+        Profile.UndershirtColorHex = undershirtHex;
+        Profile.PantsColorHex = pantsHex;
+        Profile.ShoesColorHex = shoesHex;
+        RefreshAppearance();
+    }
+    public void SetHairStyleForTest(int hairStyleId)
+    {
+        if (Profile == null) return;
+        Profile.HairStyle = Math.Clamp(
+            hairStyleId, PlayerVoxelAppearance.MinHairStyleId, PlayerVoxelAppearance.MaxHairStyleId);
+        RefreshAppearance();
+    }
+    public int LoadedHairStyleIdForTest => PlayerVoxelAppearance.GetLoadedHairStyleId(PlayerModel);
+    public bool HasCustomHairForTest => PlayerVoxelAppearance.HasCustomHair(PlayerModel);
+    public bool IsDefaultHairVisibleForTest => PlayerVoxelAppearance.IsDefaultHairVisible(PlayerModel);
+
     private void UpdateThirdPersonWalkAnim(float delta)
     {
         if (!ThirdPersonView) return;
         bool moving = (Velocity.X * Velocity.X + Velocity.Z * Velocity.Z) > 0.1f;
+        if (PlayerVoxelAppearance.HasVoxelModel(PlayerModel))
+        {
+            if (moving && !IsSitting)
+                _walkAnimClock += delta * 10f;
+            else
+                _walkAnimClock = 0f;
+            PlayerVoxelAppearance.ApplyPose(PlayerModel, _walkAnimClock, moving, IsSitting);
+            if (PlayerVoxelAppearance.IsAnimatedDyeActive(PlayerModel))
+            {
+                int animFrame = moving ? PlayerAppearance.GetWalkFrame(_walkAnimClock) : (int)((Time.GetTicksMsec() / 50UL) % 20UL);
+                if (animFrame != _lastWalkFrame)
+                {
+                    _lastWalkFrame = animFrame;
+                    PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, animFrame, EffectiveCharacterStyle(), DyeTint, AppliedDyeId, sitting: IsSitting);
+                }
+            }
+            return;
+        }
         int frame = 0;
         if (moving)
         {

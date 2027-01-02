@@ -595,6 +595,7 @@ public partial class Player
     public void RefreshAppearance()
     {
         PlayerAppearance.ApplyEquipment(PlayerModel, Equipment, 0, EffectiveCharacterStyle(), DyeTint, AppliedDyeId, sitting: IsSitting);
+        UpdateStealthVisual();
         EchoVisibility.Refresh(_main);
     }
 

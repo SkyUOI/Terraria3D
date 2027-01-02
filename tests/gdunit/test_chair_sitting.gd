@@ -128,17 +128,18 @@ func test_chair_sitting_smart_interact_and_right_click() -> void:
 	assert_float((-player.global_transform.basis.z).dot(Vector3.BACK)).is_greater(0.99)
 	assert_float(float(player.CameraEyeHeightForTest)).is_equal_approx(0.4 - 0.28, 0.001)
 
-	# Third-person camera drop and folded-leg sitting composite pose.
+	# Third-person camera drop and 3D seated leg pose.
 	player.SetThirdPersonView(true)
 	assert_float(float(player.CameraEyeHeightForTest)).is_equal_approx(1.15 - 0.28, 0.001)
-	var quad := player.get_node_or_null("PlayerModel/PlayerHd2dQuad") as MeshInstance3D
-	assert_object(quad).override_failure_message("Player HD2D quad missing").is_not_null()
-	var seated_data := PackedByteArray()
-	if quad != null and quad.material_override is StandardMaterial3D:
-		var seated_tex := (quad.material_override as StandardMaterial3D).albedo_texture
-		assert_object(seated_tex).is_not_null()
-		if seated_tex != null:
-			seated_data = seated_tex.get_image().get_data()
+	var leg_l := player.get_node_or_null("PlayerModel/Character_Root/Leg_L") as Node3D
+	var leg_r := player.get_node_or_null("PlayerModel/Character_Root/Leg_R") as Node3D
+	assert_object(leg_l).override_failure_message("Player voxel Leg_L missing").is_not_null()
+	assert_object(leg_r).override_failure_message("Player voxel Leg_R missing").is_not_null()
+	if leg_l != null and leg_r != null:
+		assert_bool(absf(leg_l.rotation_degrees.x) > 45.0).override_failure_message(
+			"Seated Leg_L should bend forward").is_true()
+		assert_bool(absf(leg_r.rotation_degrees.x) > 45.0).override_failure_message(
+			"Seated Leg_R should bend forward").is_true()
 	player.SetThirdPersonView(false)
 	assert_float(float(player.CameraEyeHeightForTest)).is_equal_approx(0.4 - 0.28, 0.001)
 
@@ -153,12 +154,11 @@ func test_chair_sitting_smart_interact_and_right_click() -> void:
 	assert_float((-player.global_transform.basis.z).dot(Vector3.BACK)).is_greater(0.99)
 	player.SetThirdPersonView(true)
 	assert_float(float(player.CameraEyeHeightForTest)).is_equal_approx(1.15, 0.001)
-	if quad != null and quad.material_override is StandardMaterial3D:
-		var standing_tex := (quad.material_override as StandardMaterial3D).albedo_texture
-		assert_object(standing_tex).is_not_null()
-		if standing_tex != null:
-			assert_bool(standing_tex.get_image().get_data() != seated_data).override_failure_message(
-				"Sitting composite must use the vanilla folded-leg pose").is_true()
+	if leg_l != null and leg_r != null:
+		assert_float(absf(leg_l.rotation_degrees.x)).override_failure_message(
+			"Standing up should restore Leg_L rest rotation").is_less(5.0)
+		assert_float(absf(leg_r.rotation_degrees.x)).override_failure_message(
+			"Standing up should restore Leg_R rest rotation").is_less(5.0)
 	player.SetThirdPersonView(false)
 
 	# Right-click use-tile path (vanilla Player.LookForTileInteractions): aim at chair.

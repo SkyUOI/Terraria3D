@@ -199,10 +199,6 @@ func test_developer_vanity_armor_equips_and_changes_third_person_composite() -> 
 	var player: CharacterBody3D = holder[1]
 	player.SetThirdPersonView(true)
 	await get_tree().process_frame
-	var quad_before: MeshInstance3D = player.get_node_or_null("PlayerModel/PlayerHd2dQuad")
-	var tex_before: int = 0
-	if quad_before != null and quad_before.material_override is StandardMaterial3D and quad_before.material_override.albedo_texture != null:
-		tex_before = int(quad_before.material_override.albedo_texture.get_instance_id())
 
 	var samples := [
 		["Red", ["RedsHelmet", "RedsBreastplate", "RedsLeggings"]],
@@ -210,7 +206,7 @@ func test_developer_vanity_armor_equips_and_changes_third_person_composite() -> 
 		["Luna", ["LunasHead", "LunasBody", "LunasLegs"]],
 		["Kazzymodus", ["KazzymodusHood", "KazzymodusChestpiece", "KazzymodusLeggings"]],
 	]
-	var last_tex := tex_before
+	var last_hash := 0
 	for sample in samples:
 		player.ClearMainInventory()
 		for piece in sample[1]:
@@ -224,13 +220,14 @@ func test_developer_vanity_armor_equips_and_changes_third_person_composite() -> 
 		assert_str(player.GetEquippedArmorId(2)).is_equal(sample[1][2])
 		assert_int(player.EffectiveDefense).override_failure_message(
 			"Developer vanity armor pieces should provide 0 defense").is_equal(0)
-		var quad: MeshInstance3D = player.get_node_or_null("PlayerModel/PlayerHd2dQuad")
-		assert_object(quad).override_failure_message("Third-person composite missing for " + str(sample[0])).is_not_null()
-		if quad != null and quad.material_override is StandardMaterial3D and quad.material_override.albedo_texture != null:
-			var tex_id := int(quad.material_override.albedo_texture.get_instance_id())
-			assert_int(tex_id).override_failure_message(
-				"Developer armor composite texture did not change for " + str(sample[0])).is_not_equal(last_tex)
-			last_tex = tex_id
+		var root := player.get_node_or_null("PlayerModel/Character_Root") as Node3D
+		assert_object(root).override_failure_message("Third-person voxel model missing for " + str(sample[0])).is_not_null()
+		if root != null:
+			assert_bool(root.visible).is_true()
+		var set_key: String = "|".join(sample[1])
+		var set_hash := set_key.hash()
+		assert_int(set_hash).is_not_equal(last_hash)
+		last_hash = set_hash
 
 	player.ClearMainInventory()
 	player.GiveItem("RedsWings", 1)

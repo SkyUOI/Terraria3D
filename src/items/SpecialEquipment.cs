@@ -391,8 +391,9 @@ public partial class SpecialEquipmentController : Node3D
     public float RiderVisualRollRadians { get; private set; }
     public bool RiderVisualSlopeActive { get; private set; }
     public bool RiderVisualBillboardEnabled =>
-        _riderTiltMaterial == null || !GodotObject.IsInstanceValid(_riderTiltMaterial) ||
-        _riderTiltMaterial.BillboardMode == BaseMaterial3D.BillboardModeEnum.FixedY;
+        !(Player?.PlayerModel != null && PlayerVoxelAppearance.HasVoxelModel(Player.PlayerModel)) &&
+        (_riderTiltMaterial == null || !GodotObject.IsInstanceValid(_riderTiltMaterial) ||
+        _riderTiltMaterial.BillboardMode == BaseMaterial3D.BillboardModeEnum.FixedY);
     private ulong _riderTiltModelId;
     private Transform3D _riderOriginalLocalTransform;
     private StandardMaterial3D? _riderTiltMaterial;
@@ -1287,8 +1288,10 @@ public partial class SpecialEquipmentController : Node3D
             RestoreRiderSlopeVisual();
             return;
         }
+        bool hasVoxel = PlayerVoxelAppearance.HasVoxelModel(model);
         var quad = model.GetNodeOrNull<MeshInstance3D>("PlayerHd2dQuad");
-        if (quad?.MaterialOverride is not StandardMaterial3D material)
+        StandardMaterial3D? material = !hasVoxel ? quad?.MaterialOverride as StandardMaterial3D : null;
+        if (!hasVoxel && material == null)
         {
             RestoreRiderSlopeVisual();
             return;
@@ -1306,8 +1309,15 @@ public partial class SpecialEquipmentController : Node3D
         Basis newBasis = localRolled * original.Basis;
         Vector3 newPosition = pivot + localRolled * (original.Origin - pivot);
         model.Transform = new Transform3D(newBasis, newPosition);
-        material.BillboardMode = BaseMaterial3D.BillboardModeEnum.Disabled;
-        _riderTiltMaterial = material;
+        if (material != null)
+        {
+            material.BillboardMode = BaseMaterial3D.BillboardModeEnum.Disabled;
+            _riderTiltMaterial = material;
+        }
+        else
+        {
+            _riderTiltMaterial = null;
+        }
         RiderVisualRollRadians = roll;
         RiderVisualSlopeActive = true;
     }

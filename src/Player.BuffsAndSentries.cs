@@ -801,6 +801,12 @@ public partial class Player
     private void UpdateStealthVisual()
     {
         if (PlayerModel == null) return;
+        bool active = Equipment.HasVortexSet && _vortexStealthActive && _stealth < 0.999f;
+        if (PlayerVoxelAppearance.HasVoxelModel(PlayerModel))
+        {
+            PlayerVoxelAppearance.ApplyStealth(PlayerModel, active, _stealth);
+            return;
+        }
         if (!_playerHd2dQuadLookedUp)
         {
             _playerHd2dQuadLookedUp = true;
@@ -808,7 +814,6 @@ public partial class Player
         }
         if (_playerHd2dQuad?.MaterialOverride is StandardMaterial3D mat)
         {
-            bool active = Equipment.HasVortexSet && _vortexStealthActive && _stealth < 0.999f;
             mat.Transparency = active ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.AlphaScissor;
             mat.AlbedoColor = active ? new Color(0.74f, 0.95f, 1f, Mathf.Lerp(1f, 0.42f, 1f - _stealth)) : Colors.White;
             mat.EmissionEnabled = active;

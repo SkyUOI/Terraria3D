@@ -330,7 +330,7 @@ public static class PlayerAppearance
     public static int CatalogDyeCount => DyeCatalog.Count;
     public static int WingSheetCount => WingFrameCounts.Count;
 
-    private static DyeVisual? ResolveDye(string? dyeId, Color? fallbackTint)
+    internal static DyeVisual? ResolveDye(string? dyeId, Color? fallbackTint)
     {
         if (!string.IsNullOrEmpty(dyeId))
         {
@@ -504,7 +504,7 @@ public static class PlayerAppearance
     /// Gradients/rainbows use the frame's vertical position and the walk frame so animated dyes
     /// shimmer in the same spirit as Terraria's ArmorShaderData passes on the 2D paper-doll.
     /// </summary>
-    private static Color ApplyDye(Color src, DyeVisual? dye, int x, int y, int frameIndex, int width, int height)
+    internal static Color ApplyDye(Color src, DyeVisual? dye, int x, int y, int frameIndex, int width, int height)
     {
         if (dye == null) return src;
         float nx = width > 1 ? x / (float)(width - 1) : 0f;
@@ -896,8 +896,16 @@ public static class PlayerAppearance
     {
         if (modelRoot == null) return;
 
-        var outfit = ResolveVisibleOutfit(equipment);
         var dye = ResolveDye(dyeId, dyeTint);
+        if (PlayerVoxelAppearance.HasVoxelModel(modelRoot))
+        {
+            PlayerVoxelAppearance.Apply(modelRoot, equipment, style, dye, frameIndex, sitting);
+            if (modelRoot.GetNodeOrNull<Node3D>("PlayerHd2dQuad") is { } legacyQuad)
+                legacyQuad.Visible = false;
+            return;
+        }
+
+        var outfit = ResolveVisibleOutfit(equipment);
         var entry = GetOrBuildOutfit(outfit, frameIndex, style, dye, sitting);
         if (entry == null) return;
         var pair = entry.Pair;

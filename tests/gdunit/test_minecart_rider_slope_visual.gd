@@ -101,7 +101,7 @@ func test_third_person_rider_tilts_with_minecart_and_restores_upright() -> void:
 	assert_bool(bool(spec.RiderVisualSlopeActive)).override_failure_message(
 		"Third-person rider should enter sloped visual mode").is_true()
 	assert_bool(not bool(spec.RiderVisualBillboardEnabled)).override_failure_message(
-		"Tilted rider quad must disable FixedY billboarding").is_true()
+		"Tilted rider must not use FixedY billboarding").is_true()
 	assert_float(float(spec.RiderVisualRollRadians)).override_failure_message(
 		"Rider roll should match cart roll").is_equal_approx(float(spec.MinecartVisualRollRadians), 0.001)
 	assert_bool(bool(player.ThirdPersonModelUpright)).override_failure_message(
@@ -110,19 +110,17 @@ func test_third_person_rider_tilts_with_minecart_and_restores_upright() -> void:
 	assert_bool(tilted_rot.length() > 1.0).override_failure_message(
 		"Rider PlayerModel should show non-zero tilt rotation (got %s)" % str(tilted_rot)).is_true()
 
-	# Flat rail restores upright PlayerModel and FixedY billboard.
+	# Flat rail restores upright PlayerModel.
 	await _teleport(world, player, flat, float(base.y) + 0.14, feet_off)
 	assert_bool(bool(spec.IsOnMinecartTrack)).is_true()
 	for _i in range(4):
 		await get_tree().physics_frame
 	assert_bool(bool(spec.RiderVisualSlopeActive)).is_false()
-	assert_bool(bool(spec.RiderVisualBillboardEnabled)).override_failure_message(
-		"Flat rail should restore rider FixedY billboard").is_true()
 	assert_float(absf(float(spec.RiderVisualRollRadians))).is_less(0.001)
 	assert_bool(bool(player.ThirdPersonModelUpright)).override_failure_message(
 		"Flat rail should restore upright PlayerModel").is_true()
 
-	# Re-enter slope then dismount: rider restores upright/billboard.
+	# Re-enter slope then dismount: rider restores upright.
 	await _teleport(world, player, slope, float(base.y) + 0.265, feet_off)
 	for _i in range(4):
 		await get_tree().physics_frame
@@ -132,7 +130,7 @@ func test_third_person_rider_tilts_with_minecart_and_restores_upright() -> void:
 	for _i in range(4):
 		await get_tree().physics_frame
 	assert_bool(bool(spec.RiderVisualSlopeActive)).is_false()
-	assert_bool(bool(spec.RiderVisualBillboardEnabled)).is_true()
+	assert_bool(bool(player.ThirdPersonModelUpright)).is_true()
 	assert_bool(bool(player.ThirdPersonModelUpright)).is_true()
 
 	await Helper.dispose_world(self, world)

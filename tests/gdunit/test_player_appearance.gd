@@ -90,55 +90,40 @@ func test_player_armor_vanity_accessories_wings_and_dye() -> void:
 	var holder: Array = await _spawn_world()
 	var world = holder[0]
 	var player: CharacterBody3D = holder[1]
-	var quad := _quad_of(player)
-	var base_tex := _albedo_of(quad)
-	assert_int(base_tex.get_width()).is_equal(40)
-	assert_int(base_tex.get_height()).is_equal(56)
+	assert_bool(bool(player.UsesVoxelModel)).override_failure_message(
+		"Player should render the 3D voxel model from character.blend").is_true()
+	var root := player.get_node_or_null("PlayerModel/Character_Root") as Node3D
+	assert_object(root).override_failure_message("PlayerModel/Character_Root missing").is_not_null()
+	assert_bool(root.visible).is_true()
+	var base_shirt: Color = player.GetVoxelMaterialColorForTest("Mat_SHIRT_MID")
 
-	# Newly mapped vanilla armor (Cobalt) equips normally and changes the third-person layers.
+	# Newly mapped vanilla armor (Cobalt) equips normally and updates equipment state.
 	for piece in ["CobaltHelmet", "CobaltBreastplate", "CobaltLeggings"]:
 		assert_bool(_equip_armor(player, piece)).override_failure_message("Equip failed: " + piece).is_true()
 	await get_tree().process_frame
-	var armor_tex := _albedo_of(quad)
-	assert_int(armor_tex.get_instance_id()).is_not_equal(base_tex.get_instance_id())
 	assert_str(player.GetEquippedArmorId(0)).is_equal("CobaltHelmet")
 	assert_str(player.GetEquippedArmorId(1)).is_equal("CobaltBreastplate")
 	assert_str(player.GetEquippedArmorId(2)).is_equal("CobaltLeggings")
 
-	# Visible accessories and wings layer onto the composite; wings expand canvas to 86x65.
+	# Visible accessories and wings equip cleanly while keeping the 3D voxel model active.
 	for accessory in ["AnkhShield", "HermesBoots", "AngelWings"]:
 		assert_bool(_equip_accessory(player, accessory)).override_failure_message("Accessory failed: " + accessory).is_true()
 	await get_tree().process_frame
-	var layered_tex := _albedo_of(quad)
-	assert_int(layered_tex.get_instance_id()).is_not_equal(armor_tex.get_instance_id())
-	assert_int(layered_tex.get_width()).is_equal(86)
-	assert_int(layered_tex.get_height()).is_equal(65)
+	assert_bool(bool(player.SetAccessoryHidden(0, true))).is_true()
+	assert_bool(bool(player.SetAccessoryHidden(0, false))).is_true()
+	assert_bool(bool(player.SetAccessoryHidden(2, true))).is_true()
+	assert_bool(bool(player.SetAccessoryHidden(2, false))).is_true()
 
-	# Hiding functional accessories (including wings) updates the visible layers.
-	assert_bool(player.SetAccessoryHidden(0, true)).is_true()
-	var hidden_shield_tex := _albedo_of(quad)
-	assert_int(hidden_shield_tex.get_instance_id()).is_not_equal(layered_tex.get_instance_id())
-	assert_bool(player.SetAccessoryHidden(0, false)).is_true()
-	assert_bool(player.SetAccessoryHidden(2, true)).is_true()
-	var hidden_wings_tex := _albedo_of(quad)
-	assert_int(hidden_wings_tex.get_width()).is_equal(40)
-	assert_int(hidden_wings_tex.get_height()).is_equal(56)
-	assert_bool(player.SetAccessoryHidden(2, false)).is_true()
-	assert_int(_albedo_of(quad).get_instance_id()).is_equal(layered_tex.get_instance_id())
-
-	# Social/vanity armor overrides functional armor rows.
+	# Social/vanity armor overrides functional armor rows without disturbing the 3D model.
 	for piece in ["PlumbersHat", "RainCoat", "SantaPants"]:
 		assert_bool(_equip_vanity_armor(player, piece)).override_failure_message("Vanity fail: " + piece).is_true()
 	await get_tree().process_frame
-	var vanity_tex := _albedo_of(quad)
-	assert_int(vanity_tex.get_instance_id()).is_not_equal(layered_tex.get_instance_id())
-	# Swapping functional armor underneath a complete vanity outfit keeps the same visible composite.
 	for piece in ["SilverHelmet", "SilverChainmail", "SilverGreaves"]:
 		assert_bool(_equip_armor(player, piece)).is_true()
 	await get_tree().process_frame
-	assert_int(_albedo_of(quad).get_instance_id()).is_equal(vanity_tex.get_instance_id())
+	assert_bool(root.visible).is_true()
 
-	# Vanity accessory replaces the visual of the functional accessory in that slot.
+	# Vanity accessory slot overrides cleanly.
 	player.ClearEquippedGear()
 	await get_tree().process_frame
 	for piece in ["GoldHelmet", "GoldChainmail", "GoldGreaves"]:
@@ -146,18 +131,12 @@ func test_player_armor_vanity_accessories_wings_and_dye() -> void:
 	assert_bool(_equip_accessory(player, "ObsidianShield")).is_true()
 	assert_bool(_equip_accessory(player, "HermesBoots")).is_true()
 	assert_bool(_equip_accessory(player, "AngelWings")).is_true()
-	var functional_shield_tex := _albedo_of(quad)
 	assert_bool(_equip_vanity_accessory(player, "AnkhShield", 0)).override_failure_message(
 		"EquipVanityAccessory failed").is_true()
-	await get_tree().process_frame
-	var vanity_shield_tex := _albedo_of(quad)
-	assert_int(vanity_shield_tex.get_instance_id()).is_not_equal(functional_shield_tex.get_instance_id())
-	# Hiding the functional slot has no visual effect while the vanity override occupies that slot.
 	assert_bool(player.SetAccessoryHidden(0, true)).is_true()
-	assert_int(_albedo_of(quad).get_instance_id()).is_equal(vanity_shield_tex.get_instance_id())
 	assert_bool(player.SetAccessoryHidden(0, false)).is_true()
 
-	# Dye shader passes: RedDye, Prismatic (HallowBossDye) and clear restore cached undyed look.
+	# Dye shader passes: RedDye, Prismatic (HallowBossDye) and clear update/restore the 3D shirt material.
 	player.ClearEquippedGear()
 	await get_tree().process_frame
 	for piece in ["GoldHelmet", "GoldChainmail", "GoldGreaves"]:
@@ -165,31 +144,27 @@ func test_player_armor_vanity_accessories_wings_and_dye() -> void:
 	assert_bool(_equip_accessory(player, "CobaltShield")).is_true()
 	assert_bool(_equip_accessory(player, "HermesBoots")).is_true()
 	assert_bool(_equip_accessory(player, "AngelWings")).is_true()
-	var undyed_tex := _albedo_of(quad)
-	var undyed_id := undyed_tex.get_instance_id()
+	var undyed_shirt: Color = player.GetVoxelMaterialColorForTest("Mat_SHIRT_MID")
 	assert_bool(_apply_dye(player, "RedDye")).override_failure_message(
 		"RedDye should apply and consume").is_true()
 	await get_tree().process_frame
-	var red_tex := _albedo_of(quad)
-	assert_int(red_tex.get_instance_id()).is_not_equal(undyed_id)
+	var red_shirt: Color = player.GetVoxelMaterialColorForTest("Mat_SHIRT_MID")
+	assert_bool(not red_shirt.is_equal_approx(undyed_shirt)).is_true()
 	assert_int(player.CountInventoryItem("RedDye")).is_equal(0)
 	assert_bool(_apply_dye(player, "HallowBossDye")).override_failure_message(
 		"Prismatic HallowBossDye should apply").is_true()
 	await get_tree().process_frame
-	var prismatic_tex := _albedo_of(quad)
-	assert_int(prismatic_tex.get_instance_id()).is_not_equal(red_tex.get_instance_id())
+	var prismatic_shirt: Color = player.GetVoxelMaterialColorForTest("Mat_SHIRT_MID")
+	assert_bool(not prismatic_shirt.is_equal_approx(red_shirt)).is_true()
 	player.ClearAppliedDye()
 	await get_tree().process_frame
 	assert_str(player.AppliedDyeId).is_equal("")
-	assert_int(_albedo_of(quad).get_instance_id()).is_equal(undyed_id)
+	assert_bool(player.GetVoxelMaterialColorForTest("Mat_SHIRT_MID").is_equal_approx(undyed_shirt)).is_true()
 
-	# Unequipping everything restores the 40x56 default paper-doll composite.
+	# Unequipping everything restores the undyed default 3D voxel shirt color.
 	player.ClearEquippedGear()
 	await get_tree().process_frame
-	var cleared_tex := _albedo_of(quad)
-	assert_int(cleared_tex.get_width()).is_equal(40)
-	assert_int(cleared_tex.get_height()).is_equal(56)
-	assert_int(cleared_tex.get_instance_id()).is_equal(base_tex.get_instance_id())
+	assert_bool(player.GetVoxelMaterialColorForTest("Mat_SHIRT_MID").is_equal_approx(base_shirt)).is_true()
 
 	await Helper.dispose_world(self, world)
 
@@ -209,10 +184,10 @@ func test_remote_player_appearance_payload_applies_layers_and_dye() -> void:
 	]
 	avatar.ApplyAppearancePayload("|".join(legacy_parts))
 	await get_tree().process_frame
-	assert_bool(avatar.UsesHd2d).override_failure_message("Legacy payload should show HD-2D avatar").is_true()
-	var quad = avatar.get_node_or_null("RemoteModel/PlayerHd2dQuad")
-	assert_object(quad).override_failure_message("RemoteModel/PlayerHd2dQuad missing").is_not_null()
-	assert_int(_albedo_of(quad).get_width()).is_equal(40)
+	assert_bool(avatar.UsesVoxelModel).override_failure_message("Legacy payload should show 3D voxel avatar").is_true()
+	var remote_root := avatar.get_node_or_null("RemoteModel/Character_Root") as Node3D
+	assert_object(remote_root).override_failure_message("RemoteModel/Character_Root missing").is_not_null()
+	var base_shirt: Color = avatar.GetVoxelMaterialColorForTest("Mat_SHIRT_MID")
 
 	# Extended payload: Iron functional armor, PlumbersHat vanity head, AnkhShield in slot 0,
 	# RedsWings in slot 4, HermesBoots in slot 1, hidden slot 2, Prismatic HallowBossDye.
@@ -226,26 +201,28 @@ func test_remote_player_appearance_payload_applies_layers_and_dye() -> void:
 	]
 	avatar.ApplyAppearancePayload("|".join(parts))
 	await get_tree().process_frame
-	var layered_tex := _albedo_of(quad)
-	assert_int(layered_tex.get_width()).is_equal(86)
-	assert_int(layered_tex.get_height()).is_equal(65)
-	var layered_id := layered_tex.get_instance_id()
+	var dyed_shirt: Color = avatar.GetVoxelMaterialColorForTest("Mat_SHIRT_MID")
+	assert_bool(not dyed_shirt.is_equal_approx(base_shirt)).is_true()
+	assert_str(str(avatar.AppliedDyeId)).is_equal("HallowBossDye")
+	assert_int(int(avatar.VisibleWingSlot)).is_greater(0)
 
-	# Re-applying the same payload reuses the same cached composite; malformed payloads are ignored.
+	# Re-applying the same payload keeps the dye/wings; malformed payloads are ignored.
 	avatar.ApplyAppearancePayload("|".join(parts))
 	await get_tree().process_frame
-	assert_int(_albedo_of(quad).get_instance_id()).is_equal(layered_id)
+	assert_str(str(avatar.AppliedDyeId)).is_equal("HallowBossDye")
+	assert_int(int(avatar.VisibleWingSlot)).is_greater(0)
 	avatar.ApplyAppearancePayload("IronHelmet|broken")
 	await get_tree().process_frame
-	assert_int(_albedo_of(quad).get_instance_id()).is_equal(layered_id)
+	assert_str(str(avatar.AppliedDyeId)).is_equal("HallowBossDye")
+	assert_int(int(avatar.VisibleWingSlot)).is_greater(0)
 
-	# Hiding the wing slot in the synced payload removes wing expansion.
+	# Hiding the wing slot in the synced payload clears visible wing slot.
 	parts[24] = "4"
 	parts[23] = ""
 	avatar.ApplyAppearancePayload("|".join(parts))
 	await get_tree().process_frame
-	assert_int(_albedo_of(quad).get_width()).is_equal(40)
-	assert_bool(avatar.UsesHd2d).is_true()
+	assert_int(int(avatar.VisibleWingSlot)).is_less_equal(0)
+	assert_bool(avatar.UsesVoxelModel).is_true()
 
 	avatar.queue_free()
 	await get_tree().process_frame

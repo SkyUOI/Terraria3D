@@ -67,6 +67,6 @@ public partial class EaterOfSoulsAiTests
         snapped = Enemy.StepEaterOfSoulsState(snapped, Vector3.Zero, new Vector3(4f, 0f, 0f),
             Enemy.EaterOfSoulsMaxSpeedPx, Enemy.EaterOfSoulsAccelPx, wet: false);
         AssertFloat(snapped.Phase).IsEqual(0f);
-        AssertFloat(snapped.VelocityPx.X).IsEqualApprox(1f, 0.001f); // 0.007 boost then steering snaps back to desired 1
+        AssertFloat(snapped.VelocityPx.X).IsEqualApprox(0.987f, 0.001f); // 0.007 boost then exact steering subtracts 0.02
     }
 }

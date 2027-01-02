@@ -5,16 +5,18 @@ namespace Terraria3D.entities.enemies;
 
 /// <summary>
 /// Vanilla NPC 6 Eater of Souls, 173 Crimera, 205 Moth, 23 Meteor Head and 5
-/// Servant of Cthulhu (NPC.cs AI_005_EaterOfSouls 42551-43090).
-/// noGravity tile-colliding flyers: target and self centers snap to an 8 px
-/// grid. Per-type parameters: Eater of Souls max 4 accel .02 (.035 Expert+);
-/// Crimera max 4 accel .02; Moth max 3.25 accel .018; Meteor Head max 1 accel
-/// .03; Servant of Cthulhu max 6 accel .05. Eater/Crimera/Moth use the above
-/// 100 px ai[0] wobble (+-.023) and wrap >200 -> -200; Eater/Crimera also get
-/// the <150 px aim boost (*.007) and +0.3 wet lift (cap 2), Moth gets +0.5 wet
-/// lift (cap 4), and all except Eater/Crimera use flag5 extra acceleration when
-/// moving opposite the desired velocity. Servant accelerates upward +2*accel
-/// in daytime. Collisions bounce at -0.4 with minimum 2 px/tick.
+/// Servant of Cthulhu (NPC.cs AI_005_EaterOfSouls 42553-43107).
+/// noGravity flyers: target and self centers snap to an 8 px grid. Per-type
+/// parameters: Eater of Souls max 4 accel .02 (.035 Expert+); Crimera max 4
+/// accel .02; Moth max 3.25 accel .018; Meteor Head max 1 accel .03; Servant
+/// of Cthulhu max 5 accel .03. Eater/Crimera/Moth wobble around the 100 px
+/// ring (+-.023) and wrap >200 -> -200; Eater/Crimera also get the <150 px
+/// aim boost (*.007) and +0.3 wet lift (cap 2), Moth gets +0.5 wet lift
+/// (cap 4), and all except Eater/Crimera use flag5 extra acceleration when
+/// crossing the desired-velocity sign. Servant/Meteor Head have noTileCollide;
+/// Eater/Crimera/Moth collide with tiles and bounce at -0.4 (-0.7 for Moth)
+/// with minimum 2 px/tick X and 1.5->2 px/tick Y. Servant (and any type when
+/// the player is dead) accelerates upward +2*accel and calls EncourageDespawn(10).
 /// </summary>
 public partial class Enemy
 {
@@ -28,6 +30,14 @@ public partial class Enemy
         ServantOfCthulhu,
     }
 
+    public enum Ai005RotationMode
+    {
+        Generic,
+        Target,
+        MeteorHead,
+        VelocityX,
+    }
+
     public readonly record struct Ai005FlightSpec(
         float MaxSpeedPx,
         float AccelPx,
@@ -37,7 +47,10 @@ public partial class Enemy
         bool Flag5ExtraAccel,
         float WetLiftPx,
         float WetMaxRisePx,
-        bool DayAscent);
+        bool DayAscent,
+        bool NoTileCollide = false,
+        float CollisionBounceFactor = -0.4f,
+        Ai005RotationMode RotationMode = Ai005RotationMode.Generic);
 
     public const float EaterOfSoulsPixel = 0.03125f;
     public const float EaterOfSoulsMaxSpeedPx = 4f;
@@ -47,8 +60,8 @@ public partial class Enemy
     public const float Ai005MothAccelPx = 0.018f;
     public const float Ai005MeteorHeadMaxSpeedPx = 1f;
     public const float Ai005MeteorHeadAccelPx = 0.03f;
-    public const float Ai005ServantMaxSpeedPx = 6f;
-    public const float Ai005ServantAccelPx = 0.05f;
+    public const float Ai005ServantMaxSpeedPx = 5f;
+    public const float Ai005ServantAccelPx = 0.03f;
     public const float EaterOfSoulsWobbleAccelPx = 0.023f;
     public const float EaterOfSoulsCloseBoostFactor = 0.007f;
     public const float EaterOfSoulsCloseRangePx = 150f;
@@ -60,6 +73,7 @@ public partial class Enemy
     public const float Ai005MothWaterLiftPx = 0.5f;
     public const float Ai005MothWaterMaxRisePx = 4f;
     public const float EaterOfSoulsBounceFactor = -0.4f;
+    public const float Ai005MothBounceFactor = -0.7f;
     public const float EaterOfSoulsMinBouncePx = 2f;
     public const float EaterOfSoulsMinBounceYThresholdPx = 1.5f;
 
@@ -68,6 +82,9 @@ public partial class Enemy
         public float Phase;            // vanilla ai[0] (-200..200 oscillator)
         public Vector3 VelocityPx;     // Godot X/Y-up/Z pixels per tick
         public int FacingSign;         // vanilla direction (1 right, -1 left)
+        public int SpriteDirection;    // vanilla spriteDirection
+        public float RotationRadians;  // vanilla rotation (screen-space radians)
+        public bool DespawnEncouraged; // vanilla EncourageDespawn state
     }
 
     private bool _eaterOfSoulsActive;
@@ -79,17 +96,26 @@ public partial class Enemy
     public bool IsEaterOfSouls => _eaterOfSoulsActive;
     public bool IsEaterOfSoulsType => _ai005Kind == Ai005FlightKind.EaterOfSouls;
     public Ai005FlightKind Ai005FlightKindValue => _ai005Kind;
+    public Ai005FlightSpec Ai005ActiveSpec => _ai005Spec;
     public float EaterOfSoulsPhase => _eaterOfSoulsState.Phase;
     public Vector3 EaterOfSoulsVelocityPx => _eaterOfSoulsState.VelocityPx;
     public int EaterOfSoulsFacingSign => _eaterOfSoulsState.FacingSign;
+    public int EaterOfSoulsSpriteDirection => _eaterOfSoulsState.SpriteDirection;
+    public float EaterOfSoulsRotationRadians => _eaterOfSoulsState.RotationRadians;
+    public bool EaterOfSoulsDespawnEncouraged => _eaterOfSoulsState.DespawnEncouraged;
 
     public static Ai005FlightSpec GetAi005FlightSpec(Ai005FlightKind kind) => kind switch
     {
-        Ai005FlightKind.EaterOfSouls => new(4f, 0.02f, 0.035f, true, true, false, 0.3f, 2f, false),
-        Ai005FlightKind.Crimera => new(4f, 0.02f, 0f, true, true, false, 0.3f, 2f, false),
-        Ai005FlightKind.Moth => new(3.25f, 0.018f, 0f, true, false, true, 0.5f, 4f, false),
-        Ai005FlightKind.MeteorHead => new(1f, 0.03f, 0f, false, false, true, 0f, 0f, false),
-        Ai005FlightKind.ServantOfCthulhu => new(6f, 0.05f, 0f, false, false, true, 0f, 0f, true),
+        Ai005FlightKind.EaterOfSouls => new(4f, 0.02f, 0.035f, true, true, false,
+            0.3f, 2f, false, false, EaterOfSoulsBounceFactor, Ai005RotationMode.Target),
+        Ai005FlightKind.Crimera => new(4f, 0.02f, 0f, true, true, false,
+            0.3f, 2f, false, false, EaterOfSoulsBounceFactor, Ai005RotationMode.Target),
+        Ai005FlightKind.Moth => new(3.25f, 0.018f, 0f, true, false, true,
+            0.5f, 4f, false, false, Ai005MothBounceFactor, Ai005RotationMode.VelocityX),
+        Ai005FlightKind.MeteorHead => new(1f, 0.03f, 0f, false, false, true,
+            0f, 0f, false, true, Ai005MothBounceFactor, Ai005RotationMode.MeteorHead),
+        Ai005FlightKind.ServantOfCthulhu => new(5f, 0.03f, 0f, false, false, true,
+            0f, 0f, true, true, Ai005MothBounceFactor, Ai005RotationMode.Generic),
         _ => default,
     };
 
@@ -110,6 +136,10 @@ public partial class Enemy
         _eaterOfSoulsState = default;
         _eaterOfSoulsTickAccumulator = 0f;
         IsFlying = true;
+        // Vanilla SetDefaults 5/23 (Servant of Cthulhu, Meteor Head):
+        // noGravity = true, noTileCollide = true. 6/173/205 collide with tiles.
+        if (_ai005Spec.NoTileCollide)
+            CollisionMask = 0;
         if (Ai != null)
         {
             Ai.SetPhysicsProcess(false);
@@ -124,24 +154,24 @@ public partial class Enemy
         EaterOfSoulsRound8(px.Y),
         EaterOfSoulsRound8(px.Z));
 
-    private static float MoveTowardPx(float current, float target, float maxDelta)
-    {
-        if (Mathf.Abs(target - current) <= maxDelta) return target;
-        return current + Mathf.Sign(target - current) * maxDelta;
-    }
-
     private static float SteerAi005Component(float current, float target, float accel,
         bool flag5ExtraAccel)
     {
-        float next = MoveTowardPx(current, target, accel);
-        if (flag5ExtraAccel)
+        // Vanilla applies +/-accel once per axis without clamping to the target;
+        // flag5 adds a second step while crossing zero from the opposite side.
+        if (current < target)
         {
-            if (target > 0f && next < 0f)
-                next = MoveTowardPx(next, target, accel);
-            else if (target < 0f && next > 0f)
-                next = MoveTowardPx(next, target, accel);
+            current += accel;
+            if (flag5ExtraAccel && current < 0f && target > 0f)
+                current += accel;
         }
-        return next;
+        else if (current > target)
+        {
+            current -= accel;
+            if (flag5ExtraAccel && current > 0f && target < 0f)
+                current -= accel;
+        }
+        return current;
     }
 
     /// <summary>One fixed 60 Hz AI_005 tick for NPC 6 Eater of Souls / NPC 173 Crimera.</summary>
@@ -150,7 +180,8 @@ public partial class Enemy
         bool wet, bool targetDead = false)
     {
         Ai005FlightSpec spec = new(maxSpeedPx, accelPx, 0f, true, true, false,
-            EaterOfSoulsWaterLiftPx, EaterOfSoulsWaterMaxRisePx, false);
+            EaterOfSoulsWaterLiftPx, EaterOfSoulsWaterMaxRisePx, false, false,
+            EaterOfSoulsBounceFactor, Ai005RotationMode.Target);
         return StepEaterOfSoulsSpecState(state, selfCenterPx, targetCenterPx, spec, accelPx,
             wet, targetDead, dayTime: false);
     }
@@ -161,18 +192,15 @@ public partial class Enemy
         bool wet, bool targetDead, bool dayTime)
     {
         state.FacingSign = targetCenterPx.X >= selfCenterPx.X ? 1 : -1;
+        state.SpriteDirection = state.FacingSign;
+        state.DespawnEncouraged = false;
         Vector3 delta = EaterOfSoulsRound8(targetCenterPx) - EaterOfSoulsRound8(selfCenterPx);
         float distance = delta.Length();
-        Vector3 desired;
-        if (targetDead)
-            desired = new Vector3(state.FacingSign * spec.MaxSpeedPx * 0.5f,
-                spec.MaxSpeedPx * 0.5f, 0f);
-        else if (distance <= 0.0001f)
-            desired = state.VelocityPx;
-        else
-            desired = delta / distance * spec.MaxSpeedPx;
+        Vector3 desired = distance <= 0.0001f
+            ? state.VelocityPx
+            : delta / distance * spec.MaxSpeedPx;
 
-        if (spec.Wobble && !targetDead && distance > EaterOfSoulsWobbleRangePx)
+        if (spec.Wobble && distance > EaterOfSoulsWobbleRangePx)
         {
             state.Phase += 1f;
             if (state.Phase > 0f)
@@ -190,8 +218,14 @@ public partial class Enemy
             if (state.Phase > EaterOfSoulsPhaseLimit)
                 state.Phase = -EaterOfSoulsPhaseLimit;
         }
-        if (spec.CloseBoost && !targetDead && distance < EaterOfSoulsCloseRangePx)
+        if (spec.CloseBoost && distance < EaterOfSoulsCloseRangePx)
             state.VelocityPx += desired * EaterOfSoulsCloseBoostFactor;
+
+        // Vanilla dead-player fallback: desired = (direction*num/2, -num/2)
+        // (screen Y-down), overriding the steering target after wobble/boost.
+        if (targetDead)
+            desired = new Vector3(state.FacingSign * spec.MaxSpeedPx * 0.5f,
+                spec.MaxSpeedPx * 0.5f, 0f);
 
         state.VelocityPx.X = SteerAi005Component(state.VelocityPx.X, desired.X, accelPx,
             spec.Flag5ExtraAccel);
@@ -199,6 +233,33 @@ public partial class Enemy
             spec.Flag5ExtraAccel);
         state.VelocityPx.Z = SteerAi005Component(state.VelocityPx.Z, desired.Z, accelPx,
             spec.Flag5ExtraAccel);
+
+        switch (spec.RotationMode)
+        {
+            case Ai005RotationMode.Target:
+                state.RotationRadians = Mathf.Atan2(-desired.Y, desired.X) - Mathf.Pi / 2f;
+                break;
+            case Ai005RotationMode.MeteorHead:
+                if (desired.X > 0f)
+                {
+                    state.SpriteDirection = 1;
+                    state.RotationRadians = Mathf.Atan2(-desired.Y, desired.X);
+                }
+                else if (desired.X < 0f)
+                {
+                    state.SpriteDirection = -1;
+                    state.RotationRadians = Mathf.Atan2(-desired.Y, desired.X) + Mathf.Pi;
+                }
+                break;
+            case Ai005RotationMode.VelocityX:
+                state.SpriteDirection = state.VelocityPx.X > 0f ? 1 : -1;
+                state.RotationRadians = state.VelocityPx.X * 0.1f;
+                break;
+            default:
+                state.RotationRadians = Mathf.Atan2(-state.VelocityPx.Y, state.VelocityPx.X) -
+                    Mathf.Pi / 2f;
+                break;
+        }
 
         if (wet && spec.WetLiftPx > 0f)
         {
@@ -208,16 +269,48 @@ public partial class Enemy
             if (state.VelocityPx.Y > spec.WetMaxRisePx)
                 state.VelocityPx.Y = spec.WetMaxRisePx;
         }
-        if (spec.DayAscent && dayTime)
+        if ((spec.DayAscent && dayTime) || targetDead)
+        {
             state.VelocityPx.Y += accelPx * 2f;
+            state.DespawnEncouraged = true;
+        }
         return state;
     }
 
-    private bool EaterOfSoulsInWater()
+    private Vector2 EaterOfSoulsBodyHalfExtentsWorld()
+    {
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (HitCollider?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f, box.Size.Y * 0.5f);
+        if (HitCollider?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(0.45f, 0.6f);
+    }
+
+    private bool EaterOfSoulsIsWet()
     {
         var fluids = Player?.MainScene?.FluidSystem;
         if (fluids == null) return false;
-        return fluids.GetFluidAt(GlobalPosition) == FluidType.Water;
+        // Vanilla Collision.WetCollision tests the full NPC rectangle against any
+        // liquid tile (water/honey/lava/shimmer); sample center + inset AABB corners.
+        Vector2 half = EaterOfSoulsBodyHalfExtentsWorld();
+        float hx = Mathf.Max(0.05f, half.X * 0.9f);
+        float hy = Mathf.Max(0.05f, half.Y * 0.9f);
+        Vector3 center = GlobalPosition;
+        if (fluids.GetFluidAt(center) != FluidType.None) return true;
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sy = -1; sy <= 1; sy += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 probe = center + new Vector3(sx * hx, sy * hy, sz * hx);
+                    if (fluids.GetFluidAt(probe) != FluidType.None) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void TickEaterOfSouls(float dt)
@@ -252,7 +345,7 @@ public partial class Enemy
     {
         Vector3 selfCenterPx = GlobalPosition / EaterOfSoulsPixel;
         Vector3 targetCenterPx = (target.GlobalPosition + Vector3.Up * 0.8f) / EaterOfSoulsPixel;
-        bool wet = EaterOfSoulsInWater();
+        bool wet = EaterOfSoulsIsWet();
         bool dayTime = Player?.MainScene?.DayCycleNode?.IsNight != true;
         EaterOfSoulsState before = _eaterOfSoulsState;
         _eaterOfSoulsState = StepEaterOfSoulsSpecState(_eaterOfSoulsState, selfCenterPx,
@@ -261,10 +354,13 @@ public partial class Enemy
         Vector3 motion = _eaterOfSoulsState.VelocityPx * EaterOfSoulsPixel;
         var collision = MoveAndCollide(motion);
         if (collision == null) return;
+        // Vanilla 5/23 noTileCollide never reach this bounce block; Eater/Crimera
+        // use 0.4 and Moth uses 0.7 (NPC.cs 42894-42917).
+        float bounceFactor = _ai005Spec.CollisionBounceFactor;
         Vector3 normal = collision.GetNormal();
         if (Mathf.Abs(normal.Y) > 0.5f)
         {
-            float bouncedY = before.VelocityPx.Y * EaterOfSoulsBounceFactor;
+            float bouncedY = before.VelocityPx.Y * bounceFactor;
             if (bouncedY > 0f && bouncedY < EaterOfSoulsMinBounceYThresholdPx) bouncedY = EaterOfSoulsMinBouncePx;
             else if (bouncedY < 0f && bouncedY > -EaterOfSoulsMinBounceYThresholdPx) bouncedY = -EaterOfSoulsMinBouncePx;
             _eaterOfSoulsState.VelocityPx.Y = bouncedY;
@@ -274,8 +370,8 @@ public partial class Enemy
         {
             normalXZ = normalXZ.Normalized();
             Vector3 oldH = new(before.VelocityPx.X, 0f, before.VelocityPx.Z);
-            Vector3 bounced = oldH * EaterOfSoulsBounceFactor;
-            if (bounced.Length() < 2f || bounced.Dot(normalXZ) < 0f)
+            Vector3 bounced = oldH * bounceFactor;
+            if (bounced.Length() < EaterOfSoulsMinBouncePx || bounced.Dot(normalXZ) < 0f)
                 bounced = normalXZ * EaterOfSoulsMinBouncePx;
             _eaterOfSoulsState.VelocityPx.X = bounced.X;
             _eaterOfSoulsState.VelocityPx.Z = bounced.Z;

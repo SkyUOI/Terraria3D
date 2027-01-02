@@ -87,6 +87,9 @@ func test_fungal_spore_ai050_and_giant_fungi_bulb_spore_volley() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+	# Raise the player clear of natural terrain so the vanilla Giant Fungi
+	# Bulb SolidCollision/LOS/firing-distance gate is satisfied.
+	player.global_position += Vector3(0.0, 40.0, 0.0)
 	world.SpawnManager.SpawnMinion("GiantFungiBulb", player.global_position + Vector3(4.0, 0.2, 0.0))
 	for _i in range(8):
 		await get_tree().physics_frame

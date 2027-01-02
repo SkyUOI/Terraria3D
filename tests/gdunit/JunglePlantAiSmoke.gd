@@ -111,6 +111,9 @@ func test_man_eater_and_snatcher_ai013_anchored_pull() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+	# Raise the player clear of natural terrain so the vanilla Clinger firing
+	# gate (SolidCollision + CanHit LOS + firing distance) is satisfied.
+	player.global_position += Vector3(0.0, 8.0, 0.0)
 	# Clinger: 175 px reach, Vile Spit (Projectile_96) every 120 ticks, justHit resets timer.
 	world.SpawnManager.SpawnMinion("Clinger", player.global_position + Vector3(4.0, 0.2, 0.0))
 	for _i in range(8):

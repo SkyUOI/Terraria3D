@@ -425,6 +425,8 @@ public partial class LunarEnemy
         _lunarAi003DrakanianGrounded = onFloor;
         _lunarAi003DrakanianState = Enemy.StepAi003FighterState(
             _lunarAi003DrakanianState, _lunarAi003DrakanianProfile, ctx);
+        if (_lunarAi003DrakanianState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003DrakanianState.DoorBreakRequested)
         {

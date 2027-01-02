@@ -675,6 +675,8 @@ public partial class LunarEnemy
         _lunarAi003StargazerState = Enemy.StepAi003FighterState(
             _lunarAi003StargazerState,
             _lunarAi003StargazerProfile, ctx);
+        if (_lunarAi003StargazerState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003StargazerState.StargazerShotTriggered)
         {

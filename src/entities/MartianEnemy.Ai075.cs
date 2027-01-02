@@ -366,6 +366,8 @@ public partial class MartianEnemy
                 Ai075ScaleMinPercent, Ai075ScaleMaxPercent),
         };
         _ai075State = StepAi075State(_ai075State, in riderCtx);
+        // Vanilla AI_075 type 390: while mount 391 is active, DiscourageDespawn(60).
+        RequestMartianDespawnDiscourage(60);
         if (_ai075State.FireThisTick)
         {
             Vector3 origin = riderCenter +

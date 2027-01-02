@@ -130,6 +130,67 @@ public partial class MartianProbe
     private bool _ai080Triggered;
     private float _ai080ScanTicks;
 
+    // Vanilla NPC.CheckActive for Martian Probe 399: the generic clock runs
+    // for ai0 == 0, while ai0 == 1/2 (scan/ascend) resets timeLeft to
+    // activeTime and keeps the probe active (NPC.cs 64964-64968).
+    private readonly AiDespawnClock _ai080DespawnClock = new();
+    public int AiDespawnTimeLeft => _ai080DespawnClock.TimeLeft;
+    public bool AiDespawnEncouraged => _ai080DespawnClock.DespawnEncouraged;
+    public bool AiDespawnRemoved { get; private set; }
+
+    public void SetAiDespawnClockForTest(int timeLeft, bool encouraged)
+    {
+        _ai080DespawnClock.SetState(timeLeft, encouraged);
+        AiDespawnRemoved = false;
+    }
+
+    public void ResetAiDespawnClockForTest()
+    {
+        _ai080DespawnClock.Reset();
+        AiDespawnRemoved = false;
+    }
+
+    private Vector2 Ai080DespawnColliderHalfExtents()
+    {
+        var collider = HitCollider ?? GetNodeOrNull<CollisionShape3D>("HitCollider");
+        if (collider?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (collider?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f,
+                box.Size.Y * 0.5f);
+        if (collider?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(Ai080WidthPx * Ai080Pixel * 0.5f,
+            Ai080HeightPx * Ai080Pixel * 0.5f);
+    }
+
+    private void StepAi080DespawnClock()
+    {
+        if (IsDead || IsQueuedForDeletion() || AiDespawnRemoved) return;
+        if (_ai080State.Ai0 is 1f or 2f)
+        {
+            // flag2 = true and timeLeft = activeTime every tick; then the
+            // shared decrement leaves 749 so it can never be removed.
+            _ai080DespawnClock.SetState(AiDespawnClock.ActiveTimeTicks, false);
+        }
+        Player? target = Player;
+        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
+        {
+            var players = GetTree()?.GetNodesInGroup("player");
+            target = players != null && players.Count > 0 ? players[0] as Player : null;
+        }
+        bool hasTarget = target != null && GodotObject.IsInstanceValid(target);
+        Vector3 playerCenter = hasTarget
+            ? target!.GlobalPosition + Vector3.Up * 0.8f
+            : GlobalPosition + new Vector3(10000f, 0f, 0f);
+        Vector2 half = Ai080DespawnColliderHalfExtents();
+        if (!_ai080DespawnClock.Step(GlobalPosition, playerCenter,
+            half.X, half.Y))
+            return;
+        AiDespawnRemoved = true;
+        QueueFree();
+    }
+
     public int State => Mathf.RoundToInt(_ai080State.Ai0);
     public float StateTimer => _ai080State.Ai0 is 1f or 2f
         ? _ai080State.Ai1 / 60f
@@ -287,6 +348,7 @@ public partial class MartianProbe
             return;
         }
         Velocity = _ai080State.VelocityPx * (Ai080Pixel * 60f);
+        StepAi080DespawnClock();
     }
 
     private void TickAi080Runtime(float dt)

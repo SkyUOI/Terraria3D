@@ -233,6 +233,7 @@ public partial class LunarEnemy
             // Inside mount block: DiscourageDespawn(60).
             _lunarAi075DiscourageDespawnTicks =
                 LunarAi075DiscourageDespawnTicks;
+            RequestLunarDespawnDiscourage(LunarAi075DiscourageDespawnTicks);
             Vector3 mountHeading = mount.LunarAi003DrakomireHeading;
             Vector3 offsetPx = LunarAi075MountOffsetPx(mountHeading);
             _lunarAi075LastMountOffsetPx = offsetPx;

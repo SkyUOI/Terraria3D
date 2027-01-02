@@ -637,6 +637,8 @@ public partial class LunarEnemy
         _lunarAi003TwinklePopperState = Enemy.StepAi003FighterState(
             _lunarAi003TwinklePopperState,
             _lunarAi003TwinklePopperProfile, ctx);
+        if (_lunarAi003TwinklePopperState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003TwinklePopperState.TwinklePopperSpawnTriggered)
         {

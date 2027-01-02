@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -24,6 +25,136 @@ public partial class LunarEnemy : Entity
     private Vector3 _dashVelocity;
     private bool _deathHandled;
     private EnemyModel3D? _model3d;
+
+    // Vanilla NPC.CheckActive (NPC.cs 64907-65000) / EncourageDespawn
+    // (5327-5341): shared 750-tick inactivity clock, 1920x1200 awake/active
+    // ranges, and per-AI EncourageDespawn/DiscourageDespawn requests.
+    private readonly AiDespawnClock _lunarDespawnClock = new();
+    private float _lunarDespawnAccumulator;
+    private bool _lunarDespawnEncourageRequested;
+    private int _lunarDespawnEncourageTicks = 10;
+    private bool _lunarDespawnDiscourageRequested;
+    private int _lunarDespawnDiscourageTicks;
+
+    public int AiDespawnTimeLeft => _lunarDespawnClock.TimeLeft;
+    public bool AiDespawnEncouraged => _lunarDespawnClock.DespawnEncouraged;
+    public bool AiDespawnRemoved { get; private set; }
+
+    public void SetAiDespawnClockForTest(int timeLeft, bool encouraged)
+    {
+        _lunarDespawnClock.SetState(timeLeft, encouraged);
+        AiDespawnRemoved = false;
+    }
+
+    public void ResetAiDespawnClockForTest()
+    {
+        _lunarDespawnClock.Reset();
+        AiDespawnRemoved = false;
+        _lunarDespawnAccumulator = 0f;
+    }
+
+    /// <summary>Deterministic test helper: advance CheckActive ticks.</summary>
+    public void AdvanceAiDespawnClockForTest(int ticks)
+    {
+        ApplyLunarDespawnRequests();
+        for (int i = 0; i < Math.Max(0, ticks) && !AiDespawnRemoved; i++)
+            StepLunarDespawnClockOnce();
+    }
+
+    private void ApplyLunarDespawnRequests()
+    {
+        if (_lunarDespawnEncourageRequested)
+        {
+            _lunarDespawnClock.Encourage(_lunarDespawnEncourageTicks);
+            _lunarDespawnEncourageRequested = false;
+            _lunarDespawnEncourageTicks = 10;
+        }
+        if (_lunarDespawnDiscourageRequested)
+        {
+            _lunarDespawnClock.Discourage(_lunarDespawnDiscourageTicks);
+            _lunarDespawnDiscourageRequested = false;
+        }
+    }
+
+    private void RequestLunarDespawnEncourage(int ticks)
+    {
+        if (ticks > 0) _lunarDespawnEncourageTicks = ticks;
+        _lunarDespawnEncourageRequested = true;
+    }
+
+    private void RequestLunarDespawnDiscourage(int ticks)
+    {
+        if (ticks > 0) _lunarDespawnDiscourageTicks = ticks;
+        _lunarDespawnDiscourageRequested = true;
+    }
+
+    private Vector2 LunarDespawnColliderHalfExtents()
+    {
+        var collider = HitCollider ?? GetNodeOrNull<CollisionShape3D>("HitCollider");
+        if (collider?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (collider?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f,
+                box.Size.Y * 0.5f);
+        if (collider?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(0.45f, 0.6f);
+    }
+
+    private Player? ResolveLunarDespawnPlayer()
+    {
+        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
+            return Player;
+        var players = GetTree()?.GetNodesInGroup("player");
+        return players != null && players.Count > 0
+            ? players[0] as Player
+            : null;
+    }
+
+    private void StepLunarDespawnClock(float dt)
+    {
+        if (IsDead || IsQueuedForDeletion() || dt <= 0f) return;
+        ApplyLunarDespawnRequests();
+        _lunarDespawnAccumulator += dt * 60f;
+        int steps = Mathf.Min(8, (int)_lunarDespawnAccumulator);
+        if (steps <= 0) return;
+        _lunarDespawnAccumulator -= steps;
+        for (int i = 0; i < steps && !AiDespawnRemoved; i++)
+            StepLunarDespawnClockOnce();
+    }
+
+    private void StepLunarDespawnClockOnce()
+    {
+        if (IsDead || IsQueuedForDeletion() || AiDespawnRemoved) return;
+        Player? target = ResolveLunarDespawnPlayer();
+        bool hasTarget = target != null && GodotObject.IsInstanceValid(target);
+        Vector3 playerCenter = hasTarget
+            ? target!.GlobalPosition + Vector3.Up * 0.8f
+            : GlobalPosition + new Vector3(10000f, 0f, 0f);
+        Vector2 half = LunarDespawnColliderHalfExtents();
+        if (!_lunarDespawnClock.Step(GlobalPosition, playerCenter,
+            half.X, half.Y))
+            return;
+        AiDespawnRemoved = true;
+        DespawnLunarByInactivity();
+        QueueFree();
+    }
+
+    private void DespawnLunarByInactivity()
+    {
+        // Vanilla CheckActive_WormSegments (65002-65019): removing the
+        // Crawltipede head 412 deactivates every body/tail chain segment.
+        if (_lunarAi006CrawltipedeActive)
+        {
+            foreach (LunarEnemy segment in _lunarAi006CrawltipedeSegments)
+            {
+                if (GodotObject.IsInstanceValid(segment) &&
+                    !segment.IsQueuedForDeletion())
+                    segment.QueueFree();
+            }
+            _lunarAi006CrawltipedeSegments.Clear();
+        }
+    }
 
     protected override bool ShouldPlayDefaultNpcHitSound =>
         TypeId is not "SolarFlare";
@@ -106,6 +237,18 @@ public partial class LunarEnemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (!TickEntityBaseStatus((float)delta)) return;
+        try
+        {
+            TickLunarAi(delta);
+        }
+        finally
+        {
+            StepLunarDespawnClock((float)delta);
+        }
+    }
+
+    private void TickLunarAi(double delta)
+    {
         float dt = (float)delta;
         _clock += dt;
         _definition ??= LunarEnemyCatalog.Find(TypeId);

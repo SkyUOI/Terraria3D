@@ -708,6 +708,8 @@ public partial class LunarEnemy
 
         _lunarAi003DrakomireState = Enemy.StepAi003FighterState(
             _lunarAi003DrakomireState, _lunarAi003DrakomireProfile, ctx);
+        if (_lunarAi003DrakomireState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
         UpdateLunarAi003DrakomireHidden();
 
         Vector3 stateHeading = DrakomireNormalize(

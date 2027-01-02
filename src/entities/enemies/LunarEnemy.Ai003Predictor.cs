@@ -671,6 +671,8 @@ public partial class LunarEnemy
         _lunarAi003PredictorGrounded = onFloor;
         _lunarAi003PredictorState = Enemy.StepAi003FighterState(
             _lunarAi003PredictorState, _lunarAi003PredictorProfile, ctx);
+        if (_lunarAi003PredictorState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003PredictorState.NebulaPredictorShotTriggered)
         {

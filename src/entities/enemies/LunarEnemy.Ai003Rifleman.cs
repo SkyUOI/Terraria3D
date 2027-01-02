@@ -797,6 +797,8 @@ public partial class LunarEnemy
         _lunarAi003RiflemanGrounded = onFloor;
         _lunarAi003RiflemanState = Enemy.StepAi003FighterState(
             _lunarAi003RiflemanState, _lunarAi003RiflemanProfile, ctx);
+        if (_lunarAi003RiflemanState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003RiflemanState.VortexRiflemanShotTriggered)
         {

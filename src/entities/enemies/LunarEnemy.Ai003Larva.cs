@@ -436,6 +436,8 @@ public partial class LunarEnemy
         _lunarAi003LarvaGrounded = onFloor;
         _lunarAi003LarvaState = Enemy.StepAi003FighterState(
             _lunarAi003LarvaState, _lunarAi003LarvaProfile, ctx);
+        if (_lunarAi003LarvaState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         // Rotation uses pre-collision velocity after AI speed/gravity
         // (vanilla 49622-49627).

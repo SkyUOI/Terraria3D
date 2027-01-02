@@ -456,6 +456,8 @@ public partial class MartianEnemy
         var state = Enemy.StepAi003FighterState(
             _ai003MartianState, _ai003MartianProfile, ctx);
         _ai003MartianState = state;
+        if (state.DespawnEncouraged)
+            RequestMartianDespawnEncourage(10);
 
         if (state.EngineerTurretSpawnRequested &&
             _ai003MartianProfile.HasMartianEngineer)

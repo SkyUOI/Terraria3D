@@ -108,6 +108,118 @@ public partial class MartianEnemy : Entity
     private readonly MartianForceBubble.OfficerBubbleEvents _forceBubbleEvents = new();
     private enemies.EnemyModel3D? _model3d;
 
+    // Vanilla NPC.CheckActive (NPC.cs 64907-65000) / EncourageDespawn
+    // (5327-5341) shared despawn clock for every Martian Madness NPC.
+    private readonly AiDespawnClock _martianDespawnClock = new();
+    private float _martianDespawnAccumulator;
+    private bool _martianDespawnEncourageRequested;
+    private int _martianDespawnEncourageTicks = 10;
+    private bool _martianDespawnDiscourageRequested;
+    private int _martianDespawnDiscourageTicks;
+
+    public int AiDespawnTimeLeft => _martianDespawnClock.TimeLeft;
+    public bool AiDespawnEncouraged => _martianDespawnClock.DespawnEncouraged;
+    public bool AiDespawnRemoved { get; private set; }
+
+    public void SetAiDespawnClockForTest(int timeLeft, bool encouraged)
+    {
+        _martianDespawnClock.SetState(timeLeft, encouraged);
+        AiDespawnRemoved = false;
+    }
+
+    public void ResetAiDespawnClockForTest()
+    {
+        _martianDespawnClock.Reset();
+        AiDespawnRemoved = false;
+        _martianDespawnAccumulator = 0f;
+    }
+
+    public void AdvanceAiDespawnClockForTest(int ticks)
+    {
+        ApplyMartianDespawnRequests();
+        for (int i = 0; i < Math.Max(0, ticks) && !AiDespawnRemoved; i++)
+            StepMartianDespawnClockOnce();
+    }
+
+    private void ApplyMartianDespawnRequests()
+    {
+        if (_martianDespawnEncourageRequested)
+        {
+            _martianDespawnClock.Encourage(_martianDespawnEncourageTicks);
+            _martianDespawnEncourageRequested = false;
+            _martianDespawnEncourageTicks = 10;
+        }
+        if (_martianDespawnDiscourageRequested)
+        {
+            _martianDespawnClock.Discourage(_martianDespawnDiscourageTicks);
+            _martianDespawnDiscourageRequested = false;
+        }
+    }
+
+    private void RequestMartianDespawnEncourage(int ticks)
+    {
+        if (ticks > 0) _martianDespawnEncourageTicks = ticks;
+        _martianDespawnEncourageRequested = true;
+    }
+
+    private void RequestMartianDespawnDiscourage(int ticks)
+    {
+        if (ticks > 0) _martianDespawnDiscourageTicks = ticks;
+        _martianDespawnDiscourageRequested = true;
+    }
+
+    private Vector2 MartianDespawnColliderHalfExtents()
+    {
+        var collider = HitCollider ?? GetNodeOrNull<CollisionShape3D>("HitCollider");
+        if (collider?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (collider?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f,
+                box.Size.Y * 0.5f);
+        if (collider?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(Mathf.Max(0.35f, Data.WidthPx * 0.03125f * 0.42f),
+            Mathf.Max(0.5f, Data.HeightPx * 0.03125f * 0.5f));
+    }
+
+    private Player? ResolveMartianDespawnPlayer()
+    {
+        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
+            return Player;
+        var players = GetTree()?.GetNodesInGroup("player");
+        return players != null && players.Count > 0
+            ? players[0] as Player
+            : null;
+    }
+
+    private void StepMartianDespawnClock(float dt)
+    {
+        if (IsDead || IsQueuedForDeletion() || dt <= 0f) return;
+        ApplyMartianDespawnRequests();
+        _martianDespawnAccumulator += dt * 60f;
+        int steps = Mathf.Min(8, (int)_martianDespawnAccumulator);
+        if (steps <= 0) return;
+        _martianDespawnAccumulator -= steps;
+        for (int i = 0; i < steps && !AiDespawnRemoved; i++)
+            StepMartianDespawnClockOnce();
+    }
+
+    private void StepMartianDespawnClockOnce()
+    {
+        if (IsDead || IsQueuedForDeletion() || AiDespawnRemoved) return;
+        Player? target = ResolveMartianDespawnPlayer();
+        bool hasTarget = target != null && GodotObject.IsInstanceValid(target);
+        Vector3 playerCenter = hasTarget
+            ? target!.GlobalPosition + Vector3.Up * 0.8f
+            : GlobalPosition + new Vector3(10000f, 0f, 0f);
+        Vector2 half = MartianDespawnColliderHalfExtents();
+        if (!_martianDespawnClock.Step(GlobalPosition, playerCenter,
+            half.X, half.Y))
+            return;
+        AiDespawnRemoved = true;
+        QueueFree();
+    }
+
     public static MartianEnemy? Spawn(Main? main, int npcId, Vector3 worldPos)
     {
         if (main == null || main.Network?.IsClient == true || !Info.TryGetValue(npcId, out var data))
@@ -375,6 +487,18 @@ public partial class MartianEnemy : Entity
     public override void _PhysicsProcess(double delta)
     {
         if (!TickEntityBaseStatus((float)delta)) return;
+        try
+        {
+            TickMartianAi(delta);
+        }
+        finally
+        {
+            StepMartianDespawnClock((float)delta);
+        }
+    }
+
+    private void TickMartianAi(double delta)
+    {
         float dt = (float)delta;
         if (NpcId == 383)
             TickOfficerBubble();

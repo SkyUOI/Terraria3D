@@ -663,6 +663,8 @@ public partial class LunarEnemy
         _lunarAi003SolenianGrounded = onFloor;
         _lunarAi003SolenianState = Enemy.StepAi003FighterState(
             _lunarAi003SolenianState, _lunarAi003SolenianProfile, ctx);
+        if (_lunarAi003SolenianState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         Vector3 stateHeading = LunarAi003SolenianNormalize(
             _lunarAi003SolenianState.Heading);

@@ -422,6 +422,8 @@ public partial class LunarEnemy
         _lunarAi003SoldierGrounded = onFloor;
         _lunarAi003SoldierState = Enemy.StepAi003FighterState(
             _lunarAi003SoldierState, _lunarAi003SoldierProfile, ctx);
+        if (_lunarAi003SoldierState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003SoldierState.DoorBreakRequested)
         {

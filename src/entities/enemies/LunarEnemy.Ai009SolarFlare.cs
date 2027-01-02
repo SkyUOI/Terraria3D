@@ -294,6 +294,7 @@ public partial class LunarEnemy
         LunarAi009ExplodedThisTick = _lunarAi009State.ExplodeTriggered;
         _lunarAi009EncourageDespawnCalls++;
         _lunarAi009EncourageDespawnFlag = true;
+        RequestLunarDespawnEncourage(100);
 
         if (GetNodeOrNull<Hd2dSprite>("Hd2dSprite") is { } sprite)
             sprite.ShowFrame(_lunarAi009State.FrameIndex);

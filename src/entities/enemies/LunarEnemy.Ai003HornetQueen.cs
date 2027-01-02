@@ -839,6 +839,8 @@ public partial class LunarEnemy
         _lunarAi003HornetQueenGrounded = onFloor;
         _lunarAi003HornetQueenState = Enemy.StepAi003FighterState(
             _lunarAi003HornetQueenState, _lunarAi003HornetQueenProfile, ctx);
+        if (_lunarAi003HornetQueenState.DespawnEncouraged)
+            RequestLunarDespawnEncourage(10);
 
         if (_lunarAi003HornetQueenState.VortexHornetQueenShotTriggered)
             SpawnLunarAi003HornetQueenProjectile(target,

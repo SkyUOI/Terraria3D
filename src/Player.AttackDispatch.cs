@@ -312,6 +312,10 @@ public partial class Player
         // their consumable throw (useTime 15, shootSpeed 6, noMelee) before category dispatch.
         if (selected.ItemId != null && TryUseGlowstick(selected.ItemId))
             return;
+        // Vanilla voice override accessories / Whoopie Cushion play their voice sound from
+        // the hotbar as well as while equipped; they are never consumed by use.
+        if (selected.ItemId != null && TryUsePlayerVoiceOverrideItem(selected.ItemId))
+            return;
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);

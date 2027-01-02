@@ -598,7 +598,7 @@ public partial class Player : CharacterBody3D, IDamageable
         TriggerDamageRetaliationAccessories(netDamage);
         if (applyKnockback && !NoKnockbackActive)
             Velocity += knockbackDir * knockbackForce;
-        SoundManager.PlayPlayerHit(GlobalPosition);
+        PlayPlayerHurtVoiceSound();
         FloatingDamageText.Spawn(_main, GlobalPosition, netDamage, isPlayerHit: true);
         if (HasSquireT2Set && BuffRegistry.Exists("BallistaPanic"))
             ApplyBuff("BallistaPanic", 5f);
@@ -672,6 +672,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private void OnPlayerDeath()
     {
+        PlayPlayerDeathVoiceSound();
         GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
         IncrementDeathCounter(false);
         SitUp();

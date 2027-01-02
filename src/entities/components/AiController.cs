@@ -59,19 +59,28 @@ public partial class AiController : Node
     private Vector3 _wanderDirection;
     private IDamageable _target;
     private Node3D _targetNode;
+    private net.RemotePlayerAvatar? _targetRemote;
 
     public override void _Ready()
     {
         base._Ready();
         _currentStateDuration = RandomDuration(IdleTimeMin, IdleTimeMax);
+    }
 
-        // Find the player (assumed to be in group "player")
-        var players = GetTree().GetNodesInGroup("player");
-        if (players.Count > 0 && players[0] is IDamageable damageable)
-        {
-            _target = damageable;
-            _targetNode = players[0] as Node3D;
-        }
+    public void OnTargetPlayerDied(Player deadPlayer)
+    {
+        if (_target is Player p && p == deadPlayer)
+            ResetAggro();
+    }
+
+    public void ResetAggro()
+    {
+        _target = null;
+        _targetNode = null;
+        _targetRemote = null;
+        _stateTimer = 0f;
+        if (CurrentState is AiState.Chase or AiState.Attack or AiState.Flee)
+            TransitionTo(AiState.Wander);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -100,38 +109,40 @@ public partial class AiController : Node
     private void EvaluateTransitions(float delta)
     {
         _stateTimer += delta;
-        float distToTarget = DistanceToTarget();
+        AggroTarget aggroTarget = RefreshTarget(out float distToTarget, out float effectiveAggroRange);
 
         switch (CurrentState)
         {
             case AiState.Idle:
                 if (_stateTimer >= _currentStateDuration)
                     TransitionTo(AiState.Wander);
-                else if (distToTarget < AggroRange)
+                else if (aggroTarget.Found && distToTarget < effectiveAggroRange)
                     TransitionTo(AiState.Chase);
                 break;
 
             case AiState.Wander:
                 if (_stateTimer >= _currentStateDuration)
                     TransitionTo(AiState.Idle);
-                else if (distToTarget < AggroRange)
+                else if (aggroTarget.Found && distToTarget < effectiveAggroRange)
                     TransitionTo(AiState.Chase);
                 break;
 
             case AiState.Chase:
-                if (distToTarget > AggroRange * LoseInterestMultiplier)
+                if (!aggroTarget.Found || distToTarget > effectiveAggroRange * LoseInterestMultiplier)
                     TransitionTo(AiState.Wander);
                 else if (distToTarget < AttackRange)
                     TransitionTo(AiState.Attack);
                 break;
 
             case AiState.Attack:
-                if (distToTarget > AttackRange * 1.2f)
+                if (!aggroTarget.Found || distToTarget > effectiveAggroRange * LoseInterestMultiplier)
+                    TransitionTo(AiState.Wander);
+                else if (distToTarget > AttackRange * 1.2f)
                     TransitionTo(AiState.Chase);
                 break;
 
             case AiState.Flee:
-                if (distToTarget > AggroRange * 2f)
+                if (!aggroTarget.Found || distToTarget > effectiveAggroRange * 2f)
                     TransitionTo(AiState.Wander);
                 break;
 
@@ -162,16 +173,21 @@ public partial class AiController : Node
                 break;
 
             case AiState.Chase:
-                if (_targetNode != null)
+                if (_targetRemote != null && GodotObject.IsInstanceValid(_targetRemote))
+                    Entity.MoveToward(_targetRemote.GlobalPosition, delta);
+                else if (_targetNode != null && GodotObject.IsInstanceValid(_targetNode))
                     Entity.MoveToward(_targetNode.GlobalPosition, delta);
                 break;
 
             case AiState.Attack:
-                Entity.PerformAttack(_target, delta);
+                if (_target != null && !_target.IsDead)
+                    Entity.PerformAttack(_target, delta);
+                else if (_targetRemote != null && GodotObject.IsInstanceValid(_targetRemote))
+                    Entity.MoveToward(_targetRemote.GlobalPosition, delta);
                 break;
 
             case AiState.Flee:
-                if (_targetNode != null)
+                if (_targetNode != null && GodotObject.IsInstanceValid(_targetNode))
                     Entity.MoveToward(Entity.GlobalPosition * 2 - _targetNode.GlobalPosition, delta);
                 break;
 
@@ -205,11 +221,31 @@ public partial class AiController : Node
         _wanderDirection = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)).Normalized();
     }
 
-    private float DistanceToTarget()
+    private AggroTarget RefreshTarget(out float distToTarget, out float effectiveAggroRange)
     {
-        if (_targetNode == null || (_target != null && _target.IsDead))
-            return float.MaxValue;
-        return Entity.GlobalPosition.DistanceTo(_targetNode.GlobalPosition);
+        distToTarget = float.MaxValue;
+        effectiveAggroRange = AggroRange;
+        if (Entity == null)
+            return default;
+
+        bool isBoss = Entity.IsInGroup("boss");
+        bool hasOldTarget = _targetNode != null && GodotObject.IsInstanceValid(_targetNode);
+        AggroTarget result = AggroSystem.SearchForTarget(Entity, isBoss: isBoss, hasOldTarget: hasOldTarget);
+        if (!result.Found)
+        {
+            _target = null;
+            _targetNode = null;
+            _targetRemote = null;
+            return result;
+        }
+
+        _target = result.LocalPlayer;
+        _targetRemote = result.RemotePlayer;
+        _targetNode = (Node3D?)result.LocalPlayer ?? result.RemotePlayer;
+        distToTarget = result.RealDistanceMeters;
+        effectiveAggroRange = AggroSystem.ComputeEffectiveAggroRange(
+            AggroRange, result.TargetAggro, result.NoAggroForNpc, isBoss);
+        return result;
     }
 
     private static float RandomDuration(float min, float max)

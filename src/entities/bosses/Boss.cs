@@ -90,6 +90,84 @@ public partial class Boss : Entity
     private bool _moonLordDeathStarted;
     private bool _moonLordDeathCleared;
     private float _moonLordDeathTimer;
+    private bool _despawnedNoTargets;
+
+    /// <summary>
+    /// True for standard bosses that despawn cleanly (no loot, no defeat flags) when all players die.
+    /// False for vanilla-exempt bosses: Deerclops, Celestial Pillars, Old One's Army bosses, and
+    /// invasion/moon event bosses.
+    /// </summary>
+    protected virtual bool DespawnsWhenAllPlayersDead =>
+        !IsCelestialPillar &&
+        !IsMoonEventBoss &&
+        TypeId is not ("Deerclops" or "Betsy" or "DarkMage" or "DarkMageT3" or
+            "Ogre" or "OgreT3" or "PirateShip" or "MartianSaucer");
+
+    public bool DespawnedBecauseNoTargets => _despawnedNoTargets;
+
+    public override void OnTargetPlayerDied(Player deadPlayer, bool anyAlivePlayerRemains)
+    {
+        base.OnTargetPlayerDied(deadPlayer, anyAlivePlayerRemains);
+        if (!anyAlivePlayerRemains && DespawnsWhenAllPlayersDead)
+        {
+            DespawnBecauseNoTargets();
+        }
+        else if (Player == deadPlayer)
+        {
+            AggroTarget next = ResolveAggroTarget(isBoss: true, hasOldTarget: true);
+            if (next.Found && next.LocalPlayer != null)
+                Player = next.LocalPlayer;
+        }
+    }
+
+    public override void OnRemotePlayerDied(long peerId, bool anyAlivePlayerRemains)
+    {
+        base.OnRemotePlayerDied(peerId, anyAlivePlayerRemains);
+        if (!anyAlivePlayerRemains && DespawnsWhenAllPlayersDead)
+            DespawnBecauseNoTargets();
+    }
+
+    /// <summary>
+    /// Cleanly removes the boss and all owned child/satellite parts when no alive players remain,
+    /// without invoking OnDeath() (zero loot drops, zero defeat flags marked).
+    /// </summary>
+    protected virtual void DespawnBecauseNoTargets()
+    {
+        if (_despawnedNoTargets || IsDead || IsQueuedForDeletion()) return;
+        _despawnedNoTargets = true;
+        ResetDeerclopsShakeCamera();
+        CleanupPreHardmodeBoss();
+        CleanupMidHardmodeBoss();
+        CleanupEndgameBossNodes();
+        _cultistRitualActive = false;
+        foreach (var clone in _cultistClones)
+            if (clone != null && GodotObject.IsInstanceValid(clone) && !clone.IsQueuedForDeletion())
+                clone.QueueFree();
+        _cultistClones.Clear();
+        foreach (var creeper in _creepers)
+            if (creeper != null && GodotObject.IsInstanceValid(creeper) && !creeper.IsQueuedForDeletion())
+                creeper.QueueFree();
+        _creepers.Clear();
+        foreach (var wyvern in _betsyWyverns)
+            if (wyvern != null && GodotObject.IsInstanceValid(wyvern) && !wyvern.IsQueuedForDeletion())
+                wyvern.QueueFree();
+        _betsyWyverns.Clear();
+        foreach (var part in _parts)
+            if (part != null && GodotObject.IsInstanceValid(part) && !part.IsQueuedForDeletion())
+                part.QueueFree();
+        _parts.Clear();
+        foreach (var visual in _destroyerVisuals)
+            if (visual != null && GodotObject.IsInstanceValid(visual) && !visual.IsQueuedForDeletion())
+                visual.QueueFree();
+        _destroyerVisuals.Clear();
+        foreach (var hitbox in _destroyerHitboxes)
+            if (hitbox != null && GodotObject.IsInstanceValid(hitbox) && !hitbox.IsQueuedForDeletion())
+                hitbox.QueueFree();
+        _destroyerHitboxes.Clear();
+        MainScene?.SpatialIndex.UnregisterBoss(this);
+        MainScene?.Network?.NotifyEntityDied(this);
+        QueueFree();
+    }
 
     // Duke Fishron (NPC 370) vanilla AI_069 state machine state.
     private float _dukeBaseDamage;
@@ -759,6 +837,7 @@ public partial class Boss : Entity
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_despawnedNoTargets) return;
         float dt = (float)delta;
         EnsurePlayerCollisionException();
         EnsureComInitialized();
@@ -769,10 +848,23 @@ public partial class Boss : Entity
             return;
         }
         if (!IsDead && Player != null && GodotObject.IsInstanceValid(Player))
-            ProcessBossSpecialBehavior(dt);
+        {
+            if (Player.IsDead && !AggroSystem.AnyAlivePlayerExists(MainScene))
+            {
+                if (DespawnsWhenAllPlayersDead)
+                {
+                    DespawnBecauseNoTargets();
+                    return;
+                }
+            }
+            else
+            {
+                ProcessBossSpecialBehavior(dt);
+            }
+        }
 
         base._PhysicsProcess(delta);
-        if (IsDead) return;
+        if (IsDead || _despawnedNoTargets) return;
 
         UpdateDestroyerVisuals();
         CheckPhaseTransition();

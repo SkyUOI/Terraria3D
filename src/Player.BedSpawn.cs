@@ -120,11 +120,12 @@ public partial class Player
         return true;
     }
 
-    /// <summary>Called from DropDeathItems; applies the bed spawn after OnPlayerDeath finishes PrepareSpawn.</summary>
+    /// <summary>
+    /// Called from DropDeathItems. Bed spawn teleportation is deferred to CompleteRespawn()
+    /// in Player.Respawn.cs so the player stays at their death location until respawn completes.
+    /// </summary>
     public void QueueBedSpawnAfterDeath()
     {
-        if (!HasBedSpawnPoint) return;
-        Callable.From(ApplyBedSpawnAfterDeathDeferred).CallDeferred();
     }
 
     private void ApplyBedSpawnAfterDeathDeferred()

@@ -95,6 +95,8 @@ public sealed class TShockWorldConfigData
     public List<TShockWarp> Warps { get; set; } = [];
     public List<TShockRegion3D> Regions { get; set; } = [];
     public Dictionary<string, string> NpcRenames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public float CustomRespawnSeconds { get; set; } = -1f; // -1f = vanilla default
+    public float CustomBossRespawnSeconds { get; set; } = -1f; // -1f = vanilla default
 }
 
 /// <summary>

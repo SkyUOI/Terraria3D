@@ -422,6 +422,32 @@ public class Equipment
     public int AggroOffset => AggroIncrease - AggroReduction;
 
     /// <summary>
+    /// Vanilla Player.cs:10881-11014 armor piece aggro bonuses:
+    /// TurtleHelmet/TurtleScaleMail/TurtleLeggings +250 each;
+    /// BeetleHelmet/BeetleLeggings +250 each, BeetleShell +400, BeetleScaleMail +0;
+    /// SolarFlareHelmet/SolarFlareBreastplate/SolarFlareLeggings +300 each.
+    /// </summary>
+    public int ArmorAggroIncrease =>
+        ArmorPieceAggro(HeadArmor?.ItemId) +
+        ArmorPieceAggro(BodyArmor?.ItemId) +
+        ArmorPieceAggro(LegsArmor?.ItemId);
+
+    private static int ArmorPieceAggro(string? itemId) => itemId switch
+    {
+        "TurtleHelmet" or "TurtleScaleMail" or "TurtleLeggings" => 250,
+        "BeetleHelmet" or "BeetleLeggings" => 250,
+        "BeetleShell" => 400,
+        "SolarFlareHelmet" or "SolarFlareBreastplate" or "SolarFlareLeggings" => 300,
+        _ => 0,
+    };
+
+    /// <summary>Combined equipment aggro offset including accessories and armor pieces.</summary>
+    public int TotalEquipmentAggroOffset => AggroOffset + ArmorAggroIncrease;
+
+    /// <summary>Vanilla Royal Gel accessory (Item 3090).</summary>
+    public bool HasRoyalGel => HasAccessory("RoyalGel");
+
+    /// <summary>
     /// Vanilla Player.UpdateEquips minionKB: Hercules Beetle (1167) +2, Papyrus Scarab (1864)
     /// +2 (each stacks); added to summon/whip knockback and minion hit knockback.
     /// </summary>

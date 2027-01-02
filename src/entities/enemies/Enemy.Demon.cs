@@ -479,8 +479,8 @@ public partial class Enemy
     private void TickDemon(float dt)
     {
         if (!_demonActive || IsDead || dt <= 0f) return;
-        Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        if (!aggroTarget.Found) return;
         _demonTickAccumulator += dt * 60f;
         int steps = (int)_demonTickAccumulator;
         if (steps <= 0) return;
@@ -489,13 +489,13 @@ public partial class Enemy
         for (int i = 0; i < steps; i++)
         {
             if (IsDead || !_demonActive) return;
-            StepDemonTick(target);
+            StepDemonTick(aggroTarget.Position, aggroTarget.LocalPlayer);
         }
     }
 
-    private bool Ai014CanHit(Player target, Vector3 from, Vector3 to)
+    private bool Ai014CanHit(Player? target, Vector3 from, Vector3 to)
     {
-        var main = Player?.MainScene;
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         if (main?.Terrain == null) return true;
         Vector3 delta = to - from;
         float dist = delta.Length();
@@ -508,16 +508,20 @@ public partial class Enemy
         return hit == null;
     }
 
-    private void StepDemonTick(Player target)
+    private void StepDemonTick(Player target) =>
+        StepDemonTick(target.GlobalPosition, target);
+
+    private void StepDemonTick(Vector3 targetPos, Player? target)
     {
         Vector3 selfCenter = GlobalPosition + Vector3.Up * 0.6f;
-        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 targetCenter = targetPos + Vector3.Up * 0.8f;
         Vector3 toTargetPx = (targetCenter - selfCenter) / DemonPixel;
         bool wet = DemonInWater();
         bool canHit = Ai014CanHit(target, selfCenter, targetCenter);
+        bool targetInWater = target != null && DemonTargetInWater(target);
         if (_ai014VampireBat)
         {
-            var main = Player?.MainScene;
+            var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
             bool night = main?.DayCycleNode?.IsNight == true;
             bool daySurface = !night && Ai003TopAboveWorldSurface();
             bool eclipse = main?.WorldEvents?.IsSolarEclipse == true;
@@ -528,9 +532,9 @@ public partial class Enemy
             // feet, and with clear line of sight, Transform(159) happens
             // before movement integration and before ai[1] increments.
             float centerDistPx =
-                GlobalPosition.DistanceTo(target.GlobalPosition) / DemonPixel;
+                GlobalPosition.DistanceTo(targetPos) / DemonPixel;
             float batBottom = GlobalPosition.Y - Ai003ColliderHalfHeight();
-            float playerBottom = target.GlobalPosition.Y - target.FeetOffsetY;
+            float playerBottom = targetPos.Y - (target != null ? target.FeetOffsetY : 0.8f);
             if (ShouldVampireBatTransform(
                     centerDistPx, batBottom, playerBottom, canHit))
             {
@@ -543,20 +547,20 @@ public partial class Enemy
             if (batCollision != null)
                 _demonState = BounceDemonState(_demonState, batCollision.GetNormal());
             _demonState = StepVampireBatDrift(
-                _demonState, DemonTargetInWater(target), canHit);
+                _demonState, targetInWater, canHit);
             return;
         }
         _demonState = StepDemonState(_demonState, toTargetPx,
             _ai014WaterBehavior && wet, _ai014Hellbat, canHit,
             _ai014HarpyOrDemonCoefficients, _ai014FlyingSnake,
-            _ai014QueenSlimeMinion, DemonTargetInWater(target));
+            _ai014QueenSlimeMinion, targetInWater);
 
         Vector3 motion = _demonState.VelocityPxPerTick * DemonPixel;
         var collision = MoveAndCollide(motion);
         if (collision != null)
             _demonState = BounceDemonState(_demonState, collision.GetNormal());
 
-        float distanceToTarget = GlobalPosition.DistanceTo(target.GlobalPosition);
+        float distanceToTarget = GlobalPosition.DistanceTo(targetPos);
         _demonState.AttackTimer++;
         int timer = _demonState.AttackTimer;
         if (_ai014Volley == Ai014Volley.DemonSickle)
@@ -565,7 +569,7 @@ public partial class Enemy
                     or (DemonFirstAttackTick + 2 * DemonAttackInterval) or DemonLastAttackTick)
             {
                 if (canHit)
-                    SpawnDemonSickle(target, selfCenter);
+                    SpawnDemonSickle(targetPos, target, selfCenter);
             }
             else if (distanceToTarget <= Ai014FiringRangeWorld && timer >= 300 &&
                 timer >= 300 + GD.RandRange(0, 299))
@@ -580,7 +584,7 @@ public partial class Enemy
                     or (HarpyFirstAttackTick + 2 * HarpyAttackInterval) or HarpyLastAttackTick)
             {
                 if (canHit)
-                    SpawnHarpyFeather(target, selfCenter);
+                    SpawnHarpyFeather(targetPos, target, selfCenter);
             }
             else if (distanceToTarget <= Ai014FiringRangeWorld && timer >= 400 &&
                 timer >= 400 + GD.RandRange(0, 399))
@@ -595,7 +599,7 @@ public partial class Enemy
                     or (RedDevilFirstAttackTick + 3 * RedDevilAttackInterval) or RedDevilLastAttackTick)
             {
                 if (canHit)
-                    SpawnRedDevilTrident(target, selfCenter);
+                    SpawnRedDevilTrident(targetPos, target, selfCenter);
             }
             else if (distanceToTarget <= Ai014FiringRangeWorld && timer >= 250 &&
                 timer >= 250 + GD.RandRange(0, 249))
@@ -605,11 +609,11 @@ public partial class Enemy
         }
     }
 
-    private void SpawnDemonSickle(Player target, Vector3 origin)
+    private void SpawnDemonSickle(Vector3 targetPos, Player? target, Vector3 origin)
     {
-        var spawner = Player?.MainScene?.SpawnManager;
+        var spawner = (Player?.MainScene ?? GetTree()?.CurrentScene as Main)?.SpawnManager;
         if (spawner == null) return;
-        Vector3 targetPoint = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 targetPoint = targetPos + Vector3.Up * 0.8f;
         targetPoint.X += GD.RandRange(-100, 100) * DemonPixel;
         targetPoint.Y += GD.RandRange(-100, 100) * DemonPixel;
         Vector3 delta = targetPoint - origin;
@@ -635,11 +639,11 @@ public partial class Enemy
         DemonSicklesSpawned++;
     }
 
-    private void SpawnHarpyFeather(Player target, Vector3 origin)
+    private void SpawnHarpyFeather(Vector3 targetPos, Player? target, Vector3 origin)
     {
-        var spawner = Player?.MainScene?.SpawnManager;
+        var spawner = (Player?.MainScene ?? GetTree()?.CurrentScene as Main)?.SpawnManager;
         if (spawner == null) return;
-        Vector3 targetPoint = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 targetPoint = targetPos + Vector3.Up * 0.8f;
         targetPoint.X += GD.RandRange(-100, 100) * DemonPixel;
         targetPoint.Y += GD.RandRange(-100, 100) * DemonPixel;
         Vector3 delta = targetPoint - origin;
@@ -662,11 +666,11 @@ public partial class Enemy
         HarpyFeathersSpawned++;
     }
 
-    private void SpawnRedDevilTrident(Player target, Vector3 origin)
+    private void SpawnRedDevilTrident(Vector3 targetPos, Player? target, Vector3 origin)
     {
-        var spawner = Player?.MainScene?.SpawnManager;
+        var spawner = (Player?.MainScene ?? GetTree()?.CurrentScene as Main)?.SpawnManager;
         if (spawner == null) return;
-        Vector3 targetPoint = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 targetPoint = targetPos + Vector3.Up * 0.8f;
         targetPoint.X += GD.RandRange(-50, 50) * DemonPixel;
         targetPoint.Y += GD.RandRange(-50, 50) * DemonPixel;
         Vector3 delta = targetPoint - origin;

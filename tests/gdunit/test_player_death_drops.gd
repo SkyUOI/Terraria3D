@@ -75,13 +75,16 @@ func _kill_player(player: CharacterBody3D) -> void:
 	player.InvincibilityTime = 0.0
 	player.Health = 1
 	player.TakeDamage(99999, Vector3.ZERO, 0.0, 0)
-	# Death drops spawn at the respawn point; keep them from being vacuumed back up
+	assert_bool(bool(player.IsDead)).override_failure_message(
+		"Player must enter IsDead state after lethal damage").is_true()
+	# Death drops spawn at the death point; keep them from being vacuumed back up
 	# (normal pickup delay starts once the first frame renders) while the test inspects them.
 	for node in get_tree().get_nodes_in_group("dropped_item"):
 		if is_instance_valid(node):
 			node.PickupDelay = 999.0
 	await get_tree().process_frame
 	await get_tree().process_frame
+	player.CompleteRespawnForTest()
 
 func _drops_of(item_id: String) -> Array:
 	var out := []

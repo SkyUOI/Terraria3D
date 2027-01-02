@@ -1215,17 +1215,20 @@ public partial class Enemy
     {
         _casterSkipBasePhysicsThisTick = false;
         if (!_casterActive || IsDead || dt <= 0f) return;
-        Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        if (!aggroTarget.Found) return;
         _casterTickAccumulator += dt * 60f;
         int steps = (int)_casterTickAccumulator;
         if (steps <= 0) return;
         _casterTickAccumulator -= steps;
         if (steps > 8) steps = 8;
+        Vector3 targetVel = aggroTarget.LocalPlayer != null
+            ? aggroTarget.LocalPlayer.Velocity
+            : Vector3.Zero;
         for (int i = 0; i < steps; i++)
         {
             if (IsDead) return;
-            StepCasterTick(target);
+            StepCasterTick(aggroTarget.Position, targetVel, aggroTarget.LocalPlayer);
         }
         if (_casterEvents.Teleported)
             _casterSkipBasePhysicsThisTick = true;
@@ -1237,9 +1240,12 @@ public partial class Enemy
         }
     }
 
-    private void StepCasterTick(Player target)
+    private void StepCasterTick(Player target) =>
+        StepCasterTick(target.GlobalPosition, target.Velocity, target);
+
+    private void StepCasterTick(Vector3 targetPos, Vector3 targetVelocity, Player? target)
     {
-        var main = Player?.MainScene;
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         var terrain = main?.Terrain;
         using var tool = terrain?.GetVoxelTool();
         int cellZ = 0;
@@ -1256,11 +1262,11 @@ public partial class Enemy
         _casterState.CenterXPx = GlobalPosition.X / CasterPixel;
         _casterState.CenterYPx = -GlobalPosition.Y / CasterPixel;
 
-        Vector3 targetCenterWorld = target.GlobalPosition + Vector3.Up * 0.85f;
+        Vector3 targetCenterWorld = targetPos + Vector3.Up * 0.85f;
         float playerXPx = targetCenterWorld.X / CasterPixel;
         float playerYPx = -targetCenterWorld.Y / CasterPixel;
-        float playerVelXPx = target.Velocity.X / (CasterPixel * 60f);
-        float playerVelYPx = -target.Velocity.Y / (CasterPixel * 60f);
+        float playerVelXPx = targetVelocity.X / (CasterPixel * 60f);
+        float playerVelYPx = -targetVelocity.Y / (CasterPixel * 60f);
         var teleportPlayers = new List<CasterAi008PlayerRect>(1)
         {
             new()
@@ -1418,13 +1424,13 @@ public partial class Enemy
         ApplyCasterVisualAlpha();
     }
 
-    private void SpawnCasterProjectileFromEvent(Player target)
+    private void SpawnCasterProjectileFromEvent(Player? target)
     {
         CasterProjectilesSpawned++;
         CasterLastProjectileId = _casterEvents.SpawnProjectileId;
         CasterLastProjectileXPx = _casterEvents.SpawnProjectileXPx;
         CasterLastProjectileYPx = _casterEvents.SpawnProjectileYPx;
-        var main = Player?.MainScene;
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         if (main == null || main.Network?.IsClient == true) return;
         var spawner = main.SpawnManager;
         if (spawner == null) return;

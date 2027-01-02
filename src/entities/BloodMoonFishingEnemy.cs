@@ -279,15 +279,27 @@ public partial class BloodMoonFishingEnemy : Entity
         _model3d = enemies.EnemyModel3D.TryAttach(this, modelId);
     }
 
+    public override void OnTargetPlayerDied(Player deadPlayer, bool anyAlivePlayerRemains)
+    {
+        base.OnTargetPlayerDied(deadPlayer, anyAlivePlayerRemains);
+        if (_target == deadPlayer)
+            _target = null;
+        if (anyAlivePlayerRemains)
+            RefreshTarget();
+    }
+
+    public override void OnRemotePlayerDied(long peerId, bool anyAlivePlayerRemains)
+    {
+        base.OnRemotePlayerDied(peerId, anyAlivePlayerRemains);
+        _target = null;
+        if (anyAlivePlayerRemains)
+            RefreshTarget();
+    }
+
     private void RefreshTarget()
     {
-        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
-        {
-            _target = Player;
-            return;
-        }
-        var players = GetTree()?.GetNodesInGroup("player");
-        _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
+        AggroTarget target = ResolveAggroTarget(hasOldTarget: true);
+        _target = target.Found ? (target.LocalPlayer ?? (Node3D?)target.RemotePlayer) : null;
     }
 
     private void PlaySoundVariant(string sound)

@@ -101,14 +101,44 @@ public partial class LunarEnemy : Entity
         return new Vector2(0.45f, 0.6f);
     }
 
+    public override void OnTargetPlayerDied(Player deadPlayer, bool anyAlivePlayerRemains)
+    {
+        base.OnTargetPlayerDied(deadPlayer, anyAlivePlayerRemains);
+        if (Player == deadPlayer || !anyAlivePlayerRemains)
+        {
+            _dashRemaining = 0f;
+            _dashVelocity = Vector3.Zero;
+        }
+        if (anyAlivePlayerRemains && Player == deadPlayer)
+        {
+            AggroTarget next = ResolveAggroTarget(hasOldTarget: true);
+            if (next.Found && next.LocalPlayer != null)
+                Player = next.LocalPlayer;
+        }
+    }
+
+    public override void OnRemotePlayerDied(long peerId, bool anyAlivePlayerRemains)
+    {
+        base.OnRemotePlayerDied(peerId, anyAlivePlayerRemains);
+        if (!anyAlivePlayerRemains)
+        {
+            _dashRemaining = 0f;
+            _dashVelocity = Vector3.Zero;
+        }
+    }
+
     private Player? ResolveLunarDespawnPlayer()
     {
         if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
             return Player;
         var players = GetTree()?.GetNodesInGroup("player");
-        return players != null && players.Count > 0
-            ? players[0] as Player
-            : null;
+        if (players != null)
+        {
+            foreach (Node node in players)
+                if (node is Player p && GodotObject.IsInstanceValid(p) && !p.IsDead)
+                    return p;
+        }
+        return null;
     }
 
     private void StepLunarDespawnClock(float dt)
@@ -403,8 +433,14 @@ public partial class LunarEnemy : Entity
             return;
         }
 
-        if (Player == null || !GodotObject.IsInstanceValid(Player))
+        AggroTarget aggroTarget = ResolveAggroTarget(hasOldTarget: true);
+        if (!aggroTarget.Found)
+        {
+            _dashRemaining = 0f;
+            _dashVelocity = Vector3.Zero;
             return;
+        }
+        Vector3 targetPos = aggroTarget.Position;
 
         if (_dashRemaining > 0f)
         {
@@ -416,10 +452,10 @@ public partial class LunarEnemy : Entity
             if (_definition?.Charges == true)
             {
                 _dashCooldown -= dt;
-                if (_dashCooldown <= 0f && GlobalPosition.DistanceTo(Player.GlobalPosition) < 14f)
+                if (_dashCooldown <= 0f && GlobalPosition.DistanceTo(targetPos) < 14f)
                 {
                     _dashCooldown = 3.2f;
-                    Vector3 to = Player.GlobalPosition + Vector3.Up * 0.8f - GlobalPosition;
+                    Vector3 to = targetPos + Vector3.Up * 0.8f - GlobalPosition;
                     if (to.LengthSquared() > 0.01f)
                     {
                         _dashVelocity = to.Normalized() * MoveSpeed * 2.2f;
@@ -432,7 +468,7 @@ public partial class LunarEnemy : Entity
                 Mathf.Sin(_clock * 1.7f) * 1.6f,
                 Mathf.Sin(_clock * 2.1f) * 0.45f,
                 Mathf.Cos(_clock * 1.3f) * 1.6f);
-            Vector3 target = Player.GlobalPosition + Vector3.Up * 1.0f + orbit;
+            Vector3 target = targetPos + Vector3.Up * 1.0f + orbit;
             Vector3 dir = target - GlobalPosition;
             if (dir.LengthSquared() > 0.01f)
                 GlobalPosition += dir.Normalized() * MoveSpeed * dt;

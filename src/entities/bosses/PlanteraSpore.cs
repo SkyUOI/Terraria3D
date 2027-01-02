@@ -20,8 +20,15 @@ public partial class PlanteraSpore : Node3D
     private bool _hit;
     private Node3D? _model3d;
 
+    public void OnTargetPlayerDied(Player deadPlayer)
+    {
+        if (TargetPlayer == deadPlayer)
+            TargetPlayer = null;
+    }
+
     public override void _Ready()
     {
+        AddToGroup("hostile_projectile");
         _velPx = Velocity.LengthSquared() > 0.0001f
             ? Velocity / Boss.MidMetersPerPxTick
             : new Vector3(0f, 0f, -8f);

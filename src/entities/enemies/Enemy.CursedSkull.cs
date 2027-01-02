@@ -194,36 +194,50 @@ public partial class Enemy
     private void TickCursedSkull(float dt)
     {
         if (!_cursedSkullActive || IsDead || dt <= 0f) return;
-        Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target))
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        if (!aggroTarget.Found)
+        {
+            if (Player != null && GodotObject.IsInstanceValid(Player) && Player.IsDead)
+            {
+                _cursedSkullTickAccumulator += dt * 60f;
+                int deadSteps = (int)_cursedSkullTickAccumulator;
+                if (deadSteps <= 0) return;
+                _cursedSkullTickAccumulator -= deadSteps;
+                if (deadSteps > 8) deadSteps = 8;
+                for (int i = 0; i < deadSteps; i++)
+                    StepCursedSkullTick(Player);
+            }
             return;
-
+        }
         _cursedSkullTickAccumulator += dt * 60f;
         int steps = (int)_cursedSkullTickAccumulator;
         if (steps <= 0) return;
         _cursedSkullTickAccumulator -= steps;
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
-            StepCursedSkullTick(target);
+            StepCursedSkullTick(aggroTarget.Position, aggroTarget.LocalPlayer, targetDead: false);
     }
 
-    private void StepCursedSkullTick(Player target)
+    private void StepCursedSkullTick(Player target) =>
+        StepCursedSkullTick(target.GlobalPosition, target, target.IsDead);
+
+    private void StepCursedSkullTick(Vector3 targetPos, Player? targetPlayer, bool targetDead)
     {
-        Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 targetCenter = targetPos + Vector3.Up * 0.8f;
         Vector3 center = GlobalPosition + Vector3.Up * 0.6f;
         Vector3 toTargetPx = (targetCenter - center) / CursedSkullPixel;
         _cursedSkullState = StepCursedSkullState(_cursedSkullState, toTargetPx, _giantCursedSkull,
-            targetDead: target.IsDead);
-        if (_cursedSkullState.FireShadowflames)
-            SpawnGiantCursedSkullShadowflame(target, center);
+            targetDead: targetDead);
+        if (_cursedSkullState.FireShadowflames && !targetDead)
+            SpawnGiantCursedSkullShadowflame(targetPos, targetPlayer, center);
         GlobalPosition += _cursedSkullState.VelocityPxPerTick * CursedSkullPixel;
     }
 
-    private void SpawnGiantCursedSkullShadowflame(Player target, Vector3 center)
+    private void SpawnGiantCursedSkullShadowflame(Vector3 targetPos, Player? target, Vector3 center)
     {
-        var spawner = Player?.MainScene?.SpawnManager;
+        var spawner = (Player?.MainScene ?? GetTree()?.CurrentScene as Main)?.SpawnManager;
         if (spawner == null) return;
-        Vector3 toTarget = target.GlobalPosition + Vector3.Up * 0.8f - center;
+        Vector3 toTarget = targetPos + Vector3.Up * 0.8f - center;
         Vector3 direction = toTarget.LengthSquared() > 0.000001f ? toTarget.Normalized() : Vector3.Forward;
         // Projectile 299: damage 25, velocity 6 px per update, extraUpdates=2
         // (3 updates/tick => 18 px/tick effective), timeLeft 3600 (60s), tileCollide false.

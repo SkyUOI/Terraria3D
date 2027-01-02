@@ -49,6 +49,12 @@ public partial class BossHazardProjectile : Node3D
     public Vector3 ImpactPosition { get; private set; }
     public bool ImpactHitPlayer { get; private set; }
 
+    public void OnTargetPlayerDied(Player deadPlayer)
+    {
+        if (TargetPlayer == deadPlayer)
+            TargetPlayer = null;
+    }
+
     public void RecordImpact(Vector3 position, bool hitPlayer)
     {
         if (HasImpact) return;
@@ -522,6 +528,7 @@ public partial class BossHazardProjectile : Node3D
     public override void _Ready()
     {
         AddToGroup("boss_projectile");
+        AddToGroup("hostile_projectile");
         if (string.IsNullOrEmpty(SpawnSoundName))
         {
             string[] choices = ResolveFirstTickSpawnSoundChoices(SpriteName);
@@ -1105,15 +1112,16 @@ public partial class BossHazardProjectile : Node3D
 
         if (Armed && TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
         {
-            Vector3 center = TargetPlayer.GlobalPosition + Vector3.Up * 0.7f;
+            Player hitPlayer = TargetPlayer;
+            Vector3 center = hitPlayer.GlobalPosition + Vector3.Up * 0.7f;
             if (center.DistanceTo(GlobalPosition) <= Radius + 0.75f)
             {
                 Vector3 dir = Velocity.LengthSquared() > 0.01f ? Velocity.Normalized() : Vector3.Forward;
                 if (Damage > 0)
-                    TargetPlayer.TakeDamage(TargetPlayer.BannerDamage(BannerSource, Damage, incoming: true),
+                    hitPlayer.TakeDamage(hitPlayer.BannerDamage(BannerSource, Damage, incoming: true),
                         dir, 3.5f, HitDamageType, VanillaDeathMessages.ForHazardProjectile(this));
-                if (!TargetPlayer.IsDead)
-                    ApplyHitBuffs(TargetPlayer);
+                if (GodotObject.IsInstanceValid(hitPlayer) && !hitPlayer.IsDead)
+                    ApplyHitBuffs(hitPlayer);
                 // Projectile 264 has vanilla penetrate=-1: it persists through a hit.
                 if (!is264)
                 {

@@ -1177,6 +1177,76 @@ public partial class Enemy : Entity
     private float _hopTimer;
 
     /// <summary>
+    public override void OnTargetPlayerDied(Player deadPlayer, bool anyAlivePlayerRemains)
+    {
+        base.OnTargetPlayerDied(deadPlayer, anyAlivePlayerRemains);
+        if (!anyAlivePlayerRemains)
+        {
+            ResetAiAggroOnNoPlayers();
+            return;
+        }
+        if (Player == deadPlayer)
+        {
+            AggroTarget next = ResolveAggroTarget(hasOldTarget: true);
+            if (next.Found && next.LocalPlayer != null)
+                Player = next.LocalPlayer;
+        }
+    }
+
+    public override void OnRemotePlayerDied(long peerId, bool anyAlivePlayerRemains)
+    {
+        base.OnRemotePlayerDied(peerId, anyAlivePlayerRemains);
+        if (!anyAlivePlayerRemains)
+            ResetAiAggroOnNoPlayers();
+    }
+
+    private void ResetAiAggroOnNoPlayers()
+    {
+        if (_mimicActive)
+        {
+            _mimicState.Awake = 0f;
+            _mimicState.VelocityPx = Vector3.Zero;
+        }
+        if (_ai087Active)
+        {
+            _ai087State.Ai0 = 0f;
+            _ai087State.Ai1 = 0f;
+            _ai087State.VelocityPx = Vector3.Zero;
+        }
+        if (_lostGirlActive && !_lostGirlTransformed)
+        {
+            _lostGirlState.Ai0 = 0f;
+        }
+        if (_vultureActive)
+        {
+            _vultureState.Airborne = false;
+            _vultureState.VelocityPxPerTick = Vector3.Zero;
+        }
+        if (_tortoiseActive)
+        {
+            _tortoiseState.State = 0f;
+            _tortoiseState.Timer = 0f;
+            _tortoiseState.Spin = 0f;
+            _tortoiseState.VelocityPx = Vector3.Zero;
+            _tortoiseState.ChargeHorizontalPx = Vector3.Zero;
+        }
+        if (_casterActive)
+        {
+            _casterState.Ai0 = 0f;
+            _casterState.Ai1 = 0f;
+            _casterState.Ai2 = 0f;
+            _casterState.Ai3 = 0f;
+            _casterState.VelocityXPx = 0f;
+            _casterTestDestinationPending = false;
+        }
+        if (_wormFamily != null)
+        {
+            _wormVelocity = Vector3.Down * Mathf.Max(MoveSpeed, 4f);
+        }
+        if (!SpawnedFromStatue)
+            EncourageAiDespawn(10);
+    }
+
     /// AI_006_Worms head pursuit adapted to 3D: steer a velocity vector toward the
     /// player's center with vanilla-derived acceleration and registry MoveSpeed,
     /// ignoring terrain collision so the worm burrows freely like noTileCollide.
@@ -1184,12 +1254,8 @@ public partial class Enemy : Entity
     private void TickWormHead(float dt)
     {
         if (_wormFamily == null || dt <= 0f) return;
-        if (Player == null || !GodotObject.IsInstanceValid(Player))
-        {
-            _wormVelocity = Vector3.Zero;
-            return;
-        }
-        var main = Player.MainScene;
+        AggroTarget aggroTarget = ResolveAggroTarget(hasOldTarget: true);
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         bool sandstormZone = main?.WorldEvents?.SandstormZoneVisible == true;
         float? wofLifeFraction = null;
         if (TypeId == "LeechHead")
@@ -1204,13 +1270,21 @@ public partial class Enemy : Entity
             }
         }
         WormChainCatalog.WormHeadSteering steering = WormChainCatalog.ResolveHeadSteering(
-            TypeId, Player.IsDead, sandstormZone, Terraria3D.WorldPlan.GetGoodWorld,
+            TypeId, !aggroTarget.Found, sandstormZone, Terraria3D.WorldPlan.GetGoodWorld,
             wofLifeFraction);
         WormHeadSpeedPxPerTick = steering.SpeedPxPerTick;
         WormHeadAccelPxPerTickSq = steering.AccelPxPerTickSq;
         float speed = steering.SpeedPxPerTick * WormChainCatalog.PixelWorldSize * 60f;
         float accel = steering.AccelPxPerTickSq * WormChainCatalog.PixelWorldSize * 3600f;
-        Vector3 target = Player.GlobalPosition + Vector3.Up * 0.8f;
+        if (!aggroTarget.Found)
+        {
+            if (!SpawnedFromStatue)
+                EncourageAiDespawn(10);
+            _wormVelocity = _wormVelocity.MoveToward(Vector3.Down * speed, accel * dt);
+            GlobalPosition += _wormVelocity * dt;
+            return;
+        }
+        Vector3 target = aggroTarget.Position + Vector3.Up * 0.8f;
         Vector3 toTarget = target - GlobalPosition;
         float distance = toTarget.Length();
         Vector3 desired = distance > 0.05f ? toTarget / distance * speed : Vector3.Zero;
@@ -1799,9 +1873,12 @@ public partial class Enemy : Entity
             {
                 _hopTimer = (float)GD.RandRange(0.0, 0.5);
                 Vector3 hopDir = Vector3.Zero;
-                if (Player != null && GodotObject.IsInstanceValid(Player) && GlobalPosition.DistanceTo(Player.GlobalPosition) <= AggroRange)
+                AggroTarget hopTarget = ResolveAggroTarget(hasOldTarget: true);
+                if (hopTarget.Found && !hopTarget.NoAggroForNpc &&
+                    hopTarget.RealDistanceMeters <= AggroSystem.ComputeEffectiveAggroRange(
+                        AggroRange, hopTarget.TargetAggro, hopTarget.NoAggroForNpc))
                 {
-                    hopDir = Player.GlobalPosition - GlobalPosition;
+                    hopDir = hopTarget.Position - GlobalPosition;
                     hopDir.Y = 0;
                     if (hopDir.LengthSquared() > 0.01f) hopDir = hopDir.Normalized();
                 }

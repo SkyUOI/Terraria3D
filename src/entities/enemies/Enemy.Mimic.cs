@@ -202,8 +202,8 @@ public partial class Enemy
     private void TickMimic(float dt)
     {
         if (!_mimicActive || IsDead || dt <= 0f) return;
-        Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        if (!aggroTarget.Found) return;
         _mimicTickAccumulator += dt * 60f;
         int steps = (int)_mimicTickAccumulator;
         if (steps <= 0) return;
@@ -212,11 +212,13 @@ public partial class Enemy
         for (int i = 0; i < steps; i++)
         {
             if (IsDead) return;
-            StepMimicTick(target);
+            StepMimicTick(aggroTarget.Position);
         }
     }
 
-    private void StepMimicTick(Player target)
+    private void StepMimicTick(Player target) => StepMimicTick(target.GlobalPosition);
+
+    private void StepMimicTick(Vector3 targetPos)
     {
         if (_mimicState.DepthBand == 0)
         {
@@ -228,7 +230,7 @@ public partial class Enemy
         }
         bool grounded = ProbeMimicGrounded();
         Vector3 selfCenter = GlobalPosition;
-        Vector3 playerCenter = target.GlobalPosition + Vector3.Up * 0.8f;
+        Vector3 playerCenter = targetPos + Vector3.Up * 0.8f;
         Vector3 toTargetPx = (playerCenter - selfCenter) / MimicPixel;
         bool inTriggerBox = MimicPlayerInTriggerBox(toTargetPx);
         bool damaged = Health != null && Health.CurrentHealth < Health.MaxHealth;

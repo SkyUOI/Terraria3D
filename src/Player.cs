@@ -560,8 +560,6 @@ public partial class Player : CharacterBody3D, IDamageable
         return true;
     }
 
-    public bool IsDead => Health <= 0;
-
     public void TakeDamage(int amount, Vector3 knockbackDir, float knockbackForce, DamageType type)
     {
         if (Godmode || _invincibilityTimer > 0 || IsDead) return;
@@ -593,6 +591,8 @@ public partial class Player : CharacterBody3D, IDamageable
         Health -= netDamage;
         DamageTakenSerial++;
         if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
+        ResetPsychoStealthOnHitOrHurt();
+        ResetShroomiteStealth();
         if (setInvincibility)
             _invincibilityTimer = EffectiveInvincibilityTimeForDamage(netDamage);
         TriggerDamageRetaliationAccessories(netDamage);
@@ -672,10 +672,28 @@ public partial class Player : CharacterBody3D, IDamageable
 
     private void OnPlayerDeath()
     {
+        if (IsDead) return;
+        IsDead = true;
+        Health = 0;
+        Enable = false;
+        Velocity = Vector3.Zero;
+        DeathEpoch++;
+        LastDeathWasPvp = false;
+        LastDeathWasBossFight = !LastDeathWasPvp && AnyBossHindersRespawnTime();
+        RespawnTimerSeconds = ComputeRespawnSeconds(LastDeathWasPvp);
+        RespawnTimerTotalSeconds = RespawnTimerSeconds;
+        DeadElapsedSeconds = 0f;
+
         PlayPlayerDeathVoiceSound();
-        GD.Print($"[Player] {PlayerName} died — respawning at world spawn");
-        IncrementDeathCounter(false);
+        GD.Print($"[Player] {PlayerName} died — respawning in {RespawnTimerSeconds:0.##}s");
+        IncrementDeathCounter(LastDeathWasPvp);
         SitUp();
+        ResetPsychoStealthOnHitOrHurt();
+        ResetShroomiteStealth();
+        if (Buffs.HasBuff("Invisibility")) Buffs.RemoveBuff("Invisibility");
+        if (PlayerModel != null) PlayerModel.Visible = false;
+        if (_heldItemMesh != null) _heldItemMesh.Visible = false;
+        if (_handTorchLight != null) _handTorchLight.Visible = false;
         // Vanilla KillMe captures coinsOwned before DropItems/DropCoins; the gravestone
         // rich-grave roll uses that pre-death total, not the post-drop purse.
         long coinsOwned = TotalCopperCoins;
@@ -690,10 +708,9 @@ public partial class Player : CharacterBody3D, IDamageable
         if (SpecialEquip?.IsMounted == true)
             SpecialEquip.ToggleMount();
         _main?.TorchGod?.EndOngoingTorchGodEvent();
-        Health = EffectiveMaxHealth;
-        Mana = EffectiveMaxMana;
-        _invincibilityTimer = InvincibilityTime * 2f;
-        PrepareSpawn();
+        AggroSystem.NotifyPlayerDied(_main, this);
+        if (RespawnTimerSeconds <= 0f)
+            CompleteRespawn();
     }
 
     /// <summary>
@@ -868,7 +885,15 @@ public partial class Player : CharacterBody3D, IDamageable
 
         if (_main?.WorldEvents?.ActiveInvasion != "OldOnesArmy")
             PurgeEtherianMana();
-        UpdateHeldItemVisual(dt);
+        if (IsDead)
+        {
+            if (_heldItemMesh != null) _heldItemMesh.Visible = false;
+            if (_handTorchLight != null) _handTorchLight.Visible = false;
+        }
+        else
+        {
+            UpdateHeldItemVisual(dt);
+        }
         UpdateBuffVisuals(dt);
         UpdateInferno(dt);
         UpdateSoulDrainRegen(dt);
@@ -1143,6 +1168,18 @@ public partial class Player : CharacterBody3D, IDamageable
     public override void _PhysicsProcess(double delta)
     {
         base._PhysicsProcess(delta);
+        if (IsDead)
+        {
+            TickRespawnTimer((float)delta);
+            return;
+        }
+        if (PostDeathAggroGraceTimer > 0f)
+        {
+            if (IsUsingItemForAggro)
+                ClearPostDeathAggroGrace();
+            else
+                PostDeathAggroGraceTimer = MathF.Max(0f, PostDeathAggroGraceTimer - (float)delta);
+        }
         if (!Enable)
         {
             StartRunning();

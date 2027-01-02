@@ -210,6 +210,9 @@ func test_death_drops_vanilla_gravestones() -> void:
 	var tombstone := _find_floor_model("Tombstone", cell)
 	assert_object(tombstone).override_failure_message(
 		"Player death with coinsOwned <= 100000 and roll6=0 must place Tombstone").is_not_null()
+	assert_bool(bool(player.IsDead)).override_failure_message(
+		"Player must remain dead until respawn completes").is_true()
+	player.CompleteRespawnForTest()
 	assert_bool(player.Health > 1).override_failure_message("Player should respawn after death").is_true()
 	if tombstone != null:
 		assert_bool(tombstone.VoxelPos.distance_to(cell) <= 2.0).override_failure_message(
@@ -227,6 +230,9 @@ func test_death_drops_vanilla_gravestones() -> void:
 	player.TakeDamage(99999, Vector3.ZERO, 0.0, 0)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	assert_bool(bool(player.IsDead)).override_failure_message(
+		"Player must remain dead until respawn completes").is_true()
+	player.CompleteRespawnForTest()
 	var rich := _find_floor_model("RichGravestone3", cell)
 	assert_object(rich).override_failure_message(
 		"Player death with coinsOwned > 100000 and richRoll5=2 must place RichGravestone3").is_not_null()

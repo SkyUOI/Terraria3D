@@ -49,6 +49,7 @@ public partial class EmpressBossProjectile : BossHazardProjectile
     public override void _Ready()
     {
         AddToGroup("boss_projectile");
+        AddToGroup("hostile_projectile");
         switch (Kind)
         {
             case "Aurora":

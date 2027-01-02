@@ -553,6 +553,7 @@
 					"Save": "Saves world, player, and command configuration.",
 					"Settle": "Runs fluid simulation steps to settle liquids.",
 					"WorldInfo": "Displays current world metadata and state.",
+					"RespawnTime": "Gets or sets custom normal and boss respawn times in seconds (0-60, or reset).",
 					"Firework": "Launches a celebratory firework burst.",
 					"Group": "Creates, deletes, or edits permission groups.",
 					"User": "Manages user accounts and group assignments.",
@@ -676,6 +677,17 @@
 					"Settled": "Settled liquids ({0} steps).",
 					"Info": "World '{0}' | Seed: {1} | Mode: {2} | Hardmode: {3} | Time: {4}",
 					"Firework": "{0} launched a firework!"
+				},
+				"RespawnTime": {
+					"Query": "Respawn time - Normal: {0}s ({1}), Boss: {2}s ({3})",
+					"SetNormal": "Normal respawn time set to {0}s.",
+					"SetBoss": "Boss respawn time set to {0}s.",
+					"SetBoth": "Respawn times set - Normal: {0}s, Boss: {1}s.",
+					"Reset": "Respawn times reset to vanilla defaults.",
+					"DefaultTag": "vanilla default",
+					"CustomTag": "custom",
+					"InvalidRange": "Respawn time must be a number between 0 and 60 seconds. Usage: {0}",
+					"InvalidArgs": "Invalid arguments. Usage: {0}"
 				},
 				"Npc": {
 					"SpawnedMob": "Spawned {0}x {1}.",

@@ -39,6 +39,10 @@ public partial class RemotePlayerAvatar : Node3D
     public string SyncedMountKind { get; private set; } = string.Empty;
     public bool SyncedHookActive { get; private set; }
     public Vector3 SyncedHookAnchor { get; private set; }
+    public int SyncedAggro { get; private set; }
+    public bool SyncedIsDead { get; private set; }
+    public bool SyncedIsUsingItem { get; private set; }
+    public bool SyncedHasRoyalGel { get; private set; }
     public int SyncedMinionCount => _minionVisuals.Count;
     public bool HeldVisualVisible => _heldSprite != null && _heldSprite.Visible;
     public bool MountVisualVisible => _mountVisuals.Count > 0 && _mountVisuals[0].Visible;
@@ -191,6 +195,10 @@ public partial class RemotePlayerAvatar : Node3D
                 foreach (var item in mins.EnumerateArray())
                     if (item.GetString() is { Length: > 0 } kind) minions.Add(kind);
             }
+            SyncedAggro = root.TryGetProperty("aggro", out var ag) ? ag.GetInt32() : 0;
+            SyncedIsDead = root.TryGetProperty("dead", out var dd) && dd.GetBoolean();
+            SyncedIsUsingItem = root.TryGetProperty("usingItem", out var ui) && ui.GetBoolean();
+            SyncedHasRoyalGel = root.TryGetProperty("royalGel", out var rg) && rg.GetBoolean();
             ApplyActionState(held, swinging, phase, mount, hookActive, anchor, minions);
         }
         catch

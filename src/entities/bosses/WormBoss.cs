@@ -219,9 +219,28 @@ public partial class WormBoss : Boss
         return def;
     }
 
+    protected override void DespawnBecauseNoTargets()
+    {
+        if (DespawnedBecauseNoTargets || IsDead || IsQueuedForDeletion()) return;
+        foreach (var seg in _segments)
+        {
+            seg.Alive = false;
+            if (seg.Hitbox != null && GodotObject.IsInstanceValid(seg.Hitbox) && !seg.Hitbox.IsQueuedForDeletion())
+            {
+                seg.Hitbox.CollisionLayer = 0;
+                seg.Hitbox.QueueFree();
+            }
+            if (seg.Visual != null && GodotObject.IsInstanceValid(seg.Visual) && !seg.Visual.IsQueuedForDeletion())
+                seg.Visual.QueueFree();
+        }
+        _segments.Clear();
+        _chains.Clear();
+        base.DespawnBecauseNoTargets();
+    }
+
     public override void _PhysicsProcess(double delta)
     {
-        if (!_initialized) return;
+        if (!_initialized || DespawnedBecauseNoTargets) return;
         if (IsDead) return;
         float dt = (float)delta;
         float td = Mathf.Min(dt * 60f, 4f);
@@ -233,6 +252,12 @@ public partial class WormBoss : Boss
         }
         if (Player == null || !GodotObject.IsInstanceValid(Player))
             return;
+        if (Player.IsDead && !AggroSystem.AnyAlivePlayerExists(MainScene))
+        {
+            if (DespawnsWhenAllPlayersDead)
+                DespawnBecauseNoTargets();
+            return;
+        }
 
         bool expert = (MainScene?.WorldDifficulty ?? "Classic") is "Expert" or "Master" or "Legendary";
         Vector3 playerCenter = Player.GlobalPosition + Vector3.Up * 0.75f;

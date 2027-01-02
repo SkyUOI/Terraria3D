@@ -661,19 +661,19 @@ public partial class Enemy
 
     private void StepAi087RuntimeTick(bool justHit)
     {
-        Player? target = Player;
-        bool targetValid = target != null &&
-            GodotObject.IsInstanceValid(target) && !target.IsDead;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        Player? target = aggroTarget.LocalPlayer;
+        bool targetValid = aggroTarget.Found && !aggroTarget.NoAggroForNpc;
         Vector3 self = GlobalPosition;
         Vector3 selfPx = self / Ai087Pixel;
-        Vector3 playerCenter = targetValid && target != null
-            ? target.GlobalPosition + Vector3.Up * 0.8f
+        Vector3 playerCenter = targetValid
+            ? aggroTarget.Position + Vector3.Up * 0.8f
             : self;
-        Vector3 playerTop = targetValid && target != null
-            ? target.GlobalPosition + Vector3.Up * 1.525f
+        Vector3 playerTop = targetValid
+            ? aggroTarget.Position + Vector3.Up * 1.525f
             : self;
-        Vector3 playerBottom = targetValid && target != null
-            ? target.GlobalPosition + Vector3.Up * 0.075f
+        Vector3 playerBottom = targetValid
+            ? aggroTarget.Position + Vector3.Up * 0.075f
             : self;
         Vector3 playerCenterPx = playerCenter / Ai087Pixel;
         Vector3 playerTopPx = playerTop / Ai087Pixel;
@@ -684,7 +684,7 @@ public partial class Enemy
         if (Health != null && Health.MaxHealth > 0)
             healthRatio = (float)Health.CurrentHealth / Health.MaxHealth;
 
-        var main = Player?.MainScene;
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         bool tenth = Ai087TenthAnniversaryWorld();
         var ctx = new Ai087BigMimicContext
         {

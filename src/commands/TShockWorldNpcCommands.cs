@@ -811,6 +811,18 @@ public static class TShockWorldNpcCommands
 
         registry.Register(new CommandDefinition
         {
+            Name = "respawntime",
+            Aliases = ["respawn", "rt"],
+            Permission = TShockPermissions.WorldModify,
+            Category = "world",
+            Usage = "/respawntime [normal|boss|reset|<sec>] [<bossSec>]",
+            DescriptionKey = "Main.Terraria3D.Command.Desc.RespawnTime",
+            Execute = HandleRespawnTime,
+            Complete = _ => ["normal", "boss", "reset"],
+        });
+
+        registry.Register(new CommandDefinition
+        {
             Name = "firework",
             Permission = TShockPermissions.AdminAnnoy,
             Category = "world",
@@ -825,6 +837,119 @@ public static class TShockWorldNpcCommands
             },
         });
     }
+
+    private static void HandleRespawnTime(CommandContext ctx)
+    {
+        var main = ctx.Service.MainScene;
+        var worldCfg = ctx.Service.Store.World;
+        if (ctx.Args.Count == 0)
+        {
+            bool expertOrMaster = main?.IsExpertOrMaster == true;
+            float normalCustom = main?.CustomRespawnSeconds ?? worldCfg.CustomRespawnSeconds;
+            float bossCustom = main?.CustomBossRespawnSeconds ?? worldCfg.CustomBossRespawnSeconds;
+            float normalEffective = normalCustom >= 0f ? normalCustom : (expertOrMaster ? 15f : 10f);
+            float bossEffective = bossCustom >= 0f ? bossCustom : (expertOrMaster ? 30f : 20f);
+            string normalTag = ctx.Tr(normalCustom >= 0f
+                ? "Main.Terraria3D.Command.RespawnTime.CustomTag"
+                : "Main.Terraria3D.Command.RespawnTime.DefaultTag");
+            string bossTag = ctx.Tr(bossCustom >= 0f
+                ? "Main.Terraria3D.Command.RespawnTime.CustomTag"
+                : "Main.Terraria3D.Command.RespawnTime.DefaultTag");
+            ctx.Sender.ReplyInfo(ctx.TrFmt(
+                "Main.Terraria3D.Command.RespawnTime.Query",
+                FormatRespawnSeconds(normalEffective), normalTag,
+                FormatRespawnSeconds(bossEffective), bossTag));
+            return;
+        }
+
+        string first = ctx.Args[0].ToLowerInvariant();
+        if (first == "reset")
+        {
+            worldCfg.CustomRespawnSeconds = -1f;
+            worldCfg.CustomBossRespawnSeconds = -1f;
+            ctx.Service.Store.SaveAll();
+            main?.ApplyRespawnTimeConfig(-1f, -1f);
+            ctx.Service.Network?.BroadcastRespawnTimeConfig(-1f, -1f);
+            ctx.Sender.ReplySuccess(ctx.Tr("Main.Terraria3D.Command.RespawnTime.Reset"));
+            return;
+        }
+
+        if (first == "normal")
+        {
+            if (ctx.Args.Count < 2 || !TryParseRespawnSeconds(ctx.Args[1], out float normalSec))
+            {
+                ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.InvalidRange", ctx.Command.Usage));
+                return;
+            }
+            worldCfg.CustomRespawnSeconds = normalSec;
+            ctx.Service.Store.SaveAll();
+            main?.ApplyRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Service.Network?.BroadcastRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.SetNormal", FormatRespawnSeconds(normalSec)));
+            return;
+        }
+
+        if (first == "boss")
+        {
+            if (ctx.Args.Count < 2 || !TryParseRespawnSeconds(ctx.Args[1], out float bossSec))
+            {
+                ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.InvalidRange", ctx.Command.Usage));
+                return;
+            }
+            worldCfg.CustomBossRespawnSeconds = bossSec;
+            ctx.Service.Store.SaveAll();
+            main?.ApplyRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Service.Network?.BroadcastRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.SetBoss", FormatRespawnSeconds(bossSec)));
+            return;
+        }
+
+        if (ctx.Args.Count == 1)
+        {
+            if (!TryParseRespawnSeconds(ctx.Args[0], out float normalSec))
+            {
+                ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.InvalidRange", ctx.Command.Usage));
+                return;
+            }
+            worldCfg.CustomRespawnSeconds = normalSec;
+            ctx.Service.Store.SaveAll();
+            main?.ApplyRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Service.Network?.BroadcastRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Sender.ReplySuccess(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.SetNormal", FormatRespawnSeconds(normalSec)));
+            return;
+        }
+
+        if (ctx.Args.Count == 2)
+        {
+            if (!TryParseRespawnSeconds(ctx.Args[0], out float normalSec) ||
+                !TryParseRespawnSeconds(ctx.Args[1], out float bossSec))
+            {
+                ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.InvalidRange", ctx.Command.Usage));
+                return;
+            }
+            worldCfg.CustomRespawnSeconds = normalSec;
+            worldCfg.CustomBossRespawnSeconds = bossSec;
+            ctx.Service.Store.SaveAll();
+            main?.ApplyRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Service.Network?.BroadcastRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
+            ctx.Sender.ReplySuccess(ctx.TrFmt(
+                "Main.Terraria3D.Command.RespawnTime.SetBoth",
+                FormatRespawnSeconds(normalSec), FormatRespawnSeconds(bossSec)));
+            return;
+        }
+
+        ctx.Sender.ReplyError(ctx.TrFmt("Main.Terraria3D.Command.RespawnTime.InvalidArgs", ctx.Command.Usage));
+    }
+
+    private static bool TryParseRespawnSeconds(string raw, out float seconds)
+    {
+        if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds))
+            return false;
+        return float.IsFinite(seconds) && seconds is >= 0f and <= 60f;
+    }
+
+    private static string FormatRespawnSeconds(float seconds) =>
+        seconds.ToString("0.##", CultureInfo.InvariantCulture);
 
     private static bool IsExplicitToggleToken(string arg) =>
         string.Equals(arg?.Trim(), "on", StringComparison.OrdinalIgnoreCase) ||

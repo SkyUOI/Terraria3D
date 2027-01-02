@@ -740,8 +740,9 @@ public partial class Enemy
 
     private void StepAi003FighterRuntimeTick(bool applyMovement = true)
     {
-        Player? target = Player;
-        var main = Player?.MainScene;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        Player? target = aggroTarget.LocalPlayer;
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         if (_ai003FighterProfile.HasGoblinSummoner)
         {
             ApplyAi003GoblinSummonerDefense(
@@ -759,7 +760,7 @@ public partial class Enemy
                 : Ai003ButcherKnockbackResist(main?.WorldDifficulty);
             Health.KnockbackResistance = 1f - knockbackResist;
         }
-        bool targetValid = target != null && GodotObject.IsInstanceValid(target) && !target.IsDead;
+        bool targetValid = aggroTarget.Found && !aggroTarget.NoAggroForNpc;
         Vector3 targetHeading = Vector3.Zero;
         bool targetAtOrAboveBottom = false;
         bool playerOverlap = false;
@@ -767,11 +768,14 @@ public partial class Enemy
         float verticalDeltaPx = 0f;
         float targetCenterDistancePx = 900f;
         float playerBottom = GlobalPosition.Y;
-        if (targetValid && target != null)
+        if (targetValid)
         {
-            targetHeading = Normalize3Heading(target.GlobalPosition - GlobalPosition);
-            playerBottom = target.GlobalPosition.Y - target.FeetOffsetY;
-            Vector3 delta = target.GlobalPosition - GlobalPosition;
+            Vector3 targetPos = aggroTarget.Position;
+            if (aggroTarget.ShouldFaceTarget)
+                targetHeading = Normalize3Heading(targetPos - GlobalPosition);
+            float feetOffset = target != null ? target.FeetOffsetY : 0.8f;
+            playerBottom = targetPos.Y - feetOffset;
+            Vector3 delta = targetPos - GlobalPosition;
             float horizontal = new Vector2(delta.X, delta.Z).Length();
             horizontalDistancePx = horizontal / Ai003FighterPixel;
             verticalDeltaPx = delta.Y / Ai003FighterPixel;
@@ -1271,7 +1275,7 @@ public partial class Enemy
         if (_ai003FighterState.MedusaGazeApplied &&
             _ai003FighterProfile.HasMedusa &&
             targetValid && target != null &&
-            !target.HasBuff("Stoned") && !target.Godmode)
+                !target.HasBuff("Stoned") && !target.Godmode)
         {
             float seconds = Mathf.Max(
                 1, _ai003FighterState.MedusaGazeDurationTicks) / 60f;

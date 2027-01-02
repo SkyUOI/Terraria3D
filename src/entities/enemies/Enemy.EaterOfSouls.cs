@@ -316,8 +316,25 @@ public partial class Enemy
     private void TickEaterOfSouls(float dt)
     {
         if (!_eaterOfSoulsActive || IsDead || dt <= 0f) return;
-        Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target)) return;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        if (!aggroTarget.Found)
+        {
+            if (Player != null && GodotObject.IsInstanceValid(Player) && Player.IsDead)
+            {
+                _eaterOfSoulsTickAccumulator += dt * 60f;
+                int deadSteps = (int)_eaterOfSoulsTickAccumulator;
+                if (deadSteps <= 0) return;
+                _eaterOfSoulsTickAccumulator -= deadSteps;
+                if (deadSteps > 8) deadSteps = 8;
+                for (int i = 0; i < deadSteps; i++)
+                {
+                    if (IsDead || IsQueuedForDeletion()) return;
+                    StepEaterOfSoulsTick(Player);
+                    if (StepEaterOfSoulsDespawn(Player)) return;
+                }
+            }
+            return;
+        }
         _eaterOfSoulsTickAccumulator += dt * 60f;
         int steps = (int)_eaterOfSoulsTickAccumulator;
         if (steps <= 0) return;
@@ -326,14 +343,14 @@ public partial class Enemy
         for (int i = 0; i < steps; i++)
         {
             if (IsDead || IsQueuedForDeletion()) return;
-            StepEaterOfSoulsTick(target);
-            if (StepEaterOfSoulsDespawn(target)) return;
+            StepEaterOfSoulsTick(aggroTarget.Position, targetDead: false);
+            if (StepEaterOfSoulsDespawn(aggroTarget.LocalPlayer)) return;
         }
     }
 
-    private bool StepEaterOfSoulsDespawn(Player target)
+    private bool StepEaterOfSoulsDespawn(Player? target)
     {
-        if (_eaterOfSoulsState.DespawnEncouraged) EncourageAiDespawn(10);
+        if (_eaterOfSoulsState.DespawnEncouraged && !SpawnedFromStatue) EncourageAiDespawn(10);
         return StepAiDespawnClock(target);
     }
 
@@ -348,15 +365,18 @@ public partial class Enemy
         return _ai005Spec.AccelPx;
     }
 
-    private void StepEaterOfSoulsTick(Player target)
+    private void StepEaterOfSoulsTick(Player target) =>
+        StepEaterOfSoulsTick(target.GlobalPosition, target.IsDead);
+
+    private void StepEaterOfSoulsTick(Vector3 targetPos, bool targetDead)
     {
         Vector3 selfCenterPx = GlobalPosition / EaterOfSoulsPixel;
-        Vector3 targetCenterPx = (target.GlobalPosition + Vector3.Up * 0.8f) / EaterOfSoulsPixel;
+        Vector3 targetCenterPx = (targetPos + Vector3.Up * 0.8f) / EaterOfSoulsPixel;
         bool wet = EaterOfSoulsIsWet();
-        bool dayTime = Player?.MainScene?.DayCycleNode?.IsNight != true;
+        bool dayTime = (Player?.MainScene ?? GetTree()?.CurrentScene as Main)?.DayCycleNode?.IsNight != true;
         EaterOfSoulsState before = _eaterOfSoulsState;
         _eaterOfSoulsState = StepEaterOfSoulsSpecState(_eaterOfSoulsState, selfCenterPx,
-            targetCenterPx, _ai005Spec, EaterOfSoulsAccel(), wet, target.IsDead, dayTime);
+            targetCenterPx, _ai005Spec, EaterOfSoulsAccel(), wet, targetDead, dayTime);
 
         Vector3 motion = _eaterOfSoulsState.VelocityPx * EaterOfSoulsPixel;
         var collision = MoveAndCollide(motion);

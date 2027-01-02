@@ -483,6 +483,9 @@ func test_bed_spawn_point_chat_and_respawn() -> void:
 	ui.ClearChatMonitor()
 	player.Health = 1
 	player.ApplyDrowningDamage(5)
+	assert_bool(bool(player.IsDead)).override_failure_message(
+		"Player must enter IsDead state after drowning").is_true()
+	player.CompleteRespawnForTest()
 	for _i in range(5):
 		await get_tree().process_frame
 	assert_bool(player.global_position.distance_to(saved_spawn) < 1.0).override_failure_message(
@@ -925,6 +928,8 @@ func test_boss_town_npc_player_death_housing_and_endgame_chat() -> void:
 	player2.Health = 1
 	player2.ApplyDrowningDamage(5)
 	await get_tree().process_frame
+	assert_bool(bool(player2.IsDead)).is_true()
+	player2.CompleteRespawnForTest()
 	assert_str(_last_text(ui2)).override_failure_message(
 		"Player drowning death must print DeathText.Drowned_2").is_equal(
 			_fmt("Main.DeathText.Drowned_2", [str(player2.PlayerName)]))
@@ -1000,6 +1005,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 			death_lines += 1
 	assert_int(death_lines).override_failure_message(
 		"Player death must print exactly one vanilla death chat line").is_equal(1)
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# Suffocation (ByOther(7)): vanilla Suffocated_1..2.
 	player.Health = 1
@@ -1012,6 +1019,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Suffocated_2")
 	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Suffocated_2", [player_name]))
 	player.RemoveBuff("Suffocation")
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# Lava (ByOther(2)): vanilla Lava_1..5.
 	player.Health = 1
@@ -1030,6 +1039,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_int(int(player.LastDeathCauseForTest)).is_equal(2)
 	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Lava_2")
 	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Lava_2", [player_name]))
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# Fall (ByOther(0)): vanilla Fell_1..9.
 	player.Health = 1
@@ -1044,6 +1055,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Fell_2")
 	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Fell_2", [player_name]))
 	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# OnFire/Frostburn DoT death -> ByOther(8) Burned_1..4.
 	player.Health = 1
@@ -1057,6 +1070,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_int(int(player.LastDeathCauseForTest)).is_equal(8)
 	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Burned_2")
 	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Burned_2", [player_name]))
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# Poisoned DoT death -> ByOther(9) DeathText.Poisoned.
 	player.Health = 1
@@ -1068,6 +1083,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_int(int(player.LastDeathCauseForTest)).is_equal(9)
 	assert_str(str(player.LastDeathTextKeyForTest)).is_equal("Main.DeathText.Poisoned")
 	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Poisoned", [player_name]))
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# Generic contact damage has no mapped ByOther cause -> DeathText.Slain.
 	player.Health = 1
@@ -1078,6 +1095,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	player.TakeDamage(50, Vector3.ZERO, 0.0, 6)
 	await get_tree().process_frame
 	assert_str(_last_text(ui)).is_equal(_fmt("Main.DeathText.Slain", [player_name]))
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# NPC contact damage -> DeathSource.NPC using vanilla DeathTextGeneric + NPC name.
 	player.DeathTextGenericRollOverrideForTest = 1
@@ -1110,6 +1129,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_str(str(player.LastDeathTextForTest)).is_equal(expected_npc)
 	assert_str(_last_text(ui)).is_equal(expected_npc)
 	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 	zombie.queue_free()
 	await get_tree().process_frame
 
@@ -1138,6 +1159,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_str(str(player.LastDeathTextForTest)).is_equal(expected_proj)
 	assert_str(_last_text(ui)).is_equal(expected_proj)
 	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 
 	# Unowned mechanism trap projectile (MagicProjectile) -> DeathSource.Projectile.
 	player.Health = 1
@@ -1166,6 +1189,8 @@ func test_player_death_text_causes_by_damage_source() -> void:
 	assert_str(str(player.LastDeathTextForTest)).is_equal(expected_trap)
 	assert_str(_last_text(ui)).is_equal(expected_trap)
 	assert_bool(_last_color(ui).is_equal_approx(PLAYER_DEATH)).is_true()
+	assert_bool(bool(player.IsDead)).is_true()
+	player.CompleteRespawnForTest()
 	if is_instance_valid(trap) and not trap.is_queued_for_deletion():
 		trap.queue_free()
 

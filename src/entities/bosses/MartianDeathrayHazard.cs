@@ -22,9 +22,16 @@ public partial class MartianDeathrayHazard : Node3D
     private MeshInstance3D? _core;
     private OmniLight3D? _light;
 
+    public void OnTargetPlayerDied(Player deadPlayer)
+    {
+        if (TargetPlayer == deadPlayer)
+            TargetPlayer = null;
+    }
+
     public override void _Ready()
     {
         AddToGroup("martian_projectile");
+        AddToGroup("hostile_projectile");
         var beamMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.55f, 0.92f, 1f, 0.78f),

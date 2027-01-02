@@ -433,19 +433,107 @@ public partial class Enemy
     private void TickAi002(float dt)
     {
         if (!_ai002Active || IsDead || dt <= 0f) return;
-        Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        if (!aggroTarget.Found)
+        {
+            _ai002State.Discouraged = true;
+            if (!SpawnedFromStatue)
+                EncourageAiDespawn(10);
+            _ai002TickAccumulator += dt * 60f;
+            int idleSteps = (int)_ai002TickAccumulator;
+            if (idleSteps <= 0) return;
+            _ai002TickAccumulator -= idleSteps;
+            if (idleSteps > 8) idleSteps = 8;
+            for (int i = 0; i < idleSteps; i++)
+            {
+                if (IsDead || IsQueuedForDeletion()) return;
+                _ai002State.VelocityPx.Y = Mathf.Min(_ai002State.VelocityPx.Y + 0.05f, 4f);
+                GlobalPosition += _ai002State.VelocityPx * Ai002Pixel;
+                if (StepAiDespawnClock(null)) return;
+            }
+            return;
+        }
+        if (aggroTarget.LocalPlayer != null)
+        {
+            Player target = aggroTarget.LocalPlayer;
+            _ai002TickAccumulator += dt * 60f;
+            int steps = (int)_ai002TickAccumulator;
+            if (steps <= 0) return;
+            _ai002TickAccumulator -= steps;
+            if (steps > 8) steps = 8;
+            for (int i = 0; i < steps; i++)
+            {
+                if (IsDead || IsQueuedForDeletion()) return;
+                StepAi002Tick(target);
+                if (FinalizeAi002Despawn(target)) return;
+            }
+            return;
+        }
         _ai002TickAccumulator += dt * 60f;
-        int steps = (int)_ai002TickAccumulator;
-        if (steps <= 0) return;
-        _ai002TickAccumulator -= steps;
-        if (steps > 8) steps = 8;
-        for (int i = 0; i < steps; i++)
+        int remoteSteps = (int)_ai002TickAccumulator;
+        if (remoteSteps <= 0) return;
+        _ai002TickAccumulator -= remoteSteps;
+        if (remoteSteps > 8) remoteSteps = 8;
+        for (int i = 0; i < remoteSteps; i++)
         {
             if (IsDead || IsQueuedForDeletion()) return;
-            StepAi002Tick(target);
-            if (FinalizeAi002Despawn(target)) return;
+            StepAi002RemoteTick(aggroTarget.Position);
+            if (FinalizeAi002Despawn(null)) return;
         }
+    }
+
+    private void StepAi002RemoteTick(Vector3 targetPos)
+    {
+        Vector3 targetCenter = targetPos + Vector3.Up * 0.8f;
+        Vector3 toTargetPx = (targetCenter - GlobalPosition) / Ai002Pixel;
+        bool wet = Ai002InWater();
+        bool solidOverlap = _ai002Kind == Ai002Kind.Pigron && Ai002BoxOverlapsSolid();
+        bool lowHealth = Health != null &&
+            Health.CurrentHealth < Health.MaxHealth * Ai002HalfLifeRatio;
+        _ai002State = StepAi002State(_ai002State, toTargetPx, _ai002Kind, wet,
+            _ai002PrevCollideX, _ai002PrevCollideY, _ai002OldPreCollisionVelocityPx,
+            canHitTarget: true, solidOverlap, discouraged: false, lowHealth);
+        _ai002PrevCollideX = false;
+        _ai002PrevCollideY = false;
+        Vector3 preCollisionVelocity = _ai002State.VelocityPx;
+        if (_ai002State.NoTileCollide)
+        {
+            GlobalPosition += preCollisionVelocity * Ai002Pixel;
+            _ai002OldPreCollisionVelocityPx = preCollisionVelocity;
+            return;
+        }
+        var collision = MoveAndCollide(preCollisionVelocity * Ai002Pixel);
+        if (collision != null)
+        {
+            Vector3 normal = collision.GetNormal();
+            if (normal.Y > 0.5f && _ai002State.VelocityPx.Y < 0f)
+            {
+                _ai002State.VelocityPx.Y = 0f;
+                _ai002PrevCollideY = true;
+            }
+            else if (normal.Y < -0.5f && _ai002State.VelocityPx.Y > 0f)
+            {
+                _ai002State.VelocityPx.Y = 0f;
+                _ai002PrevCollideY = true;
+            }
+            else
+            {
+                Vector3 flatNormal = new(normal.X, 0f, normal.Z);
+                if (flatNormal.LengthSquared() > 0.0001f)
+                {
+                    flatNormal = flatNormal.Normalized();
+                    float into = _ai002State.VelocityPx.X * flatNormal.X +
+                        _ai002State.VelocityPx.Z * flatNormal.Z;
+                    if (into < 0f)
+                    {
+                        _ai002State.VelocityPx.X -= into * flatNormal.X;
+                        _ai002State.VelocityPx.Z -= into * flatNormal.Z;
+                        _ai002PrevCollideX = true;
+                    }
+                }
+            }
+        }
+        _ai002OldPreCollisionVelocityPx = preCollisionVelocity;
     }
 
     private bool FinalizeAi002Despawn(Player? target)

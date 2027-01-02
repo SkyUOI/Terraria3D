@@ -1318,9 +1318,11 @@ public partial class Enemy
     private void StepAi001RuntimeTick()
     {
         StepAi001BodyItemRoll();
-        Player? target = Player;
-        bool targetValid = target != null && GodotObject.IsInstanceValid(target) && !target.IsDead;
-        var main = Player?.MainScene;
+        AggroTarget aggroTarget = ResolveAggroTarget(isBoss: false, hasOldTarget: true);
+        Player? target = aggroTarget.LocalPlayer;
+        bool targetValid = aggroTarget.Found && !aggroTarget.NoAggroForNpc;
+        bool chaseAllowed = targetValid && Ai001ComputeChaseAllowed();
+        var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
         Vector3 targetHeading = Vector3.Zero;
         bool targetAbove = false;
         float distanceToTargetPx = 0f;
@@ -1332,30 +1334,32 @@ public partial class Enemy
             Ai001SlimeKind.QueenSlimeMinionPink;
         Vector3 queenTargetCenterDeltaPx = Vector3.Zero;
         float queenTargetTopDeltaYPx = 0f;
-        if (targetValid && target != null)
+        if (targetValid)
         {
-            Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
-            targetHeading = NormalizeHeading(targetCenter - GlobalPosition);
+            Vector3 targetPos = aggroTarget.Position;
+            Vector3 targetCenter = targetPos + Vector3.Up * 0.8f;
+            if (aggroTarget.ShouldFaceTarget)
+                targetHeading = NormalizeHeading(targetCenter - GlobalPosition);
             targetAbove = targetCenter.Y > GlobalPosition.Y;
             if (spiked)
             {
                 float horizontalPx = new Vector2(
-                    target.GlobalPosition.X - GlobalPosition.X,
-                    target.GlobalPosition.Z - GlobalPosition.Z).Length() / Ai001SlimePixel;
-                float topDeltaPx = ((target.GlobalPosition.Y + Ai001PlayerHalfHeightWorld) -
+                    targetPos.X - GlobalPosition.X,
+                    targetPos.Z - GlobalPosition.Z).Length() / Ai001SlimePixel;
+                float topDeltaPx = ((targetPos.Y + Ai001PlayerHalfHeightWorld) -
                     GlobalPosition.Y) / Ai001SlimePixel;
                 distanceToTargetPx = Mathf.Sqrt(horizontalPx * horizontalPx +
                     topDeltaPx * topDeltaPx);
-                lineOfSight = Ai001WorldCanHit(target, false);
-                expandedLineOfSight = Ai001WorldCanHit(target, true);
+                lineOfSight = target != null && Ai001WorldCanHit(target, false);
+                expandedLineOfSight = target != null && Ai001WorldCanHit(target, true);
             }
             if (queenMinion)
             {
                 queenTargetCenterDeltaPx = (targetCenter - GlobalPosition) / Ai001SlimePixel;
-                queenTargetTopDeltaYPx = ((target.GlobalPosition.Y + Ai001PlayerHalfHeightWorld) -
+                queenTargetTopDeltaYPx = ((targetPos.Y + Ai001PlayerHalfHeightWorld) -
                     GlobalPosition.Y) / Ai001SlimePixel;
                 distanceToTargetPx = queenTargetCenterDeltaPx.Length();
-                lineOfSight = Ai001WorldCanHit(target, false);
+                lineOfSight = target != null && Ai001WorldCanHit(target, false);
             }
         }
         bool onFloor = ProbeAi001Grounded();
@@ -1382,7 +1386,7 @@ public partial class Enemy
             TargetValid = targetValid,
             OnFloor = onFloor,
             Wet = wet,
-            ChaseAllowed = Ai001ComputeChaseAllowed(),
+            ChaseAllowed = chaseAllowed,
             TargetAbove = targetAbove,
             ExpertMode = expert,
             MasterMode = master,

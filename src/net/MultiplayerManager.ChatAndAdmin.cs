@@ -184,6 +184,7 @@ public partial class MultiplayerManager
         long sender = Multiplayer.GetRemoteSenderId();
         if (sender <= 0 || sender == 1) return;
         _peerDeaths[sender] = (deathsPve, deathsPvp);
+        entities.AggroSystem.NotifyRemotePlayerDied(MainScene, sender);
         AnnouncePlayerDeath(sender, GetPeerDisplayName(sender), deathsPve, deathsPvp, deathTextKey, deathText);
         Rpc(nameof(ClientApplyPeerDeaths), sender, deathsPve, deathsPvp);
     }
@@ -571,6 +572,10 @@ public sealed class PlayerActionPayload
     public float Ay { get; set; }
     public float Az { get; set; }
     public List<string> Minions { get; set; } = [];
+    public int Aggro { get; set; }
+    public bool Dead { get; set; }
+    public bool UsingItem { get; set; }
+    public bool RoyalGel { get; set; }
 }
 
 public sealed class PlayerProjectilePayload

@@ -28,6 +28,7 @@ public partial class MultiplayerManager
             RpcId(peerId, nameof(ClientBannerState), item, kills, MainScene.Player.BannerClaims(item), "", false);
 
         SendWorldSnapshotToPeer(peerId);
+        SendRespawnTimeConfigToPeer(peerId);
         SendProgressSnapshotToPeer(peerId);
         SendChestSnapshotToPeer(peerId);
         SendDoorSnapshotToPeer(peerId);
@@ -176,6 +177,10 @@ public partial class MultiplayerManager
             Ay = p.GrappleAnchorForSync.Y,
             Az = p.GrappleAnchorForSync.Z,
             Minions = p.ActiveMinionKindsForSync(),
+            Aggro = p.EffectiveAggro,
+            Dead = p.IsDead,
+            UsingItem = p.IsUsingItemForAggro,
+            RoyalGel = p.Equipment?.HasRoyalGel ?? false,
         };
         return JsonSerializer.Serialize(payload, CamelCaseJsonOptions);
     }
@@ -711,6 +716,33 @@ public partial class MultiplayerManager
             StormLightningEntityDamageSyncs++;
             return;
         }
+    }
+
+    public void BroadcastRespawnTimeConfig(float normalSeconds, float bossSeconds)
+    {
+        if (!IsHosting || ConnectedPeers.Count <= 1) return;
+        Rpc(nameof(ClientApplyRespawnTimeConfig), normalSeconds, bossSeconds);
+    }
+
+    private void SendRespawnTimeConfigToPeer(long peerId)
+    {
+        if (!IsHosting || MainScene == null || peerId <= 1) return;
+        RpcId(peerId, nameof(ClientApplyRespawnTimeConfig),
+            MainScene.CustomRespawnSeconds, MainScene.CustomBossRespawnSeconds);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    public void ClientApplyRespawnTimeConfig(float normalSeconds, float bossSeconds)
+    {
+        if (IsHosting || MainScene == null) return;
+        MainScene.ApplyRespawnTimeConfig(normalSeconds, bossSeconds);
+    }
+
+    public IEnumerable<RemotePlayerAvatar> GetRemotePlayerAvatars()
+    {
+        foreach (var avatar in _remotes.Values)
+            if (avatar != null && GodotObject.IsInstanceValid(avatar))
+                yield return avatar;
     }
 
     public List<(long PeerId, Vector3 Position)> GetRemotePlayerAvatarPositions()

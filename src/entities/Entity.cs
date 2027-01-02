@@ -551,6 +551,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     {
         if (target is Player player)
         {
+            if (player.IsDead || player.HasNoAggroForNpc(TypeId)) return;
             int damage = player.BannerDamage(TypeId, ContactDamage, incoming: true);
             int serialBefore = player.DamageTakenSerial;
             player.TakeDamage(damage, direction, force, DamageType.Contact,
@@ -571,6 +572,25 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     /// <summary>Test/showcase hook: deliver one melee contact hit from this entity to the player.</summary>
     public void DealContactDamageToPlayerForTest(Player player, float force = 4f) =>
         DealContactDamage(player, (player.GlobalPosition - GlobalPosition).Normalized(), force);
+
+    /// <summary>Called when the local player dies.</summary>
+    public virtual void OnTargetPlayerDied(Player deadPlayer, bool anyOtherPlayerAlive)
+    {
+        Ai?.OnTargetPlayerDied(deadPlayer);
+    }
+
+    /// <summary>Called when a remote multiplayer player dies.</summary>
+    public virtual void OnRemotePlayerDied(long peerId, bool anyOtherPlayerAlive)
+    {
+    }
+
+    /// <summary>Resolve the best aggro target using vanilla weighted distance across local and remote players.</summary>
+    protected AggroTarget ResolveAggroTarget(
+        float maxRangeMeters = float.MaxValue,
+        bool isBoss = false,
+        bool hasOldTarget = false,
+        bool hasDirection = true) =>
+        AggroSystem.SearchForTarget(this, maxRangeMeters, isBoss, hasOldTarget, hasDirection);
 
     public virtual void OnDamage(int amount, Vector3 knockbackDir, float knockbackForce)
     {
@@ -724,6 +744,7 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
     private void TryContactDamage(Node3D body)
     {
         if (IsDead || ContactDamage <= 0 || body is not IDamageable target) return;
+        if (body is Player p && (p.IsDead || p.HasNoAggroForNpc(TypeId))) return;
         if (target.IsDead) return;
         // Don't damage our own hitbox children (e.g. Destroyer body/tail segments), other entities,
         // or client-side network mirrors.

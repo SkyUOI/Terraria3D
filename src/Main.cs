@@ -39,6 +39,21 @@ public partial class Main : Node3D
             Player.SyncAccessorySlotUsability();
     }
     public bool IsExpertOrMaster => WorldDifficulty is "Expert" or "Master";
+    public float CustomRespawnSeconds { get; set; } = -1f;
+    public float CustomBossRespawnSeconds { get; set; } = -1f;
+
+    public void ApplyRespawnTimeConfig(float normalSeconds, float bossSeconds)
+    {
+        CustomRespawnSeconds = normalSeconds < 0f ? -1f : normalSeconds;
+        CustomBossRespawnSeconds = bossSeconds < 0f ? -1f : bossSeconds;
+        if (Player is { IsDead: true })
+        {
+            float applicable = Player.LastDeathWasBossFight ? CustomBossRespawnSeconds : CustomRespawnSeconds;
+            if (applicable >= 0f)
+                Player.ClampActiveRespawnTimer(applicable);
+        }
+    }
+
     [Export]
     public MainGameUi MainGameUi { get; set; }
     public RandomNumberGenerator WorldRandom;
@@ -252,6 +267,8 @@ public partial class Main : Node3D
         }
         MainGameUi.InventoryUI.Player = Player;
         MainGameUi.BindWorldSystems(_cycle, WorldEvents);
+        if (MainGameUi?.CommandService?.Store?.World is { } worldCfg)
+            ApplyRespawnTimeConfig(worldCfg.CustomRespawnSeconds, worldCfg.CustomBossRespawnSeconds);
 
         if (net.ServerRuntime.IsServerMode)
         {

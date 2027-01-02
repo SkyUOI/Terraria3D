@@ -582,7 +582,7 @@ public partial class MainGameUi
     private void SyncMouseMode()
     {
         Input.MouseMode = BlocksWorldInput ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
-        Crosshair.Visible = !BlocksWorldInput && GameSettings.ShowCrosshair;
+        Crosshair.Visible = !BlocksWorldInput && Player?.IsDead != true && GameSettings.ShowCrosshair;
     }
 
     private float _npcHoverRayTimer;

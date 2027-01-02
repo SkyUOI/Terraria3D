@@ -158,6 +158,81 @@ public partial class Player
         Equipment.HasVortexSet && _vortexStealthActive ? (1f - _stealth) * 0.8f : 0f;
     public int VortexStealthCritBonus =>
         Equipment.HasVortexSet && _vortexStealthActive ? (int)((1f - _stealth) * 20f) : 0;
+    public int VortexStealthAggroOffset =>
+        Equipment.HasVortexSet && _vortexStealthActive ? -(int)((1f - _stealth) * 1200f) : 0;
+
+    // ── Shroomite armor set stealth (vanilla Player.cs:20932-20962) ────
+    private float _shroomiteStealth = 1f;
+    private int _shroomiteStealthTimer;
+    private float _shroomiteTickAccum;
+
+    private bool IsShroomiteStealthEligible =>
+        Equipment.HasShroomiteSet && !SelectedItemIsPsychoKnife && !IsDead && SpecialEquip?.IsMounted != true;
+
+    public float ShroomiteStealth => _shroomiteStealth;
+
+    public void SetShroomiteStealthForTest(float value)
+    {
+        _shroomiteStealth = Mathf.Clamp(value, 0f, 1f);
+        _shroomiteStealthTimer = 0;
+        _shroomiteTickAccum = 0f;
+    }
+
+    private float ShroomiteStealthFactor
+    {
+        get
+        {
+            if (!IsShroomiteStealthEligible)
+                return 0f;
+            float num26 = Mathf.Clamp(Mathf.Remap(_shroomiteStealth, 1f, 0.75f, 1f, 0f), 0f, 1f);
+            return 1f - num26;
+        }
+    }
+
+    public float ShroomiteStealthDamageBonus => ShroomiteStealthFactor * 0.5f;
+    public int ShroomiteStealthCritBonus => (int)(ShroomiteStealthFactor * 10f);
+    public int ShroomiteStealthAggroOffset => -(int)(ShroomiteStealthFactor * 750f);
+
+    public void ResetShroomiteStealth()
+    {
+        _shroomiteStealth = 1f;
+        _shroomiteStealthTimer = 0;
+        _shroomiteTickAccum = 0f;
+    }
+
+    private void UpdateShroomiteStealth(float dt)
+    {
+        if (!IsShroomiteStealthEligible)
+        {
+            ResetShroomiteStealth();
+            return;
+        }
+        if (dt <= 0f)
+            return;
+        _shroomiteTickAccum += dt;
+        const float tickDt = 1f / 60f;
+        while (_shroomiteTickAccum >= tickDt)
+        {
+            _shroomiteTickAccum -= tickDt;
+            float speedPx = Velocity.Length() / (0.03125f * 60f);
+            if (speedPx < 0.5f)
+            {
+                if (_shroomiteStealth > 0f)
+                {
+                    _shroomiteStealth -= 0.015f;
+                    _shroomiteStealthTimer = 30;
+                    if (_shroomiteStealth <= 0f)
+                        _shroomiteStealth = 0f;
+                }
+            }
+            else
+            {
+                _shroomiteStealth = Mathf.Min(1f, _shroomiteStealth + speedPx * 0.0075f);
+            }
+            if (_shroomiteStealthTimer > 0)
+                _shroomiteStealthTimer--;
+        }
+    }
     public int NebulaLifeLevel => BuffLevel("NebulaLife");
     public int NebulaManaLevel => BuffLevel("NebulaMana");
     public int NebulaDamageLevel => BuffLevel("NebulaDamage");
@@ -172,10 +247,11 @@ public partial class Player
     public float MountAllDamageBonus => SpecialEquip?.MountAllDamageBonus ?? 0f;
     public float RangedDamageMultiplier =>
         1f + Equipment.TotalRangedDamageBonus + Equipment.TotalDamageBonus +
-        VortexStealthDamageBonus + NebulaDamageBonus + (TipsyAleTosserBonus ? 0.10f : 0f) +
-        MountAllDamageBonus;
+        VortexStealthDamageBonus + ShroomiteStealthDamageBonus + NebulaDamageBonus +
+        (TipsyAleTosserBonus ? 0.10f : 0f) + MountAllDamageBonus;
     public int RangedCritChance =>
-        Equipment.TotalRangedCritBonus + VortexStealthCritBonus + (TipsyAleTosserBonus ? 5 : 0);
+        Equipment.TotalRangedCritBonus + VortexStealthCritBonus + ShroomiteStealthCritBonus +
+        (TipsyAleTosserBonus ? 5 : 0);
     /// <summary>Vanilla Mana Sickness (buff 94): magicDamage *= 1 - 0.25 * remaining/300 ticks.</summary>
     public float ManaSicknessMagicMultiplier
     {
@@ -801,10 +877,13 @@ public partial class Player
     private void UpdateStealthVisual()
     {
         if (PlayerModel == null) return;
-        bool active = Equipment.HasVortexSet && _vortexStealthActive && _stealth < 0.999f;
+        bool vortexActive = Equipment.HasVortexSet && _vortexStealthActive && _stealth < 0.999f;
+        bool shroomiteActive = IsShroomiteStealthEligible && _shroomiteStealth < 0.999f;
+        bool active = vortexActive || shroomiteActive;
+        float level = vortexActive ? _stealth : shroomiteActive ? _shroomiteStealth : 1f;
         if (PlayerVoxelAppearance.HasVoxelModel(PlayerModel))
         {
-            PlayerVoxelAppearance.ApplyStealth(PlayerModel, active, _stealth);
+            PlayerVoxelAppearance.ApplyStealth(PlayerModel, active, level);
             return;
         }
         if (!_playerHd2dQuadLookedUp)
@@ -815,17 +894,17 @@ public partial class Player
         if (_playerHd2dQuad?.MaterialOverride is StandardMaterial3D mat)
         {
             mat.Transparency = active ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.AlphaScissor;
-            mat.AlbedoColor = active ? new Color(0.74f, 0.95f, 1f, Mathf.Lerp(1f, 0.42f, 1f - _stealth)) : Colors.White;
+            mat.AlbedoColor = active ? new Color(0.74f, 0.95f, 1f, Mathf.Lerp(1f, 0.42f, 1f - level)) : Colors.White;
             mat.EmissionEnabled = active;
             mat.Emission = active ? new Color(0.25f, 0.68f, 1.0f) : Colors.Black;
-            mat.EmissionEnergyMultiplier = active ? 0.45f * (1f - _stealth) : 0f;
+            mat.EmissionEnergyMultiplier = active ? 0.45f * (1f - level) : 0f;
         }
     }
 
     private void UpdateBuffVisuals(float dt)
     {
         if (PlayerModel != null)
-            PlayerModel.Visible = ThirdPersonView && (!IsInvisible || _swingTimer > 0f);
+            PlayerModel.Visible = ThirdPersonView && !IsDead && (!IsInvisible || _swingTimer > 0f);
         UpdateBuffLight();
         UpdateTorchBlessing(dt);
         UpdateLoveStinkVfx(dt);
@@ -1045,6 +1124,7 @@ public partial class Player
         }
         _nebulaDropCooldown = Mathf.Max(0f, _nebulaDropCooldown - Mathf.Max(0f, dt));
         SyncStardustGuardian();
+        UpdateShroomiteStealth(dt);
         UpdateStealthVisual();
     }
 }

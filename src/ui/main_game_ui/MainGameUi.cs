@@ -93,6 +93,7 @@ public partial class MainGameUi : Control
         BuildPylonUi();
         BuildAchievementPopups();
         BuildAchievementAdvisor();
+        BuildDeathOverlayHud();
         LayoutHud();
         SetPlayerInventoryOpen(false);
         InitializeIngameExtras();
@@ -899,6 +900,7 @@ public partial class MainGameUi : Control
             UpdateStatusHud((float)delta);
             UpdateInfoHud((float)delta);
             UpdateMechanicalHud((float)delta);
+            UpdateDeathOverlayHud((float)delta);
 
             int hash = ComputeHudHash();
             if (hash != _lastStateHash || PlayerInventoryOpen != _lastOpenState)
@@ -914,6 +916,7 @@ public partial class MainGameUi : Control
             Hearts.SetHpMax(460);
             Stars.SetMp(50);
             Stars.SetMpMax(200);
+            UpdateDeathOverlayHud((float)delta);
         }
     }
 

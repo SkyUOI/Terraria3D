@@ -234,10 +234,29 @@ public partial class OldOnesArmyEnemy : Entity
         return null;
     }
 
+    public override void OnTargetPlayerDied(Player deadPlayer, bool anyAlivePlayerRemains)
+    {
+        base.OnTargetPlayerDied(deadPlayer, anyAlivePlayerRemains);
+        if (_target == deadPlayer)
+            _target = FindCrystal();
+        if (_target == null && anyAlivePlayerRemains)
+            RefreshTarget();
+    }
+
+    public override void OnRemotePlayerDied(long peerId, bool anyAlivePlayerRemains)
+    {
+        base.OnRemotePlayerDied(peerId, anyAlivePlayerRemains);
+        _target = FindCrystal();
+        if (_target == null && anyAlivePlayerRemains)
+            RefreshTarget();
+    }
+
     private void RefreshTarget()
     {
-        _target = FindCrystal() ?? Player;
-        if (_target == null && Player != null) _target = Player;
+        _target = FindCrystal();
+        if (_target != null) return;
+        AggroTarget target = ResolveAggroTarget(hasOldTarget: true);
+        _target = target.Found ? (target.LocalPlayer ?? (Node3D?)target.RemotePlayer) : null;
     }
 
     public override void _PhysicsProcess(double delta)

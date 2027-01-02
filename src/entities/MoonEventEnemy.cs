@@ -224,16 +224,29 @@ public partial class MoonEventEnemy : Entity
         _model3d = enemies.EnemyModel3D.TryAttach(this, Data.NameKey);
     }
 
+    public override void OnTargetPlayerDied(Player deadPlayer, bool anyAlivePlayerRemains)
+    {
+        base.OnTargetPlayerDied(deadPlayer, anyAlivePlayerRemains);
+        _hasAggro = false;
+        if (_target == deadPlayer)
+            _target = null;
+        if (anyAlivePlayerRemains)
+            RefreshTarget();
+    }
+
+    public override void OnRemotePlayerDied(long peerId, bool anyAlivePlayerRemains)
+    {
+        base.OnRemotePlayerDied(peerId, anyAlivePlayerRemains);
+        _hasAggro = false;
+        _target = null;
+        if (anyAlivePlayerRemains)
+            RefreshTarget();
+    }
+
     private void RefreshTarget()
     {
-        if (Player != null && GodotObject.IsInstanceValid(Player) && !Player.IsDead)
-        {
-            _target = Player;
-            return;
-        }
-        // Fall back to the closest player node in the scene.
-        var players = GetTree()?.GetNodesInGroup("player");
-        _target = players != null && players.Count > 0 ? players[0] as Node3D : null;
+        AggroTarget target = ResolveAggroTarget(hasOldTarget: true);
+        _target = target.Found ? (target.LocalPlayer ?? (Node3D?)target.RemotePlayer) : null;
     }
 
     private void SpawnDust(int count, Color? color = null, float speed = 1.4f, float scale = 0.1f)

@@ -21,9 +21,16 @@ public partial class PlanteraThornBall : Node3D
     private bool _hit;
     private bool _grounded;
 
+    public void OnTargetPlayerDied(Player deadPlayer)
+    {
+        if (TargetPlayer == deadPlayer)
+            TargetPlayer = null;
+    }
+
     public override void _Ready()
     {
         AddToGroup("boss_projectile");
+        AddToGroup("hostile_projectile");
         _velPx = Velocity / Boss.MidMetersPerPxTick;
         var frames = Hd2dSprite.GetOrBuildSheet("Projectile_277", 1);
         if (frames.Length > 0)

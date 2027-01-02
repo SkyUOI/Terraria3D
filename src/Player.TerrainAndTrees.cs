@@ -366,6 +366,7 @@ public partial class Player
     {
         int model = (int)tool.GetVoxel(voxelPos);
         string blockId = Blocks.Id(model);
+        if (DontHurtNatureActive && IsGuideBookProtectedNatureId(blockId)) return false;
         if (Blocks.TryGetHerbVariant(model, out int herbStyle, out int herbStage))
             return CutHerb(tool, voxelPos, blockId, herbStyle, herbStage);
         if (blockId == MiningKillTileRules.CobwebBlockId)
@@ -552,14 +553,19 @@ public partial class Player
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
         {
             if (isAxe) return false;
+            if (DontHurtNatureActive && IsGuideBookProtectedNatureId(floor.FurnitureId)) return false;
             if (MiningSystem.IsHammerOnlyFurniture(floor.FurnitureId))
                 return TryHammerPlacedFloorFurniture(floor, Inventory.SelectedItem?.ItemId);
             return MineFurniture(floor, Inventory.SelectedItem?.ItemId, smallDecor: false) ==
                 FloorFurnitureMiningOutcome.Removed;
         }
         if (PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
-            return !isAxe && MineFurniture(statue, Inventory.SelectedItem?.ItemId,
+        {
+            if (isAxe || (DontHurtNatureActive && IsGuideBookProtectedNatureId(statue.FurnitureId)))
+                return false;
+            return MineFurniture(statue, Inventory.SelectedItem?.ItemId,
                 smallDecor: true) == FloorFurnitureMiningOutcome.Removed;
+        }
         if (PlacedChest.At(_main, voxelPos) is { } chest)
             return !isAxe && TryMinePlacedChest(chest, Inventory.SelectedItem?.ItemId);
         if (PlacedChest.At(_main, voxelPos + Vector3I.Up) != null) return false;
@@ -581,6 +587,7 @@ public partial class Player
 
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
+        if (DontHurtNatureActive && IsGuideBookProtectedNatureId(blockId)) return false;
 
         if (Blocks.IsSaplingModel(modelId))
             return CutSaplingAt(tool, voxelPos);

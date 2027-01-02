@@ -418,6 +418,7 @@ public partial class Player
         else if (statue != null && (floor == null ||
             from.DistanceSquaredTo(statue.GlobalPosition) <= from.DistanceSquaredTo(floor.ModelBounds.GetCenter())))
         {
+            if (DontHurtNatureActive && IsGuideBookProtectedNatureId(statue.FurnitureId)) return true;
             MineFurniture(statue, Inventory.SelectedItem?.ItemId, smallDecor: true);
             return true;
         }
@@ -443,6 +444,7 @@ public partial class Player
         }
         else if (floor != null)
         {
+            if (DontHurtNatureActive && IsGuideBookProtectedNatureId(floor.FurnitureId)) return true;
             MineFurniture(floor, Inventory.SelectedItem?.ItemId, smallDecor: false);
             return true;
         }
@@ -599,6 +601,7 @@ public partial class Player
             return TryMinePlacedBanner(flag, toolId);
         if (PlacedHouseItem.FloorAt(_main, voxelPos) is { } floor)
         {
+            if (DontHurtNatureActive && IsGuideBookProtectedNatureId(floor.FurnitureId)) return false;
             // Vanilla hammer pound on tile 470 calls TEDisplayDoll.TryChangePose.
             if (floor.IsDisplayDollFurniture && stats.Hammer > 0 && stats.Pick <= 0)
             {
@@ -615,6 +618,7 @@ public partial class Player
         }
         if (stats.Pick > 0 && PlacedHouseItem.SmallDecorAt(_main, voxelPos) is { } statue)
         {
+            if (DontHurtNatureActive && IsGuideBookProtectedNatureId(statue.FurnitureId)) return false;
             FloorFurnitureMiningOutcome outcome = MineFurniture(statue, toolId, smallDecor: true);
             return outcome is FloorFurnitureMiningOutcome.InProgress or
                 FloorFurnitureMiningOutcome.Removed;
@@ -632,6 +636,7 @@ public partial class Player
         if (modelId == 0) return false;
         string blockId = Blocks.Id(modelId);
         if (blockId == "Air") return false;
+        if (DontHurtNatureActive && IsGuideBookProtectedNatureId(blockId)) return false;
 
         // Vanilla tile 231 Larva is in Main.tileCut: a pickaxe removes it in one hit and
         // Queen Bee spawns from the hive larva stand.

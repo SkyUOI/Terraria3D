@@ -86,11 +86,17 @@ public partial class HealthComponent : Node
         if (IsDead || (respectInvincibility && IsInvincible))
             return false;
 
-        // Hook: allow mods to modify entity damage
         var owner = GetParent();
         if (owner is Entity entity)
+        {
+            // Vanilla Guide to Critter Companionship: player melee/ranged/magic hits do
+            // nothing to critters while an active book is carried; Summon (minions/sentries)
+            // and non-player Contact/trap damage remain allowed.
+            if (Player.BlocksPlayerCritterDamage(entity, type))
+                return false;
             amount = modding.hooks.HookManager.FireWithReturn<int>(
                 "ModifyEntityDamage", entity, amount, type, amount);
+        }
 
         if (rollDamageVariance && amount > 0)
             amount = DamageVariance.Roll(amount, attackerLuck);

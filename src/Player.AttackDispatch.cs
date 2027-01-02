@@ -316,6 +316,9 @@ public partial class Player
         // the hotbar as well as while equipped; they are never consumed by use.
         if (selected.ItemId != null && TryUsePlayerVoiceOverrideItem(selected.ItemId))
             return;
+        // Guide books are inventory-effect items toggled by right-click; left use does nothing.
+        if (selected.ItemId != null && IsGuideBookItem(selected.ItemId))
+            return;
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);

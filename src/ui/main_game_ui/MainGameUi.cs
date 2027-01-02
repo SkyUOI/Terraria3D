@@ -696,6 +696,13 @@ public partial class MainGameUi : Control
             FinishSlotInput(false);
             return;
         }
+        else if (right && _cursorItem.IsEmpty && Player.IsGuideBookItem(stack.ItemId))
+        {
+            // Vanilla HasItemSwap only swaps stack==1 and never equips the book.
+            Player.TryToggleGuideBook(stack);
+            FinishSlotInput(false);
+            return;
+        }
         else if (right && _cursorItem.IsEmpty && FishingCrateLoot.IsFishingCrate(stack.ItemId))
             Player.OpenLegacyCrate(index);
         else if (right && _cursorItem.IsEmpty && stack.Type?.Category == ItemCategory.Armor)

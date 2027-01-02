@@ -201,7 +201,7 @@ public partial class Enemy
 
     internal static DemonState StepDemonState(DemonState state, Vector3 toTargetPx, bool wet,
         bool hellbat = false, bool canHit = true, bool harpyOrDemonCoefficients = false,
-        bool flyingSnake = false, bool queenSlimeMinion = false)
+        bool flyingSnake = false, bool queenSlimeMinion = false, bool? playerWet = null)
     {
         float dirX = Mathf.Sign(toTargetPx.X);
         float dirZ = Mathf.Sign(toTargetPx.Z);
@@ -283,12 +283,14 @@ public partial class Enemy
                 HellbatVerticalFastDamp, HellbatVerticalCounterDamp);
         }
 
-        // Vanilla AI_014 ai[1]/ai[2] erratic drift while the player is wet or line of sight
-        // is blocked (approximated with the effective wet flag and canHit).
+        // Vanilla AI_014 ai[1]/ai[2] erratic drift while the player is wet or line of
+        // sight is blocked: line 19812 checks Main.player[target].wet, independent of
+        // the NPC self wet block. playerWet defaults to wet for older callers/tests.
+        bool playerWetNow = playerWet ?? wet;
         state.HoverTimer += 1f;
         if (state.HoverTimer > 200f)
         {
-            if (!wet && canHit)
+            if (!playerWetNow && canHit)
                 state.HoverTimer = 0f;
             ApplyDemonDriftBody(ref state, harpyOrDemonCoefficients);
         }
@@ -428,20 +430,50 @@ public partial class Enemy
         return state;
     }
 
+    private Vector2 DemonBodyHalfExtentsWorld()
+    {
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (HitCollider?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f, box.Size.Y * 0.5f);
+        if (HitCollider?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(0.45f, 0.6f);
+    }
+
     private bool DemonInWater()
     {
         var fluids = Player?.MainScene?.FluidSystem;
         if (fluids == null) return false;
-        if (fluids.GetFluidAt(GlobalPosition) == FluidType.Water) return true;
-        return fluids.GetFluidAt(GlobalPosition - Vector3.Up * 0.25f) == FluidType.Water;
+        // Vanilla Collision.WetCollision: any liquid across the NPC body.
+        Vector2 half = DemonBodyHalfExtentsWorld();
+        float hx = Mathf.Max(0.05f, half.X * 0.9f);
+        float hy = Mathf.Max(0.05f, half.Y * 0.9f);
+        Vector3 center = GlobalPosition;
+        if (fluids.GetFluidAt(center) != FluidType.None) return true;
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sy = -1; sy <= 1; sy += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 probe = center + new Vector3(sx * hx, sy * hy, sz * hx);
+                    if (fluids.GetFluidAt(probe) != FluidType.None) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private bool DemonTargetInWater(Player target)
     {
         var fluids = Player?.MainScene?.FluidSystem;
         if (fluids == null) return false;
-        if (fluids.GetFluidAt(target.GlobalPosition) != FluidType.None) return true;
-        return fluids.GetFluidAt(target.GlobalPosition - Vector3.Up * 0.25f) != FluidType.None;
+        // Vanilla player.wet covers the full player hitbox in any liquid.
+        Vector3 feet = target.GlobalPosition;
+        return fluids.GetFluidAt(feet + Vector3.Up * 0.1f) != FluidType.None ||
+            fluids.GetFluidAt(feet + Vector3.Up * 0.5f) != FluidType.None ||
+            fluids.GetFluidAt(feet + Vector3.Up * 0.8f) != FluidType.None;
     }
 
     private void TickDemon(float dt)
@@ -517,7 +549,7 @@ public partial class Enemy
         _demonState = StepDemonState(_demonState, toTargetPx,
             _ai014WaterBehavior && wet, _ai014Hellbat, canHit,
             _ai014HarpyOrDemonCoefficients, _ai014FlyingSnake,
-            _ai014QueenSlimeMinion);
+            _ai014QueenSlimeMinion, DemonTargetInWater(target));
 
         Vector3 motion = _demonState.VelocityPxPerTick * DemonPixel;
         var collision = MoveAndCollide(motion);

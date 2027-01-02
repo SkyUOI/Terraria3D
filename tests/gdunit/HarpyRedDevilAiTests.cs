@@ -71,6 +71,24 @@ public partial class HarpyRedDevilAiTests
         AssertFloat(generalDrift.VelocityPxPerTick.X).IsEqualApprox(-0.2f, 0.0001f);
         AssertFloat(generalDrift.VelocityPxPerTick.Y).IsEqualApprox(-0.1f, 0.0001f);
 
+        // Vanilla AI_014 line 19812 checks player.wet, not the NPC's self wet flag:
+        // dry Harpy/Demon/RedDevil facing a wet player keeps incrementing ai[1].
+        var selfDryPlayerWet = Enemy.StepDemonState(
+            new Enemy.DemonState { HoverTimer = 200f }, Vector3.Zero,
+            wet: false, hellbat: false, canHit: true, harpyOrDemonCoefficients: true,
+            flyingSnake: false, queenSlimeMinion: false, playerWet: true);
+        AssertFloat(selfDryPlayerWet.HoverTimer).IsEqual(201f);
+        AssertFloat(selfDryPlayerWet.ErraticTimer).IsEqual(1f);
+        AssertFloat(selfDryPlayerWet.VelocityPxPerTick.X).IsEqualApprox(-0.12f, 0.0001f);
+        AssertFloat(selfDryPlayerWet.VelocityPxPerTick.Y).IsEqualApprox(-0.07f, 0.0001f);
+
+        var bothDry = Enemy.StepDemonState(
+            new Enemy.DemonState { HoverTimer = 200f }, Vector3.Zero,
+            wet: false, hellbat: false, canHit: true, harpyOrDemonCoefficients: true,
+            flyingSnake: false, queenSlimeMinion: false, playerWet: false);
+        AssertFloat(bothDry.HoverTimer).IsEqual(0f);
+        AssertFloat(bothDry.ErraticTimer).IsEqual(1f);
+
         // Clear LOS + dry resets ai[1], but the block still executes for that tick.
         var reset = Enemy.StepDemonState(
             new Enemy.DemonState { HoverTimer = 200f }, Vector3.Zero,

@@ -55,6 +55,10 @@ public partial class PlayerChoose : Control
 
     // 10-tab character customization state
     private TextureRect? _standingPreview;
+    private SubViewport? _previewViewport;
+    private Node3D? _previewTurntable;
+    private Node3D? _previewModel;
+    private float _previewSwayTime;
     private readonly Button[] _categoryTabs = new Button[10];
     private Control _infoTabBody = null!;
     private Control _customTabBody = null!;
@@ -220,6 +224,7 @@ public partial class PlayerChoose : Control
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _creationView.AddChild(_standingPreview);
+        BuildStandingPreviewViewport();
         RefreshStandingPreview();
 
         var panel = TerrariaUiKit.CreateNineSlicePanel(TerrariaUiKit.ContainerBg, Colors.Black, padding: 10, name: "DialogPanel");
@@ -446,6 +451,7 @@ public partial class PlayerChoose : Control
     public void LoadAndShow()
     {
         _creationView.Hide();
+        SetPreviewActive(false);
         _renameView?.Hide();
         _deleteView?.Hide();
         _selectView.Show();
@@ -887,6 +893,109 @@ public partial class PlayerChoose : Control
 
     public int SelectedHairStyleForTest => _hairStyle;
     public int HairButtonCountForTest => _hairButtons.Count;
+    public Node3D? PreviewModelForTest => _previewModel;
+    public void SetPreviewColorsForTest(Color shirtColor)
+    {
+        _shirtColor = shirtColor;
+        RefreshStandingPreview();
+    }
+
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        if (_creationView != null && _creationView.Visible && _previewTurntable != null)
+        {
+            _previewSwayTime += (float)delta;
+            float swayRad = Mathf.DegToRad(16f) * Mathf.Sin(_previewSwayTime * 1.15f);
+            _previewTurntable.Rotation = new Vector3(0f, Mathf.Pi + Mathf.DegToRad(12f) + swayRad, 0f);
+        }
+    }
+
+    private void BuildStandingPreviewViewport()
+    {
+        if (_standingPreview == null) return;
+
+        var viewport = new SubViewport
+        {
+            Name = "CharacterPreviewViewport",
+            Size = new Vector2I(240, 240),
+            TransparentBg = true,
+            OwnWorld3D = true,
+            Msaa3D = Viewport.Msaa.Msaa4X,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        _creationView.AddChild(viewport);
+        _previewViewport = viewport;
+
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.ClearColor,
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = Colors.White,
+            AmbientLightEnergy = 0.58f,
+        };
+        viewport.AddChild(new WorldEnvironment { Name = "PreviewEnv", Environment = env });
+
+        var keyLight = new DirectionalLight3D
+        {
+            Name = "KeyLight",
+            LightEnergy = 1.15f,
+            RotationDegrees = new Vector3(-32f, -35f, 0f),
+        };
+        viewport.AddChild(keyLight);
+
+        var fillLight = new DirectionalLight3D
+        {
+            Name = "FillLight",
+            LightEnergy = 0.45f,
+            RotationDegrees = new Vector3(-12f, 45f, 0f),
+        };
+        viewport.AddChild(fillLight);
+
+        var rimLight = new DirectionalLight3D
+        {
+            Name = "RimLight",
+            LightEnergy = 0.35f,
+            RotationDegrees = new Vector3(-28f, 160f, 0f),
+        };
+        viewport.AddChild(rimLight);
+
+        var camera = new Camera3D
+        {
+            Name = "PreviewCamera",
+            Fov = 28f,
+            Current = true,
+        };
+        viewport.AddChild(camera);
+        camera.LookAtFromPosition(new Vector3(0f, 0.14f, 3.85f), new Vector3(0f, 0.08f, 0f), Vector3.Up);
+
+        var turntable = new Node3D
+        {
+            Name = "PreviewTurntable",
+            Rotation = new Vector3(0f, Mathf.Pi + Mathf.DegToRad(12f), 0f),
+        };
+        viewport.AddChild(turntable);
+        _previewTurntable = turntable;
+
+        var scene = GD.Load<PackedScene>("res://resources/model/terraria_player.glb");
+        if (scene != null)
+        {
+            var model = scene.Instantiate<Node3D>();
+            model.Name = "PreviewPlayerModel";
+            turntable.AddChild(model);
+            _previewModel = model;
+        }
+
+        _standingPreview.Texture = viewport.GetTexture();
+    }
+
+    private void SetPreviewActive(bool active)
+    {
+        if (_previewViewport != null)
+            _previewViewport.RenderTargetUpdateMode = active
+                ? SubViewport.UpdateMode.Always
+                : SubViewport.UpdateMode.Disabled;
+    }
 
     private CharacterStyle BuildCurrentStyle() => new(
         HairStyle: _hairStyle,
@@ -901,6 +1010,11 @@ public partial class PlayerChoose : Control
     private void RefreshStandingPreview()
     {
         if (_standingPreview == null) return;
+        if (_previewModel != null)
+        {
+            PlayerAppearance.ApplyEquipment(_previewModel, null, 0, BuildCurrentStyle(), null, null, sitting: false);
+            return;
+        }
         var img = PlayerAppearance.BuildCompositeFrame0(null, null, null, BuildCurrentStyle());
         if (img != null)
             _standingPreview.Texture = ImageTexture.CreateFromImage(img);
@@ -1088,11 +1202,13 @@ public partial class PlayerChoose : Control
         _undershirtColor = PlayerAppearance.DefaultUndershirt;
         _pantsColor = PlayerAppearance.DefaultPants;
         _shoesColor = PlayerAppearance.DefaultShoes;
+        _previewSwayTime = 0f;
         RefreshStandingPreview();
         SelectCategoryTab(0);
         UpdateDiffSelection();
         _selectView.Hide();
         _creationView.Show();
+        SetPreviewActive(true);
         _charNameInput.GrabFocus();
     }
 
@@ -1105,6 +1221,7 @@ public partial class PlayerChoose : Control
         var plrFile = new PlrFile();
         plrFile.CreatePlayer(name, _selectedDifficulty, BuildCurrentStyle());
         _creationView.Hide();
+        SetPreviewActive(false);
         _selectView.Show();
         RefreshPlayerList();
         OnPlayerClicked(name);
@@ -1113,6 +1230,7 @@ public partial class PlayerChoose : Control
     public void OnCreateCancel()
     {
         _creationView.Hide();
+        SetPreviewActive(false);
         _selectView.Show();
     }
 

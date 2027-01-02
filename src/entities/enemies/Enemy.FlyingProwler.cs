@@ -139,7 +139,8 @@ public partial class Enemy
     /// <summary>One fixed 60 Hz AI_044 flight tick for Flying Fish / Flying Antlions.</summary>
     public static FlyingProwlerState StepFlyingProwlerState(FlyingProwlerState state,
         Vector3 toTargetPx, FlyingProwlerSpec spec, bool wet, bool playerWet, bool canHit,
-        bool targetDeadOrInvalid, bool daytime = false)
+        bool targetDeadOrInvalid, bool daytime = false,
+        Vector3 separationPx = default)
     {
         state.LaunchBurst = false;
         if (spec.IsEyeball)
@@ -171,6 +172,14 @@ public partial class Enemy
             if (state.VelocityPx.X < 0f) state.DirectionX = -1;
             else if (state.VelocityPx.X > 0f || state.DirectionX == 0) state.DirectionX = 1;
         }
+
+        // Vanilla AI_044 type 509/581: rotation is assigned from the incoming
+        // velocity.X BEFORE the same-type separation push and acceleration
+        // (NPC.cs 26084/26107, then 26085-26121).
+        if (spec.RotatesWithVx)
+            state.RotationRadians = state.VelocityPx.X * 0.1f;
+        if (separationPx.LengthSquared() > 0.000001f)
+            state.VelocityPx += separationPx;
 
         float accelX = spec.AccelX;
         float maxX = spec.MaxX;
@@ -250,8 +259,6 @@ public partial class Enemy
             if (state.VelocityPx.Y > FlyingProwlerWetMaxRisePx)
                 state.VelocityPx.Y = FlyingProwlerWetMaxRisePx;
         }
-        if (spec.RotatesWithVx)
-            state.RotationRadians = state.VelocityPx.X * 0.1f;
         return state;
     }
 
@@ -285,12 +292,13 @@ public partial class Enemy
         return hit == null;
     }
 
-    private void ApplyFlyingProwlerSeparation()
+    private Vector3 ComputeFlyingProwlerSeparation()
     {
         float widthPx = _flyingProwlerSpec.SeparationWidthPx;
-        if (widthPx <= 0f) return;
+        if (widthPx <= 0f) return Vector3.Zero;
         var tree = GetTree();
-        if (tree == null) return;
+        if (tree == null) return Vector3.Zero;
+        Vector3 pushTotal = Vector3.Zero;
         foreach (Node node in tree.GetNodesInGroup("enemy"))
         {
             if (node == this || node is not Enemy other || !GodotObject.IsInstanceValid(other) ||
@@ -301,10 +309,11 @@ public partial class Enemy
                 FlyingProwlerPixel;
             if (manhattanPx >= widthPx) continue;
             const float push = FlyingProwlerSeparationPushPx;
-            _flyingProwlerState.VelocityPx.X += delta.X < 0f ? -push : push;
-            _flyingProwlerState.VelocityPx.Y += delta.Y > 0f ? push : -push;
-            _flyingProwlerState.VelocityPx.Z += delta.Z < 0f ? -push : push;
+            pushTotal.X += delta.X < 0f ? -push : push;
+            pushTotal.Y += delta.Y > 0f ? push : -push;
+            pushTotal.Z += delta.Z < 0f ? -push : push;
         }
+        return pushTotal;
     }
 
     private void TickFlyingProwler(float dt)
@@ -326,7 +335,7 @@ public partial class Enemy
 
     private void StepFlyingProwlerTick(Player target)
     {
-        ApplyFlyingProwlerSeparation();
+        Vector3 separation = ComputeFlyingProwlerSeparation();
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 toTargetPx = (targetCenter - GlobalPosition) / FlyingProwlerPixel;
         bool daytime = false;
@@ -346,7 +355,10 @@ public partial class Enemy
         bool canHit = FlyingProwlerCanHit(target, GlobalPosition, targetCenter);
         float alphaBefore = _flyingProwlerState.Alpha;
         _flyingProwlerState = StepFlyingProwlerState(_flyingProwlerState, toTargetPx,
-            _flyingProwlerSpec, wet, playerWet, canHit, target.IsDead, daytime);
+            _flyingProwlerSpec, wet, playerWet, canHit, target.IsDead, daytime,
+            separation);
+        if (_flyingProwlerSpec.RotatesWithVx)
+            _model3d?.SetRollRadians(-_flyingProwlerState.RotationRadians);
         if (_flyingProwlerSpec.IsEyeball)
         {
             if (alphaBefore >= EyeballFlyingFishSpawnAlpha)
@@ -412,6 +424,7 @@ public partial class Enemy
         };
         _flyingProwlerLaunchBursts = 0;
         _flyingProwlerTickAccumulator = 0f;
+        _model3d?.SetRollRadians(0f);
     }
 
     public void SetFlyingProwlerStateForTest(float timer, Vector3 velocityPx, int directionX,

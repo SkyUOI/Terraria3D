@@ -61,6 +61,52 @@ public partial class FlyingProwlerAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void AntlionRotationUsesPreSeparationPreAccelerationVelocity()
+    {
+        var antlion = Enemy.GetFlyingProwlerSpec(
+            Enemy.FlyingProwlerArchetype.FlyingAntlion);
+        var state = new Enemy.FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Timer = 10f,
+            VelocityPx = new Vector3(2f, 0f, 0f),
+        };
+        // Incoming velocity 2 -> rotation 0.2, then separation +0.05 X, then
+        // acceleration +0.06 -> final velocity 2.11 and rotation stays 0.2.
+        state = Enemy.StepFlyingProwlerState(state, new Vector3(100f, 0f, 0f),
+            antlion, wet: false, playerWet: false, canHit: true,
+            targetDeadOrInvalid: false, daytime: false,
+            separationPx: new Vector3(0.05f, 0.05f, 0f));
+        AssertFloat(state.RotationRadians).IsEqualApprox(0.2f, 0.0001f);
+        AssertFloat(state.VelocityPx.X).IsEqualApprox(2.11f, 0.0001f);
+        AssertFloat(state.VelocityPx.Y).IsEqualApprox(0.07f, 0.0001f);
+
+        // Next tick rotation uses the updated 2.11 incoming X (0.211) before
+        // acceleration again; Flying Fish (not RotatesWithVx) stays 0.
+        state = Enemy.StepFlyingProwlerState(state, new Vector3(100f, 0f, 0f),
+            antlion, wet: false, playerWet: false, canHit: true,
+            targetDeadOrInvalid: false, daytime: false);
+        AssertFloat(state.RotationRadians).IsEqualApprox(0.211f, 0.0001f);
+        AssertFloat(state.VelocityPx.X).IsEqualApprox(2.17f, 0.0001f);
+
+        var fish = Enemy.GetFlyingProwlerSpec(
+            Enemy.FlyingProwlerArchetype.FlyingFish);
+        var fishState = new Enemy.FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Timer = 10f,
+            VelocityPx = new Vector3(2f, 0f, 0f),
+        };
+        fishState = Enemy.StepFlyingProwlerState(fishState, new Vector3(100f, 0f, 0f),
+            fish, wet: false, playerWet: false, canHit: true,
+            targetDeadOrInvalid: false);
+        AssertFloat(fishState.RotationRadians).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void HiddenRetreatFarDistanceShiftAndWetLift()
     {
         var fish = Enemy.GetFlyingProwlerSpec(Enemy.FlyingProwlerArchetype.FlyingFish);

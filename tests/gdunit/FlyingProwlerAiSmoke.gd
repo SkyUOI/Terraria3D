@@ -111,5 +111,20 @@ func test_flying_fish_and_antlions_ai044() -> void:
 		if s != null:
 			assert_str(str(s.SpriteName)).is_equal(str(entry[1]))
 			assert_int(int(s.TotalFrames)).is_equal(int(entry[2]))
+		# Antlion AI_044 rotation = incoming velocity.X * 0.1 (before accel)
+		# mapped to model -Z roll.
+		mob.global_position = player.global_position + Vector3(0.0, 40.0, 0.0)
+		player.global_position = mob.global_position + Vector3(10.0, -0.8, 0.0)
+		mob.ResetFlyingProwlerStateForTest()
+		mob.SetFlyingProwlerStateForTest(10.0, Vector3(2.0, 0.0, 0.0), 1, 1)
+		mob.AdvanceFlyingProwlerForTest(1)
+		assert_float(float(mob.FlyingProwlerRotationRadians)).override_failure_message(
+			str(entry[0]) + " rotation should use incoming velocity X 2 * 0.1").is_equal_approx(0.2, 0.001)
+		var model = mob.get_node_or_null("Enemy3dModel")
+		assert_object(model).override_failure_message(
+			str(entry[0]) + " missing 3D model for roll").is_not_null()
+		if model != null:
+			assert_float(model.rotation.z).override_failure_message(
+				str(entry[0]) + " model roll should mirror -RotationRadians").is_equal_approx(-0.2, 0.001)
 
 	await Helper.dispose_world(self, world)

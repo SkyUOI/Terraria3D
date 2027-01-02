@@ -53,6 +53,7 @@ public partial class Enemy : Entity
     public bool IsPalworldFoxparks => _palFoxparks;
     public int PalworldStage => _palStage;
     public bool PalworldRewarded { get; private set; }
+    public bool PalworldFloorCheckFailed { get; private set; }
     public string PalworldRewardItemId => _palFoxparks ? "PalworldMinionFoxsparks" : "PalworldMinionCattiva";
     public int PalworldGuardCount => (IsPalGuardActive(_palGuardA) ? 1 : 0) + (IsPalGuardActive(_palGuardB) ? 1 : 0);
     public bool IsGuardingPal =>
@@ -322,8 +323,24 @@ public partial class Enemy : Entity
         _palGuardsSpawned = true;
         var spawner = Player?.MainScene?.SpawnManager;
         if (spawner == null) return;
-        _palGuardA = spawner.SpawnPalworldGuardFor(this, -1f);
-        _palGuardB = spawner.SpawnPalworldGuardFor(this, 1f);
+        var points = spawner.FindPalworldGuardSpawnPoints(GlobalPosition);
+        if (points == null || points.Count != 2)
+        {
+            // Vanilla AI_127_Pal CheckFloor2 failure: life=0, HitEffect, active=false;
+            // no guards spawn and no reward is granted.
+            PalworldFloorCheckFailed = true;
+            QueueFree();
+            return;
+        }
+        _palGuardA = spawner.SpawnPalworldGuardAt(this, points[0]);
+        _palGuardB = spawner.SpawnPalworldGuardAt(this, points[1]);
+        if (_palGuardA == null || _palGuardB == null)
+        {
+            if (IsPalGuardActive(_palGuardA)) _palGuardA!.QueueFree();
+            if (IsPalGuardActive(_palGuardB)) _palGuardB!.QueueFree();
+            PalworldFloorCheckFailed = true;
+            QueueFree();
+        }
     }
 
     private static bool IsPalGuardActive(Enemy? guard) =>
@@ -344,9 +361,11 @@ public partial class Enemy : Entity
     private void TickPalworldDistressed(float dt)
     {
         if (IsDead || dt <= 0f) return;
-        // AI_127_Pal: velocity.X *= 0.93f each tick.
+        // AI_127_Pal: velocity.X *= 0.93f each tick, then snap |X|<0.1px/tick to 0.
         float drag = Mathf.Pow(0.93f, dt * 60f);
-        Velocity = new Vector3(Velocity.X * drag, Velocity.Y, Velocity.Z * drag);
+        float vx = Velocity.X * drag;
+        if (Mathf.Abs(vx) < 0.1f * 0.03125f * 60f) vx = 0f;
+        Velocity = new Vector3(vx, Velocity.Y, Velocity.Z);
         if (_palStage == 0)
         {
             _palSoundTimer -= dt;

@@ -115,6 +115,7 @@ func test_palworld_distressed_spawn_guards_rescue_rewards_and_audit() -> void:
 	var player: CharacterBody3D = holder[1]
 	var spawner = world.SpawnManager
 	var ui = world.get_node("MainGameUI")
+	var ground_pos: Vector3 = player.global_position
 
 	# Authentic assets and localization.
 	for asset in ["NPC_695", "NPC_696", "NPC_696_Distressed"]:
@@ -208,8 +209,9 @@ func test_palworld_distressed_spawn_guards_rescue_rewards_and_audit() -> void:
 			drop.queue_free()
 	await get_tree().process_frame
 
-	# Foxparks rescue full flow (NPC 696).
-	var fox = await _spawn_and_verify_pal(world, player, "PalworldFoxsparksDistressed", Vector3(-12.0, 2.0, 0.0))
+	# Foxparks rescue full flow (NPC 696) at the verified CheckFloor2 spot.
+	player.global_position = ground_pos
+	var fox = await _spawn_and_verify_pal(world, player, "PalworldFoxsparksDistressed", Vector3(12.0, 2.0, 0.0))
 	if fox != null:
 		for guard in _guards_for(fox):
 			guard.TakeDamage(999999, Vector3.ZERO, 0.0, 0)
@@ -232,6 +234,24 @@ func test_palworld_distressed_spawn_guards_rescue_rewards_and_audit() -> void:
 				break
 		assert_bool(fox_rewarded).override_failure_message(
 			"Rescued Foxparks should drop PalworldMinionFoxsparks").is_true()
+
+	# Vanilla AI_127_Pal CheckFloor2 failure: no valid floor at center.X ±6 tiles
+	# (high in the air) -> pal despawns immediately, no guards and no reward.
+	for _i in range(4):
+		await get_tree().process_frame
+	player.global_position = ground_pos
+	spawner.SpawnMinion("PalworldCattivaDistressed", ground_pos + Vector3(0.0, 40.0, 0.0))
+	for _i in range(10):
+		await get_tree().process_frame
+		await get_tree().physics_frame
+	assert_object(_find_pal("PalworldCattivaDistressed")).override_failure_message(
+		"Pal without CheckFloor2 floor must despawn").is_null()
+	var guarding_after_fail := 0
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and bool(enemy.IsGuardingPal):
+			guarding_after_fail += 1
+	assert_int(guarding_after_fail).is_equal(0)
+	assert_int(_count_drops("PalworldMinionCattiva")).is_zero()
 
 	# Vanilla NPCBestiaryDrawOffset Hide=true: excluded from Bestiary entries.
 	ui.SetPlayerInventoryOpen(true)

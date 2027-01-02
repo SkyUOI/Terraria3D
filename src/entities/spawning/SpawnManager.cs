@@ -4,6 +4,7 @@ using Terraria3D.entities.bosses;
 using Terraria3D.entities.components;
 using Terraria3D.items;
 using Terraria3D.modding.hooks;
+using Terraria3D.world;
 
 namespace Terraria3D.entities.spawning;
 
@@ -754,31 +755,64 @@ public partial class SpawnManager : Node3D
     }
 
     /// <summary>Spawn one GoblinArcher guard (NPC 111) bound to a distressed Palworld pal.</summary>
-    public entities.enemies.Enemy? SpawnPalworldGuardFor(entities.enemies.Enemy pal, float side)
+    /// <summary>
+    /// Vanilla CultistRitual.CheckFloor2 (CultistRitual.cs 110-136) adapted to 3D
+    /// voxels: scan two columns at center.X ± 6 tiles from center.Y - 5..+11 rows
+    /// (vanilla Y-down => Godot Y-up c.Y - j) for a solid tile with the vanilla
+    /// 3-tile clearance pattern. Returns two guard spawn world points or null.
+    /// </summary>
+    public List<Vector3>? FindPalworldGuardSpawnPoints(Vector3 palCenter)
+    {
+        if (Terrain == null) return null;
+        using var tool = Terrain.GetVoxelTool();
+        if (tool == null) return null;
+        Vector3I center = FluidSystem.WorldToCell(palCenter);
+        int z = center.Z;
+        bool SolidAt(int x, int y) =>
+            Blocks.IsSolidModel((int)tool.GetVoxel(new Vector3I(x, y, z)));
+        bool SolidRect(int x0, int x1, int y0, int y1)
+        {
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                    if (SolidAt(x, y)) return true;
+            return false;
+        }
+        bool FloorClear(int fx, int fy)
+        {
+            // Vanilla rows num3-3..num3-1 are above the floor; Godot Y-up = fy+1..fy+3.
+            bool allThree = SolidRect(fx - 1, fx + 1, fy + 1, fy + 3);
+            if (!allThree) return true;
+            return !SolidRect(fx, fx, fy + 1, fy + 3) &&
+                !SolidRect(fx + 1, fx + 1, fy + 1, fy + 2) &&
+                !SolidRect(fx - 1, fx - 1, fy + 1, fy + 2);
+        }
+        var points = new List<Vector3>(2);
+        foreach (int offset in new[] { -6, 6 })
+        {
+            int x = center.X + offset;
+            bool found = false;
+            // Vanilla j = -5..11 downward; Godot Y-up row = center.Y - j.
+            for (int j = -5; j < 12; j++)
+            {
+                int y = center.Y - j;
+                if (SolidAt(x, y) && FloorClear(x, y))
+                {
+                    Vector3 top = Terrain.ToGlobal(new Vector3(x + 0.5f, y + 1f, z + 0.5f));
+                    points.Add(top + Vector3.Up * 0.6f);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return null;
+        }
+        return points;
+    }
+
+    public entities.enemies.Enemy? SpawnPalworldGuardAt(entities.enemies.Enemy pal, Vector3 origin)
     {
         if (Main?.Network?.IsClient == true || EntitiesContainer == null ||
             !GodotObject.IsInstanceValid(pal))
             return null;
-        Vector3 origin = pal.GlobalPosition + new Vector3(side * 2.4f, 0f, 0f);
-        if (Terrain != null)
-        {
-            using var tool = Terrain.GetVoxelTool();
-            tool.Channel = (int)VoxelBuffer.ChannelId.ChannelType;
-            var hit = tool.Raycast(origin + Vector3.Up * 4f, Vector3.Down, 10f);
-            if (hit != null)
-            {
-                var ground = Terrain.ToGlobal((Vector3)hit.Position + new Vector3(0.5f, 1f, 0.5f));
-                origin = ground + Vector3.Up * 0.6f;
-            }
-            else
-            {
-                origin += Vector3.Up * 1.2f;
-            }
-        }
-        else
-        {
-            origin += Vector3.Up * 1.2f;
-        }
         const string path = "res://src/entities/enemies/goblin.tscn";
         if (!ResourceLoader.Exists(path)) return null;
         var guard = LocalAssets.Scene(path)!.Instantiate<entities.enemies.Enemy>();
@@ -798,6 +832,16 @@ public partial class SpawnManager : Node3D
         Main?.Network?.TrackHostEntity(guard);
         HookManager.Fire("OnSpawn", guard);
         return guard;
+    }
+
+    public entities.enemies.Enemy? SpawnPalworldGuardFor(entities.enemies.Enemy pal, float side)
+    {
+        if (Main?.Network?.IsClient == true || EntitiesContainer == null ||
+            !GodotObject.IsInstanceValid(pal))
+            return null;
+        var points = FindPalworldGuardSpawnPoints(pal.GlobalPosition);
+        if (points == null || points.Count != 2) return null;
+        return SpawnPalworldGuardAt(pal, points[side < 0f ? 0 : 1]);
     }
 
     /// <summary>

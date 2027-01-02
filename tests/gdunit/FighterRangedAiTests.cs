@@ -247,4 +247,18 @@ public partial class FighterRangedAiTests
         AssertInt(Enemy.FighterRangedAttackDirCode(new Vector3(100f, -100f, 0f))).IsEqual(2);
         AssertInt(Enemy.FighterRangedAttackDirCode(new Vector3(100f, 100f, 0f))).IsEqual(4);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void PlayerStealthAndItemAnimationFireGateMatchesVanilla()
+    {
+        // Default Terraria stealth is 1, so normal players are valid targets.
+        AssertBool(Enemy.FighterRangedPlayerStealthFireGate(1f, false)).IsTrue();
+        AssertBool(Enemy.FighterRangedPlayerStealthFireGate(0.5f, false)).IsTrue();
+        // Vortex stealth fully drained and no item animation blocks attack starts.
+        AssertBool(Enemy.FighterRangedPlayerStealthFireGate(0f, false)).IsFalse();
+        // Using an item (itemAnimation > 0) re-enables firing at stealth 0.
+        AssertBool(Enemy.FighterRangedPlayerStealthFireGate(0f, true)).IsTrue();
+        AssertBool(Enemy.FighterRangedPlayerStealthFireGate(1f, true)).IsTrue();
+    }
 }

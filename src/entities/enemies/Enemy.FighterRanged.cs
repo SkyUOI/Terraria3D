@@ -255,6 +255,12 @@ public partial class Enemy
             _fighterRangedJustHit = true;
     }
 
+    /// <summary>Vanilla NPC.cs 50295-50303: player.stealth==0 &amp;&amp; itemAnimation==0
+    /// disables the ranged attack start; firing is allowed when stealth != 0 or the
+    /// player is using an item (IsSwingingForSync approximates itemAnimation &gt; 0).</summary>
+    public static bool FighterRangedPlayerStealthFireGate(float playerStealth,
+        bool playerItemAnimating) => playerStealth != 0f || playerItemAnimating;
+
     /// <summary>Vanilla AI_003 ranged aim: horizontal-distance upward lead plus jitter.</summary>
     public static Vector3 ComputeFighterRangedAim(Vector3 toTargetPx, Vector3 jitterPx,
         float leadFactor = FighterRangedVerticalLeadFactor)
@@ -414,7 +420,8 @@ public partial class Enemy
         }
 
         if (_fighterAttackDirection <= 0 && grounded && _fighterAttackCooldown <= 0f &&
-            !target.IsDead)
+            !target.IsDead &&
+            FighterRangedPlayerStealthFireGate(target.Stealth, target.IsSwingingForSync))
         {
             Vector3 toTargetPx = (targetCenter - center) / FighterRangedPixel;
             Vector3 jitter = NextFighterRangedJitter();

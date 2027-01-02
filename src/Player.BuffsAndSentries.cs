@@ -152,6 +152,8 @@ public partial class Player
 
     public bool VortexStealthActive => _vortexStealthActive;
     public float Stealth => _stealth;
+
+    public void SetStealthForTest(float value) => _stealth = Mathf.Clamp(value, 0f, 1f);
     public float VortexStealthDamageBonus =>
         Equipment.HasVortexSet && _vortexStealthActive ? (1f - _stealth) * 0.8f : 0f;
     public int VortexStealthCritBonus =>

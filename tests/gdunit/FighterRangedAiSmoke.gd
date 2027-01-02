@@ -287,6 +287,33 @@ func test_skeleton_and_goblin_archers_ai003_ranged_cycle() -> void:
 		assert_int(int(archer.FighterRangedAttackCooldown)).override_failure_message(
 			"%s hit must set ai[1] = 30" % type_id).is_equal(30)
 
+	# Vanilla AI_003 50295-50303: Vortex stealth == 0 with no itemAnimation blocks
+	# starting the archer attack cycle until stealth/item use allows it again.
+	await _clear_entities()
+	world.SpawnManager.SpawnMinion("SkeletonArcher", player.global_position + Vector3(0.0, 60.0, 0.0))
+	var stealth_archer: Node = _find_enemy("SkeletonArcher")
+	assert_object(stealth_archer).is_not_null()
+	if stealth_archer != null:
+		stealth_archer.set_physics_process(false)
+		stealth_archer.global_position = player.global_position + Vector3(0.0, 60.0, 0.0)
+		player.global_position = stealth_archer.global_position + Vector3(3.0, 0.0, 0.0)
+		player.velocity = Vector3.ZERO
+		player.SetStealthForTest(0.0)
+		stealth_archer.ForceFighterRangedGroundedForTest(true)
+		stealth_archer.SetFighterRangedJitterForTest(0.0, 0.0, 0.0)
+		stealth_archer.ResetFighterRangedStateForTest()
+		stealth_archer.AdvanceFighterRangedForTest(120)
+		assert_int(int(stealth_archer.FighterRangedShotsFired)).override_failure_message(
+			"Stealth 0 + no itemAnimation must block archer attack start").is_equal(0)
+		assert_int(int(stealth_archer.FighterRangedAttackDirection)).is_equal(0)
+		assert_int(int(stealth_archer.FighterRangedAttackCooldown)).is_equal(0)
+		player.SetStealthForTest(0.5)
+		stealth_archer.AdvanceFighterRangedForTest(1)
+		assert_int(int(stealth_archer.FighterRangedAttackDirection)).override_failure_message(
+			"Stealth > 0 should allow archer to start attack cycle").is_greater(0)
+		assert_int(int(stealth_archer.FighterRangedShotsFired)).is_equal(0)
+		player.SetStealthForTest(1.0)
+
 	# Paladin Expert projectile damage uses GetAttackDamage_ForProjectiles(60, 45).
 	await _clear_entities()
 	world.SetWorldDifficulty("Expert")

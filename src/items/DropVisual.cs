@@ -94,6 +94,19 @@ internal static class DropVisual
     public static MeshInstance3D Create(string id)
     {
         var visual = new MeshInstance3D { Name = "DropVisual" };
+        if (Model(id) is { } mesh)
+        {
+            var bounds = mesh.GetAabb();
+            float longest = Mathf.Max(0.001f, bounds.Size[(int)bounds.Size.MaxAxisIndex()]);
+            float maxExtent = mesh.HasMeta("terrain_block_drop")
+                ? 0.30f
+                : (mesh.HasMeta("terrain_platform_drop") ? 0.36f : 0.45f);
+            float scale = Mathf.Min(0.0625f, maxExtent / longest);
+            visual.Mesh = mesh;
+            visual.Scale = Vector3.One * scale;
+            BlockPalette.ApplyVoxelDropLighting(visual, mesh);
+            return visual;
+        }
         if (TryResolveTerrainBlockId(id, out string blockId) &&
             BlockPalette.GetOrCreateBlockDropMesh(blockId, id, ResolveDropIcon(id), out float blockScale) is { } blockMesh)
         {
@@ -101,14 +114,14 @@ internal static class DropVisual
             visual.Scale = Vector3.One * blockScale;
             return visual;
         }
-        if (Model(id) is { } mesh)
+        if (PlacedHouseItem.MeshFor(id) is { } placedMesh)
         {
-            var bounds = mesh.GetAabb();
-            // One logical voxel spans two vanilla pixels. Cap at the old pickup footprint.
-            float scale = Mathf.Min(0.0625f, 0.45f / bounds.Size[(int)bounds.Size.MaxAxisIndex()]);
-            visual.Mesh = mesh;
+            var bounds = placedMesh.GetAabb();
+            float longest = Mathf.Max(0.001f, bounds.Size[(int)bounds.Size.MaxAxisIndex()]);
+            float scale = Mathf.Min(0.0625f, 0.45f / longest);
+            visual.Mesh = placedMesh;
             visual.Scale = Vector3.One * scale;
-            BlockPalette.ApplyVoxelDropLighting(visual, mesh);
+            BlockPalette.ApplyVoxelDropLighting(visual, placedMesh);
             return visual;
         }
         if (ItemArt.Icon(id) is not { } icon)

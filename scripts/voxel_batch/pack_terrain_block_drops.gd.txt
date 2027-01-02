@@ -1,0 +1,193 @@
+extends SceneTree
+
+# Native Godot ArrayMesh packer for terrain block cubes, platforms, and remaining item drops.
+# Encodes true linear RGB vertex colors (srgb_to_linear) matching vertex_color_is_srgb = false.
+
+const DIRS := [
+	[Vector3i(1, 0, 0), Vector3(1, 0, 0), [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
+	[Vector3i(-1, 0, 0), Vector3(-1, 0, 0), [[0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]]],
+	[Vector3i(0, -1, 0), Vector3(0, 0, 1), [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
+	[Vector3i(0, 1, 0), Vector3(0, 0, -1), [[1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]]],
+	[Vector3i(0, 0, 1), Vector3(0, 1, 0), [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]],
+	[Vector3i(0, 0, -1), Vector3(0, -1, 0), [[0, 1, 0], [1, 1, 0], [1, 0, 0], [0, 0, 0]]],
+]
+
+
+func _add_quad(
+	verts: PackedVector3Array,
+	norms: PackedVector3Array,
+	cols: PackedColorArray,
+	v0: Vector3,
+	v1: Vector3,
+	v2: Vector3,
+	v3: Vector3,
+	n: Vector3,
+	col: Color
+) -> void:
+	# Enforce Godot 4 clockwise outward front-face winding.
+	if (v1 - v0).cross(v2 - v0).dot(n) > 0.0:
+		var tmp := v1
+		v1 = v3
+		v3 = tmp
+	verts.append(v0)
+	verts.append(v1)
+	verts.append(v2)
+	verts.append(v0)
+	verts.append(v2)
+	verts.append(v3)
+	for _i in 6:
+		norms.append(n)
+		cols.append(col)
+
+
+func _build_cube_mesh(grid: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var has_alpha := false
+	for v in range(8):
+		var row: Array = grid[v]
+		for u in range(8):
+			var col := Color.from_string(str(row[u]), Color.MAGENTA).srgb_to_linear()
+			if col.a < 0.999:
+				has_alpha = true
+			var u0 := float(u) - 4.0
+			var u1 := u0 + 1.0
+			var rx0 := 3.0 - float(u)
+			var rx1 := rx0 + 1.0
+			var y0 := 7.0 - float(v)
+			var y1 := y0 + 1.0
+			var vz0 := float(v) - 4.0
+			var vz1 := vz0 + 1.0
+			var rz0 := 3.0 - float(v)
+			var rz1 := rz0 + 1.0
+
+			# +Z front (upright)
+			_add_quad(verts, norms, cols,
+				Vector3(u0, y1, 4.0), Vector3(u1, y1, 4.0), Vector3(u1, y0, 4.0), Vector3(u0, y0, 4.0),
+				Vector3(0.0, 0.0, 1.0), col)
+			# -Z back (upright)
+			_add_quad(verts, norms, cols,
+				Vector3(rx1, y1, -4.0), Vector3(rx0, y1, -4.0), Vector3(rx0, y0, -4.0), Vector3(rx1, y0, -4.0),
+				Vector3(0.0, 0.0, -1.0), col)
+			# +X right (upright)
+			_add_quad(verts, norms, cols,
+				Vector3(4.0, y1, rz1), Vector3(4.0, y1, rz0), Vector3(4.0, y0, rz0), Vector3(4.0, y0, rz1),
+				Vector3(1.0, 0.0, 0.0), col)
+			# -X left (upright)
+			_add_quad(verts, norms, cols,
+				Vector3(-4.0, y1, u0), Vector3(-4.0, y1, u1), Vector3(-4.0, y0, u1), Vector3(-4.0, y0, u0),
+				Vector3(-1.0, 0.0, 0.0), col)
+			# +Y top
+			_add_quad(verts, norms, cols,
+				Vector3(u0, 8.0, vz0), Vector3(u1, 8.0, vz0), Vector3(u1, 8.0, vz1), Vector3(u0, 8.0, vz1),
+				Vector3(0.0, 1.0, 0.0), col)
+			# -Y bottom
+			_add_quad(verts, norms, cols,
+				Vector3(u0, 0.0, rz1), Vector3(u1, 0.0, rz1), Vector3(u1, 0.0, rz0), Vector3(u0, 0.0, rz0),
+				Vector3(0.0, -1.0, 0.0), col)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	if has_alpha:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _build_voxel_mesh(cells: Array, width: float) -> ArrayMesh:
+	var occ := {}
+	for cell in cells:
+		occ[Vector3i(int(cell[0]), int(cell[1]), int(cell[2]))] = true
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var has_alpha := false
+	var hw := width * 0.5
+	for cell in cells:
+		var x := int(cell[0])
+		var y := int(cell[1])
+		var z := int(cell[2])
+		var col := Color.from_string(str(cell[3]), Color.MAGENTA).srgb_to_linear()
+		if col.a < 0.999:
+			has_alpha = true
+		var key := Vector3i(x, y, z)
+		for d in DIRS:
+			if occ.has(key + d[0]):
+				continue
+			var n: Vector3 = d[1]
+			var q: Array = d[2]
+			var v0 := Vector3(x + q[0][0] - hw, z + q[0][2], -(y + q[0][1]))
+			var v1 := Vector3(x + q[1][0] - hw, z + q[1][2], -(y + q[1][1]))
+			var v2 := Vector3(x + q[2][0] - hw, z + q[2][2], -(y + q[2][1]))
+			var v3 := Vector3(x + q[3][0] - hw, z + q[3][2], -(y + q[3][1]))
+			verts.append(v0)
+			verts.append(v2)
+			verts.append(v1)
+			verts.append(v0)
+			verts.append(v3)
+			verts.append(v2)
+			for _i in 6:
+				norms.append(n)
+				cols.append(col)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	if has_alpha:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _initialize() -> void:
+	var manifest = JSON.parse_string(FileAccess.get_file_as_string("res://manifest.json"))
+	if manifest == null or typeof(manifest) != TYPE_DICTIONARY:
+		push_error("Invalid manifest.json")
+		quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://packed"))
+	var count := 0
+	for item_name in manifest:
+		var entry: Dictionary = manifest[item_name]
+		var kind: String = str(entry["kind"])
+		var mesh: ArrayMesh
+		if kind == "cube":
+			mesh = _build_cube_mesh(entry["grid"])
+			mesh.set_meta("terrain_block_drop", true)
+		else:
+			mesh = _build_voxel_mesh(entry["cells"], float(entry["width"]))
+			if kind == "platform":
+				mesh.set_meta("terrain_platform_drop", true)
+		mesh.resource_name = str(item_name)
+		var icon_path := "res://%s" % str(entry["icon"])
+		var image := Image.load_from_file(icon_path)
+		if image == null or image.is_empty():
+			push_error("Missing icon for %s: %s" % [str(item_name), icon_path])
+			quit(1)
+			return
+		mesh.set_meta("inventory_icon", ImageTexture.create_from_image(image))
+		var err := ResourceSaver.save(
+			mesh, "res://packed/%s.res" % str(item_name), ResourceSaver.FLAG_COMPRESS
+		)
+		if err != OK:
+			push_error("Failed saving %s (%d)" % [str(item_name), err])
+			quit(1)
+			return
+		count += 1
+	print("Packed ", count, " terrain block/platform/item drop meshes")
+	quit(0)

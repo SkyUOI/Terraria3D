@@ -91,6 +91,26 @@ func test_jellyfish_ai018_swim_charge_out_of_water_and_shock() -> void:
 	assert_float(float(jelly.JellyfishVelocityPx.x)).is_equal_approx(0.02, 0.001)
 	assert_float(float(jelly.JellyfishVelocityPx.y)).is_equal_approx(-0.01, 0.001)
 
+	# Honey (type 3) is also wet in vanilla: drift and wet-player charge work there.
+	var honey_center: Vector3 = water_center + Vector3(50.0, 0.0, 0.0)
+	world.FluidSystem.AddFluidBox("TestJellyHoney", 3, honey_center, Vector3(20.0, 10.0, 20.0))
+	jelly.global_position = honey_center
+	player.global_position = honey_center + Vector3(100.0, 0.0, 0.0)
+	jelly.ResetJellyfishStateForTest()
+	jelly.SetJellyfishFacingForTest(1.0, 0.0)
+	jelly.AdvanceJellyfishForTest(1)
+	assert_bool(bool(jelly.JellyfishChasingPlayer)).is_false()
+	assert_float(float(jelly.JellyfishVelocityPx.x)).override_failure_message(
+		"Honey wet drift should add +0.02/tick, not dry fall gravity").is_equal_approx(0.02, 0.001)
+	assert_float(float(jelly.JellyfishVelocityPx.y)).is_equal_approx(-0.01, 0.001)
+	player.global_position = honey_center + Vector3(3.0, -0.8, 0.0)
+	jelly.ResetJellyfishStateForTest()
+	jelly.SetJellyfishFacingForTest(1.0, 0.0)
+	jelly.AdvanceJellyfishForTest(1)
+	assert_bool(bool(jelly.JellyfishChasingPlayer)).override_failure_message(
+		"Player wet in honey should trigger Jellyfish charge").is_true()
+	assert_float(float(jelly.JellyfishVelocityPx.x)).is_equal_approx(7.0, 0.001)
+
 	# Outside water: gravity -0.2 down and BobDirection=1.
 	jelly.global_position = water_center + Vector3(0.0, 100.0, 0.0)
 	jelly.ResetJellyfishStateForTest()

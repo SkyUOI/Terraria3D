@@ -39,7 +39,8 @@ public partial class SpecialEquipmentController
         float SideOffset,
         float Height,
         float AnimFps,
-        float Phase);
+        float Phase,
+        bool EmitsLight = false);
 
     private sealed class VanillaPetRuntime
     {
@@ -49,6 +50,7 @@ public partial class SpecialEquipmentController
         public float FrameClock;
         public int Frame;
         public bool Active;
+        public OmniLight3D? Light;
         public readonly List<Vector3> History = [];
     }
 
@@ -80,6 +82,31 @@ public partial class SpecialEquipmentController
         new("MartianPetItem", 899, 14, 52f, VanillaPetMode.Ground, 1.05f, 0f, 9f, 5.1f),
         new("DD2OgrePetItem", 900, 14, 78f, VanillaPetMode.Ground, -1.25f, 0f, 8f, 5.4f),
         new("QueenSlimePetItem", 934, 12, 38f, VanillaPetMode.Ground, 1.05f, 0f, 9f, 5.8f),
+        // Vanilla non-boss pet items (Item.cs buffType + shoot -> Projectile AI_026).
+        // Item 1170 Nectar -> Projectile 198 Baby Hornet (Buff 51), 4 frames.
+        new("Nectar", 198, 4, 36f, VanillaPetMode.Hover, -1.35f, 1.35f, 10f, 6.2f),
+        // Item 1180 Parrot Cracker -> Projectile 208 Pet Parrot (Buff 54), 5 frames.
+        new("ParrotCracker", 208, 5, 44f, VanillaPetMode.Hover, 1.15f, 1.20f, 9f, 6.5f),
+        // Item 1183 Wisp in a Bottle -> Projectile 211 Wisp (Buff 57), 10 frames, light pet.
+        new("WispinaBottle", 211, 10, 40f, VanillaPetMode.Hover, -0.80f, 1.45f, 10f, 6.8f, true),
+        // Item 1242 Amber Mosquito -> Projectile 236 Baby Dinosaur (Buff 61), 13 frames.
+        new("AmberMosquito", 236, 13, 68f, VanillaPetMode.Ground, 1.95f, 0f, 8f, 7.1f),
+        // Item 1311 Eye Spring -> Projectile 268 Eyeball Spring (Buff 65), 8 frames.
+        new("EyeSpring", 268, 8, 58f, VanillaPetMode.Ground, -1.75f, 0f, 9f, 7.4f),
+        // Item 1312 Toy Sled -> Projectile 269 Baby Snowman (Buff 66), 7 frames.
+        new("ToySled", 269, 7, 50f, VanillaPetMode.Ground, 0.70f, 0f, 8f, 7.7f),
+        // Item 1799 Magical Pumpkin Seed -> Projectile 314 Squashling (Buff 82), 13 frames.
+        new("MagicalPumpkinSeed", 314, 13, 44f, VanillaPetMode.Ground, -0.70f, 0f, 9f, 8.0f),
+        // Item 1810 Unlucky Yarn -> Projectile 319 Black Cat (Buff 84), 11 frames.
+        new("UnluckyYarn", 319, 11, 46f, VanillaPetMode.Ground, -1.85f, 0f, 8f, 8.3f),
+        // Item 1927 Dog Whistle -> Projectile 334 Puppy (Buff 91), 11 frames.
+        new("DogWhistle", 334, 11, 40f, VanillaPetMode.Ground, 1.05f, 0f, 9f, 8.6f),
+        // Item 2587 Beguiling Lyre (project internal key TartarSauce) -> Projectile 398 Faun (Buff 136), 11 frames.
+        new("TartarSauce", 398, 11, 52f, VanillaPetMode.Ground, 2.15f, 0f, 8f, 8.9f),
+        // Item 3628 Companion Cube -> Projectile 653 Companion Cube (Buff 191), 1 frame.
+        new("CompanionCube", 653, 1, 34f, VanillaPetMode.Hover, 0.95f, 1.10f, 1f, 9.2f),
+        // Item 4605 Bedazzled Nectar -> Projectile 817 Glittery Butterfly (Buff 260), 18 frames.
+        new("BedazzledNectar", 817, 18, 32f, VanillaPetMode.Hover, -0.55f, 1.95f, 12f, 9.5f),
     ];
 
     private void SetupVanillaPets()
@@ -112,6 +139,20 @@ public partial class SpecialEquipmentController
                 sprite.TopLevel = true;
                 sprite.SetProcess(false);
                 runtime.Sprites.Add(sprite);
+            }
+            if (spec.EmitsLight && runtime.Sprites.Count > 0)
+            {
+                var light = new OmniLight3D
+                {
+                    Name = $"VanillaPetLight_{spec.ProjectileId}",
+                    LightColor = new Color(0.55f, 0.9f, 1.0f),
+                    LightEnergy = 1.8f,
+                    OmniRange = 8.5f,
+                    ShadowEnabled = false,
+                    Visible = false,
+                };
+                runtime.Sprites[0].AddChild(light);
+                runtime.Light = light;
             }
             _vanillaPets.Add(runtime);
         }
@@ -150,6 +191,10 @@ public partial class SpecialEquipmentController
     {
         if (Player == null || !GodotObject.IsInstanceValid(Player) || Player.IsDead) return false;
         if (!Player.Equipment.Pet.IsEmpty && Player.Equipment.Pet.ItemId == itemId) return true;
+        if (itemId == "WispinaBottle" &&
+            ((!Player.Equipment.LightPet.IsEmpty && Player.Equipment.LightPet.ItemId == itemId) ||
+             Player.Equipment.HasAccessory(itemId)))
+            return true;
         if (Player.Inventory.HasItem(itemId, 1)) return true;
         return itemId == "Seedling" && Player.Equipment.HasAccessory("Seedling");
     }
@@ -201,6 +246,7 @@ public partial class SpecialEquipmentController
             sprite.ShowFrame(runtime.Spec.Mode == VanillaPetMode.Segment
                 ? Math.Max(0, i) : 0);
         }
+        if (runtime.Light != null) runtime.Light.Visible = false;
     }
 
     private Vector3 VanillaPetTargetPoint(VanillaPetRuntime runtime, bool includeBob)
@@ -251,6 +297,7 @@ public partial class SpecialEquipmentController
             if (sprite == null) continue;
             sprite.Visible = true;
         }
+        if (runtime.Light != null) runtime.Light.Visible = true;
         runtime.Frame = 0;
         runtime.FrameClock = 0f;
         runtime.History.Clear();
@@ -438,4 +485,13 @@ public partial class SpecialEquipmentController
         var r = FindVanillaPet(itemId);
         return r != null && r.Spec.Mode == VanillaPetMode.Segment ? r.Sprites.Count : 1;
     }
+
+    public bool VanillaPetHasLightForTest(string itemId) =>
+        FindVanillaPet(itemId)?.Light != null;
+
+    public bool VanillaPetLightVisibleForTest(string itemId) =>
+        FindVanillaPet(itemId)?.Light?.Visible == true;
+
+    public float VanillaPetLightEnergyForTest(string itemId) =>
+        FindVanillaPet(itemId)?.Light?.LightEnergy ?? 0f;
 }

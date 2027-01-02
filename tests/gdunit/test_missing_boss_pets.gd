@@ -101,7 +101,7 @@ func test_all_missing_pet_items_activate_authentic_sprites_and_hide() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var spec = player.SpecialEquip
-	assert_int(int(spec.VanillaPetCountForTest)).is_equal(19)
+	assert_int(int(spec.VanillaPetCountForTest)).is_equal(31)
 	for item_id in PET_CASES:
 		var row: Dictionary = PET_CASES[item_id]
 		assert_bool(ResourceLoader.exists("res://resources/images/%s.png" % str(row["sprite"]))).override_failure_message(

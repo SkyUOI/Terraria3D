@@ -246,6 +246,20 @@ public partial class GraniteFlyerAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void FindFrameCase483RotationAndModelRollRule()
+    {
+        // Normal states assign rotation = velocity.X * 0.1.
+        AssertFloat(Enemy.NextGraniteFlyerRotation(1f, 0.7f, 2f)).IsEqualApprox(0.2f, 0.0001f);
+        AssertFloat(Enemy.NextGraniteFlyerRotation(0f, 0.7f, -3f)).IsEqualApprox(-0.3f, 0.0001f);
+        // Expert invulnerable ai[0] == -1 accumulates velocity.X * 0.2.
+        AssertFloat(Enemy.NextGraniteFlyerRotation(-1f, 0.5f, 2f)).IsEqualApprox(0.9f, 0.0001f);
+        AssertFloat(Enemy.NextGraniteFlyerRotation(-1f, 0.9f, -1f)).IsEqualApprox(0.7f, 0.0001f);
+        var state = new Enemy.GraniteFlyerAi091State();
+        AssertFloat(state.RotationRadians).IsEqual(0f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void ExpertJustHitInvulnerableFallAndNoTileCollideState()
     {
         // Classic or non-zero Expert roll never enters invulnerable state -1.

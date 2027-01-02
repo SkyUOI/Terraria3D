@@ -48,6 +48,8 @@ public partial class Enemy
     public const float GraniteFlyerWidthPx = 20f;
     public const float GraniteFlyerHeightPx = 30f;
     public const float GraniteFlyerSolidInflationPx = 10f;
+    public const float GraniteFlyerNormalRotationScale = 0.1f;
+    public const float GraniteFlyerInvulnerableRotationScale = 0.2f;
 
     public struct GraniteFlyerAi091State
     {
@@ -61,6 +63,7 @@ public partial class Enemy
         public bool GravityThisTick;
         public bool InvulnerableThisTick;
         public bool SkipMovementThisTick;
+        public float RotationRadians;
     }
 
     public struct GraniteFlyerAi091StepContext
@@ -99,6 +102,7 @@ public partial class Enemy
     public float GraniteFlyerAi3 => _graniteFlyerState.Ai3;
     public float GraniteFlyerLocalAi0 => _graniteFlyerState.LocalAi0;
     public Vector3 GraniteFlyerVelocityPx => _graniteFlyerState.VelocityPx;
+    public float GraniteFlyerRotationRadians => _graniteFlyerState.RotationRadians;
 
     /// <summary>Test hook: -1 uses the vanilla random roll; 0..5 forces the Expert hit roll.</summary>
     public int GraniteFlyerExpertRollOverride { get; set; } = -1;
@@ -121,6 +125,16 @@ public partial class Enemy
             Ai.SetProcess(false);
         }
     }
+
+    /// <summary>
+    /// Vanilla FindFrame case 483 (NPC.cs 62714-62740): during Expert hit
+    /// invulnerability (ai[0]==-1) rotation accumulates velocity.X*0.2 per
+    /// tick; otherwise it is assigned velocity.X*0.1.
+    /// </summary>
+    public static float NextGraniteFlyerRotation(float ai0, float previousRotation,
+        float velocityXPx) => ai0 == -1f
+        ? previousRotation + velocityXPx * GraniteFlyerInvulnerableRotationScale
+        : velocityXPx * GraniteFlyerNormalRotationScale;
 
     /// <summary>One fixed 60 Hz AI_091 tick (pure).</summary>
     public static GraniteFlyerAi091State StepGraniteFlyerAi091State(
@@ -465,38 +479,59 @@ public partial class Enemy
         var ctx = BuildGraniteFlyerContext(target, targetAvailable, expert, justHit, roll);
         _graniteFlyerState = StepGraniteFlyerAi091State(_graniteFlyerState, ctx);
         DamageImmune = _graniteFlyerState.InvulnerableThisTick;
-        if (_graniteFlyerState.SkipMovementThisTick) return;
+        // NPC.UpdateNPC zeroes tiny horizontal velocity after AI() even when
+        // AI_091 returned early.
+        if (Mathf.Abs(_graniteFlyerState.VelocityPx.X) < 0.005f)
+            _graniteFlyerState.VelocityPx.X = 0f;
+        if (Mathf.Abs(_graniteFlyerState.VelocityPx.Z) < 0.005f)
+            _graniteFlyerState.VelocityPx.Z = 0f;
         if (_graniteFlyerState.NoTileCollideThisTick)
         {
             GlobalPosition += _graniteFlyerState.VelocityPx * GraniteFlyerPixel;
-            return;
         }
-        var collision = MoveAndCollide(_graniteFlyerState.VelocityPx * GraniteFlyerPixel);
-        _graniteFlyerPrevCollideX = false;
-        _graniteFlyerPrevCollideY = false;
-        if (collision == null) return;
-        Vector3 normal = collision.GetNormal();
-        if (Mathf.Abs(normal.Y) > 0.5f)
+        else
         {
-            if ((normal.Y > 0f && _graniteFlyerState.VelocityPx.Y < 0f) ||
-                (normal.Y < 0f && _graniteFlyerState.VelocityPx.Y > 0f))
+            // Vanilla AI() return only exits AI(); UpdateNPC still runs
+            // UpdateCollision/movement and clears collideX/collideY each tick.
+            var collision = MoveAndCollide(_graniteFlyerState.VelocityPx * GraniteFlyerPixel);
+            _graniteFlyerPrevCollideX = false;
+            _graniteFlyerPrevCollideY = false;
+            if (collision != null)
             {
-                _graniteFlyerState.VelocityPx.Y = 0f;
-                _graniteFlyerPrevCollideY = true;
+                Vector3 normal = collision.GetNormal();
+                if (Mathf.Abs(normal.Y) > 0.5f)
+                {
+                    if ((normal.Y > 0f && _graniteFlyerState.VelocityPx.Y < 0f) ||
+                        (normal.Y < 0f && _graniteFlyerState.VelocityPx.Y > 0f))
+                    {
+                        _graniteFlyerState.VelocityPx.Y = 0f;
+                        _graniteFlyerPrevCollideY = true;
+                    }
+                }
+                else
+                {
+                    Vector3 flatNormal = new(normal.X, 0f, normal.Z);
+                    if (flatNormal.LengthSquared() > 0.01f)
+                    {
+                        flatNormal = flatNormal.Normalized();
+                        float into = _graniteFlyerState.VelocityPx.X * flatNormal.X +
+                            _graniteFlyerState.VelocityPx.Z * flatNormal.Z;
+                        if (into < 0f)
+                        {
+                            _graniteFlyerState.VelocityPx.X -= into * flatNormal.X;
+                            _graniteFlyerState.VelocityPx.Z -= into * flatNormal.Z;
+                            _graniteFlyerPrevCollideX = true;
+                        }
+                    }
+                }
             }
-            return;
         }
-        Vector3 flatNormal = new(normal.X, 0f, normal.Z);
-        if (flatNormal.LengthSquared() <= 0.01f) return;
-        flatNormal = flatNormal.Normalized();
-        float into = _graniteFlyerState.VelocityPx.X * flatNormal.X +
-            _graniteFlyerState.VelocityPx.Z * flatNormal.Z;
-        if (into < 0f)
-        {
-            _graniteFlyerState.VelocityPx.X -= into * flatNormal.X;
-            _graniteFlyerState.VelocityPx.Z -= into * flatNormal.Z;
-            _graniteFlyerPrevCollideX = true;
-        }
+        // Vanilla FindFrame case 483 (NPC.cs 62714-62740) runs every tick after
+        // collision with the finalized velocity.
+        _graniteFlyerState.RotationRadians = NextGraniteFlyerRotation(
+            _graniteFlyerState.Ai0, _graniteFlyerState.RotationRadians,
+            _graniteFlyerState.VelocityPx.X);
+        _model3d?.SetRollRadians(-_graniteFlyerState.RotationRadians);
     }
 
     public void ResetGraniteFlyerStateForTest()
@@ -508,6 +543,7 @@ public partial class Enemy
         _graniteFlyerJustHit = false;
         GraniteFlyerExpertRollOverride = -1;
         DamageImmune = false;
+        _model3d?.SetRollRadians(0f);
     }
 
     public void SetGraniteFlyerStateForTest(float ai0, Vector3 velocityPx, float ai1 = 0f,

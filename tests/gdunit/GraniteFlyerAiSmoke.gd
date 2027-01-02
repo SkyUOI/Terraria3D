@@ -63,6 +63,9 @@ func test_granite_flyer_ai091_line_of_sight_chase_and_expert_hit_invulnerability
 	if sprite != null:
 		assert_str(str(sprite.SpriteName)).is_equal("NPC_483")
 		assert_int(int(sprite.TotalFrames)).is_equal(22)
+	var model = flyer.get_node_or_null("Enemy3dModel")
+	assert_object(model).override_failure_message(
+		"GraniteFlyer missing 3D model for FindFrame rotation").is_not_null()
 
 	# Open-air player 96 px right at center height: tick 1 switches 0 -> 1
 	# and returns without moving; tick 2 homes with desired 2+96/200 divided by 50.
@@ -80,6 +83,29 @@ func test_granite_flyer_ai091_line_of_sight_chase_and_expert_hit_invulnerability
 	assert_float(float(flyer.GraniteFlyerVelocityPx.x)).override_failure_message(
 		"Chase desired speed at 96 px should be (2+96/200)/50 = 0.0496 px/tick").is_equal_approx(0.0496, 0.002)
 	assert_float(flyer.global_position.x).is_greater(pos0.x)
+	assert_float(float(flyer.GraniteFlyerRotationRadians)).override_failure_message(
+		"FindFrame 483 normal rotation should be velocity.X * 0.1").is_equal_approx(0.00496, 0.0003)
+	if model != null:
+		assert_float(model.rotation.z).override_failure_message(
+			"GraniteFlyer model roll should mirror -RotationRadians").is_equal_approx(-0.00496, 0.0003)
+
+	# Vanilla AI() return only exits AI(); UpdateNPC still moves/collides and
+	# FindFrame still sets rotation. State 0 -> 1 early return must move +1 px/tick.
+	flyer.global_position = arena
+	flyer.ResetGraniteFlyerStateForTest()
+	flyer.SetGraniteFlyerStateForTest(0.0, Vector3(1.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0)
+	flyer.AdvanceGraniteFlyerForTest(1)
+	assert_float(float(flyer.GraniteFlyerAi0)).is_equal(1.0)
+	assert_float(flyer.global_position.x - arena.x).override_failure_message(
+		"Early-return tick must still integrate UpdateNPC movement").is_equal_approx(0.03125, 0.001)
+	assert_float(float(flyer.GraniteFlyerRotationRadians)).override_failure_message(
+		"Early-return tick still runs FindFrame rotation").is_equal_approx(0.1, 0.001)
+	if model != null:
+		assert_float(model.rotation.z).is_equal_approx(-0.1, 0.001)
+	flyer.ResetGraniteFlyerStateForTest()
+	assert_float(float(flyer.GraniteFlyerRotationRadians)).is_equal(0.0)
+	if model != null:
+		assert_float(model.rotation.z).is_equal(0.0)
 
 	# Classic justHit never starts the Expert invulnerability fall.
 	flyer.ResetGraniteFlyerStateForTest()

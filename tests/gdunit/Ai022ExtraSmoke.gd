@@ -205,6 +205,8 @@ func test_pixie_floaty_gross_ghost_and_reaper_ai022() -> void:
 		assert_bool(bool(reaper.Ai022Idle)).override_failure_message(
 			"Reaper outside eclipse should set idle flag31").is_true()
 		assert_float(float(reaper.Ai022Cycle)).is_equal(0.0)
+		# All AI_022 kinds run CheckActive clock: awake near player => 749.
+		assert_int(int(reaper.AiDespawnTimeLeft)).is_equal(749)
 		# During eclipse Reaper runs the normal anchor cycle.
 		world.WorldEvents.HardmodeOverrideForTest = 1
 		assert_bool(world.WorldEvents.StartEclipse()).is_true()
@@ -216,5 +218,12 @@ func test_pixie_floaty_gross_ghost_and_reaper_ai022() -> void:
 		reaper.AdvanceAi022ForTest(1)
 		assert_bool(bool(reaper.Ai022Idle)).is_false()
 		assert_float(float(reaper.Ai022Cycle)).is_equal(1.0)
+		# Move outside active 126wu with timeLeft<=0 -> Reaper is removed.
+		player.global_position = reaper.global_position + Vector3(140.0, 0.0, 0.0)
+		reaper.SetAiDespawnClockForTest(0, true)
+		reaper.AdvanceAi022ForTest(1)
+		assert_bool(bool(reaper.AiDespawnRemoved)).override_failure_message(
+			"Reaper outside active range with timeLeft<=0 must despawn").is_true()
+		assert_bool(reaper.is_queued_for_deletion()).is_true()
 
 	await Helper.dispose_world(self, world)

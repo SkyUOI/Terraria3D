@@ -862,7 +862,8 @@ public partial class Enemy
 
     private void FinalizeAi022Despawn(Player? target)
     {
-        if (_ai022Kind is not (Ai022Kind.Ghost or Ai022Kind.Poltergeist)) return;
+        // Vanilla CheckActive applies to every AI_022 type; only Ghost/Poltergeist
+        // branches set EncourageDespawn, the rest age out of active range normally.
         if (_ai022State.EncourageDespawn) EncourageAiDespawn(10);
         StepAiDespawnClock(target);
     }

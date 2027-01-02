@@ -39,6 +39,7 @@ public partial class Npc
     private int _ai007BaseDefense;
     private int _ai007AppliedCombatBooks;
     private Npc? _ai007HealTargetCandidate;
+    private int _ai007FriendlyRegen;
     private bool _ai007ShimmerImmuneActive;
     private Ai007Town.DangerScanResult _ai007LastDangerScan;
     private readonly List<Ai007Town.ThreatCandidate> _ai007ThreatCandidates = new();
@@ -78,6 +79,7 @@ public partial class Npc
     public int Ai007CombatBooksApplied => _ai007AppliedCombatBooks;
     public float Ai007CombatDamageScale { get; private set; } = 1f;
     public float Ai007CombatChanceScale { get; private set; } = 2f;
+    public int Ai007FriendlyRegenHeals { get; private set; }
     public bool Ai007AttackSwingActive => _ai007State.AttackSwingActive;
     public Npc? Ai007SocialPartnerCandidate => _ai007SocialPartnerCandidate;
     public Npc? Ai007SocialPartnerNonPetCandidate =>
@@ -285,7 +287,9 @@ public partial class Npc
         if (Mathf.Abs(GlobalPosition.Z - _ai007ZLock) > 0.001f)
             _ai007ZLock = GlobalPosition.Z;
         var main = Player?.MainScene;
-        ApplyAi007CombatBookStats(main);
+        TickTownBuffTimers(1f / 60f);
+        ApplyAi007ProgressionStats(main);
+        TickAi007FriendlyRegen();
         if (ShimmerTownNpcIds.ContainsKey(TypeId))
             _shimmerTransformCooldown = 2f;
         if (_ai007State.Ai0 == 25f)
@@ -573,16 +577,10 @@ public partial class Npc
         ctx.ThreatLeftReachable = dangerScan.LeftReachable;
         ctx.ThreatRightReachable = dangerScan.RightReachable;
         ctx.ThreatNearestAbsDxPx = dangerScan.NearestAbsDxPx;
-        ctx.CombatDamageScale = 1f;
-        ctx.CombatAttackChanceScale = 2f;
-        Ai007ComputeCombatScales(main, out float damageScale,
-            out float chanceScale);
-        ctx.CombatDamageScale = damageScale;
-        ctx.CombatAttackChanceScale = chanceScale;
-        Ai007CombatDamageScale = damageScale;
-        Ai007CombatChanceScale = chanceScale;
+        ctx.CombatDamageScale = Ai007CombatDamageScale;
+        ctx.CombatAttackChanceScale = Ai007CombatChanceScale;
         ctx.TownNpcDifficultyMultiplier =
-            Ai007TownNpcDifficultyMultiplier(main?.WorldDifficulty);
+            Ai007Town.TownNpcDamageMultiplier(main?.WorldDifficulty);
         ctx.GivenNameIsAndrew = string.Equals(GivenName, "Andrew",
             StringComparison.Ordinal);
         ctx.HardMode = main?.IsHardmode == true;
@@ -995,19 +993,69 @@ public partial class Npc
             "PicnicTable" or "PicnicBlanket" or "TrainingDummy" or
             "TargetDummy";
 
-    private void ApplyAi007CombatBookStats(Main? main)
+    /// <summary>
+    /// Vanilla AI_007_TownEntities 44801-44948: every tick recompute max life,
+    /// defense, damage multiplier and attack-chance multiplier from Combat
+    /// Books, all downed bosses, Hardmode, Skyblock lowTiles, Cyborg 209,
+    /// Tipsy and Dryad's Blessing (buff 165).
+    /// </summary>
+    private void ApplyAi007ProgressionStats(Main? main)
     {
         if (Health == null || !_ai007StatsBaseCaptured) return;
-        int books = (main?.CombatBookUsed == true ? 1 : 0) +
-            (main?.CombatBookVolumeTwoUsed == true ? 1 : 0);
-        if (books == _ai007AppliedCombatBooks) return;
-        bool wasFull = Health.CurrentHealth >= Health.MaxHealth;
-        Health.MaxHealth = _ai007BaseMaxHealth + 250 * books;
-        Health.Defense = _ai007BaseDefense + 8 * books;
-        if (wasFull) Health.CurrentHealth = Health.MaxHealth;
-        else if (Health.CurrentHealth > Health.MaxHealth)
+        int baseDefense = _ai007Profile.NpcId == 441 &&
+            string.Equals(GivenName, "Andrew", StringComparison.Ordinal)
+                ? 200
+                : _ai007BaseDefense;
+        var ctx = Ai007Town.BuildWorldProgressionContext(main,
+            _ai007Profile.NpcId, _ai007BaseMaxHealth, baseDefense,
+            DryadWardActive, TipsyActive);
+        var stats = Ai007Town.ComputeProgressionStats(in ctx);
+        int oldMax = Health.MaxHealth;
+        bool wasFull = Health.CurrentHealth >= oldMax;
+        Health.MaxHealth = stats.MaxHealth;
+        Health.Defense = stats.Defense;
+        if (stats.MaxHealth > oldMax && wasFull)
+            Health.CurrentHealth = stats.MaxHealth;
+        else if (Health.CurrentHealth > stats.MaxHealth)
+            Health.CurrentHealth = stats.MaxHealth;
+        if (_ai007Profile.NpcId == 20 && WorldPlan.InfectedSeed)
+        {
+            Immortal = true;
+            Health.Defense = 99999;
             Health.CurrentHealth = Health.MaxHealth;
-        _ai007AppliedCombatBooks = books;
+        }
+        else if (Immortal && _ai007Profile.NpcId == 20)
+        {
+            Immortal = false;
+        }
+        _ai007AppliedCombatBooks =
+            (main?.CombatBookUsed == true ? 1 : 0) +
+            (main?.CombatBookVolumeTwoUsed == true ? 1 : 0);
+        Ai007CombatDamageScale = stats.DamageScale;
+        Ai007CombatChanceScale = stats.ChanceScale;
+    }
+
+    /// <summary>
+    /// Vanilla NPC.CheckLifeRegen (77631-77654): town NPCs slowly heal while
+    /// below max life; Dryad's Blessing adds +10 and Guide/Cyborg have
+    /// type bonuses. Every 181 accumulated points heals 1 life.
+    /// </summary>
+    private void TickAi007FriendlyRegen()
+    {
+        if (Health == null || IsDead ||
+            Health.CurrentHealth >= Health.MaxHealth) return;
+        int num = 1;
+        if (DryadWardActive) num += 10;
+        if (_ai007Profile.NpcId == 22) num += 5;
+        if (_ai007Profile.NpcId == 209) num += 9;
+        _ai007FriendlyRegen += num;
+        if (_ai007FriendlyRegen > 180)
+        {
+            _ai007FriendlyRegen = 0;
+            Health.CurrentHealth = Math.Min(Health.MaxHealth,
+                Health.CurrentHealth + 1);
+            Ai007FriendlyRegenHeals++;
+        }
     }
 
     private Terraria3D.PlacedHouseItem? FindAi007Chair(Main main,
@@ -1207,53 +1255,6 @@ public partial class Npc
         typeId is "AngryBones" or "DarkCaster" or "BoneSerpent" or
             "Skeletron" or "SkeletronHead" or "SkeletronHand" or
             "SkeletronPrime";
-
-    private static void Ai007ComputeCombatScales(Main? main,
-        out float damageScale, out float chanceScale)
-    {
-        float ds = 1f;
-        float cs = 2f;
-        damageScale = ds;
-        chanceScale = cs;
-        if (main == null) return;
-        bool Down(string id) => main.IsBossDefeated(id);
-        void Add(float cp, float dp)
-        {
-            cs *= cp;
-            ds += dp;
-        }
-        if (main.CombatBookUsed) Add(0.8f, 0.25f);
-        if (main.CombatBookVolumeTwoUsed) Add(0.8f, 0.25f);
-        if (Down("KingSlime")) Add(0.985f, 0.05f);
-        if (Down("EyeOfCthulhu")) Add(0.985f, 0.05f);
-        if (Down("Deerclops")) Add(0.985f, 0.1f);
-        if (Down("BrainOfCthulhu") || Down("EaterOfWorlds"))
-            Add(0.985f, 0.1f);
-        if (Down("Skeletron")) Add(0.985f, 0.1f);
-        if (Down("QueenBee")) Add(0.985f, 0.1f);
-        if (main.IsHardmode) Add(0.985f, 0.4f);
-        if (Down("QueenSlime")) Add(0.985f, 0.15f);
-        if (Down("TheDestroyer")) Add(0.985f, 0.15f);
-        if (Down("TheTwins")) Add(0.985f, 0.15f);
-        if (Down("SkeletronPrime")) Add(0.985f, 0.15f);
-        if (Down("Plantera")) Add(0.985f, 0.15f);
-        if (Down("EmpressOfLight")) Add(0.985f, 0.15f);
-        if (Down("DukeFishron")) Add(0.985f, 0.15f);
-        if (Down("Golem")) Add(0.985f, 0.15f);
-        if (Down("LunaticCultist")) Add(0.985f, 0.15f);
-        damageScale = ds;
-        chanceScale = cs;
-    }
-
-    private static float Ai007TownNpcDifficultyMultiplier(string? difficulty) =>
-        difficulty switch
-        {
-            "Journey" => 2f,
-            "Expert" => 1.5f,
-            "Master" => 1.75f,
-            "Legendary" => 2f,
-            _ => 1f,
-        };
 
     private static void Ai007TargetExtentsPx(Node3D target,
         out float widthPx, out float heightPx)

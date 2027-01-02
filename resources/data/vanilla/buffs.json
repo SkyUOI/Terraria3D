@@ -832,6 +832,15 @@
       "category": "Buff",
       "defaultDuration": 0,
       "cancelable": false
+    },
+    "DryadsWard": {
+      "name": "Dryad's Blessing",
+      "category": "Buff",
+      "defaultDuration": 2,
+      "effects": {
+        "healthRegenPerSec": 3,
+        "defenseBonus": 8
+      }
     }
   }
 }

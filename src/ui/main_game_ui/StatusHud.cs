@@ -79,6 +79,7 @@ public partial class MainGameUi
         ["RainbowBoulderPet"] = (382, "RainbowBoulderPet"),
         ["Warmth"] = (124, "Warmth"),
         ["Thorns"] = (14, "Thorns"),
+        ["DryadsWard"] = (165, "DryadsWard"),
         ["Titan"] = (108, "Titan"),
         ["Inferno"] = (116, "Inferno"),
         ["IceBarrier"] = (62, "IceBarrier"),

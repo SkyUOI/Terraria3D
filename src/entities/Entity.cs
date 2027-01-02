@@ -177,7 +177,19 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
 
     public void AdvanceDebuffsForTest(float delta) => UpdateDebuffs(delta);
 
-    private static float EntityDebuffDps(string debuffId) => debuffId switch
+    private float EntityDebuffDps(string debuffId)
+    {
+        if (debuffId == "DryadsBane")
+        {
+            var main = GetTree()?.CurrentScene as Main;
+            var ctx = Ai007Town.BuildWorldProgressionContext(main, 0, 0, 0,
+                dryadWard: false, tipsy: false);
+            return Ai007Town.ComputeDryadsBaneDamagePerSecond(in ctx);
+        }
+        return EntityStaticDebuffDps(debuffId);
+    }
+
+    private static float EntityStaticDebuffDps(string debuffId) => debuffId switch
     {
         "Poisoned" => 6f,        // vanilla DOTTally AddPoison(12): 1 damage / 10 ticks
         "OnFire" => 4f,          // AddFlamable(8): 1 damage / 15 ticks
@@ -543,9 +555,12 @@ public abstract partial class Entity : CharacterBody3D, IDamageable
             int serialBefore = player.DamageTakenSerial;
             player.TakeDamage(damage, direction, force, DamageType.Contact,
                 VanillaDeathMessages.ForEntity(this));
-            if (player.HasBuff("Thorns") && player.DamageTakenSerial != serialBefore && !IsDead)
+            float thornsScale = player.HasBuff("Thorns") ? 1f :
+                player.HasBuff("DryadsWard") ? 0.5f : 0f;
+            if (thornsScale > 0f && player.DamageTakenSerial != serialBefore && !IsDead)
             {
-                int reflected = System.Math.Min(1000, System.Math.Max(1, damage));
+                int reflected = System.Math.Min(1000,
+                    System.Math.Max(1, (int)(damage * thornsScale)));
                 ReceiveDamage(reflected, -direction, 10f, DamageType.Contact, playerAttack: true);
             }
             return;

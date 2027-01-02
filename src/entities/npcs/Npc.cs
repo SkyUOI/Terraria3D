@@ -72,6 +72,40 @@ public partial class Npc : Entity
             _ => string.Empty,
         };
     }
+    /// <summary>Vanilla NPC buff 165 (Dryad's Blessing) remaining seconds.</summary>
+    public float DryadWardBuffRemaining { get; private set; }
+    /// <summary>Vanilla NPC buff 25 (Tipsy) remaining seconds.</summary>
+    public float TipsyBuffRemaining { get; private set; }
+    public bool DryadWardActive => DryadWardBuffRemaining > 0f;
+    public bool TipsyActive => TipsyBuffRemaining > 0f;
+
+    /// <summary>Apply vanilla NPC buffs used by AI_007 (25 Tipsy, 165 Dryad's Blessing).</summary>
+    public void ApplyTownBuff(int buffId, float seconds)
+    {
+        if (seconds <= 0f) return;
+        switch (buffId)
+        {
+            case 25:
+                TipsyBuffRemaining = Math.Max(TipsyBuffRemaining, seconds);
+                break;
+            case 165:
+                DryadWardBuffRemaining =
+                    Math.Max(DryadWardBuffRemaining, seconds);
+                break;
+        }
+    }
+
+    public void ApplyTownBuffForTest(int buffId, float seconds) =>
+        ApplyTownBuff(buffId, seconds);
+
+    internal void TickTownBuffTimers(float dt)
+    {
+        if (DryadWardBuffRemaining > 0f)
+            DryadWardBuffRemaining = Math.Max(0f, DryadWardBuffRemaining - dt);
+        if (TipsyBuffRemaining > 0f)
+            TipsyBuffRemaining = Math.Max(0f, TipsyBuffRemaining - dt);
+    }
+
     /// <summary>Seconds submerged in Shimmer toward the vanilla 90-tick (1.5s) transform.</summary>
     public float ShimmerExposure { get; private set; }
     public int ShimmerTransformCount { get; private set; }

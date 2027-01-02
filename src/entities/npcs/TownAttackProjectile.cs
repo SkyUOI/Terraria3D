@@ -368,6 +368,8 @@ public partial class TownAttackProjectile : Node3D
                     s.Ai0 += 1f;
                     s.Rotation += MathF.PI / 300f;
                     s.Scale = MathF.Min(1f, s.Ai0 / 100f);
+                    if (s.Ai0 >= 500f)
+                        s.Rotation += MathF.PI / 300f;
                     if (s.Ai0 >= 570f) s.Finished = true;
                     break;
                 }
@@ -407,6 +409,25 @@ public partial class TownAttackProjectile : Node3D
                 }
         }
     }
+
+    /// <summary>
+    /// Vanilla AI_111_DryadsWard radius (Projectile.cs 35304-35315):
+    /// 300 px for ai0 &lt; 100, lerp 300..600 over 100..300, clamp 600, then
+    /// lerp 600..1200 over ai0 500..600.
+    /// </summary>
+    public static float DryadsWardRadiusPx(float ai0)
+    {
+        float radius = 300f;
+        if (ai0 >= 100f)
+            radius = Mathf.Lerp(300f, 600f, (ai0 - 100f) / 200f);
+        if (radius > 600f) radius = 600f;
+        if (ai0 >= 500f)
+            radius = Mathf.Lerp(600f, 1200f, (ai0 - 500f) / 100f);
+        return radius;
+    }
+
+    public static bool ShouldPulseDryadsWard(float ai0) =>
+        ai0 >= 30f && MathF.Abs(ai0 % 10f) < 0.001f;
 
     public static TownAttackProjectile? Spawn(Main? main, Npc owner, int id,
         int damage, float knockback, Vector3 originWorld, float velocityXPx,
@@ -527,6 +548,7 @@ public partial class TownAttackProjectile : Node3D
             var tickState = ProjectileState;
             StepAi(ref tickState, aiCtx);
             ProjectileState = tickState;
+            if (id == 586) ApplyDryadsWardPulse(main);
             if (Finished) break;
             if (id == 721)
                 MoveGolfBall(main);
@@ -593,6 +615,80 @@ public partial class TownAttackProjectile : Node3D
         ? ProjectileState.WidthPx : 10f;
     private float StateHelperHeight() => ProjectileState.HeightPx > 0
         ? ProjectileState.HeightPx : 10f;
+
+    private void ApplyDryadsWardPulse(Main? main)
+    {
+        if (main == null) return;
+        var s = ProjectileState;
+        if (!ShouldPulseDryadsWard(s.Ai0)) return;
+        float radiusPx = DryadsWardRadiusPx(s.Ai0);
+        Vector3 center = new(s.CenterXPx * Pixel, -s.CenterYPx * Pixel,
+            _zLock);
+        var tree = GetTree();
+        if (tree == null) return;
+
+        float RadiusWorldSq = radiusPx * Pixel * (radiusPx * Pixel);
+        bool InRange(Vector3 pos)
+        {
+            Vector3 d = pos - center;
+            return d.X * d.X + d.Y * d.Y <= RadiusWorldSq;
+        }
+
+        // Vanilla Projectile.cs 35357-35361: local player gains buff 165 for
+        // 120 ticks (2 s) when missing.
+        var players = tree.GetNodesInGroup("player");
+        foreach (Node node in players)
+        {
+            if (node is not Player player || !GodotObject.IsInstanceValid(player) ||
+                player.IsDead || !InRange(player.GlobalPosition) ||
+                player.HasBuff("DryadsWard")) continue;
+            player.ApplyBuff("DryadsWard", 2f);
+        }
+
+        // Vanilla 35363-35368: town NPCs within radius refresh buff 165 when
+        // missing or <=20 ticks remaining.
+        foreach (Node node in tree.GetNodesInGroup("npc"))
+        {
+            if (node is not Npc npc || !GodotObject.IsInstanceValid(npc) ||
+                npc.IsQueuedForDeletion() || npc.IsDead ||
+                !npc.IsAi007Active || !InRange(npc.GlobalPosition)) continue;
+            if (!npc.DryadWardActive ||
+                npc.DryadWardBuffRemaining <= 20f / 60f)
+                npc.ApplyTownBuff(165, 2f);
+        }
+
+        // Vanilla 35369-35370: hostile NPCs with lifeMax > 5 gain Dryad's Bane
+        // (buff 186) for 120 ticks when missing / <=20 ticks left and in
+        // line of sight (or already afflicted).
+        foreach (Node node in tree.GetNodesInGroup("enemy"))
+        {
+            if (node is not Enemy enemy ||
+                !GodotObject.IsInstanceValid(enemy) ||
+                enemy.IsQueuedForDeletion() || enemy.IsDead ||
+                enemy.DamageImmune || enemy.Health == null ||
+                enemy.Health.MaxHealth <= 5 ||
+                !InRange(enemy.GlobalPosition)) continue;
+            bool active = enemy.HasDebuff("DryadsBane");
+            if (active && enemy.GetDebuffRemaining("DryadsBane") > 20f / 60f)
+                continue;
+            if (active || DryadsWardCanHit(main, center,
+                    enemy.GlobalPosition))
+                enemy.ApplyEntityDebuff("DryadsBane", 2f);
+        }
+    }
+
+    private static bool DryadsWardCanHit(Main? main, Vector3 from,
+        Vector3 to)
+    {
+        if (main?.Terrain == null) return true;
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool == null) return true;
+        Vector3 delta = to - from;
+        float dist = delta.Length();
+        if (dist < 0.01f) return true;
+        var hit = tool.Raycast(from, delta / dist, dist);
+        return hit == null || hit.Distance >= dist - 0.05f;
+    }
 
     private void MoveProjectile(Main? main)
     {

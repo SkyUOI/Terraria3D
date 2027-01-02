@@ -352,6 +352,200 @@ public static class Ai007Town
         profile.PrettySafe = prettySafe;
     }
 
+    /// <summary>
+    /// Vanilla AI_007_TownEntities 44801-44948 progression statistic inputs.
+    /// Every town NPC and town pet uses the same isLikeATownNPC path.
+    /// </summary>
+    public struct ProgressionContext
+    {
+        public int NpcId;
+        public int BaseMaxHealth;
+        public int BaseDefense;
+        public bool CombatBookUsed;
+        public bool CombatBookVolumeTwoUsed;
+        public bool DownedKingSlime;
+        public bool DownedEyeOfCthulhu;
+        public bool DownedDeerclops;
+        public bool DownedBrainOfCthulhu;
+        public bool DownedEaterOfWorlds;
+        public bool DownedSkeletron;
+        public bool DownedQueenBee;
+        public bool HardMode;
+        public bool DownedQueenSlime;
+        public bool DownedDestroyer;
+        public bool DownedTwins;
+        public bool DownedSkeletronPrime;
+        public bool DownedPlantera;
+        public bool DownedEmpressOfLight;
+        public bool DownedDukeFishron;
+        public bool DownedGolem;
+        public bool DownedLunaticCultist;
+        public bool LowTiles;
+        public bool Tipsy;
+        public bool DryadWard;
+        public bool MasterMode;
+        public bool ExpertMode;
+        public bool InfectedSeed;
+        public string? Difficulty;
+    }
+
+    public struct ProgressionStats
+    {
+        public int MaxHealth;
+        public int Defense;
+        public float DamageScale;
+        public float ChanceScale;
+    }
+
+    /// <summary>Vanilla GetAttackDamage_ForTownNPC difficulty multiplier.</summary>
+    public static float TownNpcDamageMultiplier(string? difficulty) =>
+        difficulty switch
+        {
+            "Journey" => 2f,
+            "Expert" => 1.5f,
+            "Master" => 1.75f,
+            "Legendary" => 2f,
+            _ => 1f,
+        };
+
+    public static ProgressionContext BuildWorldProgressionContext(Main? main,
+        int npcId, int baseMaxHealth, int baseDefense, bool dryadWard,
+        bool tipsy)
+    {
+        bool Down(string id) => main?.IsBossDefeated(id) == true;
+        bool hardMode = main?.IsHardmode == true;
+        string difficulty = main?.WorldDifficulty ?? "Classic";
+        return new ProgressionContext
+        {
+            NpcId = npcId,
+            BaseMaxHealth = baseMaxHealth,
+            BaseDefense = baseDefense,
+            CombatBookUsed = main?.CombatBookUsed == true,
+            CombatBookVolumeTwoUsed =
+                main?.CombatBookVolumeTwoUsed == true,
+            DownedKingSlime = Down("KingSlime"),
+            DownedEyeOfCthulhu = Down("EyeOfCthulhu"),
+            DownedDeerclops = Down("Deerclops"),
+            DownedBrainOfCthulhu = Down("BrainOfCthulhu"),
+            DownedEaterOfWorlds = Down("EaterOfWorlds"),
+            DownedSkeletron = Down("Skeletron"),
+            DownedQueenBee = Down("QueenBee"),
+            HardMode = hardMode,
+            DownedQueenSlime = Down("QueenSlime"),
+            DownedDestroyer = Down("TheDestroyer"),
+            DownedTwins = Down("TheTwins"),
+            DownedSkeletronPrime = Down("SkeletronPrime"),
+            DownedPlantera = Down("Plantera"),
+            DownedEmpressOfLight = Down("EmpressOfLight"),
+            DownedDukeFishron = Down("DukeFishron"),
+            DownedGolem = Down("Golem"),
+            DownedLunaticCultist = Down("LunaticCultist"),
+            LowTiles = WorldPlan.SkyblockLowTiles,
+            Tipsy = tipsy,
+            DryadWard = dryadWard,
+            MasterMode = difficulty is "Master" or "Legendary",
+            ExpertMode = difficulty == "Expert",
+            InfectedSeed = WorldPlan.InfectedSeed,
+            Difficulty = difficulty,
+        };
+    }
+
+    /// <summary>
+    /// Vanilla AI_007_TownEntities 44801-44948 stat block: defense (including
+    /// Dryad's Blessing ward +10/+15/+20), max life (+250 per Combat Book),
+    /// damage multiplier num2 and attack-chance multiplier num3 from every
+    /// downed boss, Hardmode, Skyblock lowTiles, Cyborg type 209, Tipsy.
+    /// </summary>
+    public static ProgressionStats ComputeProgressionStats(
+        in ProgressionContext c)
+    {
+        int defense = c.DryadWard
+            ? c.BaseDefense + (c.MasterMode ? 20 : c.ExpertMode ? 15 : 10)
+            : c.BaseDefense;
+        int maxHealth = c.BaseMaxHealth;
+        float num2 = 1f;
+        float num3 = 2f;
+        void Add(float chance, float damage, int defence)
+        {
+            num3 *= chance;
+            num2 += damage;
+            defense += defence;
+        }
+        if (c.CombatBookUsed)
+        {
+            maxHealth += 250;
+            Add(0.8f, 0.25f, 8);
+        }
+        if (c.CombatBookVolumeTwoUsed)
+        {
+            maxHealth += 250;
+            Add(0.8f, 0.25f, 8);
+        }
+        if (c.DownedKingSlime) Add(0.985f, 0.05f, 2);
+        if (c.DownedEyeOfCthulhu) Add(0.985f, 0.05f, 2);
+        if (c.DownedDeerclops) Add(0.985f, 0.1f, 3);
+        if (c.DownedBrainOfCthulhu || c.DownedEaterOfWorlds)
+            Add(0.985f, 0.1f, 3);
+        if (c.DownedSkeletron) Add(0.985f, 0.1f, 3);
+        if (c.DownedQueenBee) Add(0.985f, 0.1f, 3);
+        if (c.HardMode) Add(0.985f, 0.4f, 12);
+        if (c.DownedQueenSlime) Add(0.985f, 0.15f, 6);
+        if (c.DownedDestroyer) Add(0.985f, 0.15f, 6);
+        if (c.DownedTwins) Add(0.985f, 0.15f, 6);
+        if (c.DownedSkeletronPrime) Add(0.985f, 0.15f, 6);
+        if (c.DownedPlantera) Add(0.985f, 0.15f, 8);
+        if (c.DownedEmpressOfLight) Add(0.985f, 0.15f, 8);
+        if (c.DownedDukeFishron) Add(0.985f, 0.15f, 8);
+        if (c.DownedGolem) Add(0.985f, 0.15f, 8);
+        if (c.DownedLunaticCultist) Add(0.985f, 0.2f, 20);
+        if (c.LowTiles)
+        {
+            if (num3 > 1f) num3 = (num3 + 1f) / 2f;
+            num2 += 0.5f;
+        }
+        if (c.NpcId == 209) num3 /= 3f;
+        if (c.Tipsy)
+        {
+            defense = (int)(defense * 1.1);
+            num2 *= 1.1f;
+            num3 *= 0.9f;
+        }
+        return new ProgressionStats
+        {
+            MaxHealth = Math.Max(1, maxHealth),
+            Defense = defense,
+            DamageScale = num2,
+            ChanceScale = num3,
+        };
+    }
+
+    /// <summary>
+    /// Vanilla GetDryadsBaneDamagePerSecond (NPC.cs 77052-77087): 4 base
+    /// doubled by InfectedSeed and scaled by downed bosses/Hardmode, then
+    /// multiplied by GetAttackDamage_ForTownNPC difficulty.
+    /// </summary>
+    public static int ComputeDryadsBaneDamagePerSecond(
+        in ProgressionContext c)
+    {
+        int num = c.InfectedSeed ? 8 : 4;
+        float scale = 1f;
+        if (c.DownedEyeOfCthulhu) scale += 0.1f;
+        if (c.DownedBrainOfCthulhu || c.DownedEaterOfWorlds) scale += 0.1f;
+        if (c.DownedSkeletron) scale += 0.1f;
+        if (c.DownedQueenBee) scale += 0.1f;
+        if (c.HardMode) scale += 0.4f;
+        if (c.DownedQueenSlime) scale += 0.15f;
+        if (c.DownedDestroyer) scale += 0.15f;
+        if (c.DownedTwins) scale += 0.15f;
+        if (c.DownedSkeletronPrime) scale += 0.15f;
+        if (c.DownedPlantera) scale += 0.15f;
+        if (c.DownedGolem) scale += 0.15f;
+        if (c.DownedLunaticCultist) scale += 0.15f;
+        if (c.DownedEmpressOfLight) scale += 0.15f;
+        if (c.DownedDukeFishron) scale += 0.15f;
+        return (int)(num * scale * TownNpcDamageMultiplier(c.Difficulty));
+    }
+
     public struct ShimmerContext
     {
         public bool WetCollision;

@@ -344,4 +344,47 @@ public partial class Ai103SandSharkTests
         negativeAi2 = Step(negativeAi2, stillSandCtx);
         AssertFloat(negativeAi2.Ai2).IsEqual(-29f);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void SandSoundDelayCountdownAndClampMatchVanilla()
+    {
+        // Vanilla AI_103 34285-34295: while in sand/wet with soundDelay==0,
+        // play legacy (15,4) and set soundDelay = clamp(dist/40, 10..20).
+        var farCtx = Ctx(new Vector3(900f, 0f, 0f));
+        farCtx.InSandOrWet = true;
+        var far = new Enemy.Ai103SandSharkState { Direction = 1, DirectionY = 1 };
+        far = Step(far, farCtx);
+        AssertBool(far.PlaySandSound).IsTrue();
+        AssertInt(far.SoundDelay).IsEqual(20);
+
+        // Next tick decrements before the check; no retrigger until zero.
+        far = Step(far, farCtx);
+        AssertBool(far.PlaySandSound).IsFalse();
+        AssertInt(far.SoundDelay).IsEqual(19);
+
+        // Near player: 120 / 40 = 3 -> clamped to minimum 10.
+        var nearCtx = Ctx(new Vector3(120f, 0f, 0f));
+        nearCtx.InSandOrWet = true;
+        var near = new Enemy.Ai103SandSharkState { Direction = 1, DirectionY = 1 };
+        near = Step(near, nearCtx);
+        AssertBool(near.PlaySandSound).IsTrue();
+        AssertInt(near.SoundDelay).IsEqual(10);
+        for (int i = 0; i < 9; i++)
+        {
+            near = Step(near, nearCtx);
+            AssertBool(near.PlaySandSound).IsFalse();
+        }
+        AssertInt(near.SoundDelay).IsEqual(1);
+        near = Step(near, nearCtx);
+        AssertBool(near.PlaySandSound).IsTrue();
+        AssertInt(near.SoundDelay).IsEqual(10);
+
+        // Outside sand: no sound trigger even when soundDelay is 0.
+        var dryCtx = Ctx(new Vector3(120f, 0f, 0f));
+        var dry = new Enemy.Ai103SandSharkState { Direction = 1, DirectionY = 1 };
+        dry = Step(dry, dryCtx);
+        AssertBool(dry.PlaySandSound).IsFalse();
+        AssertInt(dry.SoundDelay).IsEqual(0);
+    }
 }

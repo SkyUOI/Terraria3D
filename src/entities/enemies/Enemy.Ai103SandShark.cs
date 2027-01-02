@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.enemies;
@@ -36,7 +37,9 @@ public partial class Enemy
         public int Direction;
         public int DirectionY; // Terraria sign: -1 up, +1 down
         public float Rotation;
+        public int SoundDelay;
         public bool PlayLeapSound;
+        public bool PlaySandSound;
         public bool LeapTriggered;
     }
 
@@ -85,6 +88,13 @@ public partial class Enemy
     public const float Ai103MaxFallPx = 10f;
     public const float Ai103RotationScale = 0.1f;
     public const float Ai103RotationClamp = 0.2f;
+    public const int Ai103SandSoundType = 15;
+    public const int Ai103SandSoundStyle = 4;
+    public const float Ai103SandSoundDistanceDivisor = 40f;
+    public const int Ai103SandSoundDelayMin = 10;
+    public const int Ai103SandSoundDelayMax = 20;
+    public const int Ai103LeapSoundType = 14;
+    public const int Ai103LeapSoundStyle = 542;
 
     private static readonly HashSet<string> SandBlockIds = new(StringComparer.Ordinal)
     {
@@ -118,7 +128,9 @@ public partial class Enemy
     public int Ai103Direction => _ai103SandSharkState.Direction;
     public int Ai103DirectionY => _ai103SandSharkState.DirectionY;
     public float Ai103RotationRadians => _ai103SandSharkState.Rotation;
+    public int Ai103SoundDelay => _ai103SandSharkState.SoundDelay;
     public int Ai103LeapSoundsPlayed { get; private set; }
+    public int Ai103SandSoundsPlayed { get; private set; }
     public int Ai103LeapsTriggered { get; private set; }
 
     private void ConfigureAi103SandShark()
@@ -131,6 +143,7 @@ public partial class Enemy
         _ai103PrevCollideX = false;
         _ai103PrevCollideY = false;
         Ai103LeapSoundsPlayed = 0;
+        Ai103SandSoundsPlayed = 0;
         Ai103LeapsTriggered = 0;
         IsFlying = true;
         CollisionMask = 0; // movement/collision is resolved against voxel tiles in AI_103
@@ -156,7 +169,10 @@ public partial class Enemy
         Ai103SandSharkState state, Ai103SandSharkContext ctx)
     {
         state.PlayLeapSound = false;
+        state.PlaySandSound = false;
         state.LeapTriggered = false;
+        if (state.SoundDelay > 0)
+            state.SoundDelay--;
         Vector3 toPlayer = ctx.PlayerCenterPx - ctx.SelfCenterPx;
         if (state.Direction == 0)
             Ai103FaceTarget(ref state, toPlayer, ctx.TargetAvailable);
@@ -171,6 +187,16 @@ public partial class Enemy
 
         if (flag122)
         {
+            if (state.SoundDelay == 0 && ctx.TargetAvailable)
+            {
+                float delay = toPlayer.Length() / Ai103SandSoundDistanceDivisor;
+                if (delay < Ai103SandSoundDelayMin)
+                    delay = Ai103SandSoundDelayMin;
+                if (delay > Ai103SandSoundDelayMax)
+                    delay = Ai103SandSoundDelayMax;
+                state.SoundDelay = (int)delay;
+                state.PlaySandSound = true;
+            }
             bool flag124 = ctx.SandAboveProbe;
             state.Ai1 = flag124 ? 1f : 0f;
             if (state.Ai2 < Ai103LeapCooldownTick)
@@ -443,10 +469,21 @@ public partial class Enemy
             },
         };
         _ai103SandSharkState = StepAi103SandSharkState(_ai103SandSharkState, ctx);
+        if (_ai103SandSharkState.PlaySandSound)
+        {
+            Ai103SandSoundsPlayed++;
+            SoundManager.Instance?.PlayLegacy(Ai103SandSoundType, Ai103SandSoundStyle,
+                GlobalPosition);
+        }
         if (_ai103SandSharkState.PlayLeapSound)
+        {
             Ai103LeapSoundsPlayed++;
+            SoundManager.Instance?.PlayLegacy(Ai103LeapSoundType, Ai103LeapSoundStyle,
+                GlobalPosition);
+        }
         if (_ai103SandSharkState.LeapTriggered)
             Ai103LeapsTriggered++;
+        _model3d?.SetRollRadians(-_ai103SandSharkState.Rotation);
         MoveAi103SandSharkTick();
     }
 
@@ -457,7 +494,9 @@ public partial class Enemy
         _ai103PrevCollideX = false;
         _ai103PrevCollideY = false;
         Ai103LeapSoundsPlayed = 0;
+        Ai103SandSoundsPlayed = 0;
         Ai103LeapsTriggered = 0;
+        _model3d?.SetRollRadians(0f);
     }
 
     public void SetAi103SandSharkStateForTest(float ai0, float ai1, float ai2,

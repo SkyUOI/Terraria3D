@@ -91,6 +91,12 @@ func test_ai103_sand_sharks_stats_and_outside_sand_fall() -> void:
 		"Outside-sand gravity starts -0.3 px/tick").is_equal_approx(-0.3, 0.002)
 	assert_float(float(sand_shark.Ai103Ai0)).is_equal(1.0)
 	assert_float(float(sand_shark.Ai103RotationRadians)).is_equal_approx(0.03, 0.002)
+	var sand_model = sand_shark.get_node_or_null("Enemy3dModel")
+	assert_object(sand_model).override_failure_message(
+		"SandShark missing 3D model for AI_103 rotation").is_not_null()
+	if sand_model != null:
+		assert_float(sand_model.rotation.z).override_failure_message(
+			"SandShark model roll should mirror -RotationRadians").is_equal_approx(-0.03, 0.002)
 	assert_float(sand_shark.global_position.y).override_failure_message(
 		"Runtime should fall under AI_103 gravity").is_less(start.y)
 	assert_int(int(sand_shark.Ai103LeapsTriggered)).is_equal(0)
@@ -100,6 +106,18 @@ func test_ai103_sand_sharks_stats_and_outside_sand_fall() -> void:
 	sand_shark.AdvanceAi103SandSharkForTest(1)
 	assert_float(float(sand_shark.Ai103VelocityPx.y)).is_equal_approx(-0.6, 0.002)
 	assert_float(sand_shark.global_position.y).is_less(start.y)
+
+	# In water (AI_103 treats wet as flag122): soundDelay 0 plays legacy (15,4)
+	# once and arms the 10..20 tick delay.
+	world.FluidSystem.AddFluidBox("TestSandSharkWater", 1,
+		sand_shark.global_position, Vector3(8.0, 8.0, 8.0))
+	sand_shark.ResetAi103SandSharkStateForTest()
+	sand_shark.AdvanceAi103SandSharkForTest(1)
+	assert_int(int(sand_shark.Ai103SandSoundsPlayed)).override_failure_message(
+		"In-sand/wet AI_103 should play legacy sound 15 style 4").is_equal(1)
+	var delay = int(sand_shark.Ai103SoundDelay)
+	assert_int(delay).override_failure_message(
+		"soundDelay should clamp to 10..20 from player distance").is_between(10, 20)
 
 	await _free_enemies()
 	await Helper.dispose_world(self, world)

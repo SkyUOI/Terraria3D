@@ -19,8 +19,11 @@ public partial class Enemy
     public const float DripplerPixel = 0.03125f;
     public const float DripplerMaxHorizontalSpeedPx = 1.5f;
     public const float DripplerHorizontalAccelPx = 0.1f;
+    public const float DripplerHorizontalCounterAccelPx = 0.05f;
     public const float DripplerMaxVerticalSpeedPx = 1f;
     public const float DripplerVerticalAccelPx = 0.04f;
+    public const float DripplerVerticalOverspeedFinePx = 0.05f;
+    public const float DripplerVerticalCounterAccelPx = 0.03f;
     public const float DripplerAirGravityPx = 0.03f;
     public const float DripplerAirMaxFallPx = 0.75f;
     public const float DripplerGroundLiftPx = 0.075f;
@@ -143,9 +146,23 @@ public partial class Enemy
             desiredDir = towardDir;
         else
             desiredDir = -towardDir;
-        Vector3 targetVelocity = desiredDir * DripplerMaxHorizontalSpeedPx;
-        state.HorizontalVelocityPx = state.HorizontalVelocityPx.MoveToward(
-            targetVelocity, DripplerHorizontalAccelPx);
+        // Vanilla AI_022 21296-21315 (type 490 max 1.5 px/tick): +0.1
+        // toward facing direction; if still moving opposite after the step,
+        // add another 0.1 when beyond -max, otherwise counter-accelerate 0.05.
+        // Scalar along desiredDir preserves the 3D radial XZ mapping.
+        float maxHorizontal = DripplerMaxHorizontalSpeedPx;
+        float along = state.HorizontalVelocityPx.Dot(desiredDir);
+        if (along < maxHorizontal)
+        {
+            along += DripplerHorizontalAccelPx;
+            if (along < -maxHorizontal)
+                along += DripplerHorizontalAccelPx;
+            else if (along < 0f)
+                along -= DripplerHorizontalCounterAccelPx;
+            if (along > maxHorizontal)
+                along = maxHorizontal;
+        }
+        state.HorizontalVelocityPx = desiredDir * along;
 
         state.NoSolidAhead = !solidAheadInRange;
         state.ImmediateSolidAhead = immediateSolidAhead;
@@ -163,17 +180,32 @@ public partial class Enemy
                 state.VerticalVelocityPx = -DripplerGroundMaxLiftPx;
         }
 
-        // Vertical steering toward directionY with max 1.0 px/tick and 0.04 accel.
-        if (state.TargetDirY < 0 && state.VerticalVelocityPx > -DripplerMaxVerticalSpeedPx)
+        // Vanilla AI_022 21317-21335 (type 490 max 1.0 px/tick): 0.04 toward
+        // directionY, 0.05 extra when opposing at overspeed, 0.03 counter term
+        // while still moving opposite.
+        float maxVertical = DripplerMaxVerticalSpeedPx;
+        float vy = state.VerticalVelocityPx;
+        if (state.TargetDirY == -1 && vy > -maxVertical)
         {
-            state.VerticalVelocityPx = Mathf.Max(
-                state.VerticalVelocityPx - DripplerVerticalAccelPx, -DripplerMaxVerticalSpeedPx);
+            vy -= DripplerVerticalAccelPx;
+            if (vy > maxVertical)
+                vy -= DripplerVerticalOverspeedFinePx;
+            else if (vy > 0f)
+                vy += DripplerVerticalCounterAccelPx;
+            if (vy < -maxVertical)
+                vy = -maxVertical;
         }
-        else if (state.TargetDirY > 0 && state.VerticalVelocityPx < DripplerMaxVerticalSpeedPx)
+        else if (state.TargetDirY == 1 && vy < maxVertical)
         {
-            state.VerticalVelocityPx = Mathf.Min(
-                state.VerticalVelocityPx + DripplerVerticalAccelPx, DripplerMaxVerticalSpeedPx);
+            vy += DripplerVerticalAccelPx;
+            if (vy < -maxVertical)
+                vy += DripplerVerticalOverspeedFinePx;
+            else if (vy < 0f)
+                vy -= DripplerVerticalCounterAccelPx;
+            if (vy > maxVertical)
+                vy = maxVertical;
         }
+        state.VerticalVelocityPx = vy;
         if (state.VerticalVelocityPx < -4f)
             state.VerticalVelocityPx = -4f;
         return state;

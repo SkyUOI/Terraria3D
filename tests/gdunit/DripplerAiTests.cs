@@ -70,6 +70,46 @@ public partial class DripplerAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void VanillaCounterAccelerationFineTermsForOpposingVelocity()
+    {
+        float px = Enemy.DripplerPixel;
+        var selfPos = new Vector3(10f, 5f, 10f);
+        var selfCenter = selfPos + Vector3.Up * (Enemy.DripplerCenterHeightPx * px);
+        var playerRight = selfCenter + new Vector3(400f * px, 0f, 0f);
+
+        // Retreat (desiredDir -X) with small opposing +X velocity:
+        // +0.1 then -0.05 counter term => +0.45 X.
+        var smallOpp = FreshState(selfPos);
+        smallOpp.Cycle = -200f;
+        smallOpp.HorizontalVelocityPx = new Vector3(0.5f, 0f, 0f);
+        smallOpp = Enemy.StepDripplerState(smallOpp, selfPos, selfCenter, playerRight,
+            dayTime: false, solidAheadInRange: true, immediateSolidAhead: false);
+        AssertFloat(smallOpp.HorizontalVelocityPx.X).IsEqualApprox(0.45f, 0.0001f);
+
+        // Overspeed opposing +2.0: subtract 0.1 twice => +1.8 X.
+        var bigOpp = FreshState(selfPos);
+        bigOpp.Cycle = -200f;
+        bigOpp.HorizontalVelocityPx = new Vector3(2f, 0f, 0f);
+        bigOpp = Enemy.StepDripplerState(bigOpp, selfPos, selfCenter, playerRight,
+            dayTime: false, solidAheadInRange: true, immediateSolidAhead: false);
+        AssertFloat(bigOpp.HorizontalVelocityPx.X).IsEqualApprox(1.8f, 0.0001f);
+
+        // Target above with downward velocity 0.5: air gravity +0.03 = 0.53;
+        // bottom steering -0.04 then +0.03 counter term = 0.52; in air branch
+        // if solidAhead false, cap 0.75 not hit. Use solidAhead true with no
+        // lift (directionY<0 and V>0 triggers lift, so use target below):
+        var playerBelow = selfCenter + new Vector3(300f * px, -100f * px, 0f);
+        var verticalOpp = FreshState(selfPos);
+        verticalOpp.VerticalVelocityPx = -0.5f;
+        verticalOpp = Enemy.StepDripplerState(verticalOpp, selfPos, selfCenter, playerBelow,
+            dayTime: false, solidAheadInRange: false, immediateSolidAhead: false);
+        // Air gravity +0.03 => -0.47 (floor -0.75, no clamp); target below
+        // directionY=1: +0.04 then -0.03 while still negative => -0.46.
+        AssertFloat(verticalOpp.VerticalVelocityPx).IsEqualApprox(-0.46f, 0.0001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void AirGravityGroundLiftAndSpeedCaps()
     {
         float px = Enemy.DripplerPixel;
@@ -91,7 +131,9 @@ public partial class DripplerAiTests
             dayTime: false, solidAheadInRange: true, immediateSolidAhead: true);
         AssertBool(flapping.NoSolidAhead).IsFalse();
         AssertBool(flapping.ImmediateSolidAhead).IsTrue();
-        AssertFloat(flapping.VerticalVelocityPx).IsEqualApprox(0.585f, 0.0001f);
+        // Ground lift 0.7 -> 0.625; bottom steering -0.04 then +0.03 while
+        // still moving down = 0.615.
+        AssertFloat(flapping.VerticalVelocityPx).IsEqualApprox(0.615f, 0.0001f);
         for (int i = 0; i < 30; i++)
         {
             flapping = Enemy.StepDripplerState(flapping, selfPos, selfCenter, playerAbove,

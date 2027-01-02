@@ -25,6 +25,7 @@ public partial class FlyingProwlerAiTests
         AssertFloat(fish.MaxDistancePx).IsEqual(100f);
         AssertFloat(fish.SeparationWidthPx).IsEqual(0f);
         AssertBool(fish.RotatesWithVx).IsFalse();
+        AssertBool(fish.RotatesWithVerticalVelocity).IsTrue();
 
         var antlion = Enemy.GetFlyingProwlerSpec(Enemy.FlyingProwlerArchetype.FlyingAntlion);
         AssertFloat(antlion.AccelX).IsEqual(0.06f);
@@ -83,7 +84,8 @@ public partial class FlyingProwlerAiTests
         AssertFloat(state.VelocityPx.Y).IsEqualApprox(0.07f, 0.0001f);
 
         // Next tick rotation uses the updated 2.11 incoming X (0.211) before
-        // acceleration again; Flying Fish (not RotatesWithVx) stays 0.
+        // acceleration again; Flying Fish (not RotatesWithVx) uses the
+        // FindFrame vertical-velocity pitch instead.
         state = Enemy.StepFlyingProwlerState(state, new Vector3(100f, 0f, 0f),
             antlion, wet: false, playerWet: false, canHit: true,
             targetDeadOrInvalid: false, daytime: false);
@@ -102,7 +104,72 @@ public partial class FlyingProwlerAiTests
         fishState = Enemy.StepFlyingProwlerState(fishState, new Vector3(100f, 0f, 0f),
             fish, wet: false, playerWet: false, canHit: true,
             targetDeadOrInvalid: false);
-        AssertFloat(fishState.RotationRadians).IsEqual(0f);
+        // targetDeltaY == 0 adds +0.01 vy -> fish pitch = -0.01 * 0.2 = -0.002.
+        AssertFloat(fishState.RotationRadians).IsEqualApprox(-0.002f, 0.0001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void FishPitchRotationFollowsFinalizedVerticalVelocityAndSign()
+    {
+        var fish = Enemy.GetFlyingProwlerSpec(Enemy.FlyingProwlerArchetype.FlyingFish);
+        // Moving right (+vx) and up in Godot (+vy) = Terraria vy -1:
+        // vanilla rotation = vy_terraria * 0.2 = -0.2. vx 2 -> 2.05, vy 1
+        // stays clamped to max 1 after targetDeltaY == 0 acceleration.
+        var right = new Enemy.FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Timer = 10f,
+            VelocityPx = new Vector3(2f, 1f, 0f),
+        };
+        right = Enemy.StepFlyingProwlerState(right, new Vector3(100f, 0f, 0f), fish,
+            wet: false, playerWet: false, canHit: true, targetDeadOrInvalid: false);
+        AssertFloat(right.VelocityPx.Y).IsEqualApprox(1f, 0.0001f);
+        AssertFloat(right.RotationRadians).IsEqualApprox(-0.2f, 0.0001f);
+
+        // Moving left (-vx): vanilla rotation = -vy_terraria * 0.2 = +0.2.
+        var left = new Enemy.FlyingProwlerState
+        {
+            DirectionX = -1,
+            DirectionY = 1,
+            Timer = 10f,
+            VelocityPx = new Vector3(-2f, 1f, 0f),
+        };
+        left = Enemy.StepFlyingProwlerState(left, new Vector3(-100f, 0f, 0f), fish,
+            wet: false, playerWet: false, canHit: true, targetDeadOrInvalid: false);
+        AssertFloat(left.VelocityPx.X).IsEqualApprox(-2.05f, 0.0001f);
+        AssertFloat(left.RotationRadians).IsEqualApprox(0.2f, 0.0001f);
+
+        // vx == 0 retains the previous rotation even while vy changes.
+        var still = new Enemy.FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Timer = 10f,
+            RotationRadians = 0.15f,
+            VelocityPx = new Vector3(0f, 0.5f, 0f),
+        };
+        still = Enemy.StepFlyingProwlerState(still, new Vector3(10f, 0f, 0f), fish,
+            wet: false, playerWet: false, canHit: true, targetDeadOrInvalid: false);
+        AssertFloat(still.VelocityPx.X).IsEqualApprox(0f, 0.0001f);
+        AssertFloat(still.RotationRadians).IsEqualApprox(0.15f, 0.0001f);
+
+        // Eyeball Flying Fish 587 shares the 224/587 FindFrame pitch rule;
+        // accelY 0.09 gives final vy 1 + 0.09 = 1.09 -> rotation -0.218.
+        var eyeball = Enemy.GetFlyingProwlerSpec(
+            Enemy.FlyingProwlerArchetype.EyeballFlyingFish);
+        AssertBool(eyeball.RotatesWithVerticalVelocity).IsTrue();
+        var eb = new Enemy.FlyingProwlerState
+        {
+            DirectionX = 1,
+            DirectionY = 1,
+            Timer = 10f,
+            VelocityPx = new Vector3(2f, 1f, 0f),
+        };
+        eb = Enemy.StepFlyingProwlerState(eb, new Vector3(100f, 0f, 0f), eyeball,
+            wet: false, playerWet: false, canHit: true, targetDeadOrInvalid: false);
+        AssertFloat(eb.RotationRadians).IsEqualApprox(-0.218f, 0.0001f);
     }
 
     [TestCase]

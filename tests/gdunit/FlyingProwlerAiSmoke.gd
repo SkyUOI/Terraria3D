@@ -88,6 +88,33 @@ func test_flying_fish_and_antlions_ai044() -> void:
 	assert_bool(fish.FlyingProwlerVelocityPx.length() > 0.01).override_failure_message(
 		"FlyingProwler knockback should fold into AI velocity").is_true()
 
+	# Vanilla 224 targets player top (NPC.cs 26075) while self reference is
+	# center. Put fish 0.3wu above player center and 1.1wu above player root:
+	# player top is still +0.356wu above fish -> vertical velocity accelerates
+	# up; player-center targeting would accelerate down.
+	player.global_position = player.global_position + Vector3(0.0, 30.0, 0.0)
+	fish.global_position = player.global_position + Vector3(0.0, 1.1, 0.0)
+	fish.ResetFlyingProwlerStateForTest()
+	fish.SetFlyingProwlerStateForTest(10.0, Vector3.ZERO, 1, 1)
+	fish.AdvanceFlyingProwlerForTest(1)
+	assert_float(fish.FlyingProwlerVelocityPx.y).override_failure_message(
+		"Flying Fish vertical target must use player top, causing upward acceleration").is_equal_approx(0.01, 0.001)
+
+	# Vanilla FindFrame 62414-62423 fish pitch: velocity (2, 1) -> rotation
+	# -sign(vx)*vy*0.2 = -0.2 rad, mapped to model -Z roll +0.2.
+	fish.global_position = player.global_position + Vector3(10.0, 1.1, 0.0)
+	fish.ResetFlyingProwlerStateForTest()
+	fish.SetFlyingProwlerStateForTest(10.0, Vector3(2.0, 1.0, 0.0), 1, 1)
+	fish.AdvanceFlyingProwlerForTest(1)
+	assert_float(float(fish.FlyingProwlerRotationRadians)).override_failure_message(
+		"Flying Fish pitch should follow finalized vy with -vx sign").is_equal_approx(-0.2, 0.001)
+	var fish_model = fish.get_node_or_null("Enemy3dModel")
+	assert_object(fish_model).override_failure_message(
+		"Flying Fish missing 3D model for pitch roll").is_not_null()
+	if fish_model != null:
+		assert_float(fish_model.rotation.z).override_failure_message(
+			"Flying Fish model roll should mirror -RotationRadians").is_equal_approx(0.2, 0.001)
+
 	# Flying Antlion (581) and Giant Flying Antlion (509) share AI_044.
 	var roster := [
 		["FlyingAntlion", "NPC_581", 9, 2, 60, 8, 29],

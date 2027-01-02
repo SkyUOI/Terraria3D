@@ -46,6 +46,7 @@ public partial class Enemy
         public bool IgnorePlayerWet { get; init; }
         public bool SkipWetLift { get; init; }
         public bool IsEyeball { get; init; }
+        public bool RotatesWithVerticalVelocity { get; init; }
     }
 
     public struct FlyingProwlerState
@@ -70,7 +71,9 @@ public partial class Enemy
     public const float EyeballFlyingFishSpawnAlpha = 255f;
     public const float EyeballFlyingFishAlphaFadePerTick = 15f;
     public const float EyeballFlyingFishLaunchVelocityUpPx = 6f;
-    public const float EyeballFlyingFishPlayerHalfHeightPx = 21f;
+    public const float FlyingProwlerPlayerHalfHeightPx = 21f;
+    public const float FlyingProwlerFishPitchPerVy = 0.2f;
+    public const float EyeballFlyingFishPlayerHalfHeightPx = FlyingProwlerPlayerHalfHeightPx;
     public const float EyeballFlyingFishHalfHeightPx = 9f;
     public const float EyeballFlyingFishDaytimeTargetDeltaPx = 1000f;
     public const int EyeballFlyingFishBurstDustCount = 15;
@@ -95,7 +98,10 @@ public partial class Enemy
 
     public static FlyingProwlerSpec GetFlyingProwlerSpec(FlyingProwlerArchetype kind) => kind switch
     {
-        FlyingProwlerArchetype.FlyingFish => new(0.05f, 0.01f, 3f, 1f, 30f, 100f, 0f, false),
+        FlyingProwlerArchetype.FlyingFish => new(0.05f, 0.01f, 3f, 1f, 30f, 100f, 0f, false)
+        {
+            RotatesWithVerticalVelocity = true,
+        },
         FlyingProwlerArchetype.FlyingAntlion => new(0.06f, 0.02f, 4f, 2f, 40f, 150f, 30f, true),
         FlyingProwlerArchetype.GiantFlyingAntlion => new(0.08f, 0.03f, 4.5f, 2f, 40f, 150f, 40f, true),
         FlyingProwlerArchetype.EyeballFlyingFish => new(0.13f, 0.09f, 6.5f, 3.5f, 0f, 250f, 0f, false)
@@ -103,6 +109,7 @@ public partial class Enemy
             IgnorePlayerWet = true,
             SkipWetLift = true,
             IsEyeball = true,
+            RotatesWithVerticalVelocity = true,
         },
         _ => default,
     };
@@ -259,6 +266,15 @@ public partial class Enemy
             if (state.VelocityPx.Y > FlyingProwlerWetMaxRisePx)
                 state.VelocityPx.Y = FlyingProwlerWetMaxRisePx;
         }
+        // Vanilla FindFrame NPC.cs 62414-62423 (types 224/587): rotation uses
+        // the finalized vertical velocity while moving horizontally
+        // (rotation = +-velocity.Y*0.2 in Terraria Y-down, retained when
+        // velocity.X == 0). state.VelocityPx.Y is Godot Y-up.
+        if (spec.RotatesWithVerticalVelocity && state.VelocityPx.X != 0f)
+        {
+            state.RotationRadians = -Mathf.Sign(state.VelocityPx.X) *
+                state.VelocityPx.Y * FlyingProwlerFishPitchPerVy;
+        }
         return state;
     }
 
@@ -339,6 +355,14 @@ public partial class Enemy
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 toTargetPx = (targetCenter - GlobalPosition) / FlyingProwlerPixel;
         bool daytime = false;
+        if (_flyingProwlerKind == FlyingProwlerArchetype.FlyingFish)
+        {
+            // NPC.cs 26075 default: num717 = player.position.Y - height/2
+            // compared against self position.Y -> player top vs self center.
+            float playerTopY = targetCenter.Y +
+                FlyingProwlerPlayerHalfHeightPx * FlyingProwlerPixel;
+            toTargetPx.Y = (playerTopY - GlobalPosition.Y) / FlyingProwlerPixel;
+        }
         if (_flyingProwlerSpec.IsEyeball)
         {
             var cycle = Player?.MainScene?.DayCycleNode;
@@ -357,7 +381,8 @@ public partial class Enemy
         _flyingProwlerState = StepFlyingProwlerState(_flyingProwlerState, toTargetPx,
             _flyingProwlerSpec, wet, playerWet, canHit, target.IsDead, daytime,
             separation);
-        if (_flyingProwlerSpec.RotatesWithVx)
+        if (_flyingProwlerSpec.RotatesWithVx ||
+            _flyingProwlerSpec.RotatesWithVerticalVelocity)
             _model3d?.SetRollRadians(-_flyingProwlerState.RotationRadians);
         if (_flyingProwlerSpec.IsEyeball)
         {

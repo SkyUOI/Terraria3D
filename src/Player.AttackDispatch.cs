@@ -1420,6 +1420,10 @@ public partial class Player
                 TryUseBottledHoney();
                 return;
             }
+            // Vanilla baseline buff potions (Items 289/290/292/293): useTime 17,
+            // Item_3, 480-second buffs (28800 ticks).
+            if (selected.ItemId != null && TryUseBasicBuffPotion(selected.ItemId, type))
+                return;
             if (type.HealAmount > 0)
             {
                 // Vanilla ItemCheck + ApplyPotionDelay: healing consumables are blocked while

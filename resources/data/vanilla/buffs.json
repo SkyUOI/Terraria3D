@@ -298,7 +298,7 @@
     "Ironskin": {
       "name": "Ironskin",
       "category": "Buff",
-      "defaultDuration": 240,
+      "defaultDuration": 480,
       "effects": {
         "defenseBonus": 8
       }
@@ -344,7 +344,7 @@
     "ManaRegeneration": {
       "name": "Mana Regeneration",
       "category": "Buff",
-      "defaultDuration": 120,
+      "defaultDuration": 480,
       "effects": {
         "manaRegenPerSec": 2
       }
@@ -504,7 +504,7 @@
     "Regeneration": {
       "name": "Regeneration",
       "category": "Buff",
-      "defaultDuration": 300,
+      "defaultDuration": 480,
       "effects": {
         "healthRegenPerSec": 2
       }
@@ -643,7 +643,7 @@
     "Swiftness": {
       "name": "Swiftness",
       "category": "Buff",
-      "defaultDuration": 240,
+      "defaultDuration": 480,
       "effects": {
         "speedMultiplier": 0.25
       }

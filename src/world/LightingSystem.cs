@@ -75,6 +75,7 @@ public partial class LightingSystem : Node
     private bool _lastHeldTorchLit;
     private int _lastDynamicTorchBucket = -1;
     private long _lastTorchRevision = -1;
+    private long _lastGlowstickLightSignature;
     private readonly Dictionary<long, int> _surfaceCache = new();
     private readonly LightBucketQueue _sunQueue = new();
     private readonly LightBucketQueue _localQueue = new();
@@ -264,7 +265,8 @@ public partial class LightingSystem : Node
             int bucket = (int)(Time.GetTicksMsec() / 350UL);
             if (bucket != _lastDynamicTorchBucket) return true;
         }
-        return PlacedTorch.Revision != _lastTorchRevision;
+        if (PlacedTorch.Revision != _lastTorchRevision) return true;
+        return ComputeGlowstickLightSignature() != _lastGlowstickLightSignature;
     }
 
     /// <summary>Force an immediate synchronous light grid rebuild (used by gameplay edits and tests).</summary>
@@ -323,6 +325,41 @@ public partial class LightingSystem : Node
         _lastHeldTorchLit = holdingTorch && heldLit;
         _lastDynamicTorchBucket = (int)(Time.GetTicksMsec() / 350UL);
         _lastTorchRevision = PlacedTorch.Revision;
+        _lastGlowstickLightSignature = ComputeGlowstickLightSignature();
+    }
+
+    private long ComputeGlowstickLightSignature()
+    {
+        unchecked
+        {
+            long hash = 17;
+            var tree = GetTree();
+            if (tree == null || MainScene?.Terrain == null) return hash;
+            foreach (Node node in tree.GetNodesInGroup("glowstick_projectile"))
+            {
+                if (node is not GlowstickProjectile stick || !GodotObject.IsInstanceValid(stick) ||
+                    stick.IsQueuedForDeletion() || !stick.LightVisible)
+                    continue;
+                Vector3 local = MainScene.Terrain.ToLocal(stick.GlobalPosition);
+                Color color = stick.CurrentLightColor;
+                hash = hash * 31 + (long)Math.Round(local.X * 8f);
+                hash = hash * 31 + (long)Math.Round(local.Y * 8f);
+                hash = hash * 31 + (long)Math.Round(local.Z * 8f);
+                hash = hash * 31 + (long)Math.Round(color.R * 255f);
+                hash = hash * 31 + (long)Math.Round(color.G * 255f);
+                hash = hash * 31 + (long)Math.Round(color.B * 255f);
+            }
+            Player? player = MainScene.Player;
+            if (player != null && player.GlowstickHeldLightVisible)
+            {
+                Color color = player.GlowstickHeldLightColor;
+                hash = hash * 31 + 7;
+                hash = hash * 31 + (long)Math.Round(color.R * 255f);
+                hash = hash * 31 + (long)Math.Round(color.G * 255f);
+                hash = hash * 31 + (long)Math.Round(color.B * 255f);
+            }
+            return hash;
+        }
     }
 
     private void LoadVoxels()
@@ -482,6 +519,29 @@ public partial class LightingSystem : Node
             AddLocalEmitter(
                 new Vector3I(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z)),
                 heldColor);
+        }
+
+        if (tree != null && player != null)
+        {
+            // Glowstick projectiles and held glowsticks emit vanilla light 1f colored
+            // light into the tile light volume (old glowsticks keep lighting until despawn).
+            foreach (Node node in tree.GetNodesInGroup("glowstick_projectile"))
+            {
+                if (node is not GlowstickProjectile stick || !GodotObject.IsInstanceValid(stick) ||
+                    stick.IsQueuedForDeletion() || !stick.LightVisible)
+                    continue;
+                Vector3 stickLocal = terrain.ToLocal(stick.GlobalPosition);
+                AddLocalEmitter(
+                    new Vector3I(Mathf.FloorToInt(stickLocal.X), Mathf.FloorToInt(stickLocal.Y), Mathf.FloorToInt(stickLocal.Z)),
+                    stick.CurrentLightColor);
+            }
+            if (player.GlowstickHeldLightVisible)
+            {
+                Vector3 heldLocal = terrain.ToLocal(player.GlobalPosition) + new Vector3(0f, 1.0f, 0f);
+                AddLocalEmitter(
+                    new Vector3I(Mathf.FloorToInt(heldLocal.X), Mathf.FloorToInt(heldLocal.Y), Mathf.FloorToInt(heldLocal.Z)),
+                    player.GlowstickHeldLightColor);
+            }
         }
 
         var fluids = MainScene.FluidSystem;

@@ -60,6 +60,7 @@ public partial class Player
             Visible = false,
         };
         AddChild(_handTorchLight);
+        SetupHeldGlowstickLight();
     }
 
     private void ClearHeldItemSurfaceOverrides()
@@ -331,6 +332,8 @@ public partial class Player
             _heldItemMesh.Position = new Vector3(0.34f, -0.24f, -0.58f);
             _heldItemMesh.RotationDegrees = new Vector3(0f, -18f, -12f);
         }
+
+        UpdateHeldGlowstickVisual(itemId, delta);
     }
 
     public bool HeldItemUsesVoxelModel => _heldItemVoxelActive;

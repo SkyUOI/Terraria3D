@@ -308,6 +308,10 @@ public partial class Player
             TryThrowReleaseDoves();
             return;
         }
+        // Vanilla glowstick-family items are Material entries in this registry, so route
+        // their consumable throw (useTime 15, shootSpeed 6, noMelee) before category dispatch.
+        if (selected.ItemId != null && TryUseGlowstick(selected.ItemId))
+            return;
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);

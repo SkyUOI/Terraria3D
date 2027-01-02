@@ -877,6 +877,7 @@ internal static partial class WorldFeatures
                     break;
                 case WorldSiteKind.SwordShrine:
                     ClearReservedCell(data, origin, size, s.X, s.SurfaceY - 35, s.Z);
+                    ClearReservedCell(data, origin, size, s.X - 2, s.SurfaceY - 35, s.Z - 2);
                     break;
                 case WorldSiteKind.GlowingMushroom:
                     ClearReservedCell(data, origin, size, s.X, s.AnchorY - 4, s.Z);
@@ -922,6 +923,13 @@ internal static partial class WorldFeatures
                 ClearReservedCell(data, origin, size, site.X, site.Y - 1, site.Z);
                 ClearReservedCell(data, origin, size, site.X, site.Y - 2, site.Z);
             }
+        else
+        {
+            ClearReservedCell(data, origin, size, -3, RemixSpawnFloorY + 1, -2);
+            ClearReservedCell(data, origin, size, 3, RemixSpawnFloorY + 1, 2);
+            ClearReservedCell(data, origin, size, -3, RemixSpawnFloorY + 1, 2);
+            ClearReservedCell(data, origin, size, 3, RemixSpawnFloorY + 1, -2);
+        }
     }
 
     private static void ClearChestFootprintCells(Span<ushort> data, Vector3I origin, Vector3I size,

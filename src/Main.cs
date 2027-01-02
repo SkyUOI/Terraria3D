@@ -128,10 +128,21 @@ public partial class Main : Node3D
     /// <summary>Player name passed from the start screen. Set before changing scene.</summary>
     public static string SelectedPlayerName { get; set; } = string.Empty;
 
+    public int TerrainChunkLoadCount { get; private set; }
+    private Callable _onTerrainBlockLoadedCallable;
+
+    private void OnTerrainBlockLoaded(Vector3I _) => TerrainChunkLoadCount++;
+
     public override void _Ready()
     {
         base._Ready();
         EnsureVoxelMultiplayerSynchronizer();
+        if (Terrain != null)
+        {
+            _onTerrainBlockLoadedCallable = Callable.From<Vector3I>(OnTerrainBlockLoaded);
+            if (!Terrain.IsConnected("block_loaded", _onTerrainBlockLoadedCallable))
+                Terrain.Connect("block_loaded", _onTerrainBlockLoadedCallable);
+        }
 
         // Load player data if a player was selected from start screen
         if (!string.IsNullOrEmpty(SelectedPlayerName))
@@ -645,8 +656,8 @@ public partial class Main : Node3D
             if (existing.Contains(isl.Key)) continue;
             AddStructureChest(isl.Key, new Vector3I(isl.X, isl.Top + 1, isl.Z),
                 (isl.Primary, 1), ("SkyMill", 1), ("RecallPotion", 3), ("GoldCoin", 5));
-            AddStructureTorch(new Vector3I(isl.X - 2, isl.Top + 2, isl.Z - 2));
-            AddStructureTorch(new Vector3I(isl.X + 2, isl.Top + 2, isl.Z - 2));
+            AddStructureTorch(new Vector3I(isl.X - 1, isl.Top + 2, isl.Z - 2), Vector3I.Back);
+            AddStructureTorch(new Vector3I(isl.X + 1, isl.Top + 2, isl.Z - 2), Vector3I.Back);
         }
     }
 
@@ -1703,6 +1714,9 @@ public partial class Main : Node3D
 
     public override void _ExitTree()
     {
+        if (Terrain != null && _onTerrainBlockLoadedCallable.Target != null &&
+            Terrain.IsConnected("block_loaded", _onTerrainBlockLoadedCallable))
+            Terrain.Disconnect("block_loaded", _onTerrainBlockLoadedCallable);
         // Children leave the tree (and their groups) before the parent's _ExitTree runs,
         // so saving here would overwrite world_state.json with empty container lists.
         // Explicit SaveAndExitToMenu, autosave and close-request notifications persist state.

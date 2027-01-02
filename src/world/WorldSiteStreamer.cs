@@ -164,8 +164,8 @@ public sealed class WorldSiteStreamer
                         existingChests.Add(k2);
                     }
                     main.AddStructureStationIfMissingInternal("LihzahrdAltar", new Vector3I(cx, anchor - 29, cz));
-                    main.AddStructureTorchInternal(new Vector3I(cx - 4, anchor - 26, cz - 4));
-                    main.AddStructureTorchInternal(new Vector3I(cx + 4, anchor - 26, cz + 4));
+                    main.AddStructureTorchInternal(new Vector3I(cx - 5, anchor - 27, cz - 6), Vector3I.Right);
+                    main.AddStructureTorchInternal(new Vector3I(cx + 5, anchor - 27, cz + 6), Vector3I.Left);
                     break;
                 }
             case WorldSiteKind.DesertPyramid:
@@ -194,8 +194,8 @@ public sealed class WorldSiteStreamer
                             ("Sandstone", 30), ("GoldCoin", 8));
                         existingChests.Add(k3);
                     }
-                    main.AddStructureTorchInternal(new Vector3I(cx - 4, surf - 10, cz - 2));
-                    main.AddStructureTorchInternal(new Vector3I(cx + 4, surf - 10, cz + 2));
+                    main.AddStructureTorchInternal(new Vector3I(cx - 5, surf - 10, cz - 2), Vector3I.Right);
+                    main.AddStructureTorchInternal(new Vector3I(cx + 3, surf - 10, cz + 2), Vector3I.Left);
                     break;
                 }
             case WorldSiteKind.LivingTree:
@@ -207,7 +207,8 @@ public sealed class WorldSiteStreamer
                             ("LivingWoodWand", 1), ("LeafWand", 1), ("Wood", 50), ("GoldCoin", 3));
                         existingChests.Add(k);
                     }
-                    main.AddStructureTorchInternal(new Vector3I(cx - 2, surf - 22, cz - 2));
+                    main.AddStructureTorchInternal(new Vector3I(cx - 2, surf - 23, cz - 3), Vector3I.Back);
+                    main.AddStructureTorchInternal(new Vector3I(cx + 2, surf - 23, cz - 3), Vector3I.Back);
                     break;
                 }
             case WorldSiteKind.SwordShrine:
@@ -216,7 +217,7 @@ public sealed class WorldSiteStreamer
                     // the sole source of EnchantedSword / Terragrim.
                     if (main.AddStructureSmallDecorAtInternal(PlacedHouseItem.SwordShrinePedestalFurnitureId,
                             new Vector3I(cx, surf - 35, cz)))
-                        main.AddStructureTorchInternal(new Vector3I(cx - 2, surf - 34, cz));
+                        main.AddStructureTorchInternal(new Vector3I(cx - 2, surf - 35, cz - 2), Vector3I.Up);
                     break;
                 }
             case WorldSiteKind.GlowingMushroom:
@@ -229,7 +230,7 @@ public sealed class WorldSiteStreamer
                             ("GlowingMushroom", 25), ("GoldCoin", 5));
                         existingChests.Add(k);
                     }
-                    main.AddStructureTorchInternal(new Vector3I(cx - 3, anchor - 3, cz));
+                    main.AddStructureTorchInternal(new Vector3I(cx - 4, anchor - 4, cz - 3), Vector3I.Up);
                     break;
                 }
             case WorldSiteKind.Beehive:
@@ -278,7 +279,8 @@ public sealed class WorldSiteStreamer
                             ("RecallPotion", 3), ("GoldCoin", 4));
                         existingChests.Add(k);
                     }
-                    main.AddStructureTorchInternal(new Vector3I(cx - 2, anchor + 2, cz));
+                    main.AddStructureTorchInternal(new Vector3I(cx - 1, anchor + 2, cz - 2), Vector3I.Back);
+                    main.AddStructureTorchInternal(new Vector3I(cx + 1, anchor + 2, cz - 2), Vector3I.Back);
                     break;
                 }
             case WorldSiteKind.SkyLake:

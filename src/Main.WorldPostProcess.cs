@@ -329,13 +329,13 @@ public partial class Main
         }
         if (!hadDungeon)
         {
-            AddStructureTorch(new Vector3I(dcx - 4, dTop - 16, dcz - 3));
-            AddStructureTorch(new Vector3I(dcx + 4, dTop - 16, dcz + 3));
+            AddStructureTorch(new Vector3I(dcx - 6, dTop - 15, dcz + 4), Vector3I.Right);
+            AddStructureTorch(new Vector3I(dcx + 6, dTop - 15, dcz + 4), Vector3I.Left);
         }
         if (!hadDungeonPink)
-            AddStructureTorch(new Vector3I(dcx - 11, dTop - 35, dcz + 4));
+            AddStructureTorch(new Vector3I(dcx - 13, dTop - 35, dcz + 11), Vector3I.Forward);
         if (!hadDungeonGreen)
-            AddStructureTorch(new Vector3I(dcx + 11, dTop - 57, dcz - 4));
+            AddStructureTorch(new Vector3I(dcx + 13, dTop - 57, dcz - 11), Vector3I.Back);
 
         // Vanilla DungeonGlobalBiomeChests: five Dungeon biome chests hold the biome
         // weapons. Placed on the three catacomb vault floors as key-locked storage chests.
@@ -432,15 +432,15 @@ public partial class Main
         {
             AddStructureChest("JungleTemple", new Vector3I(tcx + 3, tTop - 10, tcz + 2),
                 ("LihzahrdPowerCell", 1), ("SolarTablet", 1), ("LihzahrdBrick", 20), ("HealingPotion", 4), ("GoldCoin", 8));
-            AddStructureTorch(new Vector3I(tcx - 3, tTop - 8, tcz - 3));
-            AddStructureTorch(new Vector3I(tcx + 3, tTop - 8, tcz + 3));
+            AddStructureTorch(new Vector3I(tcx - 3, tTop - 8, tcz - 5), Vector3I.Back);
+            AddStructureTorch(new Vector3I(tcx + 3, tTop - 8, tcz + 5), Vector3I.Forward);
         }
         if (!existingChests.Contains("LihzahrdAltar"))
         {
             AddStructureChest("LihzahrdAltar", new Vector3I(tcx + 4, tTop - 30, tcz + 3),
                 ("LihzahrdPowerCell", 2), ("SolarTablet", 1), ("LihzahrdBrick", 25), ("GoldCoin", 10), ("Torch", 12));
-            AddStructureTorch(new Vector3I(tcx - 6, tTop - 27, tcz - 6));
-            AddStructureTorch(new Vector3I(tcx + 6, tTop - 27, tcz + 6));
+            AddStructureTorch(new Vector3I(tcx - 5, tTop - 27, tcz - 6), Vector3I.Right);
+            AddStructureTorch(new Vector3I(tcx + 5, tTop - 27, tcz + 6), Vector3I.Left);
         }
         AddStructureStationIfMissing("LihzahrdAltar", new Vector3I(tcx, tTop - 29, tcz));
 
@@ -454,8 +454,8 @@ public partial class Main
                 AddStructureChest("Shadow", new Vector3I(ccx, cTop - 36, ccz),
                     (PickVanillaLoot(0xC001u, "Musket", "Vilethorn", "BallOHurt", "BandofStarpower"), 1),
                     ("ShadowOrb", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
-                AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz));
-                AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz));
+                AddStructureTorch(new Vector3I(ccx - 1, cTop - 35, ccz), Vector3I.Right);
+                AddStructureTorch(new Vector3I(ccx + 1, cTop - 35, ccz), Vector3I.Left);
             }
             AddStructureStationIfMissing("DemonAltar", new Vector3I(ccx + 2, cTop - 36, ccz));
         }
@@ -469,8 +469,8 @@ public partial class Main
                 AddStructureChest("Crimson", new Vector3I(crcx, crTop - 30, crcz),
                     (PickVanillaLoot(0xC002u, "TheUndertaker", "CrimsonRod", "TheRottedFork", "PanicNecklace"), 1),
                     ("LifeCrystal", 1), ("GoldCoin", 5), ("LesserHealingPotion", 4), ("Torch", 8));
-                AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz));
-                AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz));
+                AddStructureTorch(new Vector3I(crcx - 1, crTop - 29, crcz), Vector3I.Right);
+                AddStructureTorch(new Vector3I(crcx + 1, crTop - 29, crcz), Vector3I.Left);
             }
             AddStructureStationIfMissing("CrimsonAltar", new Vector3I(crcx + 2, crTop - 30, crcz));
         }
@@ -490,8 +490,8 @@ public partial class Main
             if (!string.IsNullOrEmpty(minecart)) livingTreeLoot.Add((minecart, 1));
             if (LivingTreeRunicPixieForSeed(WorldPlan.Seed)) livingTreeLoot.Add(("TheRunicPixie", 1));
             AddStructureChest("LivingTree", new Vector3I(ltx + 2, ltTop - 24, ltz + 2), livingTreeLoot.ToArray());
-            AddStructureTorch(new Vector3I(ltx - 2, ltTop - 23, ltz - 2));
-            AddStructureTorch(new Vector3I(ltx + 2, ltTop - 23, ltz - 2));
+            AddStructureTorch(new Vector3I(ltx - 2, ltTop - 23, ltz - 3), Vector3I.Back);
+            AddStructureTorch(new Vector3I(ltx + 2, ltTop - 23, ltz - 3), Vector3I.Back);
         }
 
         // Desert Pyramid Pharaoh Chest + Underground Desert Antlion Chest.
@@ -502,8 +502,8 @@ public partial class Main
             AddStructureChest("Pyramid", new Vector3I(pyx - 2, pyTop - 11, pyz),
                 (PickVanillaLoot(0xB001u, "SandstorminaBottle", "FlyingCarpet", "PharaohsMask"), 1),
                 ("GoldCoin", 12), ("Torch", 10));
-            AddStructureTorch(new Vector3I(pyx - 4, pyTop - 9, pyz - 2));
-            AddStructureTorch(new Vector3I(pyx + 1, pyTop - 9, pyz + 2));
+            AddStructureTorch(new Vector3I(pyx - 5, pyTop - 10, pyz - 2), Vector3I.Right);
+            AddStructureTorch(new Vector3I(pyx + 3, pyTop - 10, pyz + 2), Vector3I.Left);
         }
         if (!existingChests.Contains("DeadMansChest"))
         {
@@ -516,7 +516,7 @@ public partial class Main
             AddStructureChest("UndergroundDesert", new Vector3I(pyx, pyTop - 87, pyz),
                 (UndergroundDesertChestPrimaryForSeed(WorldPlan.Seed, deep: false), 1),
                 ("Sandstone", 30), ("RecallPotion", 3), ("GoldCoin", 6));
-            AddStructureTorch(new Vector3I(pyx - 2, pyTop - 86, pyz));
+            AddStructureTorch(new Vector3I(pyx - 2, pyTop - 87, pyz), Vector3I.Up);
             existingChests.Add("UndergroundDesert");
         }
         if (!existingChests.Contains("UndergroundDesertDeep"))
@@ -544,7 +544,7 @@ public partial class Main
         if (!swordPedestalPresent)
         {
             AddDungeonEntrancePropAt(PlacedHouseItem.SwordShrinePedestalFurnitureId, swordPedestalPos);
-            AddStructureTorch(new Vector3I(swx - 2, swTop - 34, swz));
+            AddStructureTorch(new Vector3I(swx - 2, swTop - 35, swz - 2), Vector3I.Up);
         }
 
         // Underground Glowing Mushroom Biome Chest.
@@ -564,8 +564,8 @@ public partial class Main
                 mushroomLoot.Add(("MushroomPants", 1));
             }
             AddStructureChest("MushroomCave", new Vector3I(mux, mucy - 4, muz), mushroomLoot.ToArray());
-            AddStructureTorch(new Vector3I(mux - 3, mucy - 3, muz - 2));
-            AddStructureTorch(new Vector3I(mux + 3, mucy - 3, muz + 2));
+            AddStructureTorch(new Vector3I(mux - 4, mucy - 4, muz - 3), Vector3I.Up);
+            AddStructureTorch(new Vector3I(mux + 4, mucy - 4, muz - 2), Vector3I.Up);
         }
 
         // Vanilla HiveBiome, MarbleBiome and GraniteBiome place no chests themselves; their
@@ -577,8 +577,8 @@ public partial class Main
         {
             AddStructureChest("SpiderCave", new Vector3I(sx, scy - 3, sz),
                 ("WebSlinger", 1), ("LesserHealingPotion", 5), ("GoldCoin", 6), ("Torch", 10));
-            AddStructureTorch(new Vector3I(sx - 2, scy - 2, sz - 2));
-            AddStructureTorch(new Vector3I(sx + 2, scy - 2, sz + 2));
+            AddStructureTorch(new Vector3I(sx - 2, scy - 3, sz - 2), Vector3I.Up);
+            AddStructureTorch(new Vector3I(sx + 2, scy - 3, sz + 2), Vector3I.Up);
         }
 
         // Underwater Ocean Water Chests resting on West & East seabeds (WorldGen.UnderwaterChests).
@@ -611,18 +611,18 @@ public partial class Main
             if (ShadowChestTreasureMagnetForSeed(WorldPlan.Seed, 0))
                 shadowLoot.Add(("TreasureMagnet", 1));
             AddStructureChest("ShadowHell", new Vector3I(hfx, hfFloor + 1, hfz), shadowLoot.ToArray());
-            AddStructureTorch(new Vector3I(hfx - 4, hfFloor + 2, hfz - 4));
-            AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 2, hfz + 4));
+            AddStructureTorch(new Vector3I(hfx - 5, hfFloor + 3, hfz - 3), Vector3I.Right);
+            AddStructureTorch(new Vector3I(hfx + 4, hfFloor + 3, hfz + 5), Vector3I.Forward);
         }
         AddStructureStationIfMissing("Hellforge", new Vector3I(hfx + 3, hfFloor + 1, hfz - 2));
         if (WorldPlan.RemixTerrainActive)
         {
             // Light the Underworld starting mound so the remix spawn is readable at night.
             int sy = WorldFeatures.RemixSpawnFloorY;
-            AddStructureTorch(new Vector3I(-3, sy + 2, -2));
-            AddStructureTorch(new Vector3I(3, sy + 2, 2));
-            AddStructureTorch(new Vector3I(-3, sy + 2, 2));
-            AddStructureTorch(new Vector3I(3, sy + 2, -2));
+            AddStructureTorch(new Vector3I(-3, sy + 1, -2), Vector3I.Up);
+            AddStructureTorch(new Vector3I(3, sy + 1, 2), Vector3I.Up);
+            AddStructureTorch(new Vector3I(-3, sy + 1, 2), Vector3I.Up);
+            AddStructureTorch(new Vector3I(3, sy + 1, -2), Vector3I.Up);
         }
         PlaceRandomWorldChests(existingChests);
         EnsureSpecialSeedSources();

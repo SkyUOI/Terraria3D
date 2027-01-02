@@ -1341,13 +1341,70 @@ public partial class Main
         });
     }
 
-    internal void AddStructureTorchInternal(Vector3I voxelPos) => AddStructureTorch(voxelPos);
+    private static readonly Vector3I[] StructureTorchFallbackOffsets =
+    [
+        Vector3I.Down,
+        new(0, -2, 0),
+        Vector3I.Right,
+        Vector3I.Left,
+        Vector3I.Back,
+        Vector3I.Forward,
+    ];
 
-    private void AddStructureTorch(Vector3I voxelPos)
+    internal void AddStructureTorchInternal(Vector3I voxelPos, Vector3I preferredNormal = default) =>
+        AddStructureTorch(voxelPos, preferredNormal);
+
+    private bool TryResolveStructureTorchPlacement(
+        Vector3I voxelPos,
+        Vector3I preferredNormal,
+        out Vector3I resolvedCell,
+        out Vector3I resolvedNormal)
     {
+        resolvedCell = voxelPos;
+        resolvedNormal = preferredNormal;
+        if (Terrain == null) return false;
+
+        bool TryCandidate(Vector3I candidate, Vector3I pref, out Vector3I normal)
+        {
+            normal = Vector3I.Up;
+            if (PlacedTorch.FindAtCell(this, candidate) != null)
+                return false;
+            Vector3 probeWorld = PlacedTorch.CellWorldPosition(this, candidate) + Vector3.Up * 0.22f;
+            FluidType fluid = FluidSystem?.GetFluidAt(probeWorld) ?? FluidType.None;
+            if (fluid != FluidType.None)
+                return false;
+            return PlacedTorch.TryResolveGeneratedSupport(this, candidate, pref, out normal, out _);
+        }
+
+        if (TryCandidate(voxelPos, preferredNormal, out var primaryNormal))
+        {
+            resolvedCell = voxelPos;
+            resolvedNormal = primaryNormal;
+            return true;
+        }
+
+        foreach (Vector3I offset in StructureTorchFallbackOffsets)
+        {
+            Vector3I candidate = voxelPos + offset;
+            if (TryCandidate(candidate, Vector3I.Zero, out var fallbackNormal))
+            {
+                resolvedCell = candidate;
+                resolvedNormal = fallbackNormal;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void AddStructureTorch(Vector3I voxelPos, Vector3I preferredNormal = default)
+    {
+        if (Terrain == null) return;
+        if (!TryResolveStructureTorchPlacement(voxelPos, preferredNormal, out var resolvedCell, out var resolvedNormal))
+            return;
         var torch = new PlacedTorch
         {
-            Position = Terrain.ToGlobal((Vector3)voxelPos + new Vector3(0.5f, 0f, 0.5f)),
+            Position = Terrain.ToGlobal((Vector3)resolvedCell + new Vector3(0.5f, 0f, 0.5f)),
+            MountNormal = resolvedNormal,
         };
         torch.AddToGroup("placed_torch");
         AddChild(torch);

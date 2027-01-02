@@ -120,6 +120,10 @@ public partial class PlacedTorch : Node3D
     private bool _hadValidSupport;
     private bool _startedDry = true;
     private bool _countedDynamic;
+    private Vector3I _preferredMountNormal = Vector3I.Zero;
+    private bool _awaitingTerrainLoad;
+    private int _lastChunkLoadCount = -1;
+    private float _terrainLoadCheckTimer;
     private int _lastEditCount = -1;
     private int _lastWallCount = -1;
     private int _lastFluidTick = -1;
@@ -217,6 +221,34 @@ public partial class PlacedTorch : Node3D
         var main = GetParent() as Main;
         if (main == null) return;
 
+        if (_awaitingTerrainLoad)
+        {
+            _terrainLoadCheckTimer += (float)delta;
+            int chunkLoads = main.TerrainChunkLoadCount;
+            if (chunkLoads != _lastChunkLoadCount || _terrainLoadCheckTimer >= 0.25f)
+            {
+                _lastChunkLoadCount = chunkLoads;
+                _terrainLoadCheckTimer = 0f;
+                Vector3I cell = VoxelPos;
+                if (IsSupportNeighborhoodLoaded(main, cell))
+                {
+                    _awaitingTerrainLoad = false;
+                    if (main.GetVoxelModel(cell) == 0 &&
+                        TryResolveSupport(main, cell, _preferredMountNormal, out var resolvedNormal, out var resolvedMode))
+                    {
+                        _hadValidSupport = true;
+                        if (MountNormal != resolvedNormal || MountMode != resolvedMode)
+                        {
+                            MountNormal = resolvedNormal;
+                            MountMode = resolvedMode;
+                            ApplyMountTransform();
+                            MarkChanged();
+                        }
+                    }
+                }
+            }
+        }
+
         int editCount = main.Persistence?.RecordedEditCount ?? 0;
         int wallCount = main.Walls?.WallCount ?? 0;
         if (editCount != _lastEditCount || wallCount != _lastWallCount)
@@ -228,13 +260,15 @@ public partial class PlacedTorch : Node3D
                 if (!CheckSupport(enforceBreak: true))
                     return;
             }
-            else if (main.GetVoxelModel(VoxelPos) == 0 &&
-                TryResolveSupport(main, VoxelPos, MountNormal, out var resolvedNormal, out var resolvedMode))
+            else if (IsSupportNeighborhoodLoaded(main, VoxelPos) &&
+                main.GetVoxelModel(VoxelPos) == 0 &&
+                TryResolveSupport(main, VoxelPos, _preferredMountNormal, out var resolvedNormal, out var resolvedMode))
             {
                 _hadValidSupport = true;
                 MountNormal = resolvedNormal;
                 MountMode = resolvedMode;
                 ApplyMountTransform();
+                MarkChanged();
             }
         }
 
@@ -290,6 +324,7 @@ public partial class PlacedTorch : Node3D
     /// <summary>Update attachment normal and mount mode explicitly (e.g. when placing onto a wall face).</summary>
     public void SetMount(Vector3I normal, TorchMountMode mode)
     {
+        _preferredMountNormal = normal;
         MountNormal = normal;
         MountMode = mode;
         ApplyMountTransform();
@@ -305,6 +340,7 @@ public partial class PlacedTorch : Node3D
         var main = GetParent() as Main;
         if (main?.Terrain == null) return true;
         Vector3I cell = VoxelPos;
+        if (!IsSupportNeighborhoodLoaded(main, cell)) return true;
 
         // If a solid block replaced our own cell, pop immediately.
         if (Blocks.IsFullSolidModel(main.GetVoxelModel(cell)))
@@ -434,6 +470,15 @@ public partial class PlacedTorch : Node3D
         return TryResolveSupport(main, cell, preferredNormal, out resolvedNormal, out resolvedMode);
     }
 
+    public static bool IsSupportNeighborhoodLoaded(Main? main, Vector3I cell)
+    {
+        if (main?.Terrain == null) return false;
+        using var tool = main.Terrain.GetVoxelTool();
+        return tool != null && tool.IsAreaEditable(new Aabb(
+            new Vector3(cell.X - 1, cell.Y - 1, cell.Z - 1),
+            new Vector3(3f, 2f, 3f)));
+    }
+
     public static bool TryResolveSupport(
         Main main,
         Vector3I cell,
@@ -444,15 +489,102 @@ public partial class PlacedTorch : Node3D
         resolvedNormal = Vector3I.Up;
         resolvedMode = TorchMountMode.Floor;
         if (main.Terrain == null) return false;
+        return TryResolveSupportCore(main.GetVoxelModel, main, cell, preferredNormal, out resolvedNormal, out resolvedMode);
+    }
+
+    /// <summary>
+    /// Resolve torch support using live terrain when the 3x2x3 neighborhood is loaded, or a
+    /// local Generator buffer during world load / outer-region streaming so structure torches
+    /// validate and mount accurately before chunks stream in (matching PlacedPot.PotSiteClear).
+    /// </summary>
+    public static bool TryResolveGeneratedSupport(
+        Main main,
+        Vector3I cell,
+        Vector3I preferredNormal,
+        out Vector3I resolvedNormal,
+        out TorchMountMode resolvedMode)
+    {
+        resolvedNormal = Vector3I.Up;
+        resolvedMode = TorchMountMode.Floor;
+        if (main.Terrain == null) return false;
+        if (IsSupportNeighborhoodLoaded(main, cell))
+        {
+            if (main.GetVoxelModel(cell) != 0) return false;
+            return TryResolveSupport(main, cell, preferredNormal, out resolvedNormal, out resolvedMode);
+        }
+
+        Vector3I origin = new(cell.X - 1, cell.Y - 1, cell.Z - 1);
+        using var generator = new Generator();
+        using var buffer = new VoxelBuffer();
+        buffer.Create(3, 2, 3);
+        generator.InitTerrain(buffer, origin, 0);
+        uint channel = (uint)VoxelBuffer.ChannelId.ChannelType;
+        int SampleModel(Vector3I pos)
+        {
+            Vector3I local = pos - origin;
+            if ((uint)local.X >= 3u || (uint)local.Y >= 2u || (uint)local.Z >= 3u)
+                return 0;
+            return (int)buffer.GetVoxel(local.X, local.Y, local.Z, channel);
+        }
+        if (SampleModel(cell) != 0) return false;
+        return TryResolveSupportCore(SampleModel, main, cell, preferredNormal, out resolvedNormal, out resolvedMode);
+    }
+
+    /// <summary>Diagnostic helper for GDScript tests verifying that this torch's cell is air
+    /// and its current MountMode + MountNormal are backed by generated terrain or a WallSystem wall.</summary>
+    public bool IsCurrentMountValidInGeneratedTerrainForTest()
+    {
+        var main = GetParent() as Main;
+        if (main?.Terrain == null) return false;
+        Vector3I cell = VoxelPos;
+        bool loaded = IsSupportNeighborhoodLoaded(main, cell);
+        Vector3I origin = new(cell.X - 1, cell.Y - 1, cell.Z - 1);
+        using var localGenerator = loaded ? null : new Generator();
+        using var localBuffer = localGenerator != null ? new VoxelBuffer() : null;
+        if (localBuffer != null && localGenerator != null)
+        {
+            localBuffer.Create(3, 2, 3);
+            localGenerator.InitTerrain(localBuffer, origin, 0);
+        }
+        int SampleModel(Vector3I pos)
+        {
+            if (localBuffer == null) return main.GetVoxelModel(pos);
+            Vector3I local = pos - origin;
+            if ((uint)local.X >= 3u || (uint)local.Y >= 2u || (uint)local.Z >= 3u)
+                return 0;
+            return (int)localBuffer.GetVoxel(local.X, local.Y, local.Z, (uint)VoxelBuffer.ChannelId.ChannelType);
+        }
+
+        if (SampleModel(cell) != 0) return false;
+        return MountMode switch
+        {
+            TorchMountMode.Floor => IsFloorSupportModel(SampleModel(cell + Vector3I.Down)),
+            TorchMountMode.SideWall => IsHorizontalCardinal(MountNormal) && IsSideSupportModel(SampleModel(cell - MountNormal)),
+            TorchMountMode.BackWall => IsHorizontalCardinal(MountNormal) &&
+                main.Walls?.HasWall(cell - MountNormal, MountNormal) == true,
+            _ => false,
+        };
+    }
+
+    private static bool TryResolveSupportCore(
+        Func<Vector3I, int> modelAt,
+        Main main,
+        Vector3I cell,
+        Vector3I preferredNormal,
+        out Vector3I resolvedNormal,
+        out TorchMountMode resolvedMode)
+    {
+        resolvedNormal = Vector3I.Up;
+        resolvedMode = TorchMountMode.Floor;
 
         // Honor explicit cardinal side-wall aim first when the player targets a wall face.
-        if (IsHorizontalCardinal(preferredNormal) && IsSideSupport(main, cell - preferredNormal))
+        if (IsHorizontalCardinal(preferredNormal) && IsSideSupportModel(modelAt(cell - preferredNormal)))
         {
             resolvedNormal = preferredNormal;
             resolvedMode = TorchMountMode.SideWall;
             return true;
         }
-        if (preferredNormal == Vector3I.Up && IsFloorSupport(main, cell + Vector3I.Down))
+        if (preferredNormal == Vector3I.Up && IsFloorSupportModel(modelAt(cell + Vector3I.Down)))
         {
             resolvedNormal = Vector3I.Up;
             resolvedMode = TorchMountMode.Floor;
@@ -460,7 +592,7 @@ public partial class PlacedTorch : Node3D
         }
 
         // Vanilla WorldGen.CheckTorch priority: floor -> side wall -> background wall.
-        if (IsFloorSupport(main, cell + Vector3I.Down))
+        if (IsFloorSupportModel(modelAt(cell + Vector3I.Down)))
         {
             resolvedNormal = Vector3I.Up;
             resolvedMode = TorchMountMode.Floor;
@@ -468,7 +600,7 @@ public partial class PlacedTorch : Node3D
         }
         foreach (var dir in HorizontalNormals)
         {
-            if (IsSideSupport(main, cell - dir))
+            if (IsSideSupportModel(modelAt(cell - dir)))
             {
                 resolvedNormal = dir;
                 resolvedMode = TorchMountMode.SideWall;
@@ -489,19 +621,21 @@ public partial class PlacedTorch : Node3D
     private static bool IsHorizontalCardinal(Vector3I n) =>
         n.Y == 0 && Math.Abs(n.X) + Math.Abs(n.Z) == 1;
 
-    private static bool IsFloorSupport(Main main, Vector3I belowCell)
-    {
-        int model = main.GetVoxelModel(belowCell);
-        return model > 0 && (Blocks.IsFullSolidModel(model) || Blocks.IsPlatformModel(model));
-    }
+    private static bool IsFloorSupportModel(int model) =>
+        model > 0 && (Blocks.IsFullSolidModel(model) || Blocks.IsPlatformModel(model));
 
-    private static bool IsSideSupport(Main main, Vector3I sideCell)
+    private static bool IsSideSupportModel(int model)
     {
-        int model = main.GetVoxelModel(sideCell);
         if (model <= 0) return false;
         if (Blocks.IsFullSolidModel(model)) return true;
         return Blocks.IsTreeTrunk(Blocks.Id(model));
     }
+
+    private static bool IsFloorSupport(Main main, Vector3I belowCell) =>
+        IsFloorSupportModel(main.GetVoxelModel(belowCell));
+
+    private static bool IsSideSupport(Main main, Vector3I sideCell) =>
+        IsSideSupportModel(main.GetVoxelModel(sideCell));
 
     private static bool TryFindBackWallNormal(Main main, Vector3I cell, Vector3I preferredNormal, out Vector3I wallNormal)
     {
@@ -535,6 +669,7 @@ public partial class PlacedTorch : Node3D
 
     private void InitializeSupportAndLiquidFromWorld()
     {
+        _preferredMountNormal = MountNormal;
         var main = GetParent() as Main;
         if (main?.Terrain == null)
         {
@@ -549,21 +684,50 @@ public partial class PlacedTorch : Node3D
         }
 
         Vector3I cell = VoxelPos;
-        bool cellEmpty = main.GetVoxelModel(cell) == 0;
-        if (cellEmpty && TryResolveSupport(main, cell, MountNormal, out var resolvedNormal, out var resolvedMode))
+        if (IsSupportNeighborhoodLoaded(main, cell))
         {
-            _hadValidSupport = true;
-            MountNormal = resolvedNormal;
-            MountMode = resolvedMode;
-        }
-        else if (IsHorizontalCardinal(MountNormal))
-        {
-            MountMode = TorchMountMode.SideWall;
+            _awaitingTerrainLoad = false;
+            bool cellEmpty = main.GetVoxelModel(cell) == 0;
+            if (cellEmpty && TryResolveSupport(main, cell, MountNormal, out var resolvedNormal, out var resolvedMode))
+            {
+                _hadValidSupport = true;
+                MountNormal = resolvedNormal;
+                MountMode = resolvedMode;
+            }
+            else if (IsHorizontalCardinal(MountNormal))
+            {
+                MountMode = TorchMountMode.SideWall;
+            }
+            else
+            {
+                MountNormal = Vector3I.Up;
+                MountMode = TorchMountMode.Floor;
+            }
         }
         else
         {
-            MountNormal = Vector3I.Up;
-            MountMode = TorchMountMode.Floor;
+            // Keep _preferredMountNormal untouched so we re-resolve once the chunk streams in.
+            _awaitingTerrainLoad = true;
+            if (IsHorizontalCardinal(MountNormal))
+            {
+                MountMode = main.Walls?.HasWall(cell - MountNormal, MountNormal) == true
+                    ? TorchMountMode.BackWall
+                    : TorchMountMode.SideWall;
+            }
+            else if (MountNormal == Vector3I.Up)
+            {
+                MountMode = TorchMountMode.Floor;
+            }
+            else if (TryFindBackWallNormal(main, cell, Vector3I.Zero, out var wallNormal))
+            {
+                MountNormal = wallNormal;
+                MountMode = TorchMountMode.BackWall;
+            }
+            else
+            {
+                MountNormal = Vector3I.Up;
+                MountMode = TorchMountMode.Floor;
+            }
         }
 
         FluidType initialFluid = main.FluidSystem?.GetFluidAt(GlobalPosition + Vector3.Up * 0.22f) ?? FluidType.None;
@@ -575,6 +739,7 @@ public partial class PlacedTorch : Node3D
     {
         var main = GetParent() as Main;
         if (main == null) return;
+        _lastChunkLoadCount = main.TerrainChunkLoadCount;
         _lastEditCount = main.Persistence?.RecordedEditCount ?? 0;
         _lastWallCount = main.Walls?.WallCount ?? 0;
         _lastFluidTick = main.FluidSystem?.SimulationTickCount ?? -1;

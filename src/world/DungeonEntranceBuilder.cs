@@ -311,8 +311,8 @@ public static class DungeonEntranceBuilder
     {
         if (spec.IsDrunkBuried)
         {
-            torches.Add(new Vector3I(spec.CenterX - 3, spec.TopY + 3, spec.CenterZ - 3));
-            torches.Add(new Vector3I(spec.CenterX + 3, spec.TopY + 3, spec.CenterZ + 3));
+            torches.Add(new Vector3I(spec.CenterX - 4, spec.TopY + 3, spec.CenterZ - 3));
+            torches.Add(new Vector3I(spec.CenterX + 4, spec.TopY + 3, spec.CenterZ + 3));
             return;
         }
 
@@ -616,10 +616,10 @@ public static class DungeonEntranceBuilder
         torches.Add(new Vector3I(cx + dir * 39, top + 4, cz + 4));
         torches.Add(new Vector3I(cx + dir * 10, top + 5, cz - 3));
         torches.Add(new Vector3I(cx + dir * 10, top + 5, cz + 3));
-        torches.Add(new Vector3I(cx - 5, top + 11, cz - 8));
-        torches.Add(new Vector3I(cx + 5, top + 11, cz - 8));
-        torches.Add(new Vector3I(cx - 5, top + 11, cz + 8));
-        torches.Add(new Vector3I(cx + 5, top + 11, cz + 8));
+        torches.Add(new Vector3I(cx - 2, top + 11, cz - 9));
+        torches.Add(new Vector3I(cx + 2, top + 11, cz - 9));
+        torches.Add(new Vector3I(cx - 2, top + 11, cz + 9));
+        torches.Add(new Vector3I(cx + 2, top + 11, cz + 9));
     }
 
     // -------------------------------------------------------------------------
@@ -870,12 +870,12 @@ public static class DungeonEntranceBuilder
         torches.Add(new Vector3I(cx + dir * 16, top + 4, cz + 3));
         torches.Add(new Vector3I(cx - 2, top + 4, cz + 13));
         torches.Add(new Vector3I(cx + 3, top + 4, cz + 13));
-        torches.Add(new Vector3I(cx - 6, top + 25, cz));
-        torches.Add(new Vector3I(cx + 6, top + 25, cz));
-        torches.Add(new Vector3I(cx - 5, top + 44, cz));
-        torches.Add(new Vector3I(cx + 5, top + 44, cz));
-        torches.Add(new Vector3I(cx - 4, top - 3, cz - 3));
-        torches.Add(new Vector3I(cx + 4, top - 3, cz + 3));
+        torches.Add(new Vector3I(cx - 10, top + 24, cz));
+        torches.Add(new Vector3I(cx + 10, top + 24, cz));
+        torches.Add(new Vector3I(cx - 8, top + 44, cz));
+        torches.Add(new Vector3I(cx + 8, top + 44, cz));
+        torches.Add(new Vector3I(cx - 4, top - 3, cz - 5));
+        torches.Add(new Vector3I(cx + 4, top - 3, cz + 5));
     }
 
     // -------------------------------------------------------------------------
@@ -1117,14 +1117,14 @@ public static class DungeonEntranceBuilder
         props.Add(new DungeonEntranceProp(new Vector3I(cx + 5, top + 1, cz - 9), "WaterCandle", IsDoor: false));
 
         // Portal, apse backlight & under-lobby torches.
-        torches.Add(new Vector3I(cx + dir * 23, top + 4, cz - 3));
-        torches.Add(new Vector3I(cx + dir * 23, top + 4, cz + 3));
+        torches.Add(new Vector3I(cx + dir * 23, top + 4, cz - 4));
+        torches.Add(new Vector3I(cx + dir * 23, top + 4, cz + 4));
         torches.Add(new Vector3I(cx - 1, top + 4, cz + 20));
         torches.Add(new Vector3I(cx + 2, top + 4, cz + 20));
-        torches.Add(new Vector3I(cx - 6, top + 10, cz - 14));
-        torches.Add(new Vector3I(cx + 6, top + 10, cz - 14));
-        torches.Add(new Vector3I(cx - 4, top - 3, cz - 3));
-        torches.Add(new Vector3I(cx + 4, top - 3, cz + 3));
+        torches.Add(new Vector3I(cx - 8, top + 10, cz - 14));
+        torches.Add(new Vector3I(cx + 8, top + 10, cz - 14));
+        torches.Add(new Vector3I(cx - 4, top - 3, cz - 5));
+        torches.Add(new Vector3I(cx + 4, top - 3, cz + 5));
     }
 
     // -------------------------------------------------------------------------

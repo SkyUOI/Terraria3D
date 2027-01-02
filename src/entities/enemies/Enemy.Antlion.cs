@@ -25,6 +25,9 @@ public partial class Enemy
     public const float AntlionFireConeRadians = 1.2f;
     public const float AntlionRotationClampRadians = 0.8f;
     public const float AntlionMaxFireDistancePx = 900f;
+    public const float AntlionFiringHalfWidthPx = 910f;
+    public const float AntlionFiringHalfHeightPx = 550f;
+    public const float AntlionPlayerHalfHeightPx = 21f;
     public const float AntlionSandBallGravityPx = 0.2f;
 
     public struct Ai019State
@@ -68,6 +71,16 @@ public partial class Enemy
             Ai.SetPhysicsProcess(false);
             Ai.SetProcess(false);
         }
+    }
+
+    /// <summary>Vanilla AI_GlobalFiringDistanceCheck (NPC.cs 47267-47273): 1920x1200
+    /// view inflated by -50 = 910x550 half extents around target center; 2D X mapped
+    /// to horizontal XZ radius and Y preserved.</summary>
+    public static bool AntlionInFiringDistancePx(Vector3 shootMinusTargetPx)
+    {
+        float horizontal = new Vector2(shootMinusTargetPx.X, shootMinusTargetPx.Z).Length();
+        return horizontal < AntlionFiringHalfWidthPx &&
+            Mathf.Abs(shootMinusTargetPx.Y) < AntlionFiringHalfHeightPx;
     }
 
     /// <summary>One fixed 60 Hz AI_019 Antlion tick (pure).</summary>
@@ -177,10 +190,14 @@ public partial class Enemy
         bool targetAbove = false;
         if (targetValid && target != null)
         {
-            Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.85f;
-            toTargetPx = (targetCenter - GlobalPosition) / AntlionPixel;
+            Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
+            // Vanilla aim uses player.position.Y (player top) with Center.X.
+            Vector3 targetTop = targetCenter + Vector3.Up *
+                (AntlionPlayerHalfHeightPx * AntlionPixel);
+            toTargetPx = (targetTop - GlobalPosition) / AntlionPixel;
             targetAbove = toTargetPx.Y > 0f;
-            inRange = toTargetPx.Length() <= AntlionMaxFireDistancePx;
+            Vector3 deltaShootFromTargetPx = (GlobalPosition - targetCenter) / AntlionPixel;
+            inRange = AntlionInFiringDistancePx(deltaShootFromTargetPx);
             canHit = AntlionCanHit(GlobalPosition, targetCenter);
         }
         _antlionState = StepAi019State(_antlionState, toTargetPx, targetValid,

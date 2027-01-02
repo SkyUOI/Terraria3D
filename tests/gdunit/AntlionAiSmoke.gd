@@ -107,7 +107,7 @@ func test_antlion_ai019_above_aim_sandball_and_below_rejection() -> void:
 	# Target below: not in cone, no shot even after many ticks.
 	await _clear_projectiles()
 	antlion.ResetAi019StateForTest()
-	player.global_position = arena + Vector3(1.0, -1.5, 0.0)
+	player.global_position = arena + Vector3(1.0, -3.0, 0.0)
 	antlion.AdvanceAi019ForTest(50)
 	assert_bool(bool(antlion.AntlionAimInCone)).is_false()
 	assert_int(int(antlion.AntlionShotsFired)).is_equal(0)

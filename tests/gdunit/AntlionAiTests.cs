@@ -53,6 +53,25 @@ public partial class AntlionAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void FiringDistanceUsesVanilla910By550Rectangle()
+    {
+        // Inside: 909 px horizontal, 549 px vertical (any Z horizontal magnitude).
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(909f, 0f, 0f))).IsTrue();
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(0f, 0f, 909f))).IsTrue();
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(0f, 549f, 0f))).IsTrue();
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(-500f, -500f, 0f))).IsTrue();
+        // Outside exact 910/550 limits: not a 900 px radius circle.
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(910f, 0f, 0f))).IsFalse();
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(0f, 0f, 910f))).IsFalse();
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(0f, 550f, 0f))).IsFalse();
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(920f, 0f, 0f))).IsFalse();
+        // 700 px horizontal is now inside even though > old 900? (700<900); check
+        // diagonal 800+300 => ~854 horizontal inside rectangle unlike radial 900? still inside.
+        AssertBool(Enemy.AntlionInFiringDistancePx(new Vector3(600f, 0f, 600f))).IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void Cooldown200PlaysItem5At200AndFiresAgainAtZero()
     {
         var state = Step(default, new Vector3(0f, 100f, 0f));

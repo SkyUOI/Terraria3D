@@ -429,8 +429,9 @@ public partial class Enemy
         _ai026JustHit = false;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepAi026RuntimeTick(justHit && i == 0);
+            if (IsQueuedForDeletion()) return;
         }
         Velocity = _ai026State.VelocityPx * (Ai026Pixel * 60f);
     }
@@ -471,6 +472,8 @@ public partial class Enemy
             Ai026JumpSoundCount++;
             SoundManager.PlayNpcHit(11, GlobalPosition);
         }
+        if (_ai026State.DespawnEncouraged) EncourageAiDespawn(10);
+        StepAiDespawnClock(target);
     }
 
     public void ResetAi026StateForTest(Vector3 heading, Vector3 velocityPx)
@@ -526,6 +529,8 @@ public partial class Enemy
                 Ai026JumpSoundCount++;
                 SoundManager.PlayNpcHit(11, GlobalPosition);
             }
+            if (_ai026State.DespawnEncouraged) EncourageAiDespawn(10);
+            if (StepAiDespawnClock(target)) return;
         }
         Velocity = _ai026State.VelocityPx * (Ai026Pixel * 60f);
     }

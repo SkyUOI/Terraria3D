@@ -115,6 +115,7 @@ public partial class Enemy
         public bool ImmediateSolidAhead;// vanilla flag35
         public bool IdleFlag31;         // vanilla flag31
         public bool Flag30;             // vanilla flag30
+        public bool EncourageDespawn;   // vanilla EncourageDespawn(10) request
         public float Opacity;           // Ghost fade 1 -> 0
         public float Rotation;          // IceElemental/IchorSticker display rotation
         public bool FireProjectileThisTick;
@@ -294,10 +295,13 @@ public partial class Enemy
         state.ResetAnchorThisTick = false;
         state.FireProjectileThisTick = false;
         state.Flag30 = false;
+        state.EncourageDespawn = false;
         // For Reaper this parameter is Main.eclipse; for Poltergeist it is
         // Main.pumpkinMoon (both gate the AI_022 idle flag31 branch).
         state.IdleFlag31 = (kind == Ai022Kind.Reaper || kind == Ai022Kind.Poltergeist) &&
             !eclipseActive;
+        if (kind == Ai022Kind.Poltergeist && state.IdleFlag31)
+            state.EncourageDespawn = true;
         if (justHit)
             state.Cycle = 0f;
         if (state.Heading.LengthSquared() > 0.0001f)
@@ -321,6 +325,7 @@ public partial class Enemy
                 FaceAi022Target(ref state, toTargetPx);
                 state.Flag30 = true;
                 state.IdleFlag31 = true;
+                state.EncourageDespawn = true;
             }
         }
         if (state.Finished)
@@ -767,7 +772,7 @@ public partial class Enemy
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead || _ai022State.Finished) return;
+            if (IsDead || IsQueuedForDeletion() || _ai022State.Finished) return;
             StepAi022Tick(target, targetDead);
         }
     }
@@ -815,6 +820,7 @@ public partial class Enemy
         {
             GlobalPosition += preCollisionVelocity * Ai022Pixel;
             _ai022OldPreCollisionVelocityPx = preCollisionVelocity;
+            FinalizeAi022Despawn(target);
             return;
         }
         var collision = MoveAndCollide(preCollisionVelocity * Ai022Pixel);
@@ -851,6 +857,14 @@ public partial class Enemy
             }
         }
         _ai022OldPreCollisionVelocityPx = preCollisionVelocity;
+        FinalizeAi022Despawn(target);
+    }
+
+    private void FinalizeAi022Despawn(Player? target)
+    {
+        if (_ai022Kind is not (Ai022Kind.Ghost or Ai022Kind.Poltergeist)) return;
+        if (_ai022State.EncourageDespawn) EncourageAiDespawn(10);
+        StepAiDespawnClock(target);
     }
 
     private bool Ai022InWater()
@@ -907,7 +921,7 @@ public partial class Enemy
         bool targetDead = target == null || !GodotObject.IsInstanceValid(target) || target.IsDead;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
-            if (IsDead || _ai022State.Finished) return;
+            if (IsDead || IsQueuedForDeletion() || _ai022State.Finished) return;
             StepAi022Tick(target, targetDead);
         }
     }

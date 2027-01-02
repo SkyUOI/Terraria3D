@@ -75,7 +75,7 @@ public partial class Enemy
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepHomingShotTick(target);
         }
     }
@@ -97,6 +97,9 @@ public partial class Enemy
         // the initial target acquisition.
         GlobalPosition += _homingShotVelocityPxPerTick * HomingShotPixel;
         _homingShotRotationRadians += HomingShotSpinRadiansPerTick * _homingShotDirection;
+        // Vanilla AI_009 line 18322: EncourageDespawn(100) every tick.
+        EncourageAiDespawn(100);
+        StepAiDespawnClock(target);
     }
 
     public void ResetHomingShotStateForTest()
@@ -115,7 +118,7 @@ public partial class Enemy
         if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepHomingShotTick(target);
         }
     }

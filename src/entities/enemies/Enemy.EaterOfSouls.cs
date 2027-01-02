@@ -325,9 +325,16 @@ public partial class Enemy
         if (steps > 8) steps = 8;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepEaterOfSoulsTick(target);
+            if (StepEaterOfSoulsDespawn(target)) return;
         }
+    }
+
+    private bool StepEaterOfSoulsDespawn(Player target)
+    {
+        if (_eaterOfSoulsState.DespawnEncouraged) EncourageAiDespawn(10);
+        return StepAiDespawnClock(target);
     }
 
     private float EaterOfSoulsAccel()
@@ -397,8 +404,9 @@ public partial class Enemy
         if (target == null || !GodotObject.IsInstanceValid(target)) return;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepEaterOfSoulsTick(target);
+            if (StepEaterOfSoulsDespawn(target)) return;
         }
     }
 }

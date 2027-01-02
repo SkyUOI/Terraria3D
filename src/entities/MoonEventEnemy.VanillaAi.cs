@@ -268,6 +268,52 @@ public partial class MoonEventEnemy
         maxExclusive <= min ? min : GD.RandRange(min, maxExclusive - 1);
 
     // ===== Runtime state =====
+    private readonly AiDespawnClock _vanillaAiDespawnClock = new();
+
+    public int AiDespawnTimeLeft => _vanillaAiDespawnClock.TimeLeft;
+    public bool AiDespawnEncouraged => _vanillaAiDespawnClock.DespawnEncouraged;
+    public bool AiDespawnRemoved { get; private set; }
+
+    public void SetAiDespawnClockForTest(int timeLeft, bool encouraged)
+    {
+        _vanillaAiDespawnClock.SetState(timeLeft, encouraged);
+        AiDespawnRemoved = false;
+    }
+
+    public void ResetAiDespawnClockForTest()
+    {
+        _vanillaAiDespawnClock.Reset();
+        AiDespawnRemoved = false;
+    }
+
+    private Vector2 VanillaAiColliderHalfExtents()
+    {
+        var shapeNode = GetNodeOrNull<CollisionShape3D>("HitCollider");
+        if (shapeNode?.Shape is CapsuleShape3D capsule)
+            return new Vector2(capsule.Radius, capsule.Height * 0.5f);
+        if (shapeNode?.Shape is BoxShape3D box)
+            return new Vector2(Mathf.Max(box.Size.X, box.Size.Z) * 0.5f, box.Size.Y * 0.5f);
+        if (shapeNode?.Shape is SphereShape3D sphere)
+            return new Vector2(sphere.Radius, sphere.Radius);
+        return new Vector2(Mathf.Max(0.2f, Data.WidthPx * VanillaMoonPixel * 0.5f),
+            VanillaAiColliderHalfHeight());
+    }
+
+    private bool StepVanillaAiDespawnClock(Player? target)
+    {
+        if (AiDespawnRemoved) return true;
+        bool hasTarget = target != null && GodotObject.IsInstanceValid(target);
+        Vector3 playerCenter = hasTarget
+            ? target!.GlobalPosition + Vector3.Up * 0.8f
+            : GlobalPosition + new Vector3(10000f, 0f, 0f);
+        Vector2 half = VanillaAiColliderHalfExtents();
+        if (!_vanillaAiDespawnClock.Step(GlobalPosition, playerCenter, half.X, half.Y))
+            return false;
+        AiDespawnRemoved = true;
+        QueueFree();
+        return true;
+    }
+
     private bool _vanillaAi025Initialized;
     private Enemy.MimicState _vanillaAi025State;
     private float _vanillaAi025Accumulator;
@@ -497,7 +543,7 @@ public partial class MoonEventEnemy
         _vanillaAi022Accumulator -= steps;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepVanillaPoltergeistTick(target);
         }
     }
@@ -560,6 +606,8 @@ public partial class MoonEventEnemy
         }
         GlobalPosition += _vanillaAi022State.VelocityPx * Enemy.Ai022Pixel;
         GlobalPosition = new Vector3(GlobalPosition.X, GlobalPosition.Y, _vanillaAiZLock);
+        if (_vanillaAi022State.EncourageDespawn) _vanillaAiDespawnClock.Encourage(10);
+        StepVanillaAiDespawnClock(target);
     }
 
     private void TickVanillaElfCopter(float dt)
@@ -574,7 +622,7 @@ public partial class MoonEventEnemy
         _vanillaAi062Accumulator -= steps;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepVanillaElfCopterTick(target);
         }
     }
@@ -624,6 +672,8 @@ public partial class MoonEventEnemy
         _vanillaAi062State = StepAi062State(_vanillaAi062State, in ctx, MoonEnemyNextInt);
         GlobalPosition = new Vector3(_vanillaAi062State.CenterXPx * VanillaMoonPixel,
             -_vanillaAi062State.CenterYPx * VanillaMoonPixel, _vanillaAiZLock);
+        if (_vanillaAi062State.EncourageDespawn) _vanillaAiDespawnClock.Encourage(10);
+        if (StepVanillaAiDespawnClock(target)) return;
         if (!_vanillaAi062State.FireArrowThisTick) return;
 
         Vector3 origin = new(_vanillaAi062State.ArrowOriginXPx * VanillaMoonPixel,
@@ -769,7 +819,7 @@ public partial class MoonEventEnemy
         bool leaped = false;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.85f;
             Vector3 toPlayerPx = (targetCenter - GlobalPosition) / Enemy.Ai026Pixel;
             bool targetValid = GodotObject.IsInstanceValid(target) && !target.IsDead;
@@ -801,6 +851,8 @@ public partial class MoonEventEnemy
                 leaped = true;
             if (_vanillaAi026State.FireHorsemanPumpkin)
                 SpawnHorsemanPumpkinFromState(_vanillaAi026State);
+            if (_vanillaAi026State.DespawnEncouraged) _vanillaAiDespawnClock.Encourage(10);
+            if (StepVanillaAiDespawnClock(target)) return;
         }
         Velocity = _vanillaAi026State.VelocityPx * (Enemy.Ai026Pixel * 60f);
         MoveAndSlide();

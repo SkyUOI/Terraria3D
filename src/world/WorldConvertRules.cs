@@ -22,6 +22,8 @@ public static class WorldConvertRules
     public const int Sand = 5;
     public const int Snow = 6;
     public const int Dirt = 7;
+    /// <summary>Vanilla WorldGen.Convert case 11 used by Purification Powder (Projectile 10).</summary>
+    public const int PowderPurification = 11;
 
     // Vanilla WorldGen.DoWorldIsInfected excludes these tile/wall types from the
     // world-wide conversion pass (tiles bool / walls bool in WorldGen.cs:1681-1683).
@@ -231,6 +233,21 @@ public static class WorldConvertRules
                 if (id is "CorruptThorns" or "CrimsonThorns") return string.Empty;
                 // Keep the project's tree conversion behavior (Pearlwood trees restore to normal).
                 if (id == "PearlwoodTrunk") return "Trunk";
+                return id;
+
+            case PowderPurification:
+                // WorldGen.Convert case 11 (Purification Powder / Projectile 10).
+                // Unlike Green Solution case 0 this leaves MushroomGrass and thorns
+                // untouched; tile sets match TileID.Sets.Conversion.
+                if (GolfGrassIds.Contains(id)) return id == "GolfGrass" ? id : "GolfGrass";
+                if (JungleGrassIds.Contains(id)) return id == "JungleGrass" ? id : "JungleGrass";
+                if (GrassIds.Contains(id)) return id == "Grass" ? id : "Grass";
+                if (StoneIds.Contains(id)) return id == "Stone" ? id : "Stone";
+                if (IceIds.Contains(id)) return id == "Ice" ? id : "Ice";
+                if (SandIds.Contains(id)) return id == "Sand" ? id : "Sand";
+                if (HardenedSandIds.Contains(id))
+                    return id == "HardenedSand" ? id : "HardenedSand";
+                if (SandstoneIds.Contains(id)) return id == "Sandstone" ? id : "Sandstone";
                 return id;
 
             case Corruption:

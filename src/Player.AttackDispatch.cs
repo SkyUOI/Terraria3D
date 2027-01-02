@@ -323,6 +323,10 @@ public partial class Player
         // registry, so route their consumable sapling-growth throws before category dispatch.
         if (selected.ItemId != null && TryUseFertilizer(selected.ItemId))
             return;
+        // Vanilla Purification/Vile/Vicious Powder (66/67/2886) throw AI style 6
+        // conversion projectiles (Projectiles 10/11/463).
+        if (selected.ItemId != null && TryUsePowder(selected.ItemId))
+            return;
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);
@@ -1460,15 +1464,6 @@ public partial class Player
                 }
                 return;
             }
-            if (selected.ItemId == "PurificationPowder")
-            {
-                if (UsePurificationPowder())
-                {
-                    PlayItemUseOrSound(selectedId, "Item_1");
-                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
-                }
-                return;
-            }
             if (selected.ItemId != null && PlayerAppearance.IsDyeItem(selected.ItemId))
             {
                 AppliedDyeId = selected.ItemId;
@@ -1555,37 +1550,6 @@ public partial class Player
         progress.ConvertArea(hit.Position, terraformer ? 4 : 2, mode);
         Inventory.ConsumeItem(solutionId, 1);
         PlayItemUseOrSound(terraformer ? "Clentaminator2" : "Clentaminator", "Item_16");
-        return true;
-    }
-
-    /// <summary>Purification Powder: cleanse Corruption/Crimson/Hallow blocks near the target.</summary>
-    private bool UsePurificationPowder()
-    {
-        if (_main?.Terrain == null) return false;
-        var hit = RaycastTerrain(12f);
-        if (hit == null) return false;
-        using var tool = _main.Terrain.GetVoxelTool();
-        if (tool == null) return false;
-        const int radius = 4;
-        int converted = 0;
-        for (int dx = -radius; dx <= radius; dx++)
-            for (int dy = -radius; dy <= radius; dy++)
-                for (int dz = -radius; dz <= radius; dz++)
-                {
-                    if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
-                    Vector3I cell = hit.Position + new Vector3I(dx, dy, dz);
-                    int model = (int)tool.GetVoxel(cell);
-                    if (model <= 0) continue;
-                    int next = WorldConvertRules.ConvertModel(model, WorldConvertRules.Purify);
-                    if (next == model) continue;
-                    tool.SetVoxel(cell, (ulong)next);
-                    _main.Persistence?.RecordVoxelEdit(cell, next);
-                    _main.Network?.NotifyLocalVoxelEdit(cell, next);
-                    _main.MossSystem?.NotifyBlockChanged(cell, next);
-                    converted++;
-                }
-        if (converted == 0) return false;
-        SoundManager.PlayLegacyNamedCue("Item_16", GlobalPosition);
         return true;
     }
 

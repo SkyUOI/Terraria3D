@@ -34929,7 +34929,7 @@
     "PurificationPowder": {
       "displayName": "Purification Powder",
       "category": "Consumable",
-      "maxStack": 99,
+      "maxStack": 999,
       "isConsumable": true,
       "tooltip": "Cleanses the evil",
       "icon": "Item_66",
@@ -46618,9 +46618,11 @@
       "researchCount": 25
     },
     "ViciousPowder": {
-      "displayName": "ViciousPowder",
-      "category": "Material",
+      "displayName": "Vicious Powder",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
+      "tooltip": "Turns the land to Crimson",
       "icon": "Item_2886",
       "price": 100,
       "researchCount": 99,
@@ -46663,9 +46665,11 @@
       "researchCount": 25
     },
     "VilePowder": {
-      "displayName": "VilePowder",
-      "category": "Material",
+      "displayName": "Vile Powder",
+      "category": "Consumable",
       "maxStack": 999,
+      "isConsumable": true,
+      "tooltip": "Turns the land to Corruption",
       "icon": "Item_67",
       "price": 100,
       "researchCount": 99,

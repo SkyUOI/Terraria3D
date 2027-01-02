@@ -83,7 +83,7 @@ public partial class Player
                 if (_main.Walls.PlaceWall(smart.VoxelPos, smart.WallNormal, wallItemId))
                 {
                     _main.Network?.NotifyWallPlaced(smart.VoxelPos, smart.WallNormal, wallItemId);
-                    Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+                    Inventory.RemoveItem(Inventory.EffectiveSelectedIndex, 1);
                     SoundManager.PlayLegacyNamedCue("Dig_0");
                     return true;
                 }
@@ -369,7 +369,7 @@ public partial class Player
             torch.AddToGroup("placed_torch");
             _main.AddChild(torch);
             _main.Network?.NotifyTorchPlaced(voxelPos, torchStyle);
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            Inventory.RemoveItem(Inventory.EffectiveSelectedIndex, 1);
             SoundManager.PlayLegacyNamedCue("Dig_0");
             return true;
         }
@@ -536,7 +536,7 @@ public partial class Player
             if (!_main.Walls.PlaceWallFromHit(solidCell, solidCell + wallNormal, selected.ItemId))
                 return false;
             _main.Network?.NotifyWallPlaced(solidCell, wallNormal, selected.ItemId);
-            Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+            Inventory.RemoveItem(Inventory.EffectiveSelectedIndex, 1);
             SoundManager.PlayLegacyNamedCue("Dig_0");
             return true;
         }
@@ -641,7 +641,7 @@ public partial class Player
         if (BlockPalette.IsTrackBlock(blockId))
             RefreshTrackConnectivity(voxelPos);
         FallingBlockSystem.Ensure(_main).NotifyPlacedBlock(tool, voxelPos);
-        Inventory.RemoveItem(Inventory.SelectedIndex, 1);
+        Inventory.RemoveItem(Inventory.EffectiveSelectedIndex, 1);
         return true;
     }
 

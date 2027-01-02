@@ -119,7 +119,7 @@ public sealed partial class SmartCursorHelper
     /// <summary>Vanilla <c>TileID.Sets.SmartCursorPickaxePriorityOverride</c>.</summary>
     private static int GetPickaxePriorityOverride(string blockId) => blockId switch
     {
-        "LifeCrystal" or "HeartCrystal" or "LifeFruit" or "ManaCrystal" => 1,
+        "LifeCrystal" or "LifeCrystalBlock" or "HeartCrystal" or "LifeFruit" or "ManaCrystal" => 1,
         _ => 0,
     };
 
@@ -178,46 +178,76 @@ public sealed partial class SmartCursorHelper
 
         if (qDir.X != 0 || qDir.Z != 0)
         {
-            // Horizontal or 45-degree diagonal tunnel: sweep the player's TRUE full body height
-            // (FeetY .. HeadY, 4 voxels for the 2.0m capsule) using strict single-axis 3D DDA
-            // so diagonal tunnels never skip corner voxels or overshoot the lower step under the crosshair.
+            // Horizontal or 45-degree diagonal tunnel: sweep the player's TRUE 2-wide x full-height
+            // capsule footprint (2x2x3 blocks, r=0.45m, h=1.45m) using strict single-axis 3D DDA
+            // so Smart-Cursor tunnels are actually wide and tall enough for the player to walk through.
+            float fracX = ctx.PlayerLocalPos.X - ctx.PlayerBaseCell.X;
+            float fracZ = ctx.PlayerLocalPos.Z - ctx.PlayerBaseCell.Z;
+            int offX = fracX >= 0.5f ? 1 : -1;
+            int offZ = fracZ >= 0.5f ? 1 : -1;
+
+            Span<Vector2I> columns = qDir.Z == 0
+                ?
+                [
+                    new Vector2I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Z),
+                    new Vector2I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Z + offZ),
+                ]
+                : qDir.X == 0
+                    ?
+                    [
+                        new Vector2I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Z),
+                        new Vector2I(ctx.PlayerBaseCell.X + offX, ctx.PlayerBaseCell.Z),
+                    ]
+                    :
+                    [
+                        new Vector2I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Z),
+                        new Vector2I(ctx.PlayerBaseCell.X + offX, ctx.PlayerBaseCell.Z),
+                        new Vector2I(ctx.PlayerBaseCell.X, ctx.PlayerBaseCell.Z + offZ),
+                        new Vector2I(ctx.PlayerBaseCell.X + offX, ctx.PlayerBaseCell.Z + offZ),
+                    ];
+
             int bodyHeight = Math.Max(1, ctx.HeadY - ctx.FeetY + 1);
             int yStep = qDir.Y > 0 ? 1 : -1;
             int yStart = yStep > 0 ? ctx.FeetY : ctx.HeadY;
-            for (int i = 0; i < bodyHeight; i++)
-            {
-                int yCell = yStart + i * yStep;
-                var start = new Vector3I(ctx.PlayerBaseCell.X, yCell, ctx.PlayerBaseCell.Z);
-                if (TraceFirstSolid3D(tool, main, start, sweepDir, ctx.MinReach, ctx.MaxReach, pickPower, out var hit))
-                    _targets.Add(hit);
-            }
 
-            // Diagonal down: also ensure headroom cell directly ahead at HeadY is cleared so the player never bonks.
-            if (qDir.Y < 0)
+            void AddIfMinable(Vector3I cell, in AimContext reachCtx)
             {
-                var headAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.HeadY, ctx.PlayerBaseCell.Z + qDir.Z);
-                if (InBounds(headAhead, ctx.MinReach, ctx.MaxReach) && !_grappleTargets.Contains(headAhead))
+                if (!InBounds(cell, reachCtx.MinReach, reachCtx.MaxReach) || _grappleTargets.Contains(cell))
+                    return;
+                int m = (int)tool.GetVoxel(cell);
+                if (m > 0 && Blocks.IsSolidModel(m) && !Blocks.IsPlatformModel(m) &&
+                    CanMineVoxelWithPickaxe(main, tool, cell, m, pickPower) &&
+                    !_targets.Contains(cell))
                 {
-                    int headModel = (int)tool.GetVoxel(headAhead);
-                    if (Blocks.IsSolidModel(headModel) && !Blocks.IsPlatformModel(headModel) &&
-                        CanMineVoxelWithPickaxe(main, tool, headAhead, headModel, pickPower))
-                    {
-                        _targets.Add(headAhead);
-                    }
+                    _targets.Add(cell);
                 }
             }
-            // Diagonal up: also ensure foot-step cell directly ahead at FeetY+1 is cleared if blocking climb.
-            else if (qDir.Y > 0)
+
+            for (int c = 0; c < columns.Length; c++)
             {
-                var stepAhead = new Vector3I(ctx.PlayerBaseCell.X + qDir.X, ctx.FeetY + 1, ctx.PlayerBaseCell.Z + qDir.Z);
-                if (InBounds(stepAhead, ctx.MinReach, ctx.MaxReach) && !_grappleTargets.Contains(stepAhead))
+                Vector2I col = columns[c];
+                for (int i = 0; i < bodyHeight; i++)
                 {
-                    int stepModel = (int)tool.GetVoxel(stepAhead);
-                    if (Blocks.IsSolidModel(stepModel) && !Blocks.IsPlatformModel(stepModel) &&
-                        CanMineVoxelWithPickaxe(main, tool, stepAhead, stepModel, pickPower))
+                    int yCell = yStart + i * yStep;
+                    var start = new Vector3I(col.X, yCell, col.Y);
+                    if (TraceFirstSolid3D(tool, main, start, sweepDir, ctx.MinReach, ctx.MaxReach, pickPower, out var hit) &&
+                        !_targets.Contains(hit))
                     {
-                        _targets.Add(stepAhead);
+                        _targets.Add(hit);
                     }
+                }
+
+                // Diagonal down: also ensure headroom directly ahead at HeadY is cleared so player never bonks.
+                if (qDir.Y < 0)
+                {
+                    AddIfMinable(new Vector3I(col.X + qDir.X, ctx.HeadY, col.Y + qDir.Z), ctx);
+                }
+                // Diagonal up: clear foot-step ahead and ceiling headroom above both current and next step.
+                else if (qDir.Y > 0)
+                {
+                    AddIfMinable(new Vector3I(col.X + qDir.X, ctx.FeetY + 1, col.Y + qDir.Z), ctx);
+                    AddIfMinable(new Vector3I(col.X, ctx.HeadY + 1, col.Y), ctx);
+                    AddIfMinable(new Vector3I(col.X + qDir.X, ctx.HeadY + 1, col.Y + qDir.Z), ctx);
                 }
             }
         }
@@ -289,6 +319,13 @@ public sealed partial class SmartCursorHelper
                         anglePenalty = (1f - cosA) * 2.2f;
                     }
                     float cost = distToPlayer + anglePenalty;
+                    // Sticky priority: finish partially cracked blocks cleanly.
+                    if (main.MiningSystem?.HasBlockDamage(cand) == true)
+                        cost -= 0.55f;
+                    // Gentle hysteresis to suppress frame-to-frame highlight jitter.
+                    if (_lastTargetValid && _lastTargetKind == SmartCursorTargetKind.MineBlock &&
+                        cand == _lastTargetVoxel)
+                        cost -= 0.16f;
                     if (!foundVisible || cost < bestCost)
                     {
                         foundVisible = true;
@@ -317,7 +354,7 @@ public sealed partial class SmartCursorHelper
         focused = default;
         float bestScore = float.PositiveInfinity;
         bool found = false;
-        if (Blocks.Model("Trunk") <= 0) return false;
+        if (Blocks.Model("Trunk") <= 0 && Blocks.Model("CactusBlock") <= 0) return false;
 
         for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
@@ -326,8 +363,9 @@ public sealed partial class SmartCursorHelper
                 for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var sample = new Vector3I(x, y, z);
-                    string trunkBlock = Blocks.Id((int)tool.GetVoxel(sample));
-                    if (!Blocks.IsTreeTrunk(trunkBlock))
+                    string targetBlock = Blocks.Id((int)tool.GetVoxel(sample));
+                    // Vanilla Step_Axe targets both tree trunks and cactus columns (tile 80).
+                    if (!Blocks.IsTreeTrunk(targetBlock) && !Blocks.IsCactusBlock(targetBlock))
                         continue;
 
                     // Reject trunks outside camera FOV before walking down.
@@ -339,14 +377,14 @@ public sealed partial class SmartCursorHelper
                     if (!HasLineOfSight(tool, ctx.RayOriginLocal, sample))
                         continue;
 
-                    // Vanilla Step_Axe: walk downward (Godot Y-down = y - 1) to lowest reachable trunk voxel.
+                    // Vanilla Step_Axe: walk downward (Godot Y-down = y - 1) to lowest reachable trunk/cactus voxel.
                     int lowY = y;
                     while (lowY - 1 >= ctx.MinReach.Y &&
-                           Blocks.Id((int)tool.GetVoxel(new Vector3I(x, lowY - 1, z))) == trunkBlock)
+                           Blocks.Id((int)tool.GetVoxel(new Vector3I(x, lowY - 1, z))) == targetBlock)
                         lowY--;
 
                     var lowest = new Vector3I(x, lowY, z);
-                    // Score using the visible trunk sample (so aiming at the middle of a tree picks THAT tree's base).
+                    // Score using the visible sample (so aiming at the middle of a tree/cactus picks THAT base).
                     if (!found || sampleScore < bestScore)
                     {
                         found = true;
@@ -376,10 +414,42 @@ public sealed partial class SmartCursorHelper
         focusedNormal = Vector3I.Zero;
 
         // 1. Vanilla Step_Hammers: prioritize visible removable background walls in FOV + LOS,
-        // favoring exposed edges (HitWallSubstep) and ray-aligned wall faces.
+        // favoring exposed edges (HitWallSubstep), damaged walls, and ray-aligned wall faces.
+        // If aiming directly at a hammerable block/platform/rotatable device with no removable wall
+        // on that face, let the direct target win when the best wall is far off-axis (> ~17°).
+        bool directHammerableBlock = false;
+        bool directHasRemovableWall = false;
+        if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach))
+        {
+            Vector3I directNormal = ctx.ScreenPrev - ctx.ScreenTarget;
+            directHasRemovableWall = main.Walls != null && directNormal != Vector3I.Zero &&
+                main.Walls.HasWall(ctx.ScreenTarget, directNormal) &&
+                main.Walls.CanPlayerSmashWall(ctx.ScreenTarget, directNormal);
+            if (!directHasRemovableWall)
+            {
+                if (hammerPower > 0 && main.Wiring != null &&
+                    HammerRotationRules.IsRotatableDevice(main.Wiring.GetDeviceTypeAt(ctx.ScreenTarget)))
+                {
+                    directHammerableBlock = true;
+                }
+                else
+                {
+                    int directModel = (int)tool.GetVoxel(ctx.ScreenTarget);
+                    if (directModel > 0 && (Blocks.IsSolidModel(directModel) || Blocks.IsPlatformModel(directModel) ||
+                        BlockPalette.IsTrackBlock(Blocks.Id(directModel))))
+                    {
+                        string blockId = Blocks.Id(directModel);
+                        if (blockId != "DemonAltar" || hammerPower >= 80)
+                            directHammerableBlock = true;
+                    }
+                }
+            }
+        }
+
         if (main.Walls != null)
         {
             float bestScore = float.PositiveInfinity;
+            float bestWallSinAngle = 1f;
             bool foundWall = false;
             Vector3I bestSolid = default;
             Vector3I bestNorm = Vector3I.Zero;
@@ -411,6 +481,9 @@ public sealed partial class SmartCursorHelper
                             // empty wall slot on the same face plane) so hammering strips cleanly from outside in.
                             bool isEdgeWall = IsExposedWallEdge(main.Walls, solid, normal);
                             float adjustedScore = score + (isEdgeWall ? 0f : 0.65f);
+                            // Sticky priority: finish cracking a partially damaged wall face.
+                            if (main.MiningSystem?.HasWallDamage(solid, normal) == true)
+                                adjustedScore -= 0.55f;
                             if (foundWall && adjustedScore >= bestScore)
                                 continue;
 
@@ -418,8 +491,15 @@ public sealed partial class SmartCursorHelper
                             if (!HasLineOfSight(tool, ctx.RayOriginLocal, airSide))
                                 continue;
 
+                            Vector3 toFace = faceCenter - ctx.RayOriginLocal;
+                            float dist = toFace.Length();
+                            float sinAngle = dist > 1e-4f
+                                ? MathF.Sqrt(MathF.Max(0f, 1f - MathF.Pow(Math.Clamp(toFace.Dot(ctx.RayDirLocal) / dist, -1f, 1f), 2f)))
+                                : 0f;
+
                             foundWall = true;
                             bestScore = adjustedScore;
+                            bestWallSinAngle = sinAngle;
                             bestSolid = solid;
                             bestNorm = normal;
                         }
@@ -427,7 +507,7 @@ public sealed partial class SmartCursorHelper
                 }
             }
 
-            if (foundWall)
+            if (foundWall && !(directHammerableBlock && !directHasRemovableWall && bestWallSinAngle > 0.30f))
             {
                 kind = SmartCursorTargetKind.HammerWall;
                 focusedPos = bestSolid;
@@ -510,8 +590,8 @@ public sealed partial class SmartCursorHelper
                 for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var p = new Vector3I(x, y, z);
-                    if (!Blocks.IsPlatformModel((int)tool.GetVoxel(p)))
-                        continue;
+                    int pModel = (int)tool.GetVoxel(p);
+                    bool isPlatform = Blocks.IsPlatformModel(pModel);
 
                     Vector3 pCenter = (Vector3)p + Vector3.One * 0.5f;
                     // Project camera ray onto the depth of p (or slightly ahead) to derive clean 3D extension offset.
@@ -524,6 +604,25 @@ public sealed partial class SmartCursorHelper
                     Vector3I desiredDir = GetDesiredPlatformDirection(offset, ctx.RayDirLocal, isUnderfootBridge);
                     if (desiredDir == Vector3I.Zero)
                         continue;
+
+                    // Vanilla Step_Platforms: allow horizontal passthrough across an adjacent non-solid
+                    // tile that itself borders another platform on the horizontal plane.
+                    if (!isPlatform)
+                    {
+                        if (desiredDir.Y != 0 || pModel == 0 || Blocks.IsSolidModel(pModel))
+                            continue;
+                        bool hasHorizPlatform = false;
+                        foreach (var hn in HorizontalNeighbors)
+                        {
+                            if (Blocks.IsPlatformModel((int)tool.GetVoxel(p + hn)))
+                            {
+                                hasHorizPlatform = true;
+                                break;
+                            }
+                        }
+                        if (!hasHorizPlatform)
+                            continue;
+                    }
 
                     // Vanilla: prevent pure vertical stacking of platforms adjacent to another platform.
                     if (desiredDir.X == 0 && desiredDir.Z == 0)
@@ -544,6 +643,14 @@ public sealed partial class SmartCursorHelper
                     Vector3I candidate = p + desiredDir;
                     if (!InBounds(candidate, ctx.MinReach, ctx.MaxReach))
                         continue;
+
+                    // When building diagonal stairs, avoid duplicating a platform directly above/below.
+                    if (desiredDir.Y != 0 &&
+                        (Blocks.IsPlatformModel((int)tool.GetVoxel(candidate + Vector3I.Up)) ||
+                         Blocks.IsPlatformModel((int)tool.GetVoxel(candidate + Vector3I.Down))))
+                    {
+                        continue;
+                    }
 
                     int candModel = (int)tool.GetVoxel(candidate);
                     if (candModel != 0 && !Blocks.IsCuttableModel(candModel))
@@ -581,6 +688,11 @@ public sealed partial class SmartCursorHelper
             Vector3 candCenter = (Vector3)_targets[i] + Vector3.One * 0.5f;
             if (!TryScoreCandidate(ctx, candCenter, out float score, minCosFov: BridgeMinCosFov, useDepthHint: false))
                 continue;
+            // Tip preference: extend cleanly from the end of a platform line/stair instead of sprouting mid-span.
+            Vector3I anchorPrev = _targets[i] - _directions[i] - _directions[i];
+            int prevModel = (int)tool.GetVoxel(anchorPrev);
+            if (prevModel > 0 && (Blocks.IsPlatformModel(prevModel) || Blocks.IsSolidModel(prevModel)))
+                score -= 0.22f;
             float dot = ctx.RayDirLocal.Dot(((Vector3)_directions[i]).Normalized());
             if (score < bestScore - 1e-3f || (MathF.Abs(score - bestScore) <= 1e-3f && dot > bestDot))
             {
@@ -707,10 +819,34 @@ public sealed partial class SmartCursorHelper
                         int airModel = (int)tool.GetVoxel(airCell);
                         if (Blocks.IsSolidModel(airModel) && !Blocks.IsPlatformModel(airModel))
                             continue;
+                        // Vanilla Step_Walls: never fill behind open doors.
+                        if (PlacedHouseItem.DoorAt(main, airCell) != null)
+                            continue;
 
                         Vector3 faceCenter = (Vector3)solid + Vector3.One * 0.5f + (Vector3)normal * 0.52f;
                         if (!TryScoreCandidate(ctx, faceCenter, out float score))
                             continue;
+
+                        // Contiguous wall-sheet bonus: prefer filling adjacent to an existing wall face on the same plane.
+                        bool hasAdjacentWall = false;
+                        foreach (var tangent in SixNeighbors)
+                        {
+                            if (tangent == normal || tangent == -normal) continue;
+                            if (main.Walls.HasWall(solid + tangent, normal))
+                            {
+                                hasAdjacentWall = true;
+                                break;
+                            }
+                        }
+                        if (hasAdjacentWall)
+                            score -= 0.38f;
+
+                        // Horizontal aim floor/ceiling protection so walling a room doesn't accidentally wallpaper the floor.
+                        bool directFaceAim = ctx.HasDirectHit && solid == ctx.ScreenTarget &&
+                            (ctx.ScreenPrev - ctx.ScreenTarget) == normal;
+                        if (MathF.Abs(ctx.RayDirLocal.Y) < 0.65f && normal.Y != 0 && !directFaceAim)
+                            score += 0.90f;
+
                         if (found && score >= bestScore)
                             continue;
                         if (!HasLineOfSight(tool, ctx.RayOriginLocal, airCell))
@@ -764,7 +900,8 @@ public sealed partial class SmartCursorHelper
                 {
                     var pos = new Vector3I(x, y, z);
                     int model = (int)tool.GetVoxel(pos);
-                    if (model != 0 && !Blocks.IsCuttableModel(model))
+                    if (model != 0 && (!Blocks.IsCuttableModel(model) ||
+                        Blocks.IsHerbModel(model) || Blocks.IsSaplingModel(model)))
                         continue;
                     if (IsOccupiedByPlacedObject(main, pos))
                         continue;
@@ -826,11 +963,12 @@ public sealed partial class SmartCursorHelper
         if (belowModel > 0 && (Blocks.IsSolidModel(belowModel) || Blocks.IsPlatformModel(belowModel)))
             return true;
 
-        // 2. Solid non-platform block on any horizontal side (wall-mounted torch) or background wall.
+        // 2. Solid non-platform block or tree trunk on any horizontal side (wall-mounted torch) or background wall.
         foreach (var hn in HorizontalNeighbors)
         {
             int sideModel = (int)tool.GetVoxel(pos + hn);
-            if (sideModel > 0 && Blocks.IsSolidModel(sideModel) && !Blocks.IsPlatformModel(sideModel))
+            if (sideModel > 0 && ((Blocks.IsSolidModel(sideModel) && !Blocks.IsPlatformModel(sideModel)) ||
+                Blocks.IsTreeTrunk(Blocks.Id(sideModel))))
                 return true;
             if (main.Walls != null && main.Walls.HasWall(pos + hn, -hn))
                 return true;
@@ -864,7 +1002,8 @@ public sealed partial class SmartCursorHelper
                         continue;
 
                     int model = (int)tool.GetVoxel(pos);
-                    if (model != 0 && !Blocks.IsCuttableModel(model))
+                    if (model != 0 && (!Blocks.IsCuttableModel(model) ||
+                        Blocks.IsHerbModel(model) || Blocks.IsSaplingModel(model)))
                         continue;
                     if (IsOccupiedByPlacedObject(main, pos))
                         continue;
@@ -884,13 +1023,18 @@ public sealed partial class SmartCursorHelper
                     if (!TryScoreCandidate(ctx, center, out float score, minCosFov: isFloorBridge ? BridgeMinCosFov : DefaultMinCosFov))
                         continue;
 
-                    // Gentle bonus for gap-filling (>= 2 solid neighbors, vanilla Step_BlocksFilling intent)
-                    // and bridging at floor level right ahead of the player.
+                    // Gentle bonus for gap-filling (>= 2 solid neighbors, vanilla Step_BlocksFilling intent),
+                    // direct aimed face alignment, and bridging at floor level when aiming into air.
                     float bonus = 0f;
                     if (solidNeighbors >= 2)
-                        bonus += MathF.Min(0.35f, (solidNeighbors - 1) * 0.14f);
+                        bonus += MathF.Min(0.32f, (solidNeighbors - 1) * 0.14f);
+                    if (ctx.HasDirectHit && pos == ctx.ScreenPrev)
+                        bonus += 0.35f;
                     if (isFloorBridge)
-                        bonus += 0.18f;
+                        bonus += ctx.HasDirectHit ? 0.18f : 0.45f;
+                    if (_lastTargetValid && _lastTargetKind == SmartCursorTargetKind.PlaceBlock &&
+                        pos == _lastTargetVoxel)
+                        bonus += 0.12f;
 
                     float adjusted = score - bonus;
                     if (found && adjusted >= bestScore)
@@ -996,9 +1140,85 @@ public sealed partial class SmartCursorHelper
         return found;
     }
 
-    // ── Step_Wire (FOV + LOS) ────────────────────────────────────────────────────
+    // ── Step_ColoredWrenches / Step_MulticolorWrench / Step_WireCutter / Step_Wire ──
 
-    private bool StepWire(
+    private bool StepColoredWrenches(
+        VoxelTool tool,
+        Main main,
+        Player player,
+        in AimContext ctx,
+        string heldId,
+        out Vector3I focused)
+    {
+        focused = default;
+        if (main.Wiring == null || player.Inventory.CountItem("Wire") <= 0)
+            return false;
+        int color = WiringSystem.WrenchColorIndex(heldId);
+        if (color < 0) return false;
+        return StepWireForColor(tool, main, ctx, color, out focused);
+    }
+
+    private bool StepMulticolorWrench(
+        VoxelTool tool,
+        Main main,
+        Player player,
+        in AimContext ctx,
+        out Vector3I focused)
+    {
+        focused = default;
+        if (main.Wiring == null || player.Inventory.CountItem("Wire") <= 0)
+            return false;
+        int color = player.MulticolorWrenchColorIndex & 3;
+        return StepWireForColor(tool, main, ctx, color, out focused);
+    }
+
+    private bool StepWireForColor(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        int color,
+        out Vector3I focused)
+    {
+        focused = default;
+        if (main.Wiring == null) return false;
+
+        // Vanilla Step_ColoredWrenches: yield when cursor is already over a matching wire.
+        if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach) &&
+            (main.Wiring.HasWire(ctx.ScreenTarget, color) || main.Wiring.HasWire(ctx.ScreenPrev, color)))
+        {
+            return false;
+        }
+
+        _targets.Clear();
+        bool anyMatching = false;
+        foreach (var (wPos, wColor) in main.Wiring.ColoredWirePositions)
+        {
+            if (wColor != color) continue;
+            anyMatching = true;
+            foreach (var n in SixNeighbors)
+            {
+                var cand = wPos + n;
+                if (!InBounds(cand, ctx.MinReach, ctx.MaxReach)) continue;
+                if (main.Wiring.HasWire(cand, color)) continue;
+                if (_targets.Contains(cand)) continue;
+                Vector3 center = (Vector3)cand + Vector3.One * 0.5f;
+                if (!TryScoreCandidate(ctx, center, out _)) continue;
+                if (!HasLineOfSight(tool, ctx.RayOriginLocal, cand)) continue;
+                _targets.Add(cand);
+            }
+        }
+
+        if (!anyMatching || _targets.Count == 0)
+        {
+            _targets.Clear();
+            return false;
+        }
+        bool found = TryPickBestByRay(_targets, ctx, out focused);
+        _targets.Clear();
+        return found;
+    }
+
+    private bool StepWireCutter(
         VoxelTool tool,
         Main main,
         in AimContext ctx,
@@ -1008,22 +1228,20 @@ public sealed partial class SmartCursorHelper
         if (main.Wiring == null) return false;
         _targets.Clear();
 
-        var existingWires = new HashSet<Vector3I>(main.Wiring.WirePositions);
-        if (existingWires.Count == 0) return false;
-
-        foreach (var w in existingWires)
+        for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
-            foreach (var n in SixNeighbors)
+            for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
             {
-                var cand = w + n;
-                if (!InBounds(cand, ctx.MinReach, ctx.MaxReach) || existingWires.Contains(cand))
-                    continue;
-                Vector3 center = (Vector3)cand + Vector3.One * 0.5f;
-                if (!TryScoreCandidate(ctx, center, out _))
-                    continue;
-                if (!HasLineOfSight(tool, ctx.RayOriginLocal, cand))
-                    continue;
-                _targets.Add(cand);
+                for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
+                {
+                    var cell = new Vector3I(x, y, z);
+                    if (!main.Wiring.HasAnyWire(cell) && !main.Wiring.HasDeviceAt(cell, "Actuator"))
+                        continue;
+                    Vector3 center = (Vector3)cell + Vector3.One * 0.5f;
+                    if (!TryScoreCandidate(ctx, center, out _)) continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, cell)) continue;
+                    _targets.Add(cell);
+                }
             }
         }
 
@@ -1031,6 +1249,15 @@ public sealed partial class SmartCursorHelper
         bool found = TryPickBestByRay(_targets, ctx, out focused);
         _targets.Clear();
         return found;
+    }
+
+    private bool StepWire(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        out Vector3I focused)
+    {
+        return StepWireForColor(tool, main, ctx, WiringSystem.WireRed, out focused);
     }
 
     // ── Remaining vanilla SmartCursorHelper steps (1.4.6.2) ─────────────────────

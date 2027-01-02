@@ -518,6 +518,28 @@ public partial class WiringSystem
         RefreshDeviceVisual(dev);
     }
 
+    /// <summary>Actuation Rod (Smart Cursor): toggle a single actuator at <paramref name="cell"/>.</summary>
+    public bool ToggleActuatorAt(Vector3I cell)
+    {
+        if (!_devices.TryGetValue(cell, out var dev) || dev.DeviceType != "Actuator")
+            return false;
+        var net = MainScene?.Network;
+        if (net is { SessionActive: true })
+        {
+            if (net.IsClient)
+            {
+                net.RequestWiringOperation("rod", cell, 0, string.Empty);
+                return true;
+            }
+            ToggleActuatedBlock(dev);
+            if (net.IsHosting)
+                net.NotifyHostWiringStateChanged();
+            return true;
+        }
+        ToggleActuatedBlock(dev);
+        return true;
+    }
+
     /// <summary>Actuation Rod: toggle every actuator within a radius around a target voxel.</summary>
     public int ActuateNear(Vector3I center, int radius = 2)
     {

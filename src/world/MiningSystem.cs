@@ -119,6 +119,9 @@ public partial class MiningSystem : Node3D
     private int _lastCrackStyle = -1;
     public int CrackOverlayCount => _crackOverlays.Count;
     public int WallCrackOverlayCount => _wallCrackOverlays.Count;
+    public bool HasBlockDamage(Vector3I voxelPos) => _damaged.ContainsKey(voxelPos);
+    public bool HasWallDamage(Vector3I solidCell, Vector3I normal) =>
+        _wallDamaged.ContainsKey(new WallFaceKey(solidCell, normal));
 
     // Vanilla Main.tileNoFail (1.4.6.2 Main.cs InitializeTileArrays).
     private static readonly HashSet<int> NoFailTiles =

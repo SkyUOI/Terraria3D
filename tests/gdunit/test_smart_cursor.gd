@@ -333,6 +333,130 @@ func test_smart_cursor_toggle_hold_and_targeting_steps() -> void:
 	assert_int(int(tool.get_voxel(placed_block_pos))).override_failure_message(
 		"Smart Cursor block placement should place DirtBlock at highlighted cell").is_greater(0)
 
+	# 8. 2-wide x 3-tall horizontal tunneling (matches 2x2x3 capsule footprint).
+	_clear_box(tool, base_cell, 6, -3, 5)
+	var player_local_x: float = terrain.to_local(player.global_position).x
+	var player_local_z: float = terrain.to_local(player.global_position).z
+	var off_z: int = 1 if (player_local_z - float(base_cell.z)) >= 0.5 else -1
+	var col_a_cell := Vector3i(base_cell.x + 2, feet_y + 1, base_cell.z)
+	var col_b_cell := Vector3i(base_cell.x + 2, feet_y + 1, base_cell.z + off_z)
+	for dy in range(0, 3):
+		tool.set_voxel(Vector3i(base_cell.x + 2, feet_y + dy, base_cell.z), dirt_model)
+		tool.set_voxel(Vector3i(base_cell.x + 2, feet_y + dy, base_cell.z + off_z), dirt_model)
+	player.ClearMainInventory()
+	player.GiveItem("CopperPickaxe", 1)
+	player.SelectHotbarSlot(0)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+	player.SetSmartCursorWanted(true, false)
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	# Clear column A; Smart Cursor must clear column B at x+2 before jumping deeper.
+	for dy in range(0, 3):
+		tool.set_voxel(Vector3i(base_cell.x + 2, feet_y + dy, base_cell.z), 0)
+	# Also place a deeper block behind column A to prove column B wins.
+	tool.set_voxel(Vector3i(base_cell.x + 3, feet_y + 1, base_cell.z), dirt_model)
+	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
+		"2-wide Smart Cursor tunnel should lock onto second width column").is_true()
+	assert_int(player.SmartCursorTargetVoxel.z).override_failure_message(
+		"Expected second tunnel column z=%d before deeper block, got %s" % [
+			base_cell.z + off_z, str(player.SmartCursorTargetVoxel)]).is_equal(base_cell.z + off_z)
+
+	# 9. Symmetric ±Z diagonal down DDA: must hit closer horizontal step (z+1) before floor underfoot (z).
+	_clear_box(tool, base_cell, 6, -3, 5)
+	tool.set_voxel(Vector3i(base_cell.x, feet_y, base_cell.z + 1), dirt_model)
+	tool.set_voxel(Vector3i(base_cell.x, feet_y + 1, base_cell.z + 1), dirt_model)
+	tool.set_voxel(Vector3i(base_cell.x, feet_y - 1, base_cell.z), dirt_model)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3(0.0, -1.0, 1.0).normalized())
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	assert_int(player.SmartCursorTargetVoxel.z).override_failure_message(
+		"±Z diagonal down must hit closer horizontal step z+1 instead of digging straight down, got %s" % str(player.SmartCursorTargetVoxel)).is_equal(base_cell.z + 1)
+
+	# 10. Mining-damage sticky priority: cracked block beats equidistant undamaged neighbor.
+	_clear_box(tool, base_cell, 6, -3, 5)
+	var intact_cell := Vector3i(base_cell.x + 2, feet_y + 2, base_cell.z)
+	var cracked_cell := Vector3i(base_cell.x + 2, feet_y + 1, base_cell.z + off_z)
+	tool.set_voxel(intact_cell, dirt_model)
+	tool.set_voxel(cracked_cell, dirt_model)
+	player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	# First hit cracks (not breaks) the dirt block, so HitVoxelWithTool returns false and HasBlockDamage is true.
+	player.HitVoxelWithTool(cracked_cell, "CopperPickaxe")
+	assert_bool(world.MiningSystem.HasBlockDamage(cracked_cell)).override_failure_message(
+		"Expected first pickaxe hit to crack target block").is_true()
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	assert_bool(player.SmartCursorTargetVoxel == cracked_cell).override_failure_message(
+		"Smart Cursor should stick to partially cracked block %s, got %s" % [
+			str(cracked_cell), str(player.SmartCursorTargetVoxel)]).is_true()
+
+	# 11. Step_Pickaxe_MineShinies recognizes LifeCrystalBlock.
+	_clear_box(tool, base_cell, 6, -3, 5)
+	var life_crystal_model: int = int(world.GetBlockModel("LifeCrystalBlock"))
+	if life_crystal_model > 0:
+		var lc_cell := Vector3i(base_cell.x + 3, feet_y + 1, base_cell.z)
+		tool.set_voxel(base_cell + Vector3i(2, 1, 0), dirt_model)
+		tool.set_voxel(lc_cell, life_crystal_model)
+		player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+		assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+		assert_str(player.SmartCursorStepName).override_failure_message(
+			"LifeCrystalBlock should trigger Step_Pickaxe_MineShinies").is_equal("Step_Pickaxe_MineShinies")
+		assert_bool(player.SmartCursorTargetVoxel == lc_cell).is_true()
+
+	# 12. Step_Axe targets CactusBlock columns from the bottom up.
+	_clear_box(tool, base_cell, 6, -3, 5)
+	var cactus_model: int = int(world.GetBlockModel("CactusBlock"))
+	if cactus_model > 0:
+		var cactus_base := Vector3i(base_cell.x + 2, feet_y, base_cell.z)
+		tool.set_voxel(cactus_base, cactus_model)
+		tool.set_voxel(cactus_base + Vector3i.UP, cactus_model)
+		tool.set_voxel(cactus_base + Vector3i.UP * 2, cactus_model)
+		player.ClearMainInventory()
+		player.GiveItem("CopperAxe", 1)
+		player.SelectHotbarSlot(0)
+		player.SetSmartCursorAimForTest(aim_origin, Vector3.RIGHT)
+		assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+		assert_str(player.SmartCursorStepName).is_equal("Step_Axe")
+		assert_bool(player.SmartCursorTargetVoxel == cactus_base).override_failure_message(
+			"Step_Axe should target lowest reachable CactusBlock %s, got %s" % [
+				str(cactus_base), str(player.SmartCursorTargetVoxel)]).is_true()
+
+	# 13. Auto-Select (Shift / SmartSelectLookup): pickaxe, axe, torch from backpack, and release.
+	_clear_box(tool, base_cell, 6, -3, 5)
+	player.ClearMainInventory()
+	player.SetSmartCursorWanted(false, false)
+	# Keep hotbar slot 0 empty/different; place tools in backpack slots (10+).
+	player.GiveItem("DirtBlock", 10)
+	player.GiveItem("CopperPickaxe", 1)
+	player.GiveItem("CopperAxe", 1)
+	player.GiveItem("Torch", 5)
+	player.SelectHotbarSlot(0)
+	var dirt_ahead := Vector3i(base_cell.x + 2, feet_y + 1, base_cell.z)
+	var dirt_ahead_world: Vector3 = terrain.to_global(Vector3(dirt_ahead) + Vector3.ONE * 0.5)
+	tool.set_voxel(dirt_ahead, dirt_model)
+	player.SetSmartCursorAimForTest(aim_origin, (dirt_ahead_world - aim_origin).normalized())
+	player.HandleAutoSelectKey(true)
+	assert_bool(player.AutoSelectActive).override_failure_message("Auto-Select should activate on Shift").is_true()
+	assert_str(player.SelectedItemIdForTest).override_failure_message(
+		"Aiming at dirt with Shift held should auto-select CopperPickaxe").is_equal("CopperPickaxe")
+	# Aim at trunk -> CopperAxe.
+	var trunk_model: int = int(world.GetBlockModel("Trunk"))
+	if trunk_model > 0:
+		tool.set_voxel(dirt_ahead, trunk_model)
+		assert_bool(player.RefreshAutoSelectForTest()).is_true()
+		assert_str(player.SelectedItemIdForTest).override_failure_message(
+			"Aiming at trunk with Shift held should auto-select CopperAxe").is_equal("CopperAxe")
+	# Aim into air -> Torch.
+	tool.set_voxel(dirt_ahead, 0)
+	assert_bool(player.RefreshAutoSelectForTest()).is_true()
+	assert_str(player.SelectedItemIdForTest).override_failure_message(
+		"Aiming into empty air near player with Shift held should auto-select Torch").is_equal("Torch")
+	# Release Shift -> restores original hotbar item.
+	player.HandleAutoSelectKey(false)
+	assert_bool(player.AutoSelectActive).is_false()
+	assert_str(player.SelectedItemIdForTest).is_equal("DirtBlock")
+	# Unused lint guard:
+	var _unused_x := player_local_x
+	var _unused_col_a := col_a_cell
+	var _unused_col_b := col_b_cell
+
 	# Restore settings & turn off cleanly.
 	player.SmartBlocksEnabledForTest = saved_smart_blocks
 	player.ClearSmartCursorAimForTest()

@@ -60,9 +60,22 @@ public class Inventory
     /// <summary>Currently selected hotbar slot (0–9).</summary>
     public int SelectedIndex { get; set; }
 
-    /// <summary>Get the currently selected item stack (hotbar only).</summary>
+    /// <summary>
+    /// Temporary Auto-Select override slot (vanilla Shift <c>SmartSelectLookup</c>).
+    /// When >= 0, <see cref="SelectedItem"/> resolves to <c>Main[AutoSelectSlot]</c>
+    /// while <see cref="SelectedIndex"/> remains the player's hotbar slot (0–9).
+    /// </summary>
+    public int AutoSelectSlot { get; set; } = -1;
+
+    /// <summary>Active slot index including Auto-Select override.</summary>
+    public int EffectiveSelectedIndex =>
+        AutoSelectSlot >= 0 && AutoSelectSlot < MainSlots ? AutoSelectSlot : SelectedIndex;
+
+    /// <summary>Get the currently selected item stack (respects Auto-Select override).</summary>
     public ItemStack? SelectedItem =>
-        SelectedIndex >= 0 && SelectedIndex < HotbarSize ? Main[SelectedIndex] : null;
+        AutoSelectSlot >= 0 && AutoSelectSlot < MainSlots
+            ? Main[AutoSelectSlot]
+            : (SelectedIndex >= 0 && SelectedIndex < HotbarSize ? Main[SelectedIndex] : null);
 
     // ── State ─────────────────────────────────────────────────────────
 

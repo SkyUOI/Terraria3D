@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Terraria3D.audio;
 using Terraria3D.world;
@@ -16,6 +17,9 @@ public partial class Player
     private readonly SmartInteractSystem _smartInteract = new();
     private bool _smartCursorWanted;
     private bool _smartCursorKeyHeld;
+    private bool _actuationRodLock;
+    private bool _actuationRodLockWantInactive;
+    private bool _autoSelectHeld;
     private bool _smartCursorAimOverride;
     private Vector3 _smartCursorAimOriginOverride;
     private Vector3 _smartCursorAimDirOverride;
@@ -70,6 +74,15 @@ public partial class Player
     public int SmartInteractSelectedCellCount => SmartInteractShowing ? _smartInteract.Current.SelectedCells.Length : 0;
 
     public SmartInteractTarget SmartInteractTarget => SmartInteractShowing ? _smartInteract.Current : SmartInteractTarget.Empty;
+
+    public IReadOnlyList<SmartInteractTarget> SmartInteractNearbyTargets =>
+        SmartInteractShowing ? _smartInteract.NearbyCandidates : Array.Empty<SmartInteractTarget>();
+
+    public int SmartInteractNearbyCount => SmartInteractNearbyTargets.Count;
+
+    public bool AutoSelectActive => Inventory.AutoSelectSlot >= 0;
+
+    public int AutoSelectSlotForTest => Inventory.AutoSelectSlot;
 
     /// <summary>Script-accessible Smart Cursor settings bridges for gdUnit4 tests.</summary>
     public bool SmartBlocksEnabledForTest
@@ -254,6 +267,16 @@ public partial class Player
             SmartInteractKind.Seat => target.HouseItem != null && TrySitOnChair(target.HouseItem),
             SmartInteractKind.LihzahrdAltar => target.TargetNode is PlacedStation altar &&
                 TryUseLihzahrdAltar(altar),
+            SmartInteractKind.Bank => target.BankContainerIndex >= 0 &&
+                TogglePlayerBank(target.BankContainerIndex, target.HouseItem),
+            SmartInteractKind.MoneyTrough => SpecialEquip != null && SpecialEquip.MoneyTroughVisible &&
+                TogglePlayerBank(PlacedChest.PiggyBankContainerIndex, SpecialEquip.MoneyTroughSpriteNode),
+            SmartInteractKind.VoidLens => ToggleVoidLensVault(),
+            SmartInteractKind.DisplayFurniture => target.HouseItem != null &&
+                target.HouseItem.TryInteractDisplay(this),
+            SmartInteractKind.WarTable => TryUseWarTableNearby(TalkRange),
+            SmartInteractKind.EterniaStand => TrySkipOldOnesArmyWaveByInteraction(),
+            SmartInteractKind.GemLock => TryToggleGemLockAt(target.VoxelPos),
             _ => false,
         };
     }
@@ -395,8 +418,32 @@ public partial class Player
                 return true;
 
             case SmartCursorTargetKind.ToggleActuator:
-                if (itemId != "ActuationRod" || _main == null) return false;
+                if (itemId != "ActuationRod" || _main?.Wiring == null) return false;
+                if (!_actuationRodLock)
+                {
+                    _actuationRodLock = true;
+                    _actuationRodLockWantInactive = _main.Wiring.IsCellInactive(smart.VoxelPos);
+                }
+                if (!_main.Wiring.ToggleActuatorAt(smart.VoxelPos)) return false;
+                SoundManager.PlayLegacyNamedCue("Mech_0");
+                _useCooldown = Mathf.Max(_useCooldown, 0.12f);
+                return true;
+
+            case SmartCursorTargetKind.PlaceWire:
+                if (!SmartCursorHelper.IsWireToolItem(itemId) || _main?.Wiring == null) return false;
                 if (!TryPlaceWiringItemAt(smart.VoxelPos, itemId)) return false;
+                _useCooldown = Mathf.Max(_useCooldown, 0.12f);
+                return true;
+
+            case SmartCursorTargetKind.CutWire:
+                if (itemId != "WireCutter" || _main?.Wiring == null) return false;
+                if (!TryPlaceWiringItemAt(smart.VoxelPos, itemId))
+                {
+                    if (!_main.Wiring.HasDeviceAt(smart.VoxelPos, "Actuator")) return false;
+                    string removed = _main.Wiring.RemoveDeviceAt(smart.VoxelPos);
+                    if (string.IsNullOrEmpty(removed)) return false;
+                    SoundManager.PlayLegacyNamedCue("Menu_Tick");
+                }
                 _useCooldown = Mathf.Max(_useCooldown, 0.12f);
                 return true;
 
@@ -802,6 +849,8 @@ public partial class Player
         {
             _smartCursorWanted = false;
             _smartCursorKeyHeld = false;
+            _actuationRodLock = false;
+            _actuationRodLockWantInactive = false;
             _smartCursor.Clear();
             _smartInteract.Clear();
             return;
@@ -811,6 +860,12 @@ public partial class Player
             DisplayServer.GetName() != "headless" &&
             Input.IsMouseButtonPressed(MouseButton.Left) &&
             (_mainGameUi == null || !_mainGameUi.BlocksWorldInput));
+
+        if (!isUsingItem || Inventory.SelectedItem?.ItemId != "ActuationRod")
+        {
+            _actuationRodLock = false;
+            _actuationRodLockWantInactive = false;
+        }
 
         // Hold mode deferred release once left-click is released (vanilla SmartCursorHoldCanReleaseMidUse == false).
         if (!GameSettings.SmartCursorModeIsToggle && !GameSettings.SmartCursorHoldCanReleaseMidUse &&
@@ -862,6 +917,202 @@ public partial class Player
             _smartInteract.Clear();
         }
 
-        _smartCursor.Lookup(this, _smartCursorWanted, isUsingItem, origin, dir);
+        _smartCursor.Lookup(
+            this,
+            _smartCursorWanted,
+            isUsingItem,
+            origin,
+            dir,
+            directInteractBlocksSmartCursor: canSmartInteract && _smartInteract.DirectAimHitsBlockingObject,
+            actuationRodLock: _actuationRodLock,
+            actuationRodLockWantInactive: _actuationRodLockWantInactive);
+    }
+
+    // ── Auto-Select (Shift / vanilla Player.SmartSelectLookup) ─────────────────
+
+    /// <summary>Handle Shift press/release for vanilla Auto-Select.</summary>
+    public void HandleAutoSelectKey(bool pressed)
+    {
+        _autoSelectHeld = pressed;
+        if (!pressed || IsDead || (_mainGameUi != null && _mainGameUi.BlocksWorldInput))
+        {
+            Inventory.AutoSelectSlot = -1;
+            return;
+        }
+        UpdateAutoSelect();
+    }
+
+    /// <summary>Immediately refresh Auto-Select lookup for automated tests.</summary>
+    public bool RefreshAutoSelectForTest()
+    {
+        UpdateAutoSelect();
+        return AutoSelectActive;
+    }
+
+    private static bool IsGlowstickItemId(string? itemId) => itemId is
+        "Glowstick" or "StickyGlowstick" or "SpelunkerGlowstick" or
+        "BouncyGlowstick" or "FairyGlowstick" or "RainbowGlowstick";
+
+    private void UpdateAutoSelect()
+    {
+        if (!_autoSelectHeld || IsDead || (_mainGameUi != null && _mainGameUi.BlocksWorldInput) ||
+            !Inventory.Held.IsEmpty)
+        {
+            Inventory.AutoSelectSlot = -1;
+            return;
+        }
+
+        Vector3 origin;
+        Vector3 dir;
+        if (_smartCursorAimOverride)
+        {
+            origin = _smartCursorAimOriginOverride;
+            dir = _smartCursorAimDirOverride;
+        }
+        else if (_camera3D != null)
+        {
+            origin = _camera3D.GlobalPosition;
+            dir = -_camera3D.GlobalBasis.Z;
+        }
+        else
+        {
+            Inventory.AutoSelectSlot = -1;
+            return;
+        }
+
+        if (dir.LengthSquared() < 1e-6f)
+            dir = -Vector3.Forward;
+        else
+            dir = dir.Normalized();
+
+        Main? main = _main ?? MainScene;
+        if (main?.Terrain == null)
+        {
+            Inventory.AutoSelectSlot = -1;
+            return;
+        }
+
+        // Compute best tool powers & maximum reach per category across main inventory (0..49).
+        int bestPickSlot = -1, bestPickPower = 0, maxPickBoost = int.MinValue;
+        int bestAxeSlot = -1, bestAxePower = 0, maxAxeBoost = int.MinValue;
+        int bestHammerSlot = -1, bestHammerPower = 0, maxHammerBoost = int.MinValue;
+        int bestScraperSlot = -1, bestScraperRank = 0, maxScraperBoost = int.MinValue;
+        int waterTorchSlot = -1, torchSlot = -1, glowstickHotbarSlot = -1;
+
+        for (int i = 0; i < Inventory.MainSlots; i++)
+        {
+            var stack = Inventory.Main[i];
+            if (stack.IsEmpty || string.IsNullOrEmpty(stack.ItemId)) continue;
+            string id = stack.ItemId!;
+            int boost = ItemTileBoost(id);
+
+            int pick = MiningSystem.GetPickaxePower(id);
+            if (pick > 0)
+            {
+                if (boost > maxPickBoost) maxPickBoost = boost;
+                if (pick > bestPickPower) { bestPickPower = pick; bestPickSlot = i; }
+            }
+
+            int axe = MiningSystem.GetAxePower(id);
+            if (axe > 0)
+            {
+                if (boost > maxAxeBoost) maxAxeBoost = boost;
+                if (axe > bestAxePower) { bestAxePower = axe; bestAxeSlot = i; }
+            }
+
+            int hammer = MiningSystem.GetHammerPower(id);
+            if (hammer > 0)
+            {
+                if (boost > maxHammerBoost) maxHammerBoost = boost;
+                if (hammer > bestHammerPower) { bestHammerPower = hammer; bestHammerSlot = i; }
+            }
+
+            if (SmartCursorHelper.IsPaintScraper(id))
+            {
+                int rank = id == "SpectrePaintScraper" ? 2 : 1;
+                if (boost > maxScraperBoost) maxScraperBoost = boost;
+                if (rank > bestScraperRank) { bestScraperRank = rank; bestScraperSlot = i; }
+            }
+
+            if (waterTorchSlot < 0 && SmartCursorHelper.IsWaterTorch(id))
+                waterTorchSlot = i;
+            if (torchSlot < 0 && SmartCursorHelper.IsTorchItem(id))
+                torchSlot = i;
+            // Player.Glowsticks consumes Inventory.SelectedIndex; only auto-select glowsticks from hotbar 0..9.
+            if (glowstickHotbarSlot < 0 && i < Inventory.HotbarSize && IsGlowstickItemId(id))
+                glowstickHotbarSlot = i;
+        }
+
+        int maxBoost = Math.Max(0, Math.Max(Math.Max(maxPickBoost, maxAxeBoost), Math.Max(maxHammerBoost, maxScraperBoost)));
+        float maxRayBlocks = TileInteractionRayDistanceBlocks(maxBoost);
+        bool wet = main.FluidSystem != null &&
+            (main.FluidSystem.GetFluidAt(GlobalPosition) != FluidType.None ||
+             main.FluidSystem.GetFluidAt(GlobalPosition - Vector3.Up * 0.4f) != FluidType.None);
+        float hitDistBlocks = float.PositiveInfinity;
+        int chosen = -1;
+
+        using var tool = main.Terrain.GetVoxelTool();
+        if (tool != null)
+        {
+            using var hit = tool.Raycast(origin, dir, maxRayBlocks * Constants.BlockSize);
+            if (hit != null)
+            {
+                hitDistBlocks = (hit.Distance / Constants.BlockSize) / Constants.BlockSize;
+                Vector3I cell = hit.Position;
+                Vector3I prevCell = hit.PreviousPosition;
+                Vector3I normal = prevCell - cell;
+                int model = (int)tool.GetVoxel(cell);
+                string blockId = model > 0 ? Blocks.Id(model) : string.Empty;
+
+                if (main.FluidSystem != null)
+                {
+                    Vector3 cellWorld = main.Terrain.ToGlobal((Vector3)prevCell + Vector3.One * 0.5f);
+                    if (main.FluidSystem.GetFluidAt(cellWorld) != FluidType.None)
+                        wet = true;
+                }
+
+                // Vanilla SmartSelect_GetToolStrategy priority:
+                // PaintScraper (LongMoss) -> Hammer (wall/altar/track) -> Axe (tree/cactus) -> Pickaxe (solid block).
+                if (bestScraperSlot >= 0 && Blocks.IsLongMossModel(model) &&
+                    IsInTileInteractionRange(cell, maxScraperBoost))
+                {
+                    chosen = bestScraperSlot;
+                }
+                else if (bestHammerSlot >= 0 && IsInTileInteractionRange(cell, maxHammerBoost) &&
+                    ((main.Walls != null && normal != Vector3I.Zero &&
+                      main.Walls.HasWall(cell, normal) && main.Walls.CanPlayerSmashWall(cell, normal)) ||
+                     blockId == "DemonAltar" ||
+                     Blocks.IsTrackModel(model)))
+                {
+                    chosen = bestHammerSlot;
+                }
+                else if (bestAxeSlot >= 0 && IsInTileInteractionRange(cell, maxAxeBoost) &&
+                    (Blocks.IsTreeTrunk(blockId) || Blocks.IsCactusBlock(blockId)))
+                {
+                    chosen = bestAxeSlot;
+                }
+                else if (bestPickSlot >= 0 && IsInTileInteractionRange(cell, maxPickBoost) &&
+                    model > 0 && !Blocks.IsCuttableModel(model))
+                {
+                    chosen = bestPickSlot;
+                }
+            }
+        }
+
+        if (chosen < 0)
+        {
+            // Light source fallback: wet -> WaterTorch > Glowstick > Torch;
+            // dry & far (> 12.5 blocks = vanilla 200px) -> Glowstick > Torch;
+            // dry & near -> Torch > Glowstick.
+            bool far = hitDistBlocks > 12.5f;
+            if (wet)
+                chosen = waterTorchSlot >= 0 ? waterTorchSlot : (glowstickHotbarSlot >= 0 ? glowstickHotbarSlot : torchSlot);
+            else if (far)
+                chosen = glowstickHotbarSlot >= 0 ? glowstickHotbarSlot : torchSlot;
+            else
+                chosen = torchSlot >= 0 ? torchSlot : glowstickHotbarSlot;
+        }
+
+        Inventory.AutoSelectSlot = chosen;
     }
 }

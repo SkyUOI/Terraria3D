@@ -19,6 +19,7 @@ public enum SmartCursorTargetKind
     PlaceTorch,
     PlaceWall,
     PlaceWire,
+    CutWire,
     ScoopLiquid,
     CultivateDirt,
     PlantSeed,
@@ -131,6 +132,10 @@ public sealed partial class SmartCursorHelper
 
     private Vector3I? _lockedDesiredDirection;
     private Vector3I? _lockedContinuityCoords;
+    private bool _lastTargetValid;
+    private SmartCursorTargetKind _lastTargetKind = SmartCursorTargetKind.None;
+    private Vector3I _lastTargetVoxel;
+    private Vector3I _lastTargetNormal;
     private readonly List<Vector3I> _targets = new(64);
     private readonly List<Vector3I> _directions = new(64);
     private readonly List<Vector3I> _torchCells = new(32);
@@ -149,6 +154,10 @@ public sealed partial class SmartCursorHelper
     public void Clear()
     {
         ResetContinuity();
+        _lastTargetValid = false;
+        _lastTargetKind = SmartCursorTargetKind.None;
+        _lastTargetVoxel = Vector3I.Zero;
+        _lastTargetNormal = Vector3I.Zero;
         Current = SmartCursorResult.Empty;
     }
 
@@ -172,7 +181,10 @@ public sealed partial class SmartCursorHelper
         bool smartCursorWanted,
         bool isUsingItem,
         Vector3 aimOriginWorld,
-        Vector3 aimDirWorld)
+        Vector3 aimDirWorld,
+        bool directInteractBlocksSmartCursor = false,
+        bool actuationRodLock = false,
+        bool actuationRodLockWantInactive = false)
     {
         Current = SmartCursorResult.Empty;
 
@@ -181,13 +193,19 @@ public sealed partial class SmartCursorHelper
             ResetContinuity();
 
         if (!smartCursorWanted || player.IsDead || player.MainScene?.Terrain == null || string.IsNullOrEmpty(heldId))
+        {
+            _lastTargetValid = false;
             return Current;
+        }
 
         var main = player.MainScene;
         var terrain = main.Terrain;
         using var tool = terrain.GetVoxelTool();
         if (tool == null)
+        {
+            _lastTargetValid = false;
             return Current;
+        }
 
         Vector3 dirWorld = aimDirWorld.LengthSquared() > 1e-6f ? aimDirWorld.Normalized() : -Vector3.Forward;
 
@@ -200,7 +218,11 @@ public sealed partial class SmartCursorHelper
         bool isTorchItem = IsTorchItem(heldId);
         bool isPlatformItem = IsPlatformItem(heldId);
         bool isActuationRod = IsActuationRod(heldId);
-        bool isWireItem = IsWireToolItem(heldId) && !isActuationRod;
+        bool isColoredWrench = WiringSystem.WrenchColorIndex(heldId) >= 0;
+        bool isMulticolorWrench = heldId is "MulticolorWrench" or "WireKite";
+        bool isWireCutter = heldId == "WireCutter";
+        bool isRawWire = heldId == "Wire";
+        bool isWireItem = isColoredWrench || isMulticolorWrench || isWireCutter || isRawWire;
         bool isEmptyBucket = heldId == "EmptyBucket";
         bool isStaffOfRegrowth = IsStaffOfRegrowth(heldId);
         bool isGrassSeed = IsGrassSeedItem(heldId);
@@ -281,9 +303,13 @@ public sealed partial class SmartCursorHelper
         };
 
         // Vanilla IsHoveringOverAnInteractableTileThatBlocksSmartCursor:
-        if (hasDirectHit && InBounds(screenTarget, minReach, maxReach) &&
-            IsInteractableTileBlockingSmartCursor(main, screenTarget, screenPrev))
+        // Reject when aiming directly at a Smart Interact blocking object (Node3D chest/door/pylon/etc.)
+        // or a minecart track voxel inside reach.
+        if (directInteractBlocksSmartCursor ||
+            (hasDirectHit && InBounds(screenTarget, minReach, maxReach) &&
+             IsInteractableTileBlockingSmartCursor(main, tool, screenTarget, screenPrev)))
         {
+            _lastTargetValid = false;
             return Current;
         }
 
@@ -323,6 +349,18 @@ public sealed partial class SmartCursorHelper
                 return SetResult(SmartCursorTargetKind.ChopTree, axeTarget, Vector3I.Zero, "Step_Axe");
             }
 
+            if (isColoredWrench && main.Wiring != null &&
+                StepColoredWrenches(tool, main, player, ctx, heldId, out var colorWireTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceWire, colorWireTarget, Vector3I.Zero, "Step_ColoredWrenches");
+            }
+
+            if (isMulticolorWrench && main.Wiring != null &&
+                StepMulticolorWrench(tool, main, player, ctx, out var multiWireTarget))
+            {
+                return SetResult(SmartCursorTargetKind.PlaceWire, multiWireTarget, Vector3I.Zero, "Step_MulticolorWrench");
+            }
+
             if (hammerPower > 0 &&
                 StepHammers(tool, main, ctx, hammerPower, out var hammerKind, out var hammerPos, out var hammerNormal))
             {
@@ -330,9 +368,15 @@ public sealed partial class SmartCursorHelper
             }
 
             if (isActuationRod && main.Wiring != null &&
-                StepActuationRod(tool, main, ctx, out var actuationTarget))
+                StepActuationRod(tool, main, ctx, actuationRodLock, actuationRodLockWantInactive, out var actuationTarget))
             {
                 return SetResult(SmartCursorTargetKind.ToggleActuator, actuationTarget, Vector3I.Zero, "Step_ActuationRod");
+            }
+
+            if (isWireCutter && main.Wiring != null &&
+                StepWireCutter(tool, main, ctx, out var cutWireTarget))
+            {
+                return SetResult(SmartCursorTargetKind.CutWire, cutWireTarget, Vector3I.Zero, "Step_WireCutter");
             }
 
             if (isPlatformItem &&
@@ -468,7 +512,7 @@ public sealed partial class SmartCursorHelper
                 return SetResult(SmartCursorTargetKind.CultivateDirt, regrowthTarget, Vector3I.Zero, "Step_StaffOfRegrowth");
             }
 
-            if (isWireItem && main.Wiring != null &&
+            if (isRawWire && main.Wiring != null &&
                 StepWire(tool, main, ctx, out var wireTarget))
             {
                 return SetResult(SmartCursorTargetKind.PlaceWire, wireTarget, Vector3I.Zero, "Step_Wire");
@@ -479,11 +523,16 @@ public sealed partial class SmartCursorHelper
             _grappleTargets.Clear();
         }
 
+        _lastTargetValid = false;
         return Current;
     }
 
     private SmartCursorResult SetResult(SmartCursorTargetKind kind, Vector3I pos, Vector3I normal, string stepName)
     {
+        _lastTargetValid = true;
+        _lastTargetKind = kind;
+        _lastTargetVoxel = pos;
+        _lastTargetNormal = normal;
         Current = new SmartCursorResult
         {
             Showing = true,
@@ -657,15 +706,26 @@ public sealed partial class SmartCursorHelper
         int maxSteps = (maxReach.X - minReach.X) + (maxReach.Y - minReach.Y) + (maxReach.Z - minReach.Z) + 2;
         for (int s = 0; s < maxSteps; s++)
         {
-            if (tMaxX <= tMaxY && tMaxX <= tMaxZ)
-            {
-                cur.X += stepX;
-                tMaxX += tDeltaX;
-            }
-            else if (tMaxY <= tMaxZ)
+            // Symmetric X/Z vs Y tie-breaking so ±Z diagonals behave identically to ±X diagonals:
+            // - Digging diagonally down (stepY < 0): advance horizontal axes first on ties (walkable stairs).
+            // - Digging diagonally up (stepY > 0): advance Y first on ties (open ceiling headroom first).
+            bool pickY;
+            if (stepY < 0)
+                pickY = tMaxY + 1e-4f < tMaxX && tMaxY + 1e-4f < tMaxZ;
+            else if (stepY > 0)
+                pickY = tMaxY <= tMaxX + 1e-4f && tMaxY <= tMaxZ + 1e-4f;
+            else
+                pickY = tMaxY < tMaxX && tMaxY < tMaxZ;
+
+            if (pickY)
             {
                 cur.Y += stepY;
                 tMaxY += tDeltaY;
+            }
+            else if (tMaxX <= tMaxZ)
+            {
+                cur.X += stepX;
+                tMaxX += tDeltaX;
             }
             else
             {
@@ -849,11 +909,14 @@ public sealed partial class SmartCursorHelper
                delta.Y > -ctx.BodyHalfHeightWorld && delta.Y < ctx.BodyHalfHeightWorld;
     }
 
-    private static bool IsInteractableTileBlockingSmartCursor(Main main, Vector3I hitCell, Vector3I prevCell)
+    private static bool IsInteractableTileBlockingSmartCursor(Main main, VoxelTool tool, Vector3I hitCell, Vector3I prevCell)
     {
         if (PlacedChest.At(main, hitCell) != null || PlacedChest.At(main, prevCell) != null)
             return true;
         if (PlacedHouseItem.DoorAt(main, hitCell) != null || PlacedHouseItem.DoorAt(main, prevCell) != null)
+            return true;
+        int hitModel = (int)tool.GetVoxel(hitCell);
+        if (hitModel > 0 && Blocks.IsTrackModel(hitModel))
             return true;
         return false;
     }

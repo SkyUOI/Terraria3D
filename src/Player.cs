@@ -873,6 +873,7 @@ public partial class Player : CharacterBody3D, IDamageable
         UpdateInferno(dt);
         UpdateSoulDrainRegen(dt);
         UpdateThirdPersonWalkAnim(dt);
+        UpdateAutoSelect();
         UpdateSmartCursor();
         ProcessHeldUse();
     }
@@ -1372,6 +1373,14 @@ public partial class Player : CharacterBody3D, IDamageable
             if (_mainGameUi != null && _mainGameUi.BlocksWorldInput) return;
             bool isUsingItem = DisplayServer.GetName() != "headless" && Input.IsMouseButtonPressed(MouseButton.Left);
             HandleSmartCursorKey(ctrlKey.Pressed, ctrlKey.Echo, isUsingItem);
+        }
+        // Auto-Select key (Left/Right Shift): vanilla Player.SmartSelectLookup.
+        else if (@event is InputEventKey shiftKey && shiftKey.Keycode == Key.Shift)
+        {
+            if (!shiftKey.Pressed)
+                HandleAutoSelectKey(false);
+            else if (!shiftKey.Echo && (_mainGameUi == null || !_mainGameUi.BlocksWorldInput))
+                HandleAutoSelectKey(true);
         }
         // Number keys 1-9,0 → select hotbar slot
         else if (@event is InputEventKey keyEvent && keyEvent.Pressed)

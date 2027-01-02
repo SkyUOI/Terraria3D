@@ -123,9 +123,10 @@ public sealed partial class SmartCursorHelper
         return found;
     }
 
-    private static bool HasAdjacentSapling(VoxelTool tool, Vector3I pos)
+    private static bool HasAdjacentSapling(VoxelTool tool, Vector3I pos, bool palmSpacing)
     {
-        for (int d = 1; d <= 3; d++)
+        int maxDist = palmSpacing ? 1 : 3;
+        for (int d = 1; d <= maxDist; d++)
         {
             if (Blocks.IsSaplingModel((int)tool.GetVoxel(pos + new Vector3I(d, 0, 0))) ||
                 Blocks.IsSaplingModel((int)tool.GetVoxel(pos + new Vector3I(-d, 0, 0))) ||
@@ -160,6 +161,8 @@ public sealed partial class SmartCursorHelper
         bool gem = SaplingRules.TryGetSeedProfile(heldId, out var heldProfile);
         if (!acorn && !gem) return false;
         int clearance = gem ? 6 : 5;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
         for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
         {
             for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
@@ -183,8 +186,10 @@ public sealed partial class SmartCursorHelper
                         profile = heldProfile;
                         if (!SaplingRules.GroundMatches(profile, groundTile)) continue;
                     }
+                    // Vanilla Step_Acorns: palm trees on sand (53, 112, 116, 234) only check 1-tile spacing.
+                    bool isPalmGround = groundTile is 53 or 112 or 116 or 234;
                     if (IsOccupiedByPlacedObject(main, pos)) continue;
-                    if (HasAdjacentSapling(tool, pos)) continue;
+                    if (HasAdjacentSapling(tool, pos, isPalmGround)) continue;
                     if (!HasVerticalClearance(tool, pos, clearance)) continue;
                     if (main.FluidSystem != null)
                     {
@@ -192,13 +197,30 @@ public sealed partial class SmartCursorHelper
                         if (main.FluidSystem.GetFluidAt(w) != FluidType.None ||
                             main.FluidSystem.GetSimulationLevelAt(w) > 0) continue;
                     }
-                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
-                    _targets.Add(pos);
+                    if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out float score)) continue;
+                    // Prefer spots with at least one matching neighboring soil block (vanilla Step_Acorns bias),
+                    // while keeping single-block soil valid for narrow planters and regression tests.
+                    bool hasMatchingNeighbor = false;
+                    foreach (var hn in HorizontalNeighbors)
+                    {
+                        int nModel = (int)tool.GetVoxel(groundCell + hn);
+                        if (nModel <= 0 || !Blocks.IsFullSolidModel(nModel)) continue;
+                        int nTile = Blocks.TileId(Blocks.Id(nModel));
+                        if (acorn ? SaplingRules.TryAcornProfileForGroundTile(nTile, out _) : SaplingRules.GroundMatches(profile, nTile))
+                        {
+                            hasMatchingNeighbor = true;
+                            break;
+                        }
+                    }
+                    float adjusted = score - (hasMatchingNeighbor ? 0.25f : 0f);
+                    if (found && adjusted >= bestScore) continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, pos)) continue;
+                    found = true;
+                    bestScore = adjusted;
+                    focused = pos;
                 }
             }
         }
-        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
-        _targets.Clear();
         return found;
     }
 
@@ -242,6 +264,8 @@ public sealed partial class SmartCursorHelper
         out Vector3I focused)
     {
         focused = default;
+        if (!HerbRules.TryStyleForSeedItem(heldId, out int style))
+            return false;
         _targets.Clear();
         var pots = new HashSet<Vector3I>();
         var tree = main.GetTree();
@@ -262,15 +286,34 @@ public sealed partial class SmartCursorHelper
                 for (int z = ctx.MinReach.Z; z <= ctx.MaxReach.Z; z++)
                 {
                     var pos = new Vector3I(x, y, z);
-                    if (!IsAirOrCuttable(tool, pos)) continue;
+                    int existing = (int)tool.GetVoxel(pos);
+                    if (existing > 0)
+                    {
+                        if (!Blocks.IsCuttableModel(existing)) continue;
+                        if (Blocks.TryGetHerbVariant(existing, out int oldStyle, out int oldStage))
+                        {
+                            // Vanilla Step_AlchemySeeds: never overwrite immature stage-0 or unharvestable herbs.
+                            var env = HerbGrowthSystem.EnvironmentAt(main, pos);
+                            if (oldStage == 0 || !HerbRules.IsHarvestableWithSeed(oldStage, oldStyle, env, pos.Y))
+                                continue;
+                        }
+                    }
                     var groundCell = pos + Vector3I.Down;
                     bool hasPot = pots.Contains(groundCell);
                     int groundModel = (int)tool.GetVoxel(groundCell);
                     string groundId = groundModel > 0 ? Blocks.Id(groundModel) : string.Empty;
-                    if (!hasPot && !HerbSeedAllowsBase(heldId, groundId, false)) continue;
-                    if (hasPot && !HerbSeedAllowsBase(heldId, groundId, true)) continue;
+                    if (!hasPot && (groundModel <= 0 || !Blocks.IsFullSolidModel(groundModel) ||
+                        !HerbRules.IsSupportGroundAllowed(style, groundId, false)))
+                        continue;
+                    if (main.FluidSystem != null)
+                    {
+                        Vector3 worldCenter = main.Terrain.ToGlobal((Vector3)pos + Vector3.One * 0.5f);
+                        FluidType fluid = main.FluidSystem.GetFluidAt(worldCenter);
+                        if (!HerbRules.IsLiquidAllowedForPlanting(style, fluid))
+                            continue;
+                    }
                     if (IsOccupiedByPlacedObject(main, pos)) continue;
-                    if (!HasVerticalClearance(tool, pos, 2)) continue;
+                    if (!HasVerticalClearance(tool, pos + Vector3I.Up, 1)) continue;
                     if (!TryScoreCandidate(ctx, (Vector3)pos + Vector3.One * 0.5f, out _)) continue;
                     _targets.Add(pos);
                 }
@@ -382,6 +425,13 @@ public sealed partial class SmartCursorHelper
         out Vector3I focused)
     {
         focused = default;
+        // Vanilla Step_MinecartTracks: yield when directly aiming at an existing track.
+        if (ctx.HasDirectHit && InBounds(ctx.ScreenTarget, ctx.MinReach, ctx.MaxReach) &&
+            Blocks.IsTrackModel((int)tool.GetVoxel(ctx.ScreenTarget)))
+        {
+            return false;
+        }
+
         var existing = new HashSet<Vector3I>();
         for (int x = ctx.MinReach.X; x <= ctx.MaxReach.X; x++)
             for (int y = ctx.MinReach.Y; y <= ctx.MaxReach.Y; y++)
@@ -393,35 +443,50 @@ public sealed partial class SmartCursorHelper
                 }
         if (existing.Count == 0) return false;
 
-        _targets.Clear();
         bool pressure = heldId == "PressureTrack";
+        float rayY = ctx.RayDirLocal.Y;
+        float bestScore = float.PositiveInfinity;
+        bool found = false;
+
         foreach (var track in existing)
         {
             foreach (var hn in HorizontalNeighbors)
             {
                 var baseCand = track + hn;
-                if (!InBounds(baseCand, ctx.MinReach, ctx.MaxReach)) continue;
                 if (pressure)
                 {
                     if (!CanPlaceTrackAt(tool, main, ctx, baseCand)) continue;
-                    if (!TryScoreCandidate(ctx, (Vector3)baseCand + Vector3.One * 0.5f, out _)) continue;
-                    _targets.Add(baseCand);
+                    if (!TryScoreCandidate(ctx, (Vector3)baseCand + Vector3.One * 0.5f, out float score)) continue;
+                    if (found && score >= bestScore) continue;
+                    if (!HasLineOfSight(tool, ctx.RayOriginLocal, baseCand)) continue;
+                    found = true;
+                    bestScore = score;
+                    focused = baseCand;
                 }
                 else
                 {
                     for (int dy = -1; dy <= 1; dy++)
                     {
+                        if (rayY >= 0.35f && dy < 0) continue;
+                        if (rayY <= -0.35f && dy > 0) continue;
                         var cand = baseCand + new Vector3I(0, dy, 0);
-                        if (!InBounds(cand, ctx.MinReach, ctx.MaxReach)) continue;
                         if (!CanPlaceTrackAt(tool, main, ctx, cand)) continue;
-                        if (!TryScoreCandidate(ctx, (Vector3)cand + Vector3.One * 0.5f, out _)) continue;
-                        _targets.Add(cand);
+                        if (!TryScoreCandidate(ctx, (Vector3)cand + Vector3.One * 0.5f, out float score)) continue;
+                        // Prefer track slope matching camera pitch.
+                        float penalty = 0f;
+                        if (rayY >= 0.35f && dy == 0) penalty = 0.25f;
+                        else if (rayY <= -0.35f && dy == 0) penalty = 0.25f;
+                        else if (MathF.Abs(rayY) < 0.35f && dy != 0) penalty = 0.35f;
+                        float adjusted = score + penalty;
+                        if (found && adjusted >= bestScore) continue;
+                        if (!HasLineOfSight(tool, ctx.RayOriginLocal, cand)) continue;
+                        found = true;
+                        bestScore = adjusted;
+                        focused = cand;
                     }
                 }
             }
         }
-        bool found = _targets.Count > 0 && TryPickBestVisibleByRay(tool, _targets, ctx, out focused);
-        _targets.Clear();
         return found;
     }
 
@@ -432,6 +497,10 @@ public sealed partial class SmartCursorHelper
         if (OverlapsPlayerBody(main, ctx, cell)) return false;
         int m = (int)tool.GetVoxel(cell);
         if (m > 0 && Blocks.IsTrackModel(m)) return false;
+        // Vanilla Step_MinecartTracks: never stack tracks directly above or below another track.
+        if (Blocks.IsTrackModel((int)tool.GetVoxel(cell + Vector3I.Up)) ||
+            Blocks.IsTrackModel((int)tool.GetVoxel(cell + Vector3I.Down)))
+            return false;
         if (IsOccupiedByPlacedObject(main, cell)) return false;
         return true;
     }
@@ -456,7 +525,13 @@ public sealed partial class SmartCursorHelper
         return found;
     }
 
-    private bool StepActuationRod(VoxelTool tool, Main main, in AimContext ctx, out Vector3I focused)
+    private bool StepActuationRod(
+        VoxelTool tool,
+        Main main,
+        in AimContext ctx,
+        bool lockActive,
+        bool lockWantInactive,
+        out Vector3I focused)
     {
         focused = default;
         var wiring = main.Wiring;
@@ -466,6 +541,7 @@ public sealed partial class SmartCursorHelper
         {
             if (device.DeviceType != "Actuator") continue;
             if (!InBounds(device.VoxelPos, ctx.MinReach, ctx.MaxReach)) continue;
+            if (lockActive && wiring.IsCellInactive(device.VoxelPos) != lockWantInactive) continue;
             if (!TryScoreCandidate(ctx, (Vector3)device.VoxelPos + Vector3.One * 0.5f, out _)) continue;
             _targets.Add(device.VoxelPos);
         }
@@ -491,7 +567,7 @@ public sealed partial class SmartCursorHelper
                 {
                     var pos = new Vector3I(x, y, z);
                     int model = (int)tool.GetVoxel(pos);
-                    if (model <= 0 || !Blocks.IsSolidModel(model)) continue;
+                    if (model <= 0 || Blocks.IsCuttableModel(model)) continue;
                     var paint = WorldPaint.GetBlock(main, pos);
                     bool coatingMatches = selection.Coating == 0 || paint.Coating == selection.Coating;
                     bool colorMatches = selection.Color == 0 || paint.Color == selection.Color;

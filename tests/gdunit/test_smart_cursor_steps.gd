@@ -321,6 +321,131 @@ func test_remaining_smart_cursor_steps() -> void:
 		"Vanilla Player.MowGrassTile turns HallowedGrass (109) into GolfGrassHallowed (492)").is_equal(
 			int(world.GetBlockModel("GolfGrassHallowed")))
 
+	# 16. Step_ColoredWrenches: Red Wrench & BlueWrench extend matching wire and execute placement.
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	var wire_seed := spot
+	var wire_next := spot + Vector3i.RIGHT
+	world.Wiring.RemoveDeviceAt(wire_seed)
+	world.Wiring.RemoveDeviceAt(wire_next)
+	world.Wiring.CutWiresAt(wire_seed)
+	world.Wiring.CutWiresAt(wire_next)
+	assert_bool(world.Wiring.PlaceWireColor(wire_seed, 0)).is_true()
+	_select(player, "Wrench")
+	player.GiveItem("Wire", 10)
+	player.SelectHotbarSlot(0)
+	_aim_local(player, terrain, Vector3(wire_next) + Vector3(0.5, 1.4, 2.2), Vector3(wire_next) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_ColoredWrenches", wire_next, "Red Wrench")
+	player.UseSelectedItem()
+	assert_bool(world.Wiring.HasWire(wire_next, 0)).override_failure_message(
+		"Using Red Wrench with Smart Cursor should place red wire at highlighted cell").is_true()
+
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	assert_bool(world.Wiring.PlaceWireColor(wire_seed, 1)).is_true()
+	_select(player, "BlueWrench")
+	player.GiveItem("Wire", 10)
+	player.SelectHotbarSlot(0)
+	_aim_local(player, terrain, Vector3(wire_next) + Vector3(0.5, 1.4, 2.2), Vector3(wire_next) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_ColoredWrenches", wire_next, "Blue Wrench")
+	player.UseSelectedItem()
+	assert_bool(world.Wiring.HasWire(wire_next, 1)).override_failure_message(
+		"Using Blue Wrench with Smart Cursor should place blue wire at highlighted cell").is_true()
+
+	# 17. Step_MulticolorWrench: extends current color and executes placement.
+	player.SetMulticolorWrenchColorForTest(2)
+	assert_bool(world.Wiring.PlaceWireColor(wire_seed, 2)).is_true()
+	_select(player, "MulticolorWrench")
+	player.GiveItem("Wire", 10)
+	player.SelectHotbarSlot(0)
+	_aim_local(player, terrain, Vector3(wire_next) + Vector3(0.5, 1.4, 2.2), Vector3(wire_next) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_MulticolorWrench", wire_next, "Multicolor Wrench")
+	player.UseSelectedItem()
+	assert_bool(world.Wiring.HasWire(wire_next, 2)).override_failure_message(
+		"Using Multicolor Wrench with Smart Cursor should place active green wire").is_true()
+
+	# 18. Step_WireCutter: targets occupied wire cell (NOT empty neighbor) and cuts it.
+	_select(player, "WireCutter")
+	_aim_local(player, terrain, Vector3(wire_seed) + Vector3(0.5, 1.4, 2.2), Vector3(wire_seed) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_WireCutter", wire_seed, "Wire Cutter")
+	player.UseSelectedItem()
+	assert_bool(world.Wiring.HasAnyWire(wire_seed)).override_failure_message(
+		"Using Wire Cutter with Smart Cursor should cut all wires at highlighted cell").is_false()
+	world.Wiring.CutWiresAt(wire_next)
+
+	# 19. Step_ActuationRod single-cell + ActuationRodLock consistency.
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	var act_a := spot
+	var act_b := spot + Vector3i.RIGHT
+	tool.set_voxel(act_a, stone)
+	tool.set_voxel(act_b, stone)
+	assert_bool(world.Wiring.PlaceWireColor(act_a, 0)).is_true()
+	assert_bool(world.Wiring.PlaceWireColor(act_b, 0)).is_true()
+	world.Wiring.PlaceDeviceItem(act_a, "Actuator")
+	world.Wiring.PlaceDeviceItem(act_b, "Actuator")
+	_select(player, "ActuationRod")
+	_aim_local(player, terrain, Vector3(act_a) + Vector3(0.5, 1.4, 2.2), Vector3(act_a) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_ActuationRod", act_a, "ActuationRod Lock A")
+	player.UseSelectedItem()
+	assert_bool(world.Wiring.IsCellInactive(act_a)).override_failure_message(
+		"Smart Cursor Actuation Rod must actuate target cell A").is_true()
+	assert_bool(world.Wiring.IsCellInactive(act_b)).override_failure_message(
+		"Single-cell Smart Cursor Actuation Rod must NOT toggle neighbor B").is_false()
+	# Refresh with isUsingItem=true: lock must skip already-inactive A and lock active B!
+	assert_bool(player.RefreshSmartCursorForTest(true)).is_true()
+	assert_bool(player.SmartCursorTargetVoxel == act_b).override_failure_message(
+		"ActuationRodLock must skip already-actuated A and target B, got %s" % str(player.SmartCursorTargetVoxel)).is_true()
+	assert_bool(world.Wiring.ClearInactiveBlock(act_a)).is_true()
+	world.Wiring.RemoveDeviceAt(act_a)
+	world.Wiring.RemoveDeviceAt(act_b)
+	world.Wiring.CutWiresAt(act_a)
+	world.Wiring.CutWiresAt(act_b)
+
+	# 20. Step_AlchemySeeds: must NOT re-target an immature stage-0 Daybloom herb.
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	tool.set_voxel(spot + Vector3i.DOWN, grass)
+	_select(player, "DaybloomSeeds", 2)
+	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_AlchemySeeds", spot, "Daybloom initial plant")
+	player.UseSelectedItem()
+	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
+		"Step_AlchemySeeds must NOT re-target freshly planted stage-0 Daybloom").is_false()
+
+	# 21. Step_PaintBrush: targets non-solid WoodPlatform.
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	var plat_paint := spot
+	tool.set_voxel(plat_paint, world.GetBlockModel("WoodPlatform"))
+	_select(player, "Paintbrush")
+	player.GiveItem("GlowPaint", 5)
+	player.SelectHotbarSlot(0)
+	_aim_local(player, terrain, Vector3(plat_paint) + Vector3(0.5, 1.4, 2.2), Vector3(plat_paint) + Vector3.ONE * 0.5)
+	_expect_step(player, "Step_PaintBrush", plat_paint, "Paintbrush on Platform")
+	player.ClearPaintForTest()
+
+	# 22. Step_Walls: horizontal aim prefers vertical wall face over floor.
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	var floor_solid := spot + Vector3i.DOWN
+	var wall_solid := spot + Vector3i.RIGHT
+	tool.set_voxel(floor_solid, stone)
+	tool.set_voxel(wall_solid, stone)
+	_select(player, "WoodWall", 5)
+	_aim_local(player, terrain, Vector3(spot) + Vector3(-1.5, 0.5, 0.5), Vector3(wall_solid) + Vector3(0.0, 0.5, 0.5))
+	player.SetSmartCursorWanted(true, false)
+	assert_bool(player.RefreshSmartCursorForTest(false)).is_true()
+	assert_str(str(player.SmartCursorStepName)).is_equal("Step_Walls")
+	assert_int(player.SmartCursorTargetWallNormal.y).override_failure_message(
+		"Horizontal aim should prefer vertical wall face, not wallpaper floor (normal=%s)" % str(player.SmartCursorTargetWallNormal)).is_equal(0)
+
+	# 23. Step_MinecartTracks: never stacks track directly above/below an existing track.
+	_clear_box(tool, base + Vector3i(4, 1, 0), 4, -8, 5)
+	var t_model: int = int(world.GetBlockModel("MinecartTrack"))
+	tool.set_voxel(spot, t_model)
+	tool.set_voxel(spot + Vector3i.RIGHT + Vector3i.UP, t_model)
+	_select(player, "MinecartTrack", 2)
+	_aim_local(player, terrain, Vector3(spot) + Vector3(0.5, 1.4, 2.2), Vector3(spot + Vector3i.RIGHT) + Vector3.ONE * 0.5)
+	player.SetSmartCursorWanted(true, false)
+	if player.RefreshSmartCursorForTest(false):
+		assert_bool(player.SmartCursorTargetVoxel != spot + Vector3i.RIGHT).override_failure_message(
+			"Step_MinecartTracks must not stack track directly beneath existing track").is_true()
+
 	player.SetSmartCursorWanted(false, false)
 	player.ClearSmartCursorAimForTest()
 	player.ClearMainInventory()

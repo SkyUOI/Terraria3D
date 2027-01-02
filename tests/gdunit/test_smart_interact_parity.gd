@@ -247,12 +247,26 @@ func test_smart_interact_cyan_highlight_and_targets() -> void:
 	assert_int(int(player.SmartInteractCellCount)).is_equal(8)
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(si.IsShowing).override_failure_message(
-		"Smart Interact cyan overlay should be visible").is_true()
+		"Smart Interact outline overlay should be visible").is_true()
 	assert_int(int(si.HighlightedCellCount)).is_equal(8)
-	assert_bool(si.FillColor.g > 0.85 and si.FillColor.b > 0.9 and si.FillColor.r < 0.25).override_failure_message(
-		"SmartInteract fill should be vanilla cyan (0.1,0.9,1.0), got %s" % str(si.FillColor)).is_true()
-	assert_bool(si.BorderColor.g > 0.9 and si.BorderColor.b > 0.95 and si.BorderColor.r < 0.4).is_true()
+	assert_bool(si.UsesBoxOverlay).override_failure_message(
+		"Smart Interact on 3D IceChest must use silhouette outline, never a wrapping box").is_false()
+	assert_int(int(si.OutlineMeshCount)).override_failure_message(
+		"Smart Interact should emit >=1 silhouette outline mesh for IceChest").is_greater(0)
+	assert_bool(si.OutlineColor.r > 0.95 and si.OutlineColor.g > 0.90 and si.OutlineColor.b < 0.45).override_failure_message(
+		"SmartInteract selected outline should be vanilla golden-yellow (1.0,0.98,0.33), got %s" % str(si.OutlineColor)).is_true()
+	assert_bool(si.SecondaryOutlineColor.r > 0.45 and si.SecondaryOutlineColor.b > 0.45).override_failure_message(
+		"SmartInteract nearby outline should be vanilla silver-white, got %s" % str(si.SecondaryOutlineColor)).is_true()
 	assert_str(str(si.ActiveKindName)).is_equal("Chest")
+	# Direct aim at a chest with a pickaxe held must suppress Smart Cursor mining (DisableSmartCursor).
+	player.ClearMainInventory()
+	player.GiveItem("CopperPickaxe", 1)
+	player.SelectHotbarSlot(0)
+	_aim_player_at(player, chest.global_position + Vector3.UP * 0.5)
+	assert_bool(player.RefreshSmartCursorForTest(false)).override_failure_message(
+		"Aiming directly at a chest should block Smart Cursor mining").is_false()
+	player.ClearMainInventory()
+	assert_bool(player.RefreshSmartInteractForTest(false)).is_true()
 	assert_bool(player.TryActivateSmartInteract()).override_failure_message(
 		"Activating Smart Interact chest should open it").is_true()
 	assert_bool(ui.PlayerInventoryOpen).is_true()
@@ -285,6 +299,10 @@ func test_smart_interact_cyan_highlight_and_targets() -> void:
 	assert_int(int(player.SmartInteractCellCount)).is_equal(6)
 	ui.RefreshMechanicalHudForTest()
 	assert_int(int(si.HighlightedCellCount)).is_equal(6)
+	assert_bool(si.UsesBoxOverlay).is_false()
+	assert_int(int(si.OutlineMeshCount)).is_greater(0)
+	assert_int(int(si.NearbyOutlineCount)).override_failure_message(
+		"Nearby unselected IceChest should receive a secondary silver-white outline").is_greater(0)
 	assert_bool(player.TryActivateSmartInteract()).override_failure_message(
 		"Smart Interact door should open").is_true()
 	assert_bool(door.IsOpen).is_true()
@@ -325,10 +343,59 @@ func test_smart_interact_cyan_highlight_and_targets() -> void:
 	assert_str(str(player.SmartInteractKindName)).is_equal("Pylon")
 	assert_str(str(player.SmartInteractTargetId)).is_equal("Purity")
 	assert_int(int(player.SmartInteractCellCount)).is_equal(3)
+	ui.RefreshMechanicalHudForTest()
+	assert_bool(si.UsesBoxOverlay).is_false()
+	assert_int(int(si.OutlineMeshCount)).is_greater(0)
 	assert_bool(player.TryActivateSmartInteract()).override_failure_message(
 		"Smart Interact pylon should open pylon panel").is_true()
 	assert_bool(ui.PylonMenuOpen).is_true()
 	ui.ClosePylonPanel()
+
+	# 4b. Plain WoodenChest ("Chest") and personal Bank ("PiggyBank") must both be Smart Interact targets.
+	var plain_chest_origin := base_cell + Vector3i(4, 1, -2)
+	_stone_floor(world, tool, plain_chest_origin + Vector3i(-1, -1, -1), 3, 4)
+	_clear_box(tool, plain_chest_origin + Vector3i(0, 1, 0), 1, 0, 2)
+	player.ClearMainInventory()
+	player.GiveItem("Chest", 1)
+	player.SelectHotbarSlot(0)
+	assert_bool(player.PlaceSelectedBlockAt(plain_chest_origin)).override_failure_message(
+		"Plain WoodenChest placement failed").is_true()
+	var plain_chest: Node3D = null
+	for node in get_tree().get_nodes_in_group("placed_chest"):
+		if is_instance_valid(node) and node.VoxelPos == plain_chest_origin:
+			plain_chest = node
+			break
+	assert_object(plain_chest).is_not_null()
+	player.ClearMainInventory()
+	_aim_player_at(player, plain_chest.global_position + Vector3.UP * 0.5)
+	assert_bool(player.RefreshSmartInteractForTest(false)).override_failure_message(
+		"Plain WoodenChest should be targeted by Smart Interact").is_true()
+	assert_str(str(player.SmartInteractKindName)).is_equal("Chest")
+
+	var piggy_cell := base_cell + Vector3i(-2, 1, 3)
+	_stone_floor(world, tool, piggy_cell + Vector3i(-1, -1, -1), 3, 3)
+	_clear_box(tool, piggy_cell, 1, 0, 2)
+	player.ClearMainInventory()
+	player.GiveItem("PiggyBank", 1)
+	player.SelectHotbarSlot(0)
+	var piggy_placed: bool = bool(player.PlaceSelectedBlockAt(piggy_cell))
+	if piggy_placed:
+		var piggy: Node3D = null
+		for node in get_tree().get_nodes_in_group("placed_furniture"):
+			if is_instance_valid(node) and str(node.FurnitureId) == "PiggyBank" and node.VoxelPos == piggy_cell:
+				piggy = node
+				break
+		assert_object(piggy).is_not_null()
+		player.ClearMainInventory()
+		_aim_player_at(player, piggy.global_position + Vector3.UP * 0.25)
+		assert_bool(player.RefreshSmartInteractForTest(false)).override_failure_message(
+			"PiggyBank should be targeted by Smart Interact").is_true()
+		assert_str(str(player.SmartInteractKindName)).is_equal("Bank")
+		ui.RefreshMechanicalHudForTest()
+		assert_bool(si.UsesBoxOverlay).is_false()
+		assert_int(int(si.OutlineMeshCount)).is_greater(0)
+		piggy.queue_free()
+		await get_tree().process_frame
 
 	# 5. Potion of Return home gate: cyan highlight and activation returns once.
 	player.ClearMainInventory()
@@ -378,6 +445,9 @@ func test_smart_interact_cyan_highlight_and_targets() -> void:
 	ui.RefreshMechanicalHudForTest()
 	assert_bool(si.IsShowing).is_true()
 	assert_int(int(si.HighlightedCellCount)).is_equal(0)
+	assert_bool(si.UsesBoxOverlay).override_failure_message(
+		"NPC Smart Interact must use sprite silhouette outline, never a box").is_false()
+	assert_int(int(si.OutlineMeshCount)).is_greater(0)
 	assert_bool(player.TryActivateSmartInteract()).override_failure_message(
 		"Smart Interact NPC should start conversation").is_true()
 	assert_bool(ui.IsTalking).is_true()

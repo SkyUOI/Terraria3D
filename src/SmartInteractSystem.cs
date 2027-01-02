@@ -20,6 +20,13 @@ public enum SmartInteractKind
     Fixture,
     Seat,
     LihzahrdAltar,
+    Bank,
+    MoneyTrough,
+    VoidLens,
+    DisplayFurniture,
+    WarTable,
+    EterniaStand,
+    GemLock,
 }
 
 /// <summary>Resolved Smart Interact candidate for the current frame.</summary>
@@ -32,9 +39,9 @@ public readonly struct SmartInteractTarget
     public Vector3I VoxelPos { get; init; }
     public Vector3I[] Cells { get; init; }
     public Vector3I[] SelectedCells { get; init; }
-    /// <summary>World-space center of the object's highlight box (NPCs/portals/objects).</summary>
+    /// <summary>World-space center of the object's bounds box (NPCs/portals/objects).</summary>
     public Vector3 WorldCenter { get; init; }
-    /// <summary>World-space full size of the object's highlight box.</summary>
+    /// <summary>World-space full size of the object's bounds box.</summary>
     public Vector3 WorldSize { get; init; }
     public Node? TargetNode { get; init; }
     public Npc? Npc { get; init; }
@@ -42,6 +49,7 @@ public readonly struct SmartInteractTarget
     public PlacedHouseItem? HouseItem { get; init; }
     public WiringSystem.WiredDevice? Device { get; init; }
     public PlacedPylon? Pylon { get; init; }
+    public int BankContainerIndex { get; init; }
     public string TargetId { get; init; }
     public string TargetName { get; init; }
     public float DistanceFromCursor { get; init; }
@@ -51,6 +59,7 @@ public readonly struct SmartInteractTarget
         Kind = SmartInteractKind.None,
         Cells = Array.Empty<Vector3I>(),
         SelectedCells = Array.Empty<Vector3I>(),
+        BankContainerIndex = -1,
         TargetId = string.Empty,
         TargetName = string.Empty,
     };
@@ -60,21 +69,35 @@ public readonly struct SmartInteractTarget
 /// 3D replication of vanilla Terraria 1.4.6.2 <c>SmartInteractSystem</c> and its
 /// candidate providers. Provider priority follows
 /// <c>GameContent.ObjectInteractions.SmartInteractSystem</c>:
-/// Potion of Return gate -> projectile (unused in project) -> NPC -> tile/object targets.
-/// The cursor target is the 3D aim ray, and each provider reports the distance from
-/// that ray to its candidate box; the closest genuine candidate wins and turns cyan
-/// in <see cref="SmartCursorOverlay"/> (Main.DrawSmartInteract).
+/// Potion of Return gate -> Projectile (Money Trough / Void Lens) -> NPC -> Tile/Object targets.
+/// All reachable visible candidates are collected so <see cref="SmartInteractOverlay"/> can draw
+/// the golden-yellow silhouette outline on the selected target and subtle silver-white outlines
+/// on nearby unselected candidates (matching <c>Colors.GetSelectionGlowColor</c>).
 /// </summary>
 public sealed class SmartInteractSystem
 {
-    private readonly List<SmartInteractTarget> _candidates = new(4);
+    private const int MaxNearbyCandidates = 12;
+
+    private readonly struct RankedCandidate
+    {
+        public SmartInteractTarget Target { get; init; }
+        public int Priority { get; init; }
+        public float HitTMin { get; init; }
+    }
+
+    private readonly List<RankedCandidate> _candidates = new(16);
+    private readonly List<SmartInteractTarget> _nearbyCandidates = new(MaxNearbyCandidates);
 
     public SmartInteractTarget Current { get; private set; } = SmartInteractTarget.Empty;
+    public IReadOnlyList<SmartInteractTarget> NearbyCandidates => _nearbyCandidates;
+    public bool DirectAimHitsBlockingObject { get; private set; }
 
     public void Clear()
     {
         _candidates.Clear();
+        _nearbyCandidates.Clear();
         Current = SmartInteractTarget.Empty;
+        DirectAimHitsBlockingObject = false;
     }
 
     public void RunQuery(
@@ -90,78 +113,122 @@ public sealed class SmartInteractSystem
 
         Vector3 dir = aimDirWorld.LengthSquared() > 1e-6f ? aimDirWorld.Normalized() : -Vector3.Forward;
 
-        // Provider 1: Potion of Return home gate (vanilla PotionOfReturnSmartInteractCandidateProvider).
-        if (TryProvidePotionOfReturn(player, main, aimOriginWorld, dir, reach, out var candidate))
+        // Compute nearest solid terrain hit distance once so direct-aim blocking checks
+        // never suppress Smart Cursor when aiming at a solid block IN FRONT of a chest/door.
+        float terrainHitDist = float.PositiveInfinity;
+        VoxelTool? sharedTool = main.Terrain.GetVoxelTool();
+        try
         {
-            _candidates.Add(candidate);
-            if (candidate.DistanceFromCursor <= 0f)
+            if (sharedTool != null)
             {
-                ChooseBest();
-                return;
+                using var hit = sharedTool.Raycast(aimOriginWorld, dir, reach + 1.5f);
+                if (hit != null)
+                {
+                    int model = (int)sharedTool.GetVoxel(hit.Position);
+                    if (model > 0 && Blocks.IsSolidModel(model) && !Blocks.IsPlatformModel(model))
+                        terrainHitDist = hit.Distance / Constants.BlockSize;
+                }
             }
+
+            // Provider 1 (Priority 0): Potion of Return home gate.
+            ProvidePotionOfReturn(player, main, aimOriginWorld, dir, reach, ref sharedTool);
+
+            // Provider 2 (Priority 1): Interactable summoned projectiles (Money Trough, Void Lens).
+            ProvideProjectiles(player, main, aimOriginWorld, dir, reach, ref sharedTool);
+
+            // Provider 3 (Priority 2): Town NPCs.
+            if (fullInteraction)
+                ProvideNpcs(player, main, aimOriginWorld, dir, reach, ref sharedTool);
+
+            // Provider 4 (Priority 3): Tile/object targets.
+            ProvideTiles(player, main, aimOriginWorld, dir, reach, ref sharedTool);
+        }
+        finally
+        {
+            sharedTool?.Dispose();
         }
 
-        // Provider 2: Projectile interaction (vanilla ProjectileSmartInteractCandidateProvider)
-        // is not used by Terraria3D; there are no cursor-interactable projectiles.
-
-        // Provider 3: Town NPC (vanilla NPCSmartInteractCandidateProvider).
-        if (fullInteraction &&
-            TryProvideNpc(player, main, aimOriginWorld, dir, reach, out candidate))
-        {
-            _candidates.Add(candidate);
-            if (candidate.DistanceFromCursor <= 0f)
-            {
-                ChooseBest();
-                return;
-            }
-        }
-
-        // Provider 4: Tile/object targets (vanilla TileSmartInteractCandidateProvider).
-        if (TryProvideTile(player, main, aimOriginWorld, dir, reach, out candidate))
-        {
-            _candidates.Add(candidate);
-            if (candidate.DistanceFromCursor <= 0f)
-            {
-                ChooseBest();
-                return;
-            }
-        }
-
-        ChooseBest();
+        ChooseBestAndNearby(terrainHitDist);
     }
 
-    private void ChooseBest()
+    private void ChooseBestAndNearby(float terrainHitDist)
     {
         if (_candidates.Count == 0)
         {
             Current = SmartInteractTarget.Empty;
+            DirectAimHitsBlockingObject = false;
             return;
         }
 
-        SmartInteractTarget best = _candidates[0];
-        float bestDistance = best.DistanceFromCursor;
-        for (int i = 1; i < _candidates.Count; i++)
+        _candidates.Sort((a, b) =>
         {
-            if (_candidates[i].DistanceFromCursor >= bestDistance) continue;
-            best = _candidates[i];
-            bestDistance = best.DistanceFromCursor;
+            int cmp = a.Target.DistanceFromCursor.CompareTo(b.Target.DistanceFromCursor);
+            if (cmp != 0) return cmp;
+            cmp = a.Priority.CompareTo(b.Priority);
+            if (cmp != 0) return cmp;
+            return a.HitTMin.CompareTo(b.HitTMin);
+        });
+
+        Current = _candidates[0].Target;
+        ulong primaryId = Current.TargetNode != null && GodotObject.IsInstanceValid(Current.TargetNode)
+            ? Current.TargetNode.GetInstanceId() : 0UL;
+
+        for (int i = 0; i < _candidates.Count; i++)
+        {
+            RankedCandidate rc = _candidates[i];
+            if (rc.Target.DistanceFromCursor <= 0f &&
+                IsDisableSmartCursorKind(rc.Target.Kind) &&
+                rc.HitTMin < terrainHitDist + 0.08f)
+            {
+                DirectAimHitsBlockingObject = true;
+            }
+
+            if (i == 0 || _nearbyCandidates.Count >= MaxNearbyCandidates) continue;
+            if (rc.Target.TargetNode != null)
+            {
+                if (!GodotObject.IsInstanceValid(rc.Target.TargetNode) || rc.Target.TargetNode.IsQueuedForDeletion())
+                    continue;
+                ulong id = rc.Target.TargetNode.GetInstanceId();
+                if (primaryId != 0UL && id == primaryId)
+                    continue;
+                bool duplicate = false;
+                for (int j = 0; j < _nearbyCandidates.Count; j++)
+                {
+                    if (_nearbyCandidates[j].TargetNode != null &&
+                        _nearbyCandidates[j].TargetNode!.GetInstanceId() == id)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (duplicate) continue;
+            }
+            _nearbyCandidates.Add(rc.Target);
         }
-        Current = best;
     }
 
-    private static bool TryProvidePotionOfReturn(
+    /// <summary>Vanilla <c>TileID.Sets.DisableSmartCursor</c> object kinds.</summary>
+    private static bool IsDisableSmartCursorKind(SmartInteractKind kind) => kind is
+        SmartInteractKind.Chest or SmartInteractKind.Door or SmartInteractKind.Switch or
+        SmartInteractKind.Pylon or SmartInteractKind.Fixture or SmartInteractKind.Seat or
+        SmartInteractKind.LihzahrdAltar or SmartInteractKind.Bank or
+        SmartInteractKind.DisplayFurniture or SmartInteractKind.WarTable or
+        SmartInteractKind.EterniaStand or SmartInteractKind.GemLock;
+
+    private void ProvidePotionOfReturn(
         Player player,
         Main main,
         Vector3 aimOrigin,
         Vector3 dir,
         float reach,
-        out SmartInteractTarget target)
+        ref VoxelTool? sharedTool)
     {
-        target = SmartInteractTarget.Empty;
-        if (!player.PotionOfReturnActive) return false;
+        if (!player.PotionOfReturnActive) return;
 
+        SceneTree? tree = player.GetTree();
+        if (tree == null || !tree.HasGroup("potion_of_return_portal")) return;
         PotionOfReturnPortal? home = null;
-        foreach (Node node in player.GetTree().GetNodesInGroup("potion_of_return_portal"))
+        foreach (Node node in tree.GetNodesInGroup("potion_of_return_portal"))
         {
             if (node is PotionOfReturnPortal portal && GodotObject.IsInstanceValid(portal) &&
                 portal.IsHomePortal && !portal.IsQueuedForDeletion())
@@ -170,117 +237,189 @@ public sealed class SmartInteractSystem
                 break;
             }
         }
-        if (home == null) return false;
+        if (home == null) return;
 
         Vector3 center = home.GlobalPosition;
         Vector3 size = new(1.1f, 1.4f, 1.1f);
-        if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, out float distance))
-            return false;
+        if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, ref sharedTool, out float distance, out float hitTMin))
+            return;
 
-        target = new SmartInteractTarget
+        _candidates.Add(new RankedCandidate
         {
-            Showing = true,
-            Genuine = true,
-            Kind = SmartInteractKind.PotionOfReturn,
-            VoxelPos = (Vector3I)main.Terrain.ToLocal(center).Floor(),
-            Cells = Array.Empty<Vector3I>(),
-            SelectedCells = Array.Empty<Vector3I>(),
-            WorldCenter = center,
-            WorldSize = size,
-            TargetNode = home,
-            TargetId = "PotionOfReturn",
-            TargetName = ItemArt.Name("PotionOfReturn"),
-            DistanceFromCursor = distance,
-        };
-        return true;
+            Priority = 0,
+            HitTMin = hitTMin,
+            Target = new SmartInteractTarget
+            {
+                Showing = true,
+                Genuine = true,
+                Kind = SmartInteractKind.PotionOfReturn,
+                VoxelPos = (Vector3I)main.Terrain.ToLocal(center).Floor(),
+                Cells = Array.Empty<Vector3I>(),
+                SelectedCells = Array.Empty<Vector3I>(),
+                WorldCenter = center,
+                WorldSize = size,
+                TargetNode = home,
+                BankContainerIndex = -1,
+                TargetId = "PotionOfReturn",
+                TargetName = ItemArt.Name("PotionOfReturn"),
+                DistanceFromCursor = distance,
+            },
+        });
     }
 
-    private static bool TryProvideNpc(
+    private void ProvideProjectiles(
         Player player,
         Main main,
         Vector3 aimOrigin,
         Vector3 dir,
         float reach,
-        out SmartInteractTarget target)
+        ref VoxelTool? sharedTool)
     {
-        target = SmartInteractTarget.Empty;
-        SceneTree? tree = main.GetTree();
-        if (tree == null) return false;
+        var eq = player.SpecialEquip;
+        if (eq == null) return;
 
-        Npc? best = null;
-        float bestDistance = float.PositiveInfinity;
+        if (eq.MoneyTroughVisible)
+        {
+            Vector3 center = eq.MoneyTroughWorldCenter;
+            Vector3 size = new(0.95f, 0.75f, 0.95f);
+            if (TryScoreObject(player, main, aimOrigin, dir, reach, center, size, ref sharedTool, out float distance, out float hitTMin))
+            {
+                _candidates.Add(new RankedCandidate
+                {
+                    Priority = 1,
+                    HitTMin = hitTMin,
+                    Target = new SmartInteractTarget
+                    {
+                        Showing = true,
+                        Genuine = true,
+                        Kind = SmartInteractKind.MoneyTrough,
+                        VoxelPos = (Vector3I)main.Terrain.ToLocal(center).Floor(),
+                        Cells = Array.Empty<Vector3I>(),
+                        SelectedCells = Array.Empty<Vector3I>(),
+                        WorldCenter = center,
+                        WorldSize = size,
+                        TargetNode = eq.MoneyTroughSpriteNode,
+                        BankContainerIndex = PlacedChest.PiggyBankContainerIndex,
+                        TargetId = "MoneyTrough",
+                        TargetName = ItemArt.Name("MoneyTrough"),
+                        DistanceFromCursor = distance,
+                    },
+                });
+            }
+        }
+
+        if (eq.VoidLensVisible)
+        {
+            Vector3 center = eq.VoidLensWorldCenter;
+            Vector3 size = new(0.95f, 0.95f, 0.95f);
+            if (TryScoreObject(player, main, aimOrigin, dir, reach, center, size, ref sharedTool, out float distance, out float hitTMin))
+            {
+                _candidates.Add(new RankedCandidate
+                {
+                    Priority = 1,
+                    HitTMin = hitTMin,
+                    Target = new SmartInteractTarget
+                    {
+                        Showing = true,
+                        Genuine = true,
+                        Kind = SmartInteractKind.VoidLens,
+                        VoxelPos = (Vector3I)main.Terrain.ToLocal(center).Floor(),
+                        Cells = Array.Empty<Vector3I>(),
+                        SelectedCells = Array.Empty<Vector3I>(),
+                        WorldCenter = center,
+                        WorldSize = size,
+                        TargetNode = eq.VoidLensSpriteNode,
+                        BankContainerIndex = PlacedChest.VoidVaultContainerIndex,
+                        TargetId = "VoidLens",
+                        TargetName = ItemArt.Name("VoidLens"),
+                        DistanceFromCursor = distance,
+                    },
+                });
+            }
+        }
+    }
+
+    private void ProvideNpcs(
+        Player player,
+        Main main,
+        Vector3 aimOrigin,
+        Vector3 dir,
+        float reach,
+        ref VoxelTool? sharedTool)
+    {
+        SceneTree? tree = main.GetTree();
+        if (tree == null || !tree.HasGroup("npc")) return;
+
         foreach (Node node in tree.GetNodesInGroup("npc"))
         {
             if (node is not Npc npc || !GodotObject.IsInstanceValid(npc)) continue;
-            if (npc.IsDead || npc.IsQueuedForDeletion() || !npc.IsInsideTree()) continue;
-            // Bound/unconscious rescue NPCs remain valid interactables; they are Npc subtypes.
+            if (npc.IsDead || npc.IsQueuedForDeletion() || !npc.IsInsideTree() || !npc.IsVisibleInTree()) continue;
             Vector3 center = npc.GlobalPosition + Vector3.Up * 0.45f;
             Vector3 size = new(0.95f, 1.8f, 0.95f);
-            if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, out float distance)) continue;
-            if (distance >= bestDistance) continue;
-            best = npc;
-            bestDistance = distance;
+            if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, ref sharedTool, out float distance, out float hitTMin))
+                continue;
+            _candidates.Add(new RankedCandidate
+            {
+                Priority = 2,
+                HitTMin = hitTMin,
+                Target = new SmartInteractTarget
+                {
+                    Showing = true,
+                    Genuine = true,
+                    Kind = SmartInteractKind.Npc,
+                    VoxelPos = (Vector3I)main.Terrain.ToLocal(center).Floor(),
+                    Cells = Array.Empty<Vector3I>(),
+                    SelectedCells = Array.Empty<Vector3I>(),
+                    WorldCenter = center,
+                    WorldSize = size,
+                    TargetNode = npc,
+                    Npc = npc,
+                    BankContainerIndex = -1,
+                    TargetId = npc.TypeId,
+                    TargetName = npc.GivenName,
+                    DistanceFromCursor = distance,
+                },
+            });
         }
-        if (best == null) return false;
-
-        Vector3 bestCenter = best.GlobalPosition + Vector3.Up * 0.45f;
-        target = new SmartInteractTarget
-        {
-            Showing = true,
-            Genuine = true,
-            Kind = SmartInteractKind.Npc,
-            VoxelPos = (Vector3I)main.Terrain.ToLocal(bestCenter).Floor(),
-            Cells = Array.Empty<Vector3I>(),
-            SelectedCells = Array.Empty<Vector3I>(),
-            WorldCenter = bestCenter,
-            WorldSize = new Vector3(0.95f, 1.8f, 0.95f),
-            TargetNode = best,
-            Npc = best,
-            TargetId = best.TypeId,
-            TargetName = best.GivenName,
-            DistanceFromCursor = bestDistance,
-        };
-        return true;
     }
 
-    private static bool TryProvideTile(
+    private void ProvideTiles(
         Player player,
         Main main,
         Vector3 aimOrigin,
         Vector3 dir,
         float reach,
-        out SmartInteractTarget target)
+        ref VoxelTool? sharedTool)
     {
-        target = SmartInteractTarget.Empty;
         SceneTree? tree = main.GetTree();
-        if (tree == null || main.Terrain == null) return false;
+        if (tree == null || main.Terrain == null) return;
 
-        SmartInteractTarget best = SmartInteractTarget.Empty;
-        float bestDistance = float.PositiveInfinity;
-        VoxelTool? sharedTool = null;
+        bool hasLihzahrdPowerCell = player.Inventory.CountItem("LihzahrdPowerCell") > 0;
 
-        try
+        void Consider(
+            SmartInteractKind kind,
+            Node? node,
+            Vector3 center,
+            Vector3 size,
+            Func<Vector3I[]> cellsFactory,
+            string targetId,
+            Func<string> nameFactory,
+            Vector3I voxelPos,
+            ref VoxelTool? toolRef,
+            PlacedChest? chest = null,
+            PlacedHouseItem? house = null,
+            WiringSystem.WiredDevice? device = null,
+            PlacedPylon? pylon = null,
+            int bankContainerIndex = -1)
         {
-            void Consider(
-                SmartInteractKind kind,
-                Node node,
-                Vector3 center,
-                Vector3 size,
-                Func<Vector3I[]> cellsFactory,
-                string targetId,
-                Func<string> nameFactory,
-                Vector3I voxelPos,
-                Npc? npc = null,
-                PlacedChest? chest = null,
-                PlacedHouseItem? house = null,
-                WiringSystem.WiredDevice? device = null,
-                PlacedPylon? pylon = null)
+            if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, ref toolRef, out float distance, out float hitTMin))
+                return;
+            Vector3I[] cells = cellsFactory();
+            _candidates.Add(new RankedCandidate
             {
-                if (!TryScoreObject(player, main, aimOrigin, dir, reach, center, size, bestDistance, ref sharedTool, out float distance)) return;
-                if (distance >= bestDistance) return;
-                bestDistance = distance;
-                Vector3I[] cells = cellsFactory();
-                best = new SmartInteractTarget
+                Priority = 3,
+                HitTMin = hitTMin,
+                Target = new SmartInteractTarget
                 {
                     Showing = true,
                     Genuine = true,
@@ -291,127 +430,197 @@ public sealed class SmartInteractSystem
                     WorldCenter = center,
                     WorldSize = size,
                     TargetNode = node,
-                    Npc = npc,
                     Chest = chest,
                     HouseItem = house,
                     Device = device,
                     Pylon = pylon,
+                    BankContainerIndex = bankContainerIndex,
                     TargetId = targetId,
                     TargetName = nameFactory(),
                     DistanceFromCursor = distance,
-                };
-            }
+                },
+            });
+        }
 
-            // Lihzahrd Altar (vanilla tile 237): right-click with a Lihzahrd Power Cell.
-            if (tree.HasGroup("placed_station"))
-                foreach (Node node in tree.GetNodesInGroup("placed_station"))
+        // Stations: Lihzahrd Altar (vanilla tile 237, requires LihzahrdPowerCell) & War Table (tile 464).
+        if (tree.HasGroup("placed_station"))
+            foreach (Node node in tree.GetNodesInGroup("placed_station"))
+            {
+                if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
+                    station.IsQueuedForDeletion() || station.GetParent() != main)
+                    continue;
+                if (station.StationId == "LihzahrdAltar")
                 {
-                    if (node is not PlacedStation station || !GodotObject.IsInstanceValid(station) ||
-                        station.IsQueuedForDeletion() || station.GetParent() != main ||
-                        station.StationId != "LihzahrdAltar")
-                        continue;
+                    if (!hasLihzahrdPowerCell) continue;
                     Vector3 center = station.GlobalPosition + Vector3.Up * 0.55f;
                     Vector3 size = new(1.5f, 1.1f, 1.5f);
                     Consider(SmartInteractKind.LihzahrdAltar, station, center, size,
                         () => [station.VoxelPos], "LihzahrdAltar",
-                        () => ItemArt.Name("LihzahrdAltar"), station.VoxelPos);
+                        () => ItemArt.Name("LihzahrdAltar"), station.VoxelPos, ref sharedTool);
                 }
-
-            // Storage chests / dressers (vanilla tile 21/441/468/88 etc.).
-            if (tree.HasGroup("storage_chests"))
-                foreach (Node node in tree.GetNodesInGroup("storage_chests"))
+                else if (station.StationId == "WarTable")
                 {
-                    if (node is not PlacedChest chest || !GodotObject.IsInstanceValid(chest)) continue;
-                    if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
-                    Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
-                        () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName, chest.VoxelPos, chest: chest);
-                }
-
-            // Fake trapped chests (vanilla tile 441/468): same chest target, but activation fires wires.
-            if (tree.HasGroup("trapped_chests"))
-                foreach (Node node in tree.GetNodesInGroup("trapped_chests"))
-                {
-                    if (node is not PlacedChest chest || !chest.IsTrappedChest || !GodotObject.IsInstanceValid(chest)) continue;
-                    if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
-                    Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
-                        () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName, chest.VoxelPos, chest: chest);
-                }
-
-            // Doors / tall gates (vanilla tile 10/388/389).
-            if (tree.HasGroup("placed_doors"))
-                foreach (Node node in tree.GetNodesInGroup("placed_doors"))
-                {
-                    if (node is not PlacedHouseItem door || !GodotObject.IsInstanceValid(door)) continue;
-                    if (door.IsQueuedForDeletion() || door.GetParent() != main) continue;
-                    Consider(SmartInteractKind.Door, door, door.DoorBounds.GetCenter(), door.DoorBounds.Size,
-                        () => DoorInteractionCells(door), door.FurnitureId, () => ItemArt.Name(door.FurnitureId), door.VoxelPos, house: door);
-                }
-
-            // Wiring switches and levers (vanilla tile 132/136/425 + fixtures).
-            if (main.Wiring != null)
-            {
-                foreach (WiringSystem.WiredDevice device in main.Wiring.Devices)
-                {
-                    if (device.DeviceType is not ("Switch" or "Lever")) continue;
-                    Vector3 center = main.Terrain.ToGlobal((Vector3)device.VoxelPos + Vector3.One * 0.5f);
-                    Vector3 size = new Vector3(0.6f, 0.7f, 0.6f);
-                    Consider(SmartInteractKind.Switch, device.Visual ?? (Node)main.Wiring, center, size,
-                        () => [device.VoxelPos], device.DeviceType, () =>
-                        {
-                            string name = ItemArt.Name(device.DeviceType);
-                            return string.IsNullOrEmpty(name) || name == device.DeviceType
-                                ? Tr("Main.Terraria3D.SmartInteract.Switch")
-                                : name;
-                        }, device.VoxelPos, device: device);
+                    Vector3 center = station.GlobalPosition + Vector3.Up * 0.55f;
+                    Vector3 size = new(2.2f, 1.2f, 1.2f);
+                    Consider(SmartInteractKind.WarTable, station, center, size,
+                        () => [station.VoxelPos], "WarTable",
+                        () => ItemArt.Name("WarTable"), station.VoxelPos, ref sharedTool);
                 }
             }
 
-            // Interactive furniture fixtures (campfires, music boxes, lamps, ...).
-            if (tree.HasGroup("switchable_furniture"))
-                foreach (Node node in tree.GetNodesInGroup("switchable_furniture"))
-                {
-                    if (node is not PlacedHouseItem fixture || !GodotObject.IsInstanceValid(fixture)) continue;
-                    if (fixture.IsQueuedForDeletion() || fixture.GetParent() != main || fixture.Fixture == null) continue;
-                    Vector3 center = fixture.GlobalPosition + Vector3.Up * 0.35f;
-                    Vector3 size = new Vector3(0.85f, 0.9f, 0.85f);
-                    Consider(SmartInteractKind.Fixture, fixture, center, size,
-                        () => [fixture.VoxelPos], fixture.FurnitureId, () => ItemArt.Name(fixture.FurnitureId), fixture.VoxelPos, house: fixture);
-                }
+        // All chests (plain Wooden, Golden, Defender's Forge, Dressers, Storage, Trapped) in a single pass.
+        if (tree.HasGroup("placed_chest"))
+            foreach (Node node in tree.GetNodesInGroup("placed_chest"))
+            {
+                if (node is not PlacedChest chest || !GodotObject.IsInstanceValid(chest)) continue;
+                if (chest.IsQueuedForDeletion() || chest.GetParent() != main) continue;
+                Consider(SmartInteractKind.Chest, chest, chest.Bounds.GetCenter(), chest.Bounds.Size,
+                    () => ChestInteractionCells(chest), chest.ChestKey, () => chest.DisplayName,
+                    chest.VoxelPos, ref sharedTool, chest: chest);
+            }
 
-            // Teleportation pylons (vanilla tile 597, 3x4 frame).
-            if (tree.HasGroup("placed_pylon"))
-                foreach (Node node in tree.GetNodesInGroup("placed_pylon"))
-                {
-                    if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon)) continue;
-                    if (pylon.IsQueuedForDeletion() || pylon.GetParent() != main) continue;
-                    Vector3 baseCenter = main.Terrain.ToGlobal((Vector3)pylon.VoxelPos + Vector3.One * 0.5f);
-                    Vector3 size = new Vector3(1.1f, 1.8f, 1.1f);
-                    Vector3 center = baseCenter + Vector3.Up * 0.85f;
-                    Consider(SmartInteractKind.Pylon, pylon, center, size,
-                        () => [pylon.VoxelPos, pylon.VoxelPos + Vector3I.Up, pylon.VoxelPos + Vector3I.Up * 2],
-                        pylon.PylonType, () => pylon.DisplayName, pylon.VoxelPos, pylon: pylon);
-                }
+        // Doors / tall gates (vanilla tile 10/388/389).
+        if (tree.HasGroup("placed_doors"))
+            foreach (Node node in tree.GetNodesInGroup("placed_doors"))
+            {
+                if (node is not PlacedHouseItem door || !GodotObject.IsInstanceValid(door)) continue;
+                if (door.IsQueuedForDeletion() || door.GetParent() != main) continue;
+                Consider(SmartInteractKind.Door, door, door.DoorBounds.GetCenter(), door.DoorBounds.Size,
+                    () => DoorInteractionCells(door), door.FurnitureId, () => ItemArt.Name(door.FurnitureId),
+                    door.VoxelPos, ref sharedTool, house: door);
+            }
 
-            // Chairs / benches / beds (vanilla TileID.Sets.CanBeSatOnForPlayers 15/497/89/102/487).
-            if (tree.HasGroup("placed_furniture"))
-                foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
-                {
-                    if (node is not PlacedHouseItem seat || !GodotObject.IsInstanceValid(seat)) continue;
-                    if (seat.IsQueuedForDeletion() || seat.GetParent() != main ||
-                        !PlacedHouseItem.IsSeatFurniture(seat)) continue;
-                    if (!player.IsSittingOnChair(seat) && !player.IsWithinChairSittingRange(seat)) continue;
-                    Aabb bounds = PlacedHouseItem.SeatBounds(seat);
-                    Consider(SmartInteractKind.Seat, seat, bounds.GetCenter(), bounds.Size,
-                        () => PlacedHouseItem.SeatCells(seat), seat.FurnitureId, () => ItemArt.Name(seat.FurnitureId), seat.VoxelPos, house: seat);
-                }
-        }
-        finally
+        // Wiring switches and levers (vanilla tile 132/136/425). Never pass main.Wiring as TargetNode!
+        if (main.Wiring != null)
         {
-            sharedTool?.Dispose();
+            foreach (WiringSystem.WiredDevice device in main.Wiring.Devices)
+            {
+                if (device.DeviceType is not ("Switch" or "Lever")) continue;
+                Vector3 center = main.Terrain.ToGlobal((Vector3)device.VoxelPos + Vector3.One * 0.5f);
+                Vector3 size = new(0.6f, 0.7f, 0.6f);
+                Consider(SmartInteractKind.Switch, device.Visual, center, size,
+                    () => [device.VoxelPos], device.DeviceType, () =>
+                    {
+                        string name = ItemArt.Name(device.DeviceType);
+                        return string.IsNullOrEmpty(name) || name == device.DeviceType
+                            ? Tr("Main.Terraria3D.SmartInteract.Switch")
+                            : name;
+                    }, device.VoxelPos, ref sharedTool, device: device);
+            }
         }
 
-        target = best;
-        return best.Showing;
+        // Interactive furniture fixtures (campfires, music boxes, lamps, monoliths, ...).
+        if (tree.HasGroup("switchable_furniture"))
+            foreach (Node node in tree.GetNodesInGroup("switchable_furniture"))
+            {
+                if (node is not PlacedHouseItem fixture || !GodotObject.IsInstanceValid(fixture)) continue;
+                if (fixture.IsQueuedForDeletion() || fixture.GetParent() != main || fixture.Fixture == null) continue;
+                Vector3 center = fixture.GlobalPosition + Vector3.Up * 0.35f;
+                Vector3 size = new(0.85f, 0.9f, 0.85f);
+                Consider(SmartInteractKind.Fixture, fixture, center, size,
+                    () => [fixture.VoxelPos], fixture.FurnitureId, () => ItemArt.Name(fixture.FurnitureId),
+                    fixture.VoxelPos, ref sharedTool, house: fixture);
+            }
+
+        // Teleportation pylons (vanilla tile 597, 3x4 frame).
+        if (tree.HasGroup("placed_pylon"))
+            foreach (Node node in tree.GetNodesInGroup("placed_pylon"))
+            {
+                if (node is not PlacedPylon pylon || !GodotObject.IsInstanceValid(pylon)) continue;
+                if (pylon.IsQueuedForDeletion() || pylon.GetParent() != main) continue;
+                Vector3 baseCenter = main.Terrain.ToGlobal((Vector3)pylon.VoxelPos + Vector3.One * 0.5f);
+                Vector3 size = new(1.1f, 1.8f, 1.1f);
+                Vector3 center = baseCenter + Vector3.Up * 0.85f;
+                Consider(SmartInteractKind.Pylon, pylon, center, size,
+                    () => [pylon.VoxelPos, pylon.VoxelPos + Vector3I.Up, pylon.VoxelPos + Vector3I.Up * 2],
+                    pylon.PylonType, () => pylon.DisplayName, pylon.VoxelPos, ref sharedTool, pylon: pylon);
+            }
+
+        // Eternia Crystal Stand (vanilla tile 466).
+        if (tree.HasGroup("placed_eternia_stand"))
+            foreach (Node node in tree.GetNodesInGroup("placed_eternia_stand"))
+            {
+                if (node is not PlacedEterniaCrystalStand stand || !GodotObject.IsInstanceValid(stand)) continue;
+                if (stand.IsQueuedForDeletion() || stand.GetParent() != main) continue;
+                Vector3 center = stand.GlobalPosition + Vector3.Up * 0.85f;
+                Vector3 size = new(2.2f, 1.7f, 1.2f);
+                Consider(SmartInteractKind.EterniaStand, stand, center, size,
+                    () => [stand.VoxelPos], "DD2ElderCrystalStand",
+                    () => ItemArt.Name("DD2ElderCrystalStand"), stand.VoxelPos, ref sharedTool);
+            }
+
+        // Gem Locks (vanilla tile 440).
+        if (tree.HasGroup("placed_moon_boss_trophy"))
+            foreach (Node node in tree.GetNodesInGroup("placed_moon_boss_trophy"))
+            {
+                if (node is not PlacedMoonBossTrophy trophy || !GodotObject.IsInstanceValid(trophy)) continue;
+                if (trophy.IsQueuedForDeletion() || trophy.GetParent() != main || trophy.Kind != "GemLock") continue;
+                Vector3 center = trophy.GlobalPosition;
+                Vector3 size = new(1.2f, 1.2f, 0.7f);
+                Consider(SmartInteractKind.GemLock, trophy, center, size,
+                    () => [trophy.VoxelPos], trophy.ItemId, () => ItemArt.Name(trophy.ItemId),
+                    trophy.VoxelPos, ref sharedTool);
+            }
+
+        // Furniture: seats, personal banks (Piggy Bank / Safe / Void Vault), display furniture, Lihzahrd Altar furniture.
+        if (tree.HasGroup("placed_furniture"))
+            foreach (Node node in tree.GetNodesInGroup("placed_furniture"))
+            {
+                if (node is not PlacedHouseItem item || !GodotObject.IsInstanceValid(item)) continue;
+                if (item.IsQueuedForDeletion() || item.GetParent() != main) continue;
+
+                if (PlacedHouseItem.IsSeatFurniture(item))
+                {
+                    if (!player.IsSittingOnChair(item) && !player.IsWithinChairSittingRange(item)) continue;
+                    Aabb bounds = PlacedHouseItem.SeatBounds(item);
+                    Consider(SmartInteractKind.Seat, item, bounds.GetCenter(), bounds.Size,
+                        () => PlacedHouseItem.SeatCells(item), item.FurnitureId, () => ItemArt.Name(item.FurnitureId),
+                        item.VoxelPos, ref sharedTool, house: item);
+                }
+                else if (PlacedChest.TryGetBankContainerForChestKey(item.FurnitureId, out int bankIndex))
+                {
+                    Aabb bounds = GetVisualWorldAabb(item.InteractionVisual, item.GlobalPosition + Vector3.Up * 0.35f,
+                        new Vector3(0.85f, 0.85f, 0.85f));
+                    Consider(SmartInteractKind.Bank, item, bounds.GetCenter(), bounds.Size,
+                        () => [item.VoxelPos], item.FurnitureId, () => PlacedChest.BankDisplayName(bankIndex),
+                        item.VoxelPos, ref sharedTool, house: item, bankContainerIndex: bankIndex);
+                }
+                else if (item.IsDisplayFurniture || item.IsMultiSlotDisplayFurniture)
+                {
+                    Aabb bounds = GetVisualWorldAabb(item.InteractionVisual, item.GlobalPosition + Vector3.Up * 0.45f,
+                        new Vector3(0.95f, 1.15f, 0.95f));
+                    Consider(SmartInteractKind.DisplayFurniture, item, bounds.GetCenter(), bounds.Size,
+                        () => [item.VoxelPos], item.FurnitureId, () => ItemArt.Name(item.FurnitureId),
+                        item.VoxelPos, ref sharedTool, house: item);
+                }
+                else if (item.FurnitureId == "LihzahrdAltar" && hasLihzahrdPowerCell)
+                {
+                    Vector3 center = item.GlobalPosition + Vector3.Up * 0.55f;
+                    Vector3 size = new(1.5f, 1.1f, 1.5f);
+                    Consider(SmartInteractKind.LihzahrdAltar, item, center, size,
+                        () => [item.VoxelPos], "LihzahrdAltar",
+                        () => ItemArt.Name("LihzahrdAltar"), item.VoxelPos, ref sharedTool, house: item);
+                }
+            }
+    }
+
+    private static Aabb GetVisualWorldAabb(MeshInstance3D? visual, Vector3 fallbackCenter, Vector3 fallbackSize)
+    {
+        if (visual != null && GodotObject.IsInstanceValid(visual))
+        {
+            Aabb local = visual.GetAabb();
+            if (local.Size.LengthSquared() > 1e-4f)
+            {
+                Transform3D xf = visual.GlobalTransform;
+                Vector3 c = xf * local.GetCenter();
+                Vector3 s = new(
+                    MathF.Abs(xf.Basis.X.X) * local.Size.X + MathF.Abs(xf.Basis.Y.X) * local.Size.Y + MathF.Abs(xf.Basis.Z.X) * local.Size.Z,
+                    MathF.Abs(xf.Basis.X.Y) * local.Size.X + MathF.Abs(xf.Basis.Y.Y) * local.Size.Y + MathF.Abs(xf.Basis.Z.Y) * local.Size.Z,
+                    MathF.Abs(xf.Basis.X.Z) * local.Size.X + MathF.Abs(xf.Basis.Y.Z) * local.Size.Y + MathF.Abs(xf.Basis.Z.Z) * local.Size.Z);
+                return new Aabb(c - s * 0.5f, s);
+            }
+        }
+        return new Aabb(fallbackCenter - fallbackSize * 0.5f, fallbackSize);
     }
 
     private static Vector3I[] ChestInteractionCells(PlacedChest chest)
@@ -451,65 +660,43 @@ public sealed class SmartInteractSystem
         float reach,
         Vector3 center,
         Vector3 size,
-        out float distance)
-    {
-        VoxelTool? tool = null;
-        try
-        {
-            return TryScoreObject(player, main, aimOrigin, dir, reach, center, size, float.PositiveInfinity, ref tool, out distance);
-        }
-        finally
-        {
-            tool?.Dispose();
-        }
-    }
-
-    private static bool TryScoreObject(
-        Player? player,
-        Main main,
-        Vector3 aimOrigin,
-        Vector3 dir,
-        float reach,
-        Vector3 center,
-        Vector3 size,
-        float bestDistance,
         ref VoxelTool? sharedTool,
-        out float distance)
+        out float distance,
+        out float hitTMin)
     {
         distance = float.PositiveInfinity;
+        hitTMin = float.PositiveInfinity;
         Vector3 to = center - aimOrigin;
         float along = to.Dot(dir);
         if (along <= 0.05f) return false;
         Vector3 half = size * 0.5f;
         float radius = half.Length();
         if (along > reach + radius + 1f) return false;
-        if (player != null && player.GlobalPosition.DistanceSquaredTo(center) > (reach + radius) * (reach + radius)) return false;
+        if (player != null && player.GlobalPosition.DistanceSquaredTo(center) > (reach + radius) * (reach + radius))
+            return false;
 
-        float surfaceDistance = RayBoxSurfaceDistance(aimOrigin, dir, center, half);
-        if (surfaceDistance >= reach || surfaceDistance >= bestDistance) return false;
+        float surfaceDistance = RayBoxSurfaceDistance(aimOrigin, dir, center, half, out hitTMin);
+        if (surfaceDistance >= reach) return false;
         if (IsBlockedByTerrain(main, aimOrigin, center, ref sharedTool)) return false;
         distance = surfaceDistance;
         return true;
     }
 
-    /// <summary>
-    /// Approximate ray distance to an oriented axis-aligned box. Returns 0 when the ray
-    /// pierces the box, otherwise the gap between the ray and the box's bounding sphere/radius.
-    /// </summary>
-    private static float RayBoxSurfaceDistance(Vector3 origin, Vector3 dir, Vector3 center, Vector3 half)
+    private static float RayBoxSurfaceDistance(Vector3 origin, Vector3 dir, Vector3 center, Vector3 half, out float hitTMin)
     {
+        hitTMin = float.PositiveInfinity;
         Vector3 to = center - origin;
         float along = to.Dot(dir);
         if (along <= 0.05f) return float.PositiveInfinity;
         Vector3 perp = to - dir * along;
         float perpLen = perp.Length();
 
-        // Slab intersection test: if the ray actually enters the box, distance is zero.
-        if (RayIntersectsAabb(origin, dir, center, half, out _))
+        if (RayIntersectsAabb(origin, dir, center, half, out float tMin))
+        {
+            hitTMin = MathF.Max(0f, tMin);
             return 0f;
+        }
 
-        // Approximate the box with its inscribed mid-extent so edge-on alignment still
-        // scores smoothly while the largest face stays reachable from any direction.
         float maxHalf = MathF.Max(half.X, MathF.Max(half.Y, half.Z));
         return MathF.Max(0f, perpLen - maxHalf * 0.92f);
     }

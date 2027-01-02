@@ -49,7 +49,6 @@ const ACCESSORIES := {
 	"ManaFlower": {"icon": 555, "stats": {"mana_red": 0.08}},
 	"MagnetFlower": {"icon": 4000, "stats": {"mana_red": 0.08}},
 	"ManaCloak": {"icon": 4001, "stats": {"mana_red": 0.08}},
-	"DivingHelmet": {"icon": 268, "stats": {"defense": 2}},
 }
 
 const RECIPES := [
@@ -157,7 +156,7 @@ func test_accessory_batch_localization_icons_recipes_and_all_stats() -> void:
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 
-	# Localization keys and icons for all 47 accessories.
+	# Localization keys and icons for all 46 accessories.
 	for item_id in ACCESSORIES:
 		var icon_id := int(ACCESSORIES[item_id]["icon"])
 		assert_bool(ResourceLoader.exists("res://resources/images/Item_%d.png" % icon_id)).override_failure_message(

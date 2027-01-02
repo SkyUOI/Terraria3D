@@ -107,8 +107,16 @@ func test_world_cards_render_vanilla_seed_icons_animation_and_overlays() -> void
 			assert_bool(bool(view.MixedSeedVisibleForTest())).is_false()
 			assert_bool(bool(view.CompletionVisibleForTest())).is_false()
 			assert_int(int(view.GlitchFrameForTest())).is_equal(0)
-			view.AdvanceForTest(3.0)
-			assert_bool(int(view.GlitchFrameForTest()) > 0).is_true()
+			# The glitch sheet cycles through 16 rows; sample incrementally so a wrap back
+			# to row 0 does not look like no progress.
+			var glitch_advanced := false
+			for _step in range(40):
+				view.AdvanceForTest(0.1)
+				if int(view.GlitchFrameForTest()) != 0:
+					glitch_advanced = true
+					break
+			assert_bool(glitch_advanced).override_failure_message(
+				"Zenith glitch sheet did not advance").is_true()
 
 	var remix_card := worlds.find_child("WorldCard_WorldIconTestCrimsonRemix", true, false)
 	assert_object(remix_card).override_failure_message("Missing Crimson Remix card").is_not_null()

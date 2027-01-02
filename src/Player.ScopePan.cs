@@ -15,6 +15,7 @@ public partial class Player
     private float _cameraBaseYawRadians;
     private Vector2 _scopePanCurrentPixels;
     private Vector2 _scopePanTargetPixels;
+    private Vector2 _scopePanAppliedPixels;
     private Vector2 _scopePanPointer;
     private bool _scopePanRightSuppressed;
 
@@ -134,6 +135,7 @@ public partial class Player
         // pans the view down (negative Godot X rotation).
         var panBasis = Basis.FromEuler(new Vector3(-angles.Y, -angles.X, 0f));
         _camera3D.Basis = baseBasis * panBasis;
+        _scopePanAppliedPixels = _scopePanCurrentPixels;
     }
 
     private void UpdateScopePan(float delta)
@@ -154,7 +156,10 @@ public partial class Player
             : Vector2.Zero;
         float maxStep = VanillaScopeRules.MaxPanSpeedPixelsPerSecond * Mathf.Max(0f, delta);
         _scopePanCurrentPixels = _scopePanCurrentPixels.MoveToward(_scopePanTargetPixels, maxStep);
-        ApplyScopePanCameraPose();
+        // With no pan applied, do not overwrite an externally posed camera (cutscenes,
+        // tests calling camera.look_at, etc.): only touch the basis while panning in/out.
+        if (_scopePanCurrentPixels != Vector2.Zero || _scopePanAppliedPixels != Vector2.Zero)
+            ApplyScopePanCameraPose();
     }
 
     private bool IsScopePanControlActive(float panFactor, bool needsMouseRight, out bool usingTestInput)

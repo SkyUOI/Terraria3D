@@ -134,8 +134,15 @@ public partial class WorldListIconParityTests
         AssertBool(zenith.IsAnimatedForTest()).IsTrue();
         AssertBool(zenith.IsCyclingForTest()).IsFalse();
         AssertInt(zenith.GlitchFrameForTest()).IsEqual(0);
-        zenith.AdvanceForTest(3.0f);
-        AssertBool(zenith.GlitchFrameForTest() > 0)
+        // The glitch sheet cycles through 16 rows; sample incrementally so a wrap back
+        // to row 0 does not look like no progress.
+        bool glitchAdvanced = false;
+        for (int i = 0; i < 40 && !glitchAdvanced; i++)
+        {
+            zenith.AdvanceForTest(0.1f);
+            glitchAdvanced = zenith.GlitchFrameForTest() != 0;
+        }
+        AssertBool(glitchAdvanced)
             .OverrideFailureMessage("Zenith glitch sheet did not advance").IsTrue();
         zenith.Free();
     }

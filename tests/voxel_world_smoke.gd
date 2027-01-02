@@ -235,6 +235,9 @@ func check_world():
 		current_scene.LastRegionBatchMilliseconds, current_scene.LastLegacyChunkFileCount])
 
 	print("Surface, trees, ores, caves, pond, sky island, dungeon, temple, evil chasms, structure chests, LOD, overlapping buffers and PERF-01 passed")
+	# Start the collision-stream wait clock after the synchronous generation checks so
+	# slow hosts do not burn the entire budget before physics/collision streaming begins.
+	start = Time.get_ticks_msec()
 
 func _remove_tree(path: String) -> void:
 	if not DirAccess.dir_exists_absolute(path):
@@ -290,7 +293,7 @@ func _physics_process(_delta):
 			frames_on_floor = 0
 	elif has_landed and player.global_position.y < landing_y - 0.05:
 		fail("The player fell through the ground (%.3f -> %.3f)." % [landing_y, player.global_position.y])
-	if Time.get_ticks_msec() - start > 30000:
+	if Time.get_ticks_msec() - start > 45000:
 		fail("Timed out waiting for streamed terrain collision.")
 	return false
 

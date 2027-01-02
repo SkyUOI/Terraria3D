@@ -124,18 +124,19 @@ public partial class MiningWallSpeedTests
         eq.BodyArmor = new ItemStack("UpgradedMiningBody", 1);
         eq.LegsArmor = new ItemStack("UpgradedMiningLegs", 1);
         eq.HeadArmor = new ItemStack("UpgradedMiningHead", 1);
-        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.20f, 0.0001f);
+        // Vanilla ArmorSetBonuses.Benefits.Mining adds another 0.10 pick speed.
+        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.30f, 0.0001f);
 
         // Ancient Chisel and Hand Of Creation both set chiselSpeed; the 0.25 applies once.
         eq.Accessories[0] = new ItemStack("AncientChisel", 1);
         AssertBool(eq.HasChiselSpeed).IsTrue();
-        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.45f, 0.0001f);
+        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.55f, 0.0001f);
         eq.Accessories[1] = new ItemStack("HandOfCreation", 1);
-        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.45f, 0.0001f);
+        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.55f, 0.0001f);
 
         eq.Accessories[0] = new ItemStack("Toolbox", 1);
         eq.Accessories[1] = new ItemStack("ExtendoGrip", 1);
         eq.Accessories[2] = new ItemStack("ArchitectGizmoPack", 1);
-        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.20f, 0.0001f);
+        AssertFloat(eq.PickSpeedReduction).IsEqualApprox(0.30f, 0.0001f);
     }
 }

@@ -11891,42 +11891,42 @@
     },
     "DontHurtComboBook": {
       "displayName": "Guide to Peaceful Coexistence",
-      "category": "Accessory",
+      "category": "Material",
       "maxStack": 999,
       "icon": "Item_5323",
       "price": 100000
     },
     "DontHurtComboBookInactive": {
       "displayName": "Guide to Peaceful Coexistence (Inactive)",
-      "category": "Accessory",
+      "category": "Material",
       "maxStack": 1,
       "icon": "Item_5455",
       "price": 100000
     },
     "DontHurtCrittersBook": {
       "displayName": "Guide to Critter Companionship",
-      "category": "Accessory",
+      "category": "Material",
       "maxStack": 999,
       "icon": "Item_4767",
       "price": 50000
     },
     "DontHurtCrittersBookInactive": {
       "displayName": "Guide to Critter Companionship (Inactive)",
-      "category": "Accessory",
+      "category": "Material",
       "maxStack": 1,
       "icon": "Item_5453",
       "price": 50000
     },
     "DontHurtNatureBook": {
       "displayName": "Guide to Environmental Preservation",
-      "category": "Accessory",
+      "category": "Material",
       "maxStack": 999,
       "icon": "Item_5309",
       "price": 50000
     },
     "DontHurtNatureBookInactive": {
       "displayName": "Guide to Environmental Preservation (Inactive)",
-      "category": "Accessory",
+      "category": "Material",
       "maxStack": 1,
       "icon": "Item_5454",
       "price": 50000

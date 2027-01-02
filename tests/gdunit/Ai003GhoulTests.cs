@@ -15,9 +15,10 @@ public partial class Ai003GhoulTests
 {
     private static Enemy.Ai003GhoulState Step(Enemy.Ai003GhoulState state, Vector3 toPlayerPx,
         bool targetValid = true, bool onFloor = true, bool moved = true, bool justHit = false,
-        bool playerOverlap = false, float obstacleJump = 0f) =>
+        bool playerOverlap = false, float obstacleJump = 0f,
+        bool doorAhead = false, bool doorLocked = false) =>
         Enemy.StepAi003GhoulState(state, toPlayerPx, targetValid, onFloor, moved, justHit,
-            playerOverlap, obstacleJump);
+            playerOverlap, obstacleJump, doorAhead, doorLocked);
 
     private static Enemy.Ai003GhoulState BaseState(Vector3 velocityPx) => new()
     {
@@ -26,6 +27,69 @@ public partial class Ai003GhoulTests
         SpriteDirection = 1f,
         VelocityPx = velocityPx,
     };
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void DoorPushSixtyTicksAddsFiveProgressAndOpensAtTen()
+    {
+        AssertFloat(Enemy.Ai003GhoulDoorPushTicks).IsEqual(60f);
+        AssertFloat(Enemy.Ai003GhoulDoorProgressPerPush).IsEqual(5f);
+        AssertFloat(Enemy.Ai003GhoulDoorOpenProgress).IsEqual(10f);
+        var state = BaseState(Vector3.Zero);
+        for (int i = 0; i < 59; i++)
+            state = Step(state, new Vector3(300f, 0f, 0f), doorAhead: true);
+        AssertFloat(state.Ai2).IsEqualApprox(59f, 0.0001f);
+        AssertFloat(state.Ai1).IsEqualApprox(0f, 0.0001f);
+        AssertBool(state.DoorInteractRequested).IsFalse();
+
+        state = Step(state, new Vector3(300f, 0f, 0f), doorAhead: true);
+        AssertFloat(state.Ai2).IsEqualApprox(0f, 0.0001f);
+        AssertFloat(state.Ai1).IsEqualApprox(5f, 0.0001f);
+        AssertFloat(state.VelocityPx.X).IsEqualApprox(-0.5f, 0.0001f);
+        AssertBool(state.DoorInteractRequested).IsFalse();
+
+        for (int i = 0; i < 60; i++)
+            state = Step(state, new Vector3(300f, 0f, 0f), doorAhead: true);
+        AssertFloat(state.Ai1).IsEqualApprox(10f, 0.0001f);
+        AssertFloat(state.Ai2).IsEqualApprox(0f, 0.0001f);
+        AssertBool(state.DoorInteractRequested).IsTrue();
+        AssertFloat(state.Ai3).IsEqualApprox(0f, 0.0001f);
+
+        // Locked door opens nothing and sets ai[3] = stuck threshold 60.
+        var locked = BaseState(Vector3.Zero) with { Ai1 = 5f };
+        for (int i = 0; i < 60; i++)
+            locked = Step(locked, new Vector3(300f, 0f, 0f), doorAhead: true,
+                doorLocked: true);
+        AssertBool(locked.DoorInteractRequested).IsTrue();
+        AssertFloat(locked.Ai3).IsEqualApprox(60f, 0.0001f);
+
+        // No door ahead or airborne resets both door counters.
+        var reset = BaseState(Vector3.Zero) with { Ai1 = 5f, Ai2 = 30f };
+        reset = Step(reset, new Vector3(300f, 0f, 0f), doorAhead: false);
+        AssertFloat(reset.Ai1).IsEqualApprox(0f, 0.0001f);
+        AssertFloat(reset.Ai2).IsEqualApprox(0f, 0.0001f);
+        var air = BaseState(Vector3.Zero) with { Ai1 = 5f, Ai2 = 30f };
+        air = Step(air, new Vector3(300f, 0f, 0f), onFloor: false, doorAhead: true);
+        AssertFloat(air.Ai1).IsEqualApprox(0f, 0.0001f);
+        AssertFloat(air.Ai2).IsEqualApprox(0f, 0.0001f);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void AmbientLightAndSoundConstantsMatchVanilla()
+    {
+        AssertFloat(Enemy.Ai003GhoulCorruptionLightR).IsEqual(0.35f);
+        AssertFloat(Enemy.Ai003GhoulCorruptionLightG).IsEqual(0.5f);
+        AssertFloat(Enemy.Ai003GhoulCorruptionLightB).IsEqual(0.1f);
+        AssertFloat(Enemy.Ai003GhoulCrimsonLightR).IsEqual(0.4f);
+        AssertFloat(Enemy.Ai003GhoulCrimsonLightG).IsEqual(0.4f);
+        AssertFloat(Enemy.Ai003GhoulCrimsonLightB).IsEqual(0.2f);
+        AssertFloat(Enemy.Ai003GhoulHallowLightR).IsEqual(0.24f);
+        AssertFloat(Enemy.Ai003GhoulHallowLightG).IsEqual(0.12f);
+        AssertFloat(Enemy.Ai003GhoulHallowLightB).IsEqual(0.4f);
+        AssertInt(Enemy.Ai003GhoulAmbientSoundInterval).IsEqual(700);
+        AssertFloat(Enemy.Ai003GhoulLightTopOffsetPx).IsEqual(15f);
+    }
 
     [TestCase]
     [RequireGodotRuntime]

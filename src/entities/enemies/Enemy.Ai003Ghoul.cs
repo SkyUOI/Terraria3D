@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.enemies;
@@ -27,15 +28,32 @@ public partial class Enemy
     public const float Ai003GhoulLungeJumpPx = 4f;
     public const float Ai003GhoulWidthPx = 24f;
     public const float Ai003GhoulHeightPx = 44f;
+    public const float Ai003GhoulDoorPushTicks = 60f;
+    public const float Ai003GhoulDoorProgressPerPush = 5f;
+    public const float Ai003GhoulDoorOpenProgress = 10f;
+    public const int Ai003GhoulAmbientSoundInterval = 700;
+    public const float Ai003GhoulLightTopOffsetPx = 15f;
+    public const float Ai003GhoulCorruptionLightR = 0.35f;
+    public const float Ai003GhoulCorruptionLightG = 0.5f;
+    public const float Ai003GhoulCorruptionLightB = 0.1f;
+    public const float Ai003GhoulCrimsonLightR = 0.4f;
+    public const float Ai003GhoulCrimsonLightG = 0.4f;
+    public const float Ai003GhoulCrimsonLightB = 0.2f;
+    public const float Ai003GhoulHallowLightR = 0.24f;
+    public const float Ai003GhoulHallowLightG = 0.12f;
+    public const float Ai003GhoulHallowLightB = 0.4f;
 
     public struct Ai003GhoulState
     {
         public float Ai0;
+        public float Ai1; // vanilla ai[1] door open progress (goal 10)
+        public float Ai2; // vanilla ai[2] 60-tick door push timer
         public float Ai3;
         public float Direction;
         public float SpriteDirection;
         public Vector3 Heading;
         public Vector3 VelocityPx;
+        public bool DoorInteractRequested;
     }
 
     private bool _ai003GhoulActive;
@@ -44,14 +62,22 @@ public partial class Enemy
     private bool _ai003GhoulHasLastPos;
     private Vector3 _ai003GhoulLastPos;
     private bool _ai003GhoulJustHit;
+    private OmniLight3D? _ai003GhoulLight;
 
     public bool IsAi003Ghoul => _ai003GhoulActive;
     public Ai003GhoulState Ai003GhoulSnapshot => _ai003GhoulState;
     public Vector3 Ai003GhoulVelocityPx => _ai003GhoulState.VelocityPx;
     public Vector3 Ai003GhoulHeading => _ai003GhoulState.Heading;
     public float Ai003GhoulAi0 => _ai003GhoulState.Ai0;
+    public float Ai003GhoulAi1 => _ai003GhoulState.Ai1;
+    public float Ai003GhoulAi2 => _ai003GhoulState.Ai2;
     public float Ai003GhoulAi3 => _ai003GhoulState.Ai3;
     public float Ai003GhoulDirection => _ai003GhoulState.Direction;
+    public int Ai003GhoulDoorInteractions { get; private set; }
+    public int Ai003GhoulAmbientSoundCount { get; private set; }
+    public int Ai003GhoulAmbientRollOverrideForTest { get; set; } = -1;
+    public bool Ai003GhoulDoorInteractRequested =>
+        _ai003GhoulState.DoorInteractRequested;
 
     private void ConfigureAi003Ghoul()
     {
@@ -68,6 +94,9 @@ public partial class Enemy
         _ai003GhoulHasLastPos = false;
         _ai003GhoulLastPos = GlobalPosition;
         _ai003GhoulJustHit = false;
+        Ai003GhoulDoorInteractions = 0;
+        Ai003GhoulAmbientSoundCount = 0;
+        ConfigureAi003GhoulLight();
         if (Ai != null)
         {
             Ai.SetPhysicsProcess(false);
@@ -78,8 +107,10 @@ public partial class Enemy
     /// <summary>One fixed 60 Hz Desert Ghoul AI_003 tick (pure; terrain/physics flags from runtime).</summary>
     public static Ai003GhoulState StepAi003GhoulState(Ai003GhoulState state,
         Vector3 toPlayerPx, bool targetValid, bool onFloor, bool moved, bool justHit,
-        bool playerOverlap, float obstacleJumpPx)
+        bool playerOverlap, float obstacleJumpPx,
+        bool doorAhead = false, bool doorLocked = false)
     {
+        state.DoorInteractRequested = false;
         if (state.Heading.LengthSquared() < 0.0001f)
             state.Heading = new Vector3(1f, 0f, 0f);
         if (state.Direction == 0f)
@@ -159,6 +190,43 @@ public partial class Enemy
 
         state.VelocityPx.X = horiz.X;
         state.VelocityPx.Z = horiz.Z;
+
+        // Vanilla AI_003 flag8 door push/open (NPC.cs 50579-50652). Desert Ghoul
+        // 524-527 are flag8 types: 60 grounded push ticks add 5 progress;
+        // >=10 opens the door and sets velocity away at -0.5 px/tick.
+        if (onFloor && state.VelocityPx.Y == 0f)
+        {
+            if (doorAhead)
+            {
+                state.Ai2 += 1f;
+                state.Ai3 = 0f;
+                if (state.Ai2 >= Ai003GhoulDoorPushTicks)
+                {
+                    state.Ai2 = 0f;
+                    state.Ai1 += Ai003GhoulDoorProgressPerPush;
+                    horiz = state.Heading * -0.5f;
+                    state.VelocityPx.X = horiz.X;
+                    state.VelocityPx.Z = horiz.Z;
+                    if (state.Ai1 >= Ai003GhoulDoorOpenProgress)
+                    {
+                        state.Ai1 = Ai003GhoulDoorOpenProgress;
+                        state.DoorInteractRequested = true;
+                        if (doorLocked)
+                            state.Ai3 = Ai003GhoulStuckLimit;
+                    }
+                }
+            }
+            else
+            {
+                state.Ai1 = 0f;
+                state.Ai2 = 0f;
+            }
+        }
+        else
+        {
+            state.Ai1 = 0f;
+            state.Ai2 = 0f;
+        }
 
         bool obstacleHopped = false;
         if (obstacleJumpPx > 0f && onFloor && horiz.Dot(state.Heading) > 0.05f)
@@ -250,8 +318,96 @@ public partial class Enemy
             new Vector2(GlobalPosition.X - _ai003GhoulLastPos.X,
                 GlobalPosition.Z - _ai003GhoulLastPos.Z).LengthSquared() > 0.000004f;
         float obstacleJump = onFloor ? ProbeAi003GhoulObstacleJump() : 0f;
+        PlacedHouseItem? door = FindAi003GhoulDoorAhead(targetValid,
+            toPlayerPx);
+        bool doorAhead = door != null;
+        bool doorLocked = door?.IsDoorLocked == true;
         _ai003GhoulState = StepAi003GhoulState(_ai003GhoulState, toPlayerPx, targetValid,
-            onFloor, moved, justHit, playerOverlap, obstacleJump);
+            onFloor, moved, justHit, playerOverlap, obstacleJump,
+            doorAhead, doorLocked);
+        ResolveAi003GhoulDoorInteraction(door);
+        MaybePlayAi003GhoulAmbientSound();
+    }
+
+    private float Ai003GhoulColliderHalfHeight()
+    {
+        if (HitCollider?.Shape is BoxShape3D box)
+            return box.Size.Y * 0.5f * Mathf.Abs(HitCollider.Scale.Y);
+        if (HitCollider?.Shape is CapsuleShape3D capsule)
+            return capsule.Height * 0.5f * Mathf.Abs(HitCollider.Scale.Y);
+        if (HitCollider?.Shape is SphereShape3D sphere)
+            return sphere.Radius * Mathf.Abs(HitCollider.Scale.Y);
+        return Ai003GhoulHeightPx * 0.5f * Ai003GhoulPixel;
+    }
+
+    private void ConfigureAi003GhoulLight()
+    {
+        Color? color = TypeId switch
+        {
+            "DesertGhoulCorruption" => new Color(
+                Ai003GhoulCorruptionLightR, Ai003GhoulCorruptionLightG,
+                Ai003GhoulCorruptionLightB),
+            "DesertGhoulCrimson" => new Color(
+                Ai003GhoulCrimsonLightR, Ai003GhoulCrimsonLightG,
+                Ai003GhoulCrimsonLightB),
+            "DesertGhoulHallow" => new Color(
+                Ai003GhoulHallowLightR, Ai003GhoulHallowLightG,
+                Ai003GhoulHallowLightB),
+            _ => null,
+        };
+        if (color == null) return;
+        // Vanilla NPC.cs 49301-49312: Lighting.AddLight(base.Top + (0,15), rgb).
+        // base.Top + 15 screen-down maps to center + (halfHeight - 15px).
+        float offsetY = Mathf.Max(0f,
+            Ai003GhoulColliderHalfHeight() -
+            Ai003GhoulLightTopOffsetPx * Ai003GhoulPixel);
+        _ai003GhoulLight = new OmniLight3D
+        {
+            Name = "GhoulLight",
+            LightColor = color.Value,
+            LightEnergy = 0.8f,
+            OmniRange = 4.5f,
+            ShadowEnabled = false,
+            Position = new Vector3(0f, offsetY, 0f),
+        };
+        AddChild(_ai003GhoulLight);
+    }
+
+    private PlacedHouseItem? FindAi003GhoulDoorAhead(bool targetValid,
+        Vector3 toPlayerPx)
+    {
+        Vector3 probeHeading = _ai003GhoulState.Heading;
+        bool targetBranch = _ai003GhoulState.Ai3 <
+            Ai003GhoulStuckLimit;
+        if (!targetBranch || !targetValid) return FindAi003DoorAhead(probeHeading);
+        Vector3 flat = new(toPlayerPx.X, 0f, toPlayerPx.Z);
+        if (flat.LengthSquared() > 0.0001f)
+            probeHeading = flat.Normalized();
+        return FindAi003DoorAhead(probeHeading);
+    }
+
+    private void ResolveAi003GhoulDoorInteraction(PlacedHouseItem? door)
+    {
+        if (!_ai003GhoulState.DoorInteractRequested) return;
+        var main = Player?.MainScene;
+        if (door != null && !door.IsDoorLocked && main != null &&
+            door.UseDoorFrom(main, GlobalPosition))
+            Ai003GhoulDoorInteractions++;
+        else
+            _ai003GhoulState.Ai3 = Ai003GhoulStuckLimit;
+    }
+
+    private void MaybePlayAi003GhoulAmbientSound()
+    {
+        if (!_ai003GhoulActive) return;
+        int roll = Ai003GhoulAmbientRollOverrideForTest >= 0
+            ? Ai003GhoulAmbientRollOverrideForTest
+            : GD.RandRange(0, Ai003GhoulAmbientSoundInterval - 1);
+        if (roll != 0) return;
+        // Vanilla NPC.cs 75731-75732: random ambient type 29 style 55/56.
+        int style = GD.RandRange(55, 56);
+        SoundManager.Instance?.PlayLegacy(29, style, GlobalPosition);
+        Ai003GhoulAmbientSoundCount++;
     }
 
     public void ResetAi003GhoulStateForTest(Vector3 heading, Vector3 velocityPx)
@@ -294,8 +450,13 @@ public partial class Enemy
                 playerOverlap = horizontal < 0.75f && Mathf.Abs(delta.Y) < 1.5f;
             }
             float obstacleJump = onFloor ? ProbeAi003GhoulObstacleJump() : 0f;
+            PlacedHouseItem? door = FindAi003GhoulDoorAhead(targetValid,
+                toPlayerPx);
             _ai003GhoulState = StepAi003GhoulState(_ai003GhoulState, toPlayerPx, targetValid,
-                onFloor, moved, false, playerOverlap, obstacleJump);
+                onFloor, moved, false, playerOverlap, obstacleJump,
+                door != null, door?.IsDoorLocked == true);
+            ResolveAi003GhoulDoorInteraction(door);
+            MaybePlayAi003GhoulAmbientSound();
         }
         Velocity = _ai003GhoulState.VelocityPx * (Ai003GhoulPixel * 60f);
     }

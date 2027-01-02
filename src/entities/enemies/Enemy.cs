@@ -1491,10 +1491,16 @@ public partial class Enemy : Entity
         }
         if (_lostGirlActive && !IsDead)
         {
-            // Vanilla AI_042 Lost Girl stands still, then transforms into Nymph after 21 ticks.
+            // Vanilla AI_042 Lost Girl keeps normal gravity/tile physics while stationary,
+            // then transforms into Nymph in place after 21 ticks.
             TickLostGirl((float)delta);
             if (!IsInsideTree() || IsQueuedForDeletion()) return;
-            Velocity = Vector3.Zero;
+            if (_lostGirlActive)
+            {
+                base._PhysicsProcess(delta);
+                _model3d?.Update((float)delta);
+                return;
+            }
             TickEntityBaseStatus((float)delta);
             _model3d?.Update((float)delta);
             return;

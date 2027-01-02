@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Godot;
 using Terraria3D.world;
 
@@ -17,6 +16,10 @@ public partial class Enemy
     public const float LostGirlTriggerDistancePx = 200f;
     public const float LostGirlFastFallThresholdPx = 2f;
     public const float LostGirlTransformTicks = 21f;
+
+    /// <summary>Vanilla Transform(196): integer life*newMax/oldMax, clamped >= 1.</summary>
+    public static int LostGirlTransformedLife(int oldLife, int oldLifeMax, int newLifeMax) =>
+        Ai003LihzahrdTransformedLife(oldLife, oldLifeMax, newLifeMax);
 
     public struct LostGirlState
     {
@@ -122,46 +125,40 @@ public partial class Enemy
             Velocity.Y < -LostGirlFastFallThresholdPx * pxScale;
         bool damaged = Health != null && Health.CurrentHealth < Health.MaxHealth;
 
+        Vector3 preservedVelocity = Velocity;
         _lostGirlState = StepLostGirlState(_lostGirlState, toTargetPx, hasTarget, canHit,
             movedOrJumped, damaged);
-        Velocity = Vector3.Zero;
-        if (_lostGirlState.Transformed)
-            TryTransformLostGirlIntoNymph();
+        if (_lostGirlState.Transformed && TryTransformLostGirlIntoNymph(preservedVelocity))
+            return;
     }
 
-    private bool TryTransformLostGirlIntoNymph()
+    private bool TryTransformLostGirlIntoNymph(Vector3 preservedVelocity)
     {
+        if (!_lostGirlActive || TypeId != "LostGirl") return false;
         var main = Player?.MainScene ?? GetTree()?.CurrentScene as Main;
-        var spawner = main?.SpawnManager;
-        if (spawner == null || main?.Network?.IsClient == true) return false;
-        int oldHp = Mathf.Max(1, Health?.CurrentHealth ?? 1);
-        int oldMax = Mathf.Max(1, Health?.MaxHealth ?? 1);
-        var before = new HashSet<ulong>();
-        foreach (Node node in GetTree().GetNodesInGroup("enemy"))
-            if (node is Enemy existing)
-                before.Add(existing.GetInstanceId());
-        spawner.SpawnMinion("Nymph", GlobalPosition);
-        Enemy? nymph = null;
-        foreach (Node node in GetTree().GetNodesInGroup("enemy"))
-        {
-            if (node is Enemy candidate && candidate.TypeId == "Nymph" &&
-                !before.Contains(candidate.GetInstanceId()))
-            {
-                nymph = candidate;
-                break;
-            }
-        }
-        if (nymph == null) return false;
-        if (nymph.Health != null)
-        {
-            int newMax = Mathf.Max(1, nymph.Health.MaxHealth);
-            int scaled = Mathf.Max(1, Mathf.RoundToInt(oldHp * (float)newMax / oldMax));
-            nymph.Health.CurrentHealth = Mathf.Min(newMax, scaled);
-        }
+        if (main?.Network?.IsClient == true) return false;
+
+        // Vanilla NPC.Transform(196): mutate the same NPC in place, apply Nymph
+        // defaults/stats with integer life scaling, clear ai and preserve velocity.
+        ApplyTransformedNpcDefaults("Nymph");
+        _lostGirlActive = false;
         _lostGirlTransformed = true;
         LostGirlTransformCount++;
-        _lostGirlActive = false;
-        QueueFree();
+        ConfigureAi003Fighter();
+        if (_ai003FighterActive)
+        {
+            // Transform does not touch velocity; convert engine world velocity
+            // into AI_003 pixels/tick and preserve heading.
+            Vector3 velocityPx = preservedVelocity / (LostGirlPixel * 60f);
+            _ai003FighterState.VelocityPx = velocityPx;
+            Vector3 horizontal = Horizontal3(velocityPx);
+            if (horizontal.LengthSquared() > 0.000001f)
+                SetAi003Heading(ref _ai003FighterState, horizontal);
+        }
+        else
+        {
+            Velocity = preservedVelocity;
+        }
         return true;
     }
 
@@ -171,6 +168,7 @@ public partial class Enemy
         _lostGirlTickAccumulator = 0f;
         _lostGirlTransformed = false;
         LostGirlTransformCount = 0;
+        Velocity = Vector3.Zero;
     }
 
     public void AdvanceLostGirlForTest(int ticks)

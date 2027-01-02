@@ -47,6 +47,8 @@ func test_lost_girl_ai042_trigger_and_health_scaled_nymph_transform() -> void:
 	world.SpawnManager.SpawnMinion("LostGirl", arena)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	var girls: Array = _find_enemies("LostGirl")
 	assert_int(girls.size()).override_failure_message("Failed to spawn LostGirl").is_equal(1)
 	if girls.size() != 1:
@@ -55,6 +57,8 @@ func test_lost_girl_ai042_trigger_and_health_scaled_nymph_transform() -> void:
 	var girl: Node = girls[0]
 	girl.set_physics_process(false)
 	assert_bool(bool(girl.IsLostGirl)).is_true()
+	assert_float(girl.global_position.y).override_failure_message(
+		"Lost Girl must use normal gravity while waiting (falls from arena height)").is_less(arena.y - 0.001)
 	assert_bool(bool(girl.IsFlying)).override_failure_message(
 		"LostGirl IsFlying must remain registry value false while AI_042 is stationary").is_false()
 	assert_int(int(girl.Health.MaxHealth)).is_equal(250)
@@ -78,14 +82,23 @@ func test_lost_girl_ai042_trigger_and_health_scaled_nymph_transform() -> void:
 	assert_float(float(girl.LostGirlAi0)).is_equal(20.0)
 	assert_bool(bool(girl.LostGirlTransformed)).is_false()
 	assert_int(_find_enemies("Nymph").size()).is_equal(0)
+	var girl_id: int = girl.get_instance_id()
 	girl.AdvanceLostGirlForTest(1)
 	assert_bool(bool(girl.LostGirlTransformed)).override_failure_message(
 		"AI_042 ai[0]>=21 must transform Lost Girl").is_true()
 	assert_int(int(girl.LostGirlTransformCount)).is_equal(1)
+	assert_bool(is_instance_valid(girl)).override_failure_message(
+		"Transform(196) must mutate the same NPC entity in place").is_true()
+	assert_int(girl.get_instance_id()).is_equal(girl_id)
+	assert_str(str(girl.TypeId)).is_equal("Nymph")
+	assert_bool(bool(girl.IsLostGirl)).is_false()
+	assert_bool(bool(girl.IsAi003Fighter)).override_failure_message(
+		"In-place Nymph must activate AI_003 fighter runtime").is_true()
+	assert_int(_find_enemies("LostGirl").size()).is_equal(0)
 	var nymphs: Array = _find_enemies("Nymph")
 	assert_int(nymphs.size()).override_failure_message(
-		"Transformation should spawn one Nymph enemy").is_equal(1)
-	var first_nymph: Node = nymphs[0] if nymphs.size() > 0 else null
+		"Transformation must not spawn a duplicate Nymph").is_equal(1)
+	var first_nymph: Node = girl
 	if first_nymph != null:
 		first_nymph.set_physics_process(false)
 		assert_int(int(first_nymph.Health.MaxHealth)).is_equal(300)
@@ -93,10 +106,15 @@ func test_lost_girl_ai042_trigger_and_health_scaled_nymph_transform() -> void:
 		assert_int(int(first_nymph.ContactDamage)).is_equal(35)
 		assert_int(int(first_nymph.Health.CurrentHealth)).override_failure_message(
 			"Full-health Lost Girl should become full-health Nymph (250 -> 300)").is_equal(300)
+		var first_sprite = first_nymph.get_node_or_null("Hd2dSprite")
+		assert_object(first_sprite).is_not_null()
+		if first_sprite != null:
+			assert_str(str(first_sprite.SpriteName)).is_equal("NPC_196")
+			assert_int(int(first_sprite.TotalFrames)).is_equal(14)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_bool(not is_instance_valid(girl) or girl.is_queued_for_deletion()).override_failure_message(
-		"Old Lost Girl should be removed after transform").is_true()
+	assert_bool(is_instance_valid(girl) and not girl.is_queued_for_deletion()).override_failure_message(
+		"Transformed Nymph must remain alive after Transform(196)").is_true()
 
 	# Damaged Lost Girl triggers with player far away and preserves health ratio to Nymph.
 	var arena2: Vector3 = arena + Vector3(0.0, 5.0, 0.0)
@@ -111,28 +129,29 @@ func test_lost_girl_ai042_trigger_and_health_scaled_nymph_transform() -> void:
 		player.global_position = arena2 + Vector3(20.0, -0.85, 0.0)
 		hurt_girl.Health.CurrentHealth = 125
 		hurt_girl.ResetLostGirlStateForTest()
-		var before_nymph_ids := {}
-		for n in _find_enemies("Nymph"):
-			before_nymph_ids[n.get_instance_id()] = true
+		var hurt_id: int = hurt_girl.get_instance_id()
 		hurt_girl.AdvanceLostGirlForTest(1)
 		assert_float(float(hurt_girl.LostGirlAi0)).override_failure_message(
 			"Damaged Lost Girl (life != lifeMax) must trigger even with player >200 px away").is_equal(1.0)
-		hurt_girl.AdvanceLostGirlForTest(20)
+		hurt_girl.AdvanceLostGirlForTest(19)
+		assert_float(float(hurt_girl.LostGirlAi0)).is_equal(20.0)
+		hurt_girl.velocity = Vector3(2.0, 0.0, 0.0)
+		hurt_girl.AdvanceLostGirlForTest(1)
 		assert_bool(bool(hurt_girl.LostGirlTransformed)).is_true()
-		var new_nymph: Node = null
-		for n in _find_enemies("Nymph"):
-			if not before_nymph_ids.has(n.get_instance_id()):
-				new_nymph = n
-				break
-		assert_object(new_nymph).override_failure_message(
-			"Damaged Lost Girl transform should spawn a new Nymph").is_not_null()
-		if new_nymph != null:
-			new_nymph.set_physics_process(false)
-			assert_int(int(new_nymph.Health.CurrentHealth)).override_failure_message(
+		assert_bool(is_instance_valid(hurt_girl)).is_true()
+		assert_int(hurt_girl.get_instance_id()).is_equal(hurt_id)
+		assert_str(str(hurt_girl.TypeId)).is_equal("Nymph")
+		assert_int(_find_enemies("Nymph").size()).override_failure_message(
+			"In-place transform should leave exactly two Nymphs").is_equal(2)
+		if is_instance_valid(hurt_girl):
+			hurt_girl.set_physics_process(false)
+			assert_int(int(hurt_girl.Health.CurrentHealth)).override_failure_message(
 				"Health ratio should be preserved: 125/250 * 300 = 150").is_equal(150)
+			assert_float(float(hurt_girl.Ai003VelocityPx.x)).override_failure_message(
+				"Transform(196) must preserve velocity (2 wu/s = 1.0667 px/tick)").is_equal_approx(1.066667, 0.001)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		assert_bool(not is_instance_valid(hurt_girl) or hurt_girl.is_queued_for_deletion()).is_true()
+		assert_bool(is_instance_valid(hurt_girl)).is_true()
 	if first_nymph != null:
 		assert_bool(is_instance_valid(first_nymph)).is_true()
 

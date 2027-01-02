@@ -42,6 +42,19 @@ public partial class LostGirlAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void VanillaTransform196IntegerLifeScalingClampsToOne()
+    {
+        AssertInt(Enemy.LostGirlTransformedLife(250, 250, 300)).IsEqual(300);
+        AssertInt(Enemy.LostGirlTransformedLife(125, 250, 300)).IsEqual(150);
+        // Integer truncation: 3 * 300 / 250 = 3 (not rounded to 4).
+        AssertInt(Enemy.LostGirlTransformedLife(3, 250, 300)).IsEqual(3);
+        AssertInt(Enemy.LostGirlTransformedLife(2, 250, 300)).IsEqual(2);
+        AssertInt(Enemy.LostGirlTransformedLife(1, 250, 300)).IsEqual(1);
+        AssertInt(Enemy.LostGirlTransformedLife(0, 250, 300)).IsEqual(1);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void MissingLineOfSightOrInvalidTargetDoesNotTrigger()
     {
         var noLos = Step(new Enemy.LostGirlState(), new Vector3(100f, 0f, 0f),

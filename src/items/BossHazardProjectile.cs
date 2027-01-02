@@ -201,6 +201,43 @@ public partial class BossHazardProjectile : Node3D
             state.TimeLeftTicks--;
         return state;
     }
+    /// <summary>Vanilla Projectile 264 Rain Nimbus AI_45 rotation/shimmer/penetrate/dust mode.</summary>
+    public bool VanillaProjectile264 { get; set; }
+    public struct Projectile264State
+    {
+        public float VelocityXPx;
+        public float VelocityYScreenPx; // Terraria Y-down pixels/tick after shimmer flip
+        public float RotationRadians;
+        public bool ShimmerFlippedThisTick;
+    }
+    private Projectile264State _vanilla264State;
+    private float _vanilla264Accumulator;
+    private int _vanilla264DustTicks;
+    private int _vanilla264ShimmerFlips;
+    public float Vanilla264Rotation => _vanilla264State.RotationRadians;
+    public int Vanilla264DustTicks => _vanilla264DustTicks;
+    public int Vanilla264ShimmerFlips => _vanilla264ShimmerFlips;
+
+    /// <summary>
+    /// Projectile.cs 3048-3058/24012-24026: AI_45 projectile 264 rotation =
+    /// atan2(vy_screen, vx) + pi/2 every update; full Shimmer at the bottom
+    /// tile reverses downward velocity.Y.
+    /// </summary>
+    public static Projectile264State StepProjectile264State(Projectile264State state,
+        float velocityXPx, float velocityYScreenPx, bool shimmerFullAtBottom)
+    {
+        state.ShimmerFlippedThisTick = false;
+        if (velocityYScreenPx > 0f && shimmerFullAtBottom)
+        {
+            velocityYScreenPx = -velocityYScreenPx;
+            state.ShimmerFlippedThisTick = true;
+        }
+        state.VelocityXPx = velocityXPx;
+        state.VelocityYScreenPx = velocityYScreenPx;
+        state.RotationRadians = Mathf.Atan2(velocityYScreenPx, velocityXPx) + Mathf.Pi / 2f;
+        return state;
+    }
+
     /// <summary>Optional downward acceleration in units/s^2 (Flying Dutchman cannonballs).</summary>
     public float ArcGravity { get; set; }
     /// <summary>Seconds before ArcGravity starts (Wooden Arrow Hostile after 20 ticks).</summary>
@@ -963,6 +1000,9 @@ public partial class BossHazardProjectile : Node3D
             StepVanillaProjectile537Runtime(dt);
             return;
         }
+        bool is264 = VanillaProjectile264 || SpriteName == "Projectile_264";
+        if (is264)
+            VanillaProjectile264 = true;
         if (_sandnadoMarker || _sandnadoColumn)
         {
             _sandnadoAccumulator += dt * 60f;
@@ -981,6 +1021,8 @@ public partial class BossHazardProjectile : Node3D
             }
             return;
         }
+        if (is264)
+            StepVanillaProjectile264(dt);
         _age += dt;
         if (_age >= LifeSeconds)
         {
@@ -1057,8 +1099,8 @@ public partial class BossHazardProjectile : Node3D
         }
         GlobalPosition = next;
         if (!VanillaProjectile836 && !VanillaProjectile539 &&
-            !VanillaProjectile574 && !Vanilla576Marker && _model3d != null &&
-            GodotObject.IsInstanceValid(_model3d))
+            !VanillaProjectile574 && !Vanilla576Marker && !VanillaProjectile264 &&
+            _model3d != null && GodotObject.IsInstanceValid(_model3d))
             _model3d.RotateY(dt * 2.2f);
 
         if (Armed && TargetPlayer != null && GodotObject.IsInstanceValid(TargetPlayer) && !TargetPlayer.IsDead)
@@ -1072,10 +1114,65 @@ public partial class BossHazardProjectile : Node3D
                         dir, 3.5f, HitDamageType, VanillaDeathMessages.ForHazardProjectile(this));
                 if (!TargetPlayer.IsDead)
                     ApplyHitBuffs(TargetPlayer);
-                RecordImpact(GlobalPosition, true);
-                PlayKillCueOnce();
-                QueueFree();
+                // Projectile 264 has vanilla penetrate=-1: it persists through a hit.
+                if (!is264)
+                {
+                    RecordImpact(GlobalPosition, true);
+                    PlayKillCueOnce();
+                    QueueFree();
+                }
             }
+        }
+    }
+
+    private bool IsFullShimmerAtProjectile264Bottom(float px)
+    {
+        var main = TargetPlayer?.MainScene ?? GetTree()?.CurrentScene as Main;
+        var fluids = main?.FluidSystem;
+        if (fluids == null) return false;
+        // Projectile.cs 24013-24015 samples Center.X and position.Y + height.
+        Vector3 bottom = GlobalPosition + Vector3.Down * (20f * px);
+        if (fluids.GetFluidAt(bottom) != FluidType.Shimmer) return false;
+        int level = fluids.GetSimulationLevelAt(bottom);
+        return level == 0 || level >= FluidSystem.MaxCellLevel;
+    }
+
+    private void StepVanillaProjectile264(float dt)
+    {
+        _vanilla264Accumulator += dt * 60f;
+        int steps = (int)_vanilla264Accumulator;
+        if (steps <= 0) return;
+        _vanilla264Accumulator -= steps;
+        if (steps > 10) steps = 10;
+        float px = SpritePixelWorldSize > 0f ? SpritePixelWorldSize : 1f / 32f;
+        var main = TargetPlayer?.MainScene ?? GetTree()?.CurrentScene as Main;
+        for (int i = 0; i < steps; i++)
+        {
+            float vxPx = Velocity.X / (px * 60f);
+            float vyScreenPx = -Velocity.Y / (px * 60f);
+            bool shimmer = vyScreenPx > 0f && IsFullShimmerAtProjectile264Bottom(px);
+            _vanilla264State = StepProjectile264State(_vanilla264State, vxPx,
+                vyScreenPx, shimmer);
+            if (_vanilla264State.ShimmerFlippedThisTick)
+            {
+                Velocity = new Vector3(Velocity.X, -Velocity.Y, Velocity.Z);
+                _vanilla264ShimmerFlips++;
+            }
+            float finalVyScreenPx = -Velocity.Y / (px * 60f);
+            if (finalVyScreenPx > 0f)
+            {
+                _vanilla264DustTicks++;
+                if (main != null && main.Network?.IsClient != true)
+                {
+                    // Projectile.cs 64108-64119: Dust 54 at bottom, noGravity,
+                    // alpha 38, scale 0.95, velocity damped 0.1 + -old*0.25.
+                    Vector3 bottom = GlobalPosition + Vector3.Down * (18f * px);
+                    VanillaDustBurst.Spawn(main, bottom, 54, 1, 0.25f, 0.12f,
+                        0.35f, 0.95f, "rain_nimbus_trail_dust", noGravity: true);
+                }
+            }
+            if (_sprite != null && GodotObject.IsInstanceValid(_sprite))
+                _sprite.Rotation = new Vector3(0f, 0f, -_vanilla264State.RotationRadians);
         }
     }
 

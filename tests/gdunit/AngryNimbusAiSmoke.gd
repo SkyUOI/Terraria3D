@@ -80,6 +80,16 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 	if c_ai != null:
 		assert_bool(c_ai.is_physics_processing()).is_false()
 
+	# Vanilla IdleSounds 1/700 legacy (29,41..43) ambient cue (deterministic roll hook).
+	cloud.ResetAngryNimbusStateForTest()
+	cloud.AngryNimbusAmbientSoundRollOverride = 0
+	cloud.AdvanceAngryNimbusForTest(1)
+	assert_int(int(cloud.AngryNimbusAmbientSoundCount)).override_failure_message(
+		"Angry Nimbus ambient sound should play when 1/700 roll hits").is_equal(1)
+	var ambient_style := int(cloud.AngryNimbusLastAmbientSoundStyle)
+	assert_int(ambient_style).override_failure_message(
+		"Angry Nimbus ambient sound style should be 41..43").is_between(41, 43)
+
 	# Steering toward the point 200 px above player center: 0.25 accel on both target axes.
 	cloud.global_position = arena
 	player.global_position = arena + Vector3(4.0, 0.0, 0.0)
@@ -124,14 +134,44 @@ func test_angry_nimbus_ai049_steering_rain_projectile_and_hit() -> void:
 			-10.0 * 0.03125 * 60.0, 0.5)
 		var origin: Vector3 = cloud.AngryNimbusLastShotOrigin
 		assert_float(origin.y).is_less(cloud.global_position.y)
-		# Hit player: 20 damage.
+		# Move the shot well above the player before letting physics frames run so
+		# the downward trail/shimmer tests do not hit the frozen player early.
+		shot.global_position = cloud.global_position + Vector3(0.0, 10.0, 0.0)
+		# Projectile 264 downward dust/rotation update per fixed tick (rotation pi).
+		var dust_before := int(shot.Vanilla264DustTicks)
+		for _p in range(2):
+			await get_tree().physics_frame
+		assert_int(int(shot.Vanilla264DustTicks)).override_failure_message(
+			"Projectile 264 downward flight should emit Dust 54 trail").is_greater(dust_before)
+		assert_float(float(shot.Vanilla264Rotation)).is_equal_approx(PI, 0.1)
+		var shot_sprite = shot.get_node_or_null("HazardSprite")
+		if shot_sprite != null:
+			assert_float(shot_sprite.rotation.z).override_failure_message(
+				"Projectile 264 sprite roll should mirror -Rotation").is_equal_approx(-PI, 0.1)
+		# Full Shimmer on bottom cell flips downward velocity upward.
+		world.FluidSystem.AddFluidBox("TestRainNimbusShimmer", 4,
+			shot.global_position + Vector3(0.0, -0.2, 0.0), Vector3(8.0, 8.0, 8.0))
+		shot.Velocity = Vector3(0.0, -10.0 * 0.03125 * 60.0, 0.0)
+		var shimmer_before := int(shot.Vanilla264ShimmerFlips)
+		for _p in range(2):
+			await get_tree().physics_frame
+		assert_int(int(shot.Vanilla264ShimmerFlips)).override_failure_message(
+			"Projectile 264 should flip once in full Shimmer").is_greater(shimmer_before)
+		assert_float(shot.Velocity.y).override_failure_message(
+			"Projectile 264 Shimmer flip should reverse downward velocity").is_greater(0.0)
+		# Hit player: 20 damage; penetrate=-1 keeps projectile alive through hit.
 		shot.Velocity = Vector3.ZERO
 		shot.global_position = player.global_position + Vector3(0.0, 0.7, 0.0)
 		player.Health = 100000
+		player.ResetDamageInvincibilityForTest()
 		for _i in range(3):
 			await get_tree().physics_frame
 		assert_int(100000 - int(player.Health)).override_failure_message(
 			"Rain Nimbus hit should deal 20 damage").is_equal(20)
+		assert_object(shot).override_failure_message(
+			"Projectile 264 penetrate=-1 should remain active after hit").is_not_null()
+		assert_bool(is_instance_valid(shot) and not shot.is_queued_for_deletion()).override_failure_message(
+			"Projectile 264 should not queue free on first player hit").is_true()
 
 	# Cloud below the player does not count/fire.
 	cloud.global_position = player.global_position + Vector3(0.0, -2.0, 0.0)

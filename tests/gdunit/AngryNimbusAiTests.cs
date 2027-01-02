@@ -1,6 +1,7 @@
 using GdUnit4;
 using Godot;
 using Terraria3D.entities.enemies;
+using Terraria3D.items;
 using static GdUnit4.Assertions;
 
 namespace Terraria3D.Tests;
@@ -87,5 +88,31 @@ public partial class AngryNimbusAiTests
             new Vector3(0f, 100f, 0f), overlapAndAbove: true, canHit: false);
         AssertFloat(noLos.AttackCounter).IsEqual(8f);
         AssertBool(noLos.FireProjectileThisTick).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void Projectile264RotationShimmerFlipAndVelocityRules()
+    {
+        // Desired velocity (0,5) Y-down: rotation = atan2(5,0)+pi/2 = pi.
+        var state = new BossHazardProjectile.Projectile264State();
+        state = BossHazardProjectile.StepProjectile264State(state, 0f, 5f, false);
+        AssertBool(state.ShimmerFlippedThisTick).IsFalse();
+        AssertFloat(state.VelocityYScreenPx).IsEqual(5f);
+        AssertFloat(state.RotationRadians).IsEqualApprox(Mathf.Pi, 0.0001f);
+
+        // Full Shimmer at the bottom reverses positive screen Y => rotation 0.
+        state = BossHazardProjectile.StepProjectile264State(state, 0f, 5f, true);
+        AssertBool(state.ShimmerFlippedThisTick).IsTrue();
+        AssertFloat(state.VelocityYScreenPx).IsEqual(-5f);
+        AssertFloat(state.RotationRadians).IsEqualApprox(0f, 0.0001f);
+
+        // Upward velocity never flips in Shimmer; diagonal rotation matches atan2.
+        state = BossHazardProjectile.StepProjectile264State(state, 0f, -5f, true);
+        AssertBool(state.ShimmerFlippedThisTick).IsFalse();
+        AssertFloat(state.RotationRadians).IsEqualApprox(0f, 0.0001f);
+        state = BossHazardProjectile.StepProjectile264State(state, 5f, 5f, false);
+        AssertFloat(state.RotationRadians).IsEqualApprox(
+            Mathf.Atan2(5f, 5f) + Mathf.Pi / 2f, 0.0001f);
     }
 }

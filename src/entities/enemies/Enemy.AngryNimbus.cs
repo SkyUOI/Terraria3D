@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 
 namespace Terraria3D.entities.enemies;
 
@@ -48,6 +49,11 @@ public partial class Enemy
     public int AngryNimbusShotsFired { get; private set; }
     public Vector3 AngryNimbusLastShotOrigin { get; private set; }
     public Vector3 AngryNimbusLastShotVelocityWorld { get; private set; }
+    public int AngryNimbusAmbientSoundCount { get; private set; }
+    public int AngryNimbusLastAmbientSoundStyle { get; private set; }
+
+    /// <summary>Test hook: -1 uses vanilla 1/700 roll; 0..699 forces the idle sound roll.</summary>
+    public int AngryNimbusAmbientSoundRollOverride { get; set; } = -1;
 
     private void ConfigureAngryNimbus()
     {
@@ -57,6 +63,9 @@ public partial class Enemy
         AngryNimbusShotsFired = 0;
         AngryNimbusLastShotOrigin = Vector3.Zero;
         AngryNimbusLastShotVelocityWorld = Vector3.Zero;
+        AngryNimbusAmbientSoundCount = 0;
+        AngryNimbusLastAmbientSoundStyle = 0;
+        AngryNimbusAmbientSoundRollOverride = -1;
         IsFlying = true;
         if (Ai != null)
         {
@@ -187,6 +196,17 @@ public partial class Enemy
             toNimbusTargetPx, overlapAbove, canHit);
         if (_angryNimbusState.FireProjectileThisTick)
             SpawnAngryNimbusRain(target);
+        // NPC.cs 75711-75712: 1/700 idle legacy (29, 41..43) ambient cue.
+        bool ambientRoll = AngryNimbusAmbientSoundRollOverride >= 0
+            ? AngryNimbusAmbientSoundRollOverride == 0
+            : GD.RandRange(0, 699) == 0;
+        if (ambientRoll)
+        {
+            AngryNimbusAmbientSoundCount++;
+            AngryNimbusLastAmbientSoundStyle = GD.RandRange(41, 43);
+            SoundManager.Instance?.PlayLegacy(29, AngryNimbusLastAmbientSoundStyle,
+                GlobalPosition);
+        }
 
         Vector3 motion = _angryNimbusState.VelocityPx * AngryNimbusPixel;
         var collision = MoveAndCollide(motion);
@@ -223,6 +243,9 @@ public partial class Enemy
     {
         _angryNimbusState = default;
         _angryNimbusTickAccumulator = 0f;
+        AngryNimbusAmbientSoundRollOverride = -1;
+        AngryNimbusAmbientSoundCount = 0;
+        AngryNimbusLastAmbientSoundStyle = 0;
     }
 
     public void SetAngryNimbusVelocityForTest(Vector3 velocityPx) =>

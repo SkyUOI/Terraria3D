@@ -36,6 +36,7 @@ public partial class Enemy
         public float Ai3; // 3 dormant, 4 waking, 0 active, 1 weave, 2 charge
         public float RotationRadians;
         public float SpriteDirection;
+        public int FacingSign; // vanilla direction retained across dead/inactive target
         public Vector3 VelocityPx;
         public bool SpawnWaterSphere;
         public bool PlayCastSound;
@@ -64,6 +65,7 @@ public partial class Enemy
         {
             Ai3 = 3f,
             SpriteDirection = 1f,
+            FacingSign = 0,
         };
         _waterBoltMimicTickAccumulator = 0f;
         _waterBoltMimicJustHit = false;
@@ -71,11 +73,22 @@ public partial class Enemy
         WaterBoltMimicCastSoundCount = 0;
         IsFlying = true;
         CollisionMask = 0; // vanilla noGravity + noTileCollide
+        DamageImmune = false;
         if (Ai != null)
         {
             Ai.SetPhysicsProcess(false);
             Ai.SetProcess(false);
         }
+    }
+
+    private void SyncWaterBoltMimicKnockback()
+    {
+        if (Health == null) return;
+        // Vanilla AI_010 type 694: knockBackResist 0 dormant (ai[3]==3),
+        // 1 during wake (ai[3]==4), 0.2 active; Health stores 1 - knockBackResist.
+        float kbResist = _waterBoltMimicState.Ai3 == 3f ? 0f
+            : _waterBoltMimicState.Ai3 == 4f ? 1f : 0.2f;
+        Health.KnockbackResistance = 1f - kbResist;
     }
 
     private static float AccelerateComponent(float current, float target, float accel)
@@ -95,6 +108,10 @@ public partial class Enemy
 
         if (state.Ai3 != 3f)
             state.Ai1 += 1f;
+        if (targetValid && Mathf.Abs(toTargetPx.X) > 0.0001f)
+            state.FacingSign = toTargetPx.X >= 0f ? 1 : -1;
+        else if (state.FacingSign == 0)
+            state.FacingSign = 1;
 
         if (state.Ai3 == 3f)
         {
@@ -180,11 +197,13 @@ public partial class Enemy
         }
 
         Vector3 desired = distance > 0.0001f ? toTargetPx / distance * speed : Vector3.Zero;
-        if (!targetValid)
-            desired = new Vector3(state.SpriteDirection * speed * 0.5f, 0f, 0f);
         Vector3 savedDesired = desired;
         if (flag18)
             desired = -desired;
+        // Vanilla dead/inactive target override happens after flag18 reversal:
+        // desired = (direction*num145/2, +num145/2 up in Godot Y-up).
+        if (!targetValid)
+            desired = new Vector3(state.FacingSign * speed * 0.5f, speed * 0.5f, 0f);
 
         if (flag14)
         {
@@ -215,12 +234,13 @@ public partial class Enemy
             if (savedDesired.X > 0f)
             {
                 state.SpriteDirection = 1f; // vanilla flag13 (type 694) flips spriteDirection
-                state.RotationRadians = Mathf.Atan2(-savedDesired.Y, savedDesired.X);
+                state.RotationRadians = Mathf.Atan2(0f - savedDesired.Y, savedDesired.X);
             }
             else if (savedDesired.X < 0f)
             {
                 state.SpriteDirection = -1f;
-                state.RotationRadians = Mathf.Atan2(-savedDesired.Y, savedDesired.X);
+                state.RotationRadians = Mathf.Atan2(0f - savedDesired.Y, savedDesired.X) +
+                    Mathf.Pi;
             }
         }
 
@@ -304,8 +324,11 @@ public partial class Enemy
             if (IsDead) return;
             StepWaterBoltMimicRuntimeTick();
             GlobalPosition += _waterBoltMimicState.VelocityPx * WaterBoltMimicPixel;
+            DamageImmune = false;
+            SyncWaterBoltMimicKnockback();
         }
-        DamageImmune = _waterBoltMimicState.Ai3 == 4f;
+        DamageImmune = false;
+        SyncWaterBoltMimicKnockback();
     }
 
     private void StepWaterBoltMimicRuntimeTick()
@@ -341,7 +364,8 @@ public partial class Enemy
                 WaterBoltMimicWaterSpheresSpawned++;
             }
         }
-        DamageImmune = _waterBoltMimicState.Ai3 == 4f;
+        DamageImmune = false;
+        SyncWaterBoltMimicKnockback();
     }
 
     public void ResetWaterBoltMimicStateForTest(bool dormant, float ai1, float ai2)
@@ -358,6 +382,7 @@ public partial class Enemy
         WaterBoltMimicWaterSpheresSpawned = 0;
         WaterBoltMimicCastSoundCount = 0;
         DamageImmune = false;
+        SyncWaterBoltMimicKnockback();
     }
 
     public void TriggerWaterBoltMimicHitForTest() => _waterBoltMimicJustHit = true;

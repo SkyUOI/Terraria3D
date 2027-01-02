@@ -69,6 +69,8 @@ func test_cursed_skull_ai010_flight_and_boost() -> void:
 	var velocity: Vector3 = skull.CursedSkullVelocityPxPerTick
 	assert_float(float(velocity.x)).override_failure_message(
 		"Far-range acceleration should be 0.3 px/tick").is_equal_approx(0.3, 0.0001)
+	assert_int(int(skull.CursedSkullSpriteDirection)).is_equal(-1)
+	assert_float(float(skull.CursedSkullRotationRadians)).is_equal_approx(0.0, 0.01)
 	assert_float(float(skull.global_position.x) - start_x).is_equal_approx(0.3 * 0.03125, 0.0001)
 
 	# Boost window (>600 ticks) with target within 250 px uses speed 4 / accel 0.088.

@@ -81,6 +81,13 @@ func test_giant_cursed_skull_charge_timer_and_shadowflames() -> void:
 	var projectiles := get_tree().get_nodes_in_group("boss_projectile")
 	assert_int(projectiles.size()).override_failure_message(
 		"Charge shot should spawn a hostile BossHazardProjectile").is_equal(1)
+	if projectiles.size() == 1:
+		var shot = projectiles[0]
+		var shot_velocity: Vector3 = shot.Velocity
+		assert_float(shot_velocity.length()).override_failure_message(
+			"Projectile 299 extraUpdates=2 must move 18 px/tick => 33.75 wu/s").is_equal_approx(33.75, 0.05)
+		assert_float(float(shot.LifeSeconds)).override_failure_message(
+			"Projectile 299 default timeLeft 3600 should live 60 seconds").is_equal_approx(60.0, 0.001)
 
 	# Charge ends at >40 without resetting ai[2].
 	skull.AdvanceCursedSkullForTest(21)

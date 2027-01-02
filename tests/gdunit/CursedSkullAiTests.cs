@@ -122,4 +122,38 @@ public partial class CursedSkullAiTests
         AssertFloat(far.ChargeMode).IsEqual(0f);
         AssertBool(far.FireShadowflames).IsFalse();
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void RotationSpriteDirectionDeadFallbackAndShadowflameSpeedMatchVanilla()
+    {
+        // Right target: vanilla spriteDirection = -1, rotation 0.
+        var right = Enemy.StepCursedSkullState(new Enemy.CursedSkullState(),
+            new Vector3(300f, 0f, 0f));
+        AssertInt(right.SpriteDirection).IsEqual(-1);
+        AssertInt(right.FacingSign).IsEqual(1);
+        AssertFloat(right.RotationRadians).IsEqualApprox(0f, 0.0001f);
+
+        // Left target: spriteDirection = 1, rotation atan2 + PI = 2*PI.
+        var left = Enemy.StepCursedSkullState(new Enemy.CursedSkullState(),
+            new Vector3(-300f, 0f, 0f));
+        AssertInt(left.SpriteDirection).IsEqual(1);
+        AssertInt(left.FacingSign).IsEqual(-1);
+        AssertFloat(left.RotationRadians).IsEqualApprox(2f * Mathf.Pi, 0.0001f);
+        AssertFloat(left.VelocityPxPerTick.X).IsLess(0f);
+
+        // Dead player: rotation uses saved target direction, steering uses
+        // (direction*speed/2, +speed/2) fallback at the 300px bracket accel 0.1.
+        var dead = Enemy.StepCursedSkullState(new Enemy.CursedSkullState(),
+            new Vector3(300f, 0f, 0f), giantCursedSkull: false, targetDead: true);
+        AssertInt(dead.SpriteDirection).IsEqual(-1);
+        AssertFloat(dead.RotationRadians).IsEqualApprox(0f, 0.0001f);
+        AssertFloat(dead.VelocityPxPerTick.X).IsEqualApprox(0.1f, 0.0001f);
+        AssertFloat(dead.VelocityPxPerTick.Y).IsEqualApprox(0.1f, 0.0001f);
+
+        // Projectile 299 extraUpdates=2: 6 px/update * 3 updates = 18 px/tick;
+        // default projectile timeLeft 3600 ticks = 60 seconds.
+        AssertFloat(Enemy.GiantCursedSkullShadowflameEffectiveSpeedPx).IsEqual(18f);
+        AssertFloat(Enemy.GiantCursedSkullShadowflameLifeSeconds).IsEqual(60f);
+    }
 }

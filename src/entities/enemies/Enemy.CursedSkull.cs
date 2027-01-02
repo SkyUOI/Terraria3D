@@ -20,6 +20,11 @@ public partial class Enemy
     public const float GiantCursedSkullChargeStartTicks = 120f;
     public const float GiantCursedSkullChargeEndTicks = 40f;
     public const float GiantCursedSkullChargeFireTick = 20f;
+    public const int GiantCursedSkullShadowflameExtraUpdates = 2;
+    public const float GiantCursedSkullShadowflameSpeedPxPerUpdate = 6f;
+    public const float GiantCursedSkullShadowflameEffectiveSpeedPx =
+        GiantCursedSkullShadowflameSpeedPxPerUpdate * (GiantCursedSkullShadowflameExtraUpdates + 1);
+    public const float GiantCursedSkullShadowflameLifeSeconds = 60f;
 
     public struct CursedSkullState
     {
@@ -29,6 +34,9 @@ public partial class Enemy
         public float ChargeMode;            // NPC 289 vanilla ai[3] (0 idle, 1 charging)
         public bool FireShadowflames;        // projectile 299 spawn event for this tick
         public Vector3 VelocityPxPerTick;   // vanilla velocity in pixels/tick (X, Y vertical, Z depth)
+        public int FacingSign;              // vanilla direction (1 right, -1 left)
+        public int SpriteDirection;         // vanilla spriteDirection
+        public float RotationRadians;       // vanilla rotation (screen-space radians)
     }
 
     private bool _cursedSkullActive;
@@ -44,6 +52,9 @@ public partial class Enemy
     public float GiantCursedSkullChargeMode => _cursedSkullState.ChargeMode;
     public int GiantCursedSkullShadowflamesSpawned { get; private set; }
     public Vector3 CursedSkullVelocityPxPerTick => _cursedSkullState.VelocityPxPerTick;
+    public int CursedSkullFacingSign => _cursedSkullState.FacingSign;
+    public int CursedSkullSpriteDirection => _cursedSkullState.SpriteDirection;
+    public float CursedSkullRotationRadians => _cursedSkullState.RotationRadians;
 
     private void ConfigureCursedSkull()
     {
@@ -73,13 +84,17 @@ public partial class Enemy
     /// target center minus self center in vanilla pixel units.
     /// </summary>
     internal static CursedSkullState StepCursedSkullState(CursedSkullState state, Vector3 toTargetPx,
-        bool giantCursedSkull = false)
+        bool giantCursedSkull = false, bool targetDead = false)
     {
         float distance = toTargetPx.Length();
         float speed = 1f;
         float accel = 0.011f;
 
         state.FireShadowflames = false;
+        if (Mathf.Abs(toTargetPx.X) > 0.0001f)
+            state.FacingSign = toTargetPx.X >= 0f ? 1 : -1;
+        else if (state.FacingSign == 0)
+            state.FacingSign = 1;
         state.Timer += 1f;
         bool boosted = state.Timer > CursedSkullBoostStartTicks;
         if (boosted)
@@ -121,10 +136,28 @@ public partial class Enemy
         }
 
         Vector3 targetVelocity = distance > 0.0001f ? toTargetPx / distance * speed : Vector3.Zero;
+        // Vanilla saves num154/num155 (normal target velocity) before the dead
+        // player fallback; rotation/spriteDirection use that saved direction.
+        Vector3 savedTarget = targetVelocity;
+        if (targetDead)
+            targetVelocity = new Vector3(state.FacingSign * speed * 0.5f, speed * 0.5f, 0f);
         state.VelocityPxPerTick = new Vector3(
             AccelerateCursedSkullComponent(state.VelocityPxPerTick.X, targetVelocity.X, accel),
             AccelerateCursedSkullComponent(state.VelocityPxPerTick.Y, targetVelocity.Y, accel),
             AccelerateCursedSkullComponent(state.VelocityPxPerTick.Z, targetVelocity.Z, accel));
+
+        // Vanilla rotation 18548-18560 (flag13 false for 34/289, flag14 false for
+        // these types): right target -> spriteDirection -1, left -> +1, +PI.
+        if (savedTarget.X > 0f)
+        {
+            state.SpriteDirection = -1;
+            state.RotationRadians = Mathf.Atan2(0f - savedTarget.Y, savedTarget.X);
+        }
+        else if (savedTarget.X < 0f)
+        {
+            state.SpriteDirection = 1;
+            state.RotationRadians = Mathf.Atan2(0f - savedTarget.Y, savedTarget.X) + Mathf.Pi;
+        }
 
         // NPC.cs 18557-18605 type == 289: charge cycle within 500 px, firing
         // Projectile 299 Shadowflames at ai[2] == 20 while ai[3] == 1.
@@ -162,7 +195,7 @@ public partial class Enemy
     {
         if (!_cursedSkullActive || IsDead || dt <= 0f) return;
         Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead)
+        if (target == null || !GodotObject.IsInstanceValid(target))
             return;
 
         _cursedSkullTickAccumulator += dt * 60f;
@@ -179,7 +212,8 @@ public partial class Enemy
         Vector3 targetCenter = target.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 center = GlobalPosition + Vector3.Up * 0.6f;
         Vector3 toTargetPx = (targetCenter - center) / CursedSkullPixel;
-        _cursedSkullState = StepCursedSkullState(_cursedSkullState, toTargetPx, _giantCursedSkull);
+        _cursedSkullState = StepCursedSkullState(_cursedSkullState, toTargetPx, _giantCursedSkull,
+            targetDead: target.IsDead);
         if (_cursedSkullState.FireShadowflames)
             SpawnGiantCursedSkullShadowflame(target, center);
         GlobalPosition += _cursedSkullState.VelocityPxPerTick * CursedSkullPixel;
@@ -191,16 +225,17 @@ public partial class Enemy
         if (spawner == null) return;
         Vector3 toTarget = target.GlobalPosition + Vector3.Up * 0.8f - center;
         Vector3 direction = toTarget.LengthSquared() > 0.000001f ? toTarget.Normalized() : Vector3.Forward;
-        // Projectile 299: damage 25, speed 6 px/tick, extraUpdates=2 (12 px/tick), tileCollide false.
+        // Projectile 299: damage 25, velocity 6 px per update, extraUpdates=2
+        // (3 updates/tick => 18 px/tick effective), timeLeft 3600 (60s), tileCollide false.
         // Mapped to a straight purple BossHazardProjectile (generic hazard; piercing/Cursed
         // Inferno buff/vanilla dust are not modeled).
         var shot = spawner.SpawnHostileProjectile(
             center,
-            direction * (6f * 2f * CursedSkullPixel * 60f),
+            direction * (GiantCursedSkullShadowflameEffectiveSpeedPx * CursedSkullPixel * 60f),
             new Color(0.72f, 0.25f, 1f),
             25,
             0.42f,
-            4f,
+            GiantCursedSkullShadowflameLifeSeconds,
             target,
             "",
             1,
@@ -238,7 +273,7 @@ public partial class Enemy
     {
         if (!_cursedSkullActive) return;
         Player? target = Player;
-        if (target == null || !GodotObject.IsInstanceValid(target) || target.IsDead) return;
+        if (target == null || !GodotObject.IsInstanceValid(target)) return;
         for (int i = 0; i < Mathf.Max(0, ticks); i++)
         {
             if (IsDead) return;

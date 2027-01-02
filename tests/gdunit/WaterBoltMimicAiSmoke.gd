@@ -63,15 +63,24 @@ func test_water_bolt_mimic_ai010_dormant_wake_and_water_sphere_summon() -> void:
 		assert_str(str(sprite.SpriteName)).is_equal("NPC_694")
 		assert_int(int(sprite.TotalFrames)).is_equal(30)
 
-	# Spawns dormant ai[3]==3; receives hit -> ai[3]=4 invulnerable for 80 ticks -> active.
+	# Spawns dormant ai[3]==3; receives hit -> ai[3]=4 for 80 ticks -> active.
+	# Vanilla AI_010 18424-18454: dormant/wake early-return before dontTakeDamage and
+	# set knockBackResist 0 / 1; active sets knockBackResist 0.2 and immunity false.
+	var health_node = mimic.get_node("Health")
 	assert_float(float(mimic.WaterBoltMimicAi3)).override_failure_message(
 		"Water Bolt Mimic must spawn dormant with ai[3]=3").is_equal(3.0)
 	assert_bool(bool(mimic.DamageImmune)).is_false()
+	# Dormant AI_010 tick applies knockBackResist 0 (resistance 1).
+	mimic.AdvanceWaterBoltMimicForTest(1)
+	assert_float(float(health_node.KnockbackResistance)).override_failure_message(
+		"Dormant knockBackResist 0 => resistance 1").is_equal_approx(1.0, 0.001)
 	mimic.TriggerWaterBoltMimicHitForTest()
 	mimic.AdvanceWaterBoltMimicForTest(1)
 	assert_float(float(mimic.WaterBoltMimicAi3)).is_equal(4.0)
 	assert_bool(bool(mimic.DamageImmune)).override_failure_message(
-		"Waking state ai[3]=4 must be damage immune").is_true()
+		"Vanilla waking ai[3]=4 early-return is not damage immune").is_false()
+	assert_float(float(health_node.KnockbackResistance)).override_failure_message(
+		"Waking knockBackResist 1 => resistance 0").is_equal_approx(0.0, 0.001)
 	assert_float(mimic.WaterBoltMimicVelocityPx.length()).is_equal(0.0)
 	mimic.AdvanceWaterBoltMimicForTest(80)
 	assert_float(float(mimic.WaterBoltMimicAi1)).is_equal_approx(80.0, 0.001)
@@ -81,6 +90,8 @@ func test_water_bolt_mimic_ai010_dormant_wake_and_water_sphere_summon() -> void:
 		"After 80 wake ticks ai[3] should become active 0").is_equal(0.0)
 	assert_float(float(mimic.WaterBoltMimicAi1)).is_equal(0.0)
 	assert_bool(bool(mimic.DamageImmune)).is_false()
+	assert_float(float(health_node.KnockbackResistance)).override_failure_message(
+		"Active knockBackResist 0.2 => resistance 0.8").is_equal_approx(0.8, 0.001)
 
 	# Player 400 px from attack center (+10 px down): only flag20 path -> ai3=1 at tick 121.
 	player.global_position = mimic.global_position + Vector3(12.5, -1.1625, 0.0)
@@ -97,6 +108,12 @@ func test_water_bolt_mimic_ai010_dormant_wake_and_water_sphere_summon() -> void:
 		"ai[2]==17 must spawn one NPC 33 WaterSphere").is_equal(1)
 	assert_int(int(mimic.WaterBoltMimicCastSoundCount)).override_failure_message(
 		"ai[2]==17 should play Item_8 cast sound").is_equal(1)
+	var sphere_count := 0
+	for enemy in get_tree().get_nodes_in_group("enemy"):
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and str(enemy.TypeId) == "WaterSphere":
+			sphere_count += 1
+	assert_int(sphere_count).override_failure_message(
+		"ai[2]==17 must spawn exactly one WaterSphere (vanilla NewNPC 33)").is_equal(1)
 	var sphere: Node = _find_enemy("WaterSphere")
 	assert_object(sphere).override_failure_message(
 		"Water Bolt Mimic should spawn a WaterSphere enemy").is_not_null()

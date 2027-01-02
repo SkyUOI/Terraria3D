@@ -154,4 +154,25 @@ public partial class WaterBoltMimicAiTests
         AssertFloat(endCharge.Ai2).IsEqual(-300f);
         AssertFloat(endCharge.Ai3).IsEqual(0f);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void LeftRotationDeadFallbackAndFacingRetentionMatchVanilla()
+    {
+        // Left target: spriteDirection -1 (flag13 flipped) and +PI rotation.
+        var left = Step(ActiveState(), new Vector3(-100f, 0f, 0f));
+        AssertFloat(left.SpriteDirection).IsEqual(-1f);
+        AssertFloat(left.RotationRadians).IsEqualApprox(2f * Mathf.Pi, 0.0001f);
+        AssertInt(left.FacingSign).IsEqual(-1);
+
+        // Invalid/dead target after flag18 ordering: fallback is
+        // (FacingSign * speed/2, +speed/2 Godot-up) with default speed 1.
+        var dead = new Enemy.WaterBoltMimicState { Ai3 = 0f, FacingSign = -1 };
+        dead = Enemy.StepWaterBoltMimicState(dead, Vector3.Zero, Vector3.Zero,
+            targetValid: false, justHit: false, chooseChargeBranch: false);
+        AssertFloat(dead.Ai1).IsEqual(-60f); // <100px branch sets retreat timer
+        AssertFloat(dead.VelocityPx.X).IsEqualApprox(-0.011f, 0.0001f);
+        AssertFloat(dead.VelocityPx.Y).IsEqualApprox(0.011f, 0.0001f);
+        AssertInt(dead.FacingSign).IsEqual(-1);
+    }
 }

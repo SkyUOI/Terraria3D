@@ -73,9 +73,34 @@ internal static class DropVisual
     public static Texture2D? Icon(string id) =>
         Model(id)?.GetMeta("inventory_icon").As<Texture2D>();
 
+    private static bool TryResolveTerrainBlockId(string id, out string blockId)
+    {
+        blockId = string.Empty;
+        if (string.IsNullOrEmpty(id) ||
+            id.EndsWith("Ore", StringComparison.Ordinal) ||
+            id is "Hellstone" or "Meteorite" or "Obsidian" or "Wood" or "Cactus" or "Cobweb" or "DontStarveShaderItem")
+        {
+            return false;
+        }
+        string? resolved = Blocks.BlockIdFromItem(id) ?? (id == "IceBlock" ? "Ice" : null);
+        if (string.IsNullOrEmpty(resolved)) return false;
+        blockId = resolved;
+        return true;
+    }
+
+    private static Texture2D? ResolveDropIcon(string id) =>
+        ItemArt.Icon(id) ?? Model(id)?.GetMeta("inventory_icon").As<Texture2D>();
+
     public static MeshInstance3D Create(string id)
     {
         var visual = new MeshInstance3D { Name = "DropVisual" };
+        if (TryResolveTerrainBlockId(id, out string blockId) &&
+            BlockPalette.GetOrCreateBlockDropMesh(blockId, id, ResolveDropIcon(id), out float blockScale) is { } blockMesh)
+        {
+            visual.Mesh = blockMesh;
+            visual.Scale = Vector3.One * blockScale;
+            return visual;
+        }
         if (Model(id) is { } mesh)
         {
             var bounds = mesh.GetAabb();
@@ -83,6 +108,7 @@ internal static class DropVisual
             float scale = Mathf.Min(0.0625f, 0.45f / bounds.Size[(int)bounds.Size.MaxAxisIndex()]);
             visual.Mesh = mesh;
             visual.Scale = Vector3.One * scale;
+            BlockPalette.ApplyVoxelDropLighting(visual, mesh);
             return visual;
         }
         if (ItemArt.Icon(id) is not { } icon)

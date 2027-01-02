@@ -37,6 +37,11 @@ public partial class DungeonSpiritAiTests
         zero = Enemy.StepDungeonSpiritState(zero, Vector3.Zero);
         AssertFloat(zero.VelocityPx.X).IsEqualApprox(300f / 101f, 0.0001f);
         AssertFloat(zero.VelocityPx.Y).IsEqual(0f);
+
+        // Vanilla AI_056 dust constants (NPC.cs 27593-27597): id 180,
+        // scale 1.3, noGravity with velocity damped to 0.1.
+        AssertInt(Enemy.DungeonSpiritDustId).IsEqual(180);
+        AssertFloat(Enemy.DungeonSpiritDustScale).IsEqual(1.3f);
     }
 
     [TestCase]

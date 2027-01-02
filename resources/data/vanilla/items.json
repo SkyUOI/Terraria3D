@@ -5240,8 +5240,10 @@
       "category": "Consumable",
       "maxStack": 30,
       "isConsumable": true,
-      "tooltip": "Restores 20 life",
-      "healthBonus": 20,
+      "tooltip": "Improves natural healing for a short time",
+      "healAmount": 80,
+      "buffOnUse": "Honey",
+      "buffDuration": 15,
       "icon": "Item_1134",
       "price": 40,
       "researchCount": 30,
@@ -16240,6 +16242,7 @@
       "displayName": "Football",
       "category": "Weapon",
       "maxStack": 1,
+      "isConsumable": true,
       "icon": "Item_4743",
       "price": 20,
       "useSound": "Item_1"
@@ -32114,19 +32117,23 @@
       "displayName": "Paper Airplane",
       "category": "Weapon",
       "maxStack": 1,
+      "isConsumable": true,
       "damage": 4,
       "knockBack": 2,
       "icon": "Item_4343",
-      "price": 5000
+      "price": 5000,
+      "useSound": "Item_1"
     },
     "PaperAirplaneB": {
       "displayName": "White Paper Airplane",
       "category": "Weapon",
       "maxStack": 1,
+      "isConsumable": true,
       "damage": 4,
       "knockBack": 2,
       "icon": "Item_4344",
-      "price": 5000
+      "price": 5000,
+      "useSound": "Item_1"
     },
     "PapyrusScarab": {
       "displayName": "Papyrus Scarab",
@@ -36217,8 +36224,10 @@
       "displayName": "Release Doves",
       "category": "Material",
       "maxStack": 999,
+      "isConsumable": true,
       "icon": "Item_4682",
-      "price": 100
+      "price": 100,
+      "useSound": "Item_1"
     },
     "ReleaseLantern": {
       "displayName": "Release Lantern",

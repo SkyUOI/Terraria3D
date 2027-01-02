@@ -288,6 +288,21 @@ public partial class Player
             TryBeginRecallItemUse(selected.ItemId);
             return;
         }
+        if (selected.ItemId is "PaperAirplaneA" or "PaperAirplaneB")
+        {
+            TryThrowPaperAirplane(selected.ItemId!);
+            return;
+        }
+        if (selected.ItemId == "Football")
+        {
+            TryThrowFootball();
+            return;
+        }
+        if (selected.ItemId == "ReleaseDoves")
+        {
+            TryThrowReleaseDoves();
+            return;
+        }
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);
@@ -1378,6 +1393,11 @@ public partial class Player
                     PlayItemUseOrSound(selectedId, "Item_3");
                     Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 }
+                return;
+            }
+            if (selected.ItemId == "BottledHoney")
+            {
+                TryUseBottledHoney();
                 return;
             }
             if (type.HealAmount > 0)

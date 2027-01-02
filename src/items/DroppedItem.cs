@@ -338,6 +338,7 @@ public partial class DroppedItem : RigidBody3D
 
     public override void _Process(double delta)
     {
+        if (IsQueuedForDeletion()) return;
         float dt = (float)delta;
         _age += dt;
         UpdateShimmer(dt);
@@ -360,7 +361,8 @@ public partial class DroppedItem : RigidBody3D
         // Vanilla Player.GrabItems: collect on body contact (CollectRadius), magnetically pull
         // within EffectivePickupRadius when the target can accept the item.
         bool pulledThisFrame = false;
-        if (_canPickup && Target != null && GodotObject.IsInstanceValid(Target) && CanTargetAccept())
+        if (_canPickup && Target != null && GodotObject.IsInstanceValid(Target) &&
+            Target.CanAcceptItemFromWorld(ItemId) && CanTargetAccept())
         {
             Vector3 targetCenter = Target.GlobalPosition + Vector3.Up * 0.6f;
             float grabRadius = EffectivePickupRadius;
@@ -518,7 +520,8 @@ public partial class DroppedItem : RigidBody3D
 
     private void TryPickup()
     {
-        if (Target == null || string.IsNullOrEmpty(ItemId)) return;
+        if (Target == null || string.IsNullOrEmpty(ItemId) || IsQueuedForDeletion()) return;
+        if (!Target.CanAcceptItemFromWorld(ItemId)) return;
         if (ItemId == "DD2EnergyCrystal" &&
             (GetTree()?.CurrentScene as Main)?.WorldEvents?.ActiveInvasion != "OldOnesArmy")
         {
@@ -542,6 +545,7 @@ public partial class DroppedItem : RigidBody3D
             Target.NotifyItemPickup(ItemId, beforeAmount, PrefixId);
         if (leftover <= 0)
         {
+            _canPickup = false;
             NotifyNetworkRemoved();
             QueueFree();
         }

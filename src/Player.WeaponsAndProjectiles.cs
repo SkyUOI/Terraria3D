@@ -856,6 +856,7 @@ public partial class Player
 
     public bool UseAlternateItem()
     {
+        if (ToggleEncumberingStoneSelected()) return true;
         if (Inventory.SelectedItem?.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
             "ShellphoneHell" or "ShellphoneDummy")
             return TryCycleShellphoneSelected();
@@ -1260,6 +1261,13 @@ public partial class Player
         if (bestItemId == "StrangeBrew")
         {
             ApplyStrangeBrewEffect();
+            PlayItemUseOrSound(bestItemId, "Item_3");
+            return true;
+        }
+        if (bestItemId == "BottledHoney")
+        {
+            ApplyBottledHoneyEffect();
+            BottledHoneyUsesForTest++;
             PlayItemUseOrSound(bestItemId, "Item_3");
             return true;
         }

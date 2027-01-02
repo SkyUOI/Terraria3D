@@ -183,6 +183,48 @@ public partial class TreeGrowthSystem : Node
 
     public bool GrowSaplingForTest(Vector3I cell) => ProcessSaplingAtForTest(cell, force: true);
 
+    /// <summary>
+    /// Vanilla WorldGen.AttemptToGrowTreeFromSapling / TryGrowingTreeByType called by
+    /// Fertilizer (Projectile 1019, addon 0) and Super Fertilizer (Projectile 1051,
+    /// addon 15). ignoreWalls matches vanilla's ignoreWalls:true from the projectile path.
+    /// </summary>
+    public bool TryInstantGrowSapling(VoxelTool tool, Vector3I cell, int treeHeightAddon, bool ignoreWalls)
+    {
+        var main = MainScene;
+        if (main?.Terrain == null || main.Network is { IsClient: true }) return false;
+        int model = (int)tool.GetVoxel(cell);
+        if (!SaplingRules.TryGetProfileForModel(model, out var profile))
+        {
+            _saplings.Remove(cell);
+            _dueTicks.Remove(cell);
+            return false;
+        }
+        int groundModel = (int)tool.GetVoxel(cell + Vector3I.Down);
+        if (groundModel <= 0 || !Blocks.IsFullSolidModel(groundModel)) return false;
+        int groundTile = Blocks.TileId(Blocks.Id(groundModel));
+        if (profile.TileId == SaplingRules.SaplingsTileId &&
+            !SaplingRules.GroundMatches(profile, groundTile))
+            return false;
+        int height = SaplingRules.DeterministicTreeHeight(profile, cell, WorldPlan.Seed,
+            Math.Max(0, treeHeightAddon));
+        TotalGrowthAttempts++;
+        if (!CanGrowAt(main, tool, cell, profile, height, ignoreWalls) ||
+            !GrowTreeAt(main, tool, cell, profile, height))
+        {
+            LastGrowthFailureReason = string.IsNullOrEmpty(LastGrowthFailureReason)
+                ? "instant-growth-failed" : LastGrowthFailureReason;
+            return false;
+        }
+        return true;
+    }
+
+    public bool TryInstantGrowSaplingForTest(Vector3I cell, int treeHeightAddon = 0, bool ignoreWalls = true)
+    {
+        if (MainScene?.Terrain == null) return false;
+        using var tool = MainScene.Terrain.GetVoxelTool();
+        return tool != null && TryInstantGrowSapling(tool, cell, treeHeightAddon, ignoreWalls);
+    }
+
     private void StepWorldTick()
     {
         if (MainScene?.Terrain == null) return;
@@ -254,7 +296,8 @@ public partial class TreeGrowthSystem : Node
         return true;
     }
 
-    private bool CanGrowAt(Main main, VoxelTool tool, Vector3I cell, SaplingProfile profile, int height)
+    private bool CanGrowAt(Main main, VoxelTool tool, Vector3I cell, SaplingProfile profile, int height,
+        bool ignoreWalls = false)
     {
         LastGrowthFailureReason = string.Empty;
         int groundModel = (int)tool.GetVoxel(cell + Vector3I.Down);
@@ -274,7 +317,7 @@ public partial class TreeGrowthSystem : Node
             LastGrowthFailureReason = "not-underground";
             return false;
         }
-        if (!WallMatches(main, cell, profile))
+        if (!ignoreWalls && !WallMatches(main, cell, profile))
         {
             LastGrowthFailureReason = "wall";
             return false;

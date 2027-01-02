@@ -319,6 +319,10 @@ public partial class Player
         // Guide books are inventory-effect items toggled by right-click; left use does nothing.
         if (selected.ItemId != null && IsGuideBookItem(selected.ItemId))
             return;
+        // Vanilla Fertilizer (5438) / Super Fertilizer (5518) are Material entries in this
+        // registry, so route their consumable sapling-growth throws before category dispatch.
+        if (selected.ItemId != null && TryUseFertilizer(selected.ItemId))
+            return;
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
         float prefixSpeed = selectedPrefix?.SpeedBonus ?? 0f;
         int baseDamage = ComputeSelectedWeaponBaseDamage(type);

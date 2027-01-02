@@ -14,6 +14,9 @@ namespace Terraria3D.items;
 ///   (12f 210, 12f 881, 20f 882, 3f 883, 14f 884, 10f 885, 8f 886, 3f 887,
 ///   36f 888, 11f 889, 12f 890, 15f 891, 6f 892, 4f 893, 8f 894, 6f 895,
 ///   14f 899, 14f 900, 12f 934).
+/// - Old One's Army pet eggs: Item 3855 DD2PetGato -> Projectile 703 (8f, 56px),
+///   Item 3856 DD2PetGhost -> Projectile 702 (4f, 60px, cyan light),
+///   Item 3857 DD2PetDragon -> Projectile 701 (3f, 40px); Buff 200/201/202.
 /// Modes follow vanilla AI families in 3D: ground followers (AI_026), hovering
 /// followers (AI_124) and multisegment trailing pets (AI_174, one sprite per
 /// segment frame). Followers live near the player and disappear when removed.
@@ -107,6 +110,13 @@ public partial class SpecialEquipmentController
         new("CompanionCube", 653, 1, 34f, VanillaPetMode.Hover, 0.95f, 1.10f, 1f, 9.2f),
         // Item 4605 Bedazzled Nectar -> Projectile 817 Glittery Butterfly (Buff 260), 18 frames.
         new("BedazzledNectar", 817, 18, 32f, VanillaPetMode.Hover, -0.55f, 1.95f, 12f, 9.5f),
+        // Old One's Army pet eggs (Item.cs cases 3855..3857 -> Projectile AI_144, Buffs 200..202).
+        // Item 3855 Gato Egg -> Projectile 703 Gato (8 frames, 32x56 each).
+        new("DD2PetGato", 703, 8, 56f, VanillaPetMode.Hover, -1.55f, 1.15f, 10f, 9.8f),
+        // Item 3856 Creeper Egg -> Projectile 702 Creeper/Ghost (4 frames, 38x60 each).
+        new("DD2PetGhost", 702, 4, 60f, VanillaPetMode.Hover, 0.10f, 2.05f, 8f, 10.1f, true),
+        // Item 3857 Dragon Egg -> Projectile 701 Dragon (3 frames, 44x40 each).
+        new("DD2PetDragon", 701, 3, 40f, VanillaPetMode.Hover, 1.75f, 1.15f, 8f, 10.4f),
     ];
 
     private void SetupVanillaPets()

@@ -73,7 +73,7 @@ func test_all_vanity_pet_items_activate_authentic_sprites_light_and_hide() -> vo
 	var world: Node = holder[0]
 	var player: CharacterBody3D = holder[1]
 	var spec = player.SpecialEquip
-	assert_int(int(spec.VanillaPetCountForTest)).is_equal(31)
+	assert_int(int(spec.VanillaPetCountForTest)).is_equal(34)
 	for item_id in PET_CASES:
 		var row: Dictionary = PET_CASES[item_id]
 		assert_bool(ResourceLoader.exists("res://resources/images/%s.png" % str(row["sprite"]))).override_failure_message(

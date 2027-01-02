@@ -283,25 +283,9 @@ public partial class Player
             TryUseRodOfDiscord();
             return;
         }
-        if (selected.ItemId == "CellPhone")
+        if (IsRecallItemId(selected.ItemId))
         {
-            UseCellPhoneTeleport();
-            return;
-        }
-        if (selected.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
-            "ShellphoneHell" or "ShellphoneDummy")
-        {
-            UseShellphoneTeleport(selected.ItemId);
-            return;
-        }
-        if (selected.ItemId == "MagicConch")
-        {
-            UseMagicConch();
-            return;
-        }
-        if (selected.ItemId == "DemonConch")
-        {
-            UseDemonConch();
+            TryBeginRecallItemUse(selected.ItemId);
             return;
         }
         var selectedPrefix = ItemPrefix.Get(selected.PrefixId);
@@ -1336,12 +1320,6 @@ public partial class Player
                 ThrowAffectionPotion(selected.ItemId);
                 Inventory.RemoveItem(Inventory.SelectedIndex, 1);
                 _useCooldown = Mathf.Max(_useCooldown, 15f / 60f);
-                return;
-            }
-            if (selected.ItemId == "MagicMirror")
-            {
-                PrepareSpawn();
-                Enable = true;
                 return;
             }
             if (selected.ItemId == "RecallPotion")

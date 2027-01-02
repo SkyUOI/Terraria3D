@@ -795,6 +795,7 @@ public partial class Player : CharacterBody3D, IDamageable
 
     public void PrepareSpawn()
     {
+        if (!_recallTeleportInProgress) CancelPendingRecallItemUse();
         CancelPendingPotionUse();
         StopPettingAnimal();
         SetGravityFlipped(false);
@@ -832,8 +833,16 @@ public partial class Player : CharacterBody3D, IDamageable
         if (_useCooldown > 0f) _useCooldown = Math.Max(0f, _useCooldown - dt);
         TickClockworkAssaultRifle(dt);
         TickBiomeChestWeapons(dt);
-        if (IsDead) CancelPendingPotionUse();
-        else AdvancePendingPotionUse(dt);
+        if (IsDead)
+        {
+            CancelPendingPotionUse();
+            CancelPendingRecallItemUse();
+        }
+        else
+        {
+            AdvancePendingPotionUse(dt);
+            AdvancePendingRecallItemUse(dt);
+        }
         if (_shieldParryTicks > 0) _shieldParryTicks--;
         if (ShieldRaised && (Inventory.SelectedItem?.ItemId != "DD2SquireDemonSword" ||
             !Equipment.HasRaisableShield || (_mainGameUi != null && _mainGameUi.BlocksWorldInput)))

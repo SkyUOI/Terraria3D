@@ -175,14 +175,22 @@ func test_utility_mech_accessories_wire_grid_tooltips_and_teleports() -> void:
 	ui.SetPlayerInventoryOpen(false)
 	await get_tree().process_frame
 
-	# Cell Phone teleports home without consuming and sets 90-tick use cooldown.
+	# Cell Phone: 90-tick use animation, teleports at itemTime == useTime/2 (45 ticks).
 	player.ClearMainInventory()
 	player.GiveItem("CellPhone", 1)
 	player.SelectHotbarSlot(0)
 	await get_tree().process_frame
 	player.global_position += Vector3(28.0, 6.0, 18.0)
+	var cell_start: Vector3 = player.global_position
 	player.UseSelectedItem()
-	await get_tree().process_frame
+	assert_bool(player.PendingRecallItemUse).is_true()
+	assert_int(int(player.CellPhoneUses)).is_equal(0)
+	assert_bool(player.global_position.distance_to(cell_start) < 0.01).is_true()
+	player.AdvanceRecallItemUseForTest(0.5)
+	assert_bool(player.PendingRecallItemUse).is_true()
+	assert_int(int(player.CellPhoneUses)).is_equal(0)
+	assert_bool(player.global_position.distance_to(cell_start) < 0.01).is_true()
+	player.AdvanceRecallItemUseForTest(0.3)
 	assert_int(int(player.CellPhoneUses)).is_equal(1)
 	assert_int(int(player.CountInventoryItem("CellPhone"))).is_equal(1)
 	_assert_near_spawn(player, "CellPhone")
@@ -197,7 +205,8 @@ func test_utility_mech_accessories_wire_grid_tooltips_and_teleports() -> void:
 		player.global_position += Vector3(20.0, 4.0, 12.0)
 		var before := int(player.ShellphoneUses)
 		player.UseSelectedItem()
-		await get_tree().process_frame
+		assert_bool(player.PendingRecallItemUse).is_true()
+		player.AdvanceRecallItemUseForTest(0.8)
 		assert_int(int(player.ShellphoneUses)).is_equal(before + 1)
 		assert_int(int(player.CountInventoryItem(str(item_id)))).is_equal(1)
 		_assert_near_spawn(player, str(item_id))
@@ -209,7 +218,7 @@ func test_utility_mech_accessories_wire_grid_tooltips_and_teleports() -> void:
 	await get_tree().process_frame
 	player.global_position += Vector3(-30.0, 0.0, 15.0)
 	player.UseSelectedItem()
-	await get_tree().process_frame
+	player.AdvanceRecallItemUseForTest(0.8)
 	assert_int(int(player.MagicConchUses)).is_equal(1)
 	assert_bool(player.IsInOceanBiome).override_failure_message(
 		"Magic Conch destination should be in ocean band, pos=%s" % str(player.global_position)).is_true()
@@ -220,7 +229,7 @@ func test_utility_mech_accessories_wire_grid_tooltips_and_teleports() -> void:
 	await get_tree().process_frame
 	var shell_before_ocean := int(player.ShellphoneUses)
 	player.UseSelectedItem()
-	await get_tree().process_frame
+	player.AdvanceRecallItemUseForTest(0.8)
 	assert_int(int(player.ShellphoneUses)).is_equal(shell_before_ocean + 1)
 	assert_bool(player.IsInOceanBiome).is_true()
 
@@ -230,7 +239,7 @@ func test_utility_mech_accessories_wire_grid_tooltips_and_teleports() -> void:
 	player.SelectHotbarSlot(0)
 	await get_tree().process_frame
 	player.UseSelectedItem()
-	await get_tree().process_frame
+	player.AdvanceRecallItemUseForTest(0.8)
 	assert_int(int(player.DemonConchUses)).is_equal(1)
 	assert_bool(player.IsInUnderworldLayer).override_failure_message(
 		"Demon Conch destination should be in Underworld layer, pos=%s" % str(player.global_position)).is_true()
@@ -241,7 +250,7 @@ func test_utility_mech_accessories_wire_grid_tooltips_and_teleports() -> void:
 	await get_tree().process_frame
 	var shell_before_hell := int(player.ShellphoneUses)
 	player.UseSelectedItem()
-	await get_tree().process_frame
+	player.AdvanceRecallItemUseForTest(0.8)
 	assert_int(int(player.ShellphoneUses)).is_equal(shell_before_hell + 1)
 	assert_bool(player.IsInUnderworldLayer).is_true()
 

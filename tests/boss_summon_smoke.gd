@@ -84,6 +84,7 @@ func run_checks():
 	if not player.SelectItemById("MagicMirror"):
 		return fail("MagicMirror not found in hotbar.")
 	player.UseSelectedItem()
+	player.AdvanceRecallItemUseForTest(0.8)
 	if player.global_position.distance_to(Vector3(0.25, 26.5, 0.25)) > 5.0:
 		return fail("MagicMirror did not return player near world spawn.")
 

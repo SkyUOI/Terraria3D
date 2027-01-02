@@ -305,6 +305,7 @@ public partial class Npc : Entity
             HomePosition = GlobalPosition;
         ApplyVisualForType();
         ConfigureAi007();
+        ConfigureAi000();
     }
 
     /// <summary>
@@ -626,7 +627,10 @@ public partial class Npc : Entity
             }
         }
         if (_ai007ConfiguredType != TypeId)
+        {
             ConfigureAi007();
+            ConfigureAi000();
+        }
 
         // Keep town NPCs from falling through unloaded voxel chunks during initial world
         // entry or while outside the player's collision bubble (mirrors Player.StartRunning).
@@ -665,6 +669,8 @@ public partial class Npc : Entity
         }
         else
         {
+            if (_ai000Active)
+                AdvanceAi000((float)delta);
             base._PhysicsProcess(delta);
         }
         UpdateShimmer((float)delta);

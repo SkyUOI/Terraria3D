@@ -102,6 +102,49 @@ public partial class SharkronAiTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public void RiseAndLaunchInvulnerabilityClearsOnceFlightStarts()
+    {
+        // Rise sets dontTakeDamage=true (NPC.cs 29484), including the launch tick.
+        var rise = new Enemy.SharkronState { Alpha = 255f, Direction = 1f };
+        rise = Step(rise, variant2: false, toTargetPx: new Vector3(100f, 0f, 0f));
+        AssertBool(rise.Invulnerable).IsTrue();
+
+        var launching = new Enemy.SharkronState
+        {
+            Ai0 = 0f,
+            Ai1 = 89f,
+            Alpha = 255f,
+            Direction = 1f,
+        };
+        launching = Step(launching, variant2: false, toTargetPx: new Vector3(100f, 0f, 0f));
+        AssertBool(launching.LaunchedThisTick).IsTrue();
+        AssertBool(launching.Invulnerable).IsTrue();
+
+        // First flight tick with ai[1] >= 1 clears dontTakeDamage (NPC.cs 29548).
+        launching = Step(launching, variant2: false, toTargetPx: new Vector3(100f, 0f, 0f));
+        AssertBool(launching.Invulnerable).IsFalse();
+
+        // Blocked launch keeps ai[1]=0 and remains invulnerable until free.
+        var blocked = new Enemy.SharkronState
+        {
+            Ai0 = 0f,
+            Ai1 = 89f,
+            Alpha = 255f,
+            Direction = 1f,
+        };
+        blocked = Step(blocked, variant2: false, toTargetPx: new Vector3(100f, 0f, 0f),
+            solid: true);
+        AssertBool(blocked.Invulnerable).IsTrue();
+        blocked = Step(blocked, variant2: false, toTargetPx: new Vector3(100f, 0f, 0f),
+            solid: true);
+        AssertBool(blocked.Invulnerable).IsTrue();
+        blocked = Step(blocked, variant2: false, toTargetPx: new Vector3(100f, 0f, 0f),
+            solid: false);
+        AssertBool(blocked.Invulnerable).IsFalse();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void FlightFadesMinus60CrashesIntoSolidAndAppliesGravityAfter60()
     {
         var flying = new Enemy.SharkronState

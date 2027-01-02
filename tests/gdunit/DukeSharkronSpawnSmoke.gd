@@ -78,6 +78,8 @@ func test_duke_sharknado_and_cthulhunado_spawn_ai071_sharkrons() -> void:
 		"Sharknado hazard must be configured as Duke tornado kind 1").is_equal(1)
 	assert_bool(int(hazard.DukeTornadoAi1) >= 10 and int(hazard.DukeTornadoAi1) <= 15).is_true()
 	hazard.ConfigureDukeTornado(1, 16, 15)
+	# Projectile.cs 25290: child Sharkron velocity = parent projectile velocity.
+	hazard.Velocity = Vector3(2.0, 1.0, 0.0)
 	await _clear_groups_except_hazard(hazard)
 	hazard.AdvanceDukeTornadoForTest(200)
 	assert_int(int(hazard.DukeTornadoMinionsSpawned)).override_failure_message(
@@ -100,6 +102,11 @@ func test_duke_sharknado_and_cthulhunado_spawn_ai071_sharkrons() -> void:
 			assert_float(float(e.SharkronAlpha)).is_equal(255.0)
 			assert_float(e.global_position.y - hz.y).is_equal_approx(
 				float(expected_offsets[i]) * 0.03125, 0.02)
+			var inherited: Vector3 = e.SharkronVelocityPx
+			assert_float(inherited.x).override_failure_message(
+				"Sharkron should inherit parent projectile velocity.X px/tick").is_equal_approx(
+				2.0 / (0.03125 * 60.0), 0.01)
+			assert_float(inherited.y).is_equal_approx(1.0 / (0.03125 * 60.0), 0.01)
 		# The spawned Sharkron drives the existing AI_071 90-tick rise/launch state machine.
 		var first: Node = sharks[0]
 		first.AdvanceSharkronForTest(90)
@@ -127,6 +134,7 @@ func test_duke_sharknado_and_cthulhunado_spawn_ai071_sharkrons() -> void:
 			"Cthulhunado hazard must be configured as Duke tornado kind 2").is_equal(2)
 		assert_bool(int(cthulhu.DukeTornadoAi1) >= 20 and int(cthulhu.DukeTornadoAi1) <= 24).is_true()
 		cthulhu.ConfigureDukeTornado(2, 16, 24)
+		cthulhu.Velocity = Vector3(0.5, 0.35, 0.0)
 		await _clear_groups_except_hazard(cthulhu)
 		cthulhu.AdvanceDukeTornadoForTest(300)
 		assert_int(int(cthulhu.DukeTornadoMinionsSpawned)).override_failure_message(
@@ -150,6 +158,9 @@ func test_duke_sharknado_and_cthulhunado_spawn_ai071_sharkrons() -> void:
 				150.0 * 30.0 * 1.5 / 32.0, 0.05)
 			assert_float(first2.global_position.y - cthulhu.global_position.y).is_equal_approx(
 				14.734375 * 0.03125, 0.02)
+			assert_float(first2.SharkronVelocityPx.x).override_failure_message(
+				"Sharkron2 should inherit parent projectile velocity.X px/tick").is_equal_approx(
+				0.5 / (0.03125 * 60.0), 0.01)
 			var y_before: float = first2.global_position.y
 			first2.AdvanceSharkronForTest(1)
 			assert_float(float(first2.SharkronVelocityPx.y)).override_failure_message(

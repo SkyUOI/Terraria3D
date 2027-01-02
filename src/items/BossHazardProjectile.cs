@@ -324,9 +324,12 @@ public partial class BossHazardProjectile : Node3D
         }
         if (spawned == null) return;
         float ai3 = _dukeTornadoState.Kind == 2 ? -1.5f : 0f;
-        // Vanilla 384/386 carry effectively zero velocity when spawning 372/373
-        // (Projectile 385 carried the travel motion), so children start stationary.
-        spawned.ConfigureSharkronSpawnContext(_dukeTornadoState.MinionWidthPx, ai3, Vector3.Zero);
+        // Projectile.cs 25289-25291: children inherit the parent 384/386
+        // projectile velocity (repo hazard Velocity is world units/s).
+        Vector3 inheritedVelocityPx = Velocity /
+            (entities.enemies.Enemy.SharkronPixel * 60f);
+        spawned.ConfigureSharkronSpawnContext(_dukeTornadoState.MinionWidthPx, ai3,
+            inheritedVelocityPx);
         DukeTornadoMinionsSpawned++;
     }
 

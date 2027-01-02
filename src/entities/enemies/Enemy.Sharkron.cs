@@ -46,6 +46,7 @@ public partial class Enemy
         public float RotationRadians;
         public bool LaunchedThisTick;
         public bool CrashedThisTick;
+        public bool Invulnerable;
     }
 
     private bool _sharkronActive;
@@ -85,6 +86,7 @@ public partial class Enemy
         _sharkronTickAccumulator = 0f;
         _sharkronLaunchSoundPlayed = false;
         _sharkronCrashDeath = false;
+        DamageImmune = false;
         IsFlying = true;
         CollisionMask = 0;
         if (Health != null)
@@ -154,6 +156,9 @@ public partial class Enemy
                 if (state.Direction < 0f)
                     state.RotationRadians += Mathf.Pi;
             }
+            // NPC.cs 29484: dontTakeDamage=true while rising, including the
+            // launch tick; flight clears it below once ai[1] >= 1.
+            state.Invulnerable = true;
             return state;
         }
 
@@ -173,6 +178,8 @@ public partial class Enemy
         if (state.Ai1 >= 1f)
         {
             state.Alpha = Mathf.Max(0f, state.Alpha - SharkronFlightAlphaStep);
+            // NPC.cs 29548: dontTakeDamage=false once flight counter reaches 1.
+            state.Invulnerable = false;
             state.Ai1 += 1f;
             if (solidOverlap)
             {
@@ -255,6 +262,8 @@ public partial class Enemy
         bool solidOverlap = SharkronBoxOverlapsSolid();
         _sharkronState = StepSharkronState(_sharkronState, TypeId == "Sharkron2",
             toTargetPx, targetValid, solidOverlap);
+        DamageImmune = _sharkronState.Invulnerable;
+        _model3d?.SetRollRadians(-_sharkronState.RotationRadians);
 
         if (_sharkronState.PositionDeltaPx.X != 0f)
             GlobalPosition += Vector3.Right * (_sharkronState.PositionDeltaPx.X * SharkronPixel);
@@ -286,6 +295,8 @@ public partial class Enemy
         _sharkronTickAccumulator = 0f;
         _sharkronLaunchSoundPlayed = false;
         _sharkronCrashDeath = false;
+        DamageImmune = false;
+        _model3d?.SetRollRadians(0f);
         ApplySharkronVisualAlpha();
     }
 

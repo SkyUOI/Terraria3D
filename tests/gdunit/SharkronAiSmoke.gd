@@ -100,12 +100,20 @@ func test_sharkron_ai071_emerge_wobble_launch_fade_and_crash() -> void:
 	assert_float(float(shark.SharkronAlpha)).is_equal_approx(255.0, 0.01)
 	assert_float(float(shark.SharkronVisualOpacity)).is_equal_approx(0.0, 0.01)
 	assert_int(int(shark.SharkronLaunchSoundCount)).is_equal(0)
+	assert_bool(bool(shark.DamageImmune)).override_failure_message(
+		"Sharkron rising ai[0]==0 must set dontTakeDamage").is_true()
+	var shark_hp: int = int(shark.Health.CurrentHealth)
+	shark.TakeDamage(10, Vector3.ZERO, 0.0, 0)
+	assert_int(int(shark.Health.CurrentHealth)).override_failure_message(
+		"Rising Sharkron must ignore damage").is_equal(shark_hp)
 	shark.SetSharkronStateForTest(0.0, 89.0, 0.0, 0.0, 255.0, 1.0)
 	shark.AdvanceSharkronForTest(1)
 	assert_bool(bool(shark.SharkronLaunched)).override_failure_message(
 		"372 should launch after 90 rise ticks").is_true()
 	assert_int(int(shark.SharkronLaunchSoundCount)).override_failure_message(
 		"AI_071 launch must play NPC_Killed_19 exactly once").is_equal(1)
+	assert_bool(bool(shark.DamageImmune)).override_failure_message(
+		"Launch tick still keeps dontTakeDamage from rise").is_true()
 	var v: Vector3 = shark.SharkronVelocityPx
 	assert_float(v.x).override_failure_message(
 		"Launch velocity should point at player at 16 px/tick, got %s" % str(v)).is_equal_approx(16.0, 0.01)
@@ -114,12 +122,23 @@ func test_sharkron_ai071_emerge_wobble_launch_fade_and_crash() -> void:
 	assert_float(float(shark.SharkronAlpha)).is_equal_approx(255.0, 0.01)
 	shark.AdvanceSharkronForTest(1)
 	assert_float(float(shark.SharkronAlpha)).is_equal_approx(195.0, 0.01)
+	assert_bool(bool(shark.DamageImmune)).override_failure_message(
+		"First flight tick ai[1]>=1 clears dontTakeDamage").is_false()
 	assert_float(float(shark.SharkronVisualOpacity)).is_equal_approx(60.0 / 255.0, 0.01)
 	assert_float(_sharkron_transparency(shark)).is_equal_approx(195.0 / 255.0, 0.01)
 	shark.AdvanceSharkronForTest(4)
 	assert_float(float(shark.SharkronAlpha)).is_equal_approx(0.0, 0.01)
 	assert_float(float(shark.SharkronVisualOpacity)).is_equal_approx(1.0, 0.01)
 	assert_float(_sharkron_transparency(shark)).is_equal_approx(0.0, 0.01)
+	# Flight rotation = atan2(-vy, vx); (0,16) -> -PI/2 mapped to model -Z roll.
+	shark.SetSharkronVelocityForTest(Vector3(0.0, 16.0, 0.0))
+	shark.AdvanceSharkronForTest(1)
+	assert_float(float(shark.SharkronRotationRadians)).is_equal_approx(-PI / 2.0, 0.01)
+	assert_object(model).override_failure_message(
+		"Sharkron missing 3D model for AI_071 rotation").is_not_null()
+	if model != null:
+		assert_float(model.rotation.z).override_failure_message(
+			"Sharkron model roll should mirror -RotationRadians").is_equal_approx(PI / 2.0, 0.01)
 
 	# Sharkron2 373: defaults ai[2]=150 wobble width, ai[3]=-1.5 upward velocity in Godot Y-up.
 	var arena2: Vector3 = arena + Vector3(0.0, 4.0, 0.0)

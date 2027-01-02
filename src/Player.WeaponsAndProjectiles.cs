@@ -856,6 +856,7 @@ public partial class Player
 
     public bool UseAlternateItem()
     {
+        if (TryToggleVoidBagSelected()) return true;
         if (ToggleEncumberingStoneSelected()) return true;
         if (Inventory.SelectedItem?.ItemId is "Shellphone" or "ShellphoneSpawn" or "ShellphoneOcean" or
             "ShellphoneHell" or "ShellphoneDummy")

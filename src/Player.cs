@@ -1160,6 +1160,8 @@ public partial class Player : CharacterBody3D, IDamageable
             return true;
         if (TryToggleMoneyTroughAt(from, direction, chestReach))
             return true;
+        if (TryToggleVoidLensAt(from, direction, chestReach))
+            return true;
         var targetChest = TargetStorage(from, end);
         if (TargetDoor(from, end) is { } door && GlobalPosition.DistanceTo(door.GlobalPosition) <= TalkRange &&
             (targetChest == null || from.DistanceSquaredTo(door.DoorBounds.GetCenter()) < from.DistanceSquaredTo(targetChest.Bounds.GetCenter())))

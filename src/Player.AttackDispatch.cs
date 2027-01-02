@@ -288,6 +288,11 @@ public partial class Player
             TryBeginRecallItemUse(selected.ItemId);
             return;
         }
+        if (selected.ItemId is "VoidLens" or "ClosedVoidBag")
+        {
+            UseVoidBag();
+            return;
+        }
         if (selected.ItemId is "PaperAirplaneA" or "PaperAirplaneB")
         {
             TryThrowPaperAirplane(selected.ItemId!);

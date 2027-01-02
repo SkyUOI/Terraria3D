@@ -633,6 +633,7 @@ public partial class SpecialEquipmentController : Node3D
         SetupBossPets();
         SetupDeadCellsSwarmPet();
         SetupMoneyTrough();
+        SetupVoidLens();
         SetupVanillaPets();
     }
 
@@ -2160,6 +2161,7 @@ public partial class SpecialEquipmentController : Node3D
         UpdateBossPets(dt);
         UpdateDeadCellsSwarmPet(dt);
         UpdateMoneyTrough(dt);
+        UpdateVoidLens(dt);
         UpdateVanillaPets(dt);
     }
 

@@ -486,7 +486,9 @@ public partial class MainGameUi
                 text = text[..start] + resolved + text[(end + 1)..];
             start = text.IndexOf("{$", start + 1, StringComparison.Ordinal);
         }
-        return text;
+        // Resolved vanilla tooltip fragments (e.g. RightClickToOpen) can themselves
+        // contain the {InputTrigger_ToggleOrOpen} token, so expand after resolution too.
+        return text.Replace("{InputTrigger_ToggleOrOpen}", Tr("Main.Controls.RightClick"));
     }
 
     public bool TooltipBackgroundVisibleForTest => _tooltipBackground?.Visible ?? false;

@@ -440,7 +440,9 @@ public partial class DroppedItem : RigidBody3D
         if (Target == null || string.IsNullOrEmpty(ItemId)) return false;
         if (IsInstantRestoration(ItemId)) return true;
         if (ItemId == "DD2EnergyCrystal") return true;
-        return Target.Inventory.CanAdd(ItemId, 1, PrefixId);
+        if (Target.Inventory.CanAdd(ItemId, 1, PrefixId)) return true;
+        return Target.IsVoidBagOpenInInventory && Target.CanVoidVaultAccept(ItemId) &&
+            Target.VoidVaultCanAcceptItem(ItemId, PrefixId);
     }
 
     private float PullSpeedForItem()
@@ -532,6 +534,9 @@ public partial class DroppedItem : RigidBody3D
         bool restored = ConsumeRestoration(Target, ItemId);
         int beforeAmount = Amount;
         int leftover = restored ? 0 : Target.Inventory.AddItem(ItemId, Amount, PrefixId);
+        if (!restored && leftover > 0 && Target.IsVoidBagOpenInInventory &&
+            Target.CanVoidVaultAccept(ItemId))
+            leftover = Target.AddItemToVoidVault(ItemId, leftover, PrefixId);
         if (!restored && leftover < beforeAmount)
         {
             if (IsCoinItem(ItemId))

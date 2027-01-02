@@ -148,5 +148,16 @@ func test_mimic_and_ice_mimic_ai025() -> void:
 		if ice_sprite != null:
 			assert_str(str(ice_sprite.SpriteName)).is_equal("NPC_629")
 			assert_int(int(ice_sprite.TotalFrames)).is_equal(6)
+		# Initial AI_025 ai[3]==0 setup: +8px (0.25wu) X offset then forced band 1.
+		ice.ResetMimicStateForTest()
+		ice.SetMimicVelocityForTest(Vector3.ZERO)
+		ice.global_position = Vector3(ground_pos.x, 36.0, ground_pos.z)
+		var ice_start_x: float = ice.global_position.x
+		ice.AdvanceMimicForTest(1)
+		assert_int(int(ice.MimicDepthBand)).override_failure_message(
+			"IceMimic type 629 must force ai[3]=1").is_equal(1)
+		assert_float(ice.global_position.x).override_failure_message(
+			"AI_025 initial setup must shift X by +8px (0.25 wu)").is_equal_approx(
+				ice_start_x + 0.25, 0.02)
 
 	await Helper.dispose_world(self, world)

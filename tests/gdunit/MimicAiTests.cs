@@ -13,6 +13,19 @@ public partial class MimicAiTests
 {
     [TestCase]
     [RequireGodotRuntime]
+    public void InitialOffsetAndForcedSurfaceDepthBandMatchVanilla()
+    {
+        AssertFloat(Enemy.MimicInitialXOffsetPx).IsEqual(8f);
+        AssertFloat(Enemy.MimicInitialXOffsetWorld).IsEqualApprox(8f * 0.03125f, 0.00001f);
+        AssertInt(Enemy.ResolveMimicDepthBand("Mimic", 2)).IsEqual(2);
+        AssertInt(Enemy.ResolveMimicDepthBand("Mimic", 3)).IsEqual(3);
+        AssertInt(Enemy.ResolveMimicDepthBand("IceMimic", 3)).IsEqual(1);
+        AssertInt(Enemy.ResolveMimicDepthBand("PresentMimic", 2)).IsEqual(1);
+        AssertInt(Enemy.ResolveMimicDepthBand("Other", 2)).IsEqual(2);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void DormantWakeConditionsAndDepthBand()
     {
         var targetRight = new Vector3(300f, 0f, 0f);

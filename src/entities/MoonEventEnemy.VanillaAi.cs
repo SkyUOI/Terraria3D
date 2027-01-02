@@ -410,9 +410,11 @@ public partial class MoonEventEnemy
         if (_vanillaAi025Initialized) return;
         _vanillaAi025Initialized = true;
         _vanillaAiZLock = GlobalPosition.Z;
+        // Vanilla AI_025 ai[3]==0 setup: position.X += 8px before band assignment.
+        GlobalPosition += Vector3.Right * Enemy.MimicInitialXOffsetWorld;
         _vanillaAi025State = new Enemy.MimicState
         {
-            DepthBand = 1, // Vanilla AI_025: type 341/629 force ai[3] = 1.
+            DepthBand = Enemy.ResolveMimicDepthBand("PresentMimic", 1),
             FacingSign = target.GlobalPosition.X >= GlobalPosition.X ? 1 : -1,
             VelocityPx = Vector3.Zero,
             Awake = 0f,

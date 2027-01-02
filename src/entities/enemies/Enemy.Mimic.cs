@@ -28,6 +28,14 @@ public partial class Enemy
     public const int MimicLowJumpDelayTicks = 12;
     public const int MimicHighJumpDelayTicks = 20;
     public const float MimicGroundDamp = 0.9f;
+    public const float MimicInitialXOffsetPx = 8f;
+
+    /// <summary>Vanilla AI_025 21579-21594: type 341/629 force ai[3] = 1.</summary>
+    public static int ResolveMimicDepthBand(string? typeId, int detectedBand) =>
+        typeId is "PresentMimic" or "IceMimic" ? 1 : detectedBand;
+
+    /// <summary>Initial ai[3]==0 setup moves position.X += 8px before band detection.</summary>
+    public static float MimicInitialXOffsetWorld => MimicInitialXOffsetPx * MimicPixel;
 
     public struct MimicState
     {
@@ -211,7 +219,13 @@ public partial class Enemy
     private void StepMimicTick(Player target)
     {
         if (_mimicState.DepthBand == 0)
-            _mimicState.DepthBand = DetectMimicDepthBand();
+        {
+            // Vanilla AI_025: ai[3]==0 initialization moves X +8px, then resolves
+            // depth band; Present Mimic/Ice Mimic force ai[3]=1.
+            GlobalPosition += Vector3.Right * MimicInitialXOffsetWorld;
+            int detectedBand = TypeId == "IceMimic" ? 1 : DetectMimicDepthBand();
+            _mimicState.DepthBand = ResolveMimicDepthBand(TypeId, detectedBand);
+        }
         bool grounded = ProbeMimicGrounded();
         Vector3 selfCenter = GlobalPosition;
         Vector3 playerCenter = target.GlobalPosition + Vector3.Up * 0.8f;

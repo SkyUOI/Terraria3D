@@ -58,6 +58,12 @@ func test_present_mimic_elf_copter_flocko_and_poltergeist_vanilla_ai() -> void:
 	var mimic = events.SpawnMoonEventEnemyForTest(341, base + Vector3(1.8, 0.2, 0.0))
 	assert_object(mimic).override_failure_message("Failed to spawn PresentMimic").is_not_null()
 	if mimic != null:
+		var mimic_start_x: float = mimic.global_position.x
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		assert_float(mimic.global_position.x).override_failure_message(
+			"Present Mimic AI_025 initial setup must shift X by +8px (0.25 wu)").is_equal_approx(
+				mimic_start_x + 0.25, 0.05)
 		var saw_jump := false
 		for _i in range(180):
 			await get_tree().physics_frame

@@ -97,7 +97,7 @@ public partial class MoonEventEnemy
         _moonAi003JustHit = false;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepMoonAi003Tick(target, justHit && i == 0);
         }
     }
@@ -335,6 +335,8 @@ public partial class MoonEventEnemy
             _moonAi003State, _moonAi003Profile, ctx);
         if (_moonAi003State.JumpedThisTick)
             _moonAi003JumpCount++;
+        if (_moonAi003State.DespawnEncouraged) _vanillaAiDespawnClock.Encourage(10);
+        if (StepVanillaAiDespawnClock(target)) return;
 
         Vector3 stateHeading = MoonAi003Normalize3(_moonAi003State.Heading);
         float stateAlong = MoonAi003Horizontal(_moonAi003State.VelocityPx).Dot(stateHeading);

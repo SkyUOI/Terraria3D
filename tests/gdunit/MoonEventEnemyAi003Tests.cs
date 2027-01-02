@@ -151,4 +151,39 @@ public partial class MoonEventEnemyAi003Tests
             BaseState(new Vector3(8f, 0f, 0f)), yeti, Ctx());
         AssertFloat(yetiOver.VelocityPx.X).IsEqualApprox(6.4f, 0.0001f);
     }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void DaySurfaceMoonAi003SetsDespawnEncouragedFlag()
+    {
+        var profile = Enemy.ResolveAi003FighterProfile("MoonEnemy_305");
+        var state = new Enemy.Ai003FighterState
+        {
+            Heading = Vector3.Left,
+            FacingSign = -1,
+            VelocityPx = Vector3.Zero,
+        };
+        var ctx = new Enemy.Ai003FighterContext
+        {
+            TargetHeading = Vector3.Right,
+            TargetValid = true,
+            Discouraged = true,
+            DayAboveSurface = true,
+            OnFloor = true,
+            MovedHorizontally = false,
+            TargetAtOrAboveBottom = true,
+            HorizontalDistanceToTargetPx = 300f,
+            VerticalCenterDeltaPx = 0f,
+            TargetCenterDistancePx = 300f,
+            LifeFraction = 1f,
+        };
+        var day = Enemy.StepAi003FighterState(state, profile, ctx);
+        AssertBool(day.DespawnEncouraged).IsTrue();
+
+        var nightCtx = ctx;
+        nightCtx.Discouraged = false;
+        nightCtx.DayAboveSurface = false;
+        var night = Enemy.StepAi003FighterState(state, profile, nightCtx);
+        AssertBool(night.DespawnEncouraged).IsFalse();
+    }
 }

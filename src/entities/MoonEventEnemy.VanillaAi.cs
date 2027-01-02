@@ -708,8 +708,9 @@ public partial class MoonEventEnemy
         _vanillaAi063Accumulator -= steps;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepVanillaFlockoTick(target);
+            if (StepVanillaAiDespawnClock(target)) return;
         }
     }
 

@@ -240,8 +240,9 @@ public partial class MoonEventEnemy
         _elfArcherJustHit = false;
         for (int i = 0; i < steps; i++)
         {
-            if (IsDead) return;
+            if (IsDead || IsQueuedForDeletion()) return;
             StepElfArcherRuntimeTick(target, justHit && i == 0);
+            if (StepVanillaAiDespawnClock(target)) return;
         }
     }
 

@@ -63,7 +63,15 @@ func test_moon_event_ground_ai003_scarecrow_zombie_elf_and_nutcracker_runtime() 
 		assert_int(int(scarecrow.MoonAi003JumpCount)).override_failure_message(
 			"Scarecrow 305 should hop under AI_003").is_greater_equal(1)
 		assert_bool(float(Vector3(scarecrow.MoonAi003VelocityPx).y) > 0.0).is_true()
-		scarecrow.queue_free()
+		# Shared CheckActive despawn clock is wired into Moon AI_003 runtime.
+		assert_int(int(scarecrow.AiDespawnTimeLeft)).is_equal(749)
+		player.global_position = scarecrow.global_position + Vector3(140.0, 0.0, 0.0)
+		scarecrow.SetAiDespawnClockForTest(0, true)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		assert_bool(not is_instance_valid(scarecrow) or scarecrow.is_queued_for_deletion()).override_failure_message(
+			"Scarecrow outside active range with timeLeft<=0 must despawn").is_true()
+		player.global_position = base
 		await get_tree().process_frame
 	await _clear_moon_enemies()
 

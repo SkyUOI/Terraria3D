@@ -102,6 +102,47 @@ public static class WormChainCatalog
     public static bool IsWormSegmentType(string? typeId) =>
         !string.IsNullOrEmpty(typeId) && BySegment.ContainsKey(typeId);
 
+    /// <summary>Vanilla AI_006_Worms steering constants (px/tick, px/tick^2) after
+    /// family and type-specific branches (NPC.cs 43772-43869).</summary>
+    public readonly record struct WormHeadSteering(
+        float SpeedPxPerTick, float AccelPxPerTickSq);
+
+    public static WormHeadSteering ResolveHeadSteering(string headTypeId,
+        bool targetDead, bool targetInSandstormZone, bool goodWorld,
+        float? wallOfFleshLifeFraction)
+    {
+        if (!TryGetFamilyForHead(headTypeId, out var family))
+            return new WormHeadSteering(8f, 0.07f);
+        float speed = family.VanillaSpeed;
+        float accel = family.VanillaAccel;
+        if (headTypeId == "BoneSerpentHead" && goodWorld)
+        {
+            speed = 10f;
+            accel = 0.12f;
+        }
+        if (headTypeId == "DuneSplicerHead")
+        {
+            if (!targetDead && targetInSandstormZone)
+            {
+                speed = 16f;
+                accel = 0.35f;
+            }
+            else
+            {
+                speed = 10f;
+                accel = 0.25f;
+            }
+        }
+        if (headTypeId == "LeechHead" && wallOfFleshLifeFraction.HasValue)
+        {
+            float life = wallOfFleshLifeFraction.Value;
+            if (life < 0.5f) { speed += 1f; accel += 0.1f; }
+            if (life < 0.25f) { speed += 1f; accel += 0.1f; }
+            if (life < 0.1f) { speed += 2f; accel += 0.1f; }
+        }
+        return new WormHeadSteering(speed, accel);
+    }
+
     /// <summary>Build the trailing segment TypeIds spawned behind the head in vanilla order.</summary>
     public static List<string> BuildTrailingSequence(WormFamilyDefinition definition)
     {

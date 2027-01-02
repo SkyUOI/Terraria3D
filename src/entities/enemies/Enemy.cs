@@ -66,6 +66,8 @@ public partial class Enemy : Entity
     public int WormChainTotalSegments => _wormChain?.TotalSegmentCount ?? 0;
     public int WormChainTrailingSegments => _wormChain?.TrailingCount ?? 0;
     public float WormChainSpacing => _wormChain?.SpacingWorld ?? 0f;
+    public float WormHeadSpeedPxPerTick { get; private set; }
+    public float WormHeadAccelPxPerTickSq { get; private set; }
     protected override string DamageCreditTypeId =>
         _isWormSegment && _wormChain != null ? _wormChain.Head.TypeId : TypeId;
 
@@ -1168,11 +1170,27 @@ public partial class Enemy : Entity
             _wormVelocity = Vector3.Zero;
             return;
         }
-        float speed = Mathf.Max(0.6f, MoveSpeed);
-        float rate = _wormFamily.VanillaSpeed > 0f
-            ? _wormFamily.VanillaAccel / _wormFamily.VanillaSpeed
-            : 0.02f;
-        float accel = Mathf.Max(0.5f, speed * rate * 60f);
+        var main = Player.MainScene;
+        bool sandstormZone = main?.WorldEvents?.SandstormZoneVisible == true;
+        float? wofLifeFraction = null;
+        if (TypeId == "LeechHead")
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("boss"))
+            {
+                if (node is Terraria3D.entities.bosses.Boss { TypeId: "WallOfFlesh", IsDead: false } wof)
+                {
+                    wofLifeFraction = wof.WallOfFleshHealthFraction;
+                    break;
+                }
+            }
+        }
+        WormChainCatalog.WormHeadSteering steering = WormChainCatalog.ResolveHeadSteering(
+            TypeId, Player.IsDead, sandstormZone, Terraria3D.WorldPlan.GetGoodWorld,
+            wofLifeFraction);
+        WormHeadSpeedPxPerTick = steering.SpeedPxPerTick;
+        WormHeadAccelPxPerTickSq = steering.AccelPxPerTickSq;
+        float speed = steering.SpeedPxPerTick * WormChainCatalog.PixelWorldSize * 60f;
+        float accel = steering.AccelPxPerTickSq * WormChainCatalog.PixelWorldSize * 3600f;
         Vector3 target = Player.GlobalPosition + Vector3.Up * 0.8f;
         Vector3 toTarget = target - GlobalPosition;
         float distance = toTarget.Length();

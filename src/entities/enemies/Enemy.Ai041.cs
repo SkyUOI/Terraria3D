@@ -1,4 +1,5 @@
 using Godot;
+using Terraria3D.audio;
 using Terraria3D.world;
 
 namespace Terraria3D.entities.enemies;
@@ -68,6 +69,11 @@ public partial class Enemy
     public const float Ai041DerplingHalfWidthPx = 29f;
     public const float Ai041ChatteringHalfHeightPx = 13f;
     public const float Ai041ChatteringHalfWidthPx = 10f;
+    public const int Ai041NoseDustId = 6;
+    public const int Ai041BlastDust31Id = 31;
+    public const int Ai041BlastDust6Id = 6;
+    public const int Ai041LeapSoundType = 29;
+    public const int Ai041LeapSoundStyle = 124;
 
     public struct Ai041State
     {
@@ -84,6 +90,10 @@ public partial class Enemy
         public bool StartedSpecialJump;
         public bool ClearJumpAnchorThisTick;
         public int Action;             // vanilla aiAction (1 = jump windup walk)
+        public bool NoseDustThisTick;
+        public bool ExplosionDustThisTick;
+        public bool PlayLeapSound;
+        public bool PlayExplosionSound;
     }
 
     private bool _ai041Active;
@@ -94,6 +104,10 @@ public partial class Enemy
     private bool _ai041PrevCollideX;
     private bool _ai041PrevCollideY;
     private float _ai041OldPreCollisionVelocityY;
+    private int _ai041NoseDustTicks;
+    private int _ai041BlastDustTicks;
+    private int _ai041ExplosionSoundsPlayed;
+    private int _ai041LeapSoundsPlayed;
 
     public bool IsAi041 => _ai041Active;
     public bool IsAi041Derpling => _ai041IsDerpling;
@@ -108,6 +122,13 @@ public partial class Enemy
     public bool Ai041Invulnerable => _ai041State.Invulnerable;
     public bool Ai041Finished => _ai041State.Finished;
     public bool Ai041HasJumpAnchor => _ai041State.HasJumpAnchor;
+    public int Ai041NoseDustSpawned => _ai041NoseDustTicks;
+    public int Ai041BlastDustTicks => _ai041BlastDustTicks;
+    public int Ai041ExplosionSoundsPlayed => _ai041ExplosionSoundsPlayed;
+    public int Ai041LeapSoundsPlayed => _ai041LeapSoundsPlayed;
+
+    /// <summary>Test hook: -1 uses vanilla 1/3 random nose-dust roll; 0..2 forces the roll.</summary>
+    public int Ai041NoseDustRollOverride { get; set; } = -1;
 
     private void ConfigureAi041()
     {
@@ -127,6 +148,11 @@ public partial class Enemy
         _ai041PrevCollideX = false;
         _ai041PrevCollideY = false;
         _ai041OldPreCollisionVelocityY = 0f;
+        _ai041NoseDustTicks = 0;
+        _ai041BlastDustTicks = 0;
+        _ai041ExplosionSoundsPlayed = 0;
+        _ai041LeapSoundsPlayed = 0;
+        Ai041NoseDustRollOverride = -1;
         IsFlying = false;
         if (Ai != null)
         {
@@ -181,11 +207,16 @@ public partial class Enemy
         bool collideX,
         bool collideY,
         float oldVelocityYBeforeCollisionPx,
-        bool stuckAtJumpOrigin)
+        bool stuckAtJumpOrigin,
+        bool noseDustRoll = false)
     {
         state.StartedSpecialJump = false;
         state.ClearJumpAnchorThisTick = false;
         state.Action = 0;
+        state.NoseDustThisTick = false;
+        state.ExplosionDustThisTick = false;
+        state.PlayLeapSound = false;
+        state.PlayExplosionSound = false;
         if (state.Heading.LengthSquared() > 0.0001f)
             state.Heading = state.Heading.Normalized();
         else
@@ -202,12 +233,24 @@ public partial class Enemy
             FaceAi041Target(ref state, toTargetPx);
         }
 
+        // NPC.cs 25207-25218: type 378 non-armed nose dust 1/3 roll.
+        if (isChattering && state.JumpCycle != Ai041BombTriggerCycle && noseDustRoll)
+            state.NoseDustThisTick = true;
+
         if (isChattering)
         {
             if (state.JumpCycle == Ai041BombTriggerCycle)
             {
                 state.VelocityPx = Vector3.Zero;
                 state.Invulnerable = true;
+                // NPC.cs 25230-25256: armed blast dust while ai[2] > 7 and
+                // Item14 sound at ai[2] == 9 (after the per-tick decrement).
+                if (state.Cooldown > 7f)
+                {
+                    state.ExplosionDustThisTick = true;
+                    if (state.Cooldown == 9f)
+                        state.PlayExplosionSound = true;
+                }
                 if (state.Cooldown <= 1f)
                     state.Finished = true;
                 ApplyAi041Gravity(ref state);
@@ -225,8 +268,9 @@ public partial class Enemy
         {
             if (collideX)
             {
-                state.Heading = -state.Heading;
-                state.FacingSign *= -1;
+                // NPC.cs 25279: direction *= -direction always yields -1 for ±1.
+                state.Heading = new Vector3(-1f, 0f, 0f);
+                state.FacingSign = -1;
             }
             if (collideY)
             {
@@ -296,6 +340,9 @@ public partial class Enemy
                 }
                 else
                 {
+                    // NPC.cs 25354: Chattering Teeth Bomb jump plays legacy (29,124).
+                    if (isChattering)
+                        state.PlayLeapSound = true;
                     if (state.JumpCycle == Ai041HerplingBigJumpCycle)
                     {
                         state.VelocityPx.Y = Ai041HerplingBigJumpSpeedPx;
@@ -404,6 +451,30 @@ public partial class Enemy
         }
     }
 
+    private void SpawnAi041NoseDust()
+    {
+        _ai041NoseDustTicks++;
+        var main = Player?.MainScene;
+        if (main == null || main.Network?.IsClient == true) return;
+        float spriteDir = _ai041State.FacingSign < 0 ? -1f : 1f;
+        Vector3 offset = new(-6f * spriteDir * Ai041Pixel, 10f * Ai041Pixel, 0f);
+        VanillaDustBurst.Spawn(main, GlobalPosition + offset, Ai041NoseDustId, 1,
+            0.3f, 0.12f, 0.35f, 1.5f, "ai041_chattering_nose_dust", noGravity: true);
+    }
+
+    private void SpawnAi041BlastDust()
+    {
+        _ai041BlastDustTicks++;
+        var main = Player?.MainScene;
+        if (main == null || main.Network?.IsClient == true) return;
+        VanillaDustBurst.Spawn(main, GlobalPosition, Ai041BlastDust31Id, 8,
+            1.4f, 2.5f, 0.65f, 1.5f, "ai041_chattering_blast_dust");
+        VanillaDustBurst.Spawn(main, GlobalPosition, Ai041BlastDust6Id, 32,
+            3.0f, 2.5f, 0.65f, 2.5f, "ai041_chattering_blast_dust", noGravity: true);
+        VanillaDustBurst.Spawn(main, GlobalPosition, Ai041BlastDust6Id, 32,
+            2.0f, 2.5f, 0.65f, 1.5f, "ai041_chattering_blast_dust", noGravity: true);
+    }
+
     private void StepAi041Tick(Player target)
     {
         if (_ai041State.Finished) return;
@@ -412,10 +483,14 @@ public partial class Enemy
         bool wet = Ai041InWater();
         bool stuckAtOrigin = _ai041State.HasJumpAnchor &&
             Ai041AnchorDistance(GlobalPosition, _ai041State.JumpAnchor) <= 0.001f;
+        bool noseDustRoll = _ai041IsChattering &&
+            (Ai041NoseDustRollOverride >= 0
+                ? Ai041NoseDustRollOverride == 0
+                : GD.RandRange(0, 2) == 0);
         _ai041State = StepAi041State(_ai041State, toTargetPx,
             _ai041IsDerpling, _ai041IsChattering, wet,
             _ai041PrevCollideX, _ai041PrevCollideY,
-            _ai041OldPreCollisionVelocityY, stuckAtOrigin);
+            _ai041OldPreCollisionVelocityY, stuckAtOrigin, noseDustRoll);
         _ai041PrevCollideX = false;
         _ai041PrevCollideY = false;
 
@@ -427,6 +502,21 @@ public partial class Enemy
             _ai041State.HasJumpAnchor = true;
         }
         DamageImmune = _ai041State.Invulnerable;
+        if (_ai041State.NoseDustThisTick)
+            SpawnAi041NoseDust();
+        if (_ai041State.PlayLeapSound)
+        {
+            _ai041LeapSoundsPlayed++;
+            SoundManager.Instance?.PlayLegacy(Ai041LeapSoundType, Ai041LeapSoundStyle,
+                GlobalPosition);
+        }
+        if (_ai041State.ExplosionDustThisTick)
+            SpawnAi041BlastDust();
+        if (_ai041State.PlayExplosionSound)
+        {
+            _ai041ExplosionSoundsPlayed++;
+            SoundManager.PlaySoundIdStyle("Item14", GlobalPosition);
+        }
 
         if (_ai041State.Finished)
         {
@@ -490,6 +580,11 @@ public partial class Enemy
         _ai041PrevCollideX = false;
         _ai041PrevCollideY = false;
         _ai041OldPreCollisionVelocityY = 0f;
+        _ai041NoseDustTicks = 0;
+        _ai041BlastDustTicks = 0;
+        _ai041ExplosionSoundsPlayed = 0;
+        _ai041LeapSoundsPlayed = 0;
+        Ai041NoseDustRollOverride = -1;
         DamageImmune = invulnerable;
     }
 

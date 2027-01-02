@@ -15,9 +15,11 @@ public partial class Ai041Tests
     private static Enemy.Ai041State Step(Enemy.Ai041State state, Vector3 toTargetPx,
         bool isDerpling = false, bool isChattering = false, bool wet = false,
         bool collideX = false, bool collideY = false,
-        float oldVelocityYBeforeCollisionPx = 0f, bool stuckAtJumpOrigin = false) =>
+        float oldVelocityYBeforeCollisionPx = 0f, bool stuckAtJumpOrigin = false,
+        bool noseDustRoll = false) =>
         Enemy.StepAi041State(state, toTargetPx, isDerpling, isChattering, wet,
-            collideX, collideY, oldVelocityYBeforeCollisionPx, stuckAtJumpOrigin);
+            collideX, collideY, oldVelocityYBeforeCollisionPx, stuckAtJumpOrigin,
+            noseDustRoll);
 
     [TestCase]
     [RequireGodotRuntime]
@@ -292,7 +294,8 @@ public partial class Ai041Tests
         AssertFloat(wetGround.VelocityPx.X).IsEqualApprox(0.2f, 0.0001f);
         AssertFloat(wetGround.JumpTimer).IsEqual(-100f);
 
-        // Wet collideX reflects heading; airborne steer follows the new heading.
+        // Wet collideX sets literal direction=-1 (vanilla direction *= -direction);
+        // airborne steer follows the new -X heading.
         var wetBounceX = Step(new Enemy.Ai041State
         {
             Heading = new Vector3(1f, 0f, 0f),
@@ -305,6 +308,19 @@ public partial class Ai041Tests
         AssertInt(wetBounceX.FacingSign).IsEqual(-1);
         AssertFloat(wetBounceX.VelocityPx.X).IsEqualApprox(-0.2f, 0.0001f);
         AssertFloat(wetBounceX.VelocityPx.Y).IsEqualApprox(1.0f, 0.0001f);
+
+        // Already facing -1 also remains -1 (not reflected back to +1).
+        var wetBounceNeg = Step(new Enemy.Ai041State
+        {
+            Heading = new Vector3(-1f, 0f, 0f),
+            FacingSign = -1,
+            Cooldown = 1f,
+            JumpTimer = -100f,
+            VelocityPx = new Vector3(0f, 1f, 0f),
+        }, new Vector3(300f, 0f, 0f), wet: true, collideX: true);
+        AssertFloat(wetBounceNeg.Heading.X).IsEqual(-1f);
+        AssertInt(wetBounceNeg.FacingSign).IsEqual(-1);
+        AssertFloat(wetBounceNeg.VelocityPx.X).IsEqualApprox(-0.2f, 0.0001f);
 
         // Wet collideY with previous falling velocity kicks +2 up: 2 + 0.3 - 0.3 = 2.
         var wetKickUp = Step(new Enemy.Ai041State
@@ -407,5 +423,70 @@ public partial class Ai041Tests
         armedState = Step(armedState, new Vector3(0f, 0f, 50f), isChattering: true);
         AssertFloat(armedState.Cooldown).IsEqual(1f);
         AssertBool(armedState.Finished).IsTrue();
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void ChatteringNoseDustLeapAndBlastEffectFlags()
+    {
+        var far = new Vector3(500f, 0f, 0f);
+        // Nose dust triggers only for type 378 when not armed and the 1/3 roll hits.
+        var nose = Step(new Enemy.Ai041State
+        {
+            Heading = new Vector3(1f, 0f, 0f),
+            FacingSign = 1,
+            Cooldown = 1f,
+            JumpTimer = -100f,
+        }, far, isChattering: true, noseDustRoll: true);
+        AssertBool(nose.NoseDustThisTick).IsTrue();
+        var noNose = Step(new Enemy.Ai041State
+        {
+            Heading = new Vector3(1f, 0f, 0f),
+            FacingSign = 1,
+            Cooldown = 1f,
+            JumpTimer = -100f,
+        }, far, isChattering: true, noseDustRoll: false);
+        AssertBool(noNose.NoseDustThisTick).IsFalse();
+
+        // Armed ai[1]==5 never rolls nose dust; ai[2] 9 produces dust + Item14 sound.
+        var armed = Step(new Enemy.Ai041State
+        {
+            JumpCycle = 5,
+            Cooldown = 10f,
+            Heading = new Vector3(1f, 0f, 0f),
+            FacingSign = 1,
+        }, far, isChattering: true, noseDustRoll: true);
+        AssertFloat(armed.Cooldown).IsEqual(9f);
+        AssertBool(armed.NoseDustThisTick).IsFalse();
+        AssertBool(armed.ExplosionDustThisTick).IsTrue();
+        AssertBool(armed.PlayExplosionSound).IsTrue();
+
+        // ai[2] 8 still has dust only; ai[2] 7 has none.
+        var armed8 = Step(armed, far, isChattering: true);
+        AssertFloat(armed8.Cooldown).IsEqual(8f);
+        AssertBool(armed8.ExplosionDustThisTick).IsTrue();
+        AssertBool(armed8.PlayExplosionSound).IsFalse();
+        var armed7 = Step(armed8, far, isChattering: true);
+        AssertFloat(armed7.Cooldown).IsEqual(7f);
+        AssertBool(armed7.ExplosionDustThisTick).IsFalse();
+        AssertBool(armed7.PlayExplosionSound).IsFalse();
+
+        // Chattering jump trigger plays legacy (29,124); Herpling jump does not.
+        var bombJump = Step(new Enemy.Ai041State
+        {
+            Heading = new Vector3(1f, 0f, 0f),
+            FacingSign = 1,
+            Cooldown = 1f,
+            JumpTimer = 0f,
+        }, far, isChattering: true);
+        AssertBool(bombJump.PlayLeapSound).IsTrue();
+        var herplingJump = Step(new Enemy.Ai041State
+        {
+            Heading = new Vector3(1f, 0f, 0f),
+            FacingSign = 1,
+            Cooldown = 1f,
+            JumpTimer = 0f,
+        }, far);
+        AssertBool(herplingJump.PlayLeapSound).IsFalse();
     }
 }

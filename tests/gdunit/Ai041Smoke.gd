@@ -159,6 +159,15 @@ func test_herpling_derpling_and_chattering_teeth_ai041() -> void:
 		assert_str(str(b_sprite.SpriteName)).is_equal("NPC_378")
 		assert_int(int(b_sprite.TotalFrames)).is_equal(4)
 
+	# Nose dust (NPC.cs 25207-25218): deterministic 1/3 roll hook, far (>64 px).
+	bomb.global_position = arena
+	player.global_position = arena + Vector3(4.0, 0.0, 0.0)
+	bomb.ResetAi041StateForTest()
+	bomb.Ai041NoseDustRollOverride = 0
+	bomb.AdvanceAi041ForTest(1)
+	assert_int(int(bomb.Ai041NoseDustSpawned)).override_failure_message(
+		"Chattering Teeth Bomb nose dust should spawn when roll hits").is_equal(1)
+
 	bomb.global_position = arena
 	player.global_position = arena + Vector3(1.0, 0.0, 0.0)
 	player.Health = 100000
@@ -177,6 +186,10 @@ func test_herpling_derpling_and_chattering_teeth_ai041() -> void:
 	assert_bool(bool(bomb.Ai041Finished)).is_false()
 	assert_int(int(player.Health)).override_failure_message(
 		"Expanded 160 px bomb box should damage nearby player").is_less(health_before)
+	assert_int(int(bomb.Ai041BlastDustTicks)).override_failure_message(
+		"Armed ai[2]==9 blast tick should spawn dust 31/6 bursts").is_equal(1)
+	assert_int(int(bomb.Ai041ExplosionSoundsPlayed)).override_failure_message(
+		"Armed ai[2]==9 blast tick should play Item14 sound once").is_equal(1)
 	# Invulnerable during the 9-tick fuse.
 	var bomb_hp: int = int(bomb.Health.CurrentHealth)
 	bomb.TakeDamage(50, Vector3.ZERO, 0.0, 0)
@@ -184,6 +197,9 @@ func test_herpling_derpling_and_chattering_teeth_ai041() -> void:
 		"Vanilla dontTakeDamage should ignore hits during blast").is_equal(bomb_hp)
 	# 8 more countdown ticks => ai[2] 9 -> 1 and life = -1 (finished/freed).
 	bomb.AdvanceAi041ForTest(8)
+	assert_int(int(bomb.Ai041BlastDustTicks)).override_failure_message(
+		"Blast dust should also run at ai[2]==8 and stop at <=7").is_equal(2)
+	assert_int(int(bomb.Ai041ExplosionSoundsPlayed)).is_equal(1)
 	assert_bool(bool(bomb.Ai041Finished)).override_failure_message(
 		"Bomb should finish after the 9-tick fuse").is_true()
 	assert_bool(bomb.is_queued_for_deletion()).override_failure_message(

@@ -104,6 +104,13 @@ func test_ai026_unicorn_wolf_tumbleweed_jumps_wind_flag_and_runtime_chase() -> v
 	assert_int(int(tumbleweed.Ai026JumpSoundCount)).override_failure_message(
 		"Tumbleweed close hop should play NPC_Hit_11 sound").is_equal(1)
 	assert_float(float(tumbleweed.Ai026RotationRadians)).is_greater(0.1)
+	var weed_model = tumbleweed.get_node_or_null("Enemy3dModel")
+	assert_object(weed_model).override_failure_message(
+		"Tumbleweed missing 3D model for AI_026 rotation").is_not_null()
+	if weed_model != null:
+		assert_float(weed_model.rotation.z).override_failure_message(
+			"Tumbleweed model roll should mirror -RotationRadians").is_equal_approx(
+				-float(tumbleweed.Ai026RotationRadians), 0.01)
 	assert_bool(bool(tumbleweed.Ai026DespawnEncouraged)).override_failure_message(
 		"Tumbleweed outside Desert biome should set EncourageDespawn flag").is_true()
 

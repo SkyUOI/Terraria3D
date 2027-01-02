@@ -467,6 +467,8 @@ public partial class Enemy
         Vector3 separation = Ai026TumbleweedSeparation();
         _ai026State = StepAi026State(_ai026State, _ai026Kind, toPlayerPx, targetValid,
             onFloor, wet, moved, justHit, obstacleJump, windSpeedTarget, desert, separation);
+        if (_ai026Kind == Ai026Kind.Tumbleweed)
+            _model3d?.SetRollRadians(-_ai026State.Rotation);
         if (_ai026State.JumpSound)
         {
             Ai026JumpSoundCount++;
@@ -489,6 +491,8 @@ public partial class Enemy
         _ai026HasLastPos = false;
         _ai026JustHit = false;
         Ai026JumpSoundCount = 0;
+        if (_ai026Kind == Ai026Kind.Tumbleweed)
+            _model3d?.SetRollRadians(0f);
     }
 
     public void SetAi026VelocityForTest(Vector3 velocityPx)
@@ -524,6 +528,8 @@ public partial class Enemy
             float obstacleJump = onFloor ? ProbeAi026ObstacleJump() : 0f;
             _ai026State = StepAi026State(_ai026State, _ai026Kind, toPlayerPx, targetValid,
                 onFloor, false, moved, false, obstacleJump, windSpeedTarget, desert, Vector3.Zero);
+            if (_ai026Kind == Ai026Kind.Tumbleweed)
+                _model3d?.SetRollRadians(-_ai026State.Rotation);
             if (_ai026State.JumpSound)
             {
                 Ai026JumpSoundCount++;
